@@ -3467,7 +3467,7 @@
     },
     "modules/import-kit/src/d1/plans.ts": {
       "source": "modules/import-kit/src/d1/plans.ts",
-      "sha256": "1601f76d14db9ea8b0c7e11e6d9b59469292c197be8c10e335cad97927a62b13"
+      "sha256": "1a1c84dc36664e83d6975db623abccb762246608d83a28240eb08c0eab4cb0f1"
     },
     "modules/import-kit/src/d1/preparation-fingerprint.ts": {
       "source": "modules/import-kit/src/d1/preparation-fingerprint.ts",
