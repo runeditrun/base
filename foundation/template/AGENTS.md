@@ -108,11 +108,15 @@ role. Each local browser profile first opens `RER_OPEN` for the checkout key
 cookie. Mail is silently suppressed; there is no email-reading step.
 
 ```sh
-rer verify
+rer build
 rer reset --yes
 rer deploy
 rer describe
 ```
+
+Before a deploy, run the tests of the files you touched and `rer build`; add
+`rer deploy --dry-run` to validate the real target. `rer verify` is the whole
+suite and runs in CI, so do not run it locally before a deploy.
 
 To back up and restore this installation, use:
 
@@ -130,7 +134,7 @@ Reset removes declared local data and settings. Archive restore requires an empt
 destination and explicit confirmation. Read `RUN-LOCALLY.md` for supported
 flags, private state, deployment inputs and remote limitations.
 
-`pnpm typecheck` and `rer verify` use checkout-local, gitignored
+`pnpm typecheck` and `rer verify` (CI's whole suite) use checkout-local, gitignored
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
 `rer build` builds the real Worker and assets.
 

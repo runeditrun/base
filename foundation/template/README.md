@@ -99,11 +99,15 @@ compatible repeated invocation reuses the server and exits. Stop `dev` with
 `rer preview --stop` before build or verification.
 
 ```sh
-rer verify
+rer build
 rer reset --yes
 rer deploy
 rer describe
 ```
+
+Before a deploy, run the tests of the files you touched and `rer build`; add
+`rer deploy --dry-run` to validate the real target. `rer verify` is the whole
+suite and runs in CI, so do not run it locally before a deploy.
 
 To back up and restore this installation, use:
 
