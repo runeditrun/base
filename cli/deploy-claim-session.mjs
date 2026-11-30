@@ -18,10 +18,11 @@ async function signOut(fetch, origin, cookie) {
    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30000),
    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie }, body: '{}',
   });
-  await response.body?.cancel();
-  if (response.status === 204 && !response.redirected) return;
+  const signedOut = response.status === 204 && !response.redirected;
+  await response.body?.cancel().catch(() => {});
+  if (signedOut) return;
  } catch {}
  return response ? `returned HTTP ${response.status}` : 'did not answer';
 }
 
-const leftSession = (origin, refused) => `${origin} did not sign out the session its owner claim issued: POST /auth/signout ${refused}, where Base's sign-out route answers 204. The deploy goes on: only this run held that session, and it ends at the application's own session expiry. Nothing to run again.`;
+const leftSession = (origin, refused) => `${origin} did not sign out the session its owner claim issued: POST /auth/signout ${refused}, where Base's sign-out route answers 204. The deploy goes on: only this run held that session, and it ends at the application's own session expiry. Nothing needs running for this session.`;
