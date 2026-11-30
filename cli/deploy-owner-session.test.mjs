@@ -13,9 +13,9 @@ test('deploy claims leave no live session, normal sign-in works, and browser cla
   const r = await fresh(), table = native ? 'sessions' : 'oa_sessions';
   const live = async app => (await app.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE revoked_at IS NULL AND expires_at>?`).bind(Date.now()).first()).n;
   let bootstrapCookie, refuseSignout = false, app = r;
-  const claim = () => claimHostedOwner({
+  const claim = (more = {}) => claimHostedOwner({
    hook: {}, declaration: { secrets: [{ binding: 'SETUP_TOKEN', environment: 'SETUP_TOKEN' }] },
-   deployed: { origin: ORIGIN }, env: { SETUP_TOKEN: SETUP }, addSecret() {},
+   deployed: { origin: ORIGIN }, env: { SETUP_TOKEN: SETUP }, addSecret() {}, ...more,
    fetch: async (input, init) => {
     const url = new URL(input);
     assert.equal(url.origin, ORIGIN);
@@ -45,9 +45,14 @@ test('deploy claims leave no live session, normal sign-in works, and browser cla
   assert.equal((await browser.call('/auth/session', { cookie: browser.session(claimed) })).status, 200);
   assert.equal(await live(browser), 1, 'browser bootstrap still signs the person in');
 
-  // A refused sign-out must prevent deploy from reporting a successful claim.
+  // A refused sign-out leaves no half state: the claim is recorded and the token
+  // removed as usual, and the run says once which session is left.
   app = await fresh();
   refuseSignout = true;
-  await assert.rejects(claim(), { message: 'owner-claim-failed' });
+  const lines = [], kit = [];
+  assert.equal(await claim({ store: { report: line => lines.push(line) }, secret: async args => kit.push(['secret', ...args]), recordClaim: async outcome => kit.push(['record', outcome]) }), 'claimed');
+  assert.deepEqual(kit, [['record', 'claimed'], ['secret', '--unset', 'SETUP_TOKEN']]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /POST \/auth\/signout returned HTTP 503/);
  });
 });
