@@ -43,7 +43,7 @@ const redactValues = (text, values) => values.filter(Boolean).flatMap(value=>[va
   return at >= 0 && secret.startsWith(value.slice(at)) ? value.slice(0,at)+'[REDACTED]' : value;
 },text);
 /** Only this fixed origin and the explicitly selected account ever receive the token. */
-export function cloudflare({ accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, budgetMigrations = false, requestSignal = () => undefined, settleLists = false }) {
+export function cloudflare({ accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false }) {
   assert(hexId(accountId), 'invalid-cloudflare-account-id');
   assert(Number.isFinite(minUploadKBps) && minUploadKBps > 0, 'invalid-upload-min-kbps');
   assert(typeof token === 'string' && token.trim() && !/[\r\n]/.test(token), 'invalid-cloudflare-api-token');
@@ -54,8 +54,10 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
   };
   let requests = 0;
   const migrationBudgets = new Set();
+  // Every client that applies migrations gets their allowance, rer's own deploy and a
+  // seed's custom deploy hook alike: a first deploy of a long migration list finishes in one run.
   function reserveMigrationRequests(id, pending) {
-    if (!budgetMigrations || migrationBudgets.has(id)) return;
+    if (!Number.isFinite(maxRequests) || migrationBudgets.has(id)) return;
     assert(uuid(id) && Number.isSafeInteger(pending) && pending >= 0, 'invalid-provider-request-budget');
     // Each pending migration can claim, initialize, upload and ingest, then use
     // the bounded import poll protocol. Metadata and transport retries share the
