@@ -1,6 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
+import { refuseUndeclaredRelay, checkMailSecretChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -192,6 +193,7 @@ function replaceFailure(error, { sender, environment, again }) {
 function secretChangeInputs(declaration, options, env, again) {
  const declared = Array.isArray(declaration.secrets) ? declaration.secrets : [], flag = options.setSecret ? '--set-secret' : '--unset-secret';
  const named = (options.setSecret ?? options.unsetSecret).split(',');
+ if (options.setSecret) refuseUndeclaredRelay(declaration, named, env, again);
  const undeclared = named.filter(name => !declared.some(item => item?.binding === name));
  if (undeclared.length) throw invalid(`${flag} names ${undeclared.join(', ')}, which the deploy declaration does not list as ${undeclared.length > 1 ? 'secrets' : 'a secret'}${declared.length ? ` (it declares ${declared.map(item => item.binding).join(', ')})` : ''}. ${switchableDeclarationHelp()} Nothing was changed.`);
  if (!options.setSecret) return;
@@ -200,6 +202,7 @@ function secretChangeInputs(declaration, options, env, again) {
  // A sender that would fail the deploy check is not bound by a secret change either: a later redeploy trusts what the Worker holds.
  const from = declared.find(item => item.binding === 'MAIL_FROM' && named.includes('MAIL_FROM'));
  if (from && !realSender(env[from.environment])) throw refuse(`${senderProblem} Set ${from.environment} to one, then run ${again} ${flag} ${options.setSecret} again. Nothing was changed.`);
+ checkMailSecretChange(declaration, named, env, again);
 }
 
 // The failing step, its redacted cause, what this run created and the command that continues.
