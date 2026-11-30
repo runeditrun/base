@@ -3,8 +3,10 @@
 // (mail.sender's answer, or their own provider's settings, in the environment or an owned 0600 --env-file) gets it bound
 // as given, over the release's shipped default, with no edit to deploy.json. A name the owner does not give binds the
 // shipped default (a public setting, as before) or stays unbound; a name the Worker holds is kept.
-const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY'];
-export const MAIL_INPUTS = Object.freeze([...PUBLIC, 'MAIL_API_KEY']);
+const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL'];
+// Key-shaped names are always redacted, so they cannot carry a public default: one the seed ships as a var stays a var.
+const PRIVATE = ['MAIL_SUBSCRIBE_SITE_KEY', 'MAIL_API_KEY'];
+export const MAIL_INPUTS = Object.freeze([...PUBLIC, ...PRIVATE]);
 const present = value => typeof value === 'string' && Boolean(value.trim());
 
 /** The declaration a deploy plans from. With `env`, a listed mail secret read from another name (Dial's MAIL_API_KEY from
@@ -14,7 +16,7 @@ export function withMailInputs(declaration, env) {
  const secrets = declaration.secrets ?? [], vars = declaration.vars && typeof declaration.vars === 'object' ? declaration.vars : {};
  const listed = name => secrets.some(item => item?.binding === name);
  if (!listed('MAIL_PROVIDER') && !Object.hasOwn(vars, 'MAIL_PROVIDER')) return declaration;
- const added = MAIL_INPUTS.filter(name => !listed(name));
+ const added = MAIL_INPUTS.filter(name => !listed(name) && !(PRIVATE.includes(name) && Object.hasOwn(vars, name)));
  const given = item => env && MAIL_INPUTS.includes(item?.binding) && typeof item.environment === 'string' && item.environment !== item.binding
   && !present(env[item.environment]) && present(env[item.binding]);
  if (!added.length && !secrets.some(given)) return declaration;

@@ -1,7 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
-import { checkMailSecretChange, leavesRelay, relayBindings } from './deploy-mail-change.mjs';
+import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -71,7 +71,17 @@ export function ownerDeploy(declarationPath, lifecycle) {
    Object.assign(relayMail, sender?.values);
    Object.assign(production.env, relayMail);
    declaration = withMailInputs(declaration, production.env);
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => store.report(line) }) ?? {});
+   // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
+   let heldMail = [];
+   if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
+    const state = await hookState(root, environment);
+    heldMail = (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys })).liveSecrets;
+    const kept = heldMailChange(declaration, production.env, heldMail, again);
+    if (kept) store.report(kept);
+   }
+   // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
+   const report = heldMail.includes('MAIL_FROM') ? undefined : line => store.report(line);
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report }) ?? {});
    if (!options.dryRun) committedSource(root, options);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));

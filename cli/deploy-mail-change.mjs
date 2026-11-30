@@ -1,6 +1,7 @@
 import { missing, refuse } from './errors.mjs';
 import { realSender } from './production-mail.mjs';
 import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';
+import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // Turning mail on after an install with mail off (MAIL_PROVIDER=none) is a change of the Worker's mail settings as a
 // whole. The settings a secret change can set are the ones the declaration lists as deploy secrets; whatever it does not
@@ -8,7 +9,7 @@ import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs
 // provider request and refuse a change that would leave the mail settings in pieces.
 const RELAY = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'];
 const OWN_KEYS = ['MAIL_API_KEY', 'SENDGRID_API_KEY', 'RESEND_API_KEY', 'MAIL_PROVIDER_API_KEY'];
-const MAIL = [...new Set([...RELAY, ...OWN_KEYS, 'MAIL_ACCOUNT_ID'])];
+const MAIL = [...new Set([...RELAY, ...OWN_KEYS, 'MAIL_ACCOUNT_ID', ...MAIL_INPUTS])];
 const SENDING = MAIL.filter(name => !['MAIL_PROVIDER', 'MAIL_FROM'].includes(name));
 const present = value => typeof value === 'string' && Boolean(value.trim());
 const secretsOf = declaration => (Array.isArray(declaration.secrets) ? declaration.secrets : []).filter(item => typeof item?.binding === 'string');
@@ -77,3 +78,16 @@ export function leavesRelay(declaration, named, env) {
 
 /** The relay's settings by binding, as this declaration lists them as deploy secrets. */
 export const relayBindings = declaration => RELAY.filter(name => secretsOf(declaration).some(item => item.binding === name));
+
+/** A plain deploy keeps every mail secret the Worker holds and sends only the ones it lacks. Mail settings given beside
+ * held ones would leave the Worker's mail in pieces (a held MAIL_PROVIDER=none or own provider beside the relay's URL
+ * and key), so that is refused with the one secret change that sets them whole. Given settings the Worker holds already
+ * are kept as held, and the returned line says so. `live` names the secrets the Worker holds. */
+export function heldMailChange(declaration, env, live, again) {
+ const given = secretsOf(declaration).filter(item => MAIL.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
+ const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name));
+ if (!held.length) return;
+ const command = `${again} --set-secret ${inOrder(given).join(',')}`;
+ if (fresh.length) throw refuse(`This Worker already holds ${held.join(', ')}, and a deploy keeps what it holds, so the ${fresh.join(', ')} you gave would sit beside them and its mail would be in pieces. Change its mail in one step: ${command}. Nothing was built or uploaded.`);
+ return `Mail: this Worker keeps the ${held.join(', ')} it holds; a deploy does not replace them. To use the values you gave instead, run ${command}.`;
+}
