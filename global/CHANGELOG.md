@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.151
+
+Signed: Run Edit Run fleet, 2026-11-30.
+
+### Local dev port
+
+- Every port recovery rer prints names `~/.local/bin/rer dev --port N`, never `rer setup --port N`. On a seed with required setup fields the old line failed (HappyToHelp 0.4.54: `Missing or invalid active setup fields: WIDGET_ORIGIN (url), OWNER_EMAIL (email)`, exit 3). This covers the busy-port refusal, the no-free-port and bind-error messages, and the moved-port line.
+- `~/.local/bin/rer dev --port N` on a set-up checkout moves it to N before it starts, as `rer setup --port N` does, keeping owner and data: `rer dev: moving this checkout from port 8787 to port 8788, keeping its owner and data`. The installed launcher runs the checkout's own `setup --port N` with the seed's local defaults (WIDGET_ORIGIN follows the origin), so it works on every pin. Before, `--port N` served one run there and kept the saved origin.
+- The installed launcher checks a set-up checkout's saved port before any pin runs `dev`, including a checkout that pins an `@runeditrun/rer` package and runs that package's own launcher. A started checkout whose port another process holds is refused with the `rer dev --port N` line when it pins a version before 0.2.147 or passes `--port`. A first start still moves by itself, now on a rerun of a package-pinned checkout too. From 0.2.147, a pin moves a busy saved port for a plain `rer dev` run, as before. A failure relayed from an older pin has its `rer setup --port N` recovery rewritten to `rer dev --port N`.
+
 ## 0.2.150
 
 Signed: Run Edit Run fleet, 2026-11-30.
