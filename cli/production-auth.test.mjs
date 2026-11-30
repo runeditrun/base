@@ -132,11 +132,14 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.match(error(configured).message,/not committed/,'valid production mail gets past sign-in preflight');
  assert.ok(!JSON.stringify(configured).includes('test-only-mail-credential'));
  // A seed can declare the provider's native binding, or map an environment
- // credential into the shared MAIL_API_KEY binding. Ambient keys do not count.
+ // credential into the shared MAIL_API_KEY binding. A given MAIL_API_KEY is bound
+ // (Base's mail reads it for every provider) even where deploy.json does not list it.
  const sendgrid=JSON.parse(originalDeclaration);sendgrid.vars.MAIL_PROVIDER='sendgrid';
  sendgrid.secrets=sendgrid.secrets.filter(item=>item.binding!=='MAIL_API_KEY');
  sendgrid.secrets.push({binding:'SENDGRID_API_KEY',environment:'SEED_MAIL_TOKEN'});
  await writeFile(declarationPath,JSON.stringify(sendgrid));
+ assert.match(error(await seed.run(['deploy','--env-file','production.env'],4)).message,/not committed/);
+ await writeFile(join(seed.root,'production.env'),'',{mode:0o600});
  assert.match(error(await seed.run(['deploy','--env-file','production.env'],4)).message,/SENDGRID_API_KEY/);
  await writeFile(join(seed.root,'production.env'),'SEED_MAIL_TOKEN=test-only-sendgrid-credential\n',{mode:0o600});
  assert.match(error(await seed.run(['deploy','--env-file','production.env'],4)).message,/not committed/);
