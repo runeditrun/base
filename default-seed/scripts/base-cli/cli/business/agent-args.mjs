@@ -5,7 +5,7 @@ const booleans = new Set(['json', 'wait', 'publish', 'help']);
 const numbers = new Set(['timeout', 'interval']);
 export class Usage extends Error {}
 
-const snake = flag => (aliases[flag] ?? flag).replaceAll('-', '_');
+const snake = flag => flag.replaceAll('-', '_');
 // A value that starts like JSON is sent as JSON; @FILE reads a JSON (or text) file. Anything else is text.
 async function value(flag, text) {
  let source = text;
@@ -53,6 +53,19 @@ export function place(row, parsed) {
  if (Object.hasOwn(parsed.arguments, into)) throw new Usage(`${into} is given both as a flag and as words.`);
  if (into !== 'intent' && words.length > 1) throw new Usage(`Expected one ${into.replaceAll('_', '-')}, got ${words.length} words.`);
  return { ...parsed.arguments, [into]: words.join(' ') };
+}
+
+/** A short flag goes to the argument the called tool declares under that name; only when the tool declares the long name
+ * and not the short one (`--app` on a tool that takes installation_id) does it become the long name. */
+export function alias(argumentsObject, declared) {
+ const out = { ...argumentsObject };
+ for (const [short, long] of Object.entries(aliases)) {
+  if (!Object.hasOwn(out, short) || declared.has(short) || !declared.has(long)) continue;
+  if (Object.hasOwn(out, long)) throw new Usage(`${long} is given both as --${short} and as ${long}.`);
+  out[long] = out[short];
+  delete out[short];
+ }
+ return out;
 }
 
 export function missing(row, argumentsObject) {
