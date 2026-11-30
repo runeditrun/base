@@ -1079,7 +1079,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "46a7f9e899d29bfc640d0e94d51699a659905afa5c6257f78d9aabafe6ff6b7d"
+      "sha256": "4b746a4affeab49557d4c9921a0f43660af21509b4eabfa81bbc8dfcc2e2bfe8"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1335,7 +1335,7 @@
     },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
-      "sha256": "be2f56ce87f9d816d12e4ab1781ad40372cac9466a8d9cd31a2a45f9f1558987"
+      "sha256": "7be5de1baab02128cca8d6e86971b3f01a76f63529030e47bd6be60727d1e40f"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",

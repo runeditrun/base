@@ -14,7 +14,7 @@ import {savedSetupAnswers} from './setup-answers.mjs';
 // localDefault. Explicit setup and deploy never read it.
 export const localDefaultsVariable = 'RER_SETUP_LOCAL_DEFAULTS';
 
-export async function setupInput(project, options, vars, signal, { origin, movedFrom } = {}) {
+export async function setupInput(project, options, vars, signal, { origin, movedFrom, out } = {}) {
  let answers = {};
  const { loadInstallerSeed } = await shared('setup-manifest.mjs');
  let seed;
@@ -29,6 +29,14 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   project.privateInputs=[options.answers];
  }
  const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
+ // An answers file may carry settings this installer's setup does not declare, such as the relay sender's
+ // answer written as given. Setup ignores them, says once which, and names the command that takes them.
+ const ignored = Object.keys(answers).filter(key => key !== names.email && !Object.hasOwn(seed.model.fields, key));
+ for (const key of ignored) delete answers[key];
+ if (ignored.length) {
+  const message = `This installer's setup does not take ${ignored.join(', ')}, so setup ignored ${ignored.length > 1 ? 'them' : 'it'}. Put hosting settings in the private file you pass to ~/.local/bin/rer deploy --env-file.`;
+  if (options.json) out.event('warning', { code: 'undeclared_setup_answer', names: ignored, message }); else out.progress(`${message}\n`);
+ }
  const hasOwnerName = Object.hasOwn(seed.model.fields, names.name);
  if (!hasOwnerName && options.ownerName !== undefined) throw invalid('This installer does not declare an owner-name field; --owner-name is unsupported.');
  for (const [flag, name] of [['ownerEmail', names.email], ['ownerName', names.name]]) {

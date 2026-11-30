@@ -39,9 +39,13 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  await writeFile(declarationPath, JSON.stringify(declaration));
  // A hosted-only choice is refused by name before setup can save it.
  const answers=join(f.root,'hosted-mail-answers.json');
- await writeFile(answers,JSON.stringify({MAIL_PROVIDER:'none'}),{mode:0o600});
- const refusedMail=events(await f.run(['setup','--answers','hosted-mail-answers.json','--owner-email','migration-owner@example.test','--non-interactive','--json'],1)).find(event=>event.event==='error')?.message;
+ // Settings the installer's setup does not declare (the relay sender's answer as given) are ignored and named once.
+ await writeFile(answers,JSON.stringify({MAIL_PROVIDER:'none',TEXT_RELAY_URL:'https://relay.example.test/text',MAIL_SUBSCRIBE_SITE_KEY:'1x00000000000000000000AA'}),{mode:0o600});
+ const refusedEvents=events(await f.run(['setup','--answers','hosted-mail-answers.json','--owner-email','migration-owner@example.test','--non-interactive','--json'],1));
+ const refusedMail=refusedEvents.find(event=>event.event==='error')?.message;
  assert.match(refusedMail,/MAIL_PROVIDER[^]*none[^]*development/);
+ assert.doesNotMatch(refusedMail,/undeclared|TEXT_RELAY_URL/);
+ assert.deepEqual(refusedEvents.find(event=>event.code==='undeclared_setup_answer')?.names,['TEXT_RELAY_URL','MAIL_SUBSCRIBE_SITE_KEY']);
  const setupReady = events(await f.run(['setup', '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
  assert.ok(setupReady?.neededForDeploy?.some(item => item.includes('CLOUDFLARE_API_TOKEN')), JSON.stringify(setupReady));
  assert.ok(setupReady.neededForDeploy.some(item => item.includes('MAIL_API_KEY (or RESEND_API_KEY)')), JSON.stringify(setupReady));
