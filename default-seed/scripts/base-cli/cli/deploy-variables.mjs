@@ -36,11 +36,14 @@ async function variableEntries(root, path) {
  }));
 }
 
+// A deploy template's "__MAIL_FROM__" is the slot the deploy fills, not a sender.
+const templateSlot = value => typeof value === 'string' && /^__[A-Z][A-Z0-9_]*__$/.test(value.trim());
+
 /** Source defaults participate in the same sender check as deploy inputs. */
 export async function sourceMailSenders(root, adapter) {
  const senders = [];
  for (const path of deployConfigPaths(adapter)) {
-  for (const entry of await variableEntries(root, path)) if (entry.binding === 'MAIL_FROM') senders.push(entry);
+  for (const entry of await variableEntries(root, path)) if (entry.binding === 'MAIL_FROM' && !templateSlot(entry.value)) senders.push(entry);
  }
  return senders;
 }
