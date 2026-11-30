@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.153-dev.gc3508675",
+  "cliVersion": "0.2.153-dev.g3ce322a1",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -807,7 +807,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "b4cd342291d270f37940420e68398aa982472452e856e97ac9a8cb001b95d10c"
+      "sha256": "4dc68fff48a4a7b9f52c486c54489c48a4218c21137e5949c2719ef1f02440f9"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1167,7 +1167,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "145598ddc595a85ca76b0c054ba0470382d9d8190efe67336f0f0913369b2329"
+      "sha256": "d7f0387c0e45dc7de9c5f9d7937fa820a8d1afd75c32f27e8bb8bdd18b561ffe"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1349,9 +1349,13 @@
       "source": "cli/shared.mjs",
       "sha256": "38bdde3688e3206fb76b6c3f6d407e9c733231443f312648ce4e5fd898da26d3"
     },
+    "cli/signin-mail.mjs": {
+      "source": "cli/signin-mail.mjs",
+      "sha256": "e6b66ea43e665c02326fca5ef93fff05c4dbb511e657586c639107df0075c4ac"
+    },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "8861ca57b262c5907b86d380a191518d0e6f4f08745ffaed6f5d073bd793e331"
+      "sha256": "07dc4e54fbdb0b7256299e5f51aa6b427cc0870670c6a1ddc86974154f8828fa"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",

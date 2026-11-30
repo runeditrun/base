@@ -80,6 +80,10 @@ use the reviewed import door or provide its plan, reconciliation and Undo.
 Archive restore requires an empty destination and explicit confirmation. Use
 the signed-in import door when bringing records in.
 
+To prove a deployed tool's mail once, run `rer signin --mail` from the checkout that
+deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in
+mail and prints the tool's answer (`rer signin` alone prints a one-time link without mail).
+
 Stop `dev` with `rer dev --stop` or Ctrl-C before running
 `verify` or `build`. Stop `preview` with `rer preview --stop`
 before those operations too.

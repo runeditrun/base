@@ -15,6 +15,7 @@ import { secretChangeMessage } from './deploy-secret-error.mjs';
 // It never reaches a log, receipt or the deploy record; the Worker admits it only
 // for the recorded owner, once, within 15 minutes, and logs its use.
 export async function signinCommand(project, options, out, { fetch } = {}) {
+ if (options.mail) return (await import('./signin-mail.mjs')).signinMailCommand(project, options, out, { ...(fetch ? { fetch } : {}) });
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse('~/.local/bin/rer signin needs a seed with an owner-account deploy declaration.');
  const root = project.root, environment = options.environment ?? 'production', deploy = deployAgain(options);
  const again = deploy.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin');
