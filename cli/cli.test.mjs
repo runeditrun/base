@@ -246,3 +246,15 @@ for (const code of [0, 17]) test(`independent leader exit ${code} and closed pip
  for (const pid of owned) assert.throws(() => process.kill(pid, 0), error => error.code === 'ESRCH');
  owned = [];
 });
+
+test('an input path outside the checkout says where it must go; an absolute path inside it is accepted', async t => {
+ const { contained } = await import('./project.mjs');
+ const dir = await mkdtemp(join(tmpdir(), 'rer-input-path-')); t.after(() => rm(dir, { recursive: true, force: true }));
+ const root = join(dir, 'checkout'); await mkdir(join(root, '.rer'), { recursive: true }); await mkdir(join(dir, '.private'));
+ await writeFile(join(root, '.rer/a.json'), '{}'); await writeFile(join(dir, '.private/a.json'), '{}');
+ const inside = await contained(root, '.rer/a.json');
+ assert.equal(await contained(root, inside), inside);
+ await assert.rejects(contained(root, join(dir, '.private/a.json')), error => error.code === 'safety_refusal' && error.message.includes('inside the checkout') && error.message.includes('.rer/setup-answers.json'));
+ await assert.rejects(contained(root, '../.private/a.json'), error => error.code === 'safety_refusal' && error.message.includes('given relative'));
+ await assert.rejects(contained(root, '.private/a.json'), error => error.code === 'missing_input' && error.message.includes('.private/a.json') && error.message.includes('must sit inside'));
+});
