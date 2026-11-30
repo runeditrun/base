@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.152-dev.g5916f809",
+  "cliVersion": "0.2.152-dev.gaffad007",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -875,7 +875,7 @@
     },
     "cli/deploy-hook-secrets.mjs": {
       "source": "cli/deploy-hook-secrets.mjs",
-      "sha256": "9ce3329fcc4c5be50c2f0851f49c33ee5cb3b6f4db305be1c63ee7e0b88c882a"
+      "sha256": "901c5e8d01dd8c1fe5e95d795082015a4780ba055f51c981599bcbdf7a58a493"
     },
     "cli/deploy-hook.mjs": {
       "source": "cli/deploy-hook.mjs",
