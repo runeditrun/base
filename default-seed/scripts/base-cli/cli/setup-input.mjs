@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {readFile,realpath} from 'node:fs/promises';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
+import {relative} from 'node:path';
 import {contained} from './project.mjs';
 import {shared} from './shared.mjs';
 import {localSettingKeys} from './settings.mjs';
@@ -26,7 +27,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   try { answers = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Answers must be a private JSON object using the installer model names.'); }
   if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid('Answers must be a JSON object.');
   if (Object.keys(answers).some(key=>/LINK.*TOKEN|IDENTITY_PRIVATE_KEY/i.test(key))) throw invalid('Link credentials are not setup answers. Use RER_LINK_TOKEN_FILE.');
-  project.privateInputs=[options.answers];
+  project.privateInputs=[relative(await realpath(project.root),path)];
  }
  const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
  // An answers file may carry settings this installer's setup does not declare, such as the relay sender's
