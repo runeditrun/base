@@ -21,7 +21,7 @@ export async function transfer(project, options, signal, custody) {
  if (!api || typeof api[direction] !== 'function' || (target === 'remote' && api.remote !== true)) throw refuse(`Complete ${target} ${direction} is unsupported: the reviewed portability API and binding policy must be adopted first.`);
  const pathArgument = async (flag, action) => {
   try { return await action(); } catch (error) {
-   if (error.code === 'safety_refusal' && error.message === 'Path must be a contained checkout path without traversal.') {
+   if (error.code === 'safety_refusal' && error.outsideCheckout) {
     const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
     const staged = value => `.rer/recovery/${basename(value.replaceAll('\\', '/'))}`;
     const args = ['~/.local/bin/rer import', '--input', quote(flag === '--input' ? staged(options.input) : options.input), ...(options.journal ? ['--journal', quote(staged(options.journal))] : []), '--yes', '--cwd', quote(project.root)];
