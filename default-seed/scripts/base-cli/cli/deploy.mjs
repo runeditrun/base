@@ -131,15 +131,23 @@ export function ownerDeploy(declarationPath, lifecycle) {
     step = 'secrets';
     const bindings = (options.setSecret ?? options.unsetSecret).split(','), flag = options.setSecret ? '--set' : '--unset';
     await owner('secret', [...bindings.flatMap(binding => [flag, binding]), ...(state ? ['--state', state] : [])]);
+    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
     // Off the relay: a held relay URL goes too, so a later connected deploy keeps this mail. Only when held: removing a
     // name the Worker does not hold still retires it from later deploys.
-    if (options.setSecret && leavesRelay(declaration, bindings, env) && (await owner('address', state ? ['--state', state] : [])).liveSecrets.includes('MAIL_RELAY_URL')) {
-     try { await owner('secret', ['--unset', 'MAIL_RELAY_URL', ...(state ? ['--state', state] : [])]); }
-     catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set, but removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
+    let relayRemoved = false;
+    if (options.setSecret && leavesRelay(declaration, bindings, env)) {
+     try {
+      if ((await owner('address', state ? ['--state', state] : [])).liveSecrets.includes('MAIL_RELAY_URL')) {
+       await owner('secret', ['--unset', 'MAIL_RELAY_URL', ...(state ? ['--state', state] : [])]);
+       relayRemoved = true;
+      }
+     }
+     catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set and live, but checking for or removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
+    }
+    if (relayRemoved) {
      await forgetMailBusiness(root, environment);
      store.report(`Removed MAIL_RELAY_URL in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
     }
-    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
@@ -191,10 +199,9 @@ export function ownerDeploy(declarationPath, lifecycle) {
 // The replace step failed after the upload: say the exact command that finishes it. The relay's settings are public; the
 // key is not, so when the Worker's own key is among those to replace (a dead one) the way on is to revoke and deploy again.
 function replaceFailure(error, { sender, environment, again }) {
- const { settings = {}, tool, replace } = sender, cause = error instanceof RerError ? error.message : 'the Worker secret change failed';
- const finish = replace.includes('MAIL_API_KEY')
-  ? `Revoke the new sender with ~/.local/bin/rer business call mail.sender.revoke --tool "${tool}", then ${again} to issue another.`
-  : `Finish it with ${['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'].map(name => `${name}='${settings[name]}'`).join(' ')} ${again} --set-secret ${replace.join(',')}.`;
+ const { tool } = sender, cause = error instanceof RerError ? error.message : 'the Worker secret change failed';
+ // The new key lives only on the Worker, so no secret change can finish this by hand: a fresh sender from a plain deploy does.
+ const finish = `Revoke the new sender with ~/.local/bin/rer business call mail.sender.revoke --tool "${tool}", then ${again} to issue another.`;
  return new RerError('safety_refusal', `The deploy is live, but turning Run Edit Run's relay mail on did not finish (${cause}). ${finish} Until then mail stays off.`, 4);
 }
 

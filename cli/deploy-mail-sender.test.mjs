@@ -172,6 +172,18 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  assert.equal(issued(), senders + 1);
  assert.equal(held().MAIL_PROVIDER, 'rer');
  assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // The switch after the upload fails: the new key is only on the Worker, so the printed way on is revoke, then deploy.
+ f.provider.state.secrets = [{ name: 'MAIL_PROVIDER', value: 'none' }];
+ f.provider.fail('PUT', /\/secrets$/, { status: 400 });
+ const unfinished = await deploy();
+ assert.equal(unfinished.code, 4, unfinished.text);
+ assert.match(unfinished.text, /mail\.sender\.revoke/);
+ assert.equal(held().MAIL_PROVIDER, 'none');
+ // Revoked (the Business lists no live sender for it): a plain deploy issues another and switches the relay on whole.
+ const finished = await deploy();
+ assert.equal(finished.code, 0, finished.text);
+ assert.equal(held().MAIL_PROVIDER, 'rer');
+ assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
  // A seed with no MAIL_RELAY_URL secret cannot be pointed at the relay by a secret change: refused before any request.
  const declarationPath = join(f.root, 'deploy.json'), declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
  declaration.secrets = declaration.secrets.filter(item => item.binding !== 'MAIL_RELAY_URL');
