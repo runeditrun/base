@@ -7,6 +7,9 @@ import { shared } from './shared.mjs';
 // setting private. Credential bindings, private setup fields and undeclared
 // --env-file values stay redacted.
 const PRIVATE_KEYS = ['CLOUDFLARE_ACCOUNT_ID'];
+// What a Business's mail.sender hands every tool, whole. A seed that does not text or take subscribers does not declare
+// TEXT_RELAY_URL or MAIL_SUBSCRIBE_SITE_KEY: an agent writes the answer as given, and these stay redacted without a notice.
+const MAIL_SENDER_ANSWER = new Set(['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY']);
 
 export async function settingKinds({ declaration = {}, setupManifest } = {}) {
  const { credentialName, credentialValue, credentialValues } = await shared('redaction.mjs');
@@ -27,8 +30,8 @@ export async function settingKinds({ declaration = {}, setupManifest } = {}) {
   shown,
   // The values to keep out of output, from every key that is not shown.
   privateValues: env => Object.entries(env).flatMap(([key, value]) => typeof value !== 'string' || shown(key, value) ? [] : (secret.has(key) || credentialValue(value)) ? (value ? [value] : []) : credentialValues({ [key]: value })),
-  // Keys the deploy hides by default and the person may declare.
-  undeclared: keys => keys.filter(key => !open.has(key) && !secret.has(key) && !credentialName(key)),
+  // Keys the deploy hides by default and the person may declare (mail.sender's answer is written whole, so never named).
+  undeclared: keys => keys.filter(key => !open.has(key) && !secret.has(key) && !credentialName(key) && !MAIL_SENDER_ANSWER.has(key)),
  };
 }
 
