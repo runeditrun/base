@@ -49,29 +49,31 @@ export function providerRefusal(error, redact = String) {
   return `Cloudflare refused ${redact(refusal.operation).slice(0,200)}${said.length ? `: ${said.join('; ')}` : ''}`;
 }
 /** What a migration that failed or stays refused means for the next run, from the
- * error's own `migration` or `migrationClaim` (set by any copy of the kit) and its
- * `d1:<name>` resource; undefined otherwise. */
+ * error's own `migration`, `migrationClaim` or `unconfirmedClaim` (set by any copy of the
+ * kit) and its `d1:<name>` resource; undefined otherwise. rer clears its own claims when it
+ * can prove none of a migration applied, so no message asks anyone to edit d1_migrations. */
 export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
   const safe = value => String(value).replace(/[^\w. -]/g,'?').slice(0,120);
   const database = /^d1:([a-z0-9-]+)$/.exec(error?.resource ?? '')?.[1];
+  const where = database ? `D1 ${database}` : 'its D1 database';
   const claim = error?.migrationClaim;
   if (typeof claim?.name === 'string') {
     const name = safe(claim.name).replaceAll(' ','?');
-    const run = sql => `npx wrangler d1 execute ${database ?? '<database>'} --remote --command "${sql} WHERE name='${name}' AND state='applying'"`;
     const present = (Array.isArray(claim.present) ? claim.present : []).slice(0,5).map(safe);
-    return `Migration ${name} in ${database ? `D1 ${database}` : 'its D1 database'} was started but never confirmed, and rer runs it again only when it can prove none of it applied. ${present.length
-      ? `Some of its changes are present (${present.join(', ')}). Undo them so the database is as it was before ${name}, then run ${again} again: rer checks again and runs it.`
-      : `It creates no table, index, view, trigger or column, so rer cannot check whether it applied. If none of its changes are present, delete its claim with ${run('DELETE FROM d1_migrations')}, then run ${again} again.`} If it did apply in full, record that instead with ${run("UPDATE d1_migrations SET state='applied'")}.`;
+    return `Migration ${name} in ${where} was started but never confirmed, and rer runs it again only when it can prove none of it applied; it refused and changed nothing. ${present.length
+      ? `Some of its changes are present (${present.join(', ')}). Undo them so the database is as it was before ${name}, then run ${again} again: rer checks again and runs it. Do not edit d1_migrations.`
+      : `It creates no table, index, view, trigger or column, so rer cannot prove whether D1 ran it. Do not edit d1_migrations or run the migration by hand. If this environment holds no data yet, ${again} --remove --yes deletes what it created, and ${again} then starts it fresh; if it holds data, stop and ask its owner.`}`;
   }
   const unconfirmed = error?.unconfirmedClaim;
   if (typeof unconfirmed?.name === 'string' && /^[a-f0-9]{64}$/.test(unconfirmed.sha256 ?? '')) {
     const name = safe(unconfirmed.name).replaceAll(' ','?');
-    const run = `npx wrangler d1 execute ${database ?? '<database>'} --remote --command "DELETE FROM d1_migrations WHERE name='${name}' AND sha256='${unconfirmed.sha256}' AND state='applying'"`;
-    return `Migration ${name} in ${database ? `D1 ${database}` : 'its D1 database'} was started on bytes this build does not have (SHA-256 ${unconfirmed.sha256.slice(0,12)}) and never confirmed. ${unconfirmed.rewritten
-      ? `A reviewed rewrite in migrations/rewrites.json replaces those bytes; ~/.local/bin/rer deploy retries it under its deploy lock, and this run does not hold one.`
-      : `No reviewed rewrite in migrations/rewrites.json replaces those bytes, so rer will not run it again.`} D1 imports a migration and its completion marker as one atomic file, so a claim still applying after that attempt ended means none of it applied. Deleting the claim is safe once that attempt has ended (it failed, or its run was stopped) and no other deploy of this environment is running: ${run}, then run ${again} again. While a deploy may still be running, leave it.`;
+    return `Migration ${name} in ${where} was started on bytes this build does not have (SHA-256 ${unconfirmed.sha256.slice(0,12)}) and never confirmed. ${unconfirmed.rewritten
+      ? `A reviewed rewrite in migrations/rewrites.json replaces those bytes; ~/.local/bin/rer deploy retries it under its deploy lock, and this run does not hold one. Run ~/.local/bin/rer deploy for this environment; do not edit d1_migrations.`
+      : `rer cannot check bytes it does not have, so it changed nothing. To run this build's ${name}, record the change in migrations/rewrites.json as a reviewed rewrite from ${unconfirmed.sha256} to the file's current SHA-256 (deploy-kit README, Migration safety), then run ${again} again: rer runs it only when it proves none of it applied. Do not edit d1_migrations.`}`;
   }
-  if (typeof error?.migration === 'string') return `Migration ${safe(error.migration)} did not apply; the next ${again} runs it again once rer proves none of it applied.`;
+  if (typeof error?.migration === 'string') return error.claimReleased
+    ? `Migration ${safe(error.migration)} did not apply: ${error.importRolledBack ? `D1 rolled back its whole import, so rer removed its claim. Fix what D1 reported, then run ${again} again` : `its import never reached D1, so rer removed its claim. Run ${again} again`}; do not edit d1_migrations.`
+    : `Migration ${safe(error.migration)} was not confirmed, so its claim stays. Run ${again} again; do not edit d1_migrations: rer runs it again only when it proves none of it applied, and otherwise refuses and says why.`;
   return undefined;
 }
 /** Safe call identity travels with errors from independently vendored kits. */

@@ -163,7 +163,7 @@ test('a seed-declared reviewed rewrite lets upgrades past a released migration p
   assert.deepEqual((await migrate(api, id, upgrade)).applied, []);
 });
 
-test('rer deploy retries a claim D1 rolled back on bytes a reviewed rewrite replaced; a claim on any other bytes is refused with the command that clears it', async t => {
+test('rer deploy removes its own claim when D1 rolls an import back; a claim left by a lost answer is retried on bytes a reviewed rewrite replaced, and refused on any other bytes without asking anyone to edit d1_migrations', async t => {
   const provider = ownerProvider(); t.after(() => provider.close());
   const root = await realpath(await mkdtemp(join(tmpdir(), 'rewritten-claim-'))); t.after(() => rm(root, { recursive: true, force: true }));
   for (const dir of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, dir), { recursive: true });
@@ -188,16 +188,21 @@ test('rer deploy retries a claim D1 rolled back on bytes a reviewed rewrite repl
   const notices = [], deploy = () => main(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], { CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token }, { fetch: provider.fetch, cwd: root, notice: line => notices.push(line) });
   const db = () => provider.state.databases[0].db;
   const ledger = () => db().prepare('SELECT name,sha256,state FROM d1_migrations ORDER BY id').all().map(row => ({ ...row }));
-  await assert.rejects(deploy(), error => error.message === 'd1-import-failed' && error.migration === '0002_custody.sql');
-  assert.deepEqual(ledger().at(-1), { name: '0002_custody.sql', sha256: hash(sql.released), state: 'applying' }, 'D1 rolled the import back and the claim stays');
-  // Other bytes, undeclared: refused, and the message gives the exact command that clears the claim.
+  // D1 rolled the import back whole: rer removes the claim it made, and says so.
+  await assert.rejects(deploy(), error => error.message === 'd1-import-failed' && error.migration === '0002_custody.sql' && error.claimReleased
+    && /rer removed its claim.*do not edit d1_migrations/.test(migrationFailure(error)));
+  assert.deepEqual(ledger().map(row => row.name), ['0001_projects.sql'], 'no claim is left behind');
+  // The import's first answer is lost, so D1 may have run it: the claim stays.
+  provider.fail('POST', /^\/d1\/database\/[^/]+\/import$/, { transport: true });
+  await assert.rejects(deploy(), error => error.migration === '0002_custody.sql' && !error.claimReleased && /claim stays.*do not edit d1_migrations/.test(migrationFailure(error)));
+  assert.deepEqual(ledger().at(-1), { name: '0002_custody.sql', sha256: hash(sql.released), state: 'applying' });
+  // Other bytes, undeclared: refused, and the message names the claimed bytes to record a reviewed rewrite from.
   await commit({ 'migrations/core/0002_custody.sql': sql.other });
   let writes = provider.state.writes.length;
   await assert.rejects(deploy(), error => {
     assert.equal(error.message, 'changed-or-uncertain-migration-history');
     const text = migrationFailure(error);
-    assert.ok(text.includes(`npx wrangler d1 execute vector-production-db --remote --command "DELETE FROM d1_migrations WHERE name='0002_custody.sql' AND sha256='${hash(sql.released)}' AND state='applying'"`), text);
-    assert.match(text, /no other deploy of this environment is running/);
+    assert.ok(text.includes(`reviewed rewrite from ${hash(sql.released)}`) && text.includes('Do not edit d1_migrations') && !text.includes('wrangler'), text);
     return true;
   });
   assert.equal(provider.state.writes.length, writes, 'a refusal writes nothing');

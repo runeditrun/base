@@ -45,14 +45,20 @@ export async function importD1({ envelope, upload, redact = String }, id, sql) {
   const fail = code => importDiagnostic(importFailure(code, id, response, redact),{step,status:exchange?.status ?? null,body:exchange?.body,payload:response,redact});
   let response = await post({ action:'init', etag });
   if (response && Object.hasOwn(response, 'upload_url')) {
-    assert(typeof response.filename === 'string' && response.filename.length > 0 && response.filename.length <= 1024 && !/[\x00-\x1f\x7f]/.test(response.filename), 'invalid-d1-import-filename');
-    await upload(response.upload_url, bytes, etag);
+    // D1 asked for the file, so it holds none of it, and it runs nothing until ingest:
+    // a failure before ingest is sent (importUnstarted) proves none of this SQL applied.
+    try {
+      assert(typeof response.filename === 'string' && response.filename.length > 0 && response.filename.length <= 1024 && !/[\x00-\x1f\x7f]/.test(response.filename), 'invalid-d1-import-filename');
+      await upload(response.upload_url, bytes, etag);
+    } catch (error) { throw Object.assign(error, { importUnstarted:true }); }
     response = await post({ action:'ingest', filename:response.filename, etag });
   }
   for (let polls = 0; polls < D1_IMPORT_POLL_LIMIT; polls++) {
     // REST places errors on the envelope; validate nested errors when supplied.
     if (!(response?.success === true && response.type === 'import' && response.status !== 'error' && (!Object.hasOwn(response, 'errors') || Array.isArray(response.errors) && !response.errors.length))) {
       const failure = fail('d1-import-failed');
+      // D1's own answer that this import failed: it rolled the whole file back (importRolledBack).
+      if (response?.success === true && response.type === 'import' && response.status === 'error') failure.importRolledBack = true;
       // Only a poll that follows an active import can mean it finished; the caller
       // that knows the migration decides from the D1 ledger, never from this answer.
       if (step === 'poll' && response?.success === false && response.error === NOT_IMPORTING && !response.errors?.length) failure.importNotActive = true;

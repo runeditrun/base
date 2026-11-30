@@ -63,6 +63,16 @@ async function ledgerAppliesMigration(api, id, migration) {
     return rows.length === 1 && rows[0].state === 'applied' && rows[0].sha256 === migration.sha256;
   } catch { return false; }
 }
+/** A claim this run made, whose import provably ran none of its SQL, is removed by rer
+ * itself, so the next deploy runs the migration as new. Only under the deploy lock: no other
+ * deploy of the install can have retried the claim meanwhile. `claimReleased` once the
+ * ledger reads back without it; any other outcome leaves the claim for the next deploy's proof. */
+async function releaseClaim(api, id, migration, error) {
+  try {
+    await query(api,id,`DELETE FROM ${ledger} WHERE name=${literal(migration.name)} AND sha256=${literal(migration.sha256)} AND state='applying'`);
+    if (!(await query(api,id,`SELECT name FROM ${ledger} WHERE name=${literal(migration.name)}`))[0].results.length) error.claimReleased = true;
+  } catch { /* The claim stays: the failure does not say it was removed. */ }
+}
 /** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock). */
 export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback } = {}) {
   validateMigrations(migrations);
@@ -79,7 +89,10 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
     onApplying?.(migration.name,index + 1,pending.length);
     // Claim before execution. A claim left by an import that did not complete runs
     // again only when its effects are provably absent; otherwise it stays refused.
-    if (claimed && index === 0) await assertRetryable(async sql => (await query(api,id,sql))[0].results, migration);
+    // A claim this run made, whose import never ran or D1 rolled back whole, is this run's
+    // to release; a retried claim may belong to an attempt rer cannot see, so it stays.
+    const fresh = !(claimed && index === 0);
+    if (!fresh) await assertRetryable(async sql => (await query(api,id,sql))[0].results, migration);
     else await query(api,id,`INSERT INTO ${ledger}(name,sha256,state) VALUES (${literal(migration.name)},${literal(migration.sha256)},'applying')`);
     const last = sqlTokens(migration.sql).at(-1);
     // A second terminator after trailing comments creates an empty D1 statement.
@@ -93,7 +106,9 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
     await api.importSql(id,`${migration.sql}\n${separator}${done};`)
       .catch(async error => {
         if (error?.importNotActive && await ledgerAppliesMigration(api,id,migration)) return;
-        error.migration ??= migration.name; throw error;
+        error.migration ??= migration.name;
+        if (locked && fresh && (error.importUnstarted || error.importRolledBack)) await releaseClaim(api,id,migration,error);
+        throw error;
       });
   }
   if (pending.length) {
