@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.153-dev.g8c97eb03",
+  "cliVersion": "0.2.153-dev.g685109af",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -911,7 +911,7 @@
     },
     "cli/deploy-owner-input.mjs": {
       "source": "cli/deploy-owner-input.mjs",
-      "sha256": "e8c548cd12cf903b4cbd3d7ce57765bff51ad4b36c3fcd8d3338686793ca5a20"
+      "sha256": "4d531764c788d968dc3a10db6025dd7a34be8e923ae935601685b6caa4a54e81"
     },
     "cli/deploy-owner.mjs": {
       "source": "cli/deploy-owner.mjs",
@@ -1163,7 +1163,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "56f34548969d24d1e5a2fca9b87d650f7ec9923a0ca27c43bc141fce44361949"
+      "sha256": "145598ddc595a85ca76b0c054ba0470382d9d8190efe67336f0f0913369b2329"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",

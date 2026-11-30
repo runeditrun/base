@@ -67,10 +67,10 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
 async function businessOwnerName(connection) {
  let handover;
  try { handover = await connection.readHandover(); }
- catch (error) { throw businessNameFailure(refusalView(error.message).sentence); }
+ catch (error) { throw businessNameFailure(refusalView(error?.message).sentence); }
  if (!handover) return;
  const result = handover.result, facts = result?.structuredContent;
- if (result?.isError) throw businessNameFailure(toolRefusal(result).message);
+ if (result?.isError) throw businessNameFailure(serverSaid(toolRefusal(result).message).trimStart());
  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) throw businessNameFailure('The handover response is invalid.');
  const name = facts.owner_name;
  if (name == null || typeof name === 'string' && !name.trim()) return;
@@ -79,7 +79,7 @@ async function businessOwnerName(connection) {
 }
 
 function businessNameFailure(reason) {
- return refuse(`Could not read the owner name from your Business (read_handover).${serverSaid(reason)} Nothing was uploaded.`);
+ return refuse(`Could not read the owner name from your Business (read_handover).${reason ? ` ${reason}` : ''} Nothing was uploaded. Supply --owner-name "Your name" to deploy without it.`);
 }
 
 function emailName(emailField, declaration, env) {
