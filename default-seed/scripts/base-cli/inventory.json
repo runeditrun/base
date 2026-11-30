@@ -955,7 +955,7 @@
     },
     "cli/deploy-source.mjs": {
       "source": "cli/deploy-source.mjs",
-      "sha256": "14ea0f4af5ef24359b74617df25435234454575b514046ddd593fa06c0f30065"
+      "sha256": "fb76ab1cf1c15051ad6f1189dfadb39628dad698bff7e6ed64a14a35b938dbd8"
     },
     "cli/deploy-variables.mjs": {
       "source": "cli/deploy-variables.mjs",
@@ -1087,7 +1087,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "4b746a4affeab49557d4c9921a0f43660af21509b4eabfa81bbc8dfcc2e2bfe8"
+      "sha256": "6646c8c7db3c8854253cd9e6a2d5e1cad42c13797b214d5e52a79a9ee986ebeb"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1344,6 +1344,10 @@
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
       "sha256": "2ff302cadcde86aaffbf8d36cc8c1a2084d21c5c7cfe9b945ef19adb76367ad5"
+    },
+    "cli/setup-writes.mjs": {
+      "source": "cli/setup-writes.mjs",
+      "sha256": "72744d19798a3a59911f258dc16685cf5d56cf7f344f10387a55956e61e8c7bd"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",
