@@ -1,6 +1,7 @@
 import { missing, refuse } from './errors.mjs';
 import { realSender } from './production-mail.mjs';
 import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';
+import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // Turning mail on after an install with mail off (MAIL_PROVIDER=none) is a change of the Worker's mail settings as a
 // whole. The settings a secret change can set are the ones the declaration lists as deploy secrets; whatever it does not
@@ -8,7 +9,7 @@ import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs
 // provider request and refuse a change that would leave the mail settings in pieces.
 const RELAY = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'];
 const OWN_KEYS = ['MAIL_API_KEY', 'SENDGRID_API_KEY', 'RESEND_API_KEY', 'MAIL_PROVIDER_API_KEY'];
-const MAIL = [...new Set([...RELAY, ...OWN_KEYS, 'MAIL_ACCOUNT_ID'])];
+const MAIL = [...new Set([...RELAY, ...OWN_KEYS, 'MAIL_ACCOUNT_ID', ...MAIL_INPUTS])];
 const SENDING = MAIL.filter(name => !['MAIL_PROVIDER', 'MAIL_FROM'].includes(name));
 const present = value => typeof value === 'string' && Boolean(value.trim());
 const secretsOf = declaration => (Array.isArray(declaration.secrets) ? declaration.secrets : []).filter(item => typeof item?.binding === 'string');
@@ -31,17 +32,6 @@ export function mailOnLater({ relay, own } = {}, environment = 'production') {
  if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
  if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
  return `Turn mail on later: ${lines.join(' Or ')}`;
-}
-
-/** A secret change naming MAIL_RELAY_URL or MAIL_PROVIDER=rer on a declaration without a MAIL_RELAY_URL secret: say that
- * this seed cannot take the relay by a secret change, before the generic undeclared-name refusal. */
-export function refuseUndeclaredRelay(declaration, named, env, again) {
- const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
- if (item('MAIL_RELAY_URL')) return;
- const provider = item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') ? env[item('MAIL_PROVIDER').environment]?.trim() : undefined;
- if (!named.includes('MAIL_RELAY_URL') && provider !== 'rer') return;
- const { own } = mailSwitch(declaration);
- throw refuse(`This seed does not declare MAIL_RELAY_URL as a deploy secret, so a secret change cannot point it at Run Edit Run's relay.${own.length > 1 ? ` Use its own provider instead: ${again} --set-secret ${own.join(',')} with those settings in the env file.` : ''} The seed takes the relay once its deploy.json lists ${RELAY.join(', ')} as optional secrets. Nothing was changed.`);
 }
 
 /** Every mail setting a change touches goes in one version, and a provider switch names everything that provider sends with. */
@@ -88,3 +78,16 @@ export function leavesRelay(declaration, named, env) {
 
 /** The relay's settings by binding, as this declaration lists them as deploy secrets. */
 export const relayBindings = declaration => RELAY.filter(name => secretsOf(declaration).some(item => item.binding === name));
+
+/** A plain deploy keeps every mail secret the Worker holds and sends only the ones it lacks. Mail settings given beside
+ * held ones would leave the Worker's mail in pieces (a held MAIL_PROVIDER=none or own provider beside the relay's URL
+ * and key), so that is refused with the one secret change that sets them whole. Given settings the Worker holds already
+ * are kept as held, and the returned line says so. `live` names the secrets the Worker holds. */
+export function heldMailChange(declaration, env, live, again) {
+ const given = secretsOf(declaration).filter(item => MAIL.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
+ const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name));
+ if (!held.length) return;
+ const command = `${again} --set-secret ${inOrder(given).join(',')}`;
+ if (fresh.length) throw refuse(`This Worker already holds ${held.join(', ')}, and a deploy keeps what it holds, so the ${fresh.join(', ')} you gave would sit beside them and its mail would be in pieces. Change its mail in one step: ${command}. Nothing was built or uploaded.`);
+ return `Mail: this Worker keeps the ${held.join(', ')} it holds; a deploy does not replace them. To use the values you gave instead, run ${command}.`;
+}

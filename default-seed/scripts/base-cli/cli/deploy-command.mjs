@@ -28,6 +28,7 @@ import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
+import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // A hook may wrap this controller. Its needs return to the caller, which renders
 // the combined dry-run summary once after every local plan step has succeeded.
@@ -60,9 +61,11 @@ export async function declarationFor(root, adapter) {
 export async function hostedDeployNeeds(project) {
  const { adapter, root, setupManifest, setupSeed } = project;
  if (typeof adapter?.deploy !== 'function') return [];
- const { path, value: declaration } = await declarationFor(root, adapter);
+ const { path, value } = await declarationFor(root, adapter);
  const options = { dryRun: true }, settings = adapter.hooks?.secrets ?? adapter.settings;
- const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+ const { env } = await deployEnvironment({ root, options, declaration: value, setupManifest, settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+ // An owner deploy binds Base's mail inputs the owner gives, listed in the declaration or not (mail-inputs.mjs).
+ const declaration = adapter.deploy.managesHostedOwner ? withMailInputs(value, env) : value;
  // A seed that signs its owner in without mail accepts MAIL_PROVIDER=none. A seed that declares the relay's four
  // settings gets that from the deploy itself, so mail is no need there; any other seed's deploy refuses without it.
  const auth = values => requireProductionAuth({ root, declaration, env: values, setupManifest, setupSeed, adapter, declarationPath: path, options });

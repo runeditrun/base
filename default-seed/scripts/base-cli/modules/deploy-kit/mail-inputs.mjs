@@ -1,0 +1,29 @@
+// The names Base's mail code reads and mail.sender hands out. A seed that has mail (its declaration names MAIL_PROVIDER)
+// takes each of them as an optional deploy secret even where its deploy.json does not list it, so an owner who gives one
+// (mail.sender's answer, or their own provider's settings, in the environment or an owned 0600 --env-file) gets it bound
+// as given, over the release's shipped default, with no edit to deploy.json. A name the owner does not give binds the
+// shipped default (a public setting, as before) or stays unbound; a name the Worker holds is kept.
+const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL'];
+// Key-shaped names are always redacted, so they cannot carry a public default: one the seed ships as a var stays a var.
+const PRIVATE = ['MAIL_SUBSCRIBE_SITE_KEY', 'MAIL_API_KEY'];
+export const MAIL_INPUTS = Object.freeze([...PUBLIC, ...PRIVATE]);
+const present = value => typeof value === 'string' && Boolean(value.trim());
+
+/** The declaration a deploy plans from. With `env`, a listed mail secret read from another name (Dial's MAIL_API_KEY from
+ * SENDGRID_API_KEY) takes the name as given when only that one is supplied. Returns the same object when nothing changes. */
+export function withMailInputs(declaration, env) {
+ if (!declaration || typeof declaration !== 'object' || declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return declaration;
+ const secrets = declaration.secrets ?? [], vars = declaration.vars && typeof declaration.vars === 'object' ? declaration.vars : {};
+ const listed = name => secrets.some(item => item?.binding === name);
+ if (!listed('MAIL_PROVIDER') && !Object.hasOwn(vars, 'MAIL_PROVIDER')) return declaration;
+ const added = MAIL_INPUTS.filter(name => !listed(name) && !(PRIVATE.includes(name) && Object.hasOwn(vars, name)));
+ const given = item => env && MAIL_INPUTS.includes(item?.binding) && typeof item.environment === 'string' && item.environment !== item.binding
+  && !present(env[item.environment]) && present(env[item.binding]);
+ if (!added.length && !secrets.some(given)) return declaration;
+ const publicSettings = Array.isArray(declaration.publicSettings) ? declaration.publicSettings : [];
+ return {
+  ...declaration,
+  secrets: [...secrets.map(item => given(item) ? { ...item, environment: item.binding } : item), ...added.map(binding => ({ binding, environment: binding, optional: true }))],
+  publicSettings: [...publicSettings, ...added.filter(name => PUBLIC.includes(name) && !publicSettings.includes(name))],
+ };
+}

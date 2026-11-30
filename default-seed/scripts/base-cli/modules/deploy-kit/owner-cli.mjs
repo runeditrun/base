@@ -23,6 +23,7 @@ import { validateMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
+import { withMailInputs } from './mail-inputs.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
 const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
@@ -88,6 +89,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   assert(typeof declaration?.project === 'string','missing-owner-project');
   // A declaration that names no crons deploys the Cron Triggers the seed's own Worker configuration declares (`crons`, read by rer).
   if (crons !== undefined && declaration.crons === undefined) declaration = {...declaration,crons:[...crons]};
+  // Base's mail inputs the owner gives are bound as given, listed in deploy.json or not (mail-inputs.mjs).
+  // Only the secrets the seed lists are reported as optional and unset; the mail inputs it does not list stay quiet.
+  const listed = new Set(Array.isArray(declaration.secrets) ? declaration.secrets.map(item => item?.binding) : []);
+  declaration = withMailInputs(declaration, env);
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
@@ -202,7 +207,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const limits = await limitsForAccount(checked, plan.limits, signal);
     const exists = await workerSettings(checked,target.worker) !== null;
     const {unset} = await secretBindings(checked,target.worker,plan,env,exists);
-    return {ok:true,dryRun:true,deployed:false,optionalUnset:unset,...(limits ? {limits} : {})};
+    return {ok:true,dryRun:true,deployed:false,optionalUnset:unset.filter(binding => listed.has(binding)),...(limits ? {limits} : {})};
   }
   if (command === 'health') {
     const readiness = {...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}),
@@ -223,7 +228,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   });
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.
-  const optionalUnset = declaredSecrets.filter(item => item?.optional && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
+  const optionalUnset = declaredSecrets.filter(item => item?.optional && listed.has(item.binding) && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
   const result = {ok:true,changed:receipt.changed,worker:target.worker,origin:receipt.origin,versionId:receipt.provider.versionId,created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,sentSecrets,versionId:receipt.provider.versionId,
