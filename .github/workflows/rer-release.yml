@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   build:
+    # A rer-v<version>-latest tag only moves npm's latest dist-tag (the promote job below); nothing is built.
+    if: ${{ !(github.ref_type == 'tag' && endsWith(github.ref_name, '-latest')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -243,9 +245,9 @@ jobs:
             : > "$npmrc"
           fi
           # Provenance remains disabled until the release attestation flow is qualified.
-          # A release goes to the `next` dist-tag. `latest` (what install.sh and `rer update` take) moves to it with
-          # `npm dist-tag add @runeditrun/rer@VERSION latest` only after a mail-off `rer deploy --dry-run` of ChargeDesk's
-          # five seeds passes on it (strategy, 30 Nov 2026).
+          # A release goes to the `next` dist-tag. `latest` (what install.sh and `rer update` take) moves to it by the
+          # promote job (tag rer-v<version>-latest) only after a mail-off `rer deploy --dry-run` of ChargeDesk's five
+          # seeds passes on it (strategy, 30 Nov 2026).
           NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$TARBALL" --tag next --access public --provenance=false --registry=https://registry.npmjs.org
           rm -f -- "$npmrc"
 
@@ -273,3 +275,52 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "rer $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
             "$TARBALL" "$DIST/install.sh" "$DIST/SHA256SUMS" "$DIST/scan.json"
+
+  # `latest` (what install.sh and `rer update` take) moves to a release already on `next` after ChargeDesk's five seeds
+  # pass a mail-off deploy dry run on it: push the tag rer-v<version>-latest on a main commit whose global/package.json
+  # names that version. The npm environment admits rer-v* tags only and holds the token; nothing is built or published.
+  promote:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && endsWith(github.ref_name, '-latest') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing, when configured
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.20.0'
+      - name: Move latest to the version on next
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./global/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "rer-v$version-latest" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not equal the version source: global/package.json names $version (tag rer-v$version-latest)."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main."
+            exit 1
+          fi
+          registry=https://registry.npmjs.org
+          if ! npm view "@runeditrun/rer@$version" version --registry=$registry >/dev/null 2>&1; then
+            echo "::error::@runeditrun/rer@$version is not published; release it with the tag rer-v$version first."
+            exit 1
+          fi
+          npm install --global --no-audit --no-fund npm@11.6.2
+          npmrc="$RUNNER_TEMP/promote.npmrc"
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$npmrc"
+          else
+            : > "$npmrc"
+          fi
+          NPM_CONFIG_USERCONFIG="$npmrc" npm dist-tag add "@runeditrun/rer@$version" latest --registry=$registry
+          rm -f -- "$npmrc"
+          npm view @runeditrun/rer dist-tags --registry=$registry
