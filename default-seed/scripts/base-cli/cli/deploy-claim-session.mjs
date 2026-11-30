@@ -1,10 +1,13 @@
 // Nested deploy/hook observers can see the same response. Retire its credential
-// once, after the hook has finished using it, and share any retirement failure.
+// once, after the hook has finished using it. A sign-out the application does
+// not answer with 204 stops nothing: the claim, its record and the setup token's
+// removal still finish, so a deploy never ends between claimed and token-retired.
+// The run says once which session is left and why; there is nothing to run again.
 const retirements = new WeakMap();
-export function retireOwnerClaimSession(fetch, response, origin) {
+export function retireOwnerClaimSession(fetch, response, origin, report) {
  const cookies = response.headers.getSetCookie().map(cookie => cookie.split(';', 1)[0]);
  if (!cookies.length) return;
- if (!retirements.has(response)) retirements.set(response, signOut(fetch, origin, cookies.join('; ')));
+ if (!retirements.has(response)) retirements.set(response, signOut(fetch, origin, cookies.join('; ')).then(refused => { if (refused) report?.(leftSession(origin, refused)); }));
  return retirements.get(response);
 }
 
@@ -18,8 +21,7 @@ async function signOut(fetch, origin, cookie) {
   await response.body?.cancel();
   if (response.status === 204 && !response.redirected) return;
  } catch {}
- const error = new Error('owner-claim-failed');
- error.ownerSessionRetirement = true;
- error.cause = `POST /auth/signout ${response ? `returned HTTP ${response.status}` : 'did not answer'}; the unused owner session could not be retired`;
- throw error;
+ return response ? `returned HTTP ${response.status}` : 'did not answer';
 }
+
+const leftSession = (origin, refused) => `${origin} did not sign out the session its owner claim issued: POST /auth/signout ${refused}, where Base's sign-out route answers 204. The deploy goes on: only this run held that session, and it ends at the application's own session expiry. Nothing to run again.`;
