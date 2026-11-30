@@ -10,7 +10,7 @@ import { liveServers } from '../registry.mjs';
 import { checkCapacity, personEnvironment, pinPolicy } from './capacity.mjs';
 import { bringBackDoor, doorPlan } from './door.mjs';
 import { LaunchFailure } from './failure.mjs';
-import { describeCheckout, freePort, needsInstall, portTaken, setupNeeded } from './facts.mjs';
+import { describeCheckout, devStarted, freePort, needsInstall, portTaken, setupNeeded } from './facts.mjs';
 import { zeroSetupOwner } from '../../onboarding/local/owner.mjs';
 import { claimPort, installState, savedPorts, setupState } from './state.mjs';
 import { runVerb } from './steps.mjs';
@@ -65,6 +65,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const last = await setupState.read(directory), setup = await setupNeeded(root, described, last);
  if (setup && doorStart) throw unprepared('set up');
  const host = flagValue(args, '--host'), hostArgs = host ? ['--host', host] : [];
+ const moveTo = (port, fields = {}) => step(setupState, ['setup', '--port', String(port), ...hostArgs], { ...fields, port }, setupEnv);
  if (setup === 'resume') {
   // Saved settings hold an owner and origin; setup keeps them.
   report({ phase: 'setup', message: 'finishing this checkout\'s setup, keeping its saved owner and port' });
@@ -94,12 +95,34 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
     from = port + 1;
     continue;
    }
+   const moved = await moveFirstStart(port, { root, checkout, args, env: childEnv, report, setup: next => moveTo(next, { owner }) });
+   if (moved) await release?.();
    // The claim lasts until the server registers the port: the caller releases it.
-   return { entry, added, release };
+   return { entry, added, release: moved ? moved.release : release };
   }
  }
+ const moved = await moveFirstStart(loopbackPort(described?.local?.origin), { root, checkout, args, env: childEnv, report, setup: moveTo });
  await bringBackDoor(plan, env, report);
- return { entry, added };
+ return { entry, added, ...(moved ? { release: moved.release } : {}) };
+}
+
+// The port of a saved direct loopback origin; a door or other origin has none.
+function loopbackPort(origin) {
+ try { const url = new URL(origin); return ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && url.port ? Number(url.port) : undefined; } catch { return undefined; }
+}
+
+// A checkout that never announced its link, whose saved port another process
+// took (during a long first setup, say), moves to a free port before it starts,
+// as `rer setup --port` does: owner and data stay. One that has started keeps
+// its port and gets the pinned dispatcher's own answer; so does an explicit
+// --port, --door or --direct.
+async function moveFirstStart(port, { root, checkout, args, env, report, setup }) {
+ if (!port || flagValue(args, '--port') || args.includes('--door') || args.includes('--direct') || await devStarted(root) || !await portTaken(port)) return undefined;
+ const held = [...(await liveServers(env)).map(record => record.port), ...await savedPorts(checkout, env)];
+ const found = await freePort(held, next => claimPort(next, env), { ...env, RER_DEV_PORT_FROM: String(port + 1) });
+ report({ phase: 'note', message: `port ${port} was taken by another process before this checkout first started; moving it to port ${found.port}, keeping its owner and data` });
+ try { await setup(found.port); } catch (failure) { await found.release?.(); throw failure; }
+ return found;
 }
 
 // Run one step with its record: 'running' while it runs (left so by a killed

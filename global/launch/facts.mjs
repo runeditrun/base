@@ -42,6 +42,14 @@ export async function needsInstall(root, last) {
 
 export { hasSettings, setupNeeded } from '../../cli/checkout-preparation.mjs';
 
+// A dev start of this checkout reached ready and announced its link: every pin
+// from rer 0.2.133 writes .rer/local/dev-started then, or keeps the owner link
+// in .rer/local/open-url (every pin), and reset removes both.
+export async function devStarted(root) {
+ for (const path of ['.rer/local/dev-started', '.rer/local/open-url']) if (await mtime(join(root, path)) !== undefined) return true;
+ return false;
+}
+
 // Only a positive listener observation justifies saying another process took it.
 export async function portTaken(port) {
  return Boolean((await probePort('127.0.0.1', port, { hosts: ['127.0.0.1', '::1'], anyAddress: true })).listener);
