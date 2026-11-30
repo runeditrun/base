@@ -67,6 +67,11 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal(sourceConflict.code,4,JSON.stringify(sourceConflict.events));
  assert.ok(JSON.stringify(sourceConflict.events).includes('wrangler.jsonc'));
  assert.equal(f.provider.state.calls.length,calls);
+ // A template placeholder the seed's installer fills in is not a second sender.
+ await writeFile(join(f.root,'wrangler.jsonc'),JSON.stringify({vars:{MAIL_FROM:'__MAIL_FROM__'}}));
+ const placeholder=await run();
+ assert.equal(placeholder.code,0,JSON.stringify(placeholder.events));
+ assert.equal(f.provider.state.writes.length,writes);
  await rm(join(f.root,'wrangler.jsonc'));
  await writeFile(join(f.root,'deploy.env'),'');
  const update=await run();
