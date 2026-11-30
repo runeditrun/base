@@ -15,6 +15,7 @@ import { transfer } from './transfers.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
 import { localCliSessionProof, localSettingKeys } from './settings.mjs';
 import { rememberSetupAnswers } from './setup-answers.mjs';
+import { trackedChanges, rememberSetupWrites } from './setup-writes.mjs';
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
@@ -140,6 +141,8 @@ async function runLifecycle(project, options, out, deployRedaction) {
   const { appFetch } = await shared('app-fetch.mjs');
   const emailKey = localSettingKeys(project).email;
   const privateSettings = [...adapter.settings, '.rer/local/models.json', ...(project.privateInputs??[])];
+  // What the tracked files held before setup, so deploy can tell setup's own writes from other edits.
+  const untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
    { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined });
@@ -162,6 +165,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
    }
    await store.stop(app);
    await rememberSetupAnswers(project, input);
+   await rememberSetupWrites(project, untouched);
    const deployNeeds = await hostedNeeds(project);
    if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}) });
    else {
