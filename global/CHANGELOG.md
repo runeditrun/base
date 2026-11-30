@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.150
+
+Signed: Run Edit Run fleet, 2026-11-30.
+
+### Local dev port
+
+- A first start no longer stops when another program takes the checkout's port during setup. Before, the one-line installer chose a free port, set up the owner (minutes on a busy computer), and when another process had taken that port meanwhile, "starting the app" exited with `Port 8789 is saved for this checkout but is in use …` and never printed the owner link (Spool 0.7.42, which pins rer 0.2.135). Now the installed launcher moves a checkout that has never announced its link (no `.rer/local/dev-started` or `.rer/local/open-url`) to a free port before it starts, as `rer setup --port N` does: owner and data are kept, one line says so (`rer dev: port 8789 was taken by another process before this checkout first started; moving it to port 8790, keeping its owner and data`), and the launch goes on to print the owner link. It works for every pin, since the launcher runs the pin's own `setup --port`. A checkout that has started before, an explicit `--port`, `--door` and `--direct` keep today's answer.
+
 ## 0.2.149
 
 Signed: Run Edit Run fleet, 2026-11-28.
