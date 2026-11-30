@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.153-dev.gb4b6c635",
+  "cliVersion": "0.2.153-dev.g8c97eb03",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -807,7 +807,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "234f929056bcf42d0575bf35dca06d24e3153a5b49571d0830a0c09d1b71424f"
+      "sha256": "bd25dc476c6937bd8da5259319687345f51bc700996e9f1b04e935da57105d4a"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -853,6 +853,10 @@
       "source": "cli/dependency-input.mjs",
       "sha256": "b686a1c685ad3b842a1815de96424faaa6cf457eb0e4a97d4a71f5a9ea7060fd"
     },
+    "cli/deploy-business.mjs": {
+      "source": "cli/deploy-business.mjs",
+      "sha256": "d3e5aa428678e7462de538f59d46876706c09c5a29102ea335784b9b43d6ede2"
+    },
     "cli/deploy-claim-request.mjs": {
       "source": "cli/deploy-claim-request.mjs",
       "sha256": "8baa0f733e9dd7ebfc9cb99bf20e9f7190ca96b24eefd6491cd2b8385d7ebf6b"
@@ -895,7 +899,7 @@
     },
     "cli/deploy-mail-sender.mjs": {
       "source": "cli/deploy-mail-sender.mjs",
-      "sha256": "8be3949466c37bcd4eaeba9780835051cd23c829e30eb4a1b723e471f4d06929"
+      "sha256": "339205c4619d93ebf8e5ccffcb3ae34dd8ed2577e4f840d03a47eb065f0dd138"
     },
     "cli/deploy-needs.mjs": {
       "source": "cli/deploy-needs.mjs",
@@ -907,7 +911,7 @@
     },
     "cli/deploy-owner-input.mjs": {
       "source": "cli/deploy-owner-input.mjs",
-      "sha256": "dfe698dcaac9bc01745b27173e8775f231a3f0690da14424bcc5ae6eb316beff"
+      "sha256": "e8c548cd12cf903b4cbd3d7ce57765bff51ad4b36c3fcd8d3338686793ca5a20"
     },
     "cli/deploy-owner.mjs": {
       "source": "cli/deploy-owner.mjs",
@@ -955,7 +959,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "cb4c256702b45c0694d0d26743c8c5b6e4a2500b34f3e620d437a0e009f571f3"
+      "sha256": "42d0fc3bde518d5448aaa514dfc0744dc551c92b86c648c4238e9d14b7d29af9"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",

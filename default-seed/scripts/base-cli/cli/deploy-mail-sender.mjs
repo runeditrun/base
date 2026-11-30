@@ -3,10 +3,7 @@ import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { hookState } from './deploy-hook-record.mjs';
 import { mailBusiness, rememberMailBusiness } from './deploy-mail-record.mjs';
 import { cloudflareCredentials } from './deploy-needs.mjs';
-import { loadState, deviceCredentialHandle } from './business/state.mjs';
-import { createCredentialStore } from './business/keychain.mjs';
-import { Api, ApiError } from './business/api.mjs';
-import { mcpClient } from './business/questions.mjs';
+import { ApiError } from './business/api.mjs';
 import { toolRefusal } from './business/refusal.mjs';
 import { businessCommand } from './business/invocation.mjs';
 import { refuse } from './errors.mjs';
@@ -29,7 +26,7 @@ export const relayDeclarations = declaration => RELAY.map(binding => (Array.isAr
  * settings}` for a fresh sender (values by environment name; `replace` names the relay settings the Worker already holds,
  * such as MAIL_PROVIDER=none from a deploy with mail off, which the upload would keep), or `{off: reason}` when no sender
  * could be had. `credentialNames` is a function returning the seed's declared mail credential secrets. */
-export async function deployMailSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames }) {
+export async function deployMailSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection }) {
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const relay = relayDeclarations(declaration);
  if (options.dryRun || relay.some(item => !item)) return;
@@ -43,10 +40,10 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  if (own.some(key => liveSecrets.includes(key))) return;
  const holdsKey = liveSecrets.includes('MAIL_API_KEY');
  if (holdsKey && !RELAY.every(binding => liveSecrets.includes(binding))) return;
- const business = await loadState();
+ const business = await businessConnection.pairing();
  // A key another Business issued is not dead because this computer is connected to a different one now.
  if (holdsKey && business?.businessId) { const issuer = await mailBusiness(root, environment); if (issuer && issuer !== business.businessId) return; }
- const credential = business?.origin && business.businessId && business.executorId && !business.revoked ? await createCredentialStore().get(deviceCredentialHandle(business)) : undefined;
+ const credential = await businessConnection.deviceCredential();
  // A Worker holding a sender stays as it is unless the Business says that sender is gone (below).
  if (holdsKey && !credential) return;
  if (!business?.origin || !business.businessId || !business.executorId) return { off: `this computer is not connected to a Business. Connect it with ${businessCommand('connect --business ID')} and deploy again` };
@@ -57,8 +54,7 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  const tool = (environment === 'production' ? name : `${name} (${environment})`).slice(0, 80);
  let door, handover;
  try {
-  door = await mcpClient(new Api(business.origin, credential), business, { signal: AbortSignal.timeout(55_000) });
-  handover = await door.call('read_handover');
+  ({ door, result: handover } = await businessConnection.readHandover());
  } catch (error) {
   // A held sender is not put at risk by a Business that is out of reach: the deploy goes on with it.
   if (holdsKey) return;
