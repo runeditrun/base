@@ -58,6 +58,20 @@ owner-account deploy-kit instructions under `scripts/base-cli/modules/deploy-kit
 Local checks do not establish provider acceptance, inbox delivery or hosted
 health.
 
+### Where mail settings go
+
+Never edit `deploy.json` or Wrangler vars for mail. From a computer connected to
+the Business, a plain `rer deploy` asks the Business for this tool's sender
+itself. An agent that called `rer business call mail.sender` writes the
+answer's `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `TEXT_RELAY_URL`
+(and `MAIL_SUBSCRIBE_SITE_KEY` when given) and `MAIL_API_KEY`, exactly as
+given, one per line into an owned mode-0600 env file, runs
+`rer deploy --env-file FILE`, then deletes the file. The company's own provider
+settings go in the same file the same way. rer binds each of these names as
+given, over the defaults the checkout ships, whether or not `deploy.json` lists
+them. A Worker already deployed keeps the mail settings it holds: change them
+with `rer deploy --env-file FILE --set-secret` and the names that change.
+
 ## Developer-only installation backup and recovery
 
 The separate developer-only archive fallback uses the shared portability module. All supported

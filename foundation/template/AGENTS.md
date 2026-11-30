@@ -187,6 +187,9 @@ the server and exit. Stop before build or verification.
 `deploy --dry-run` validates and builds locally, then reads target secret bindings without provider writes. Real
 owner-account deploy applies declared D1 migrations and checks health. Local
 validation does not establish provider acceptance or remote health.
+Mail settings (mail.sender's answer or the company's own provider) go only in an
+owned mode-0600 `--env-file`, never in `deploy.json`: see "Where mail settings
+go" in `OPERATIONS.md`.
 
 Read `ONBOARDING.md` before changing the edition-owned answer manifest, branding
 or installer adapter. Keep `rer-setup.json` as the single setup manifest and

@@ -15,9 +15,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  const packagingPath=join(f.root,'rer-packaging.json');
  await writeFile(packagingPath,JSON.stringify({artifact:{specInputs:{publicVariables:{MAIL_FROM:productionSender}}}}));
  for(const name of ['PRODUCT_MAIL_FROM','PRODUCT_MAIL_KEY','MAIL_FROM','SENDGRID_API_KEY'])delete process.env[name];
- const output=[];
+ const output=[],progress=[];
  t.mock.method(process.stdout,'write',chunk=>{output.push(String(chunk));return true;});
- const run=async()=>{output.length=0;const code=await f.run('--env-file','deploy.env');return {code,events:output.join('').trim().split('\n').filter(Boolean).map(JSON.parse)};};
+ t.mock.method(process.stderr,'write',chunk=>{progress.push(String(chunk));return true;});
+ const run=async()=>{output.length=0;progress.length=0;const code=await f.run('--env-file','deploy.env');return {code,events:output.join('').trim().split('\n').filter(Boolean).map(JSON.parse),progress:progress.join('')};};
  const envFile=join(f.root,'deploy.env'), custody=join(f.root,'.rer/deploy/production.secrets.env');
  const blockedValue='synthetic-file-credential';
  const {CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_ACCOUNT_ID:account}=process.env;
@@ -48,19 +49,18 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  delete process.env.CLOUDFLARE_ACCOUNT_ID;delete process.env.CLOUDFLARE_API_TOKEN;
  try { const first=await run();assert.equal(first.code,0,JSON.stringify(first.events)); }
  finally { Object.assign(process.env,{CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}); }
- const writes=f.provider.state.writes.length;
- // The mapped deploy input and public delivery declaration cannot name
- // different senders; refuse before another provider read or write.
- const calls=f.provider.state.calls.length;
+ let writes=f.provider.state.writes.length;
+ // The sender the owner gives wins over the packaging's public default, and rer says so in one line.
  const other=productionSender.replace('@','+other@');
  await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM=${other}\n`);
- const conflict=await run();
- assert.equal(conflict.code,4,JSON.stringify(conflict.events));
- const conflictText=JSON.stringify(conflict.events);
- for(const source of ['rer-packaging.json','PRODUCT_MAIL_FROM',productionSender])assert.ok(conflictText.includes(source),conflictText);
- assert.ok(!conflictText.includes(other),'the environment-mapped value retains deploy secret redaction');
- assert.equal(f.provider.state.calls.length,calls);
- assert.equal(f.provider.state.writes.length,writes);
+ const given=await run();
+ assert.equal(given.code,0,JSON.stringify(given.events));
+ const givenText=JSON.stringify(given.events)+given.progress;
+ for(const source of ['rer-packaging.json','PRODUCT_MAIL_FROM',productionSender])assert.ok(givenText.includes(source),givenText);
+ assert.ok(!givenText.includes(other),'the environment-mapped value retains deploy secret redaction');
+ const calls=f.provider.state.calls.length;
+ writes=f.provider.state.writes.length;
+ // A Wrangler sender is what a native uploader binds: a given sender that differs is refused before any provider call.
  await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM=${productionSender}\n`);
  await writeFile(join(f.root,'wrangler.jsonc'),JSON.stringify({vars:{MAIL_FROM:other}}));
  const sourceConflict=await run();

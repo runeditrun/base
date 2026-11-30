@@ -33,17 +33,6 @@ export function mailOnLater({ relay, own } = {}, environment = 'production') {
  return `Turn mail on later: ${lines.join(' Or ')}`;
 }
 
-/** A secret change naming MAIL_RELAY_URL or MAIL_PROVIDER=rer on a declaration without a MAIL_RELAY_URL secret: say that
- * this seed cannot take the relay by a secret change, before the generic undeclared-name refusal. */
-export function refuseUndeclaredRelay(declaration, named, env, again) {
- const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
- if (item('MAIL_RELAY_URL')) return;
- const provider = item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') ? env[item('MAIL_PROVIDER').environment]?.trim() : undefined;
- if (!named.includes('MAIL_RELAY_URL') && provider !== 'rer') return;
- const { own } = mailSwitch(declaration);
- throw refuse(`This seed does not declare MAIL_RELAY_URL as a deploy secret, so a secret change cannot point it at Run Edit Run's relay.${own.length > 1 ? ` Use its own provider instead: ${again} --set-secret ${own.join(',')} with those settings in the env file.` : ''} The seed takes the relay once its deploy.json lists ${RELAY.join(', ')} as optional secrets. Nothing was changed.`);
-}
-
 /** Every mail setting a change touches goes in one version, and a provider switch names everything that provider sends with. */
 export function checkMailSecretChange(declaration, named, env, again) {
  const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);

@@ -1,4 +1,5 @@
 import { shared } from './shared.mjs';
+import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // What a deployment's declaration says each value is. A value prints in full only
 // when the declaration names it a non-secret setting: a declared var, the origin
@@ -40,6 +41,8 @@ export async function declaredSettings(project) {
  let declaration, path, setupManifest = project.setupManifest;
  if (!project.adapter) return {};
  try { ({ path, value: declaration } = await (await import('./deploy-command.mjs')).declarationFor(project.root, project.adapter)); } catch { return {}; }
+ // An owner deploy binds Base's mail inputs as given (mail-inputs.mjs): they are declared, not undeclared --env-file settings.
+ if (project.adapter.deploy?.managesHostedOwner) declaration = withMailInputs(declaration);
  if (!setupManifest && project.adapter.setup) {
   try { setupManifest = (await (await shared('setup-manifest.mjs')).loadInstallerSeed(project.root, project.adapter)).manifest; } catch { /* the lifecycle reports an invalid manifest */ }
  }

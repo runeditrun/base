@@ -1,7 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
-import { refuseUndeclaredRelay, checkMailSecretChange, leavesRelay, relayBindings } from './deploy-mail-change.mjs';
+import { checkMailSecretChange, leavesRelay, relayBindings } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -9,6 +9,7 @@ import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
 import { localOnlyBinding } from '../modules/deploy-kit/owner.mjs';
+import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
 import { secretFailureMessage, secretChangeMessage } from './deploy-secret-error.mjs';
@@ -37,6 +38,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
   const path = await contained(root, declarationPath);
   let declaration; try { declaration = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Malformed owner-account deploy declaration.'); }
+  // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.
+  declaration = withMailInputs(declaration);
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse(`${declarationPath} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
   const environment = options.environment ?? 'production';
@@ -67,7 +70,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
    }
    Object.assign(relayMail, sender?.values);
    Object.assign(production.env, relayMail);
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn }) ?? {});
+   declaration = withMailInputs(declaration, production.env);
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => store.report(line) }) ?? {});
    if (!options.dryRun) committedSource(root, options);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
@@ -76,6 +80,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
   }
   const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
   Object.assign(env, relayMail);
+  declaration = withMailInputs(declaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
@@ -222,7 +227,6 @@ function replaceFailure(error, { sender, environment, again }) {
 function secretChangeInputs(declaration, options, env, again) {
  const declared = Array.isArray(declaration.secrets) ? declaration.secrets : [], flag = options.setSecret ? '--set-secret' : '--unset-secret';
  const named = (options.setSecret ?? options.unsetSecret).split(',');
- if (options.setSecret) refuseUndeclaredRelay(declaration, named, env, again);
  const undeclared = named.filter(name => !declared.some(item => item?.binding === name));
  if (undeclared.length) throw invalid(`${flag} names ${undeclared.join(', ')}, which the deploy declaration does not list as ${undeclared.length > 1 ? 'secrets' : 'a secret'}${declared.length ? ` (it declares ${declared.map(item => item.binding).join(', ')})` : ''}. ${switchableDeclarationHelp()} Nothing was changed.`);
  if (!options.setSecret) return;
