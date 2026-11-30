@@ -160,6 +160,18 @@ export async function main(argv) {
  if (first && ['setup', 'dev'].includes(verb) && !argv.some(arg => ['--help', '-h', '--stop', '--demo'].includes(arg))) {
   await (await import('../cli/business/carry.mjs')).refreshCheckout(target.root);
  }
+ // Every pin's dev, a pinned package's own launcher included, starts on a
+ // settled saved port: --port N moves the checkout, a busy port says how to.
+ if (first && verb === 'dev' && pinnedPackage(target.root)?.ready !== false && !argv.some(arg => ['--help', '-h', '--stop', '--demo', '--door', '--direct', '--door-start'].includes(arg))) {
+  const { settleSavedPort } = await import('./launch/saved-port.mjs'), { LaunchFailure } = await import('./launch/failure.mjs');
+  try { await settleSavedPort(target.root, target.args.slice(1), { note: message => process.stderr.write(`rer dev: ${message}\n`) }); }
+  catch (failure) {
+   if (!(failure instanceof LaunchFailure)) throw failure;
+   if (target.args.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: failure.exitCode === 4 ? 'safety_refusal' : 'launch_failed', message: failure.message, exitCode: failure.exitCode }, { version: 1, verb, event: 'result', ok: false, exitCode: failure.exitCode }]) process.stdout.write(JSON.stringify(event) + '\n');
+   else process.stderr.write(humanError(failure, { retry: `~/.local/bin/rer dev --cwd '${target.root.replaceAll("'", "'\\''")}'` }) + '\n');
+   return failure.exitCode;
+  }
+ }
  if (verb === 'dev' && mode && mode !== 'package' && !argv.includes('--help')) return (await import('./launch/dev.mjs')).launchDev(target);
  // Every other server start or queued job on a vendored pin gets the person
  // defaults too (a pinned package applies its own).

@@ -177,10 +177,11 @@ ports in one browser each keep their own sign-in.
 A first `rer setup` without `--port` saves the first free port from 8787 and prints
 it in one line; it never saves a port another process listens on, on any
 address. To move a checkout whose saved port is held by another checkout (or
-by nothing), run `rer setup --port N` in it: only the saved
-port changes, its data is kept, no reset is needed, and setup prints the old
-and new port. A refusal for a busy port names the process or checkout that
-holds it and gives that exact command with a free port.
+by nothing), run `~/.local/bin/rer dev --port N` in it: only the saved port
+changes, its owner and data are kept, no reset is needed, and the app starts
+there. A refusal for a busy port names the process or checkout that holds it
+and gives that exact command with a free port. A first start whose port another
+process took during setup moves to a free port by itself.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
 `~/.rer/jobs` when 3 jobs are running or available memory is at or below

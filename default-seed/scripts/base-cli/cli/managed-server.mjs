@@ -31,7 +31,7 @@ const ownerOpenReceipt = '.rer/local/open-url';
 // A busy default port moved this run; the detached launcher relays the same line.
 export function portMoved(out,json,{port,busyPort,url}){
  if(json)out.event('port',{port,busyPort,url});
- else out.human(`Port ${busyPort} is in use, so this run serves on ${url}. The checkout keeps port ${busyPort}; ~/.local/bin/rer setup --port ${port} moves it.`);
+ else out.human(`Port ${busyPort} is in use, so this run serves on ${url}. The checkout keeps port ${busyPort}; ~/.local/bin/rer dev --port ${port} moves it.`);
 }
 
 // Dev opens through the local identity exchange. Preview serves production output.

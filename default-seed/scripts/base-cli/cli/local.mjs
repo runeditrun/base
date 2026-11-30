@@ -52,7 +52,7 @@ export async function availablePort(host, port, { root, saved = false, verb = 'd
  const context = inspectionContext({port,verb});
  const result = await probePort(host, port, { context });
  if (result.available) return port;
- if (result.code && result.code !== 'EADDRINUSE') throw refuse(`Port ${port} cannot be used on ${host}: ${result.code}. Check the address or use ~/.local/bin/rer setup --port PORT with a free port, then run ~/.local/bin/rer dev again.`);
+ if (result.code && result.code !== 'EADDRINUSE') throw refuse(`Port ${port} cannot be used on ${host}: ${result.code}. Check the address, or run ~/.local/bin/rer dev --port PORT with a free port.`);
  if (move) return firstFreePort(host, port + 1);
  throw refuse(await busyPortMessage({ port, host, root, saved, context, listener: result.listener ?? null }));
 }

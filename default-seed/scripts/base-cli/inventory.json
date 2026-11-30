@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.150-dev.g98a96b07",
+  "cliVersion": "0.2.150-dev.ga6dab7fb",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -25,7 +25,7 @@
     },
     "adapter-settings.mjs": {
       "source": "onboarding/adapter-settings.mjs",
-      "sha256": "de75f0c40904de260cf2222b779c8875bf60888560c30fa7c8840a9bba0142f3"
+      "sha256": "c42a13a8adc83e4b0cf9abffbead61c3f83056f8073518a72ec874bdd6603686"
     },
     "adapter.mjs": {
       "source": "onboarding/adapter.mjs",
@@ -1079,7 +1079,7 @@
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
-      "sha256": "1ec3f96ea8236360f1d7c6aef884641ce77ed91641aa50923ffd517d46f595e0"
+      "sha256": "1f3d070e63ce376fae924bdd1ae460d3a24434f94ac83b443d0e873a82558906"
     },
     "cli/listing.mjs": {
       "source": "cli/listing.mjs",
@@ -1091,7 +1091,7 @@
     },
     "cli/local.mjs": {
       "source": "cli/local.mjs",
-      "sha256": "b388cb973518b696ce3933eff7a0bc3f34a210755e9b90e614c759cdb102475c"
+      "sha256": "4f80eaec521466704b19c75f30c12683f22fe32f6e47bd5e3c93044f04026a28"
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
@@ -1111,7 +1111,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "29a39594bdf370a51c1e2f4623931db51390b2ed29e976d240737c634a6a9ec3"
+      "sha256": "0c054625e3bfc535458ec7c164fa2f81beb4399073e9ddeced12e28255e4e5a6"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1175,7 +1175,7 @@
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
-      "sha256": "0a42df0a530b9e40f83fedaa2e683283219f34bdfffecc83b9470772d5e7f254"
+      "sha256": "3f54384fdf92a0d40d61e802c72d8cf378bddb9e7117974b2a7a5e5ac81fbda3"
     },
     "cli/portability-empty.mjs": {
       "source": "cli/portability-empty.mjs",

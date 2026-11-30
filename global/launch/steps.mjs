@@ -16,8 +16,14 @@ export function waitingNote(event) {
  return undefined;
 }
 
+// A pin from before 0.2.151 names `rer setup --port N` as its port recovery,
+// which fails on a seed with required setup fields; `rer dev --port N` moves the
+// checkout through this launcher on every pin.
+const devRecovery = text => text.replace(/rer setup --port (\d+|PORT)/g, 'rer dev --port $1');
+
 export function failureFrom(code, error, output) {
- return new LaunchFailure(code || 1, error?.message ?? (output.trim().split('\n').slice(-5).join('\n') || `The command stopped with exit ${code}.`), error);
+ const message = devRecovery(error?.message ?? (output.trim().split('\n').slice(-5).join('\n') || `The command stopped with exit ${code}.`));
+ return new LaunchFailure(code || 1, message, error && { ...error, message });
 }
 
 // A child joins the set a stop signals; one spawned as the stop arrives is
