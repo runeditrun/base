@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.152-dev.gd44ed919",
+  "cliVersion": "0.2.152-dev.g5e74f220",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1335,7 +1335,7 @@
     },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
-      "sha256": "be2f56ce87f9d816d12e4ab1781ad40372cac9466a8d9cd31a2a45f9f1558987"
+      "sha256": "6849106cea1155082327c18041105cca112c98391648a8ee81d87f3594842f8c"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",
@@ -1551,7 +1551,7 @@
     },
     "cli/transfers.mjs": {
       "source": "cli/transfers.mjs",
-      "sha256": "0f72d6fa21085e753fbb0272bbe1af1d29a5a6add043009982a804d048652898"
+      "sha256": "a3978df04f5f1200ddc1a47de715f6bbd1318074c50c4459a4477e62e7fd4800"
     },
     "cli/upstream-agent.mjs": {
       "source": "cli/upstream-agent.mjs",
@@ -2803,7 +2803,7 @@
     },
     "modules/demo/input-path.mjs": {
       "source": "modules/demo/input-path.mjs",
-      "sha256": "8af0b0ef529dfd70ac9f8152c55719776a718ccf2a6501603d852b627cfcca5a"
+      "sha256": "25c4e757e67067aea0d915eef68936965fb2bc1d5e3abf22643d94411bc5984a"
     },
     "modules/demo/label.d.mts": {
       "source": "modules/demo/label.d.mts",
