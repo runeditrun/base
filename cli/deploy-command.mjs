@@ -17,6 +17,7 @@ import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { committedSource } from './deploy-source.mjs';
 import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, hookState } from './deploy-hook-record.mjs';
+import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
 import { localOnlyBinding, ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
@@ -83,7 +84,8 @@ async function deployScoped(context) {
  validateDeployOptions(options);
  try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
  const { path, value: declaration } = await declarationFor(root, adapter);
- try { ownerWorkerName(declaration.project, options.environment ?? 'production'); }
+ let worker;
+ try { worker = ownerWorkerName(declaration.project, options.environment ?? 'production'); }
  catch (error) {
   const message = {
    'invalid-owner-environment': 'Invalid deployment environment: use at most 32 characters, starting with a lowercase letter, with lowercase letters or digits separated by single hyphens.',
@@ -95,6 +97,8 @@ async function deployScoped(context) {
   store.report(failure.message);
   throw failure;
  }
+ // The Worker's name comes first, before any input check: its workers.dev address is what an agent asks mail.sender for.
+ if (options.dryRun && !options.site && !options.demo) store.report(`Worker: ${worker} (${declaration.project}, environment ${options.environment ?? 'production'})`);
  // Check the selected environment's custody before policy, builds or hooks run.
  if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
  const local = localOnlyBinding(declaration, localOnlyKeys);
@@ -203,9 +207,16 @@ async function deployScoped(context) {
    step = 'verify recorded deployment';
    // A hook may already have claimed the owner and retired its token. Read the
    // current version independently of the original upload's spent deadline.
-   const state = await inspect(origin);
+   let state = await inspect(origin);
    if ((state?.origin ?? origin) !== origin || claims.some(item => item.origin !== origin)) throw new Error('owner-claim-origin-mismatch');
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
+   const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
+   if (unsent.length) {
+    step = `set ${unsent.join(', ')}, which the deploy hook did not send`;
+    await command('secret', unsent.flatMap(name => ['--set', name]));
+    store.report(unsentSecretsLine(unsent, path));
+    state = await inspect(origin);
+   }
    claimed = claims.at(-1)?.outcome;
    step = 'wait for the deployed source';
    await waitForSource({ origin, sourceSha, signal: context.signal, versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined), again: deployAgain(options) });

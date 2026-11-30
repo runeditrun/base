@@ -3,7 +3,7 @@ import { deployPermissions } from './deploy-needs.mjs';
 // An offline plan knows the declared migrations, never which ones the hosted
 // databases have applied. Keep that distinction in the human summary.
 export function deployPlanLines(plan, declaration) {
- const lines = ['Would deploy:', `  Worker: ${plan.worker}`];
+ const lines = ['Would deploy (the Worker named above):'];
  if (plan.workersPaidLimits) lines.push(`  CPU limit: ${plan.workersPaidLimits.cpu_ms} ms on Workers Paid (account plan checked on deploy).`);
  for (const database of plan.d1) lines.push(`  D1 database: ${database.name} (${database.migrations.length} declared migration${database.migrations.length === 1 ? '' : 's'})`);
  if (!plan.d1.length) lines.push('  D1 databases: none');
