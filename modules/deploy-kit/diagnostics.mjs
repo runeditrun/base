@@ -72,7 +72,7 @@ export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
       : `rer cannot check bytes it does not have, so it changed nothing. To run this build's ${name}, record the change in migrations/rewrites.json as a reviewed rewrite from ${unconfirmed.sha256} to the file's current SHA-256 (deploy-kit README, Migration safety), then run ${again} again: rer runs it only when it proves none of it applied. Do not edit d1_migrations.`}`;
   }
   if (typeof error?.migration === 'string') return error.claimReleased
-    ? `Migration ${safe(error.migration)} did not apply: ${error.importRolledBack ? `D1 rolled back its whole import, so rer removed its claim. Fix what D1 reported, then run ${again} again` : `its import never reached D1, so rer removed its claim. Run ${again} again`}; do not edit d1_migrations.`
+    ? `Migration ${safe(error.migration)} did not apply: ${error.importRolledBack ? `D1 rolled back its whole import, so rer removed its claim. Fix what D1 reported, then run ${again} again` : `D1 never ran any of it, so rer removed its claim. Run ${again} again`}; do not edit d1_migrations.`
     : `Migration ${safe(error.migration)} was not confirmed, so its claim stays. Run ${again} again; do not edit d1_migrations: rer runs it again only when it proves none of it applied, and otherwise refuses and says why.`;
   return undefined;
 }

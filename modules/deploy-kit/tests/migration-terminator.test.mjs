@@ -185,13 +185,22 @@ test('rer deploy removes its own claim when D1 rolls an import back; a claim lef
   const sql = { schema: 'CREATE TABLE projects(id TEXT PRIMARY KEY);\nCREATE INDEX projects_name ON projects(id);', released: `${rebuild}${custody}INSERT INTO custody SELECT id FROM missing;`, other: `${fixed}\n-- edited without a rewrite record`, fixed };
   git('init', '-q');
   await commit({ 'migrations/core/0001_projects.sql': sql.schema, 'migrations/core/0002_custody.sql': sql.released });
-  const notices = [], deploy = () => main(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], { CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token }, { fetch: provider.fetch, cwd: root, notice: line => notices.push(line) });
+  // The D1 import upload to R2 fails before any HTTP status, as Spool's did (UND_ERR_INVALID_ARG).
+  let uploadFails = false;
+  const fetch = (input, init) => uploadFails && new URL(input).hostname.endsWith('.r2.cloudflarestorage.com')
+    ? Promise.reject(new TypeError('fetch failed', { cause: Object.assign(new Error('invalid content-length'), { code: 'UND_ERR_INVALID_ARG' }) })) : provider.fetch(input, init);
+  const notices = [], deploy = () => main(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], { CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token }, { fetch, cwd: root, notice: line => notices.push(line) });
   const db = () => provider.state.databases[0].db;
   const ledger = () => db().prepare('SELECT name,sha256,state FROM d1_migrations ORDER BY id').all().map(row => ({ ...row }));
-  // D1 rolled the import back whole: rer removes the claim it made, and says so.
+  // The upload failed before ingest, so D1 ran none of it: rer removes the claim it made, and says so.
+  uploadFails = true;
+  await assert.rejects(deploy(), error => error.migration === '0001_projects.sql' && error.claimReleased && /rer removed its claim.*do not edit d1_migrations/.test(migrationFailure(error)));
+  uploadFails = false;
+  assert.deepEqual(ledger(), [], 'no claim is left behind');
+  // D1 rolled the import back whole: the same.
   await assert.rejects(deploy(), error => error.message === 'd1-import-failed' && error.migration === '0002_custody.sql' && error.claimReleased
     && /rer removed its claim.*do not edit d1_migrations/.test(migrationFailure(error)));
-  assert.deepEqual(ledger().map(row => row.name), ['0001_projects.sql'], 'no claim is left behind');
+  assert.deepEqual(ledger().map(row => row.name), ['0001_projects.sql'], 'and no claim after a rollback');
   // The import's first answer is lost, so D1 may have run it: the claim stays.
   provider.fail('POST', /^\/d1\/database\/[^/]+\/import$/, { transport: true });
   await assert.rejects(deploy(), error => error.migration === '0002_custody.sql' && !error.claimReleased && /claim stays.*do not edit d1_migrations/.test(migrationFailure(error)));
