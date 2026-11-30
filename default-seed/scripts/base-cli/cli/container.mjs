@@ -9,6 +9,7 @@ import { shared } from './shared.mjs';
 import { selectedOrigin } from './local.mjs';
 import { refuse, missing } from './errors.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
+import { CloudflareEnvFileError } from '../modules/deploy-kit/env-file.mjs';
 import { deployInputs } from '../modules/container/deploy-input.mjs';
 import { ingressBindings } from '../modules/container/ssh-plan.mjs';
 import { deploySSH, sshTarget } from '../modules/container/ssh.mjs';
@@ -33,7 +34,7 @@ export async function containerCommand(project,options,out) {
  if(options.stop)return runContainer(project,options,out);
  const {localOperation}=await shared('local/operation.mjs'),{recoverInterrupted}=await shared('local/recovery.mjs');
  const operation=await localOperation(project.root,process.env.RER_LOCAL_OPERATION);
- try{await recoverInterrupted(project.root,operation);return await runContainer(project,options,out,operation);}catch(error){if(error.code==='SSH_HOST_REFUSAL')throw refuse(error.message);throw error;}finally{await operation.release();}
+ try{await recoverInterrupted(project.root,operation);return await runContainer(project,options,out,operation);}catch(error){if(error.code==='SSH_HOST_REFUSAL'||error instanceof CloudflareEnvFileError)throw refuse(error.message);throw error;}finally{await operation.release();}
 }
 async function runContainer(project,options,out,operation) {
  const {root}=project;

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { invalid, missing, refuse } from './errors.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
 import { shared } from './shared.mjs';
-import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
+import { CloudflareEnvFileError, readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 
@@ -46,6 +46,7 @@ export async function savedSecrets(root, environment) {
  try { return await readDeployEnvFile(root, savedSecretsFile(environment)); }
  catch (error) {
   if (error.code === 'ENOENT') return {};
+  if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
   throw invalid(`${savedSecretsFile(environment)} could not be read: ${error.message}. Restore it as an owned 0600 file of NAME=VALUE lines.`);
  }
 }

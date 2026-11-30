@@ -24,7 +24,8 @@ import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, owne
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { deployGuide, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
-import { keepHookSecrets } from './deploy-secrets.mjs';
+import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
+import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
 
@@ -94,6 +95,8 @@ async function deployScoped(context) {
   store.report(failure.message);
   throw failure;
  }
+ // Check the selected environment's custody before policy, builds or hooks run.
+ if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
  const local = localOnlyBinding(declaration, localOnlyKeys);
  if (local) throw refuse(`${path} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
  deployGuide(declaration);

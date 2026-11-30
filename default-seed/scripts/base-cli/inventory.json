@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.151-dev.ga3a15212",
+  "cliVersion": "0.2.151-dev.g3f85dcaa",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -399,7 +399,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "915428c425da7c9e0201e1315396aae7dacdd5ecb4c2fd0c0b0b209670aa4354"
+      "sha256": "f6960f77d873afb88aaf668907e301394ab7eed8a31ac02dd324e25260199d98"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -799,7 +799,7 @@
     },
     "cli/container.mjs": {
       "source": "cli/container.mjs",
-      "sha256": "db236aeb05f8ab8329aa220465a48ebaf83df27149e6534120b890fae5b747c2"
+      "sha256": "931e4c46fddd72cbf883a80dd623c1af9c07d203fdafef05c8484c690f41d43c"
     },
     "cli/contract-status.mjs": {
       "source": "cli/contract-status.mjs",
@@ -807,7 +807,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "75a4989b24d13c77223cee34a4bc285723154882af03423c5f797c24c9854c19"
+      "sha256": "234f929056bcf42d0575bf35dca06d24e3153a5b49571d0830a0c09d1b71424f"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -863,7 +863,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "b7784344677e2f7e33718aa140fb481edce1f7058b59d3b6a9e608cf73306763"
+      "sha256": "a172b104a8f751f8a47b184b2add8bb85dbea9ffc83f2151b75b47ed31ba6714"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -879,7 +879,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "dd414ceb78103cae48a920c1d7cdf3de358d02b01dacd77213f805f31ad1b8b9"
+      "sha256": "256b83ab4a595c291865c19d56f4dd3965ee62c766de93ef6e5d0dd103a04c6a"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -931,7 +931,7 @@
     },
     "cli/deploy-secrets.mjs": {
       "source": "cli/deploy-secrets.mjs",
-      "sha256": "1f39cd4bca738025e03e00beeb2909068689caf149362b9718b1f98cd8654b45"
+      "sha256": "d55693b574ce5d9e2eaedb58e5a049a146160326aa92e588ff4321615a311184"
     },
     "cli/deploy-settings.mjs": {
       "source": "cli/deploy-settings.mjs",
@@ -2951,7 +2951,7 @@
     },
     "modules/deploy-kit/env-file.mjs": {
       "source": "modules/deploy-kit/env-file.mjs",
-      "sha256": "e9dd51183f0c0067413284fa318d27dab9aa152314f01dc7452e9428378b5a9a"
+      "sha256": "474bcb8771db7e618140b1c6876be30605ff2e6ee7a533d049fd4ebd1fe2ad05"
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",
