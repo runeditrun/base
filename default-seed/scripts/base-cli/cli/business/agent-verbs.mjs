@@ -3,8 +3,8 @@ import { mcpClient, ownerLink } from './questions.mjs';
 import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { businessCommand } from './invocation.mjs';
-import { rows } from './agent-table.mjs';
-import { parseArguments, place, missing, Usage } from './agent-args.mjs';
+import { rows, aliases } from './agent-table.mjs';
+import { parseArguments, place, alias, missing, Usage } from './agent-args.mjs';
 import { plain, refusalText, clean } from './agent-output.mjs';
 import { waitFor, failedState, stateName, exitStillWaiting } from './agent-wait.mjs';
 import { agentUsage } from './agent-help.mjs';
@@ -66,8 +66,16 @@ async function update(row, args, control, session, say) {
 }
 const waiters = { change, update };
 
+// The argument names a row sends, or the ones a called tool's input schema declares (none if the tool is not listed).
+async function declaredBy(row, args, session) {
+ if (!Object.keys(aliases).some(short => Object.hasOwn(args, short))) return new Set();
+ if (!row.name.startsWith('call ')) return new Set([...(row.required ?? []), row.positional].filter(Boolean));
+ const tool = (await fetchTools(session)).find(item => item.name === row.tool);
+ return new Set(Object.keys(tool?.inputSchema?.properties ?? {}));
+}
+
 async function work(row, parsed, session, out) {
- const args = place(row, parsed), absent = missing(row, args), { control } = parsed;
+ const placed = place(row, parsed), args = alias(placed, await declaredBy(row, placed, session)), absent = missing(row, args), { control } = parsed;
  if (absent.length) throw new Usage(`${row.tool} needs ${absent.map(name => `--${name.replaceAll('_', '-')}`).join(', ')}. Run ~/.local/bin/rer business ${row.name.split(' ')[0]} --help.`);
  for (const flag of ['wait', 'publish']) {
   if (control[flag] && !(row.wait && (flag === 'wait' || row.tool.startsWith('change.')))) throw new Usage(`${row.name} does not take --${flag}.`);
@@ -84,7 +92,7 @@ function output(json) {
  };
 }
 
-async function listTools(session, json) {
+async function fetchTools(session) {
  const tools = [];
  let cursor;
  for (let page = 0; page < 20; page++) {
@@ -94,6 +102,11 @@ async function listTools(session, json) {
   cursor = response.result?.nextCursor;
   if (!cursor) break;
  }
+ return tools;
+}
+
+async function listTools(session, json) {
+ const tools = await fetchTools(session);
  if (json) process.stdout.write(redact(JSON.stringify({ tools })) + '\n');
  else for (const tool of tools) process.stdout.write(`${clean(tool.name, 80)}  ${clean(String(tool.description ?? '').split('\n')[0], 160)}`.trimEnd() + '\n');
 }
