@@ -132,7 +132,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     return request(input, {...init,signal:requestAbort});
   };
   // Transport must see the same outer signal when deciding whether to retry.
-  const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),budgetMigrations:command === 'deploy',...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
+  const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
   const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
