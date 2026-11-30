@@ -394,7 +394,13 @@ keeps `MAIL_PROVIDER=none` beside a new key and sends nothing); switching
 `MAIL_PROVIDER` to a provider needs that provider's sender and key in the same
 change; `MAIL_PROVIDER=none` with a sending setting is refused; and the relay is
 refused on a seed that declares no `MAIL_RELAY_URL` secret, naming its own
-provider's command instead.
+provider's command instead. A change that moves `MAIL_PROVIDER` off the relay
+(to the seed's own provider or to `none`) removes the held `MAIL_RELAY_URL` in
+a following version, so a later connected `rer deploy` keeps that mail instead
+of reading the new key as a dead relay key; revoke the relay's sender with
+`rer business call mail.sender.revoke --tool NAME`. Going back to a provider
+after `MAIL_PROVIDER=none` is the same full change again (for the relay, a
+fresh `mail.sender` or a connected `rer deploy`).
 
 **Mail from the Business this computer is connected to.** A seed that declares
 `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL` and `MAIL_API_KEY` as deploy

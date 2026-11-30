@@ -27,7 +27,7 @@ export function mailSwitch(declaration) {
 export function mailOnLater({ relay, own } = {}, environment = 'production') {
  const deploy = `~/.local/bin/rer deploy --environment ${environment}`;
  const lines = [];
- if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`~/.local/bin/rer business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}.`);
+ if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`~/.local/bin/rer business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then deletes the file.`);
  if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
  if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
  return `Turn mail on later: ${lines.join(' Or ')}`;
@@ -68,8 +68,17 @@ export function checkMailSecretChange(declaration, named, env, again) {
   }
  } else if (['sendgrid', 'resend'].includes(provider)) {
   if (item('MAIL_FROM') && !named.includes('MAIL_FROM') && !realSender(declaration.vars?.MAIL_FROM)) needed.push('MAIL_FROM');
-  const keys = OWN_KEYS.filter(item);
+  // The provider's own key: MAIL_API_KEY, its native key or the shared provider key, never the other provider's.
+  const keys = OWN_KEYS.filter(name => item(name) && name !== (provider === 'sendgrid' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY'));
   if (keys.length && !keys.some(name => named.includes(name))) needed.push(keys[0]);
  }
  if (needed.length) throw missing(`MAIL_PROVIDER=${provider} sends only with ${needed.join(', ')} set in the same change: the Worker would otherwise switch provider and keep the sender and key it holds (none after an install with mail off). Put ${needed.length > 1 ? 'them' : 'it'} in the environment or an owned 0600 --env-file and run ${full([...named, ...needed])}. Nothing was changed.`);
+}
+
+/** A change that moves MAIL_PROVIDER off the relay (to the seed's own provider or to none): the Worker may still hold the
+ * relay's MAIL_RELAY_URL, and with all four relay settings held a later connected `rer deploy` would read the new key as a
+ * dead relay key and put the relay back. The caller removes MAIL_RELAY_URL in a following version. */
+export function leavesRelay(declaration, named, env) {
+ const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
+ return Boolean(item('MAIL_RELAY_URL') && item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') && !named.includes('MAIL_RELAY_URL') && env[item('MAIL_PROVIDER').environment]?.trim() !== 'rer');
 }

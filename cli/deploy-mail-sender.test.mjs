@@ -153,6 +153,13 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  // The seed's own provider is the same kind of change.
  assert.equal((await change('own.env', { MAIL_PROVIDER: 'resend', MAIL_FROM: productionSender, MAIL_API_KEY: 'r'.repeat(43) }, 'MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY')).code, 0);
  assert.equal(held().MAIL_PROVIDER, 'resend');
+ // Leaving the relay removes its URL, so a later connected deploy keeps the owner's own provider and asks for no sender.
+ assert.equal(held().MAIL_RELAY_URL, undefined);
+ const senders = issued();
+ assert.equal((await deploy()).code, 0);
+ assert.equal(issued(), senders);
+ assert.equal(held().MAIL_PROVIDER, 'resend');
+ assert.equal(held().MAIL_API_KEY, 'r'.repeat(43));
  // A seed with no MAIL_RELAY_URL secret cannot be pointed at the relay by a secret change: refused before any request.
  const declarationPath = join(f.root, 'deploy.json'), declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
  declaration.secrets = declaration.secrets.filter(item => item.binding !== 'MAIL_RELAY_URL');
