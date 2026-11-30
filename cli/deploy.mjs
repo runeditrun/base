@@ -1,6 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
+import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
@@ -55,12 +56,13 @@ export function ownerDeploy(declarationPath, lifecycle) {
   if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
   let production, ownerInput, signIn, mailOff, sender, relayMail = {};
   if (!change.length) {
+   const businessConnection = deployBusiness(signal);
    production = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
-   sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys,
+   sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
     name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
     credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });
@@ -85,7 +87,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
    if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
    if (!options.dryRun) committedSource(root, options);
-   ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, env: production.env });
+   ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
    await checkBuild();
    await refuseLocalEnvOutput(root);
