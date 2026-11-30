@@ -52,8 +52,11 @@ export function checkMailSecretChange(declaration, named, env, again) {
  const full = names => `${again} --set-secret ${inOrder([...new Set(names)]).join(',')}`;
  const left = declared.filter(name => !named.includes(name) && present(value(name)));
  if (left.length) throw refuse(`--set-secret ${named.join(',')} changes this Worker's mail, and the environment or --env-file also sets ${left.join(', ')}, which this change would not send: the Worker would keep what it holds (after an install with mail off, MAIL_PROVIDER=none, and nothing is sent). Set them together: ${full([...named, ...left])}. Nothing was changed.`);
- if (!named.includes('MAIL_PROVIDER')) return;
- const provider = value('MAIL_PROVIDER').trim();
+ const provider = named.includes('MAIL_PROVIDER') ? value('MAIL_PROVIDER').trim() : undefined;
+ // The relay URL is only ever set with the relay selected: beside another provider's key it would hand a later connected
+ // deploy all four relay names, and that deploy would replace the key with a relay sender.
+ if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the values \`~/.local/bin/rer business call mail.sender\` gave. Nothing was changed.`);
+ if (provider === undefined) return;
  if (provider === 'none') {
   const sending = named.filter(name => SENDING.includes(name));
   if (sending.length) throw refuse(`MAIL_PROVIDER=none turns outbound email off, and ${sending.join(', ')} would bind a way to send. Set MAIL_PROVIDER=none on its own, then remove ${sending.length > 1 ? 'them' : 'it'} with ${again} --unset-secret ${sending.join(',')}. Nothing was changed.`);
@@ -82,3 +85,6 @@ export function leavesRelay(declaration, named, env) {
  const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
  return Boolean(item('MAIL_RELAY_URL') && item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') && !named.includes('MAIL_RELAY_URL') && env[item('MAIL_PROVIDER').environment]?.trim() !== 'rer');
 }
+
+/** The relay's settings by binding, as this declaration lists them as deploy secrets. */
+export const relayBindings = declaration => RELAY.filter(name => secretsOf(declaration).some(item => item.binding === name));

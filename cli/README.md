@@ -399,8 +399,10 @@ provider's command instead. A change that moves `MAIL_PROVIDER` off the relay
 a following version, so a later connected `rer deploy` keeps that mail instead
 of reading the new key as a dead relay key; revoke the relay's sender with
 `rer business call mail.sender.revoke --tool NAME`. Going back to a provider
-after `MAIL_PROVIDER=none` is the same full change again (for the relay, a
-fresh `mail.sender` or a connected `rer deploy`).
+after `MAIL_PROVIDER=none` is the same full change again; for the relay, the
+four-name `--set-secret` with a fresh `mail.sender` answer (a connected
+`rer deploy` leaves a Worker that still holds a key alone). `MAIL_RELAY_URL` is
+set only together with `MAIL_PROVIDER=rer`.
 
 **Mail from the Business this computer is connected to.** A seed that declares
 `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL` and `MAIL_API_KEY` as deploy

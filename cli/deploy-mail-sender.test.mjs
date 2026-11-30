@@ -160,6 +160,18 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  assert.equal(issued(), senders);
  assert.equal(held().MAIL_PROVIDER, 'resend');
  assert.equal(held().MAIL_API_KEY, 'r'.repeat(43));
+ // The relay URL alone beside the owner's key would rebuild that shape: refused.
+ assert.equal((await change('url.env', { MAIL_RELAY_URL: answer.MAIL_RELAY_URL }, 'MAIL_RELAY_URL')).code, 4);
+ assert.equal(held().MAIL_RELAY_URL, undefined);
+ // Mail off on a Worker that holds no relay URL retires nothing: once its sender and key are gone, a connected deploy
+ // binds the relay whole, URL included.
+ assert.equal((await change('off.env', { MAIL_PROVIDER: 'none' }, 'MAIL_PROVIDER')).code, 0);
+ f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => !['MAIL_FROM', 'MAIL_API_KEY'].includes(name));
+ const relayAgain = await deploy();
+ assert.equal(relayAgain.code, 0, relayAgain.text);
+ assert.equal(issued(), senders + 1);
+ assert.equal(held().MAIL_PROVIDER, 'rer');
+ assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
  // A seed with no MAIL_RELAY_URL secret cannot be pointed at the relay by a secret change: refused before any request.
  const declarationPath = join(f.root, 'deploy.json'), declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
  declaration.secrets = declaration.secrets.filter(item => item.binding !== 'MAIL_RELAY_URL');

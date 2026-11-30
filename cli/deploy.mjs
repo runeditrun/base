@@ -1,7 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
-import { refuseUndeclaredRelay, checkMailSecretChange, leavesRelay } from './deploy-mail-change.mjs';
+import { refuseUndeclaredRelay, checkMailSecretChange, leavesRelay, relayBindings } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -131,12 +131,13 @@ export function ownerDeploy(declarationPath, lifecycle) {
     step = 'secrets';
     const bindings = (options.setSecret ?? options.unsetSecret).split(','), flag = options.setSecret ? '--set' : '--unset';
     await owner('secret', [...bindings.flatMap(binding => [flag, binding]), ...(state ? ['--state', state] : [])]);
-    if (options.setSecret && leavesRelay(declaration, bindings, env)) {
-     // Off the relay: its URL goes too (a no-op when the Worker does not hold it), so a later connected deploy keeps this mail.
+    // Off the relay: a held relay URL goes too, so a later connected deploy keeps this mail. Only when held: removing a
+    // name the Worker does not hold still retires it from later deploys.
+    if (options.setSecret && leavesRelay(declaration, bindings, env) && (await owner('address', state ? ['--state', state] : [])).liveSecrets.includes('MAIL_RELAY_URL')) {
      try { await owner('secret', ['--unset', 'MAIL_RELAY_URL', ...(state ? ['--state', state] : [])]); }
      catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set, but removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
      await forgetMailBusiness(root, environment);
-     store.report(`Removed MAIL_RELAY_URL with it: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
+     store.report(`Removed MAIL_RELAY_URL in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
     }
     store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
     return { bindings, present: Boolean(options.setSecret), deployed: false };
@@ -161,6 +162,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
    if (claimed === undefined) await linked(env[declared(claim?.tokenField ?? 'SETUP_TOKEN')?.environment]);
    step = 'verify hosted setup';
    await checkHostedSetup({ origin: deployed.origin, claimed: claimed ?? ownerClaim?.outcome, signal });
+   // A fresh sender's settings the upload did not send (held ones it kept, or one an earlier --unset-secret retired) are set now.
+   if (sender?.values) sender.replace = [...new Set([...sender.replace, ...relayBindings(declaration).filter(binding => !deployed.sentSecrets.includes(binding))])];
    if (sender?.replace?.length) {
     // The upload kept what the Worker held (the kit never replaces a held secret): switch those to the sender's now.
     step = 'secrets';
