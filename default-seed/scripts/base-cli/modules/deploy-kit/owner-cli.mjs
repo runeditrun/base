@@ -62,7 +62,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], notice = line => console.error(line), onCreated} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -86,6 +86,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   try { declaration = JSON.parse(await regularBytes(resolve(root,values.declaration),256 * 1024)); }
   catch (error) { throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration'); }
   assert(typeof declaration?.project === 'string','missing-owner-project');
+  // A declaration that names no crons deploys the Cron Triggers the seed's own Worker configuration declares (`crons`, read by rer).
+  if (crons !== undefined && declaration.crons === undefined) declaration = {...declaration,crons:[...crons]};
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);

@@ -28,6 +28,7 @@ import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines } from './deploy-plan.mjs';
+import { deployCrons } from './scheduled.mjs';
 import { relative } from 'node:path';
 
 export function ownerDeploy(declarationPath, lifecycle) {
@@ -79,12 +80,14 @@ export function ownerDeploy(declarationPath, lifecycle) {
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
+  const crons = await deployCrons(root, adapter, declaration).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
+  if (crons?.length) store.report(`Scheduled triggers from the Worker configuration (${declarationPath} names none): ${crons.join(', ')}`);
   const { createRedaction } = await shared('redaction.mjs');
   const redaction = createRedaction();
   redaction.addSecrets((await settingKinds({ declaration, setupManifest })).privateValues(env));
   const claim = setupManifest?.steps?.find(item => item.type === 'owner-claim');
   const declared = binding => (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(item => item?.binding === binding);
-  const owner = async (command, extra = [], values = env, more = {}) => main([command, '--declaration', declarationPath, '--environment', environment, ...(['dry-run', 'local-plan', 'deploy', 'health'].includes(command) ? await deployProductArguments(root, productDirectory) : []), ...extra], values, { cwd: root, localOnlyKeys, signal, ...more });
+  const owner = async (command, extra = [], values = env, more = {}) => main([command, '--declaration', declarationPath, '--environment', environment, ...(['dry-run', 'local-plan', 'deploy', 'health'].includes(command) ? await deployProductArguments(root, productDirectory) : []), ...extra], values, { cwd: root, localOnlyKeys, signal, crons, ...more });
   // Keep confirmed creation events across deploy and the independent health call.
   const created = [];
   let step = 'deploy', deployed;

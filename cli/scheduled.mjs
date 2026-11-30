@@ -48,6 +48,14 @@ export async function declaredCrons(root, adapter) {
  return first?.crons ?? [];
 }
 
+// The Cron Triggers a hosted deploy gives the Worker when its deploy declaration names
+// none: the ones the Worker configuration declares, which `rer dev` runs too. A
+// declaration's own `crons` wins; an adapter with `scheduled: false` declares none.
+export async function deployCrons(root, adapter, declaration) {
+ if (declaration?.crons !== undefined || adapter?.scheduled === false) return undefined;
+ return declaredCrons(root, adapter);
+}
+
 // Fire each matching cron at the start of its minute until `signal` aborts.
 // `report` receives one record per run: { cron, ok, status?, ms, error? }.
 export function runScheduled({ crons, url, path = '/cdn-cgi/handler/scheduled', signal, report, now = () => new Date(), fetchImpl = fetch, runTimeout = 300000 }) {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Scheduled jobs
+
+- `rer deploy` gives the Worker the Cron Triggers the seed's `wrangler.jsonc` (or `wrangler.json`, `wrangler.toml`, a deploy template) declares when its `deploy.json` names no `crons`: the same ones `rer dev` runs, named in one line before the upload. Before, 27 of 58 released seeds (Platter, Beam, Nectar, Inkwell and others whose `deploy.json` lists no `crons`) went live with no schedule, so their reminders, digests and checks never ran hosted. A `deploy.json` that names `crons` still decides; nothing in a seed changes. A seed takes it by bumping its rer pin.
+
 ### Migrations
 
 - `rer deploy` clears its own stale migration claim. When a D1 import provably ran none of a migration (D1 asked for the file and the upload, or anything else, failed before ingest was sent, as with `D1 import upload: no HTTP status (UND_ERR_INVALID_ARG)`; or D1 answered `status: error`, rolling the whole file back), the failing deploy removes the `applying` claim it made and says `Migration <name> did not apply: … so rer removed its claim. Run <rer deploy command> again; do not edit d1_migrations.` The next deploy runs the migration as new, including a migration with no table or column rer can check and a migration whose SQL was fixed after D1 rejected it. Before, the claim stayed: an outside agent hand-deleted it with `wrangler d1 execute` (Oncall on 0.2.131, Spool on 0.2.135), and the next deploy of such a migration was refused with a `DELETE FROM d1_migrations` command. A claim the run did not make, or an import whose outcome D1 did not report, is still refused when rer cannot prove none of it applied, and says so. No message asks anyone to edit `d1_migrations`: a claim on changed bytes names the SHA-256 to record a reviewed rewrite from.
