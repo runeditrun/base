@@ -80,7 +80,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
-  const crons = await deployCrons(root, adapter, declaration).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
+  // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
+  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
   if (crons?.length) store.report(`Scheduled triggers from the Worker configuration (${declarationPath} names none): ${crons.join(', ')}`);
   const { createRedaction } = await shared('redaction.mjs');
   const redaction = createRedaction();

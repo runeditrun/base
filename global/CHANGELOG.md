@@ -4,7 +4,7 @@
 
 ### Scheduled jobs
 
-- `rer deploy` gives the Worker the Cron Triggers the seed's `wrangler.jsonc` (or `wrangler.json`, `wrangler.toml`, a deploy template) declares when its `deploy.json` names no `crons`: the same ones `rer dev` runs, named in one line before the upload. Before, 27 of 58 released seeds (Platter, Beam, Nectar, Inkwell and others whose `deploy.json` lists no `crons`) went live with no schedule, so their reminders, digests and checks never ran hosted. A `deploy.json` that names `crons` still decides; nothing in a seed changes. A seed takes it by bumping its rer pin.
+- `rer deploy` gives the Worker the Cron Triggers the seed's `wrangler.jsonc` (or `wrangler.json`, `wrangler.toml`, a deploy template) declares when its `deploy.json` names no `crons`: the same ones `rer dev` runs, named in one line before the upload. Before, 27 of 58 released seeds (Platter, Beam, Nectar, Inkwell and others whose `deploy.json` lists no `crons`) went live with no schedule, so their reminders, digests and checks never ran hosted. A `deploy.json` that names `crons` still decides; nothing in a seed changes. A seed takes it by bumping its rer pin. Workers Free allows five Cron Triggers per account, so an account holding several such seeds may need Workers Paid. A live schedule the seed does not declare is still refused (`cron-drift`), never removed; going back to an older rer after this one set the schedules needs them cleared first.
 
 ### Migrations
 
