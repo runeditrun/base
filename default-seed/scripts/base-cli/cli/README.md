@@ -374,8 +374,35 @@ declaration keeps today's refusal for `none` too, and `none` together with a
 mail credential (`MAIL_API_KEY`, `SENDGRID_API_KEY`, `RESEND_API_KEY`,
 `MAIL_PROVIDER_API_KEY`, `MAIL_ACCOUNT_ID` or `MAIL_RELAY_URL`) refuses before
 anything is built or uploaded. The seed owns what an installation does with mail
-off, and turning mail on later is a `rer deploy --set-secret` of the provider
-inputs the seed documents.
+off. The mail-off notice names the commands that turn mail on later for the
+seed's declaration:
+
+- Run Edit Run's relay (a seed declaring the four relay settings below as deploy
+  secrets): `rer deploy` from a computer connected to a Business, with no
+  `MAIL_*` settings in the environment or `--env-file`, gets the sender and
+  switches the held `MAIL_PROVIDER=none` in one version. An agent that asked
+  `rer business call mail.sender` itself writes the answer's settings and key
+  to an owned 0600 env file and runs
+  `rer deploy --env-file FILE --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY`.
+- The seed's own provider (`MAIL_PROVIDER` declared as a deploy secret):
+  `rer deploy --env-file FILE --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY`.
+
+A secret change that touches mail is checked as a whole before any provider
+request: a mail setting in the environment or `--env-file` that the change does
+not name is refused with the full `--set-secret` list (otherwise the Worker
+keeps `MAIL_PROVIDER=none` beside a new key and sends nothing); switching
+`MAIL_PROVIDER` to a provider needs that provider's sender and key in the same
+change; `MAIL_PROVIDER=none` with a sending setting is refused; and the relay is
+refused on a seed that declares no `MAIL_RELAY_URL` secret, naming its own
+provider's command instead. A change that moves `MAIL_PROVIDER` off the relay
+(to the seed's own provider or to `none`) removes the held `MAIL_RELAY_URL` in
+a following version, so a later connected `rer deploy` keeps that mail instead
+of reading the new key as a dead relay key; revoke the relay's sender with
+`rer business call mail.sender.revoke --tool NAME`. Going back to a provider
+after `MAIL_PROVIDER=none` is the same full change again; for the relay, the
+four-name `--set-secret` with a fresh `mail.sender` answer (a connected
+`rer deploy` leaves a Worker that still holds a key alone). `MAIL_RELAY_URL` is
+set only together with `MAIL_PROVIDER=rer`.
 
 **Mail from the Business this computer is connected to.** A seed that declares
 `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL` and `MAIL_API_KEY` as deploy

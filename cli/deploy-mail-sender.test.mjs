@@ -27,7 +27,7 @@ function businessDoor(origin, keyFor) {
  return { calls, fetch, senders };
 }
 
-test('rer deploy gets owner-only relay mail from the connected Business, keeps it on redeploy, replaces a dead key, never replaces a sender of another Worker, and says mail is off without one', async t => {
+test('rer deploy gets owner-only relay mail from the connected Business, keeps it on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
  const f = await deployProviderFixture(t, { originVar: 'AUTH_ORIGIN', publicOriginSetting: 'PUBLIC_ORIGIN', vars: { MAIL_PROVIDER: 'resend' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  // A seed that signs its owner in without mail (`mailOffSignIn`) can deploy with mail off.
  await writeFile(join(f.root, 'adapter.mjs'), (await readFile(join(f.root, 'adapter.mjs'), 'utf8')).replace('const lifecycle = {', "const lifecycle = {mailOffSignIn:'rer signin',"));
@@ -54,6 +54,8 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  assert.equal(off.code, 0, off.text);
  assert.equal(held().MAIL_PROVIDER, 'none');
  assert.equal(door.calls.length, 0);
+ // The mail-off notice names the one secret change that switches to the relay.
+ assert.ok(off.text.includes('--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY'), off.text);
 
  // Connected: the deploy asks the door once for this tool's sender and the Worker holds the relay settings and key.
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
@@ -126,4 +128,67 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  f.provider.state.secrets.push({ name: 'SENDGRID_API_KEY', value: 'own' });
  await deploy();
  assert.equal(issued(), 2);
+ f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => name !== 'SENDGRID_API_KEY');
+
+ // Mail off, then on later by hand, the way an agent that asked mail.sender itself does: one secret change of the
+ // relay's four settings. A change that would leave MAIL_PROVIDER=none beside a new key is refused and changes nothing.
+ const change = async (file, values, names) => {
+  await writeFile(join(f.root, file), Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join(''), { mode: 0o600 });
+  output.length = 0; const code = await f.run('--env-file', file, '--set-secret', names); return { code, text: output.join('') };
+ };
+ assert.equal((await change('off.env', { MAIL_PROVIDER: 'none' }, 'MAIL_PROVIDER')).code, 0);
+ const relayNames = 'MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY', manual = 'm'.repeat(43);
+ const answer = { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, MAIL_API_KEY: manual };
+ const offHeld = held(), partial = await change('relay.env', answer, 'MAIL_API_KEY');
+ assert.equal(partial.code, 4, partial.text);
+ assert.ok(partial.text.includes(`--set-secret ${relayNames}`), partial.text);
+ assert.deepEqual(held(), offHeld);
+ assert.equal((await change('provider.env', { MAIL_PROVIDER: 'rer' }, 'MAIL_PROVIDER')).code, 3, 'a relay without its URL and key is refused');
+ assert.deepEqual(held(), offHeld);
+ const manualOn = await change('relay.env', answer, relayNames);
+ assert.equal(manualOn.code, 0, manualOn.text);
+ assert.equal(held().MAIL_PROVIDER, 'rer');
+ assert.equal(held().MAIL_API_KEY, manual);
+ assert.ok(!manualOn.text.includes(manual));
+ // The seed's own provider is the same kind of change.
+ assert.equal((await change('own.env', { MAIL_PROVIDER: 'resend', MAIL_FROM: productionSender, MAIL_API_KEY: 'r'.repeat(43) }, 'MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY')).code, 0);
+ assert.equal(held().MAIL_PROVIDER, 'resend');
+ // Leaving the relay removes its URL, so a later connected deploy keeps the owner's own provider and asks for no sender.
+ assert.equal(held().MAIL_RELAY_URL, undefined);
+ const senders = issued();
+ assert.equal((await deploy()).code, 0);
+ assert.equal(issued(), senders);
+ assert.equal(held().MAIL_PROVIDER, 'resend');
+ assert.equal(held().MAIL_API_KEY, 'r'.repeat(43));
+ // The relay URL alone beside the owner's key would rebuild that shape: refused.
+ assert.equal((await change('url.env', { MAIL_RELAY_URL: answer.MAIL_RELAY_URL }, 'MAIL_RELAY_URL')).code, 4);
+ assert.equal(held().MAIL_RELAY_URL, undefined);
+ // Mail off on a Worker that holds no relay URL retires nothing: once its sender and key are gone, a connected deploy
+ // binds the relay whole, URL included.
+ assert.equal((await change('off.env', { MAIL_PROVIDER: 'none' }, 'MAIL_PROVIDER')).code, 0);
+ f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => !['MAIL_FROM', 'MAIL_API_KEY'].includes(name));
+ const relayAgain = await deploy();
+ assert.equal(relayAgain.code, 0, relayAgain.text);
+ assert.equal(issued(), senders + 1);
+ assert.equal(held().MAIL_PROVIDER, 'rer');
+ assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // The switch after the upload fails: the new key is only on the Worker, so the printed way on is revoke, then deploy.
+ f.provider.state.secrets = [{ name: 'MAIL_PROVIDER', value: 'none' }];
+ f.provider.fail('PUT', /\/secrets$/, { status: 400 });
+ const unfinished = await deploy();
+ assert.equal(unfinished.code, 4, unfinished.text);
+ assert.match(unfinished.text, /mail\.sender\.revoke/);
+ assert.equal(held().MAIL_PROVIDER, 'none');
+ // Revoked (the Business lists no live sender for it): a plain deploy issues another and switches the relay on whole.
+ const finished = await deploy();
+ assert.equal(finished.code, 0, finished.text);
+ assert.equal(held().MAIL_PROVIDER, 'rer');
+ assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // A seed with no MAIL_RELAY_URL secret cannot be pointed at the relay by a secret change: refused before any request.
+ const declarationPath = join(f.root, 'deploy.json'), declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
+ declaration.secrets = declaration.secrets.filter(item => item.binding !== 'MAIL_RELAY_URL');
+ await writeFile(declarationPath, JSON.stringify(declaration));
+ const writes = f.provider.state.writes.length;
+ assert.equal((await change('relay.env', answer, 'MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY')).code, 4);
+ assert.equal(f.provider.state.writes.length, writes);
 });

@@ -1,0 +1,90 @@
+import { missing, refuse } from './errors.mjs';
+import { realSender } from './production-mail.mjs';
+import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';
+
+// Turning mail on after an install with mail off (MAIL_PROVIDER=none) is a change of the Worker's mail settings as a
+// whole. The settings a secret change can set are the ones the declaration lists as deploy secrets; whatever it does not
+// name, the Worker keeps, so a key set beside a held MAIL_PROVIDER=none leaves mail off. These checks run before any
+// provider request and refuse a change that would leave the mail settings in pieces.
+const RELAY = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'];
+const OWN_KEYS = ['MAIL_API_KEY', 'SENDGRID_API_KEY', 'RESEND_API_KEY', 'MAIL_PROVIDER_API_KEY'];
+const MAIL = [...new Set([...RELAY, ...OWN_KEYS, 'MAIL_ACCOUNT_ID'])];
+const SENDING = MAIL.filter(name => !['MAIL_PROVIDER', 'MAIL_FROM'].includes(name));
+const present = value => typeof value === 'string' && Boolean(value.trim());
+const secretsOf = declaration => (Array.isArray(declaration.secrets) ? declaration.secrets : []).filter(item => typeof item?.binding === 'string');
+const inOrder = names => MAIL.filter(name => names.includes(name)).concat(names.filter(name => !MAIL.includes(name)));
+
+/** What a secret change can switch on this declaration: `relay` when all four relay settings are deploy secrets, and `own`,
+ * the names that put the seed on its own provider (empty when MAIL_PROVIDER is not a deploy secret). */
+export function mailSwitch(declaration) {
+ const secrets = secretsOf(declaration), has = name => secrets.some(item => item.binding === name);
+ const key = OWN_KEYS.find(has);
+ const own = has('MAIL_PROVIDER') ? ['MAIL_PROVIDER', ...(has('MAIL_FROM') ? ['MAIL_FROM'] : []), ...(key ? [key] : [])] : [];
+ return { relay: RELAY.every(has), own };
+}
+
+/** The sentence a mail-off deploy ends with: the exact commands that turn mail on for this declaration. */
+export function mailOnLater({ relay, own } = {}, environment = 'production') {
+ const deploy = `~/.local/bin/rer deploy --environment ${environment}`;
+ const lines = [];
+ if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`~/.local/bin/rer business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then deletes the file.`);
+ if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
+ if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
+ return `Turn mail on later: ${lines.join(' Or ')}`;
+}
+
+/** A secret change naming MAIL_RELAY_URL or MAIL_PROVIDER=rer on a declaration without a MAIL_RELAY_URL secret: say that
+ * this seed cannot take the relay by a secret change, before the generic undeclared-name refusal. */
+export function refuseUndeclaredRelay(declaration, named, env, again) {
+ const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
+ if (item('MAIL_RELAY_URL')) return;
+ const provider = item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') ? env[item('MAIL_PROVIDER').environment]?.trim() : undefined;
+ if (!named.includes('MAIL_RELAY_URL') && provider !== 'rer') return;
+ const { own } = mailSwitch(declaration);
+ throw refuse(`This seed does not declare MAIL_RELAY_URL as a deploy secret, so a secret change cannot point it at Run Edit Run's relay.${own.length > 1 ? ` Use its own provider instead: ${again} --set-secret ${own.join(',')} with those settings in the env file.` : ''} The seed takes the relay once its deploy.json lists ${RELAY.join(', ')} as optional secrets. Nothing was changed.`);
+}
+
+/** Every mail setting a change touches goes in one version, and a provider switch names everything that provider sends with. */
+export function checkMailSecretChange(declaration, named, env, again) {
+ const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
+ const declared = MAIL.filter(item), value = name => env[item(name).environment];
+ if (!named.some(name => declared.includes(name))) return;
+ const full = names => `${again} --set-secret ${inOrder([...new Set(names)]).join(',')}`;
+ const left = declared.filter(name => !named.includes(name) && present(value(name)));
+ if (left.length) throw refuse(`--set-secret ${named.join(',')} changes this Worker's mail, and the environment or --env-file also sets ${left.join(', ')}, which this change would not send: the Worker would keep what it holds (after an install with mail off, MAIL_PROVIDER=none, and nothing is sent). Set them together: ${full([...named, ...left])}. Nothing was changed.`);
+ const provider = named.includes('MAIL_PROVIDER') ? value('MAIL_PROVIDER').trim() : undefined;
+ // The relay URL is only ever set with the relay selected: beside another provider's key it would hand a later connected
+ // deploy all four relay names, and that deploy would replace the key with a relay sender.
+ if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the values \`~/.local/bin/rer business call mail.sender\` gave. Nothing was changed.`);
+ if (provider === undefined) return;
+ if (provider === 'none') {
+  const sending = named.filter(name => SENDING.includes(name));
+  if (sending.length) throw refuse(`MAIL_PROVIDER=none turns outbound email off, and ${sending.join(', ')} would bind a way to send. Set MAIL_PROVIDER=none on its own, then remove ${sending.length > 1 ? 'them' : 'it'} with ${again} --unset-secret ${sending.join(',')}. Nothing was changed.`);
+  return;
+ }
+ let needed = [];
+ if (provider === 'rer') {
+  needed = ['MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].filter(name => item(name) && !named.includes(name));
+  if (!needed.length) {
+   try { validateRerConfig({ relayUrl: value('MAIL_RELAY_URL') }); }
+   catch { throw refuse(`MAIL_RELAY_URL must be the https relay URL that \`~/.local/bin/rer business call mail.sender\` gave, exactly as given. Nothing was changed.`); }
+  }
+ } else if (['sendgrid', 'resend'].includes(provider)) {
+  if (item('MAIL_FROM') && !named.includes('MAIL_FROM') && !realSender(declaration.vars?.MAIL_FROM)) needed.push('MAIL_FROM');
+  // The provider's own key: MAIL_API_KEY, its native key or the shared provider key, never the other provider's.
+  const keys = OWN_KEYS.filter(name => item(name) && name !== (provider === 'sendgrid' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY'));
+  if (keys.length && !keys.some(name => named.includes(name))) needed.push(keys[0]);
+ }
+ if (needed.length) throw missing(`MAIL_PROVIDER=${provider} sends only with ${needed.join(', ')} set in the same change: the Worker would otherwise switch provider and keep the sender and key it holds (none after an install with mail off). Put ${needed.length > 1 ? 'them' : 'it'} in the environment or an owned 0600 --env-file and run ${full([...named, ...needed])}. Nothing was changed.`);
+}
+
+/** A change that moves MAIL_PROVIDER off the relay (to the seed's own provider or to none): the Worker may still hold the
+ * relay's MAIL_RELAY_URL, and with all four relay settings held a later connected `rer deploy` would read the new key as a
+ * dead relay key and put the relay back. The caller removes MAIL_RELAY_URL in a following version. */
+export function leavesRelay(declaration, named, env) {
+ const secrets = secretsOf(declaration), item = name => secrets.find(entry => entry.binding === name);
+ return Boolean(item('MAIL_RELAY_URL') && item('MAIL_PROVIDER') && named.includes('MAIL_PROVIDER') && !named.includes('MAIL_RELAY_URL') && env[item('MAIL_PROVIDER').environment]?.trim() !== 'rer');
+}
+
+/** The relay's settings by binding, as this declaration lists them as deploy secrets. */
+export const relayBindings = declaration => RELAY.filter(name => secretsOf(declaration).some(item => item.binding === name));
