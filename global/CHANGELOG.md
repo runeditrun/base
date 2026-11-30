@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Sign-in mail
+
+- `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
+
 ### Scheduled jobs
 
 - `rer deploy` gives the Worker the Cron Triggers the seed's `wrangler.jsonc` (or `wrangler.json`, `wrangler.toml`, a deploy template) declares when its `deploy.json` names no `crons`: the same ones `rer dev` runs, named in one line before the upload. Before, 27 of 58 released seeds (Platter, Beam, Nectar, Inkwell and others whose `deploy.json` lists no `crons`) went live with no schedule, so their reminders, digests and checks never ran hosted. A `deploy.json` that names `crons` still decides; nothing in a seed changes. A seed takes it by bumping its rer pin. Workers Free allows five Cron Triggers per account, so an account holding several such seeds may need Workers Paid. A live schedule the seed does not declare is still refused (`cron-drift`), never removed; going back to an older rer after this one set the schedules needs them cleared first.

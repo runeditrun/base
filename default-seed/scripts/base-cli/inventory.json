@@ -807,7 +807,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "234f929056bcf42d0575bf35dca06d24e3153a5b49571d0830a0c09d1b71424f"
+      "sha256": "85f1f265926af1109a05c917fc308d66ec6bd5e20a1e7d09dc500dabc0e4e874"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1159,7 +1159,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "56f34548969d24d1e5a2fca9b87d650f7ec9923a0ca27c43bc141fce44361949"
+      "sha256": "0ae8ca2c2fa1517f6b606b6c3142712667bb58e889cbca2dc172705eff897367"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1341,9 +1341,13 @@
       "source": "cli/shared.mjs",
       "sha256": "38bdde3688e3206fb76b6c3f6d407e9c733231443f312648ce4e5fd898da26d3"
     },
+    "cli/signin-mail.mjs": {
+      "source": "cli/signin-mail.mjs",
+      "sha256": "e6b66ea43e665c02326fca5ef93fff05c4dbb511e657586c639107df0075c4ac"
+    },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "8861ca57b262c5907b86d380a191518d0e6f4f08745ffaed6f5d073bd793e331"
+      "sha256": "07dc4e54fbdb0b7256299e5f51aa6b427cc0870670c6a1ddc86974154f8828fa"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",

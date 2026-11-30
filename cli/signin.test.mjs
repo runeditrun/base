@@ -110,6 +110,40 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  assert.equal((await h.app.call('/auth/email', { method: 'POST', input: { email: 'member@example.com' }, cookie: cookie.split(';')[0] })).status, 409, 'an address another operator holds is refused');
  // The next link names the corrected owner.
  assert.equal((await h.signin()).owner, 'owner-real@example.com');
+
+ // --mail asks the deployed tool itself, at its recorded address and through its own door, for OWNER_EMAIL's sign-in
+ // mail, with no Cloudflare credentials. The tool here is Base operator-auth (a mail limit of one) at that address.
+ const origin = JSON.parse(await readFile(join(h.root, '.rer/deploy/production.json'), 'utf8')).receipt.origin;
+ const tool = await runtime({ origin, emailLimit: 1 });
+ t.after(() => tool.close());
+ await tool.bootstrap();
+ const asked = [];
+ const toTool = async (input, init) => {
+  const url = new URL(input);
+  asked.push({ url: url.href, headers: init.headers });
+  return tool.call(url.pathname, { method: init.method, input: JSON.parse(init.body), origin: init.headers.origin, headers: { 'Sec-Fetch-Site': init.headers['sec-fetch-site'] } });
+ };
+ const mail = async () => {
+  const saved = Object.fromEntries(['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'OWNER_EMAIL'].map(name => [name, process.env[name]]));
+  for (const name of Object.keys(saved)) delete process.env[name];
+  process.env.OWNER_EMAIL = 'Owner@Example.com';
+  const lines = [];
+  try { return { result: await signinCommand({ root: h.root, profile: 'first-party', adapter: { deploy: Object.assign(async () => {}, { declaration: 'deploy.json' }) } }, { environment: 'production', mail: true }, { human: line => lines.push(line) }, { fetch: toTool }), lines }; }
+  catch (error) { return { error, lines }; }
+  finally { for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } }
+ };
+ const sent = await mail();
+ assert.equal(sent.error, undefined);
+ assert.deepEqual([sent.result.status, sent.result.owner, asked[0].url], [202, 'owner@example.com', `${origin}/auth/magic-link`]);
+ assert.match(sent.lines.join('\n'), /answered 202: accepted/);
+ const [message] = await tool.mails();
+ assert.deepEqual(message.to, ['owner@example.com']);
+ assert.equal((await tool.call((await tool.link()).pathname + (await tool.link()).search)).status, 200, 'the mailed link opens on the tool');
+ // A refusal (the tool's own mail limit) exits 1 with the tool's status and words, and no second mail.
+ const refused = await mail();
+ assert.equal(refused.error?.exitCode, 1);
+ assert.match(refused.error.message, /answered 429/);
+ assert.equal((await tool.mails()).length, 1);
 });
 
 test('an owner link is refused when expired, minted for a non-owner, or without the deploy credentials', async t => {
