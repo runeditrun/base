@@ -243,7 +243,10 @@ jobs:
             : > "$npmrc"
           fi
           # Provenance remains disabled until the release attestation flow is qualified.
-          NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$TARBALL" --access public --provenance=false --registry=https://registry.npmjs.org
+          # A release goes to the `next` dist-tag. `latest` (what install.sh and `rer update` take) moves to it with
+          # `npm dist-tag add @runeditrun/rer@VERSION latest` only after a mail-off `rer deploy --dry-run` of ChargeDesk's
+          # five seeds passes on it (strategy, 30 Nov 2026).
+          NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$TARBALL" --tag next --access public --provenance=false --registry=https://registry.npmjs.org
           rm -f -- "$npmrc"
 
       - name: Record the release

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.152
+
+Signed: Run Edit Run fleet, 2026-11-30.
+
+### Mail turned on after a mail-off install
+
+- A seed installed with `MAIL_PROVIDER=none` turns mail on later with one `rer deploy --set-secret` of its mail settings, and the mail-off notice names the exact commands for the seed: a connected `rer deploy` for Run Edit Run's relay, `--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY` with a `mail.sender` answer, or `--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY` for the company's own provider.
+- A secret change that touches mail is checked whole before any provider request. Before, `--set-secret MAIL_API_KEY` with the relay settings in the env file exited 0 while the Worker kept `MAIL_PROVIDER=none`, so mail stayed off. Now a mail setting the change does not name is refused with the full list; a provider switch needs that provider's sender and key; `none` with a sending setting, and `MAIL_RELAY_URL` without `MAIL_PROVIDER=rer`, are refused; a seed with no `MAIL_RELAY_URL` secret is told it cannot take the relay and given its own provider's command.
+- Leaving the relay by a secret change removes a held `MAIL_RELAY_URL`, so a later connected deploy keeps the owner's own provider. A fresh relay sender binds every relay setting, and a switch that fails after the upload names the commands that finish it.
+
+### Deploy from an outside computer
+
+- The D1 import upload no longer sets `Content-Length` itself; under undici 7 (loaded by wrangler and the Cloudflare Vite plugin) the doubled header failed every import with `UND_ERR_INVALID_ARG`.
+- With `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` in the caller's environment, `CLOUDFLARE_*` and `CF_*` entries in `--env-file` and in `.rer/deploy/<environment>.secrets.env` are refused before any Cloudflare request, naming the file and line; `rer signin` applies the same rule to `--env-file`.
+
+### Restore
+
+- `rer import` restores a verified archive whose name-only migration history has gaps the destination filled with later additive migrations (Cradle's retained v0.3.0 backup on its candidate: 204 tables, 43 omitted files). The recorded files are replayed in destination order against the archived schema; an unknown or duplicated name, a missing schema-defining file or a schema-invisible interior omission still refuses before staging.
+
+### Release
+
+- A rer release is published to npm's `next` dist-tag; `latest` moves to it after ChargeDesk's five seeds pass a mail-off deploy dry run on it.
+
 ## 0.2.151
 
 Signed: Run Edit Run fleet, 2026-11-30.
