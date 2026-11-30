@@ -1215,7 +1215,7 @@
     },
     "cli/portability-worker.mjs": {
       "source": "cli/portability-worker.mjs",
-      "sha256": "15244acd4f3a6a0aec87bd41532ab42d2ce057c346d2906da2e59da9fb653ace"
+      "sha256": "a3345bc7d59aaaaaa5ab5055603d4d7d86bbc13d6bb1d6d0718fef53c17fcdd1"
     },
     "cli/portability.mjs": {
       "source": "cli/portability.mjs",
@@ -4955,7 +4955,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "cfaf7784943ce5384c0487b03a5bfdf404b9fa7cb339151db5e62a5df0237811"
+      "sha256": "e25cb241f3f1f150ec7adb94aeae29eefd1109d8d4ed494e23e43582f4e437a2"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -4971,7 +4971,7 @@
     },
     "modules/portability/bridge.mjs": {
       "source": "modules/portability/bridge.mjs",
-      "sha256": "e7afe49dc30ce4b40d6e729af4092395f491ba68b17e235c7ba453557209d037"
+      "sha256": "8bf07910af3410b6266c62dc5350bc8211ef6f489d61525d0f523e92f9e30158"
     },
     "modules/portability/catalogue.mjs": {
       "source": "modules/portability/catalogue.mjs",

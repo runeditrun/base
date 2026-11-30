@@ -681,11 +681,13 @@ them into a scratch database to find the archive's place in that history:
   replaying exactly those must give the archive's schema identity.
   A hosted export from the legacy deployment ledger can list filenames in
   lexical order, which differs from Wrangler's application order for
-  mixed-width migration numbers. For an archive with a complete schema object
-  inventory, the recorded filenames must equal the set of files in a single
-  applied prefix. The destination replays that prefix in its own order and
-  checks the complete archive schema. Core and owner migrations after the
-  prefix can be bridged if additive.
+  mixed-width migration numbers. With a complete schema object inventory,
+  name-only archives may omit new files interleaved by a grouped native
+  migration runner. Each recorded name must resolve to a different applied
+  file. The destination replays the recorded set in its own order and checks
+  the complete archive schema. Each omitted interior file must change that
+  schema as the files are added back in destination order. All omitted files
+  face the same additive migration and data checks as files after a prefix.
 - Archives exported from an installation RER Platform migrated (a Managed
   installation leaving for native) also carry `manifest.migrationLedger`:
   `{origin:'rer_migrations',entries:[{name,sha256}]}` in application order,
