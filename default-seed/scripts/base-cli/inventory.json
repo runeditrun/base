@@ -3043,7 +3043,7 @@
     },
     "modules/deploy-kit/provider.mjs": {
       "source": "modules/deploy-kit/provider.mjs",
-      "sha256": "5d6945e1d0c1cb40ebf5b08598bd9d970ca653c5189f8151eff43d94b61bb00f"
+      "sha256": "c6b272da46bff5c7b8f9575b9181f805190d1f5e08041e7f1e5715d604035e0e"
     },
     "modules/deploy-kit/public-origin.mjs": {
       "source": "modules/deploy-kit/public-origin.mjs",

@@ -212,7 +212,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
       {step:'upload',status,redact,cause}), {});
     const {response,output = ''} = await providerResponse({method:'PUT',timeoutMs:sendLimitMs(timeoutMs,bytes.length,minUploadKBps),callerSignal:deadlineSignal(),
       reserveRetry:() => requests < maxRequests && (++requests, true),
-      send:signal => request(destination, { method:'PUT', redirect:'error', signal, headers:{'Content-Length':String(bytes.length)}, body:bytes }),
+      send:signal => request(destination, { method:'PUT', redirect:'error', signal, body:bytes }),
       failure,
       consume:async (response, attempts, signal) => {
         if (response.status === 200) { await response.body?.cancel().catch(() => {}); return ''; }
