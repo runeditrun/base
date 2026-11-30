@@ -27,10 +27,14 @@ function businessDoor(origin, keyFor) {
  return { calls, fetch, senders };
 }
 
-test('rer deploy gets owner-only relay mail from the connected Business, keeps it on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
+test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets owner-only relay mail from the connected Business, keeps both on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
  const f = await deployProviderFixture(t, { originVar: 'AUTH_ORIGIN', publicOriginSetting: 'PUBLIC_ORIGIN', vars: { MAIL_PROVIDER: 'resend' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  // A seed that signs its owner in without mail (`mailOffSignIn`) can deploy with mail off.
  await writeFile(join(f.root, 'adapter.mjs'), (await readFile(join(f.root, 'adapter.mjs'), 'utf8')).replace('const lifecycle = {', "const lifecycle = {mailOffSignIn:'rer signin',"));
+ // Its scheduled jobs are declared where rer dev reads them; deploy.json names no crons.
+ const crons = ['*/15 * * * *', '0 8 * * *'], schedules = () => f.provider.state.schedules.map(item => item.cron).sort();
+ await writeFile(join(f.root, 'wrangler.jsonc'), `{\n // the seed's own schedule\n "triggers": { "crons": ${JSON.stringify(crons)} },\n}\n`);
+ execFileSync('git', ['add', 'wrangler.jsonc'], { cwd: f.root });
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'mail-less sign-in'], { cwd: f.root });
  const home = await mkdtemp(join(tmpdir(), 'rer-business-'));
  t.after(() => rm(home, { recursive: true, force: true }));
@@ -54,6 +58,7 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  assert.equal(off.code, 0, off.text);
  assert.equal(held().MAIL_PROVIDER, 'none');
  assert.equal(door.calls.length, 0);
+ assert.deepEqual(schedules(), crons.toSorted());
  // The mail-off notice names the one secret change that switches to the relay.
  assert.ok(off.text.includes('--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY'), off.text);
 
@@ -67,6 +72,7 @@ test('rer deploy gets owner-only relay mail from the connected Business, keeps i
  assert.equal(asked[0].arguments.tool, 'fixture');
  assert.match(asked[0].arguments.address, /^https:\/\/[a-z0-9-]+\.fixture-account\.workers\.dev$/);
  assert.deepEqual(held(), { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, MAIL_API_KEY: key });
+ assert.deepEqual(schedules(), crons.toSorted());
  // The key reaches only the Worker's secret: never the output, the deploy records or the Business state.
  assert.ok(!on.text.includes(key));
  for (const folder of [join(f.root, '.rer'), home]) for (const file of await readdir(folder, { recursive: true, withFileTypes: true })) {
