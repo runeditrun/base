@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.152-dev.gd44ed919",
+  "cliVersion": "0.2.152-dev.g35e28257",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2615,7 +2615,7 @@
     },
     "modules/delivery-producer/mail.mjs": {
       "source": "modules/delivery-producer/mail.mjs",
-      "sha256": "e308b618ab9b702ad0025ad184e30607c2cb371d2661507468dfc294c797bf2e"
+      "sha256": "a5125d3f023552e229b414c1024bb226a4c8d899c386bd2a538a59888d283ef4"
     },
     "modules/delivery-producer/migrations.mjs": {
       "source": "modules/delivery-producer/migrations.mjs",
