@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.151-dev.g3f85dcaa",
+  "cliVersion": "0.2.151-dev.gf4acb073",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -859,7 +859,7 @@
     },
     "cli/deploy-claim-session.mjs": {
       "source": "cli/deploy-claim-session.mjs",
-      "sha256": "330873f9c7405b8bbff0e15f5b9679c2782308668e1522c5af920fa2801a028a"
+      "sha256": "2ce1af86d211f3aa7e1a9c61d8303e01bcb33c443e524de1200a4ce48ccf1983"
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
