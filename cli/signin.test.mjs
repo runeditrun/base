@@ -202,6 +202,22 @@ test('rer signin selects only the held app identity and refuses mismatched or re
   await verifyLink(result.link, origin);
  };
  await succeeds('https://fixture-production.fixture-account.workers.dev');
+ const file = join(h.root, 'signin.env');
+ await writeFile(file, `# standalone owner\nCLOUDFLARE_API_TOKEN=${h.credentials.CLOUDFLARE_API_TOKEN}\nCLOUDFLARE_ACCOUNT_ID=${h.credentials.CLOUDFLARE_ACCOUNT_ID}\n`, { mode: 0o600 });
+ const requestsBefore = h.requests.length;
+ const args = ['--env-file', 'signin.env'];
+ for (const credentials of [h.credentials, { CLOUDFLARE_ACCOUNT_ID: h.credentials.CLOUDFLARE_ACCOUNT_ID }]) {
+  const blocked = await runJson(args, credentials);
+  assert.equal(blocked.exit, 4);
+  assert.equal(blocked.result.link, undefined);
+  assert.match(blocked.error.message, /signin\.env:2.*CLOUDFLARE_API_TOKEN/);
+  assert.ok(!blocked.error.message.includes(h.credentials.CLOUDFLARE_API_TOKEN));
+ }
+ assert.equal(h.requests.length, requestsBefore);
+ const standalone = await runJson(args, {});
+ assert.equal(standalone.exit, 0, standalone.error?.message);
+ await verifyLink(standalone.result.link, 'https://fixture-production.fixture-account.workers.dev');
+ await rm(file);
  const statePath = join(h.root, '.rer/deploy/production.json');
  const saved = JSON.parse(await readFile(statePath, 'utf8'));
  saved.worker = 'synthetic-customer-app';

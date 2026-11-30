@@ -600,12 +600,14 @@ for. During hosted provisioning, rer reports the current step and periodically
 prints elapsed time while it waits for Cloudflare.
 
 `--env-file` values are available in the command's preflight, custom hook and
-child build environment and are redacted; the caller environment is restored
-on success and failure. If the caller already holds a non-empty
-`CLOUDFLARE_API_TOKEN` (including a `rer business run --grant` child), any
-`CLOUDFLARE_*` or `CF_*` key in `--env-file` is refused before provider calls.
-The error names the file and key, never its value. Remove those keys from the
-file and repeat the command. Without a caller token, file precedence is unchanged.
+child build environment and are redacted. Rer restores the caller environment
+on success and failure. With `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID`
+in that environment, including under `rer business run --grant`, `rer deploy`
+rejects `CLOUDFLARE_*` and `CF_*` entries in `--env-file` and in the selected
+environment's `.rer/deploy/<environment>.secrets.env` before provider calls.
+`rer signin` applies the same rule to `--env-file`. The error names the file,
+line and key. Standalone owners can supply Cloudflare credentials in an owned
+0600 `--env-file` when both inputs are absent from the caller environment.
 
 SIGTERM cancels provider requests, response reads, polling waits and owned child
 processes, releases the deployment lock and retains deployment state for resume.

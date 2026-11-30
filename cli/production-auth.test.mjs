@@ -18,11 +18,36 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  const output=[];
  t.mock.method(process.stdout,'write',chunk=>{output.push(String(chunk));return true;});
  const run=async()=>{output.length=0;const code=await f.run('--env-file','deploy.env');return {code,events:output.join('').trim().split('\n').filter(Boolean).map(JSON.parse)};};
+ const envFile=join(f.root,'deploy.env'), custody=join(f.root,'.rer/deploy/production.secrets.env');
+ const blockedValue='synthetic-file-credential';
+ const {CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_ACCOUNT_ID:account}=process.env;
+ const refusesFile=async (file,location,key)=>{
+  const calls=f.provider.state.calls.length;
+  await writeFile(file,`# credentials\n\n${key}=${blockedValue}\n`,{mode:0o600});
+  const result=await run();
+  assert.equal(result.code,4);
+  const message=result.events.find(event=>event.event==='error').message;
+  assert.ok(message.includes(`${location}:3`) && message.includes(key));
+  assert.ok(!message.includes(blockedValue));
+  assert.equal(f.provider.state.calls.length,calls);
+ };
+ await refusesFile(envFile,'deploy.env','CLOUDFLARE_API_TOKEN');
+ await refusesFile(envFile,'deploy.env','CLOUDFLARE_ACCOUNT_ID');
+ delete process.env.CLOUDFLARE_API_TOKEN;
+ try { await refusesFile(envFile,'deploy.env','CF_API_TOKEN'); }
+ finally { process.env.CLOUDFLARE_API_TOKEN=token; }
+ await writeFile(envFile,'');
+ await mkdir(dirname(custody),{recursive:true});
+ await refusesFile(custody,'.rer/deploy/production.secrets.env','CLOUDFLARE_API_TOKEN');
+ await rm(custody);
  await writeFile(join(f.root,'deploy.env'),'',{mode:0o600});
  const missing=await run();assert.equal(missing.code,4,JSON.stringify(missing.events));
  assert.equal(f.provider.state.writes.length,0);
- await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM=${productionSender}\nPRODUCT_MAIL_KEY=synthetic-mail-credential\n`,{mode:0o600});
- const first=await run();assert.equal(first.code,0,JSON.stringify(first.events));
+ const mail=`PRODUCT_MAIL_FROM=${productionSender}\nPRODUCT_MAIL_KEY=synthetic-mail-credential\n`;
+ await writeFile(envFile,`CLOUDFLARE_ACCOUNT_ID=${account}\nCLOUDFLARE_API_TOKEN=${token}\n${mail}`);
+ delete process.env.CLOUDFLARE_ACCOUNT_ID;delete process.env.CLOUDFLARE_API_TOKEN;
+ try { const first=await run();assert.equal(first.code,0,JSON.stringify(first.events)); }
+ finally { Object.assign(process.env,{CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}); }
  const writes=f.provider.state.writes.length;
  // The mapped deploy input and public delivery declaration cannot name
  // different senders; refuse before another provider read or write.
