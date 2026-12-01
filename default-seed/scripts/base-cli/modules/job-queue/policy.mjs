@@ -4,7 +4,7 @@ import { unlinkSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { jobsDirectory } from './config.mjs';
-import { identity,alive } from './identity.mjs';
+import { identity,probeIdentity } from './identity.mjs';
 import { descendantOf } from './membership.mjs';
 import { socketPath } from './socket-path.mjs';
 
@@ -12,7 +12,7 @@ async function inherited(value) {
  if(!value)return null;
  try {
   const claim=JSON.parse(value);
-  if(!await alive(claim.owner)||!await descendantOf(claim.owner.pid))return null;
+  if(!await probeIdentity(claim.owner)||!await descendantOf(claim.owner.pid))return null;
   return await new Promise((resolve,reject)=>{
    const socket=createConnection(claim.path);let text='';
    socket.setTimeout(3000,()=>socket.destroy(Error('Policy probe timed out')));

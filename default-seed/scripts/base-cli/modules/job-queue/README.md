@@ -92,9 +92,10 @@ Lock entries have unique names and are removed after the transaction. Abandoned
 temporary files from a hard crash are ignored; they carry no authority and may
 be removed when no clients are using the directory.
 
-Linux identities include boot ID and kernel start ticks. macOS uses UTC `ps` start
-time plus a random lifetime nonce served by an owned Unix socket. The nonce
-distinguishes recycled PIDs even within macOS's one-second start-time precision.
+Linux identities include boot ID and kernel start ticks. On macOS the owner
+records its own start from Node's uptime. A random lifetime nonce served by a
+private Unix socket distinguishes recycled PIDs. macOS `ps` can refine recovery
+if the lifetime socket is unavailable.
 The detached supervisor has a unique process title, also checked before sending
 group signals on both platforms. The lifetime sockets are private files in the OS temp
 directory (short `/tmp` paths if needed). Dead lease sockets are removed on

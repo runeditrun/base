@@ -20,7 +20,8 @@ export const expired = (message, cause) => Object.assign(new Error(message, caus
 // the host's answer, not a slow or racing read: it is never retried, and a caller
 // that inspects processes rer did not start skips that inspection with one line.
 export const hostRefused = (error) => Boolean(error?.hostRefused)
-export const refusal = (error) => /^spawn/.test(error?.syscall ?? '') && ['EPERM', 'EACCES'].includes(error.code)
+export const refusedByHost = (error) => [126, 127, 'EPERM', 'EACCES', 'ENOENT'].includes(error?.code)
+export const refusal = (error) => refusedByHost(error)
   ? Object.assign(new Error('This computer does not let rer list its processes (ps was refused, as in a sandbox).', { cause: error }), { hostRefused: true })
   : undefined
 const retryMs = 10
