@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.163-dev.g85baf0cf",
+  "cliVersion": "0.2.163-dev.g371d42c5",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1699,7 +1699,7 @@
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
-      "sha256": "956a482cd5484ef2ba75ff6544a28d9b573004ec3f3f27d6706a2975569602a9"
+      "sha256": "df87f90f539b76b0517a8940b9f098e558c55f3f8df9bff5eb39a0adfdcc2dde"
     },
     "edition-authoring/cli.mjs": {
       "source": "edition-authoring/cli.mjs",
@@ -4951,7 +4951,7 @@
     },
     "modules/operator-auth/page.mjs": {
       "source": "modules/operator-auth/page.mjs",
-      "sha256": "8d258c32a01aa2024049b1ba7e8a955c8b233d6cc5877a98475e7a3dd7d5b3f5"
+      "sha256": "4a60aa49e96a6b9bec0266243a1853dd6d571dadae99e4385ee6a27ec9eb7dd3"
     },
     "modules/operator-auth/policy.d.mts": {
       "source": "modules/operator-auth/policy.d.mts",
