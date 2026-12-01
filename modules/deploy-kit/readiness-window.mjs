@@ -26,7 +26,7 @@ export const observedReadiness = origin => observations.getStore()?.get(origin);
 export function readinessAPI(api, window, failure = 'deployment-readiness-timeout') {
  return {...api, request(path, options = {}) {
   window.signal?.throwIfAborted();
-  const remaining = window.remaining();
+  const remaining = Math.min(window.remaining(),options.deadlineMs ?? Infinity);
   assert(remaining > 0, failure);
   const deadline = window.timeout(Math.max(1, Math.ceil(remaining)));
   return api.request(path, {...options, deadlineMs:remaining, signal:options.signal ? AbortSignal.any([options.signal,deadline]) : deadline});
