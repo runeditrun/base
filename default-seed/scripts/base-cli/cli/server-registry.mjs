@@ -1,11 +1,11 @@
 import { createConnection, createServer } from 'node:net';
 import { randomUUID, createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { identity, alive } from '../modules/job-queue/identity.mjs';
+import { socketPath } from '../modules/job-queue/socket-path.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse, invalid } from './errors.mjs';
 import { serverDefaults } from './contract.mjs';
@@ -181,7 +181,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    owned={checkout,mode,journey,generation:randomUUID(),token:randomUUID(),owner:{...lifetime.info,checkout,command},limit:fileLimit?fileLimit.limit:limit,explicit:explicit||Boolean(fileLimit),startedAt:Number(process.hrtime.bigint()/1000000n),idleTimeout:options.idleTimeout};
    owned.lastActivity=owned.startedAt;owned.active=0;
    const name=`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}.sock`;
-   owned.control=join(tmpdir(),name);if(Buffer.byteLength(owned.control)>=100)owned.control=join('/tmp',name);
+   owned.control=socketPath(name);
    owned.runtime={pid:process.pid,token:owned.token};
    state.running.push(owned);return {owned};
   });

@@ -1,16 +1,13 @@
 import { createServer, createConnection } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { chmod, unlink } from 'node:fs/promises';
 import { processInfo } from './processes.mjs';
+import { socketPath } from './socket-path.mjs';
 
 // A lifetime nonce supplements Darwin's second-resolution ps start time.
 // It also distinguishes two library clients in the same Node process.
 export async function identity() {
-  const token = randomUUID(), socket = join(tmpdir(), `rer-job-${token}.sock`);
-  // Darwin's TMPDIR can be long; use the short system temporary directory then.
-  const path = Buffer.byteLength(socket) < 100 ? socket : `/tmp/rer-job-${token}.sock`;
+  const token = randomUUID(), path = socketPath(`rer-job-${token}.sock`);
   // A prober that timed out or exited may close before the answer is written;
   // the prober reports that itself, so the answer's EPIPE or ECONNRESET is dropped.
   const server = createServer(client => { client.on('error', () => {}); client.end(token); });
