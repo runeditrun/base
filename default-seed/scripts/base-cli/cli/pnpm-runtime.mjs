@@ -23,7 +23,10 @@ const directoryOf = (version, env) => join(pnpmCache(env), `pnpm-${version}`);
 const shim = (version, env) => join(directoryOf(version, env), 'shim');
 const receipt = (version, env) => join(directoryOf(version, env), '.rer-verified.json');
 const entry = (version, env) => join(directoryOf(version, env), 'bin', 'pnpm.cjs');
-const pinnedShim = '#!/bin/sh\nexec "${RER_NODE_BINARY:?rer must select Node}" "${RER_PNPM_ENTRY:?rer must select pnpm}" "$@"\n';
+// The shim runs the verified entry beside it on the Node rer selected (RER_NODE_BINARY), else on the node a command's
+// PATH names, as pnpm's own launcher does: a seed's build that hands its commands only PATH (Uptime's owner build)
+// still reaches the pinned pnpm.
+const pinnedShim = '#!/bin/sh\nhere=$(cd "$(dirname "$0")" && pwd)\nexec "${RER_NODE_BINARY:-node}" "$here/../bin/pnpm.cjs" "$@"\n';
 
 async function digest(path, algorithm, encoding) {
  const hash = createHash(algorithm);

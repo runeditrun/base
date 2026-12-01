@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gff791b89",
+  "cliVersion": "0.2.155-dev.g5010d810",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1199,7 +1199,7 @@
     },
     "cli/pnpm-runtime.mjs": {
       "source": "cli/pnpm-runtime.mjs",
-      "sha256": "1d51a7ae3b4740e386520a0ccf3d05ed348f6a4da1814d06b675f37d44974daf"
+      "sha256": "3a68737409b856418145a46353020ce2b922cc146373909cbea576a066cd4c9f"
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
