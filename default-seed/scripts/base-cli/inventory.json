@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gbf9b1eda",
+  "cliVersion": "0.2.155-dev.gb90c60cb",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4195,7 +4195,7 @@
     },
     "modules/job-queue/policy.mjs": {
       "source": "modules/job-queue/policy.mjs",
-      "sha256": "692f49fcbafd38ae432995fc7cd351f361b7c008bec6b7c58aa1a6cdf84474b0"
+      "sha256": "d4b3b9a40ff2d6378e914e192f345623202408af2057090f91b7893d002ed6e3"
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
