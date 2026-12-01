@@ -27,7 +27,7 @@ export async function callerPolicy(env=process.env) {
  const lifetime=await identity(),token=randomUUID();
  // In rer's own jobs folder (inside the working folder with a folder home), else the temp folder where that path would
  // pass the socket path limit (socket-path.mjs). Removed on close and when the process exits.
- const jobs=jobsDirectory(env),path=socketPath(`rer-policy-${token}.sock`,jobs);
+ const jobs=jobsDirectory(env),path=socketPath(`rer-policy-${token}`,jobs);
  if(dirname(path)===jobs)await mkdir(jobs,{recursive:true,mode:0o700});
  const gone=()=>{try{unlinkSync(path);}catch{}};
  // An invalid inherited claim fails closed even when the child changes CI.

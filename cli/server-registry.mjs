@@ -181,8 +181,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    const {title:command}=await processInfo(process.pid);
    owned={checkout,mode,journey,generation:randomUUID(),token:randomUUID(),owner:{...lifetime.info,checkout,command},limit:fileLimit?fileLimit.limit:limit,explicit:explicit||Boolean(fileLimit),startedAt:Number(process.hrtime.bigint()/1000000n),idleTimeout:options.idleTimeout};
    owned.lastActivity=owned.startedAt;owned.active=0;
-   const name=`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}.sock`;
-   owned.control=socketPath(name);
+   owned.control=socketPath(`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}`);
    owned.runtime={pid:process.pid,token:owned.token};
    state.running.push(owned);return {owned};
   });

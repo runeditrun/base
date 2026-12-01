@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.159-dev.g9efad5dd",
+  "cliVersion": "0.2.159-dev.g688b4737",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1371,7 +1371,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "857344d70e5e51d1bf5f6f1e754c4d68697e7af91ba9059b14ac4b128873d6f7"
+      "sha256": "0e5e2b7c1417702b3fc7b2e59fde278bc09dcf70acdd913b24ae051f73784205"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
@@ -4207,7 +4207,7 @@
     },
     "modules/job-queue/command.mjs": {
       "source": "modules/job-queue/command.mjs",
-      "sha256": "91adc797f2d2ec4122df3e58bf7d3a4cce35769e2650ad2785583ba8dd7702ed"
+      "sha256": "34bd75256d66c5c63a12b32ed562dc6a709d3b91539318ea54e2c05ff012c6e1"
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
@@ -4215,7 +4215,7 @@
     },
     "modules/job-queue/identity.mjs": {
       "source": "modules/job-queue/identity.mjs",
-      "sha256": "3428b48749d757be63edd606cae1c13e3cbc4a81aef066a2bd234f5d75eff04d"
+      "sha256": "f10c99c55e54c28c30f8c794dd83e611ee6b86344a6783444b69c28fc0c91e14"
     },
     "modules/job-queue/index.mjs": {
       "source": "modules/job-queue/index.mjs",
@@ -4235,7 +4235,7 @@
     },
     "modules/job-queue/policy.mjs": {
       "source": "modules/job-queue/policy.mjs",
-      "sha256": "374c24e5f38f8ce422e024385065fa540ed0f1583aa68572b6620fcb8a8832fe"
+      "sha256": "93e4af065d9afd9ca81534d7b02f388c03cac0b14ac55b60aaefc259bc8dfe92"
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
@@ -4251,7 +4251,7 @@
     },
     "modules/job-queue/socket-path.mjs": {
       "source": "modules/job-queue/socket-path.mjs",
-      "sha256": "3be9d28d8731e46c973c9196703ab2d17de1937f537b71e19c2c854854f069cb"
+      "sha256": "4b0cd30993db23c5717e5f572a22c05029b608040312c4f6c448ca5596063e9f"
     },
     "modules/job-queue/startup.mjs": {
       "source": "modules/job-queue/startup.mjs",
