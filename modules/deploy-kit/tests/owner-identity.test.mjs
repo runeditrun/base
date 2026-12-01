@@ -106,8 +106,10 @@ test('state locks preserve the active owner, and a checkout build can wait for i
 
   const preview = await localOperation(root, undefined, { action: 'preview' });
   t.after(() => preview.release());
-  await assert.rejects(localOperation(root, undefined, { action: 'build' }), error =>
-    error.code === 'LOCAL_OPERATION_BUSY' && error.message.includes('rer preview --stop') && error.message.includes(root));
+  await assert.rejects(localOperation(root, undefined, { action: 'build' }), error => {
+    const stopTarget = error.message.split(' preview --stop --cwd ')[1];
+    return error.code === 'LOCAL_OPERATION_BUSY' && Boolean(stopTarget?.includes(root));
+  });
 });
 
 test('first-upload recovery requires the pending fingerprint as binding and annotation, and remains resumable after another lost response', async t => {
