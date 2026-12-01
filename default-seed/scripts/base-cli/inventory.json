@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.g027c6d8c",
+  "cliVersion": "0.2.156-dev.g440d41d4",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -875,11 +875,15 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "40bd6d1a007ac5005bfa91922e86d41c8b457c9176dbbad871a356f05c9b4a9c"
+      "sha256": "da66f2893841576e5b7be7a5190bfd3b6c92c7f0ab9b00679b3ac949c44036bf"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
-      "sha256": "97c52f10e8ee67148255cdde56ae63a81b3784420eb42faaa04a127d63a8dc43"
+      "sha256": "f0ccb0594755d1511a2d22ca87b8f448bf03f0a21d734a1626fd752dc3f62d6b"
+    },
+    "cli/deploy-controller.mjs": {
+      "source": "cli/deploy-controller.mjs",
+      "sha256": "226c993a2c31007d21974cb7643606525274bf596c1f2393d30e23af0883e9ab"
     },
     "cli/deploy-hook-record.mjs": {
       "source": "cli/deploy-hook-record.mjs",
@@ -971,7 +975,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "85a638587d41554ad2f62332dc3dc781503c10d36183204c77aa0fe6f819fe2e"
+      "sha256": "7136c0f49e0c52753fcd05832e08c9290da6489e7bf734b5428dd673cf7c697e"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -1343,7 +1347,7 @@
     },
     "cli/scheduled.mjs": {
       "source": "cli/scheduled.mjs",
-      "sha256": "9129a283ff0e5e8a1f90f6c4d2e52242f018f9002dbabff6e65293ed806a1f36"
+      "sha256": "10eb589fbaff28be122bd6dea98d5f7d7bf2992d320c4aa3bc8a5ad6d9830867"
     },
     "cli/server-activity.mjs": {
       "source": "cli/server-activity.mjs",
@@ -2951,7 +2955,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "4c5bad76d4dea6d40d3bcddedf14bf45d28be676df76119f0d0231b38cc05702"
+      "sha256": "952985ff3889ca19b6066fa82e3991a372edaec71e05a3b6491a8a7ea68e3ccc"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -2995,7 +2999,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "125b85ac961a5a9ac57b8c0dc5d3987c5572fd87367553480da40ac76acbc987"
+      "sha256": "e0bba336c6a99028c0978f634abf26103e53266b2ccfc5f5bea2325663f0226c"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3135,7 +3139,7 @@
     },
     "modules/deploy-kit/resources.mjs": {
       "source": "modules/deploy-kit/resources.mjs",
-      "sha256": "ed17ef6de4392319743b5457cc437b13b9a273028aba4fc9ed3385574f571e90"
+      "sha256": "d2af3743bb16f4e8e1028b104ebe1d736ea37b5b1d8455d9ec1ace04f0e5a3e7"
     },
     "modules/deploy-kit/service-grants.mjs": {
       "source": "modules/deploy-kit/service-grants.mjs",
