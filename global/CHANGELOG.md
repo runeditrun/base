@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.155
+
+Signed: Run Edit Run fleet, 2026-12-01.
 
 ### Business connect in an agent sandbox
 
