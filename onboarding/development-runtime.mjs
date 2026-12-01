@@ -8,7 +8,10 @@ import {developmentFileScope} from './development-file-scope.mjs';
 const projectDirectory=process.cwd();
 let configFile;
 function reportStartupFailure(error) {
- const attempted=error?.message?.match(/ \(resolved id: (.+)\) in /)?.[1] ?? error?.id ?? error?.path ?? configFile;
+ const message=String(error?.message ?? '');
+ const resolvedId=message.match(/ \(resolved id: (.+)\) in /)?.[1];
+ const missingMain=message.match(/^The provided Wrangler config main field \((.+)\) doesn't point to an existing file$/)?.[1];
+ const attempted=resolvedId ?? missingMain ?? error?.id ?? error?.path ?? configFile;
  const pathDetail=attempted ? ` Path tried: ${JSON.stringify(attempted)}.` : '';
  console.error(`Vite startup failed in project directory ${JSON.stringify(projectDirectory)}.${pathDetail}`);
 }

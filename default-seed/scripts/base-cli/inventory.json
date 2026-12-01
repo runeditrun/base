@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gb1a7aa86",
+  "cliVersion": "0.2.155-dev.gd405e397",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -89,7 +89,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "f08988ac4651e0f16b9338f56dba0a998c3c55223530f0b9d7623a652ae6f98d"
+      "sha256": "12943ba15f943b6d4e69833853062b5271f387d495706654d153fceff98f6bfa"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
