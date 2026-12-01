@@ -1,6 +1,7 @@
-import { cpus, totalmem, homedir } from 'node:os';
+import { cpus, totalmem } from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { rerHome } from '../../cli/rer-home.mjs';
 
 export const GIB = 1024 ** 3;
 export const TIMEOUT_EXIT = 75;
@@ -9,7 +10,7 @@ const names = { slots: 'SLOTS', loadThreshold: 'LOAD_THRESHOLD',
   minFreeMemoryBytes: 'MIN_FREE_MEMORY_BYTES', pollMs: 'POLL_MS',
   nice: 'NICE', killGraceMs: 'KILL_GRACE_MS' };
 
-export const jobsDirectory = (env = process.env) => resolve(env.RER_JOBS_DIR ?? `${env.HOME || homedir()}/.rer/jobs`);
+export const jobsDirectory = (env = process.env) => resolve(env.RER_JOBS_DIR ?? join(rerHome(env), 'jobs'));
 
 export async function configuration({ env = process.env, ...overrides } = {}) {
   const directory = resolve(overrides.directory ?? jobsDirectory(env));

@@ -26,7 +26,7 @@ export async function projectNodePin(root) {
 }
 
 export function matchesRuntime(binary, version) {
- const result = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 1500, maxBuffer: 1024, windowsHide: true });
+ const result = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 15000, maxBuffer: 1024, windowsHide: true });
  return result.status === 0 && result.stdout.trim() === `v${version}`;
 }
 

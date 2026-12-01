@@ -1,11 +1,11 @@
 // Read-only view of the shared server registry that every pinned dispatcher
-// writes (RER_SERVERS_DIR, else the account's ~/.rer/servers).
+// writes (RER_SERVERS_DIR, else servers/ in RER_HOME or the account's ~/.rer).
 import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { alive } from '../modules/job-queue/identity.mjs';
+import { rerHome } from '../cli/rer-home.mjs';
 
-export const serversDirectory = (env = process.env) => resolve(env.RER_SERVERS_DIR ?? join((env.HOME || homedir()), '.rer/servers'));
+export const serversDirectory = (env = process.env) => resolve(env.RER_SERVERS_DIR ?? join(rerHome(env), 'servers'));
 
 export async function liveServers(env = process.env) {
  let state;
