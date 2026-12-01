@@ -2,6 +2,8 @@
 // on their schedule by calling the local runtime's scheduled test endpoint (the Vite plugin's under dev, Miniflare's own under preview), so
 // alerts, retries and checks behave on the owner's computer as they do deployed.
 
+import { join } from 'node:path';
+
 const fields = [[0, 59], [0, 23], [1, 31], [1, 12], [1, 7]];
 
 function field(text, [low, high]) {
@@ -48,12 +50,15 @@ export async function declaredCrons(root, adapter) {
  return first?.crons ?? [];
 }
 
-// The Cron Triggers a hosted deploy gives the Worker when its deploy declaration names
-// none: the ones the Worker configuration declares, which `rer dev` runs too. A
-// declaration's own `crons` wins; an adapter with `scheduled: false` declares none.
-export async function deployCrons(root, adapter, declaration) {
+// Use the same built config that the packager reads. Builds without
+// triggers.crons still use the source config that rer dev reads.
+export async function deployCrons(root, adapter, declaration, productDirectory = '') {
  if (declaration?.crons !== undefined || adapter?.scheduled === false) return undefined;
- return declaredCrons(root, adapter);
+ const { readCronConfig } = await import('./deploy-config.mjs');
+ const crons = await readCronConfig(root, join(productDirectory, 'dist/server/wrangler.json'));
+ if (crons === undefined) return declaredCrons(root, adapter);
+ for (const cron of crons) parseCron(cron);
+ return crons;
 }
 
 // Fire each matching cron at the start of its minute until `signal` aborts.

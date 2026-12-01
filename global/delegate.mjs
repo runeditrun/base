@@ -7,10 +7,10 @@
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { dispatcher, pinnedPackage } from './checkout.mjs';
-import { ownRoot } from './package-info.mjs';
+import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
- const { entry, launcher } = await legacyRelayDeploy(target, args)
+ const { entry, launcher } = await usesLauncherDeploy(target, args)
   ? { entry: join(ownRoot, 'bin/rer.mjs') }
   : dispatcher(target.root);
  if (target.root) process.chdir(target.root);
@@ -18,25 +18,21 @@ export async function delegate(target, args) {
  await import(pathToFileURL(launcher ?? entry).href);
 }
 
-// 0.2.153 introduced shared relay binding. A relay deploy from an older
-// release uses this launcher's controller with the checkout's pinned adapter
-// and dependencies. The ordinary dispatcher handles the other invocations.
-async function legacyRelayDeploy(target, args) {
+// A normal hosted deploy can use a newer controller from the launcher with
+// the seed's pinned adapter and build dependencies.
+async function usesLauncherDeploy(target, args) {
  if (args[0] !== 'deploy' || target.profile !== 'first-party') return false;
  const pin = pinnedPackage(target.root);
  if (!pin?.ready) return false;
  const { exactVersion } = await import('../cli/package-mode.mjs');
  if (!exactVersion.test(pin.installed)) return false;
  const { compareVersions } = await import('./update/registry.mjs');
- if (compareVersions(pin.installed, '0.2.153') >= 0) return false;
+ if (compareVersions(pin.installed, ownManifest().version) >= 0) return false;
  const { parse } = await import('../cli/parse.mjs');
- const { readDeployEnvFile } = await import('../modules/deploy-kit/env-file.mjs');
  try {
   const options = parse(args, target.root);
-  if (options.help || options.site || options.demo || options.platform === 'container' ||
-      options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) return false;
-  const values = options.envFile ? await readDeployEnvFile(target.root, options.envFile) : {};
-  return (values.MAIL_PROVIDER ?? process.env.MAIL_PROVIDER)?.trim() === 'rer';
+  return !(options.help || options.site || options.demo || options.platform === 'container' ||
+      options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey);
  } catch {
   // The pinned command reports its normal validation error.
   return false;

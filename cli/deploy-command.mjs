@@ -127,11 +127,9 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
- // A released seed's adapter can still carry the pre-shared-binding
- // ownerDeploy closure. For relay mail run the shared controller with that
- // adapter's own build lifecycle. Custom deploy hooks still own their uploads.
- const deploy = adapter.deploy.managesHostedOwner && process.env.MAIL_PROVIDER?.trim() === 'rer'
-  ? ownerDeploy(path, adapter) : adapter.deploy.bind(adapter);
+ // ownerDeploy is a built-in. An adapter can have imported its descriptor
+ // from an older rer dependency, so run it with this command's controller.
+ const deploy = adapter.deploy.managesHostedOwner ? ownerDeploy(path, adapter) : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
   try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {

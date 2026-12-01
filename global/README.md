@@ -286,12 +286,11 @@ read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
 
-For a first-party release using rer's owner deploy and pinned before rer
-0.2.153, run the current launcher with `rer deploy --env-file FILE` and the
-Business's `mail.sender` answer in the
-owned 0600 file. With `MAIL_PROVIDER=rer`, the current owner deploy controller
-binds the relay settings using the release's own adapter and frozen build
-dependencies. This works with the tag's original `deploy.json`.
+For a first-party release with a package pin older than the launcher, run
+`rer deploy --env-file FILE` through the current launcher. It runs the current
+owner deploy controller with the release's pinned adapter and build dependencies.
+The controller can bind a Business's `mail.sender` answer from the owned 0600
+file and reconcile the release's declared Cron Triggers without editing the tag.
 
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
