@@ -26,7 +26,8 @@ export function createInstallerModel(manifest,presentation={},options={}) {
  const {ownerBootstrap=false,supplied=[]}=options;
  for(const field of manifest.fields)if(field.kind==='secret'&&field.input!=='entered'&&!field.generate&&
   (field.required||field.presentations?.some(item=>item.required))&&!supplied.includes(field.name))throw Error(`rer-setup.json: required managed secret ${field.name} needs adapter supplied declaration.`);
- const own=installerInputs({...presentation.features,ownerBootstrap});
+ const declaresOwnerName=manifest.fields.some(field=>field.name==='displayName');
+ const own=installerInputs({...presentation.features,ownerBootstrap:ownerBootstrap&&!declaresOwnerName});
  for(const field of manifest.fields){const refusal=businessFieldInputError(field,own.secretScopes);if(refusal)throw Error(`rer-setup.json: ${refusal}`);}
  // Compile browser roles once from the manifest, preserving its input names.
  // The first required text field names the workspace; URL/colour fields provide
