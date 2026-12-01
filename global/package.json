@@ -21,6 +21,7 @@
       "default": "./modules/portability/worker-history.mjs"
     },
     "./errors": "./cli/errors.mjs",
+    "./mail": "./cli/mail-settings.mjs",
     "./jsonc": "./cli/jsonc.mjs",
     "./parse": "./cli/parse.mjs",
     "./scheduled": "./cli/scheduled.mjs",

@@ -1,7 +1,7 @@
 import {keys, strings} from './bindings.mjs';
 
 const publicNames = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'];
-const providerLabels = {rer: 'RER managed mail', resend: 'Resend', sendgrid: 'SendGrid', cloudflare: 'Cloudflare Email Sending'};
+export const providerLabels = {rer: 'RER managed mail', resend: 'Resend', sendgrid: 'SendGrid', cloudflare: 'Cloudflare Email Sending'};
 
 // A seed's deploy template marks a value its installer fills in as `__NAME__` (Slate: MAIL_FROM = "__MAIL_FROM__").
 const templatePlaceholder = value => /^__[A-Z][A-Z0-9_]*__$/.test(value.trim());
