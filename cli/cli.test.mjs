@@ -87,7 +87,7 @@ test('independent missing command, file, outside input and disabled required loo
  p.descriptor.commands.verify.inputs = ['task.mjs']; p.descriptor.loops = [{ id: 'required-worker', type: 'worker', required: true, enabled: false }]; await p.save(); assert.equal(p.run(['verify', '--json']).status, 3);
 });
 
-test('independent commands preserve child failures, diagnose slow or killed queue supervisors and report redacted launcher stderr', async t => {
+test('independent commands preserve child failures and diagnose slow or killed queue supervisors; dev names launcher stderr, the failing startup phase and the last readiness status', async t => {
  const p = await project(t);
  const verify = (env = p.env, ...args) => run(p.root, ['verify', '--json', ...args], cli,
   { RER_JOBS_NICE: '0', ...env }, 60000);
@@ -181,9 +181,11 @@ test('independent commands preserve child failures, diagnose slow or killed queu
  const silent = run(p.root, ['dev'], global, { ...p.env, RER_NO_UPDATE_CHECK: '1' });
  assert.equal(silent.status, 23);
  assert.match(silent.stderr, /launcher stopped \(exit 23\)[\s\S]*\(no stderr\)/);
+ await managedDevStartup(t);
 });
 
-test('managed dev reports the failing startup phase and the last readiness status', async t => {
+// Managed dev (a first-party checkout) reports the phase it failed in and the last readiness status.
+async function managedDevStartup(t) {
  const p=await project(t);
  p.descriptor.seedContract={version:1,profile:'first-party',adapter:'adapter.mjs'};
  p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
@@ -239,7 +241,7 @@ test('managed dev reports the failing startup phase and the last readiness statu
  assert.match(message,/GET http:\/\/127\.0\.0\.1:\d+\/health\b/);
  assert.match(message,/Last status: HTTP 503/);
  assert.ok(!timedOut.stdout.includes('example-probe-value'));
-});
+}
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {
  const p = await project(t);
