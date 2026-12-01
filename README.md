@@ -111,15 +111,21 @@ seed: it installs dependencies, sets up a local owner on a free port, starts the
 app and prints `RER_READY` and a sign-in link:
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest dev --cwd default-seed
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --cwd default-seed
 ```
+
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line above and write that number into every command, as rer's own
+messages do.
 
 Without Node, the installer script (`curl -fsSL https://runeditrun.com/install.sh | sh`)
 brings its own. A person who wants a bare `rer` can run
 `npx -y @runeditrun/rer cli install`.
 
 Downloaded JavaScript tools can use the installed runtime too. From the folder
-containing the download, run `npx -y --cache .rer-home/npm @runeditrun/rer@latest run --script ./tool.mjs` and
+containing the download, run `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION run --script ./tool.mjs` and
 append the tool's arguments. For the Oncall PagerDuty exporter, from Downloads:
 
 ```sh

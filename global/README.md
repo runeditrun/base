@@ -90,7 +90,8 @@ npm install -g @runeditrun/rer                    # npm's own global layout, wit
 `install.sh` is the file at the root of this package. It reads the version, the
 tarball and its sha512 integrity from the npm registry (`npm_config_registry`,
 default `https://registry.npmjs.org`; `RER_VERSION=X` pins an exact version,
-otherwise the latest), checks the download's integrity, file count and size,
+otherwise the newest version npm has listed for at least 10 minutes, no newer than
+`latest`: for minutes after a publish npm cannot serve the new one yet), checks the download's integrity, file count and size,
 refuses archives with absolute paths, `..` entries, links or devices, then runs
 the package's own `rer cli install`. A failed or refused download leaves the
 version you had selected.
@@ -140,7 +141,7 @@ Not supported: native Windows (`install.sh` and `rer` say to use WSL2), and
 ## Update
 
 ```sh
-rer update               # the latest published version
+rer update               # the newest version npm has listed for at least 10 minutes
 rer update --version X   # exactly X
 ```
 
@@ -583,8 +584,11 @@ pairing state are stored, so a storage failure cannot activate the computer.
 A service installed with `RER_BUSINESS_STATE_DIR` set keeps that folder. Background
 services use absolute Node and CLI paths. No model process is started.
 
-An agent can run `npx -y @runeditrun/rer business connect --business ID --origin URL --timeout 30`
-directly, without a global installation. In Codex's workspace-write sandbox,
+An agent can run `npx -y @runeditrun/rer@VERSION business connect --business ID --origin URL --timeout 30`
+directly, without a global installation. `VERSION` is one version for the whole
+session, the one `rer update` would pick: the newest npm has listed for at least
+10 minutes (for minutes after a publish, `@latest` can name a version npm cannot
+install yet); rer's own messages name it in every next command. In Codex's workspace-write sandbox,
 allow network access and run `npx -y --cache .rer-home/npm @runeditrun/rer …`
 from the working folder: npm's cache then sits in the folder (npm starts before
 rer and cannot be moved by it), and rer, seeing Codex's sandbox, keeps all of its

@@ -15,12 +15,13 @@ with their own supported readers and native adapters.
 
 ## Launch for review
 
-When asked to launch, run or review Base, run this from the Base repository
-root and nothing else; it launches the maintained reference app in
+When asked to launch, run or review Base, run these two lines from the Base
+repository root (the second with the version the first prints) and nothing else; it launches the maintained reference app in
 `default-seed`:
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest dev --cwd default-seed
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --cwd default-seed
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -35,8 +36,12 @@ npx -y --cache .rer-home/npm @runeditrun/rer@latest dev --cwd default-seed
   the message names the cause and the next command: run that command.
 
 Never install `rer` or change PATH for this. Every `rer` in this file means
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest`, run from the project folder (Node 22 or later;
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
 with none, that is your first fix), so `rer dev` is that line followed by `dev`.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line of the launch block and write that number into every
+command, as rer's own messages do.
 A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
 
 ## Run it locally

@@ -123,7 +123,8 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const npmCache = join(root, 'npm cache');
  const npm = { ...env, npm_command: 'exec', npm_lifecycle_event: 'npx' };
  const withCache = { ...npm, npm_config_cache: npmCache };
- const released = '@runeditrun/rer@latest';
+ // Next commands name the running launcher pinned: @latest can name a version npm cannot install yet.
+ const released = `@runeditrun/rer@${JSON.parse(await readFile(new URL('../global/package.json', import.meta.url), 'utf8')).version}`;
  for (const [directory, settings, prefix] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
   [cwd, npm, `npx -y ${released}`],

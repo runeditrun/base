@@ -1251,7 +1251,9 @@ or answers file. It gives the owner the `RER_READY` address and the `RER_OPEN`
 link (a credential, shared only with the owner in that chat) and asks nothing.
 It stops the app with `rer dev --stop` and, on a refusal, runs the next command
 the message names. One line tells the agent to run every `rer` command as
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest`, never installing it or changing PATH.
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, never installing it or changing PATH, with one
+`VERSION` for the session: the newest npm has listed for at least 10 minutes, printed by the launch
+block's first line (`@latest` can name a version npm cannot install yet for minutes after a publish).
 Base's `export/AGENTS.md` holds the current wording; keep the section under
 about 25 lines.
 

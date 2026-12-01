@@ -21,11 +21,12 @@ publishing that workflow; do not add a separate importer. Follow Base's
 ## Launch for review
 
 When asked to launch, run or review this app as it is (a local look; nothing is
-being set up for a company), run this from the checkout root
-and nothing else:
+being set up for a company), run these two lines from the checkout root
+(the second with the version the first prints) and nothing else:
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest dev
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -41,8 +42,12 @@ npx -y --cache .rer-home/npm @runeditrun/rer@latest dev
   the cause and the next command: run that command.
 
 Never install `rer` or change PATH for this. Every `rer` in this file means
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest`, run from the project folder (Node 22 or later;
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
 with none, that is your first fix), so `rer dev` is that line followed by `dev`.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line of the launch block and write that number into every
+command, as rer's own messages do.
 A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
 
 ## Set up for a company
