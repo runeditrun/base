@@ -90,7 +90,8 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
     }
     // The guide names this seed, its public repository and its run site, never another one.
     const guide = files.find(f => f.relative === 'AGENTS.md')
-    const identity = { name: edition[0].toUpperCase() + edition.slice(1), repository: `just-every/run-${edition}`, domain: siteDomain }
+    const publicRepository = `just-every/run-${edition}`
+    const identity = { name: edition[0].toUpperCase() + edition.slice(1), repository: publicRepository, domain: siteDomain }
     await put(`editions/${edition}/AGENTS.md`, renderAgents(guide.bytes.toString(), identity) + `\nPinned reference: https://github.com/runeditrun/base/blob/${revision}/TANSTACK-START-MIGRATION.md\nNative-session/runtime evidence: https://github.com/runeditrun/base/tree/${revision}/default-seed\n`, guide.path)
     const pkg = JSON.parse(files.find(f => f.relative === 'package.json').bytes)
     pkg.name = `@${family}/${edition}`
@@ -99,7 +100,6 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
     // Authoring metadata remains attached to the family repository. Public Run
     // instructions name the edition's product repository by convention.
     const run = JSON.parse(files.find(f => f.relative === 'src/site/run.json').bytes)
-    const publicRepository = `just-every/run-${edition}`
     Object.assign(run, { name: edition, repository: `https://github.com/${publicRepository}`, clone: `npx -y @runeditrun/rer dev ${publicRepository}` })
     await json(`editions/${edition}/src/site/run.json`, run)
     await json(`editions/${edition}/deploy-site.json`, { version: 1, domain: siteDomain })

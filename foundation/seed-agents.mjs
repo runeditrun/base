@@ -150,7 +150,8 @@ function report(root, result) {
 // Base's sections name only files a seed has (Base's reference seed is a
 // complete one), and only the seed they are rendered for.
 export function checkBase() {
-  const identity = { name: 'Lantern', repository: 'just-every/run-lantern', domain: 'run-lantern.com' }
+  // Any real public repository serves; the check is about the seed's name and site.
+  const identity = { name: 'Lantern', repository: 'runeditrun/base', domain: 'run-lantern.com' }
   const rendered = renderAgents(readFileSync(templatePath, 'utf8'), identity)
   const sections = rendered.slice(0, rendered.indexOf(marker))
   const reference = resolve(import.meta.dirname, '../default-seed')
