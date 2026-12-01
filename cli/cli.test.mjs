@@ -103,7 +103,7 @@ test('independent commands preserve child failures and diagnose slow or killed q
  await writeFile(join(p.root, 'task.mjs'), "console.log(process.argv[2]);");
  const slow = withSupervisor('slow');
  assert.equal(slow.status, 0, slow.stderr);
- assert.match(slow.stderr, /reading process identity/);
+ assert.match(slow.stderr, /securing the identity socket/);
  assert.match(slow.stderr, /checking the identity socket/);
  assert.match(slow.stderr, /ran after startup/);
  assert.equal(events(slow).at(-1).ok, true);
@@ -111,7 +111,7 @@ test('independent commands preserve child failures and diagnose slow or killed q
  assert.equal(killed.status, 137, killed.stderr);
  const killedEvents = events(killed);
  assert.equal(killedEvents.length, 2);
- assert.match(killedEvents[0].message, /opening the identity socket.*SIGKILL/);
+ assert.match(killedEvents[0].message, /securing the identity socket.*SIGKILL/);
  assert.match(killedEvents[0].message, /Supervisor interrupted during startup/);
  assert.equal(killedEvents[1].ok, false);
  assert.doesNotMatch(killed.stderr, /ran after startup/);

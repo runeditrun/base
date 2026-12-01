@@ -1,18 +1,16 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-
-const execute = promisify(execFile)
+import { groupLive } from '../scripts/base-cli/modules/job-queue/processes.mjs'
 
 // Only the PID captured at our detached spawn is an owned POSIX group ID.
 // Never select processes by name, port, or a subsequently discovered PID.
-export async function liveOwnedGroup(pid, timeout) {
+export async function liveOwnedGroup(pid) {
   if (!pid) return false
-  const { stdout } = await execute('ps', ['-Ao', 'pid=,pgid=,stat='], { timeout: Math.ceil(timeout) })
-  return stdout.split('\n').some((line) => {
-    const [, group, state] = line.trim().split(/\s+/)
-    // Zombies cannot execute or retain handles; their OS parent owns reaping.
-    return Number(group) === pid && state && !state.startsWith('Z')
-  })
+  if (process.platform === 'linux') return groupLive(pid)
+  try { process.kill(-pid, 0); return true }
+  catch (error) {
+    if (error.code === 'ESRCH') return false
+    if (error.code === 'EPERM') return await groupLive(pid) !== false
+    throw error
+  }
 }
 
 export function signalOwnedGroup(pid, signal) {
