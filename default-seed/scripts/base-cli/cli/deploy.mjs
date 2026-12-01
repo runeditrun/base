@@ -19,6 +19,7 @@ import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
+import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { committedSource } from './deploy-source.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
@@ -208,6 +209,11 @@ export function ownerDeploy(declarationPath, lifecycle) {
     try { await owner('secret', [...sender.replace.flatMap(binding => ['--set', binding]), ...(state ? ['--state', state] : [])]); }
     catch (error) { throw replaceFailure(error, { sender, environment, again }); }
     store.report(`Mail is on: set ${sender.replace.join(', ')} on this environment's Worker to the relay sender's settings as one new version.`, { names: sender.replace });
+   }
+   if (deployed.origin) {
+    step = 'check browser entry pages';
+    const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
+    await checkHostedEntry({ origin: deployed.origin, paths, options, signal, redact: redaction.redact });
    }
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
