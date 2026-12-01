@@ -67,8 +67,18 @@ export async function managedServer(project,options,out,{clock={}}={}){
  }
  const stopped=new Promise(resolve=>{finished=resolve;});
  const cleanupDone=new Promise(resolve=>{cleaned=resolve;});
- const cleanup=()=>cleanupPromise??=(async()=>{scheduling.abort();clearTimeout(demoEnd);activity?.close();await site?.close();await ownerEntry?.close();await store?.closeCommands();if(demo)await rm(demo.state,{recursive:true,force:true});await proxy?.close();await operation?.release();})();
- const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return {};};
+ // Every closer runs. A helper that cannot be confirmed stopped (in a container
+ // with no init, an exited child nothing reaps stays in its group) must not keep
+ // the checkout's operation lock, the registry entry or the stop reply: a stop
+ // that never answered made the stopping rer parse an empty reply (SyntaxError).
+ const unclosed=[];
+ const cleanup=()=>cleanupPromise??=(async()=>{
+  scheduling.abort();clearTimeout(demoEnd);activity?.close();
+  for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
+   try{await close();}catch(error){const text=String(error?.message??error);unclosed.push((store?store.redact(text):text).split('\n')[0]);}
+  }
+ })();
+ const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return unclosed.length?{unclosed}:{};};
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>{termination=name;void stop(name);} ]));
  for(const [name,handler]of handlers)process.on(name,handler);
  try{
@@ -218,7 +228,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   if(infrastructureFailure)throw new RerError('server_bookkeeping_failed','Server bookkeeping failed; owned serving was stopped.',1);
   if(result?.code)throw new RerError('app_exited','The application stopped unexpectedly.',result.code);
   out.progress(`Server stopped: ${reason}.\n`);return {};
- }catch(error){if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};throw await lifecycleError(error,store);}finally{await cleanup();cleaned();while(activityWriting)await activityWrites;await registry.close();for(const [name,handler]of handlers)process.off(name,handler);}
+ }catch(error){if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};throw await lifecycleError(error,store);}finally{await cleanup();cleaned();if(unclosed.length)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The server's lock and registry entry are released.\n`);while(activityWriting)await activityWrites;await registry.close();for(const [name,handler]of handlers)process.off(name,handler);}
 }
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;
