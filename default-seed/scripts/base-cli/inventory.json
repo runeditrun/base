@@ -5203,7 +5203,7 @@
     },
     "modules/release/README.md": {
       "source": "modules/release/README.md",
-      "sha256": "14eb3b01be88a9fdabbd39e2f7a6ac2267d9a1535517812e8d4a42abfea5029f"
+      "sha256": "00e7f0cbffdd0ffd973e881d2806306a0fb1910632272357f3d8ec174b5c381a"
     },
     "modules/release/archive-guard.mjs": {
       "source": "modules/release/archive-guard.mjs",

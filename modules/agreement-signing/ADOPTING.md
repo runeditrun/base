@@ -379,7 +379,7 @@ migration number separately, for example:
 
 ```sh
 git -C "$BASE_CHECKOUT" show \
-  "$BASE_REF:modules/agreement-signing/schema/agreement-signing.sql" \
+  "${BASE_REF}:modules/agreement-signing/schema/agreement-signing.sql" \
   > migrations/NEXT_UNUSED_NUMBER_agreement_signing.sql
 ```
 
