@@ -23,19 +23,18 @@ publishing that workflow; do not add a separate importer. Follow Base's
 Start it with one line:
 
 ```sh
-npx -y @runeditrun/rer dev just-every/run-foundation
+npx -y --cache .rer-home/npm @runeditrun/rer@latest dev just-every/run-foundation
 ```
 
 It clones the repository into `run-foundation`, installs the pinned
 dependencies, sets up a local owner on a free port, starts the real app and
 prints `RER_READY` and a sign-in link. To set up without starting, run
-`npx -y @runeditrun/rer setup just-every/run-foundation`. Without Node 22 or
+`npx -y --cache .rer-home/npm @runeditrun/rer@latest setup just-every/run-foundation`. Without Node 22 or
 later, run `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-foundation`
 instead; it brings its own Node. To start it again later, run
-`cd run-foundation && rer dev`; after the `curl` installer, a terminal without
-`~/.local/bin` on PATH needs `export PATH="$HOME/.local/bin:$PATH"` first or it
-says `rer: command not found` (add that line to your shell startup file to keep
-it; `"$HOME/.local/bin/rer" cli path` shows the line for your shell).
+`cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@latest dev`. A person who wants a bare `rer`
+can run `npx -y @runeditrun/rer cli install`; below, `rer VERB` is
+`npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB` otherwise.
 
 This edition is runnable after composition. Inside the composed edition's
 checkout, to install for a real owner, run the verbs yourself:

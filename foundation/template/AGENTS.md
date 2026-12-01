@@ -25,7 +25,7 @@ being set up for a company), run this from the checkout root
 and nothing else:
 
 ```sh
-rer dev
+npx -y --cache .rer-home/npm @runeditrun/rer@latest dev
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -40,9 +40,10 @@ rer dev
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
 
-Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
-or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
-For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+Never install `rer` or change PATH for this. Every `rer` in this file means
+`npx -y --cache .rer-home/npm @runeditrun/rer@latest`, run from the project folder (Node 22 or later;
+with none, that is your first fix), so `rer dev` is that line followed by `dev`.
+A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
 
 ## Set up for a company
 

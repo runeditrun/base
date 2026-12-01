@@ -14,9 +14,8 @@ imports are disabled until the owner enables them, and owner imports work while
 Business is off. See [IMPORTING.md](IMPORTING.md) for the complete local journey.
 
 Use Node 22.20.0 and pnpm 10.12.4. Run public operations from this seed's
-checkout root with `rer`; without it, install it once with
-`npx -y @runeditrun/rer cli install` or the installer script on the RER site
-(`curl -fsSL https://runeditrun.com/install.sh | sh`). `rer dev` alone launches
+checkout root with `npx -y --cache .rer-home/npm @runeditrun/rer@latest` (`rer VERB` below; a person may install
+a bare `rer` with `npx -y @runeditrun/rer cli install`). `rer dev` alone launches
 a fresh checkout for review. See `RUN-LOCALLY.md` for complete flags, output,
 state and exit behavior.
 

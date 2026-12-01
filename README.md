@@ -105,21 +105,21 @@ Default-seed and exported foundation typechecks in `verify` use checkout-local, 
 
 ## Run the default reference locally
 
-Install the `rer` command once with the installer script on the RER site
-(`curl -fsSL https://runeditrun.com/install.sh | sh`, which brings its own Node
-when there is none), or with `npx -y @runeditrun/rer cli install` when Node 22
-or later is on PATH. Activate it in the current
-shell with `export PATH="$HOME/.local/bin:$PATH"`. From the Base root, one
-command launches the maintained reference seed: it installs dependencies, sets
-up a local owner on a free port, starts the app and prints `RER_READY` and a
-sign-in link:
+With Node 22 or later, run `rer` through npx: nothing is installed and PATH is
+untouched. From the Base root, one command launches the maintained reference
+seed: it installs dependencies, sets up a local owner on a free port, starts the
+app and prints `RER_READY` and a sign-in link:
 
 ```sh
-rer dev --cwd default-seed
+npx -y --cache .rer-home/npm @runeditrun/rer@latest dev --cwd default-seed
 ```
 
+Without Node, the installer script (`curl -fsSL https://runeditrun.com/install.sh | sh`)
+brings its own. A person who wants a bare `rer` can run
+`npx -y @runeditrun/rer cli install`.
+
 Downloaded JavaScript tools can use the installed runtime too. From the folder
-containing the download, run `"$HOME/.local/bin/rer" run --script ./tool.mjs` and
+containing the download, run `npx -y --cache .rer-home/npm @runeditrun/rer@latest run --script ./tool.mjs` and
 append the tool's arguments. For the Oncall PagerDuty exporter, from Downloads:
 
 ```sh
