@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.165
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Front door pages print the rer command this run has
+
+- The front door's index, no-sites and unknown-site pages told everyone to run `~/.local/bin/rer door add PATH`, `door status --links`, `door start` and `dev`, a path an agent running rer through npx does not have; an outside agent copied the dead command (bz walk f). The pages now print the command rer was run with: the pinned `npx -y --cache .rer-home/npm @runeditrun/rer@<version>` form under npx, the installed launcher otherwise. The "command not found" help line shows only for the installed launcher.
+
 ## 0.2.164
 
 Signed: Run Edit Run fleet, 2026-12-01.
