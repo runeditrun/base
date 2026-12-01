@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.162
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One mail helper for seed deploy hooks
+
+- `@runeditrun/rer/mail` exports `hostedMailSettings(env)`: a seed's hosted deploy hook takes its mail (rer managed mail, Resend, SendGrid, Cloudflare or none) from the environment through Base, instead of keeping its own provider list. Chest 0.2.3's hook refused `MAIL_PROVIDER=rer` before deploying though its sender sends through the relay. A sender that is no real address is refused naming the rule it broke; the key never appears in a message.
+
+### MAIL_FROM refusals say which of three things is wrong
+
+- `rer deploy` told every MAIL_FROM fault with one line ("invalid or a placeholder sender") and a dry-run command, even on a real deploy. It now tells three apart and ends each with the command to run next (your own `--env-file`, `--environment` and `--cwd` included). (a) No sender: `MAIL_FROM is not set or is empty`, with where to set it and the shape of a valid one. (b) The `--env-file` did not parse: the file and line (`deploy.env:3 is not a NAME=VALUE line`, or `sets MAIL_FROM again (first set on line 1)`); the line's text is never printed. (c) A value that parsed: where it came from, the rule it broke (not an address, a domain reserved for examples and tests, or a placeholder name) and a valid shape; a value that is no address is not echoed.
+- An `--env-file` value in single quotes (`MAIL_FROM='apps@mail.example.org'`, as a shell file writes it) is now the value inside the quotes, as one in double quotes already was. Before, the quotes stayed part of the value and a valid sender was refused as invalid: an agent's own file failed its first deploy at +10 min in a stranger walk and the agent rewrote the file to get past it.
+
+### Seed template title
+
+- A new seed's browser title is the name `rer setup` writes to `src/branding.json`, not the literal "Foundation".
+
 ## 0.2.161
 
 Signed: Run Edit Run fleet, 2026-12-01.
