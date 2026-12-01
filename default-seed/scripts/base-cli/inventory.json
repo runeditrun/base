@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g65c1d748",
+  "cliVersion": "0.2.155-dev.g5445cad6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -587,7 +587,7 @@
     },
     "cli/business/invocation.mjs": {
       "source": "cli/business/invocation.mjs",
-      "sha256": "3c781f15850dcf4af498ba4af80ef4a1651df0ae550883cac389e626a54c6197"
+      "sha256": "29b10391ec25a05b5324ec76bc5da855df88ba5529d1a6261eef302801382694"
     },
     "cli/business/keychain.mjs": {
       "source": "cli/business/keychain.mjs",
