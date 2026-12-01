@@ -3,8 +3,11 @@ export const FIELD_KINDS: readonly FieldKind[] = ['text', 'choice', 'date', 'num
 export const KIND_LABELS: Record<FieldKind, string> = { text: 'Text', choice: 'Choice', date: 'Date', number: 'Number' }
 
 /** One kind of record the seed lets the owner add fields to: `type` is the
- * stable key values are stored under, `label` what the definitions page shows. */
-export interface RecordType { type: string; label: string }
+ * stable key values are stored under, `label` what the definitions page shows.
+ * `table` (and `idColumn`, default `id`) names where the records live: a value is
+ * then only written while its record exists, so a record deleted meanwhile is not
+ * left with values. */
+export interface RecordType { type: string; label: string; table?: string; idColumn?: string }
 
 export interface FieldDefinition {
   id: string

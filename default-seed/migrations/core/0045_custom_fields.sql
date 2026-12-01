@@ -32,5 +32,5 @@ CREATE INDEX cf_values_field ON cf_values(field_id, value);
 -- The reference's one record type: a person's values leave with the person, by
 -- every delete path (erasure, an import's undo, a seed's own delete).
 CREATE TRIGGER cf_values_person_deleted AFTER DELETE ON people BEGIN
-  DELETE FROM cf_values WHERE record_type = 'person' AND record_id = OLD.id;
+  DELETE FROM cf_values WHERE scope = '' AND record_type = 'person' AND record_id = OLD.id;
 END;

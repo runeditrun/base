@@ -13,7 +13,7 @@ export const personErasure = defineErasure({
     { table: 'person_files', from: 'people', on: { person_id: 'id' }, blob: { bucket: 'FILES', keyColumn: 'storage_key' } },
     { table: 'person_erasure_redactions', from: 'people', on: { person_id: 'id' } },
     // The person's custom field values (modules/custom-fields).
-    { table: 'cf_values', from: 'people', where: "record_type='person' AND record_id=?", params: ['id'] },
+    { table: 'cf_values', from: 'people', where: "scope='' AND record_type='person' AND record_id=?", params: ['id'] },
   ],
   audit: [
     { table: 'audit_events', column: 'entity_id', of: 'people', where: "entity_type='person'", clear: { details: '{}' } },

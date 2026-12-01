@@ -19,9 +19,13 @@ record's values leave with it by every delete path:
 
 ```sql
 CREATE TRIGGER cf_values_ticket_deleted AFTER DELETE ON tickets BEGIN
-  DELETE FROM cf_values WHERE record_type = 'ticket' AND record_id = OLD.id;
+  DELETE FROM cf_values WHERE scope = '' AND record_type = 'ticket' AND record_id = OLD.id;
 END;
 ```
+
+In a seed whose database holds several customers, match the record's own
+customer column instead of `''` (`scope = OLD.workspace_id`), so deleting one
+customer's record never touches another's values under the same id.
 
 It creates tables and triggers only; no existing row is read or changed
 (reference: `default-seed/migrations/core/0045_custom_fields.sql`). Then run
@@ -35,8 +39,11 @@ One server file names them; `type` is the stored key and never changes:
 import { createCustomFields } from '../modules/custom-fields/index.ts'
 export const TICKET = 'ticket'
 export const ticketFields = (db: D1Database, workspace = '') =>
-  createCustomFields({ db, scope: workspace, recordTypes: [{ type: TICKET, label: 'Tickets' }] })
+  createCustomFields({ db, scope: workspace, recordTypes: [{ type: TICKET, label: 'Tickets', table: 'tickets' }] })
 ```
+
+`table` (and `idColumn` when it is not `id`) lets each value write check that its
+record still exists, so a record deleted mid-request is not left with values.
 
 A seed whose database holds several customers (workspaces, accounts) passes
 the signed-in caller's workspace id as `scope` on every construction; never a
@@ -74,13 +81,15 @@ Downloads follow the list's search and filters (`fields.filterQuery(q, filters)`
 on the links). CSV: append `csvHeader(TYPE)` and `csvCells(TYPE, values)` to the
 seed's columns and serialise with `toCsv`. JSON: each record gets
 `fields: await jsonValues(TYPE, values)`, and the document carries
-`fields: await jsonFields(TYPE)`. A subject's own export includes their values too.
+`fields: await jsonFields(TYPE)`. A subject's own export takes
+`await subjectValues(TYPE, id)`, which includes archived fields' values.
 Reference: `people/list.server.ts`, `people/repository.server.ts` (`exportPerson`).
 
 ## 7. Erasure and the archive
 
 Add `cf_values` as an edge of each adopted record's erasure declaration:
-`{ table: 'cf_values', from: 'tickets', where: "record_type='ticket' AND record_id=?", params: ['id'] }`
+`{ table: 'cf_values', from: 'tickets', where: "scope='' AND record_type='ticket' AND record_id=?", params: ['id'] }`
+(a multi-customer seed: `"scope=? AND record_type='ticket' AND record_id=?"`, `params: ['workspace_id', 'id']`)
 (reference: `people/erasure.ts`). The archive needs nothing: `cf_fields` and
 `cf_values` travel with every other table unless the seed's portability policy
 excludes them, so check `excludeTables` names neither.

@@ -14,7 +14,7 @@ test('a defined field carries through create, list, search, filter, CSV/JSON and
   sqlite.exec(await readFile(new URL('../schema/0001_custom_fields.sql', import.meta.url), 'utf8'))
   sqlite.exec('CREATE TABLE things(id TEXT PRIMARY KEY, name TEXT NOT NULL)')
   const db = database(sqlite) as unknown as D1Database
-  const fields = createCustomFields({ db, recordTypes: [{ type: 'thing', label: 'Things' }], scope: 'acme' })
+  const fields = createCustomFields({ db, recordTypes: [{ type: 'thing', label: 'Things', table: 'things' }], scope: 'acme' })
   const region = await fields.define({ recordType: 'thing', label: 'Region', kind: 'choice', choices: ['North', 'South'], required: true }, 'owner')
   await fields.define({ recordType: 'thing', label: 'Size', kind: 'number' }, 'owner')
   await fields.define({ recordType: 'thing', label: 'Due', kind: 'date' }, 'owner')
@@ -32,10 +32,13 @@ test('a defined field carries through create, list, search, filter, CSV/JSON and
     await db.batch([db.prepare('INSERT INTO things VALUES(?,?)').bind(id, id), ...fields.saveStatements('thing', id, parsed.values)])
   }
   await save('a', new URLSearchParams({ 'field.region': 'north', 'field.size': '1,200', 'field.due': '2026-12-24' }))
-  await save('b', new URLSearchParams({ 'field.region': 'South', 'field.size': '7' }))
+  await save('b', new URLSearchParams({ 'field.region': 'South', 'field.size': '007' }))
+  await db.batch(fields.saveStatements('thing', 'gone', new Map([['region', 'North']])))
+  assert.equal((await fields.read('thing', ['gone'])).size, 0, 'no value is written for a record that no longer exists')
 
   const values = await fields.read('thing', ['a', 'b'])
   assert.deepEqual(values.get('a'), { region: 'North', size: '1200', due: '2026-12-24' })
+  assert.deepEqual(await fields.jsonValues('thing', values.get('b')), { region: 'South', size: '007', due: null }, 'a number keeps every digit as typed')
   assert.match(await fields.rowSummary('thing', values.get('a')), /Region: North.*Size: 1200.*Due: 2026-12-24/)
   assert.match(await fields.formInputs('thing', values.get('a')), /name="field\.region" required><option value="">None<\/option><option value="North" selected>/)
 

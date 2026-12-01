@@ -3,7 +3,13 @@ import type { FieldDefinition, FieldError, FieldValues, ParsedValues } from './t
 
 export const TEXT_MAX = 500
 export const FORM_PREFIX = 'field.'
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
+export function identifier(name: string) {
+  if (!IDENTIFIER.test(name)) throw new Error(`custom-fields: ${name} is not a table or column name`)
+  return name
+}
 const NUMBER = /^-?(\d+(\.\d*)?|\.\d+)$/
+const NUMBER_MAX = 30
 const IDS_PER_QUERY = 80
 
 export type Input = FormData | URLSearchParams | Record<string, unknown>
@@ -25,8 +31,9 @@ export function normalize(field: FieldDefinition, raw: unknown): { value: string
   switch (field.kind) {
     case 'text': return text.length <= TEXT_MAX ? { value: text } : { message: `${field.label} holds at most ${TEXT_MAX} characters.` }
     case 'number': {
+      // Stored as typed (less commas): a long reference or leading zeros keep every digit.
       const plain = text.replace(/,/g, '')
-      return NUMBER.test(plain) && Number.isFinite(Number(plain)) ? { value: String(Number(plain)) } : { message: `${field.label} must be a number.` }
+      return NUMBER.test(plain) && plain.length <= NUMBER_MAX ? { value: plain } : { message: `${field.label} must be a number of at most ${NUMBER_MAX} digits.` }
     }
     case 'date': return validDate(text) ? { value: text } : { message: `${field.label} must be a date (YYYY-MM-DD).` }
     case 'choice': {
@@ -69,24 +76,27 @@ export function parseValues(active: FieldDefinition[], input: Input | undefined 
  * attach to this customer's active field. */
 export function saveStatements(store: Store, recordType: string, recordId: string, values: Map<string, string | null>): D1PreparedStatement[] {
   const at = store.now()
+  const declared = store.recordTypes.find(type => type.type === recordType)
+  const live = declared?.table ? ` AND EXISTS(SELECT 1 FROM ${identifier(declared.table)} WHERE ${identifier(declared.idColumn ?? 'id')}=?)` : ''
   return [...values].map(([key, value]) => value === null
     ? store.db.prepare('DELETE FROM cf_values WHERE scope=? AND record_type=? AND record_id=? AND field_id=(SELECT id FROM cf_fields WHERE scope=? AND record_type=? AND field_key=?)')
       .bind(store.scope, recordType, recordId, store.scope, recordType, key)
-    : store.db.prepare('INSERT INTO cf_values(scope,record_type,record_id,field_id,value,updated_at) SELECT scope,record_type,?,id,?,? FROM cf_fields WHERE scope=? AND record_type=? AND field_key=? AND archived_at IS NULL ON CONFLICT(scope,record_type,record_id,field_id) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at')
-      .bind(recordId, value, at, store.scope, recordType, key))
+    : store.db.prepare(`INSERT INTO cf_values(scope,record_type,record_id,field_id,value,updated_at) SELECT scope,record_type,?,id,?,? FROM cf_fields WHERE scope=? AND record_type=? AND field_key=?${live} ON CONFLICT(scope,record_type,record_id,field_id) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`)
+      .bind(recordId, value, at, store.scope, recordType, key, ...(live ? [recordId] : [])))
 }
 
 /** Removes every value of one record: put it in the batch that deletes the record. */
 export const deleteStatement = (store: Store, recordType: string, recordId: string) =>
   store.db.prepare('DELETE FROM cf_values WHERE scope=? AND record_type=? AND record_id=?').bind(store.scope, recordType, recordId)
 
-/** Active fields' values for the given records, keyed by record id then field key. */
-export async function readValues(store: Store, recordType: string, ids: readonly string[]): Promise<Map<string, FieldValues>> {
+/** Active fields' values for the given records, keyed by record id then field key;
+ * archived fields' values too with `includeArchived` (a subject's own export). */
+export async function readValues(store: Store, recordType: string, ids: readonly string[], includeArchived = false): Promise<Map<string, FieldValues>> {
   const result = new Map<string, FieldValues>()
   const unique = [...new Set(ids)]
   for (let start = 0; start < unique.length; start += IDS_PER_QUERY) {
     const chunk = unique.slice(start, start + IDS_PER_QUERY)
-    const rows = (await store.db.prepare(`SELECT v.record_id,f.field_key,v.value FROM cf_values v JOIN cf_fields f ON f.id=v.field_id AND f.scope=v.scope AND f.record_type=v.record_type WHERE v.scope=? AND v.record_type=? AND f.archived_at IS NULL AND v.record_id IN (${chunk.map(() => '?').join(',')})`)
+    const rows = (await store.db.prepare(`SELECT v.record_id,f.field_key,v.value FROM cf_values v JOIN cf_fields f ON f.id=v.field_id AND f.scope=v.scope AND f.record_type=v.record_type WHERE v.scope=? AND v.record_type=?${includeArchived ? '' : ' AND f.archived_at IS NULL'} AND v.record_id IN (${chunk.map(() => '?').join(',')})`)
       .bind(store.scope, recordType, ...chunk).all<{ record_id: string; field_key: string; value: string }>()).results
     for (const row of rows) {
       const values = result.get(row.record_id) ?? {}
