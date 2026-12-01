@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.158-dev.g90b3edd2",
+  "cliVersion": "0.2.158-dev.g07fb56b3",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -69,7 +69,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "ee9cf0a6282f56fa32e0a7f48673910b838f345f7ba847fb56a30a4f9b352eb4"
+      "sha256": "8b6a6cb25fe2e8997125778c8da0764771e75d6deddbc7fffe6729c33ece3fa2"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -211,6 +211,10 @@
       "source": "onboarding/owned-group.mjs",
       "sha256": "6af2fe618666eef1b4dcc9e066310f0c38cd03da4dcb7ebc7be6bcd656e41d87"
     },
+    "package-manager-death.mjs": {
+      "source": "onboarding/package-manager-death.mjs",
+      "sha256": "51c3ac69a33c8e2b0150b80a6b7509c81e66c1e3d3447e34862532f9da1a6261"
+    },
     "package.json": {
       "source": "onboarding/package.json",
       "sha256": "426a264b8a8d6ec12549ebaf5e9f013ab49e710053c0404431e229e5bf1ca34f"
@@ -349,7 +353,7 @@
     },
     "step-failure.mjs": {
       "source": "onboarding/step-failure.mjs",
-      "sha256": "80cc4608454ff80340e110de781a85ef6d14575b22068a72395c6624b818421a"
+      "sha256": "9e432d6cd0c8e32713bc3dae9d8ece5187f1c1188868db636101d981a0c95f84"
     },
     "theme-files.mjs": {
       "source": "onboarding/theme-files.mjs",
@@ -1107,7 +1111,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "800e7bf51068ae797c8d0c6f664c1f87b8625826b2949f8598c6207d10a935d8"
+      "sha256": "4a3c5d93a2ac86fd02ad4faa321a3e34bcf98276d40c30f0ba7e9b199fbdd1de"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1167,7 +1171,7 @@
     },
     "cli/node-runtime.mjs": {
       "source": "cli/node-runtime.mjs",
-      "sha256": "7e8ed6214e527f18ce166712ddcf4fdddc288f872889f8b5d4a505597fa713bd"
+      "sha256": "85e39025a0b0cf321e76205683e8d7be93c2c99a97667d7e150b362d4856389c"
     },
     "cli/npm-registry.mjs": {
       "source": "cli/npm-registry.mjs",
@@ -1207,11 +1211,15 @@
     },
     "cli/pnpm-probe.mjs": {
       "source": "cli/pnpm-probe.mjs",
-      "sha256": "9574da413fdb592ca20ccd001b89b769097ea5a51ee55be2e6d0ec1ba1a27d0e"
+      "sha256": "4112d1842b198e3a849b23daa798492dae7adf69f4fb0b2c50ec5be006c65311"
     },
     "cli/pnpm-runtime.mjs": {
       "source": "cli/pnpm-runtime.mjs",
       "sha256": "3f660c0e338bad2b7799f51f8d67ff9cece595f777348cbfb886035e62065da6"
+    },
+    "cli/pnpm-store.mjs": {
+      "source": "cli/pnpm-store.mjs",
+      "sha256": "851dee60f640e5f0ac93f2431dcd227229bb4989a9a9c475a245e94971096f0a"
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
@@ -1275,7 +1283,7 @@
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
-      "sha256": "d9bf2e20e161e6dd929328c9a1be6364a3166941660a5948c3ba623b891f5c94"
+      "sha256": "ce86dc33825007a4895b589e5e70cb07dcc66927aff94bb2ed19dd41a81d8f24"
     },
     "cli/project.mjs": {
       "source": "cli/project.mjs",
@@ -1335,7 +1343,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "e16d6f23d9eafde71ea6c7265998bff437e756ea30c75247aeea3af9a52c84e2"
+      "sha256": "ea8bf8b74450af2d157ddc8a64accf63253416e7d6d9978c23958fac01bd9b7d"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
