@@ -61,9 +61,12 @@ project. They use an exact matching installed runtime or a checksum-verified
 copy cached at `~/.rer/node/node-vVERSION-PLATFORM-ARCH/`; when needed on
 supported platforms, the runner downloads the official Node release and checks
 its SHA-256 against `SHASUMS256.txt`. Set `RER_NODE_AUTO=0` to disable automatic
-selection. If selection is disabled or acquisition fails, the runner reports an
-explicit repair command in this form:
-`npm exec --yes --package=node@VERSION -- node SCRIPT VERB --cwd PROJECT`.
+selection. One fetch of a release runs at a time: sibling checkouts and commands
+that need it wait and then use its verified copy. If selection is disabled or
+the fetch fails, the message says what to do next. Run the project's own pnpm
+commands as `rer pnpm ARGS` (a pin update:
+`rer pnpm add -D -E @runeditrun/rer@VERSION`): it uses the pnpm and Node the
+project pins and the pnpm store its dependencies link from.
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. With dev identity, `dev` prints `RER_OPEN`: open it on this computer

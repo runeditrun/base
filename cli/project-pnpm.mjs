@@ -5,6 +5,7 @@ import { cachedPnpm, downloadPnpm, preparePnpmShim } from './pnpm-runtime.mjs';
 import { missing, RerError } from './errors.mjs';
 import { installedRuntime, projectNodePin } from './node-runtime-discovery.mjs';
 import { downloadRuntime } from './node-runtime-download.mjs';
+import { useProjectStore } from './pnpm-store.mjs';
 
 export async function projectPnpmPin(root) {
  let pkg;
@@ -15,6 +16,8 @@ export async function projectPnpmPin(root) {
 }
 export async function ensureProjectPnpm(root, { env = process.env, signal, report = () => {} } = {}) {
  const pin = await projectPnpmPin(root);
+ // Every pnpm this command starts in the checkout links from one store.
+ await useProjectStore(root, env);
  const cancellation = new AbortController();
  signal = AbortSignal.any([signal, cancellation.signal].filter(Boolean));
  const handlers = new Map(['SIGINT', 'SIGTERM'].map(name => [name, () => cancellation.abort(name)]));
