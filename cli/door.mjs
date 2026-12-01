@@ -24,7 +24,7 @@ import { chmod, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identity } from '../modules/job-queue/identity.mjs';
-import { processInfo } from '../modules/job-queue/processes.mjs';
+import { processInfo, replaced } from '../modules/job-queue/processes.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse } from './errors.mjs';
 import { rerHome } from './rer-home.mjs';
@@ -124,7 +124,7 @@ export async function runningDoor(env = process.env) {
  const text = await readPrivate(join(directory, 'process.json'));
  if (!text) return undefined;
  const record = JSON.parse(text), current = await processInfo(record.pid);
- return current && !current.zombie && current.start === record.start ? record : undefined;
+ return current && !current.zombie && !replaced(record, current) ? record : undefined;
 }
 
 // Names are unique and stable per checkout. `rer door remove` keeps a removed

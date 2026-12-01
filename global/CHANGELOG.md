@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.164
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Set-up, deploy and verify no longer need `/bin/ps`
+
+- In Codex's workspace-write sandbox `/bin/ps` is refused, and `rer verify` stopped with `command_failed` and `Operation not permitted: /bin/ps` before any check ran (bz 2610; an outside agent's set-up stopped the same way with "Could not read process identities"). rer now keeps custody of its own processes without `ps`: checkout and deploy locks and queue owners record their own start and prove liveness through the kernel and the queue's private socket, and a `ps` that cannot answer means "unknown", which keeps a lease or lock held rather than failing or freeing it. Under a profile that denies `/bin/ps`, `rer setup`, `rer deploy --dry-run` and `rer verify` now exit 0.
+
+### The `.rer-home` refusal names what is in the way
+
+- When `.rer-home` holds files rer did not put there, the refusal now names them (up to five, then "and N more") and says that moving just those out, or setting a new `RER_HOME`, fixes it.
+
 ## 0.2.163
 
 Signed: Run Edit Run fleet, 2026-12-01.

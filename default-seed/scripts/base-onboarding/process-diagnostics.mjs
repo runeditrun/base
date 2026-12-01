@@ -7,6 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {commandFailure,approvedFailure} from './failures.mjs';
 import {stateFiles} from './local/state-files.mjs';
 import {inspectionCommand} from './inspection-command.mjs';
+import {refusedByHost} from './process-table.mjs';
 // macOS supplies lsof in /usr/sbin, which a command PATH may omit.
 // Diagnose sockets with the system utility even when that PATH is constrained.
 const lsof=process.platform==='darwin'?'/usr/sbin/lsof':'lsof';
@@ -36,6 +37,7 @@ const run=async(command,args,context=inspectionContext(),{maxBuffer=1024*1024,no
    // means inspection failed, even if lsof also returned partial records.
    if((command===lsof||noMatch)&&error.code===1&&!error.killed&&!error.signal&&typeof error.stdout==='string'&&typeof error.stderr==='string'&&!error.stderr.trim())return error.stdout;
    failure=error.killed ? `timed out after ${timeout} ms` : `failed (${error.code??error.signal??'unknown error'}${typeof error.stderr==='string'&&error.stderr.trim()?'; diagnostic output':''}; attempt bound ${timeout} ms)`;
+   if(command==='/bin/ps'&&refusedByHost(error))break;
   }
  }
  const subject=context.port?`who uses port ${context.port}`:'local process ownership';

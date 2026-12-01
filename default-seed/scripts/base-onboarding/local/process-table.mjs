@@ -4,13 +4,14 @@ import { promisify } from 'node:util'
 
 const execute = promisify(execFile)
 export const validPid = (pid) => Number.isSafeInteger(pid) && pid > 0 && pid <= 0x7fffffff
-// A sandbox (Codex workspace-write on macOS) refuses to start ps at all.
-export const startUnreadable = (error) => Boolean(error?.startUnreadable)
+export const currentStart = Math.floor(Date.now() - 1000 * process.uptime())
+export const inspectionUnavailable = Symbol('process start unavailable')
 
 // A process start time distinguishes a live owner from an unrelated process that
 // reused its PID. Linux reports start ticks since boot; elsewhere ps reports a
 // one-second start time, read in UTC so every caller sees the same value.
-// Returns undefined when no process has this PID.
+// Returns undefined when no process has this PID. An unavailable ps cannot
+// establish whether the PID has been reused.
 export async function processStart(pid) {
   if (!validPid(pid)) throw new Error('Invalid process identity.')
   if (process.platform === 'linux') {
@@ -30,9 +31,8 @@ export async function processStart(pid) {
     }))
   } catch (error) {
     // ps exits 1 when the PID does not exist.
-    if (error.code === 1 && !String(error.stdout ?? '').trim()) return undefined
-    if (/^spawn/.test(error.syscall ?? '') && ['EPERM', 'EACCES'].includes(error.code)) throw Object.assign(new Error('This computer does not let rer read process start times.', { cause: error }), { startUnreadable: true })
-    throw error
+    if (error.code === 1 && !error.stderr?.trim() && !error.stdout?.trim()) return undefined
+    return inspectionUnavailable
   }
   if (!stdout.trim()) return undefined
   const started = Date.parse(`${stdout.trim()} UTC`)
