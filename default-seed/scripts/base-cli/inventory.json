@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.ge5d13fdc",
+  "cliVersion": "0.2.156-dev.g3d31e892",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -281,7 +281,7 @@
     },
     "queue.mjs": {
       "source": "onboarding/queue.mjs",
-      "sha256": "6b7ae0ecab337c0ada05cc88aac7efc92107b3d94fb5560af2d5ded8e785553f"
+      "sha256": "18b7a1001edaf195f7dac28674293c37d7cb9d1963286e958288bd78e5914d18"
     },
     "queued-entry.mjs": {
       "source": "onboarding/queued-entry.mjs",
@@ -4187,11 +4187,11 @@
     },
     "modules/job-queue/cli.mjs": {
       "source": "modules/job-queue/cli.mjs",
-      "sha256": "5c8369bc19b7f05d20862ce5f08af74037baae96a6baa6562b2f4447fbe42284"
+      "sha256": "c41f5138e59d2f81868944e0f2ba047d9540a6c6c73ec7c93dbb24627fcb28fd"
     },
     "modules/job-queue/command.mjs": {
       "source": "modules/job-queue/command.mjs",
-      "sha256": "98cfd0ce8c5dfd7d7bbd865075e02ce88c472f595ee4f996c1b570f58f5e5fb3"
+      "sha256": "8807f6c254d3ad1c34c62e03de049e95a883e4314118b8d3c7e5a9a26ea62306"
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
@@ -4199,7 +4199,7 @@
     },
     "modules/job-queue/identity.mjs": {
       "source": "modules/job-queue/identity.mjs",
-      "sha256": "6f9d0e4391c07f8e14557d532ab0f81d9d46d73735944f559dbafe1ec883b22f"
+      "sha256": "a6992b240b853cadc0ba934a08b3d958b63baddb8e3fbbcbc850619f50e20e27"
     },
     "modules/job-queue/index.mjs": {
       "source": "modules/job-queue/index.mjs",
@@ -4215,7 +4215,7 @@
     },
     "modules/job-queue/module.json": {
       "source": "modules/job-queue/module.json",
-      "sha256": "3194a3c7b688ab057dfe67cd9fe28fdc47467db1cfc9b3f36ed1eec3ac115a52"
+      "sha256": "4056919b866e92de9908da44dd39102a39bef6fd5b727f7fc23e4f129825453a"
     },
     "modules/job-queue/policy.mjs": {
       "source": "modules/job-queue/policy.mjs",
@@ -4233,13 +4233,17 @@
       "source": "modules/job-queue/slots.mjs",
       "sha256": "767a6adb1d0aff5c3dc47006d1425750f46c2c4f2ca75a7d1ada0ae80736d912"
     },
+    "modules/job-queue/startup.mjs": {
+      "source": "modules/job-queue/startup.mjs",
+      "sha256": "4c404a57e6aa2bc23867bdcf2de41c2b33397e09c35714f267e0988d8ad9794f"
+    },
     "modules/job-queue/storage.mjs": {
       "source": "modules/job-queue/storage.mjs",
       "sha256": "670393df1d57f2abc3c7677390581e2a8a598cb9fdc779b2884237dac71cc8f9"
     },
     "modules/job-queue/supervisor.mjs": {
       "source": "modules/job-queue/supervisor.mjs",
-      "sha256": "19ab4716e7e561bce1db74cd411d24cd1ceeceac0e9afeaf30da0673c1f4b846"
+      "sha256": "45f9d0553b470bbec232651c9a67bbc168f50b3b0f483ba98a1f1142334419f9"
     },
     "modules/job-queue/waiting.mjs": {
       "source": "modules/job-queue/waiting.mjs",
