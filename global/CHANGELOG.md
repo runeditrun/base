@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### One pnpm store, one way to run pnpm, and a named kill
+
+- Every pnpm rer runs in a checkout links from one store: the store its `node_modules` is already linked from, whoever linked it; else the caller's `npm_config_store_dir` or rer's home; else pnpm's own store when it can be written; else the checkout's ignored `.seed/pnpm-store`. Before, `rer install` ran pnpm with `CI=true` and its own store, so pnpm silently emptied a `node_modules` an agent had linked from its workspace store and relinked it from `~/Library/pnpm/store`; the agent's next pin update (`pnpm add --store-dir …`) then stopped with `ERR_PNPM_UNEXPECTED_STORE` (Coffer 0.1.2 and Evidence 0.1.0 in an outside agent's walk).
+- `~/.local/bin/rer pnpm ARGS` runs any pnpm command in a checkout with the pnpm and Node it pins and that same store. A pin update is `~/.local/bin/rer pnpm add -D -E @runeditrun/rer@VERSION`; `rer install` says so when it finishes.
+- rer no longer tells anyone to fetch Node with `npm exec --yes --package=node@VERSION`: sibling checkouts running it at once share npm's transient `_npx` folder, and one failed with `ENOENT` on its `package.json` (Balm 0.2.1). With `RER_NODE_AUTO=0` or a failed fetch, the message now says to run the command again (one locked fetch that every checkout shares) or to put that Node on PATH.
+- When a package manager rer runs is killed by a signal (an install, `rer pnpm`, the pnpm version check), rer names the package manager's path, the Node running it and whether that Node starts at all, the signal and how long it ran; says whether it looks like a sandbox or supervisor kill (exit 137 with no out-of-memory text while memory pressure is normal) or host memory pressure; and gives the one command to try next. Before, a `pnpm add` under a downloaded Node ended with only `Killed: 9` (exit 137).
+
 ## 0.2.157
 
 Signed: Run Edit Run fleet, 2026-12-01.
