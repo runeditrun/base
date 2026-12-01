@@ -1,11 +1,21 @@
 import { createServer, createConnection } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { chmod, unlink } from 'node:fs/promises';
-import { processInfo } from './processes.mjs';
+import { ownStart, pidExists, processInfo, replaced, unverifiedStart } from './processes.mjs';
 import { socketPath } from './socket-path.mjs';
 
-// A lifetime nonce supplements Darwin's second-resolution ps start time.
-// It also distinguishes two library clients in the same Node process.
+let legacyStart;
+function compatibleStart() {
+  // Older rer versions in the same queue still compare the observed birth.
+  // An unavailable lookup leaves their existing sandbox sentinel.
+  return legacyStart ??= processInfo(process.pid, { quiet: true }).then(current => current?.start ?? unverifiedStart, error => {
+    if (process.platform === 'darwin' && error.processUnread) return unverifiedStart;
+    throw error;
+  });
+}
+
+// The owner writes its own start stamp. The lifetime socket proves which
+// owner holds it, including when two clients share one Node process.
 export async function identity({ socket, onPhase } = {}) {
   const token = randomUUID(), path = socket ?? socketPath(`rer-job-${token}`);
   onPhase?.('opening the identity socket');
@@ -18,10 +28,9 @@ export async function identity({ socket, onPhase } = {}) {
   };
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(path, resolve); });
   try {
+    onPhase?.('securing the identity socket');
     await chmod(path, 0o600);
-    onPhase?.('reading process identity');
-    const { title, ...processIdentity } = await processInfo(process.pid);
-    return { info: { ...processIdentity, token, socket: path }, close };
+    return { info: { pid: process.pid, startedAt: ownStart, start: await compatibleStart(), token, socket: path }, close };
   } catch (error) {
     await close().catch(() => {});
     throw error;
@@ -29,17 +38,24 @@ export async function identity({ socket, onPhase } = {}) {
 }
 
 export async function alive(owner) {
-  const current = await processInfo(owner.pid);
-  if (!current || current.zombie || current.start !== owner.start) return false;
-  try { return await probeIdentity(owner); }
+  if (!pidExists(owner.pid)) return false;
+  try {
+    const holdsSocket = await probeIdentity(owner);
+    if (holdsSocket || !owner.pgid) return holdsSocket;
+  }
   catch (error) {
-    if (['ENOENT', 'ECONNREFUSED'].includes(error.code)) return false;
-    if (!['ECONNRESET', 'PROBE_TIMEOUT'].includes(error.code)) throw error;
-    // Listener shutdown can reset a probe after the initial PID check, and a
-    // busy owner can answer late. Neither proves death: reclaim only a process
-    // that is gone; otherwise retain the owner until the next sample.
-    const after = await processInfo(owner.pid);
-    return Boolean(after && !after.zombie && after.start === owner.start);
+    if (!['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'PROBE_TIMEOUT', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+  }
+  // An unreadable socket can keep a lease occupied but never authenticates
+  // it. Reclaim a running job only after independent evidence of departure.
+  if (!pidExists(owner.pid)) return false;
+  try {
+    const current = await processInfo(owner.pid);
+    return Boolean(current && !current.zombie && !replaced(owner, current) &&
+      !(owner.marker && current.title && !current.title.includes(owner.marker)));
+  } catch (error) {
+    if (error.processUnread) return true;
+    throw error;
   }
 }
 

@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.2.167
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer business run says it is waiting, and says when a signal stopped it
+
+- While the grant exchange runs, `rer business run` prints `Waiting for Business to issue the Cloudflare key (up to 30 s)…` (or GitHub's), and gives up after 30 seconds. An agent saw nothing during the wait and killed the run (bz).
+- When a signal stops the run before the credential arrives, it prints `Stopped by SIGTERM before the credential arrived; nothing ran; the lease was cleaned up.` instead of a refusal line. A real refusal keeps its own line, and the exit status is unchanged.
+
+## 0.2.166
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer deploy ends one way per outcome when the Keychain does not answer
+
+- Under load, `rer deploy` printed a Keychain timeout, exited 1 and then printed an ok JSON, so an agent deployed again (bz walk). The device credential is read before anything is built or uploaded. If the Worker holds no relay sender, rer now refuses (exit 4), names the credential store, says nothing was built or uploaded and what to do, and prints no ok result. If the Worker already holds its sender, the deploy goes on with that sender, prints one Warning line and exits 0 once live.
+- `security` and `secret-tool` get 90 seconds (was 30); `RER_KEYCHAIN_TIMEOUT_SECONDS` (1-3600) overrides.
+
+### rer's commands run pnpm and node on the Node rer runs on
+
+- A seed's test helper that drives `@runeditrun/rer/commands` from the workspace's own Node spawned `pnpm` and `node` by name from PATH: no pnpm on a fresh Mac (`spawn pnpm ENOENT`), or a system Node ahead of the workspace's one. rer now runs the checkout's verified pinned pnpm from rer's home on `RER_NODE_BINARY` or the Node rer runs on, even outside a rer command, and the killed package manager diagnosis names that same pnpm.
+
+## 0.2.165
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Front door pages print the rer command this run has
+
+- The front door's index, no-sites and unknown-site pages told everyone to run `~/.local/bin/rer door add PATH`, `door status --links`, `door start` and `dev`, a path an agent running rer through npx does not have; an outside agent copied the dead command (bz walk f). The pages now print the command rer was run with: the pinned `npx -y --cache .rer-home/npm @runeditrun/rer@<version>` form under npx, the installed launcher otherwise. The "command not found" help line shows only for the installed launcher.
+
+## 0.2.164
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Set-up, deploy and verify no longer need `/bin/ps`
+
+- In Codex's workspace-write sandbox `/bin/ps` is refused, and `rer verify` stopped with `command_failed` and `Operation not permitted: /bin/ps` before any check ran (bz 2610; an outside agent's set-up stopped the same way with "Could not read process identities"). rer now keeps custody of its own processes without `ps`: checkout and deploy locks and queue owners record their own start and prove liveness through the kernel and the queue's private socket, and a `ps` that cannot answer means "unknown", which keeps a lease or lock held rather than failing or freeing it. Under a profile that denies `/bin/ps`, `rer setup`, `rer deploy --dry-run` and `rer verify` now exit 0.
+
+### The `.rer-home` refusal names what is in the way
+
+- When `.rer-home` holds files rer did not put there, the refusal now names them (up to five, then "and N more") and says that moving just those out, or setting a new `RER_HOME`, fixes it.
+
 ## 0.2.163
 
 Signed: Run Edit Run fleet, 2026-12-01.

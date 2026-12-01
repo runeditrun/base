@@ -4,6 +4,12 @@ import { lstat } from 'node:fs/promises';
 import { credentialDirectory, fileCredentialStore, osStorage, stateCredentialDirectory } from './credential-file.mjs';
 
 const service = 'com.runeditrun.business';
+// How long the OS tool may take before rer gives up. A loaded computer can keep security waiting well past a minute.
+const defaultWaitSeconds = 90;
+export function keychainWaitSeconds(env = process.env) {
+ const seconds = Number(env.RER_KEYCHAIN_TIMEOUT_SECONDS);
+ return Number.isFinite(seconds) && seconds >= 1 && seconds <= 3600 ? Math.round(seconds) : defaultWaitSeconds;
+}
 const sandboxed = 'an agent sandbox blocks this. Run this one command outside the sandbox (in Codex, approve running it outside the sandbox when it asks), or in your own terminal';
 // Inside a Codex workspace-write sandbox with network on, security answers 161
 // for a write or a removal (UNIX Operation not permitted), even after printing
@@ -19,7 +25,7 @@ function cause(binary, result) {
  if (/Unable to obtain authorization/.test(text)) return `macOS Keychain refused authorization; ${sandboxed}`;
  if (/User interaction is not allowed|interaction is not allowed/i.test(text)) return 'the keychain is locked and cannot ask for its password here. Unlock it, then try again';
  if (/autolaunch D-Bus|Cannot spawn a message bus|org\.freedesktop\.secrets/.test(text)) return 'no unlocked Secret Service session is running. Unlock one, then try again';
- if (result?.timedOut) return `${binary} did not answer within 30 seconds`;
+ if (result?.timedOut) return `${binary} did not answer within ${result.timeoutSeconds ?? defaultWaitSeconds} seconds`;
  return `${binary} exited with status ${result?.code ?? 'unknown'}. Unlock macOS Keychain, or install and unlock Linux Secret Service (secret-tool), then try again`;
 }
 const unavailable = (operation, binary, result) => {
@@ -37,14 +43,15 @@ function execute(command, args, input, env) {
  return new Promise(resolve => {
   const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const out = [], err = []; let size = 0, failed = false;
-  const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, 30000);
+  const seconds = keychainWaitSeconds(env);
+  const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, seconds * 1000);
   const collect = list => chunk => { size += chunk.length; if (size > 262144) { failed = true; child.kill('SIGKILL'); } else list.push(chunk); };
   child.stdout.on('data', collect(out)); child.stderr.on('data', collect(err));
   child.stdin.on('error', () => {});
   child.on('error', () => { clearTimeout(timer); resolve({ code: null, spawnFailed: true, stdout: '', stderr: '' }); });
   child.on('close', code => {
    clearTimeout(timer);
-   if (failed || code === null) resolve({ code: null, timedOut: true, stdout: '', stderr: Buffer.concat(err).toString('utf8') });
+   if (failed || code === null) resolve({ code: null, timedOut: true, timeoutSeconds: seconds, stdout: '', stderr: Buffer.concat(err).toString('utf8') });
    else resolve({ code, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') });
   });
   child.stdin.end(input);

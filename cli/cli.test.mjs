@@ -103,7 +103,7 @@ test('independent commands preserve child failures and diagnose slow or killed q
  await writeFile(join(p.root, 'task.mjs'), "console.log(process.argv[2]);");
  const slow = withSupervisor('slow');
  assert.equal(slow.status, 0, slow.stderr);
- assert.match(slow.stderr, /reading process identity/);
+ assert.match(slow.stderr, /securing the identity socket/);
  assert.match(slow.stderr, /checking the identity socket/);
  assert.match(slow.stderr, /ran after startup/);
  assert.equal(events(slow).at(-1).ok, true);
@@ -111,7 +111,7 @@ test('independent commands preserve child failures and diagnose slow or killed q
  assert.equal(killed.status, 137, killed.stderr);
  const killedEvents = events(killed);
  assert.equal(killedEvents.length, 2);
- assert.match(killedEvents[0].message, /opening the identity socket.*SIGKILL/);
+ assert.match(killedEvents[0].message, /securing the identity socket.*SIGKILL/);
  assert.match(killedEvents[0].message, /Supervisor interrupted during startup/);
  assert.equal(killedEvents[1].ok, false);
  assert.doesNotMatch(killed.stderr, /ran after startup/);
@@ -132,6 +132,18 @@ test('independent commands preserve child failures and diagnose slow or killed q
  const pnpmKilled = run(p.root, ['pnpm', 'add', 'left-pad'], global, env);
  assert.equal(pnpmKilled.status, 137, pnpmKilled.stderr);
  for (const text of ['pnpm add was stopped by SIGKILL', `Package manager: ${entry}`, `Node: ${process.execPath} (v`, 'Looks like ', 'Next: ']) assert.ok(pnpmKilled.stderr.includes(text), `${text}\n${pnpmKilled.stderr}`);
+ // A seed's test helper drives rer's commands outside any rer command (no RER_PNPM_ENTRY) with no pnpm or node on
+ // PATH, as on a fresh Mac with Node bootstrapped into the workspace: pnpm is still the checkout's verified pin, and
+ // pnpm and node both run on the Node rer runs on.
+ const { createCommands } = await import(pathToFileURL(join(base, 'onboarding/commands.mjs')).href);
+ let helperOutput = '';
+ const helper = await createCommands(await mkdtemp(join(p.root, 'helper-')), { logs: [] }, { terminal: text => { helperOutput += text; } });
+ const helperEnv = { PATH: join(p.root, 'no-tools'), HOME: process.env.HOME, RER_HOME: home, npm_config_store_dir: linked };
+ try {
+  await helper.run('Migrating fixture', 'pnpm', ['config', 'get', 'store-dir'], { cwd: p.root, env: helperEnv });
+  await helper.run('Node child', 'node', ['-p', 'process.execPath'], { cwd: p.root, env: helperEnv });
+ } finally { await helper.closeCommands(); }
+ for (const text of [linked, process.execPath]) assert.ok(helperOutput.includes(text), `${text}\n${helperOutput}`);
 });
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {

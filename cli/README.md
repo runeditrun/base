@@ -839,6 +839,13 @@ a digest derived from the platform origin and Business ID. Device secrets never
 appear in filenames or storage diagnostics. All public Business commands use the
 same selection when accessing device credentials.
 
+macOS `security` and Linux `secret-tool` get 90 seconds to answer before rer
+gives up; a computer under heavy load can need most of that. Set
+`RER_KEYCHAIN_TIMEOUT_SECONDS` (1 to 3600) to change it. A deploy that cannot read
+the credential in that time has not built or uploaded anything and exits non-zero;
+when the Worker already holds Run Edit Run's mail sender, the deploy goes on with
+that sender and prints one warning line, and exits 0 if it goes live.
+
 A sealed launcher must set both directories consistently for **every** Business
 invocation, including the service process. Setting the state directory alone does
 not select file credential storage. For a private, per-session pair of directories:
