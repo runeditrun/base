@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.169
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer dev --as signs an invited member in, and the sign-in link prints once
+
+- `rer dev --as EMAIL` on a running checkout signs that invited member in and prints one `RER_OPEN` line, also on released seeds whose vendored dev layer predates links bound to one account: rer reads the entry page and gives those the key link with `as=`, and says so. Before, those seeds waited 60 s and failed.
+- `--login` is gone from rer and every guide and template; `rer outbox`'s refusal and Base's guides name `rer dev --as`.
+- The sign-in link prints only on the `RER_OPEN` line in dev, launcher, preview, demo and detached output, and the summary says to open the `RER_OPEN` link below.
+
+### rer dev --stop always answers, and a waiting launch says what it waits for
+
+- `rer dev --stop` no longer prints `Local lifecycle failed (SyntaxError)`. A zombie container process made the server's cleanup throw and skip the lock release, registry removal and stop reply; every step now runs, and the stop answers with one plain line and exits 0. A zombie lock holder counts as gone, and a command that takes over a dead holder's lock says so in one line.
+- A launch waiting for a job slot prints one line naming the job it waits behind (seed and verb, checkout, age). RUN-LOCALLY and SEED-COMMAND-CONTRACT no longer say dev never queues or promise three slots.
+
+### rer setup takes a private answers file anywhere and leaves branding alone when nothing changed
+
+- `rer setup --answers` takes an absolute file you own with mode 0600 from anywhere. A wider mode is refused with the exact `chmod 600`, a symlink is still refused, and a relative path with `..` is told the absolute path to pass. `rer setup --help` states the rule. Headless setup names each missing key with a usable value, and says `--owner-email` sets `OWNER_EMAIL`.
+- Setup leaves `src/branding.json` byte-identical when no value changed, keeps keys it does not own and the file's layout, and a rerun no longer brings back a cached name over a committed one.
+- The run-site build's refusal names the `{deployment}` placeholder, the purpose field in `src/identity.ts`, an example and the purpose it read.
+
 ## 0.2.168
 
 Signed: Run Edit Run fleet, 2026-12-01.
