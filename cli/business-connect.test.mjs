@@ -23,8 +23,13 @@ function rerBusiness(args, { cwd, env }) {
 }
 
 // The platform is the network edge: pairing, the device's own routes and the MCP door, as app.runeditrun.com answers them.
-async function platform(t) {
+// holdMs holds each poll's answer, as the owner's Approve landing mid-poll does; approve: false answers every poll
+// authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
+// the answer, and every later poll is refused with pairing_used.
+async function platform(t, { holdMs = 0, approve = true } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [];
+ let consumed = false, answered;
+ const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
@@ -32,7 +37,13 @@ async function platform(t) {
   const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
   seen.push({ method, url, bearer });
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
-  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
+   if (consumed) return json(410, { error: 'pairing already used', code: 'pairing_used' });
+   await new Promise(resolve => setTimeout(resolve, holdMs));
+   if (!approve) return json(202, { status: 'authorization_pending', interval: 1, expires_at: new Date(Date.now() + 600_000).toISOString() });
+   consumed = true; answered();
+   return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  }
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
   if (method === 'GET' && url === '/api/business/executors/self') return json(404, { error: 'not here' });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
@@ -46,11 +57,12 @@ async function platform(t) {
   json(404, { error: 'not here' });
  });
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
- t.after(() => new Promise(resolve => server.close(resolve)));
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen };
+ t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+ const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved };
 }
 
-test('an agent sandbox connects, calls and disconnects with the credential in an owner-only file and no Keychain; a refusing Keychain falls back in one line; no network exits 69 with one line', async t => {
+test('an agent sandbox connects, calls and disconnects with the credential in an owner-only file and no Keychain; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
  const root = await mkdtemp(join(tmpdir(), 'rer-business-connect-'));
  t.after(() => rm(root, { recursive: true, force: true }));
  const { origin, credential, seen } = await platform(t);
@@ -120,4 +132,33 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  const keychain = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'k'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
  assert.equal(await createCredentialStore({ platform: 'darwin', env: paired, run: keychain }).get(handle), 'bz_device_' + 'k'.repeat(43));
  await assert.rejects(stat(paired.HOME), { code: 'ENOENT' });
+
+ // --timeout with no approval: the deadline passes between polls, exit 75, the same code kept.
+ const idle = await platform(t, { approve: false }), idleEnv = { ...env, RER_BUSINESS_STATE_DIR: join(root, 'idle') };
+ for (const run of [1, 2]) {
+  const waiting = await rerBusiness(['connect', '--business', 'biz_1', '--origin', idle.origin, '--timeout', '2'], { cwd, env: idleEnv });
+  assert.equal(waiting.code, 75, waiting.stdout + waiting.stderr);
+  assert.match(waiting.stdout, /^Code: WDJB-MJHT$/m);
+  assert.match(waiting.stderr, /Run this same command again to keep waiting \(same code\)\./);
+  assert.ok(idle.polls() >= run, 'it polled while waiting');
+ }
+ await assert.rejects(stat(join(idleEnv.RER_BUSINESS_STATE_DIR, 'credentials')), { code: 'ENOENT' });
+
+ // The owner's Approve lands while a poll is in flight at the deadline: the poll goes out about 1 s in and is answered
+ // about 3.5 s in, 1.5 s past a 2 s --timeout. Production 9f912c98 consumed that approval while rer dropped the answer.
+ const late = await platform(t, { holdMs: 2_500 }), lateEnv = { ...env, RER_BUSINESS_STATE_DIR: join(root, 'late') };
+ const lateArgs = ['connect', '--business', 'biz_1', '--origin', late.origin, '--timeout', '2'], lateCredentials = join(lateEnv.RER_BUSINESS_STATE_DIR, 'credentials');
+ const answered = await rerBusiness(lateArgs, { cwd, env: lateEnv });
+ await late.approved;
+ assert.equal(answered.code, 0, answered.stdout + answered.stderr);
+ assert.ok(answered.stdout.includes(`Approved. Device credential stored in ${lateCredentials}.`), answered.stdout);
+ const lateFiles = await readdir(lateCredentials);
+ assert.equal(lateFiles.length, 1);
+ assert.equal(await mode(join(lateCredentials, lateFiles[0])), 0o600);
+ assert.equal(await readFile(join(lateCredentials, lateFiles[0]), 'utf8'), late.credential);
+ const again = await rerBusiness(lateArgs, { cwd, env: lateEnv });
+ assert.equal(again.code, 0, again.stdout + again.stderr);
+ assert.doesNotMatch(again.stdout + again.stderr, /pairing_used|Code:/);
+ assert.match(again.stdout, /This computer is connected to Business at /);
+ assert.equal(late.polls(), 1, 'the next run did not poll a used pairing');
 });
