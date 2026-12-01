@@ -9,7 +9,7 @@ const cell = (value: string) => {
 }
 
 /** RFC 4180 CSV with CRLF line ends and a byte-order mark, so spreadsheets read UTF-8. */
-export const toCsv = (rows: readonly (readonly string[])[]) => `﻿${rows.map(row => row.map(cell).join(',')).join('\r\n')}\r\n`
+export const toCsv = (rows: readonly (readonly string[])[]) => `\ufeff${rows.map(row => row.map(cell).join(',')).join('\r\n')}\r\n`
 
 /** Column headings for the active fields: their labels, as people named them. */
 export const csvHeader = (active: FieldDefinition[]) => active.map(field => field.label)
