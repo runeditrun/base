@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.167
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer business run says it is waiting, and says when a signal stopped it
+
+- While the grant exchange runs, `rer business run` prints `Waiting for Business to issue the Cloudflare key (up to 30 s)…` (or GitHub's), and gives up after 30 seconds. An agent saw nothing during the wait and killed the run (bz).
+- When a signal stops the run before the credential arrives, it prints `Stopped by SIGTERM before the credential arrived; nothing ran; the lease was cleaned up.` instead of a refusal line. A real refusal keeps its own line, and the exit status is unchanged.
+
 ## 0.2.166
 
 Signed: Run Edit Run fleet, 2026-12-01.
