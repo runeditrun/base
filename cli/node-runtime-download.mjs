@@ -1,26 +1,18 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { chmod, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
-import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { matchesRuntime } from './node-runtime-discovery.mjs';
 import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime } from './node-runtime-cache.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
+import { downloadRuntimeFile } from './runtime-download.mjs';
 
 const limitSeconds = 60;
 
 async function download(url, destination, limit, signal, started) {
- try {
-  const response = await fetch(url, { signal, redirect: 'error' });
-  if (!response.ok || !response.body) throw Error(`The official Node release could not be downloaded from ${url} (HTTP ${response.status}).`);
-  let bytes = 0;
-  const bounded = new Transform({ transform(chunk, encoding, callback) {
-   bytes += chunk.length; callback(bytes > limit ? Error('Node release download exceeds its size limit.') : null, chunk);
-  } });
-  await pipeline(response.body, bounded, createWriteStream(destination, { flags: 'wx', mode: 0o600 }), { signal });
- } catch (error) { throw named(error, url, signal, started, limitSeconds); }
+ try { await downloadRuntimeFile(url, destination, limit, signal); }
+ catch (error) { throw named(error, url, signal, started, limitSeconds); }
 }
 
 async function extract(archive, directory, name, signal) {

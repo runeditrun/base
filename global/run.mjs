@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { constants } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { locate } from './checkout.mjs';
 import { shared } from '../cli/shared.mjs';
 
@@ -19,20 +19,6 @@ With --script, runs a JavaScript file with the Node running rer, including the
 installer's private runtime. No checkout or package manager is needed. FILE is
 relative to the current folder (or --cwd DIR); remaining arguments go to the file.
 `;
-
-// The checkout's pinned Node, when it differs from this one (RER_NODE_AUTO=0 keeps this one).
-async function projectNode(root, env) {
- const { projectNodePin, installedRuntime } = await import('../cli/node-runtime-discovery.mjs');
- const version = await projectNodePin(root);
- if (!version || version === process.versions.node || env.RER_NODE_AUTO === '0') return;
- const { downloadRuntime } = await import('../cli/node-runtime-download.mjs');
- const { missing, RerError } = await import('../cli/errors.mjs');
- let binary = await installedRuntime(version);
- try { binary ??= await downloadRuntime(version); }
- catch (error) { if (error instanceof RerError) throw error; throw missing(`This project pins Node ${version}, which could not be fetched (${error.message}). Retry with a working connection, or set RER_NODE_AUTO=0 to use Node ${process.versions.node}.`); }
- env.RER_NODE_BINARY = binary;
- env.PATH = [env.PATH, dirname(binary)].filter(value => value !== undefined).join(delimiter);
-}
 
 export async function runScript(args) {
  let cwd;
@@ -63,7 +49,6 @@ export async function runScript(args) {
  const { RerError } = await import('../cli/errors.mjs');
  try {
   await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') });
-  await projectNode(target.root, process.env);
  } catch (error) { if (!(error instanceof RerError)) throw error; process.stderr.write(error.message + '\n'); return error.exitCode; }
  if (args[0] && /\bplaywright\b/.test(scripts[args[0]] ?? '')) {
   const code = await (await import('./browser-runtime.mjs')).browserPreflight(target.root, ['run', ...(scripts[args[0]].match(/--(?:headed|debug)\b/g) ?? []), ...args.slice(1)]);
