@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.153-dev.gb4b6c635",
+  "cliVersion": "0.2.153-dev.gcc7c27b8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -959,7 +959,7 @@
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
-      "sha256": "d825a92727cc343cfb02839f7c88ccd3cf784d91c564b39acb568523e968c891"
+      "sha256": "e672d0a6a5a8ac20bb74d25ee59ce8bdb806852f96334cb9f992f1376327cd2f"
     },
     "cli/detached-server.mjs": {
       "source": "cli/detached-server.mjs",
@@ -1343,7 +1343,7 @@
     },
     "cli/signin-mail.mjs": {
       "source": "cli/signin-mail.mjs",
-      "sha256": "e6b66ea43e665c02326fca5ef93fff05c4dbb511e657586c639107df0075c4ac"
+      "sha256": "e5edead407f0b8f201c3cc9fa44c23629dc2d815d5e8e78ecf91bceeb69077ae"
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
