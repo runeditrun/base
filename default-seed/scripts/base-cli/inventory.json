@@ -1087,7 +1087,7 @@
     },
     "cli/inspect.mjs": {
       "source": "cli/inspect.mjs",
-      "sha256": "718bf55dacda3f4b477fa6b01eb32d0ed64271ed871cad6445607837dfebae5d"
+      "sha256": "05eb0f7ff427612b15e0e9da3cfc1903d09153abac464e148ebfd8470b25ad5f"
     },
     "cli/jsonc.mjs": {
       "source": "cli/jsonc.mjs",

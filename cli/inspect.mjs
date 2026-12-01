@@ -206,7 +206,10 @@ export async function tools(root, store, signal) {
  const { ensureProjectPnpm } = await import('./project-pnpm.mjs');
  await ensureProjectPnpm(root, { signal, report: text => store.report?.(text) });
 }
+// The cached shim runs pnpm on RER_NODE_BINARY: this rer already runs on the checkout's Node (or was re-run on it with
+// RER_NODE_BINARY set), so that is the Node it names.
 const usePnpm = directory => {
+ process.env.RER_NODE_BINARY ??= process.execPath;
  process.env.RER_PNPM_ENTRY = resolve(directory, '..', 'bin', 'pnpm.cjs');
  process.env.PATH = [process.env.PATH, directory, dirname(process.execPath)].filter(value => value !== undefined).join(delimiter);
 };
