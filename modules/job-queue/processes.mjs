@@ -74,7 +74,7 @@ export async function groupLive(pgid) {
     let stdout;
     // Where ps is refused, killpg's EPERM cannot establish an empty group.
     try { ({ stdout } = await execute('/bin/ps', ['-A', '-o', 'pgid=', '-o', 'stat='], { timeout: 5000, killSignal: 'SIGKILL' })); }
-    catch (error) { if (refusedByHost(error)) return undefined; throw error; }
+    catch { return undefined; }
     // A member already exiting (stat flag E) cannot be signalled and is ending,
     // like a zombie; killpg answers EPERM for a group of only such members.
     return stdout.trim().split('\n').some(line => {
@@ -97,7 +97,10 @@ export async function deliverGroupSignal(pgid, signal, { send = signalGroup, liv
   catch (error) {
     // Darwin excludes zombies in killpg and can return EPERM for a stopped group.
     // Completion requires independent evidence; a live/unknown group stays held.
-    if (error.code === 'EPERM' && await live(pgid) === false) return false;
+    if (error.code === 'EPERM') {
+      const occupied = await live(pgid);
+      if (occupied !== true) return occupied;
+    }
     throw error;
   }
 }
@@ -105,26 +108,32 @@ export async function deliverGroupSignal(pgid, signal, { send = signalGroup, liv
 // A group ID cannot be reused while the old group has surviving members (POSIX).
 // A live replacement leader is never signalled; both platforms check its unique title.
 export async function stopGroup(owner, graceMs, ownsChild = () => false) {
-  if (!owner?.pgid) return;
+  if (!owner?.pgid) return true;
   if (!Number.isInteger(owner.pgid) || owner.pgid < 2 || owner.pgid !== owner.pid)
     throw Error('Invalid lease process group');
   const maySignal = async () => {
     if (ownsChild() || !pidExists(owner.pid)) return true;
-    const current = await processInfo(owner.pid);
+    const current = await processInfo(owner.pid).catch(error => {
+      if (!error.processUnread) throw error;
+      return undefined;
+    });
+    if (current === undefined) return undefined;
     if (!current) return true;
     if (replaced(owner, current)) return false;
     if (!current.zombie && owner.marker && current.title) return current.title.includes(owner.marker);
     if (current.start !== unverifiedStart && current.start === owner.start) return true;
     // If the group really has gone, there is nothing left to stop. No other
     // answer grants authority over a live PID whose birth could not be read.
-    if (!await deliverGroupSignal(owner.pgid, 0)) return false;
-    throw Error('Cannot confirm custody of the remaining job process group');
+    if (await deliverGroupSignal(owner.pgid, 0) === false) return false;
+    return undefined;
   };
-  if (!await maySignal()) return;
-  if (await deliverGroupSignal(owner.pgid, 'SIGTERM')) {
-    await delay(graceMs);
-    // Check again immediately before escalation, including the recycled PID case.
-    if (!await maySignal()) return;
-    await deliverGroupSignal(owner.pgid, 'SIGKILL');
-  }
+  const initial = await maySignal();
+  if (initial !== true) return initial === false;
+  const sent = await deliverGroupSignal(owner.pgid, 'SIGTERM');
+  if (sent !== true) return sent === false;
+  await delay(graceMs);
+  // Check again immediately before escalation, including the recycled PID case.
+  const remaining = await maySignal();
+  if (remaining !== true) return remaining === false;
+  return await deliverGroupSignal(owner.pgid, 'SIGKILL') !== undefined;
 }

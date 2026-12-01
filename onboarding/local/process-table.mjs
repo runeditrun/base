@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { refusedByHost } from '../process-table.mjs'
 
 const execute = promisify(execFile)
 export const validPid = (pid) => Number.isSafeInteger(pid) && pid > 0 && pid <= 0x7fffffff
@@ -32,9 +31,8 @@ export async function processStart(pid) {
     }))
   } catch (error) {
     // ps exits 1 when the PID does not exist.
-    if (error.code === 1 && !String(error.stdout ?? '').trim()) return undefined
-    if (refusedByHost(error)) return inspectionUnavailable
-    throw error
+    if (error.code === 1 && !error.stderr?.trim() && !error.stdout?.trim()) return undefined
+    return inspectionUnavailable
   }
   if (!stdout.trim()) return undefined
   const started = Date.parse(`${stdout.trim()} UTC`)

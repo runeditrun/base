@@ -133,14 +133,18 @@ async function currentProcess() {
 // only answers the liveness probe.
 export async function ownerAlive(owner, { inherited = false } = {}) {
   if (!validPid(owner.pid)) return false
-  try { process.kill(owner.pid, 0) } catch (error) {
-    if (error.code === 'ESRCH') return false
-    if (error.code !== 'EPERM') throw error
+  const exists = () => {
+    try { process.kill(owner.pid, 0); return true } catch (error) {
+      if (error.code === 'ESRCH') return false
+      if (error.code !== 'EPERM') throw error
+      return true
+    }
   }
+  if (!exists()) return false
   if (owner.start === undefined || (inherited && process.platform !== 'linux')) return true
   const observed = await processStart(owner.pid)
   if (observed === inspectionUnavailable) return true
-  if (observed === undefined) return false
+  if (observed === undefined) return exists()
   // Node's start is a few milliseconds after the kernel's, and ps rounds
   // down to whole seconds. Only a definitely later birth proves PID reuse.
   if (Number.isFinite(owner.start)) return !observed.startsWith('ps:') || Number(observed.slice(3)) <= owner.start

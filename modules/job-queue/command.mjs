@@ -70,7 +70,10 @@ export async function execute(command, job, config, adopt, signal, onStarted, op
         else if (readiness && !readiness.exit) readiness.exit = { code: child.exitCode, signal: child.signalCode };
       }
       try { await options.cleanup?.(child,outcome); }
-      finally { if (owner) await stopGroup(owner, config.killGraceMs, () => !ended()); }
+      finally {
+        if (owner && !await stopGroup(owner, config.killGraceMs, () => !ended()))
+          throw Error('Could not confirm custody of the remaining job process group');
+      }
       // Its group is stopped; output still arriving on a dead supervisor's pipes
       // comes from escaped descendants, which the caller's cleanup stops.
       if (outcome?.supervisorEnded) { child.stdout?.destroy(); child.stderr?.destroy(); }
