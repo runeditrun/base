@@ -44,10 +44,26 @@ export async function ownerRelaySignIn() {
     assert.equal(confirmed.status, 303)
     assert.ok(confirmed.headers.get('set-cookie'))
 
-    // The invitation and a teammate's step-up link would be rejected by the relay: both are refused here with a code.
-    const invited = await runtime.call('/auth/invite', { method: 'POST', cookie, input: { email: 'new@example.test', displayName: 'New Person', role: 'member' } })
-    assert.equal(invited.status, 403)
-    assert.equal((await invited.json()).error, 'teammate_mail_off')
+    // The relay cannot mail a teammate's invitation: the owner is handed its one-time link instead, and nothing is sent.
+    const invited = await runtime.call('/auth/invite', { method: 'POST', cookie, input: { email: 'new@example.test', displayName: 'New Person', role: 'admin' } })
+    assert.equal(invited.status, 202)
+    const handed = await invited.json()
+    assert.equal(handed.delivery, 'failed')
+    assert.ok(handed.expiresAt > Date.now())
+    assert.equal(submissions.length, 1)
+    const inviteLink = new URL(handed.inviteUrl)
+    assert.equal(inviteLink.origin + inviteLink.pathname, `${runtime.origin}/auth/confirm`)
+    const joined = await post(inviteLink.pathname, { token: inviteLink.searchParams.get('token') })
+    assert.equal(joined.status, 303)
+    const teammate = joined.headers.get('set-cookie').split(';')[0]
+    const teammateSession = await (await runtime.call('/auth/session', { cookie: teammate })).json()
+    assert.equal(teammateSession.operator.email, 'new@example.test')
+    assert.equal(teammateSession.operator.role, 'admin')
+    assert.equal((await post(inviteLink.pathname, { token: inviteLink.searchParams.get('token') })).status, 400)
+    // Anyone but the owner is refused with a code, so no link reaches them.
+    const adminInvite = await runtime.call('/auth/invite', { method: 'POST', cookie: teammate, input: { email: 'other@example.test', displayName: 'Other Person', role: 'member' } })
+    assert.equal(adminInvite.status, 403)
+    assert.equal((await adminInvite.json()).error, 'teammate_mail_off')
     assert.equal(submissions.length, 1)
     const ownerStepUp = await runtime.call('/auth/step-up', { method: 'POST', cookie, input: { action: 'export' } })
     assert.equal(ownerStepUp.status, 202)

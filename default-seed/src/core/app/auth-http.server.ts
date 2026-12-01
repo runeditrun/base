@@ -18,12 +18,16 @@ export async function authResponse(request: Request, bindings: Bindings, waitUnt
   }
 }
 
-// On the Business relay only the owner receives mail: an invitation, or a step-up link for a teammate, would be
-// rejected at the relay and answer 503 mail_unavailable. Refuse them here with a code that says why.
+// On the Business relay only the owner receives mail: an admin's invitation, or a step-up link for a teammate, would
+// be rejected at the relay and answer 503 mail_unavailable. Refuse them here with a code that says why. An owner's
+// invitation goes through: the relay refuses the mail, and the owner is handed the one-time link to pass on.
 async function refuseTeammateMail(request: Request, bindings: Bindings, auth: ReturnType<typeof operatorAuth>) {
   if (request.method !== 'POST' || !ownerOnlyMail(bindings)) return
   const path = new URL(request.url).pathname
-  if (path === '/auth/invite') throw new AuthError('teammate_mail_off', 403)
+  if (path === '/auth/invite') {
+    const session = await auth.getSession(request)
+    if (session && session.operator.role !== 'owner') throw new AuthError('teammate_mail_off', 403)
+  }
   if (path === '/auth/step-up') {
     const session = await auth.getSession(request)
     if (session && session.operator.email.toLowerCase() !== relayOwnerEmail(bindings)) throw new AuthError('teammate_mail_off', 403)

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Operator, Session } from '../../../../../modules/operator-auth/index.mjs'
 import { isLocalRun } from './local-run'
+import { InviteLink, type InviteLinkValue } from './invite-link'
 
 type SessionRow = { id: string; kind: string; createdAt: number; expiresAt: number; active: boolean }
 type OperatorRow = Operator & { signInUrl?: string }
@@ -10,6 +11,7 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [message, setMessage] = useState('')
   const [localInvite, setLocalInvite] = useState<{ email: string; href?: string }>()
+  const [inviteLink, setInviteLink] = useState<InviteLinkValue>()
   const [selected, setSelected] = useState<string>()
   async function request(path: string, input?: object) {
     const response = await fetch(`/auth/${path}`, input ? {
@@ -43,12 +45,14 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget), email = String(form.get('email'))
-    setLocalInvite(undefined)
+    setLocalInvite(undefined); setInviteLink(undefined)
     try {
-      const result = await request('invite', { email, displayName: form.get('displayName'), role: form.get('role'), returnTo: '/app' }) as { delivery?: 'none'; signInUrl?: string }
+      const result = await request('invite', { email, displayName: form.get('displayName'), role: form.get('role'), returnTo: '/app' }) as { delivery?: 'none' | 'failed'; signInUrl?: string; inviteUrl?: string; expiresAt?: number }
+      // The mail could not reach them: the owner who invited them is handed the one-time link to pass on.
+      if (result.inviteUrl && result.expiresAt) { setInviteLink({ email, url: result.inviteUrl, expiresAt: result.expiresAt }); setMessage('Saved. No email was sent.') }
       // A development mail provider sends nothing: say so rather than claim an invitation went out.
       // The way to sign in on this computer is only true of a local run; a hosted demo has its own "Sign in as" action below.
-      if (result.delivery === 'none') {
+      else if (result.delivery === 'none') {
         if (isLocalRun(window.location.hostname)) { setLocalInvite({ email, href: result.signInUrl }); setMessage('Saved. No email was sent: this app has no mail provider set up.') }
         else setMessage('Saved. No email was sent.')
       }
@@ -88,15 +92,17 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
     </form> : null}
     <button onClick={() => { void request('signout', {}).then(() => { window.location.href = '/signin' }).catch((error: Error) => setMessage(error.message)) }}>Sign out</button>
     {message ? <p role="status">{message}</p> : null}
+    {inviteLink ? <InviteLink value={inviteLink} timezone={timezone} /> : null}
     {localInvite ? <p>{localInvite.email} can sign in on this computer. {localInvite.href ? <><a href={localInvite.href}>Open their invitation</a> in a browser where you opened the app from the terminal, or </> : null}run <code>rer dev --as {localInvite.email}</code>.</p> : null}
     {session && session.operator.role !== 'member' ? <>
       {session.operator.role === 'owner' ? <p><a href="/auth/settings/identity">Business and sign-in settings</a></p> : null}
       <h3>Invite an operator</h3>
-      {ownerOnlyMail ? <p>Invitations are off: this tool sends email through the Business relay, which reaches only the Business owner. Teammates get no invitation, sign-in or confirmation email.</p> : <form onSubmit={invite}>
+      {ownerOnlyMail && session.operator.role === 'owner' ? <p>Email from this tool reaches only you, the Business owner, so invitations are not emailed. When you invite someone here, you get a one-time link to send them yourself.</p> : null}
+      {ownerOnlyMail && session.operator.role !== 'owner' ? <p>Invitations are off: this tool sends email through the Business relay, which reaches only the Business owner. Teammates get no invitation, sign-in or confirmation email.</p> : <form onSubmit={invite}>
         <label>Name <input name="displayName" required maxLength={200} /></label>
         <label>Email <input name="email" type="email" required /></label>
         <label>Role <select name="role"><option value="member">Member</option>{session.operator.role === 'owner' ? <><option value="admin">Admin</option><option value="owner">Owner</option></> : null}</select></label>
-        <button type="submit">Send invitation</button>
+        <button type="submit">{ownerOnlyMail ? 'Create invitation link' : 'Send invitation'}</button>
       </form>}
       <h3>Operators</h3>
       <ul>{operators.map((operator) => <li key={operator.id}>
