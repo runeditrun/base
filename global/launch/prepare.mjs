@@ -16,6 +16,7 @@ import { zeroSetupOwner } from '../../onboarding/local/owner.mjs';
 import { claimPort, installState, savedPorts, setupState } from './state.mjs';
 import { runVerb } from './steps.mjs';
 import { localDefaults } from './local-defaults.mjs';
+import { launcherChosePort } from '../../cli/helper-port.mjs';
 import { installPinned } from './install-pinned.mjs';
 
 // The value given for a flag in the user's dev arguments.
@@ -66,7 +67,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const last = await setupState.read(directory), setup = await setupNeeded(root, described, last);
  if (setup && doorStart) throw unprepared('set up');
  const host = flagValue(args, '--host'), hostArgs = host ? ['--host', host] : [];
- const moveTo = (port, fields = {}) => step(setupState, ['setup', '--port', String(port), ...hostArgs], { ...fields, port }, setupEnv);
+ const moveTo = (port, fields = {}) => step(setupState, ['setup', '--port', String(port), ...hostArgs], { ...fields, port }, { ...setupEnv, [launcherChosePort]: '1' });
  if (setup === 'resume') {
   // Saved settings hold an owner and origin; setup keeps them.
   report({ phase: 'setup', message: 'finishing this checkout\'s setup, keeping its saved owner and port' });
@@ -88,7 +89,8 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
    const held = explicit ? [] : [...(await liveServers(childEnv)).map(record => record.port), ...await savedPorts(checkout, childEnv)];
    const { port, release } = explicit ? { port: Number(explicit) } : await freePort(held, port => claimPort(port, childEnv), from ? { ...childEnv, RER_DEV_PORT_FROM: String(from) } : childEnv);
    report({ phase: 'setup', message: `setting up a local owner (${owner}) on port ${port}` });
-   try { await step(setupState, ['setup', '--owner-email', owner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, setupEnv); }
+   // A port this launcher chose is not one the person gave (see cli/helper-port.mjs).
+   try { await step(setupState, ['setup', '--owner-email', owner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, explicit ? setupEnv : { ...setupEnv, [launcherChosePort]: '1' }); }
    catch (failure) {
     await release?.();
     if (explicit || attempt === 3 || failure.exitCode !== 4 || !await portTaken(port)) throw failure;

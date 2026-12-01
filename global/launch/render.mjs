@@ -7,7 +7,9 @@ import { launchSummary } from '../../cli/run-transfers.mjs';
 import { contained } from '../../cli/project.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { personaOpenUrl, requireDevKey } from '../../cli/dev-identity.mjs';
+import { statSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
+import { join } from 'node:path';
 
 const elapsed = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
 const quiet = 20000;
@@ -15,16 +17,47 @@ const quiet = 20000;
 // On an idle computer a first start takes about a minute; a shared or busy one
 // stretches every step by about its load per core. Say so while the person waits,
 // with a ceiling that grows with that load rather than a fixed one it can outlive.
+const busy = (load, cores) => load / cores >= 1.5;
+export const allowedMinutes = (load = loadavg()[0], cores = availableParallelism()) => busy(load, cores) ? Math.max(10, Math.ceil(load / cores * 1.5)) : 10;
 export function waitAdvice(load = loadavg()[0], cores = availableParallelism()) {
- const perCore = load / cores;
- if (!(perCore >= 1.5)) return 'This usually takes about a minute. Allow up to 10 minutes';
- return `This computer is busy (load ${Math.round(load)} on ${cores} cores), so each step runs about ${Math.round(perCore)} times slower than usual. Allow up to ${Math.max(10, Math.ceil(perCore * 1.5))} minutes`;
+ if (!busy(load, cores)) return `This usually takes about a minute. Allow up to ${allowedMinutes(load, cores)} minutes`;
+ return `This computer is busy (load ${Math.round(load)} on ${cores} cores), so each step runs about ${Math.round(load / cores)} times slower than usual. Allow up to ${allowedMinutes(load, cores)} minutes`;
+}
+
+// The launch's newest log write: preparation writes launch.log, the starting
+// server server.log (reuse.log when it asks a running one).
+function newestLog(directory, now) {
+ let newest;
+ for (const name of ['launch.log', 'server.log', 'reuse.log']) {
+  try { const path = join(directory, name), changed = statSync(path).mtimeMs; if (!newest || changed > newest.changed) newest = { path, changed }; } catch {}
+ }
+ return newest && { path: newest.path, ago: elapsed(Math.max(0, now - newest.changed)) };
+}
+
+// A wait line. Past the time it said to allow, it says so instead of repeating
+// it: the launch is still running (its worker is alive, or this command would
+// have said it stopped), on which step and for how long, and the log whose
+// changes show that it is working. No deadline: the launch keeps going.
+export function waitLine({ current, stepMs, totalMs, directory, stopHint, now = Date.now(), load = loadavg()[0], cores = availableParallelism() }) {
+ const allowed = allowedMinutes(load, cores);
+ if (totalMs < allowed * 60000) return `still ${current} (${elapsed(stepMs)}). ${waitAdvice(load, cores)}; if this command is stopped, run ~/.local/bin/rer dev again to reattach.`;
+ const log = directory && newestLog(directory, now);
+ const quietMinutes = Math.max(5, Math.ceil(load / cores * 2));
+ return [
+  `still ${current} (${elapsed(stepMs)} on this step, ${elapsed(totalMs)} in all).`,
+  `That is longer than the ${allowed} minutes this said to allow${busy(load, cores) ? ` on a computer this busy (load ${Math.round(load)} on ${cores} cores)` : ''}, but the launch is still running: had it failed or stopped, this would say so.`,
+  log ? `It is working while its log keeps changing: ${log.path} last changed ${log.ago} ago.` : 'It is working while this step keeps moving.',
+  `It is stuck only if neither this step nor that log has changed for ${quietMinutes} minutes; then stop it with ${stopHint} and run ~/.local/bin/rer dev again.`,
+  'If this command is stopped, run ~/.local/bin/rer dev again to reattach.',
+ ].join(' ');
 }
 
 // `keyless` (a start by the front door, whose log this is): the ready lines
 // leave out the dev-key link, so the door's files never hold a key.
-export function printer({ json, stopHint, keyless = false, root }) {
+export function printer({ json, stopHint, keyless = false, root, directory }) {
  const started = Date.now();
+ // The wait the person sees starts with this command (or, attached, with the launch).
+ let launchStarted = Math.min(started, performance.timeOrigin);
  let current = 'preparing', last = Date.now(), phaseStarted = last, currentPhase;
  const event = (name, fields) => process.stdout.write(JSON.stringify({ version: 1, verb: 'dev', event: name, ...fields }) + '\n');
  const line = text => process.stderr.write(`rer dev: ${text}\n`);
@@ -35,8 +68,8 @@ export function printer({ json, stopHint, keyless = false, root }) {
  };
  return {
   phase({ phase, message }) { if (phase !== 'note') { if (phase !== currentPhase) phaseStarted = Date.now(); currentPhase = phase; current = message; } progress(phase, message); },
-  attaching(startedAt) { progress('attach', `attaching to the launch already preparing this checkout (started ${elapsed(Date.now() - startedAt)} ago)`); },
-  heartbeat() { if (Date.now() - last >= quiet) progress('waiting', `still ${current} (${elapsed(Date.now() - phaseStarted)}). ${waitAdvice()}; if this command is stopped, run ~/.local/bin/rer dev again to reattach.`); },
+  attaching(startedAt) { launchStarted = Math.min(launchStarted, startedAt); progress('attach', `attaching to the launch already preparing this checkout (started ${elapsed(Date.now() - startedAt)} ago)`); },
+  heartbeat() { const now = Date.now(); if (now - last >= quiet) progress('waiting', waitLine({ current, stepMs: now - phaseStarted, totalMs: now - launchStarted, directory, stopHint, now })); },
   // The dispatcher's ready event, as its own human ready lines.
   async ready(ready, { log, pid }) {
    const link = ready.openUrl ? new URL(ready.openUrl) : null;
