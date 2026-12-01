@@ -875,7 +875,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "da66f2893841576e5b7be7a5190bfd3b6c92c7f0ab9b00679b3ac949c44036bf"
+      "sha256": "64ee35acfdd5948b74dba01401ffad03db2323903821d38afa144d749d620d40"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -883,7 +883,7 @@
     },
     "cli/deploy-controller.mjs": {
       "source": "cli/deploy-controller.mjs",
-      "sha256": "226c993a2c31007d21974cb7643606525274bf596c1f2393d30e23af0883e9ab"
+      "sha256": "6eef7ceb429b813b0924485c4c8803dfe98898e84b3f1979e8e55e7490fd3701"
     },
     "cli/deploy-hook-record.mjs": {
       "source": "cli/deploy-hook-record.mjs",
