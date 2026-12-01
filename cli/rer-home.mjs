@@ -73,14 +73,20 @@ export function applyRerHome(env = process.env, cwd = process.cwd()) {
  const given = env.RER_HOME !== undefined, chosen = env.RER_HOME ?? folderHome(cwd, env);
  if (chosen === undefined) return;
  const home = env.RER_HOME = resolve(cwd, chosen);
- const refuse = reason => Object.assign(Error(`rer's home ${home} ${reason}. Move that folder aside, or set RER_HOME to a new, empty folder of rer's own.`), { exitCode: 2 });
+ const refuse = (reason, fix = 'Move that folder aside') => Object.assign(Error(`rer's home ${home} ${reason}. ${fix}, or set RER_HOME to a new, empty folder of rer's own.`), { exitCode: 2 });
  let info;
  try { info = lstatSync(home); } catch (error) { if (error.code !== 'ENOENT') throw error; }
  if (!info) mkdirSync(home, { recursive: true, mode: 0o700 });
  else if (info.isSymbolicLink() || !info.isDirectory() || (process.getuid && info.uid !== process.getuid())) throw refuse("is not a folder of this user's (or is a link)");
  // It must be rer's alone: its own .gitignore of '*' is what keeps the credential out of every repository. A folder
  // rer did not make may hold only npm/, which `npx --cache` made a moment earlier (install.sh marks its home as rer does).
- else if (!madeByRer(home) && readdirSync(home).some(name => name !== 'npm' && !(name === '.gitignore' && beingMade(home)))) throw refuse('already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there');
+ else if (!madeByRer(home)) {
+  const foreign = readdirSync(home).filter(name => name !== 'npm' && !(name === '.gitignore' && beingMade(home))).sort();
+  if (foreign.length) {
+   const shown = foreign.slice(0, 5).join(', ') + (foreign.length > 5 ? ` and ${foreign.length - 5} more` : '');
+   throw refuse(`already holds ${shown}, which rer did not put there, so git could commit the sign-in credential rer keeps there`, `Move ${foreign.length === 1 ? 'that' : 'those'} out of it (a Node build to a sibling folder such as .node/)`);
+  }
+ }
  // Owner-only, even when npx made it first for its --cache: it holds the sign-in credential.
  chmodSync(home, 0o700);
  try { writeFileSync(join(home, '.gitignore'), `${marker}*\n`, { flag: 'wx', mode: 0o600 }); }
