@@ -4,7 +4,7 @@ import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { privateDirectory } from './files.mjs'
-import { currentStart, inspectionUnavailable, processStart, validPid } from './process-table.mjs'
+import { currentStart, inspectionUnavailable, processExited, processStart, validPid } from './process-table.mjs'
 
 const graceMs = 10000
 const waitMs = 300000
@@ -154,6 +154,7 @@ export async function ownerAlive(owner, { inherited = false } = {}) {
   if (owner.start === undefined || (inherited && process.platform !== 'linux')) return true
   const observed = await processStart(owner.pid)
   if (observed === inspectionUnavailable) return true
+  if (observed === processExited) return false
   if (observed === undefined) return exists()
   // Node's start is a few milliseconds after the kernel's, and ps rounds
   // down to whole seconds. Only a definitely later birth proves PID reuse.
