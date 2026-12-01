@@ -653,8 +653,8 @@ Managed capability still needs its credential in `deploy.json`; omitting a
 required binding remains a failing `/health` check.
 
 A deploy secret's stand-in follows the setup manifest's kind or default;
-its nonempty `verifyStandIn` overrides that choice and any spec-derived
-stand-in. For example, the legacy declaration
+its declared `default` (below) overrides that, and its nonempty `verifyStandIn`
+overrides both and any spec-derived stand-in. For example, the legacy declaration
 `{"binding": "MAIL_PROVIDER", "environment": "MAIL_PROVIDER", "verifyStandIn": "resend"}`
 selects a hosted-valid provider when the setup default `development` would
 answer 503. Stand-ins exist only in the local hosted check: `rer deploy` never
@@ -662,6 +662,8 @@ sends, plans or prints them. Passing this check proves the declared runtime
 can become healthy; it does not prove live mail credentials or delivery.
 
 A deploy secret an app can run without (an integration's credential) adds `"optional": true`. When neither the Worker nor the deploy inputs hold it, `rer deploy` still deploys, names it as not set, and binds nothing for it, so the app must treat its absence as not connected; a required secret still stops the run before any write. `rer deploy --set-secret NAME` sets it later and `--unset-secret NAME` removes it, each recording the Worker version it makes, so the next deploy accepts that Worker and an unchanged repeat writes nothing. A group of secrets goes in one command, `rer deploy --set-secret MAIL_API_KEY,MAIL_FROM` (or the flag repeated, `--set-secret MAIL_API_KEY --set-secret MAIL_FROM`), each value from the environment or `--env-file`: all of them change in one Worker version or none do, and a missing value is named before anything changes, so a page can give one copy-paste command for the whole group.
+
+A required deploy secret whose app accepts a neutral value until the owner configures it (an empty list of alert destinations) adds `"default"`, a non-empty public string of at most 1024 characters, for example `{"binding": "ALERT_DESTINATIONS", "environment": "ALERT_DESTINATIONS", "default": "[]"}`. When neither the Worker nor the deploy inputs hold it, `rer deploy` writes the default as the Worker secret instead of stopping, and prints one line naming the secret and its default; later deploys keep the value the Worker holds, and `rer deploy --set-secret NAME` replaces it. A supplied value always wins and is never printed. The default is part of the declaration, so it must never hold a credential. `default` cannot be combined with `"optional": true`; a required secret without a default still stops the run before any write.
 
 Start document responses send `Cache-Control` with `no-transform`, keeping their other directives (the reference's `uncachedStartResponse` sends `no-store, no-transform`). It stops any proxy rewriting the HTML React hydrates; Cloudflare's email address obfuscation honours it. Cloudflare documents that obfuscation does not apply to HTML a Worker generates, which is how `rer deploy` hosts every response. A Worker that proxies an origin on the same Cloudflare zone instead passes `fetch(url, { cf: { scrapeShield: false } })` on that subrequest, or the owner adds a Configuration Rule for the hostname with `email_obfuscation: false`. The deploy kit changes nothing for this.
 
