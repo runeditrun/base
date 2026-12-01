@@ -1,3 +1,4 @@
+import { rememberRerInvocation } from '../onboarding/rer-invocation.mjs';
 import './sqlite-notice.mjs';
 import {authoringVerbs} from './contract.mjs';
 import { parse, help } from './parse.mjs';
@@ -9,6 +10,7 @@ import { selectNodeRuntime } from './node-runtime.mjs';
 import { resolve } from 'node:path';
 
 export async function main(argv) {
+ rememberRerInvocation();
  // The executable entry points call main() without arguments. Callers supplying
  // their own argv get a status without changing the lifetime of their process.
  const executable = argv === undefined;

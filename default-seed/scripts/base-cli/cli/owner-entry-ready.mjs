@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { Worker } from 'node:worker_threads';
 import { createInterface } from 'node:readline';
 import { userInfo } from 'node:os';
@@ -31,7 +32,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
    throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${browserSetupTimeout / 1000} seconds. No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
   }
  } else if (!await browsersPresent(root)) {
-  throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ~/.local/bin/rer verify to provision it, then run the command again.`);
+  throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ${rerInvocation()} verify to provision it, then run the command again.`);
  }
  // macOS Chromium expects the account's system home for keychain services.
  // Playwright still creates a temporary profile for every launch. Cache and

@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { refuse } from './errors.mjs';
 import { shared } from './shared.mjs';
@@ -17,7 +18,7 @@ export async function listen(server, host, port) {
    });
    return;
   } catch (error) {
-   if (error.code !== 'EADDRINUSE') throw refuse(`Could not listen on ${host} port ${port}: ${error.code === 'EACCES' ? 'permission denied' : error.code ?? 'socket error'}. Check the address and permissions, then run ~/.local/bin/rer dev again, or ~/.local/bin/rer dev --port PORT with a free port.`);
+   if (error.code !== 'EADDRINUSE') throw refuse(`Could not listen on ${host} port ${port}: ${error.code === 'EACCES' ? 'permission denied' : error.code ?? 'socket error'}. Check the address and permissions, then run ${rerInvocation()} dev again, or ${rerInvocation()} dev --port PORT with a free port.`);
    const unavailable = async listener => refuse(await busyPortMessage({ port, host, root: process.cwd(), context, listener: listener ?? null }));
    if (context && performance.now() >= context.deadline) throw await unavailable();
    const { inspectionContext } = await shared('process-diagnostics.mjs');

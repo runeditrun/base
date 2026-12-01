@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { missing, refuse } from './errors.mjs';
 import { realSender } from './production-mail.mjs';
 import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';
@@ -26,9 +27,9 @@ export function mailSwitch(declaration) {
 
 /** The sentence a mail-off deploy ends with: the exact commands that turn mail on for this declaration. */
 export function mailOnLater({ relay, own } = {}, environment = 'production') {
- const deploy = `~/.local/bin/rer deploy --environment ${environment}`;
+ const deploy = `${rerInvocation()} deploy --environment ${environment}`;
  const lines = [];
- if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`~/.local/bin/rer business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then deletes the file.`);
+ if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`${rerInvocation()} business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then deletes the file.`);
  if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
  if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
  return `Turn mail on later: ${lines.join(' Or ')}`;
@@ -45,7 +46,7 @@ export function checkMailSecretChange(declaration, named, env, again) {
  const provider = named.includes('MAIL_PROVIDER') ? value('MAIL_PROVIDER').trim() : undefined;
  // The relay URL is only ever set with the relay selected: beside another provider's key it would hand a later connected
  // deploy all four relay names, and that deploy would replace the key with a relay sender.
- if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the values \`~/.local/bin/rer business call mail.sender\` gave. Nothing was changed.`);
+ if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the values \`${rerInvocation()} business call mail.sender\` gave. Nothing was changed.`);
  if (provider === undefined) return;
  if (provider === 'none') {
   const sending = named.filter(name => SENDING.includes(name));
@@ -57,7 +58,7 @@ export function checkMailSecretChange(declaration, named, env, again) {
   needed = ['MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].filter(name => item(name) && !named.includes(name));
   if (!needed.length) {
    try { validateRerConfig({ relayUrl: value('MAIL_RELAY_URL') }); }
-   catch { throw refuse(`MAIL_RELAY_URL must be the https relay URL that \`~/.local/bin/rer business call mail.sender\` gave, exactly as given. Nothing was changed.`); }
+   catch { throw refuse(`MAIL_RELAY_URL must be the https relay URL that \`${rerInvocation()} business call mail.sender\` gave, exactly as given. Nothing was changed.`); }
   }
  } else if (['sendgrid', 'resend'].includes(provider)) {
   if (item('MAIL_FROM') && !named.includes('MAIL_FROM') && !realSender(declaration.vars?.MAIL_FROM)) needed.push('MAIL_FROM');

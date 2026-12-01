@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
@@ -169,10 +170,10 @@ export function ownerDeploy(declarationPath, lifecycle) {
      }
      catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set and live, but checking for or removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
     }
-    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
+    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${deployAgain(options, 'signin')} recognise this version.`, { names: bindings });
     if (relayRemoved) {
      await forgetMailBusiness(root, environment);
-     store.report(`Removed ${relayRemoved.join(' and ')} in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
+     store.report(`Removed ${relayRemoved.join(' and ')} in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ${rerInvocation()} business call mail.sender.revoke --tool NAME if one is live.`);
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
@@ -232,7 +233,7 @@ function replaceFailure(error, { sender, environment, again }) {
  const { tool, unbound = [] } = sender, cause = error instanceof RerError ? error.message : 'the Worker secret change failed';
  // The new key lives only on the Worker, so no secret change can finish this by hand: a fresh sender from a plain deploy
  // does. Without the relay URL on the Worker, that deploy reads the held key as the owner's own: it goes first.
- const revoke = `Revoke the new sender with ~/.local/bin/rer business call mail.sender.revoke --tool "${tool}"`;
+ const revoke = `Revoke the new sender with ${rerInvocation()} business call mail.sender.revoke --tool "${tool}"`;
  const finish = unbound.includes('MAIL_RELAY_URL')
   ? `${revoke}, remove its key with ${again} --unset-secret MAIL_API_KEY, then ${again} to issue another.`
   : `${revoke}, then ${again} to issue another.`;

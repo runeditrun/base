@@ -1,3 +1,4 @@
+import { rerInvocation } from './rer-invocation.mjs';
 import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
@@ -75,7 +76,7 @@ export function localInstaller(hooks = {}) {
    catch (error) {
     if (verb !== 'dev' || signal?.aborted || isBusyFailure(error)) throw error;
     const failure = approvedFailure(error);
-    throw Object.assign(commandFailure(`${store.redact(failure?.message ?? error.message)}\nLocal migrations failed. Fix the error and run ~/.local/bin/rer setup before trying again.`, failure ?? {}), {cause:error});
+    throw Object.assign(commandFailure(`${store.redact(failure?.message ?? error.message)}\nLocal migrations failed. Fix the error and run ${rerInvocation()} setup before trying again.`, failure ?? {}), {cause:error});
    }
   }
   await options.beforeStart?.(context);
@@ -278,7 +279,7 @@ async function start(context, hooks) {
   if(detectedMismatch)throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});
   if(runtimePortHandshake&&!announcement){
    const prior=approvedFailure(error);
-   const message=`No managed listener was announced after ${Math.round(performance.now()-readinessStarted)} ms (allowed ${readinessTimeoutMs} ms). Check the runtime startup output in the log below, correct the startup error, then run ~/.local/bin/rer ${context.verb??'setup'} again.`;
+   const message=`No managed listener was announced after ${Math.round(performance.now()-readinessStarted)} ms (allowed ${readinessTimeoutMs} ms). Check the runtime startup output in the log below, correct the startup error, then run ${rerInvocation()} ${context.verb??'setup'} again.`;
    throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:commandFailure(`${message}\n${prior?.message??readinessLabel}`,prior??{})}),{cause:error});
   }
   const ports=await ownedPorts();
@@ -303,7 +304,7 @@ async function start(context, hooks) {
  if (ownership.status !== 'owned') {
   const message = (store.redact??(value=>value))(ownership.status==='other'
    ? `Another process answered on port ${expectedPort}; the application did not bind it. Listener PID ${ownership.pid}. Nothing was sent. Stop that process or choose another port, then run setup again.`
-   : `Could not confirm the application on port ${expectedPort}: repeated inspection found no listener on the health address. Nothing was sent. Check the application binding, then run ~/.local/bin/rer ${context.verb??'setup'} again.`);
+   : `Could not confirm the application on port ${expectedPort}: repeated inspection found no listener on the health address. Nothing was sent. Check the application binding, then run ${rerInvocation()} ${context.verb??'setup'} again.`);
   store.report?.(message);
   throw installationFailure('command_failed', { step: 'start', diagnostic: commandFailure(message, {}) });
  }

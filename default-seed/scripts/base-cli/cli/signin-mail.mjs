@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
@@ -16,9 +17,9 @@ const DEFAULT_PATH = '/auth/magic-link';
 // owner's sign-in mail, as the owner's browser on that tool would, and print the
 // tool's answer. rer sends no mail and holds no mail credential; the tool decides.
 export async function signinMailCommand(project, options, out, { fetch = globalThis.fetch } = {}) {
- if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse('~/.local/bin/rer signin --mail needs a seed with an owner-account deploy declaration.');
+ if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin --mail needs a seed with an owner-account deploy declaration.`);
  const { root, adapter, setupManifest } = project, environment = options.environment ?? 'production';
- const again = `~/.local/bin/rer signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
+ const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
  const door = mailDoor(adapter.signInMailPath);
  const { value: declaration } = await declarationFor(root, adapter);
  const origin = await deployedOrigin(root, options, declaration, environment);
@@ -41,11 +42,11 @@ export async function signinMailCommand(project, options, out, { fetch = globalT
   return { origin, path: door, owner: email, status: response.status, answer: words };
  }
  const offline = mailOffSignInCommand(adapter);
- throw new RerError('tool_refused', `${answer}\nThe tool refused the sign-in mail.${offline ? ` To sign in without mail, run ${offline.replace(/^rer /, '~/.local/bin/rer ')}.` : ''}`, 1, { status: response.status, answer: words });
+ throw new RerError('tool_refused', `${answer}\nThe tool refused the sign-in mail.${offline ? ` To sign in without mail, run ${offline.replace(/^rer /, () => `${rerInvocation()} `)}.` : ''}`, 1, { status: response.status, answer: words });
 }
 
 function mailDoor(path = DEFAULT_PATH) {
- if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[?#\\\s\u0000-\u001f\u007f-\u009f]/u.test(path)) throw invalid('The adapter signInMailPath must be a same-origin path such as /auth/magic-link. Correct the seed declaration, then run ~/.local/bin/rer signin --mail again.');
+ if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[?#\\\s\u0000-\u001f\u007f-\u009f]/u.test(path)) throw invalid(`The adapter signInMailPath must be a same-origin path such as /auth/magic-link. Correct the seed declaration, then run ${rerInvocation()} signin --mail again.`);
  return path;
 }
 
@@ -56,14 +57,14 @@ async function deployedOrigin(root, options, declaration, environment) {
  const path = await contained(root, state ?? join('.rer', 'deploy', `${environment}.json`));
  let record;
  try { record = JSON.parse(await regularBytes(path, 4 * 1024 * 1024)); } catch { record = undefined; }
- if (record?.kind !== 'rer-deploy-owner-state' || record.environment !== environment || (declaration.project !== undefined && record.project !== declaration.project)) throw refuse(`The ${environment} deployment record in this checkout is not one rer can read. Run ~/.local/bin/rer signin --mail from the checkout that deployed it.`);
- if (!record.receipt) throw refuse(`This checkout has no completed rer deployment of the ${environment} environment. Run ~/.local/bin/rer deploy${environment === 'production' ? '' : ` --environment ${environment}`} first.`);
+ if (record?.kind !== 'rer-deploy-owner-state' || record.environment !== environment || (declaration.project !== undefined && record.project !== declaration.project)) throw refuse(`The ${environment} deployment record in this checkout is not one rer can read. Run ${rerInvocation()} signin --mail from the checkout that deployed it.`);
+ if (!record.receipt) throw refuse(`This checkout has no completed rer deployment of the ${environment} environment. Run ${rerInvocation()} deploy${environment === 'production' ? '' : ` --environment ${environment}`} first.`);
  const configured = typeof declaration.originVar === 'string' ? record.receipt.config?.vars?.[declaration.originVar] : undefined;
  for (const candidate of [configured, record.receipt.origin]) {
   const origin = httpsOrigin(candidate);
   if (origin) return origin;
  }
- throw refuse(`The ${environment} deployment record names no HTTPS address for the tool. Run ~/.local/bin/rer deploy${environment === 'production' ? '' : ` --environment ${environment}`} again to record it.`);
+ throw refuse(`The ${environment} deployment record names no HTTPS address for the tool. Run ${rerInvocation()} deploy${environment === 'production' ? '' : ` --environment ${environment}`} again to record it.`);
 }
 
 function httpsOrigin(value) {
@@ -84,7 +85,7 @@ async function ownerEmail(root, options, declaration, setupManifest, adapter, ag
  const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
  const binding = setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField ?? adapter.input?.names?.email ?? 'OWNER_EMAIL';
  const name = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(item => item?.binding === binding)?.environment ?? binding;
- if (!env[name]?.trim()) throw missing(`~/.local/bin/rer signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
+ if (!env[name]?.trim()) throw missing(`${rerInvocation()} signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
  try { return normalizeEmail(env[name]); }
  catch { throw invalid(`${name} is not a mailbox address. Correct it, then run ${again}.`); }
 }

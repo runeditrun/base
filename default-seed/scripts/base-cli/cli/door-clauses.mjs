@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { parseContract, plainText } from '../foundation/runtime/seed-contract.mjs';
 import { RerError } from './errors.mjs';
 
-export const clausesHelp = `Usage: ~/.local/bin/rer door clauses (--write | --check) [--cwd DIR]
+export const clausesHelp = `Usage: ${rerInvocation()} door clauses (--write | --check) [--cwd DIR]
 
 Synchronize BASE-AGENT-001 through BASE-AGENT-013 in CONTRACT.md.
 --write adds or updates Base's requirements, preserving existing status,
@@ -163,7 +164,7 @@ export async function doorClausesCommand(args, env = process.env) {
   if (!mode) throw new RerError('invalid_arguments', clausesHelp, 2);
   root = resolve(root);
   const file = resolve(root, 'CONTRACT.md');
-  if (!existsSync(file)) fail('No CONTRACT.md found. Run ~/.local/bin/rer door clauses from the seed root or pass --cwd DIR.');
+  if (!existsSync(file)) fail(`No CONTRACT.md found. Run ${rerInvocation()} door clauses from the seed root or pass --cwd DIR.`);
   const original = read(file);
   const inherited = sharedDuties(original, mode === '--write');
   const { text, changed } = synchronize(original, definitions(canonical(root)).filter(clause => !inherited.has(clause.id)));

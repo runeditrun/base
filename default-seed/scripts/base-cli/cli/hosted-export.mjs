@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { heldDeployments } from './deployment-record.mjs';
 import { invalid } from './errors.mjs';
 import { hostedExportCommand } from './hosted-export-command.mjs';
@@ -24,6 +25,6 @@ export async function refuseHostedExport(project, options) {
   ...exports,
   ...(databases.length ? [] : ['  (npx wrangler d1 list names the hosted databases.)']),
   ...(buckets.length ? [`Files the hosted install keeps in R2 (${buckets.join(', ')}) are not in that export.`] : []),
-  'To export the local copy, run: ~/.local/bin/rer export --output exports/local.rer',
+  `To export the local copy, run: ${rerInvocation()} export --output exports/local.rer`,
  ].join('\n'));
 }

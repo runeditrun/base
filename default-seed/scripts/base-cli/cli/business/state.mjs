@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 import { mkdir, readFile, readdir, writeFile, rename, chmod, open, unlink, rm, rmdir, lstat, utimes } from 'node:fs/promises';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -28,7 +29,7 @@ async function loadJson(name) {
  // Under a path that is not a folder (ENOTDIR) nothing can have been saved yet.
  catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; }
  try { return JSON.parse(text); }
- catch { throw Error(`Business could not read ${path}: it is not valid JSON. Remove it, or run ~/.local/bin/rer business disconnect, then connect again.`); }
+ catch { throw Error(`Business could not read ${path}: it is not valid JSON. Remove it, or run ${rerInvocation()} business disconnect, then pair again.`); }
 }
 
 export const loadState = () => loadJson('state.json');
@@ -77,7 +78,7 @@ export async function checkStateWritable() {
   const fix = chosenStateDirectory()
    ? 'Allow writes to that folder in this session, or set RER_BUSINESS_STATE_DIR to a folder this session can write'
    : 'Allow writes to that folder, or set RER_BUSINESS_STATE_DIR to a folder this session can write (in Codex, one inside the working folder, such as RER_BUSINESS_STATE_DIR="$PWD/.rer-business")';
-  throw Error(`Business cannot save its state in ${directory}: ${localCause(error) ?? error.message}. Nothing was sent. ${fix}, then run connect again.`);
+  throw Error(`Business cannot save its state in ${directory}: ${localCause(error) ?? error.message}. Nothing was sent. ${fix}, then run the connect command again.`);
  } finally {
   for (const path of created) await rmdir(path).catch(() => {});
  }

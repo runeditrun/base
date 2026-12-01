@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -122,7 +123,7 @@ async function holdIPv6(server,port){
  catch(error){
   if(['EADDRNOTAVAIL','EAFNOSUPPORT'].includes(error.code))return;
   if(error.code==='EADDRINUSE')throw refuse(await busyPortMessage({port,host:'::1',root:process.cwd()}));
-  throw refuse(`Could not listen on ::1 port ${port}: ${error.code??'socket error'}. Check the address and permissions, then run ~/.local/bin/rer dev again.`);
+  throw refuse(`Could not listen on ::1 port ${port}: ${error.code??'socket error'}. Check the address and permissions, then run ${rerInvocation()} dev again.`);
  }
 }
 function doorAdmits(req,door){
