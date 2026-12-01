@@ -1699,7 +1699,7 @@
     },
     "edition-authoring/cli.mjs": {
       "source": "edition-authoring/cli.mjs",
-      "sha256": "2812198aa88c81ee4c0ba2f178947a328b2ccfcfab9d183fb948e4961c821d61"
+      "sha256": "88831e12c3f07412a5fd21255b9d6b079190591d3bce3b1b36d538549b24fd9a"
     },
     "edition-authoring/copy-checkout.mjs": {
       "source": "edition-authoring/copy-checkout.mjs",
@@ -1715,7 +1715,7 @@
     },
     "edition-authoring/files.mjs": {
       "source": "edition-authoring/files.mjs",
-      "sha256": "cd8ca780ed1f49977b183f025433227c12f844ff845b89a3a4a1d2d66f14e3e7"
+      "sha256": "3b54cbd9d446dae8e099de99ed3e9eb178d920b6f7d32dd5e149e803794554c7"
     },
     "edition-authoring/lock.mjs": {
       "source": "edition-authoring/lock.mjs",
@@ -1759,7 +1759,7 @@
     },
     "edition-authoring/project-hashes.mjs": {
       "source": "edition-authoring/project-hashes.mjs",
-      "sha256": "43d0a7d7d576f76a0c3e8c525225a29fb202fc2e4ed1f29c964c500a23fb1c35"
+      "sha256": "c90a45b2ec4bc833adf458e9de8c54e0e691725881ada0d376d915dc2aca0758"
     },
     "edition-authoring/projection-lock.mjs": {
       "source": "edition-authoring/projection-lock.mjs",
