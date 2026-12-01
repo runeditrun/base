@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dependencyEnvironment } from '../../onboarding/dependency-environment.mjs';
+import { toolCommand } from '../../onboarding/tool-command.mjs';
 import { openPrivateLog, privateDirectory } from '../../onboarding/private-files.mjs';
 import { checkoutPath, stepDiagnostic, stepFailureText } from '../../onboarding/step-failure.mjs';
 import { pinnedPackage } from '../checkout.mjs';
@@ -45,7 +46,8 @@ async function install(root, { env, output, children, signal }) {
  // The install keeps its full output in the checkout's private installer log.
  const logPath = join(await privateDirectory(root, ['.seed', 'installer']), 'pin-install.log'), log = await openPrivateLog(logPath);
  output(`${installStep}\n`);
- const child = spawn('pnpm', ['install', '--frozen-lockfile'], { cwd: root, env: { ...dependencyEnvironment(env), CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] });
+ const [program, args] = toolCommand('pnpm', ['install', '--frozen-lockfile'], env);
+ const child = spawn(program, args, { cwd: root, env: { ...dependencyEnvironment(env), CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] });
  children?.add(child);
  if (signal?.aborted) child.kill('SIGTERM');
  let tail = '';

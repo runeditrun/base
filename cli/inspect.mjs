@@ -199,13 +199,12 @@ async function rerPatchPath(root, pkg, version, hash) {
  return declared?.[selector] ?? declared?.[packageName];
 }
 
-// Without the pinned pnpm on PATH, rer provides it for this command only
-// (cli/pnpm-runtime.mjs); it never changes global tools.
+// Provide the checkout’s pinned pnpm to its managed commands.
 export async function tools(root, store, signal) {
  const node = await projectNodePin(root);
  if (node && process.versions.node !== node) throw missing(`Node ${node} is required. Run it with rer, with automatic project runtime selection enabled.`);
  const { ensureProjectPnpm } = await import('./project-pnpm.mjs');
- await ensureProjectPnpm(root, { signal, store, report: text => store.report?.(text) });
+ await ensureProjectPnpm(root, { signal, report: text => store.report?.(text) });
 }
 const usePnpm = directory => {
  process.env.RER_PNPM_ENTRY = resolve(directory, '..', 'bin', 'pnpm.cjs');
