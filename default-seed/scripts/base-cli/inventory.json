@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.167-dev.g4e23c4de",
+  "cliVersion": "0.2.167-dev.g7de0a5a7",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4555,7 +4555,7 @@
     },
     "modules/operator-auth/README.md": {
       "source": "modules/operator-auth/README.md",
-      "sha256": "6fa2202148d6163c6b77ee71a70edcc1321a78b79d60f68eca0eaa705f2b9e9b"
+      "sha256": "814e5150786ecb0be147a82e7ec4f16d6f51fd1caf625fb999e202c0d2c4e7bc"
     },
     "modules/operator-auth/SCHEDULED-POLICY.md": {
       "source": "modules/operator-auth/SCHEDULED-POLICY.md",

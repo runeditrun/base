@@ -72,8 +72,15 @@ export async function verifyMailOff(root) {
   const renamed = await hosted.fetch('auth/display-name', { method: 'POST', headers: { ...headers, Cookie: cookie }, body: JSON.stringify({ displayName: 'Morgan Ellis, Operations' }) })
   assert.equal(renamed.status, 200)
   const invitation = await hosted.fetch('auth/invite', { method: 'POST', headers: { ...headers, Cookie: cookie }, body: JSON.stringify({ email: 'sam@example.test', displayName: 'Sam Chen', role: 'member' }) })
-  assert.equal(invitation.status, 503)
-  assert.equal((await invitation.json()).error, 'mail_unavailable')
+  // No mail can reach Sam: the owner who invited them is handed the one-time link, which works once.
+  assert.equal(invitation.status, 202)
+  const handed = await invitation.json()
+  assert.equal(handed.delivery, 'failed')
+  const link = new URL(handed.inviteUrl)
+  assert.equal(link.origin + link.pathname, `${hosted.origin}/auth/confirm`)
+  const join = () => hosted.fetch('auth/confirm', { method: 'POST', redirect: 'manual', headers, body: JSON.stringify({ token: link.searchParams.get('token') }) })
+  assert.equal((await join()).status, 303)
+  assert.equal((await join()).status, 400)
   if (process.env.RER_MAIL_OFF_SCREENSHOTS) {
    const server = createServer(async (request, response) => {
     try {
