@@ -67,7 +67,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const savedAnswers=JSON.parse(await readFile(savedAnswersPath,'utf8'));
  await writeFile(savedAnswersPath,JSON.stringify({...savedAnswers,MAIL_PROVIDER:'none'}),{mode:0o600});
  const rejectedMail=events(await f.run(['preview','--foreground','--json'],3)).find(event=>event.event==='error')?.message;
- assert.match(rejectedMail,/MAIL_PROVIDER[^]*none[^]*development[^]*rer setup/);
+ assert.match(rejectedMail,/MAIL_PROVIDER[^]*none[^]*development[^]*rer\.mjs['"]? setup\b/);
  const setupStarted=performance.now();
  const setup=await f.run(['setup','--owner-email','migration-owner@example.test','--non-interactive']);
  const setupText=setup.stdoutText+setup.stderrText;
@@ -85,7 +85,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  await writeFile(path, "CREATE TABLE local_upgrade(value TEXT); INSERT INTO local_upgrade VALUES('applied');\n");
  const settings = await readFile(join(f.root, '.dev.vars'));
  const migrationRefusal=events(await f.run(['preview','--foreground','--json'],3)).find(event=>event.event==='error')?.message;
- assert.match(migrationRefusal,/migration 9998_local_upgrade\.sql[^]*unapplied[^]*applied[^]*rer setup/);
+ assert.match(migrationRefusal,/migration 9998_local_upgrade\.sql[^]*unapplied[^]*applied[^]*rer\.mjs['"]? setup\b/);
  // Uptime supplies its own managed runtime target without an explicit timeout.
  // Delay real Vite configuration beyond the old handshake window, then require
  // actual app health. No fake server or readiness event can make this pass.
@@ -168,7 +168,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  // correctly refuse removing the last owner, so remove that guard in this fixture.
  await f.sql("DROP TRIGGER oa_preserve_last_owner_update; UPDATE oa_operators SET status='inactive' WHERE role='owner'");
  const missingOwner=events(await f.run(['dev','--foreground','--json'],3)).find(event=>event.event==='error')?.message;
- assert.match(missingOwner,/oa_operators active owner[^]*0[^]*at least one[^]*rer setup/);
+ assert.match(missingOwner,/oa_operators active owner[^]*0[^]*at least one[^]*rer\.mjs['"]? setup\b/);
  await f.sql("UPDATE oa_operators SET status='active' WHERE role='owner'");
  for(const [field,value,expected] of [['AUTH_LOCAL','false','true'],['SESSION_SECRET','','set']]){
   await writeFile(settingsPath,settings.toString().replace(new RegExp(`^${field}=.*$`,'m'),`${field}=${value}`),{mode:0o600});
@@ -183,7 +183,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.ok(!failed.some(event => event.event === 'ready'));
  const message = failed.find(event => event.event === 'error')?.message;
  assert.match(message, /missing_upgrade_table/);
- assert.match(message, /rer setup/);
+ assert.match(message, /rer\.mjs['"]? setup\b/);
  await assert.rejects(fetch(ready.url + '/health'), 'failed migration never serves the app');
  assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='9999_broken_upgrade.sql'"))[0].results, []);
 });
