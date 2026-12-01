@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { cloudflare } from '../provider.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
+import { localOperation } from '../../../onboarding/local/operation.mjs';
 
 const build = text => ({ version:1, source:{sha:hash(text).slice(0,40),tree:'6'.repeat(40)},run:{id:'0',attempt:'1'},main:'index.js',
   modules:[{path:'index.js',base64:Buffer.from(text).toString('base64'),sha256:hash(text)}],assets:[],migrations:[] });
@@ -75,13 +76,38 @@ test('a lost state file refuses existing resources, then the restored backup per
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 });
 
-test('a state-file lock refuses before any provider request and preserves the other run\'s lock', async t => {
+test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {
   const {args,state} = await setup(t);
   await writeFile(`${args.statePath}.lock`,'other-run\n');
   const calls = state.calls.length;
   await assert.rejects(ownerDeploy(args),/owner-state-locked/);
   assert.equal(state.calls.length,calls);
   assert.equal(await readFile(`${args.statePath}.lock`,'utf8'),'other-run\n');
+
+  const root = dirname(args.statePath);
+  const lockPath = join(root, '.wrangler/local-operation/active.json');
+  const install = await localOperation(root, undefined, { action: 'install' });
+  t.after(() => install.release());
+  const bytes = await readFile(lockPath, 'utf8');
+  const { startedAt } = JSON.parse(bytes);
+  assert.ok(Date.parse(startedAt) <= Date.now());
+  const progress = Promise.withResolvers();
+  const contender = localOperation(root, undefined, {
+    action: 'build', progress: progress.resolve, signal: AbortSignal.timeout(15000),
+  });
+  const notice = await Promise.race([progress.promise, contender]);
+  assert.equal(typeof notice, 'string', 'the build must wait before acquiring the lock');
+  for (const detail of ['install', root, startedAt]) assert.ok(notice.includes(detail), detail);
+  assert.equal(await readFile(lockPath, 'utf8'), bytes);
+  await install.release();
+  const buildLock = await contender;
+  assert.notEqual(buildLock.token, install.token);
+  await buildLock.release();
+
+  const preview = await localOperation(root, undefined, { action: 'preview' });
+  t.after(() => preview.release());
+  await assert.rejects(localOperation(root, undefined, { action: 'build' }), error =>
+    error.code === 'LOCAL_OPERATION_BUSY' && error.message.includes('rer preview --stop') && error.message.includes(root));
 });
 
 test('first-upload recovery requires the pending fingerprint as binding and annotation, and remains resumable after another lost response', async t => {
