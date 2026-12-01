@@ -25,6 +25,7 @@ import { showBudget } from '../../cli/run-transfers.mjs';
 import { stopLaunch } from './stop.mjs';
 import { launchDirectory, liveWorker } from './state.mjs';
 import { captureFile } from './capture.mjs';
+import { runLauncher } from './steps.mjs';
 
 const workerPath = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 
@@ -92,7 +93,8 @@ async function foreground(target, devArgs, directory, out, doorStart) {
  catch (failure) { if (!(failure instanceof LaunchFailure)) throw failure; out.failure(failure); return failure.exitCode; }
  finally { clearInterval(heartbeat); await log.close(); }
  Object.assign(process.env, prepared.added);
- return delegateDev(target);
+ const { entry, launcher } = dispatcher(target.root);
+ return runLauncher(launcher ?? entry, launcher ? target.args : target.args.filter(arg => arg !== '--door-start'), target);
 }
 
 async function detached(target, devArgs, directory, out, doorStart) {

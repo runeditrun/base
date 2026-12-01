@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g14e648b2",
+  "cliVersion": "0.2.155-dev.ga549c7d2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -297,7 +297,7 @@
     },
     "redaction.mjs": {
       "source": "onboarding/redaction.mjs",
-      "sha256": "b83a248a17abf546d2a75b0d6f0aceb27f46e65afadaa8191b53e8651c238bf7"
+      "sha256": "08eff8ab35a596a77eccd4d326a833ebc661315e3a0c551c8e39f333b8224154"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
