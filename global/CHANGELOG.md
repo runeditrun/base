@@ -10,6 +10,11 @@
 
 - `rer deploy` runs its own deploy kit when a seed's adapter declares the built-in owner deploy, even with an older rer in the seed's lockfile. Lodge and Coaster had uploaded Workers with empty schedules because their adapters loaded the 0.2.134 kit. `deploy.json` crons take precedence, followed by the build's Wrangler config and then the source config. Redeploying restores missing triggers even when the Worker code is unchanged. Rer reads the schedules back and fails if they differ from the declaration. A seed’s own wrapper runs with its pin. The routed built-in accepts owner-supplied relay settings and leaves automatic Business sender acquisition to native deploys.
 
+### A busy machine
+
+- A slow process listing no longer fails the command around it. Every rer command lists the computer's processes before it starts anything and again after each step, to account for the processes it starts. On a busy Mac a listing that took over 30 seconds ended the command: Spool 0.7.44's `rer deploy` stopped right after `Heavy job admitted` with `Process inspection deadline expired.` and `Unexpected failure` (exit 1), nothing sent to Cloudflare, and the same command passed when run again. Now a listing that runs out of time is looked at again, each time with twice the time, with a `RER_PROCESS_INSPECTION_SLOW` warning, and the deploy, setup, dev or import goes on. A read that runs out of time is never taken as "no such process": it grants no ownership and signals nothing. Only a listing that answers nothing for 10 minutes ends the command, as a refusal (exit 4) that says to wait for the load to fall or end a stuck `ps`.
+- `rer dev` keeps a running server's record when it cannot read that server's process (a `ps` that fails under load), instead of dropping the record as stale, so a healthy server is not forgotten or started a second time.
+
 ## 0.2.155
 
 Signed: Run Edit Run fleet, 2026-12-01.

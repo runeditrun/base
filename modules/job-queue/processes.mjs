@@ -4,6 +4,9 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 const execute = promisify(execFile);
 
+// A read that fails (as opposed to finding no such process, which is null) is
+// marked processUnread: the process is unknown, never gone.
+const unread = error => Object.assign(error, { processUnread: true });
 export async function processInfo(pid) {
   if (!Number.isInteger(pid) || pid < 1) throw Error('Invalid process PID');
   if (process.platform === 'linux') {
@@ -13,7 +16,7 @@ export async function processInfo(pid) {
       const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
       return { pid, start: `${boot.trim()}:${fields[19]}`, zombie: fields[0] === 'Z',
         title: command.replace(/\0/g, ' ').trim() };
-    } catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') return null; throw error; }
+    } catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') return null; throw unread(error); }
   }
   if (process.platform !== 'darwin') throw Error('Job queue supports macOS and Linux');
   try {
@@ -22,7 +25,7 @@ export async function processInfo(pid) {
     const match = stdout.trim().match(/^(.{24})\s+(\S+)\s+(.*)$/);
     if (!match) throw Error(`Cannot inspect process ${pid}`);
     return { pid, start: match[1], zombie: match[2].startsWith('Z'), title: match[3] };
-  } catch (error) { if (error.code === 1) return null; throw error; }
+  } catch (error) { if (error.code === 1) return null; throw unread(error); }
 }
 
 export function signalGroup(pgid, signal) {

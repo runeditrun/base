@@ -112,15 +112,18 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
  async function inspect(state,{recover=false}={}) {
   const kept=[];
   for(const record of state.running){
-   let current;
-   try{current=await processInfo(record.owner?.pid);}catch{current=undefined;}
+   // A process read that fails (ps starved or refused on a busy machine) is
+   // unknown, never dead: the record stays, so a healthy server is neither
+   // forgotten nor started twice, and the next inspection looks again.
+   let current,unknown=false;
+   try{current=await processInfo(record.owner?.pid);}catch(error){current=undefined;unknown=Boolean(error?.processUnread);}
    let live=false;
    // Other roots remain counted under their existing lifetime protocol; this
    // client never acquires stop/recovery authority over those live records.
    if(record.checkout!==checkout||record.owner?.checkout===record.checkout&&current&&current.title===record.owner.command){
-    try{live=await alive(record.owner);}catch{}
+    try{live=await alive(record.owner);}catch(error){unknown=Boolean(error?.processUnread);}
    }
-   if(live) kept.push(record);
+   if(live||unknown) kept.push(record);
    else {
     // Fleet inspection is passive. In particular --stop never recovers an
     // abandoned runtime, nor grants custody to a replacement at a recycled PID.
