@@ -192,6 +192,11 @@ An explicit `--host` wins over the saved origin, which wins over this declaratio
 
 First setup requires an owner email explicitly, through the manifest answers file, or through an interactive prompt showing any proposed git-email default. Non-interactive mode never silently claims the git identity. Email must be a valid plain mailbox, normalized consistently with mail/auth; never put it or secrets into a shell command. Owner name defaults to `Owner` unless supplied or declared by the manifest. `--answers` is a regular private JSON answer file using manifest names, not an environment file; conflicting flag/file values fail. Conditional required fields and seed-specific workspace answers come from `rer-setup.json`, never new seed-specific CLI flags. A manifest field may declare `localDefault` (a literal for a public field, `{"generate":"hex"|"base64"}` for an entered secret, or `{"from":"origin"}` for a url or text field, which takes the checkout's chosen local origin). Only the zero-setup launch, `rer dev` on a checkout that is not set up, fills an empty active field from it; explicit `rer setup` and `deploy` never do. Generated values go only into the checkout's 0600 private settings and are never printed or logged. Secrets are read privately from declared files/environment or asked privately, never accepted as CLI values or printed. `--non-interactive` means no stdin prompt/browser launch; missing answers exit 3. JSON also suppresses automatic browser opening and prompts.
 
+Seeds can declare `regionalSetup` in `seed.json` for pre-install inspection.
+`rer describe --json` includes this optional metadata. Address country, address
+region, currency and tax profile are independent choices that the seed collects
+in its installer fields or at its declared in-app path.
+
 Missing-answer errors name the missing manifest fields. An answers file is a
 private mode-0600 JSON object keyed by those names, for example
 `{"OWNER_EMAIL":"owner@example.com"}`, passed with
