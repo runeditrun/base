@@ -5,29 +5,58 @@ import { privateDirectory } from './files.mjs'
 import { processStart } from './process-table.mjs'
 import {processName,inspectionContext,uncheckedInspection} from '../process-diagnostics.mjs'
 
+const readOwner = async (path) => { try { return JSON.parse(await readFile(path, 'utf8')) } catch { return undefined } }
+const ago = (started) => { const seconds = Math.max(0, Math.round((Date.now() - Date.parse(started)) / 1000)); return Number.isFinite(seconds) ? `${seconds} s ago` : 'at an unknown time' }
+// A server holds the state for as long as it runs; anything else (build, setup, deploy, a dry run) ends by itself.
+const serving = (action) => /^(dev|preview)\b/.test(action ?? '')
+const holder = (owner) => `rer ${owner.action} (PID ${owner.pid}, started ${owner.started}, ${ago(owner.started)}${owner.checkout ? `, in ${owner.checkout}` : ''})`
 const busy = async (path) => {
- let owner;try{owner=JSON.parse(await readFile(path,'utf8'));}catch{}
+ const owner = await readOwner(path)
  const pid=Number.isSafeInteger(owner?.pid)&&owner.pid>0?owner.pid:undefined;
+ if (pid && typeof owner.action === 'string') {
+  const stop = serving(owner.action) ? `Stop it with ~/.local/bin/rer ${owner.action.split(' ')[0]} --stop, then run this command again.` : `It ends by itself; run this command again when it has, or stop PID ${pid} if it is stuck.`
+  return Object.assign(new Error(`An active local operation owns this checkout's state: ${holder(owner)}. ${stop}`), {code: 'LOCAL_OPERATION_BUSY', ownerPid: pid, owner})
+ }
  let command='process';
  if(pid)try{command=await processName(pid,inspectionContext({budgetMs:1000}));}catch(error){if(!uncheckedInspection(error))throw error;}
- const identity=pid?`PID ${pid} (${command})`:'an unidentified process';
+ const identity=pid?`PID ${pid} (${command}), not started by this rer`:'an unidentified process';
  return Object.assign(new Error(`An active local operation owns the state: ${identity}. Stop it with ~/.local/bin/rer dev --stop or ~/.local/bin/rer preview --stop; for an unmanaged process, stop PID ${pid ?? 'shown in the lock'} before retrying.`), {code: 'LOCAL_OPERATION_BUSY', ownerPid: pid});
 }
 const graceMs = 10000
+const waitLimitMs = 20 * 60 * 1000
+
+// The rer command this process runs, as the lock records it: its verb, and --dry-run when given. Never its other
+// arguments, which can carry values.
+export function runningAction(argv = process.argv) {
+  const args = argv.slice(2), verb = args.find((arg) => !arg.startsWith('-')) ?? 'command'
+  return args.includes('--dry-run') ? `${verb} --dry-run` : verb
+}
 
 // Setup holds this lock through its nested build and migration commands. A
 // separate build/setup cannot restore credentials into another active build.
 // The lock and every takeover guard record the owner's PID and start time, so a
 // PID reused by an unrelated process never keeps a dead owner's lock alive.
-export async function localOperation(root, inheritedToken) {
+// The record names the command that holds it, so a second command can say what it waits on: a holder that ends by
+// itself is waited on (bounded, with the elapsed time shown); a running server is refused with its stop command.
+export async function localOperation(root, inheritedToken, { report = (line) => process.stderr.write(line + '\n'), delayMs = 1000 } = {}) {
   const directory = join(root, '.wrangler/local-operation')
   await privateDirectory(root, directory)
-  return fileOperation(join(directory, 'active.json'), inheritedToken)
+  const path = join(directory, 'active.json'), started = Date.now()
+  let told = 0
+  for (;;) {
+    try { return await fileOperation(path, inheritedToken, busy, { action: runningAction(), checkout: root, started: new Date().toISOString() }) }
+    catch (error) {
+      const owner = error.owner
+      if (error.code !== 'LOCAL_OPERATION_BUSY' || !owner || serving(owner.action) || Date.now() - started > waitLimitMs) throw error
+      if (Date.now() - told >= 30000) { told = Date.now(); report(`Waiting for ${holder(owner)} to finish before rer ${runningAction()} starts (waited ${Math.round((Date.now() - started) / 1000)} s; at most ${waitLimitMs / 60000} min).`) }
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
 }
 
 // Shared with hosted deploy state: the same dead-process takeover and exclusive
 // guard protect both operations without deleting a live writer's lock.
-export async function fileOperation(path, inheritedToken, onBusy = busy) {
+export async function fileOperation(path, inheritedToken, onBusy = busy, details = {}) {
   if (inheritedToken) {
     let owner
     try { owner = JSON.parse(await readFile(path, 'utf8')) } catch { /* Fixed diagnostic below. */ }
@@ -49,7 +78,7 @@ export async function fileOperation(path, inheritedToken, onBusy = busy) {
     }
   }
   const token = randomUUID()
-  try { await file.writeFile(JSON.stringify({ ...self, token })) } finally { await file.close() }
+  try { await file.writeFile(JSON.stringify({ ...details, ...self, token })) } finally { await file.close() }
   const acquired = await identity(path)
   return { token, release: async () => {
     let owner
