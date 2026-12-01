@@ -1,6 +1,38 @@
 # Changelog
 
-## Unreleased
+## 0.2.157
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Owner claim page
+
+- The owner-claim confirmation page, served before any claim is verified, no longer shows the configured owner's sign-in address to whoever opens it while the setup token lives: the field starts empty and is filled from the claim the opener hands the window. The public `/rer-business.css` reads only the settings revision and the brand colour, not the whole settings snapshot.
+
+### Commands rer prints can be run as printed
+
+- Every follow-up command rer prints (sign-in, deploy owner name, deploy and dry-run recovery, the mail relay refusal, `business next`, usage and help) names the launcher it was run with: `npx -y --cache <folder>/npm @runeditrun/rer@latest` with the npm cache relative to the working folder when rer came from npx, else the installed `rer`, instead of `~/.local/bin/rer`, which an agent working from npx does not have.
+
+### Deploy checks the sign-in page
+
+- After `/health`, `rer deploy` opens the deployed app's browser entry pages (the declared sign-in and app paths, `/signin` and `/app` by default, else `/`) on the deployment's own origin. A page that answers 5xx fails the deploy (exit 1) with its URL and status, instead of a deploy reported healthy whose sign-in page answers 500. Dry runs stay offline.
+
+### Cloudflare route writes that lose their answer
+
+- When enabling workers.dev, a custom domain or a Worker trigger times out, rer reads the route back and checks `/health` before deciding: a write that landed succeeds; a route that is still absent exits 1 naming the hostname, the request and the elapsed time.
+
+### Job start on a busy machine
+
+- A job supervisor that takes more than 10 seconds to become ready no longer fails the command (`Job supervisor did not become ready`, exit 64): each start phase gets 10 seconds to progress, 60 in all. A start that fails names its phase, elapsed time, exit code or signal, the supervisor's stderr tail and the socket error.
+- Cancelling a command (Ctrl-C, SIGTERM) no longer leaves behind a process that ignores SIGTERM. The job supervisor killed its group, the nested rer included, one second after a stop, while that rer was still giving its own command group two seconds to stop; whatever in that group ignored SIGTERM kept running. The supervisor now kills its group only once its command has exited (at most 30 seconds).
+
+### Setup
+
+- `seed.json` may declare `regionalSetup`: the address countries, currencies and jurisdiction-specific tax support a seed has, shown by `rer describe` before install. The setup guide asks for country, address region, currency and tax separately where they apply.
+- A setup manifest may declare the installer's owner name (`displayName`) as a text field; Nectar's and Platter's walk manifests stopped with exit 2 at that field and now pass.
+
+### Sign-in failures say why
+
+- `rer signin` that fails no longer stops at `signin-failed`: it names the Cloudflare call, its HTTP status and Cloudflare's error code and message, or says no Cloudflare answer came and gives the local error's code and first line (redacted, without links). An agent's proof sign-in with `rer signin` leaves the owner's mailed link valid.
 
 ### Deploy refusals name what they refused
 
@@ -22,10 +54,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Local operation handoff
 
 - If a checkout is finishing an install, build or other local operation, the next rer command names the operation, checkout and start time, then waits up to five minutes for the lock before proceeding. A running dev or preview server is reported immediately with its stop command. A lock left by a dead process is recovered automatically.
-
-### Sign-in failures say why
-
-- `rer signin` that fails no longer stops at `signin-failed`: it names the Cloudflare call, its HTTP status and Cloudflare's error code and message, or says no Cloudflare answer came and gives the local error's code and first line (redacted, without links). An agent's proof sign-in with `rer signin` leaves the owner's mailed link valid.
 
 ### Secret defaults
 
