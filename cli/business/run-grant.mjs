@@ -7,6 +7,9 @@ import { runChild, signalCode } from './run-child.mjs';
 
 // A grant id names its provider: the Business's GitHub grants start with `github-`; every other grant is Cloudflare's.
 const routes = { cloudflare: '/api/business/executors/cloudflare-token', github: '/api/business/executors/github-token' };
+const providers = { cloudflare: 'Cloudflare', github: 'GitHub' };
+// rer waits this long for the Business to answer the exchange, then gives up.
+const exchangeSeconds = 30;
 const kindOf = grant => grant.startsWith('github-') ? 'github' : 'cloudflare';
 // A Cloudflare child lasts at most 15 minutes; a GitHub installation token at most an hour (GitHub's own fixed lifetime,
 // timed from GitHub's clock, so a minute of skew is allowed).
@@ -69,7 +72,8 @@ export async function grantCommand(args) {
  let lease, code = 1, exitSignal;
  try {
   // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
-  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, signal: stop.signal, detail: exchangeGap});
+  process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s)…\n`);
+  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
   if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
   const expiry = new Date(lease.credential_expires_at).toISOString(), minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
   process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
@@ -78,7 +82,9 @@ export async function grantCommand(args) {
   if (result.credentialExpired) process.stderr.write(`Command stopped because the credential expired; run it again to resume. Caller exit status: ${code}${exitSignal ? ` (${exitSignal})` : ''}.\n`);
  } catch (error) {
   code = stop.signal.aborted ? signalCode(stop.signal.reason.signal) : 1;
-  process.stderr.write(refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
+  // A stop before the credential arrived is the caller's doing, not a refusal: say so, and keep the signal's status.
+  process.stderr.write(stop.signal.aborted && !lease ? `Stopped by ${stop.signal.reason.signal} before the credential arrived; nothing ran; the lease was cleaned up.\n`
+   : refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
  } finally {
   const { status, reason } = await cleanup(api, id, kind);
   const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
