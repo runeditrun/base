@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.163-dev.g3d98907c",
+  "cliVersion": "0.2.163-dev.g0f2ccc50",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -149,7 +149,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "b3c3fb3374a3bb5518beb9209efb836e84a8eea9e34793ca95fe264b48a2ff40"
+      "sha256": "bf02bb7b8e0557c7707f73edb534a0ed0f37d092cf7fd3fd9e3a2deb3a14ede7"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -157,7 +157,7 @@
     },
     "local/process-table.mjs": {
       "source": "onboarding/local/process-table.mjs",
-      "sha256": "9a78b05157383284c11195360d6dd649e7e3a0b56b531517a3d1be0defd8c41c"
+      "sha256": "3418fc33bbb468cd98db693d89e1dc8181a27e2f7c8a1e825456abc833fe89e5"
     },
     "local/recovery.mjs": {
       "source": "onboarding/local/recovery.mjs",
@@ -4223,7 +4223,7 @@
     },
     "modules/job-queue/command.mjs": {
       "source": "modules/job-queue/command.mjs",
-      "sha256": "6de991fec6d1f2abc65cc9f1cf3412d40b32b8c86b293144a5f068af1f188d90"
+      "sha256": "8462c0790211165a9e4ad4fd3c23670d61487c782bac730043d1842977fccf66"
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
@@ -4231,11 +4231,11 @@
     },
     "modules/job-queue/identity.mjs": {
       "source": "modules/job-queue/identity.mjs",
-      "sha256": "e9ee9f42739dd3c9f9a1bcf201fcdaa58972cb417ae334989dd95ca019eff869"
+      "sha256": "29790653954d4e799c56b4789b4f30032a5b1fff5c13ee687654eeed2e4e52c4"
     },
     "modules/job-queue/index.mjs": {
       "source": "modules/job-queue/index.mjs",
-      "sha256": "275b5c60aa2c0e50545941f679a30e5582cfdc7b145f1b4804b973cb7745e0dd"
+      "sha256": "bd31e3d0c4286356dae43eb35bb38b2ae62031fbd44c23f8affc751b8636f8fc"
     },
     "modules/job-queue/load-admission.mjs": {
       "source": "modules/job-queue/load-admission.mjs",
@@ -4255,7 +4255,7 @@
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
-      "sha256": "18bcfe3214ab73346509edbf9679a60da13d556352398174bbd87dcd9b6f1181"
+      "sha256": "a89883e3bdf0d78de4f5a269c4bc50aff5038770f2312953dbaab60bf5f83cf2"
     },
     "modules/job-queue/resources.mjs": {
       "source": "modules/job-queue/resources.mjs",
