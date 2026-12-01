@@ -55,6 +55,13 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Owner name on a first deploy
 
 - When the installer needs a hosted owner name and none is given or saved, a connected `rer deploy` uses the owner name of the Business paired to this computer and says so once (`owner name from your Business: <name>`). Before, a first `rer deploy --non-interactive` from an agent stopped with exit 3, `Deploy needs your owner name`. The owner claim and the relay sender share one Business read; a Business name the hosted bootstrap cannot accept is refused before any upload, and a Business that does not answer names `--owner-name` and uploads nothing. Dry runs stay offline.
+### First start on a busy computer
+
+- A first `rer dev` that runs past the time its progress lines allowed no longer repeats "Allow up to 10 minutes". From then on each line names the step, the time on it and in all, says the launch is still running (a failure or stop is printed), shows the launch log and how long since it changed, and says when to call it stuck and how to restart. No new deadline: the launch keeps going, and `RER_READY` is unchanged.
+
+### Helper ports
+
+- A seed's start hook gets `context.helperPort()` when the person gave rer the port (`rer dev --port N` or `RER_DEV_PORT_FROM`): the next free port above the app's, so a helper such as Uptime's practice target stays in that range (it took 57516 under `rer dev --port 8730`). With no port given it is undefined and the seed keeps its own default.
 
 ### Sign-in mail
 
