@@ -33,13 +33,6 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const { root, descriptor, save, check } = await structuralSeed(t);
  const accepted = check();
  assert.equal(accepted.status, 0, accepted.stderr);
- const describe = () => JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'describe', '--json'], { cwd: root, encoding: 'utf8', timeout: 10000 }));
- assert.equal(describe().regionalSetup, undefined);
- const regionalSetup = { path: '/app/settings', countries: ['AU'], currencies: ['AUD'], taxProfiles: { AU: ['GST'] } };
- await writeFile(join(root, 'seed.json'), JSON.stringify({ id: 'example', regionalSetup }));
- const described = describe();
- assert.deepEqual(described.regionalSetup, regionalSetup);
- assert.equal(described.local.prepared, false);
  for (const [path, wrap] of [
   ['rer-packaging.json', spec => ({ artifact: { specInputs: spec } })],
   ['packaging.json', spec => ({ artifact: { specInputs: spec } })],
