@@ -1,10 +1,9 @@
 import { rerInvocation, shared } from './shared.mjs';
 import {randomBytes} from 'node:crypto';
-import {readFile,realpath} from 'node:fs/promises';
+import {realpath} from 'node:fs/promises';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
-import {relative} from 'node:path';
-import {contained} from './project.mjs';
+import {readAnswersFile} from './answers-file.mjs';
 import {localSettingKeys} from './settings.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';
@@ -23,11 +22,12 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  catch { throw invalid('Setup manifest is missing, invalid or incompatible with its installer. Restore the declared manifest and presentation sources.'); }
  project.setupManifest = seed.manifest;
  if (options.answers) {
-  const path = await contained(project.root, options.answers, { privateFile: true });
-  try { answers = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Answers must be a private JSON object using the installer model names.'); }
+  const { text, inside } = await readAnswersFile(project.root, options.answers);
+  try { answers = JSON.parse(text); } catch { throw invalid('Answers must be a private JSON object using the installer model names.'); }
   if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid('Answers must be a JSON object.');
   if (Object.keys(answers).some(key=>/LINK.*TOKEN|IDENTITY_PRIVATE_KEY/i.test(key))) throw invalid('Link credentials are not setup answers. Use RER_LINK_TOKEN_FILE.');
-  project.privateInputs=[relative(await realpath(project.root),path)];
+  // A file inside the checkout is hidden from builds; one outside it never reaches them.
+  if (inside) project.privateInputs=[inside];
  }
  const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
  // An answers file may carry settings this installer's setup does not declare, such as the relay sender's
@@ -99,16 +99,21 @@ export async function setupInput(project, options, vars, signal, { origin, moved
    }
   }
   // Only declared metadata and example choices are public, never supplied values.
+  // The example takes a field's declared local default (MAIL_PROVIDER: development), so
+  // the shape shown is one a headless local setup can use as written.
+  const declared=Object.fromEntries(seed.manifest.fields.map(field=>[field.name,field]));
   const shape={},details=keys.map(key=>{
    const field=Object.hasOwn(seed.model.fields,key)?seed.model.fields[key]:undefined;
    if(!field)return '(undeclared field)';
    const privateValue=field.type==='password',choices=privateValue?undefined:field.options?.map(([value])=>value);
    const type=privateValue?'secret':field.kind??(choices?'select':field.type??'text');
-   if(key!=='MAIL_PROVIDER'||!omitMail)shape[key]=privateValue?'<private value>':choices?.[0]??'<value>';
-   return `${key} (${type}${choices?`; choices: ${choices.map(value=>JSON.stringify(value)).join(' | ')}`:''})`;
+   const local=!privateValue&&typeof declared[key]?.localDefault==='string'&&(!choices||choices.includes(declared[key].localDefault))?declared[key].localDefault:undefined;
+   if(key!=='MAIL_PROVIDER'||!omitMail)shape[key]=privateValue?'<private value>':local??(key===names.email?'you@example.com':choices?.[0]??'<value>');
+   return `${key} (${type}${choices?`; choices: ${choices.map(value=>JSON.stringify(value)).join(' | ')}`:''}${choices&&local!==undefined?`; on this computer: ${JSON.stringify(local)}`:''})`;
   });
-  const fileHelp=omitMail&&!Object.keys(shape).length?'Keep the other answers in the owner-only JSON file (chmod 600 answers.json)':`Create an owner-only JSON file (chmod 600 answers.json) shaped ${JSON.stringify(shape)}`;
-  throw missing(`Missing or invalid active setup fields: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ${rerInvocation()} setup --answers answers.json --non-interactive. --owner-email EMAIL and --owner-name NAME are also accepted when declared; use manifest field names inside the JSON, never an environment-file wrapper.`);
+  const fileHelp=omitMail&&!Object.keys(shape).length?'Keep the other answers in the owner-only JSON file (chmod 600 FILE)':`Write ${JSON.stringify(shape)} to an owner-only JSON file (chmod 600 FILE)`;
+  const flags=`--owner-email EMAIL sets ${names.email}${hasOwnerName?` and --owner-name NAME sets ${names.name}`:''} without a file`;
+  throw missing(`Headless setup needs these answers: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ${rerInvocation()} setup --answers FILE --non-interactive, where FILE is an absolute path anywhere or a path relative to the checkout. ${flags}. Use manifest field names inside the JSON, never an environment-file wrapper.`);
  }
  if(!mailbox(answers[names.email]))throw invalid('Provide a valid plain owner mailbox.');
  answers[names.email]=answers[names.email].toLowerCase();

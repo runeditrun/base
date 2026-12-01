@@ -40,7 +40,7 @@ const servedPath = /^\/(?!\/)[A-Za-z0-9._~/-]{1,200}$/
 
 export function checkIdentity(identity: EditionIdentity): EditionIdentity {
   for (const key of ['product', 'deployment', 'purpose', 'tagline'] as const) if (typeof identity[key] !== 'string' || !identity[key].trim()) throw new Error(`Edition identity needs ${key}.`)
-  if (!identity.purpose.includes('{deployment}')) throw new Error('Edition identity purpose names the deployment as {deployment}.')
+  if (!identity.purpose.includes('{deployment}')) throw new Error(`Edition identity purpose needs the {deployment} placeholder, which the Lobby and the run site replace with this installation's name. Put it in the purpose field of the seed's identity (src/identity.ts in a foundation edition, src/core/app/identity.ts in the default seed), for example purpose: '{deployment} keeps its orders, customers and stock in one place.' The purpose now reads ${JSON.stringify(identity.purpose)}.`)
   if (!['lobby', 'page'].includes(identity.installedHome)) throw new Error('Edition identity installedHome is lobby or page.')
   if (identity.manualSetupTokenClaim !== undefined && typeof identity.manualSetupTokenClaim !== 'boolean') throw new Error('Edition identity manualSetupTokenClaim is a boolean.')
   for (const path of [identity.signInPath, identity.theme, identity.mark, ...(identity.band ? [identity.band] : []), ...(identity.fonts ? [identity.fonts] : [])]) if (!servedPath.test(path) || path.includes('/.')) throw new Error('Edition identity paths are same-origin paths.')

@@ -254,7 +254,9 @@ integrated proof.
 Setup reads the declared `rer-setup.json` with the shared reader and validates
 answers against the shared manifest model. The manifest owns fields and managed
 secret generation. `--owner-email` maps to its owner-claim email field; private
-`--answers` uses declared field names. Existing owner, settings and data are kept.
+`--answers FILE` uses declared field names; FILE is relative to the checkout or an
+absolute path anywhere, a regular file you own with mode 0600, never a symlink.
+Existing owner, settings and data are kept.
 The owner name is prompted or defaulted only when the installer model declares
 the adapter's name field (normally `displayName`). Nameless installers proceed
 without it and refuse `--owner-name`. A custom `input.names.name` uses its declared
