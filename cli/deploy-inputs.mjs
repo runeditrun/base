@@ -6,6 +6,7 @@ import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDepl
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
+import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
 
 // The values a Workers deploy reads for its declared secrets: this process's
 // environment, then the --env-file (which wins), then what rer supplies itself:
@@ -43,6 +44,8 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   const owner = (await readSettings(root, settings)).values[emailField];
   if (typeof owner === 'string' && owner.includes('@')) { env[email.environment] = owner; supplied.push(email.binding); }
  }
+ // What the owner answered at rer setup for a value only they can give (deploy-owner-answers.mjs): asked once.
+ supplied.push(...await fillOwnerAnswers({ root, declaration, setupManifest, settings, env }));
  // withDeployEnvironment reads only the --env-file, with no declaration to rotate in.
  const kept = keptSecrets(declaration, setupManifest), rotate = setupManifest || declaration.project ? rotations(options, kept, env) : [];
  const saved = kept.some(absent) || kept.some(item => item.binding === 'INSTALLATION_KEY') ? await savedSecrets(root, options.environment ?? 'production') : {};
