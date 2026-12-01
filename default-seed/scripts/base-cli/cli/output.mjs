@@ -22,8 +22,9 @@ export function output(options) {
    write(1, shown + '\n');
   },
   progress(text) { write(2, text); },
-  localOperationWait(text) {
-   if (options.json) this.event('waiting', { phase: 'local-operation', message: text.trimEnd() });
+  localOperationWait(text, details) {
+   if (details && process.env.RER_BOUNDED_OUTPUT === '1') this.event('waiting', { phase: 'local-operation', localOperation: details });
+   else if (options.json) this.event('waiting', { phase: 'local-operation', message: text.trimEnd() });
    else this.progress(text);
   },
   result(ok, exitCode, details = {}) {
@@ -35,7 +36,7 @@ export function output(options) {
    else if (!['describe', 'check', 'dev', 'preview', 'setup'].includes(options.verb) || !ok) this.human(`${options.verb}: ${ok ? 'complete' : 'failed'} (exit ${exitCode})`);
   },
   error(error) {
-   if (structuredResult) this.event('error', { code: error.code, message: error.message, exitCode: error.exitCode, ...(!options.json && error.humanMessage ? { humanMessage: error.humanMessage } : {}), ...(error.availableDeployments ? { environment: error.environment, availableDeployments: error.availableDeployments } : {}), ...(error.siteDeploy ? {siteDeploy:error.siteDeploy} : {}), ...(error.step ? { step: error.step } : {}), ...(error.d1Import ? {d1Import:error.d1Import} : {}) });
+   if (structuredResult) this.event('error', { code: error.code, message: error.message, exitCode: error.exitCode, ...(!options.json && error.humanMessage ? { humanMessage: error.humanMessage } : {}), ...(error.availableDeployments ? { environment: error.environment, availableDeployments: error.availableDeployments } : {}), ...(error.siteDeploy ? {siteDeploy:error.siteDeploy} : {}), ...(error.step ? { step: error.step } : {}), ...(error.d1Import ? {d1Import:error.d1Import} : {}), ...(error.localOperation && process.env.RER_BOUNDED_OUTPUT === '1' ? { localOperation: error.localOperation } : {}) });
    else write(2, humanError(error) + '\n');
   },
  };
