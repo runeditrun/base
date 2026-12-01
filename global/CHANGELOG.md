@@ -34,6 +34,11 @@ Signed: Run Edit Run fleet, 2026-12-01.
 
 - `rer business connect`, `call`, `next`, `run`, `status` and `disconnect` no longer need the macOS Keychain. With `RER_BUSINESS_STATE_DIR` set (the Connect prompt sets it), the device credential is an atomic 0600 file in that folder's 0700 `credentials/` folder and the Keychain is never touched. Before, Codex's sandbox refused the Keychain and connect exited 1 before issuing a code. With no folder named and a Keychain or Secret Service that refuses or is unreachable, the credential goes to `~/.rer/business/credentials` with one line on stderr; a credential already in the Keychain still reads.
 - When the Business server cannot be reached (no DNS, connection refused, a sandbox blocking the network), every `rer business` command exits 69 with one line naming the origin, the usual cause (an agent's sandbox blocking the network) and what to allow.
+### Relay sign-in mail on a seed's first deploy
+
+- `rer deploy` (and `--dry-run`) takes the `MAIL_FROM` the environment, an `--env-file` or a Business's `mail.sender` gives over a sender the release ships in its Wrangler `vars`, the same way it already did over `deploy.json` and the packaging: rer's own deploy uploads from `deploy.json`, so the Wrangler value is a default there, and rer names what it replaced in one line. Before, Auth 0.1.3 and Easel 0.2.2 refused a Business relay's sender with `Conflicting MAIL_FROM senders` (exit 4) on their first deploy. A seed's native uploader (its own deploy hook) still binds its Wrangler `vars`, so a different given sender is still refused there, and a `MAIL_FROM` the deployed Worker already holds is still kept until `--set-secret MAIL_FROM`.
+- The dry run judges production sign-in mail on the mail inputs the deploy binds (`MAIL_RELAY_URL` included), so a relay answer no longer lists `MAIL_RELAY_URL` as still needed on a seed whose `deploy.json` does not list it.
+- Base's foundation template sends `MAIL_PROVIDER=rer` mail to `MAIL_RELAY_URL`; before, a seed built on it bound the relay and then failed every send with `rer_relay_url_required`.
 
 ## 0.2.154
 
