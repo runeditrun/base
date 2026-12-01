@@ -45,9 +45,9 @@ async function miniflareFor(root) {
 
 // Deploy binds its declared secrets. A secret item's verifyStandIn is the
 // hosted-valid value this check uses (MAIL_PROVIDER: "resend" where the setup
-// default "development" is refused once deployed); otherwise stand-ins follow
-// the setup manifest's kind or default.
-const standIn = (item, field) => typeof item.verifyStandIn === 'string' && item.verifyStandIn ? item.verifyStandIn : field?.kind === 'email' ? 'owner@example.com' : typeof field?.default === 'string' && field.default ? field.default : randomBytes(24).toString('hex');
+// default "development" is refused once deployed); then the secret's declared
+// default; otherwise stand-ins follow the setup manifest's kind or default.
+const standIn = (item, field) => typeof item.verifyStandIn === 'string' && item.verifyStandIn ? item.verifyStandIn : typeof item.default === 'string' && item.default ? item.default : field?.kind === 'email' ? 'owner@example.com' : typeof field?.default === 'string' && field.default ? field.default : randomBytes(24).toString('hex');
 const links = html => [...html.matchAll(/(?:src|href)=["'](\/[^"'#?\s]+)/g)].map(match => match[1].slice(1)).filter(path => !path.startsWith('/') && /\.[A-Za-z0-9]+$/.test(path));
 
 // Verification-only runtime bindings. Never write defaults back to the source
