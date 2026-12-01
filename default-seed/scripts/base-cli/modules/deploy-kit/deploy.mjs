@@ -73,7 +73,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   verifyScheduledHandler(published,plan);
   // Finish routing activation before applying schedules to this deployment.
   const origin = await workerOrigin(api,plan.worker,{enable:!unchanged,workersDev:plan.workersDev !== false});
-  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,reapplyCrons:!unchanged});
+  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,mutateCrons:!repeatOnly,reapplyCrons:!unchanged});
   const active = await activeWorker(api,plan.worker); assert(active,'missing-deployed-worker');
   assert(active.versionId === published.versionId && active.deploymentId === published.deploymentId && active.etag === published.etag,'deployment-changed-during-triggers');
   verifyBindings(active.settings.bindings,bindings);

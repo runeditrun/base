@@ -6,6 +6,7 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
+import { pinnedOwnerController } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
@@ -127,11 +128,9 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
- // A released seed's adapter can still carry the pre-shared-binding
- // ownerDeploy closure. For relay mail run the shared controller with that
- // adapter's own build lifecycle. Custom deploy hooks still own their uploads.
- const deploy = adapter.deploy.managesHostedOwner && process.env.MAIL_PROVIDER?.trim() === 'rer'
-  ? ownerDeploy(path, adapter) : adapter.deploy.bind(adapter);
+ const deploy = await pinnedOwnerController(root, adapter.deploy)
+  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: false })
+  : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
   try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {
