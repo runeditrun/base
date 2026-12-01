@@ -30,6 +30,13 @@ main() {
  export RER_BUDGET_SHOWN RER_TRANSFER_NODE_BYTES
  if [ "${1:-}" = -- ]; then shift; fi
  package='@runeditrun/rer'
+ # RER_HOME keeps all of rer in the one folder it names (an agent sandbox's
+ # working folder): its Node, its install root and launcher (data/, bin/) too.
+ if [ -n "${RER_HOME:-}" ]; then
+  case "$RER_HOME" in /*) ;; *) RER_HOME="$PWD/$RER_HOME" ;; esac
+  XDG_DATA_HOME=${XDG_DATA_HOME:-$RER_HOME/data}
+  export RER_HOME XDG_DATA_HOME
+ fi
 
  case "$(uname -s 2>/dev/null || echo unknown)" in
   Linux | Darwin) ;;

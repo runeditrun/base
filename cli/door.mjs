@@ -2,7 +2,7 @@
 // `rer` package, which bundles this file; each checkout's pinned copy reads the
 // same state, so the two meet only here.
 //
-// RER_DOOR_DIR (default ~/.rer/door): a 0700 directory owned by this account,
+// RER_DOOR_DIR (default door/ in RER_HOME, else ~/.rer/door): a 0700 directory owned by this account,
 // never a link, holding 0600 files:
 //   state.json    door policy, recorded environment and the registered sites
 //                 (and the names removed ones keep reserved)
@@ -20,7 +20,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { userInfo } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identity } from '../modules/job-queue/identity.mjs';
@@ -28,6 +27,7 @@ import { processInfo } from '../modules/job-queue/processes.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse } from './errors.mjs';
 import { shared } from './shared.mjs';
+import { rerHome } from './rer-home.mjs';
 
 export const doorProtocol = 1;
 export const defaultDoorPort = 8700;
@@ -36,7 +36,7 @@ export const doorChallengeHeader = 'x-rer-door-challenge';
 export const doorIdentityPath = '/__rer/door/identity';
 export const doorDefaults = Object.freeze({ serverLimit: 10, idleSeconds: 43200 });
 
-export const doorDirectory = (env = process.env) => resolve(env.RER_DOOR_DIR ?? join(env.HOME || userInfo().homedir, '.rer/door'));
+export const doorDirectory = (env = process.env) => resolve(env.RER_DOOR_DIR ?? join(rerHome(env), 'door'));
 export const doorOrigin = (name, port) => `http://${name}.localhost:${port}`;
 export const doorHost = (name, port) => `${name}.localhost:${port}`;
 

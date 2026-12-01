@@ -26,11 +26,13 @@ export function rerCommand(env = process.env) {
 }
 
 // A rer business command the person can paste into another shell, such as a
-// terminal outside an agent sandbox: it names the state folder when one was chosen.
+// terminal outside an agent sandbox: it names RER_HOME and the state folder when chosen
+// (a state folder RER_HOME derived goes unnamed: RER_HOME brings it back).
 export function businessCommand(verb, env = process.env) {
- const folders = ['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR'].map(key => {
-  const folder = env[key];
-  return folder && !folder.includes('\0') ? `${key}=${word(resolve(folder))} ` : '';
+ const home = env.RER_HOME && !env.RER_HOME.includes('\0') ? resolve(env.RER_HOME) : undefined;
+ const derived = { RER_BUSINESS_STATE_DIR: home && join(home, 'business') };
+ const folders = [...(home ? [['RER_HOME', home]] : []), ...['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR'].map(key => [key, env[key]])].map(([key, folder]) => {
+  return folder && !folder.includes('\0') && (key === 'RER_HOME' || resolve(folder) !== derived[key]) ? `${key}=${word(resolve(folder))} ` : '';
  }).join('');
  return `${folders}${rerCommand(env)} business ${verb}`;
 }

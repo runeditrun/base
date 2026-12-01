@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { missing } from './errors.mjs';
+import { rerHome } from './rer-home.mjs';
 
-export const nodeCache = () => join(homedir(), '.rer', 'node');
+export const nodeCache = () => join(rerHome(), 'node');
 export const runtimeName = version => `node-v${version}-${process.platform}-${process.arch}`;
 export const runtimeBinary = directory => join(directory, ...(process.platform === 'win32' ? ['node.exe'] : ['bin', 'node']));
 export const shellQuote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -21,7 +21,7 @@ async function owned(path, directory) {
 }
 export async function prepareNodeCache() {
  const cache = nodeCache();
- for (const path of [join(homedir(), '.rer'), cache]) {
+ for (const path of [rerHome(), cache]) {
   await mkdir(path, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
   try { await owned(path, true); } catch { throw missing(`Node cache directory must be an owned, non-linked directory without group/other write access: ${path}. Correct its placement and permissions before retrying.`); }
  }
@@ -31,7 +31,7 @@ export async function cachedRuntime(version) {
  const directory = join(nodeCache(), runtimeName(version));
  try { await lstat(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
  try {
-  await owned(join(homedir(), '.rer'), true); await owned(nodeCache(), true); await owned(directory, true);
+  await owned(rerHome(), true); await owned(nodeCache(), true); await owned(directory, true);
   const binary = runtimeBinary(directory), receipt = join(directory, '.rer-verified.json');
   if (process.platform !== 'win32') await owned(join(directory, 'bin'), true);
   await owned(binary, false); await owned(receipt, false);

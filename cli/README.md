@@ -819,10 +819,12 @@ expire within 15 minutes and are never saved. Restarting retires them.
 ## Business device credential storage
 
 Business state lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise in
-`~/.rer/business`. The device credential is an atomic `0600` file whenever a
-folder is named: `$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/`
-inside `$RER_BUSINESS_STATE_DIR` when that is set (an agent's sandbox, such as
-Codex's, sets it). Either folder must be caller-owned, mode `0700`, and must not
+`business/` inside rer's home (`cli/rer-home.mjs`: `RER_HOME`, a `.rer-home` rer
+made at or above the current folder, Codex's sandbox's own `.rer-home`, else
+`~/.rer`). The device credential is an atomic `0600` file whenever a folder is
+named: `$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/` inside
+the state folder when `$RER_BUSINESS_STATE_DIR` is set or a folder home is in use
+(an agent's sandbox, such as Codex's). Either folder must be caller-owned, mode `0700`, and must not
 be a symbolic link; unsafe folders are refused. With a folder named, credential
 operations never touch OS credential storage.
 

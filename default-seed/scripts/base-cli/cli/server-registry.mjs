@@ -1,6 +1,6 @@
 import { createConnection, createServer } from 'node:net';
 import { randomUUID, createHash } from 'node:crypto';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +10,7 @@ import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse, invalid } from './errors.mjs';
 import { serverDefaults } from './contract.mjs';
 import { serverLimitFile } from './server-limit-file.mjs';
+import { rerHome } from './rer-home.mjs';
 import { availableMemory } from '../modules/job-queue/resources.mjs';
 
 export function positive(value, name, fallback) {
@@ -88,7 +89,7 @@ function limitMessage(counted,cap,explicit,mode,file) {
 // RER_SERVER_LIMIT and every running record's limit: records started under the
 // file are counted, and the limit they recorded lowers nothing.
 export const defaultServerLimit=serverDefaults.serverLimit;
-export const serversDirectory=(env=process.env)=>resolve(env.RER_SERVERS_DIR??join((env.HOME || homedir()),'.rer/servers'));
+export const serversDirectory=(env=process.env)=>resolve(env.RER_SERVERS_DIR??join(rerHome(env),'servers'));
 export async function serverRegistry(root,{env=process.env,memory=availableMemory}={}) {
  const floor=memoryFloor(env),explicit=env.RER_SERVER_LIMIT!==undefined,limit=positive(env.RER_SERVER_LIMIT,'RER_SERVER_LIMIT',defaultServerLimit),journey=declaresJourney(env);
  const checkout=await realpath(root), lifetime=await identity();

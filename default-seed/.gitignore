@@ -10,3 +10,4 @@ dist/
 .rer/deploy/
 .rer/demo/
 .rer/demo-host/
+.rer-home/
