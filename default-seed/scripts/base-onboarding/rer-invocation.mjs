@@ -1,7 +1,8 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { basename, delimiter, resolve } from 'node:path';
 
-const npx = 'npx -y @runeditrun/rer';
+// Without the tag npm can satisfy the request with an older seed pin.
+const npx = 'npx -y @runeditrun/rer@latest';
 const initialDirectory = process.cwd();
 
 const word = value => /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
