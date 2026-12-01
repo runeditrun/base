@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gd2013378",
+  "cliVersion": "0.2.155-dev.g204c3dab",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -145,7 +145,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "e56b5356c5bc8b3fed61cf5688ab9bf743f83bf6d5be7a4ecd2067c0f4765015"
+      "sha256": "871e8d38fb7bfbced065a1c6ad6e01bfa0ba020a75be026addf38769e617310a"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -503,7 +503,7 @@
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
-      "sha256": "59f74a604fb85b2fa5457236dd8c8ca8e3e43b9cbb93ac79c3d0ef0d4ca6369f"
+      "sha256": "4cda2d99e9d2fcf0df4bb213a8b116a4206bd2ebdc6dd86b3f1a5f8636b1c85d"
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
@@ -799,7 +799,7 @@
     },
     "cli/container.mjs": {
       "source": "cli/container.mjs",
-      "sha256": "b1f5f0c8a0ad7c45ab511e6abc633cc7ecd8d62781f1d62e4ee18197b91833bf"
+      "sha256": "c3cf0f652c6a2b812599f4dc45c27eef23422e281834ed3cdba6aa9019e54ea6"
     },
     "cli/contract-status.mjs": {
       "source": "cli/contract-status.mjs",
@@ -991,7 +991,7 @@
     },
     "cli/errors.mjs": {
       "source": "cli/errors.mjs",
-      "sha256": "cd8105b8e554a8cec668b3fd9d54f1e2756b7de7a4da357d7245c0d75b2d233c"
+      "sha256": "85c5efba7257ad740442019fcbd695b15506980ead94ed762cae9f16ebeb6e09"
     },
     "cli/export-summary.mjs": {
       "source": "cli/export-summary.mjs",
@@ -1087,7 +1087,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "d979392a2baf49bb886547a5cf23b6e708ab53fb23c12ab2f8b5157e0f732a21"
+      "sha256": "17c41bd1b91201fa4f99ef2810a2c3e4e39eec83f76dee9e120ddb94ab102faa"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1147,7 +1147,7 @@
     },
     "cli/output.mjs": {
       "source": "cli/output.mjs",
-      "sha256": "36d6f1bcc0c7b876117217351bc95d634da572f22de326152243a307cd99f566"
+      "sha256": "418eb836099f5709ba714b0e47a02a69d80d767e1de7eb84fb9da9057c55478f"
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",

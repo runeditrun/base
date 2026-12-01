@@ -10,6 +10,34 @@ const waitMs = 300000
 const serverActions = new Set(['dev', 'preview', 'demo'])
 const checkoutActions = new Set([...serverActions, 'install', 'setup', 'build', 'verify', 'deploy', 'export', 'import', 'reset', 'move', 'recover'])
 
+function operationDetails(root, owner) {
+  return {
+    action: checkoutActions.has(owner?.action) ? owner.action : undefined,
+    checkout: typeof owner?.checkout === 'string' && isAbsolute(owner.checkout) ? owner.checkout : root,
+    startedAt: typeof owner?.startedAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(owner.startedAt) ? owner.startedAt : undefined,
+    pid: validPid(owner?.pid) ? owner.pid : undefined,
+    platform: owner?.platform === 'container' ? 'container' : undefined,
+  }
+}
+
+// The bounded CLI can reconstruct this diagnostic with its own checkout path.
+// No free-form child output needs to pass through that path.
+export function localOperationMessage(root, details, redact = text => text) {
+  const { action, checkout, startedAt, pid, platform } = operationDetails(root, details)
+  const shown = checkout === root ? root : redact(checkout)
+  const name = `${action ? 'rer ' + action : 'a local operation (action unrecorded)'} in ${JSON.stringify(shown)}`
+  const holder = `${name} (start: ${startedAt ?? 'unrecorded'}${pid ? ', PID ' + pid : ''})`
+  if (serverActions.has(action)) {
+    const quoted = "'" + shown.replaceAll("'", "'\\''") + "'"
+    return `Local state is held by ${holder}. Run rer ${action}${platform ? ' --platform container' : ''} --stop --cwd ${quoted}, then retry this command.`
+  }
+  if (Number.isInteger(details.remainingSeconds) && details.remainingSeconds > 0 && details.remainingSeconds <= waitMs / 1000) {
+    return `Waiting for ${holder} to release local state (up to ${details.remainingSeconds} seconds left).`
+  }
+  if (details.expired === true) return `Still waiting for ${holder} after ${waitMs / 1000} seconds. Let that operation finish, then retry this command.`
+  return `Local state is held by ${holder}. Retry after it finishes.`
+}
+
 function localContention(root, { progress, signal, wait = true }) {
   let deadline, reported
   return async path => {
@@ -18,25 +46,22 @@ function localContention(root, { progress, signal, wait = true }) {
       if (error.code === 'ENOENT') return // Released between the exclusive open and this read.
       if (!(error instanceof SyntaxError)) throw error
     }
-    const pid = validPid(owner?.pid) ? owner.pid : undefined
-    const action = checkoutActions.has(owner?.action) ? owner.action : undefined
-    const checkout = typeof owner?.checkout === 'string' && isAbsolute(owner.checkout) ? owner.checkout : root
-    const startedAt = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(owner?.startedAt) ? owner.startedAt : 'unrecorded'
-    const name = `${action ? 'rer ' + action : 'a local operation (action unrecorded)'} in ${JSON.stringify(checkout)}`
-    const detail = `${name} (start: ${startedAt}${pid ? ', PID ' + pid : ''})`
-    const busy = message => Object.assign(new Error(message), { code: 'LOCAL_OPERATION_BUSY', ownerPid: pid })
-    if (serverActions.has(action)) {
-      const platform = owner.platform === 'container' ? ' --platform container' : ''
-      const quoted = "'" + checkout.replaceAll("'", "'\\''") + "'"
-      return busy(`Local state is held by ${detail}. Run rer ${action}${platform} --stop --cwd ${quoted}, then retry this command.`)
-    }
-    if (!wait) return busy(`Local state is held by ${detail}. Retry after it finishes.`)
+    const details = operationDetails(root, owner)
+    const busy = () => Object.assign(new Error(localOperationMessage(root, details)), {
+      code: 'LOCAL_OPERATION_BUSY', ownerPid: details.pid, localOperation: details,
+    })
+    if (serverActions.has(details.action) || !wait) return busy()
     deadline ??= performance.now() + waitMs
     const remaining = deadline - performance.now()
-    if (remaining <= 0) return busy(`Still waiting for ${detail} after ${waitMs / 1000} seconds. Let that operation finish, then retry this command.`)
-    if (reported !== detail) {
-      reported = detail
-      progress?.(`Waiting for ${detail} to release local state (up to ${Math.ceil(remaining / 1000)} seconds left).\n`)
+    if (remaining <= 0) {
+      details.expired = true
+      return busy()
+    }
+    const holder = localOperationMessage(root, details)
+    if (reported !== holder) {
+      reported = holder
+      details.remainingSeconds = Math.ceil(remaining / 1000)
+      progress?.(localOperationMessage(root, details) + '\n', details)
     }
     await delay(Math.min(1000, remaining), undefined, { signal })
   }

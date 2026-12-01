@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { shared } from './shared.mjs';
 import { tools, doctor } from './inspect.mjs';
 import { availablePort, selectedOrigin, setupInput, stateSafety, refuseLegacyProcess } from './local.mjs';
-import { missing, refuse, RerError, lifecycleError, retainTransferFailure } from './errors.mjs';
+import { missing, refuse, refuseLocalOperation, RerError, lifecycleError, retainTransferFailure } from './errors.mjs';
 import { executeDeclared } from './independent.mjs';
 import { transfer } from './transfers.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
@@ -62,9 +62,9 @@ async function runLifecycle(project, options, out, deployRedaction) {
    // The run site reads no local state: it builds beside a running rer dev.
    if (!options.site) try {
     operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION, {
-     action: options.verb, signal, progress: text => out.localOperationWait(text),
+     action: options.verb, signal, progress: (text, details) => out.localOperationWait(text, details),
     });
-   } catch (error) { throw refuse(error.message); }
+   } catch (error) { throw refuseLocalOperation(error); }
    if(options.verb==='setup'||options.verb==='import'&&(options.target??'local')==='local'){
     const ownership=await refuseLegacyProcess(project,{verb:options.verb,operation});
     if(ownership?.lockProof)out.progress('Local process inspection did not answer; continuing with the exclusive checkout launch lock.\n');
