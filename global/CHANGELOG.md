@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.2.153
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Mail settings as given
+
+- A seed with mail (its `deploy.json` names `MAIL_PROVIDER`) takes `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `TEXT_RELAY_URL`, `MAIL_SUBSCRIBE_SITE_KEY` and `MAIL_API_KEY` from the environment or an owned 0600 `--env-file` as given, over the defaults the checkout ships, whether or not `deploy.json` lists them. An outside agent deploys a released seed with `mail.sender`'s answer in an env file and edits nothing. Before, Terrace 0.1.6, Bifocal 0.1.4/0.1.5, Nook 0.6.0 and about 17 other released seeds were refused for a missing `MAIL_RELAY_URL` (or went live without one on older pins, so sign-in answered `mail_unavailable`), `TEXT_RELAY_URL` was dropped as undeclared, and Dial's and Nook's `MAIL_API_KEY` was read only from `SENDGRID_API_KEY`. A name the owner does not give binds the shipped default as before, and unlisted names left unset are not reported.
+- A connected `rer deploy` now gets Run Edit Run's relay sender for every seed with mail, not only seeds whose `deploy.json` lists all four relay settings.
+- The `MAIL_FROM` the owner gives wins over `deploy.json`'s `vars.MAIL_FROM` and the packaging's default, a company's earlier edit included, and rer says so in one line. Before, Bifocal's 0.1.4 -> 0.1.5 merge was refused with `Conflicting MAIL_FROM senders`. A Wrangler sender, which a native uploader binds, still has to agree.
+- A plain deploy keeps the mail secrets a Worker holds. Given mail settings beside held ones (an own provider or `MAIL_PROVIDER=none` held, the relay's answer given) are refused before the build with the one `--set-secret` change that sets them whole; given settings the Worker already holds are kept with one line naming that change. A `--set-secret` of a sending key without `MAIL_PROVIDER` on a Worker holding `MAIL_RELAY_URL` is refused, and leaving the relay removes a held `TEXT_RELAY_URL` with `MAIL_RELAY_URL`.
+- The seed templates' `OPERATIONS.md` and `AGENTS.md` say in one place where mail settings go: an owned 0600 `--env-file`, never `deploy.json`. The sign-in refusal says the same.
+
+### Setup and deploy inputs
+
+- `rer setup` ignores answers its installer does not declare (such as `TEXT_RELAY_URL` and `MAIL_SUBSCRIBE_SITE_KEY` from a `mail.sender` answer) and names them once, pointing at `rer deploy --env-file` (JSON warning `undeclared_setup_answer`). Before, Mango 0.5.1's set-up refused them.
+- `rer deploy` reads a deploy template's whole-value `"__MAIL_FROM__"` as the slot it is, not a conflicting sender (Slate 0.4.2 with the relay's `MAIL_FROM`).
+
+### Owner claim
+
+- A claim session's refused `POST /auth/signout` no longer stops `rer deploy` between the claim and the setup token's removal, or turns a finished deploy into `owner-claim-failed` with two recovery commands. The claim, its record, the token's removal, dependency linking and the hosted-setup check always finish, and rer reports once which session is left and that nothing needs running again.
 
 ### Scheduled jobs
 
@@ -9,6 +28,10 @@
 ### Migrations
 
 - `rer deploy` clears its own stale migration claim. When a D1 import provably ran none of a migration (D1 asked for the file and the upload, or anything else, failed before ingest was sent, as with `D1 import upload: no HTTP status (UND_ERR_INVALID_ARG)`; or D1 answered `status: error`, rolling the whole file back), the failing deploy removes the `applying` claim it made and says `Migration <name> did not apply: … so rer removed its claim. Run <rer deploy command> again; do not edit d1_migrations.` The next deploy runs the migration as new, including a migration with no table or column rer can check and a migration whose SQL was fixed after D1 rejected it. Before, the claim stayed: an outside agent hand-deleted it with `wrangler d1 execute` (Oncall on 0.2.131, Spool on 0.2.135), and the next deploy of such a migration was refused with a `DELETE FROM d1_migrations` command. A claim the run did not make, or an import whose outcome D1 did not report, is still refused when rer cannot prove none of it applied, and says so. No message asks anyone to edit `d1_migrations`: a claim on changed bytes names the SHA-256 to record a reviewed rewrite from.
+
+### Release
+
+- A rer release is published to npm's `latest` again. The release workflow runs ChargeDesk's five seeds' mail-off deploy dry run on the built tarball before the tag's publish, so `latest` moves only on a passing canary.
 
 ## 0.2.152
 
