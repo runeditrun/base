@@ -7,6 +7,7 @@ import { accessSync, constants as files, readFileSync } from 'node:fs';
 import { freemem, totalmem } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { rerInvocation } from './rer-invocation.mjs';
+import { pnpmEntry } from './tool-command.mjs';
 
 const outOfMemory = /out of memory|heap limit|ENOMEM|Cannot allocate memory/i;
 const quote = value => /^[A-Za-z0-9_./~@=:+-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -19,11 +20,12 @@ function onPath(name, env) {
 }
 
 // The pnpm a spawn of `pnpm` starts with ENV, and the Node that runs it:
-// rer's verified entry, rer's cache shim (RER_NODE_BINARY, else node on PATH;
-// an older shim names its Node: exec 'NODE' 'ENTRY'), or a script whose
-// `#!/usr/bin/env node` takes the first node on PATH.
+// rer's verified entry (toolCommand's choice), rer's cache shim (RER_NODE_BINARY,
+// else node on PATH; an older shim names its Node: exec 'NODE' 'ENTRY'), or a
+// script whose `#!/usr/bin/env node` takes the first node on PATH.
 export function packageManagerRuntime(env = process.env) {
- if (env.RER_PNPM_ENTRY) return { pnpm: env.RER_PNPM_ENTRY, node: env.RER_NODE_BINARY ?? process.execPath };
+ const entry = pnpmEntry(env);
+ if (entry) return { pnpm: entry, node: env.RER_NODE_BINARY ?? process.execPath };
  const pnpm = onPath('pnpm', env);
  let head = '';
  try { head = readFileSync(pnpm, 'utf8').slice(0, 2048); } catch {}
