@@ -194,6 +194,12 @@ the available memory against the floor. Change the floor with
 never wait behind other checkouts' jobs; they start unless available memory is
 below their own floor, described next.
 
+Before installing, check `seed.json` → `regionalSetup` for supported address
+countries, workspace currencies, tax profiles and limits. Confirm the country,
+address region, currency and tax profile separately. `rer describe --json`
+also shows the declaration. Follow its `path` when the app collects these
+choices itself.
+
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
 names using `rer setup --answers PATH --non-interactive`,
