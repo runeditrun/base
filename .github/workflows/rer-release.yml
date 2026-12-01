@@ -192,7 +192,7 @@ jobs:
     needs: build
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     # The environment's deployment rule admits rer-v* tags only; it holds the
     # NPM_TOKEN environment secret (never a repository secret) and is named in the
     # npm trusted publisher, so only a release tag run can publish.
@@ -248,6 +248,36 @@ jobs:
           # `rer deploy --dry-run` of its five seeds on the tarball `node scripts/rer-package.mjs` builds.
           NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$TARBALL" --access public --provenance=false --registry=https://registry.npmjs.org
           rm -f -- "$npmrc"
+
+      # Trusted publishing sets `latest` in the publish itself and cannot move a dist-tag later (rer-v0.2.152-latest got
+      # 401), so this gate stands right after it: the release is recorded, and only then announced, once npm names the
+      # tarball, serves it, and a clean-cache npx installs and runs this exact version. During 0.2.156's publish an
+      # outside agent's npx got 404 for the new tarball for minutes.
+      - name: npm serves and installs the exact version
+        run: |
+          set -euo pipefail
+          registry=https://registry.npmjs.org
+          deadline=$((SECONDS + 1800))
+          for (( attempt = 1; ; attempt++ )); do
+            tarball=$(npm view "@runeditrun/rer@$VERSION" dist.tarball --registry=$registry 2>/dev/null || true)
+            served=no; ran=
+            if [[ -n "$tarball" ]] && curl -fsSI --max-time 30 "$tarball" >/dev/null; then served=yes; fi
+            if [[ "$served" == yes ]]; then
+              home=$(mktemp -d)
+              ran=$(cd "$home" && npx -y --cache "$home/npm" --registry=$registry "@runeditrun/rer@$VERSION" --version 2>/dev/null | tail -n 1 || true)
+              rm -rf -- "$home"
+            fi
+            echo "attempt $attempt: dist.tarball=${tarball:-none} served=$served npx --version=${ran:-none}"
+            if [[ "$ran" == "$VERSION" ]]; then break; fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::npm did not serve and install @runeditrun/rer@$VERSION within 30 minutes of publishing; do not announce it."
+              exit 1
+            fi
+            sleep 30
+          done
+          latest=$(npm view @runeditrun/rer dist-tags.latest --registry=$registry)
+          echo "dist-tags.latest=$latest"
+          [[ "$latest" == "$VERSION" ]] || { echo "::error::npm latest is $latest, not $VERSION."; exit 1; }
 
       - name: Record the release
         env:
