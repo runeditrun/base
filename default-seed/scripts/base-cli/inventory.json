@@ -951,7 +951,7 @@
     },
     "cli/deploy-variables.mjs": {
       "source": "cli/deploy-variables.mjs",
-      "sha256": "63b527d0443dcd52640fc6be3d40d64d20b42500a6a0645ff479c7ddd9566372"
+      "sha256": "d8ac0e8ad10e0aa8a3a42b99c8f87d5a3af1b5a0dc36e3162064c469cda3aef1"
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
@@ -2615,7 +2615,7 @@
     },
     "modules/delivery-producer/mail.mjs": {
       "source": "modules/delivery-producer/mail.mjs",
-      "sha256": "e308b618ab9b702ad0025ad184e30607c2cb371d2661507468dfc294c797bf2e"
+      "sha256": "a5125d3f023552e229b414c1024bb226a4c8d899c386bd2a538a59888d283ef4"
     },
     "modules/delivery-producer/migrations.mjs": {
       "source": "modules/delivery-producer/migrations.mjs",
