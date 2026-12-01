@@ -1,6 +1,6 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
 import { relative } from 'node:path';
-import { shared } from './shared.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
@@ -103,9 +103,9 @@ async function runWithDeployEnvironment(project, options, out, run) {
  }
 }
 
-export function deployAgain(options) {
+export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `~/.local/bin/rer deploy --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

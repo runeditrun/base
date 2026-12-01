@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 // Read-only setup facts shared by the launcher, list and portable Business carry.
 // Vendored commands cannot import global/launch, so these rules live with the CLI.
 import { createHash } from 'node:crypto';
@@ -8,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { serversDirectory } from './server-registry.mjs';
 import { exactVersion } from './package-mode.mjs';
-import { shared } from './shared.mjs';
 
 async function readJson(path) {
  try { return JSON.parse(await readFile(path, 'utf8')); }
@@ -66,18 +66,18 @@ export async function checkoutPreparation(checkout, env = process.env) {
  let describing = true;
  try {
   const entry = await pinnedEntry(checkout);
-  if (!entry) return { prepared: false, reason: 'the pinned rer package is not installed: run ~/.local/bin/rer install' };
+  if (!entry) return { prepared: false, reason: `the pinned rer package is not installed: run ${rerInvocation()} install` };
   const { stdout } = await promisify(execFile)(process.execPath, [entry, 'describe', '--json'], { cwd: checkout, env, maxBuffer: 16 * 1024 * 1024, timeout: 30000 });
   const described = JSON.parse(stdout);
   describing = false;
   const last = await readJson(join(launchPath(checkout, env), 'setup.json'));
   const needed = await setupNeeded(checkout, described, last);
-  return { prepared: !needed, ...(needed ? { reason: 'the checkout is not set up yet: run ~/.local/bin/rer setup' } : {}) };
+  return { prepared: !needed, ...(needed ? { reason: `the checkout is not set up yet: run ${rerInvocation()} setup` } : {}) };
  } catch (error) {
   const { createRedaction, credentialValues } = await shared('redaction.mjs');
   const redaction = createRedaction();
   redaction.addSecrets(credentialValues(env));
-  const cause = error.stderr?.trim() || (describing ? `~/.local/bin/rer describe failed in ${checkout}.` : error.message);
-  return { prepared: null, reason: `~/.local/bin/rer describe fails here: ${redaction.redact(cause.split('\n')[0])}` };
+  const cause = error.stderr?.trim() || (describing ? `${rerInvocation()} describe failed in ${checkout}.` : error.message);
+  return { prepared: null, reason: `${rerInvocation()} describe fails here: ${redaction.redact(cause.split('\n')[0])}` };
  }
 }

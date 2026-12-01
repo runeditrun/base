@@ -1,3 +1,4 @@
+import { rerInvocation } from './shared.mjs';
 import { readFile } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { refuse } from './errors.mjs';
@@ -116,7 +117,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  const replaced = given.length ? senders.filter(item => !item.given && !item.bound && present(item.value) && item.value !== given[0].value) : [];
  if (replaced.length) notice(`Mail: MAIL_FROM comes from what you gave (${given[0].source}), not ${replaced.map(item => `${item.source} (${JSON.stringify(item.value)})`).join(' or ')}: your own value wins over the checkout's default.`);
  let senderIssue;
- if (present(bindings.MAIL_FROM) && !realSender(bindings.MAIL_FROM)) senderIssue = `${senderProblem} ${senderFix}, then run ~/.local/bin/rer deploy --dry-run again.`;
+ if (present(bindings.MAIL_FROM) && !realSender(bindings.MAIL_FROM)) senderIssue = `${senderProblem} ${senderFix}, then run ${rerInvocation()} deploy --dry-run again.`;
  // A declared MAIL_FROM secret the person did not supply may already be bound on the Worker: a redeploy needs no private file for it.
  const senderBoundLive = secrets.has('MAIL_FROM') && !present(bindings.MAIL_FROM);
  const provider = bindings.MAIL_PROVIDER;

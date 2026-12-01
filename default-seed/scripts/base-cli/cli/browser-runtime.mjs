@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 // Browser prerequisites come from the checkout's Playwright, including its
 // platform/revision and PLAYWRIGHT_BROWSERS_PATH handling. Inspection never
 // launches a browser or downloads anything. The browser itself downloads on
@@ -7,10 +8,9 @@ import { access, constants } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { RerError } from './errors.mjs';
-import { shared } from './shared.mjs';
 
-export const browserRepair = '~/.local/bin/rer install';
-export const browserDownload = '~/.local/bin/rer verify downloads the required browser on first use; ~/.local/bin/rer install installs dependencies, not browsers';
+export const browserRepair = `${rerInvocation()} install`;
+export const browserDownload = `${rerInvocation()} verify downloads the required browser on first use; ${rerInvocation()} install installs dependencies, not browsers`;
 
 export function checkoutPlaywright(root, { required = true } = {}) {
  const require = createRequire(join(root, 'package.json'));

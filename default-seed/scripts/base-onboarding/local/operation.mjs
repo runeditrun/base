@@ -1,3 +1,4 @@
+import { rerInvocation } from '../rer-invocation.mjs';
 import { randomUUID } from 'node:crypto'
 import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -29,7 +30,7 @@ export function localOperationMessage(root, details, redact = text => text) {
   const holder = `${name} (start: ${startedAt ?? 'unrecorded'}${pid ? ', PID ' + pid : ''})`
   if (serverActions.has(action)) {
     const quoted = "'" + shown.replaceAll("'", "'\\''") + "'"
-    return `Local state is held by ${holder}. Run rer ${action}${platform ? ' --platform container' : ''} --stop --cwd ${quoted}, then retry this command.`
+    return `Local state is held by ${holder}. Run ${rerInvocation()} ${action}${platform ? ' --platform container' : ''} --stop --cwd ${quoted}, then retry this command.`
   }
   if (Number.isInteger(details.remainingSeconds) && details.remainingSeconds > 0 && details.remainingSeconds <= waitMs / 1000) {
     return `Waiting for ${holder} to release local state (up to ${details.remainingSeconds} seconds left).`
