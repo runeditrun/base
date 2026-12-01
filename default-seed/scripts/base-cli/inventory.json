@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.168-dev.gf58e92da",
+  "cliVersion": "0.2.168-dev.g8042df12",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -149,7 +149,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "bf02bb7b8e0557c7707f73edb534a0ed0f37d092cf7fd3fd9e3a2deb3a14ede7"
+      "sha256": "ae0d5c83e7d805dd5e74fe291e33a138c9a67b3200a152990bc8cfb096ca8c11"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -157,7 +157,7 @@
     },
     "local/process-table.mjs": {
       "source": "onboarding/local/process-table.mjs",
-      "sha256": "3418fc33bbb468cd98db693d89e1dc8181a27e2f7c8a1e825456abc833fe89e5"
+      "sha256": "d07773c2b88e2c11ad412503c71b34fde79b4a92295ef4ef313edfd9ea2f5622"
     },
     "local/recovery.mjs": {
       "source": "onboarding/local/recovery.mjs",
@@ -995,7 +995,7 @@
     },
     "cli/detached-server.mjs": {
       "source": "cli/detached-server.mjs",
-      "sha256": "93581d331b2ed63d7b269e1de7c1e6476574ad8f392492e75bc6b53ad8214e74"
+      "sha256": "579d6e731c6f551cf0b90ad2615a5918a8b9f1a997873e468bd26904c56ce20f"
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
@@ -1155,7 +1155,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "83840baf50d229219b249d44be1aa6e1780cc41d6e59e03b0711aa831a870cd6"
+      "sha256": "a7c3cd55d186b9fc192a6cf1e92d3b0bb80cc41678f38d469c36589e83b544ae"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1387,7 +1387,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "7c726a48bce194d3e432a4d62c80c3b2d75218428f1adbe41836b058b769bbb4"
+      "sha256": "a6750908910db13fb8a5abf6fd26acd6d5de5ba0fa0c0c9927782c2aa6c54abd"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
@@ -4235,7 +4235,7 @@
     },
     "modules/job-queue/index.mjs": {
       "source": "modules/job-queue/index.mjs",
-      "sha256": "bd31e3d0c4286356dae43eb35bb38b2ae62031fbd44c23f8affc751b8636f8fc"
+      "sha256": "5eb206997529df530181681e93c5ea86b1f10f6e1ce361cd6bf65996673b881e"
     },
     "modules/job-queue/load-admission.mjs": {
       "source": "modules/job-queue/load-admission.mjs",
@@ -4283,7 +4283,7 @@
     },
     "modules/job-queue/waiting.mjs": {
       "source": "modules/job-queue/waiting.mjs",
-      "sha256": "53fcbaa16b09625780dbee8077087ff73d24b7411c0fd0e0e6e03e3da85c66a9"
+      "sha256": "acf3248b44eb1e87275740a7f925b4eebd84db0a4277f709fc8e89d7e9b153c0"
     },
     "modules/mail/.gitignore": {
       "source": "modules/mail/.gitignore",

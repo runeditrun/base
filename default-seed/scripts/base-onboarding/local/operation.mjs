@@ -39,6 +39,13 @@ export function localOperationMessage(root, details, redact = text => text) {
   return `Local state is held by ${holder}. Retry after it finishes.`
 }
 
+// One line when a command takes over a lock whose recorded process is gone
+// (killed, or a zombie nothing reaped), so a person sees why it did not wait.
+export function staleOperationMessage(root, owner) {
+  const { action, checkout, startedAt, pid } = operationDetails(root, owner)
+  return `Took over local state from ${action ? 'rer ' + action : 'a local operation'} in ${JSON.stringify(checkout)} (start: ${startedAt ?? 'unrecorded'}${pid ? ', PID ' + pid : ''}), which is no longer running.`
+}
+
 function localContention(root, { progress, signal, wait = true }) {
   let deadline, reported
   return async path => {
@@ -77,12 +84,13 @@ export async function localOperation(root, inheritedToken, { action, platform, p
   await privateDirectory(root, directory)
   return fileOperation(join(directory, 'active.json'), inheritedToken, localContention(root, { progress, signal, wait }), {
     record: { action, platform, checkout: root }, signal,
+    onStale: owner => progress ? progress(staleOperationMessage(root, owner) + '\n') : process.stderr.write(staleOperationMessage(root, owner) + '\n'),
   })
 }
 
 // Shared with hosted deploy state: the same dead-process takeover and exclusive
 // guard protect both operations without deleting a live writer's lock.
-export async function fileOperation(path, inheritedToken, onBusy, { record, signal } = {}) {
+export async function fileOperation(path, inheritedToken, onBusy, { record, signal, onStale } = {}) {
   if (inheritedToken) {
     let owner
     try { owner = JSON.parse(await readFile(path, 'utf8')) } catch { /* Fixed diagnostic below. */ }
@@ -101,8 +109,10 @@ export async function fileOperation(path, inheritedToken, onBusy, { record, sign
       if (error.code !== 'EEXIST') throw error
       // A killed process cannot release its lock. Take over only when the
       // recorded process is gone; a half-written file gets a short grace.
-      if (mayTakeOver && await takeOver(path)) {
+      const taken = mayTakeOver && await takeOver(path)
+      if (taken) {
         mayTakeOver = false
+        if (taken.stale) onStale?.(taken.stale)
         continue
       }
       const refusal = await onBusy(path)
@@ -151,6 +161,8 @@ export async function ownerAlive(owner, { inherited = false } = {}) {
   return observed === owner.start
 }
 
+// Returns false while a live process holds the lock, true when it was already
+// gone, and { stale } (the removed record) after taking over a dead holder's lock.
 // Removing a stale lock by name alone could remove a lock another starter has
 // just created. Every starter that judged the same stale file competes for one
 // exclusive guard named after that file's identity; only the guard holder may
@@ -163,7 +175,7 @@ async function takeOver(path) {
   const stale = await staleIdentity(path)
   if (stale === undefined) return false
   if (stale === null) return true // Already gone: retry the exclusive create.
-  const { handle, id: judged } = stale
+  const { handle, id: judged, recorded } = stale
   try {
     const guardPath = `${path}.takeover-${judged}`
     let guard
@@ -178,8 +190,9 @@ async function takeOver(path) {
     try {
       await guard.writeFile(JSON.stringify(await currentProcess()))
       const current = await identity(path)
-      if (current === judged) await unlink(path).catch(missing)
-      return true
+      if (current !== judged) return true
+      await unlink(path).catch(missing)
+      return { stale: recorded ?? {} }
     } finally {
       await guard.close()
       await unlink(guardPath).catch(missing)
@@ -210,7 +223,7 @@ async function staleIdentity(path) {
       if (await ownerAlive(owner).catch(() => true)) return undefined
     } else if (Date.now() - Number(status.mtimeMs) <= graceMs) return undefined
     retained = true
-    return { handle, id }
+    return { handle, id, recorded: owner && typeof owner === 'object' ? owner : undefined }
   } finally { if (!retained) await handle.close() }
 }
 
