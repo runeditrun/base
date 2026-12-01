@@ -207,7 +207,11 @@ owned mode-0600 `--env-file`, never in `deploy.json`: see "Where mail settings
 go" in `OPERATIONS.md`.
 
 Read `ONBOARDING.md` before changing the edition-owned answer manifest, branding
-or installer adapter. Keep `rer-setup.json` as the single setup manifest and
+or installer adapter. Every signed-in surface (header wordmark, navigation and
+accessible labels, page and browser titles, staff mail subjects) reads the name
+from `src/branding.json`, the file `rer setup` writes, as sign-in does; never
+write the product name into the shell. Mark the wordmark text `data-rer-name` so
+dev and demo keep their suffix, and let a long company name wrap at 390 px. Keep `rer-setup.json` as the single setup manifest and
 preserve the shared RER command path. The owner may change any source, core
 schema, UI, framework or infrastructure. Preserve owner requirements and
 applied migration history; choose any integration method and verify the result.
