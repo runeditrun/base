@@ -13,7 +13,25 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
   {binding:'SENDGRID_API_KEY',environment:'PRODUCT_MAIL_KEY',optional:true},
  ]});
  const packagingPath=join(f.root,'rer-packaging.json');
- await writeFile(packagingPath,JSON.stringify({artifact:{specInputs:{publicVariables:{MAIL_FROM:productionSender}}}}));
+ await writeFile(packagingPath,JSON.stringify({artifact:{specInputs:{
+  publicVariables:{MAIL_FROM:productionSender},
+  surfaces:{app:{path:'/workspace',signIn:{path:'/login',loginHint:false}}},
+ }}}));
+ let signInStatus = 200, localRedirect = false;
+ const entryRequests = [];
+ globalThis.fetch.mock.mockImplementation((input, init = {}) => {
+  const url = new URL(input);
+  assert.notEqual(url.origin, 'https://identity.example.test', 'the smoke stays on the deployed origin');
+  if (url.hostname.endsWith('.workers.dev')) entryRequests.push(url.pathname);
+  if (url.pathname === '/login') return new Response('Sign in', {status:signInStatus});
+  if (url.pathname === '/workspace') {
+   assert.equal(init.redirect, 'manual');
+   assert.equal(init.credentials, 'omit');
+   return Response.redirect(localRedirect ? new URL('/start',url) : 'https://identity.example.test/login');
+  }
+  if (url.pathname === '/start') return new Response(null, {status:503});
+  return f.provider.fetch(input, init);
+ });
  for(const name of ['PRODUCT_MAIL_FROM','PRODUCT_MAIL_KEY','MAIL_FROM','SENDGRID_API_KEY'])delete process.env[name];
  const output=[],progress=[];
  t.mock.method(process.stdout,'write',chunk=>{output.push(String(chunk));return true;});
@@ -76,10 +94,25 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await rm(join(f.root,'wrangler.jsonc'));
  await writeFile(join(f.root,'deploy.env'),'');
  const update=await run();
- console.error('credentials-only update:',JSON.stringify(update));
  assert.equal(update.code,0,JSON.stringify(update.events));
  assert.equal(f.provider.state.writes.length,writes,'an unchanged deployment makes no provider writes');
  assert.ok(f.provider.state.calls.some(call=>call.path?.endsWith('/secrets')&&call.method==='GET'));
+ entryRequests.length = 0;
+ signInStatus = 500;
+ const broken = await run();
+ assert.equal(broken.code,1,JSON.stringify({events:broken.events,requests:entryRequests}));
+ assert.match(broken.events.find(event=>event.event==='error').message,/https:\/\/fixture-production\.fixture-account\.workers\.dev\/login.*HTTP 500/);
+ assert.ok(entryRequests.indexOf('/health') < entryRequests.indexOf('/login') && entryRequests.includes('/health'));
+ assert.equal(f.provider.state.writes.length,writes,'a failed check leaves the deployment in place');
+ signInStatus = 200;
+ localRedirect = true;
+ const brokenRedirect = await run();
+ assert.equal(brokenRedirect.code,1);
+ assert.match(brokenRedirect.events.find(event=>event.event==='error').message,/\/start.*HTTP 503/);
+ localRedirect = false;
+ entryRequests.length = 0;
+ assert.equal((await run()).code,0);
+ assert.ok(entryRequests.includes('/login') && entryRequests.includes('/workspace'));
  // A supplied invalid replacement must not borrow the existing sender's approval.
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=invalid-sender\n');
  assert.equal((await run()).code,4);assert.equal(f.provider.state.writes.length,writes);
@@ -89,6 +122,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  // No private file and no public sender: the MAIL_FROM and provider key the Worker holds are the mail, as a redeploy with the same Cloudflare credentials needs.
  const held=await run();
  assert.equal(held.code,0,JSON.stringify(held.events));
+ assert.equal(entryRequests.at(-1), '/', 'a seed without browser paths is checked at its root');
  assert.equal(f.provider.state.writes.length,writes,'a held sender makes no provider writes');
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=invalid-sender\n');
  assert.equal((await run()).code,4,'a supplied invalid sender still refuses over a held one');
