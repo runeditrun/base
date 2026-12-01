@@ -9,11 +9,13 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { doorSmoke } from './artifact-door.mjs';
 import { refreshSmoke } from './artifact-refresh.mjs';
+import { releasedSetupSmoke } from './setup-manifests.mjs';
 
 export const surfaces = [
  { surface: 'import-kit/door', entry: '@runeditrun/rer/modules/import-kit/door', check: 'bundle delivered runtime; CSV/JSON/NDJSON projection, refusals, plan/apply/reconcile/replay/Undo; compile public types' },
  { surface: 'import-kit/d1', entry: '@runeditrun/rer/modules/import-kit/d1', check: 'bundle and initialize delivered D1 engine used by the door; compile public types' },
  { surface: 'edition-authoring', entry: 'edition-authoring/cli.mjs', check: 'fresh Pegboard refresh; local and package verify-base against source records, SHA-256 and unrecorded copies; repeat refresh' },
+ { surface: 'setup manifests', entry: 'onboarding/setup-manifest.mjs', check: 'load released Nectar and Platter manifests and validate the owner-name field used in the Business walk' },
 ];
 
 export async function artifactSmoke(tarball, { base = resolve(import.meta.dirname, '../..'), ref, out } = {}) {
@@ -61,6 +63,7 @@ export async function artifactSmoke(tarball, { base = resolve(import.meta.dirnam
    return doorSmoke(entry);
   });
   await check('edition-authoring', () => refreshSmoke({ root, installed, base, ref, run, output }));
+  await check('setup manifests', () => releasedSetupSmoke(installed));
   const bytes = readFileSync(tarball), manifest = JSON.parse(readFileSync(join(installed, 'package.json')));
   const report = { version: manifest.version, node: process.version, tarball, sha256: createHash('sha256').update(bytes).digest('hex'),
    source: { commit: ref, tree: execFileSync('git', ['-C', base, 'rev-parse', ref + '^{tree}'], { encoding: 'utf8' }).trim() }, surfaces, results };
