@@ -303,7 +303,7 @@ export const commandAdapter = {...seed, deploy: context => seed.deploy(context)}
  for (const from of [`Your Business <${productionSender}>`, `"Your Business <${productionSender}>"`]) assert.match(await error(`MAIL_FROM=${from}\nRESEND_API_KEY=test-only-provider-credential\n`), /not committed/, from);
  const invalidSender = await error(`MAIL_FROM=Your Business ${productionSender}\nRESEND_API_KEY=test-only-provider-credential\n`);
  assert.ok(invalidSender.includes('is not an address') && invalidSender.includes('bare address (name@domain) or Display Name <name@domain>') && !invalidSender.includes('Your Business'), invalidSender);
- assert.match(invalidSender, /Set MAIL_FROM in your environment or owned 0600 --env-file, then run ~\/\.local\/bin\/rer deploy\b.*--env-file\b/, invalidSender);
+ assert.match(invalidSender, /Set MAIL_FROM in your environment or owned 0600 --env-file, then run .*\brer\.mjs deploy\b.*--env-file\b/, invalidSender);
  assert.match(await error(`MAIL_FROM=${productionSender}\nMAIL_PROVIDER=resend\nSENDGRID_API_KEY=test-only-provider-credential\n`), /RESEND_API_KEY/, 'explicit provider cannot borrow another provider key');
  assert.match(await error(`MAIL_FROM=${productionSender}\nMAIL_API_KEY=test-only-provider-credential\n`), /SENDGRID_API_KEY.*RESEND_API_KEY/, 'an ambiguous shared key does not resolve a deferred native provider');
  spec.optionalSecretNames = ['RESEND_API_KEY'];
