@@ -17,9 +17,10 @@ const help = `Usage: ~/.local/bin/rer VERB [FLAGS]
 ${repositoryHelp}
 
 Inside a project (the nearest OPERATIONS.json at or above this folder, or --cwd DIR),
-every verb runs that checkout's own pinned rer: the @runeditrun/rer version its package.json
+commands normally run that checkout's own pinned rer: the @runeditrun/rer version its package.json
 pins (installed first for commands that run project code when node_modules holds another),
-else its vendored scripts/rer.mjs.
+else its vendored scripts/rer.mjs. For an older package pin, a managed deploy with MAIL_PROVIDER=rer
+uses this launcher's shared relay binding and the checkout's pinned adapter and build tools.
 
   ~/.local/bin/rer dev              Launch a first-party checkout with no setup steps: installs dependencies,
                        sets up a local owner and a free port when needed, starts the app and prints
