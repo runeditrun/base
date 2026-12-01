@@ -89,5 +89,5 @@ export function heldMailChange(declaration, env, live, again) {
  if (!held.length) return;
  const command = `${again} --set-secret ${inOrder(given).join(',')}`;
  if (fresh.length) throw refuse(`This Worker already holds ${held.join(', ')}, and a deploy keeps what it holds, so the ${fresh.join(', ')} you gave would sit beside them and its mail would be in pieces. Change its mail in one step: ${command}. Nothing was built or uploaded.`);
- return `Mail: this Worker keeps the ${held.join(', ')} it holds; a deploy does not replace them. To use the values you gave instead, run ${command}.`;
+ return `Mail: this Worker keeps the ${held.join(', ')} it holds; a deploy does not replace ${held.length > 1 ? 'them' : 'it'}. To use the values you gave instead, run ${command}.`;
 }

@@ -887,7 +887,7 @@
     },
     "cli/deploy-mail-change.mjs": {
       "source": "cli/deploy-mail-change.mjs",
-      "sha256": "73728c13af12047e4982c2392a4fbbb33ac41c4abedfbf248ebb7584626e02f9"
+      "sha256": "645f471683514e90873063bc9a8cfc107e435b8a301ff878d9d4022fda5d10ef"
     },
     "cli/deploy-mail-record.mjs": {
       "source": "cli/deploy-mail-record.mjs",

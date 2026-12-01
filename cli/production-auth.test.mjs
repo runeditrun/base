@@ -50,13 +50,14 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  try { const first=await run();assert.equal(first.code,0,JSON.stringify(first.events)); }
  finally { Object.assign(process.env,{CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}); }
  let writes=f.provider.state.writes.length;
- // The sender the owner gives wins over the packaging's public default, and rer says so in one line.
+ // A given sender is no conflict with the packaging's public default. The Worker holds MAIL_FROM, so the deploy keeps it
+ // and names the one change that replaces it.
  const other=productionSender.replace('@','+other@');
  await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM=${other}\n`);
  const given=await run();
  assert.equal(given.code,0,JSON.stringify(given.events));
  const givenText=JSON.stringify(given.events)+given.progress;
- for(const source of ['rer-packaging.json','PRODUCT_MAIL_FROM',productionSender])assert.ok(givenText.includes(source),givenText);
+ for(const line of ['keeps the MAIL_FROM it holds','--set-secret MAIL_FROM'])assert.ok(givenText.includes(line),givenText);
  assert.ok(!givenText.includes(other),'the environment-mapped value retains deploy secret redaction');
  const calls=f.provider.state.calls.length;
  writes=f.provider.state.writes.length;
