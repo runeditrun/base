@@ -875,7 +875,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "40bd6d1a007ac5005bfa91922e86d41c8b457c9176dbbad871a356f05c9b4a9c"
+      "sha256": "5fe9d26b456abf0adeb7797117fe2a74950bbaf6816277c9caa25a2a864beab0"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -971,7 +971,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "85a638587d41554ad2f62332dc3dc781503c10d36183204c77aa0fe6f819fe2e"
+      "sha256": "6d4b9597375aef3f6d69925ebe193387f924bb5495d0da76b54bcb5c2ceae937"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -3027,7 +3027,7 @@
     },
     "modules/deploy-kit/mail-inputs.mjs": {
       "source": "modules/deploy-kit/mail-inputs.mjs",
-      "sha256": "600b93692fbf6dbfbcb6cadd2f4e04bc9fa2b31f193e5dc56ff904fdc1889274"
+      "sha256": "995d532cdcbd1396894bd5ca4ddc4198138221fe8e9d49d881a48be084f84c02"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
@@ -3051,7 +3051,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "5c5d1636d0d286684529451a99ed851c90f31696d35fef96ed78e376028b0991"
+      "sha256": "fcc2ff975276726b5b3498ceb2617fc80c8c5a0c3956190e655a67ac0746bfeb"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3083,11 +3083,15 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "d9f6d467b2b1adcd85728f4a4e103de272fbb9ba6b96a34e30507f8753d8ae5c"
+      "sha256": "6b641e54c737ec110ccc8db97ed30aae22b7802f9a7a771b6e0effa9e0435567"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
       "sha256": "0689960eeeb65c326dfa1830c6d24edb51d69dc9438159c46935168544705d6a"
+    },
+    "modules/deploy-kit/plan-refusal.mjs": {
+      "source": "modules/deploy-kit/plan-refusal.mjs",
+      "sha256": "a9affab2a8747de897986a0d8cfea345f3d0e7e526c8a7e71113ff808f9df80e"
     },
     "modules/deploy-kit/prepare.mjs": {
       "source": "modules/deploy-kit/prepare.mjs",
@@ -3179,7 +3183,7 @@
     },
     "modules/deploy-kit/validation.mjs": {
       "source": "modules/deploy-kit/validation.mjs",
-      "sha256": "ecef530f2f8a6ec0814b067d584bac8c4a7259bdd425e94b7c5bd90d87d74296"
+      "sha256": "cb80979c7dd3b90ea743c5b1dd5bc992641e66384a43b2c6f0ebedbb2b51df29"
     },
     "modules/deploy-kit/worker-limits.mjs": {
       "source": "modules/deploy-kit/worker-limits.mjs",

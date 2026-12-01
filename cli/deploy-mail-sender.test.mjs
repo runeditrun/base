@@ -211,4 +211,21 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const writes = f.provider.state.writes.length;
  assert.equal((await change('relay.env', answer, 'MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY')).code, 4);
  assert.equal(f.provider.state.writes.length, writes);
+ // A seed that lists a Base mail input as an optional secret and keeps its shipped default in vars, without naming it in
+ // publicSettings (Easel 0.2.2's MAIL_FROM, walk e), declared the switchable public setting: its dry run plans.
+ const dryRun = async () => { output.length = 0; const code = await f.run('--dry-run'); return { code, text: output.join('') }; };
+ Object.assign(declaration, { vars: { ...declaration.vars, MAIL_FROM: productionSender }, publicSettings: ['MAIL_PROVIDER'] });
+ await writeFile(declarationPath, JSON.stringify(declaration));
+ const listedSender = await dryRun();
+ assert.equal(listedSender.code, 0, listedSender.text);
+ // Any other var that shares a binding's name is refused before any request, naming the variable, the binding it collides
+ // with and where both are declared, never the value.
+ const note = 'synthetic-public-note';
+ Object.assign(declaration, { vars: { ...declaration.vars, OWNER_NOTE: note }, secrets: [...declaration.secrets, { binding: 'OWNER_NOTE', environment: 'OWNER_NOTE', optional: true }] });
+ await writeFile(declarationPath, JSON.stringify(declaration));
+ const collided = await dryRun();
+ assert.notEqual(collided.code, 0, collided.text);
+ for (const name of ['invalid-public-variable', 'var:OWNER_NOTE', 'deploy.json vars.OWNER_NOTE', 'deploy.json secrets (binding OWNER_NOTE)', 'publicSettings']) assert.ok(collided.text.includes(name), collided.text);
+ assert.ok(!collided.text.includes(note), collided.text);
+ assert.equal(f.provider.state.writes.length, writes);
 });

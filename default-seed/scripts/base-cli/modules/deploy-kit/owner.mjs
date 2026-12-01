@@ -19,6 +19,7 @@ import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-
 import { publicOrigin } from './public-origin.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
+import { declaredAt } from './plan-refusal.mjs';
 
 /* Owner-account mode: the owner's own Cloudflare account, token and account id.
  * Names are derived from the project id and the owner's environment. A local
@@ -165,7 +166,8 @@ export function localOnlyBinding(declaration, localOnlyKeys = []) {
   return names.find(name => refused.has(name)) ?? null;
 }
 /** A seed declares bindings, never names. Migrations come from the packaged artifact. */
-export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], env = {}, publicDefaults = {} } = {}) {
+/** `declarationPath` and `listedSecrets` (the secret bindings the file lists) let a refusal name where an entry is declared. */
+export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], env = {}, publicDefaults = {}, declarationPath, listedSecrets } = {}) {
   assert(declaration?.version === 1 && typeof declaration === 'object' && Object.keys(declaration).every(key => DECLARATION_KEYS.includes(key)), 'invalid-owner-declaration');
   assert(declaration.publicSettings === undefined || Array.isArray(declaration.publicSettings) && new Set(declaration.publicSettings).size === declaration.publicSettings.length && declaration.publicSettings.every(name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name)), 'invalid-public-settings');
   ownerPlatforms(declaration);
@@ -197,7 +199,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const services = entries(declaration,'services').map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
     ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
   assert(declaration.workersDev === undefined || declaration.workersDev === false, 'invalid-owner-declaration');
-  return validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
+  try { return validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
     d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:artifact.migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
     r2:entries(declaration,'r2').map(item => ({...item,name:name(item.binding)})),
@@ -210,7 +212,8 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     secrets:entries(declaration,'secrets').map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
     crons:[...(declaration.crons ?? [])],vars,
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})});
+    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}); }
+  catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {
   assert(plan.worker === target.worker, 'owner-plan-name-mismatch');
