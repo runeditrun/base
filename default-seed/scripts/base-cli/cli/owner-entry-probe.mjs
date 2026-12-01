@@ -9,7 +9,7 @@ parentPort.once('message', () => cancellation.abort());
 try { parentPort.postMessage(await probe(workerData, cancellation.signal)); }
 finally { parentPort.close(); }
 
-async function probe({ root, link, timeout, browserHome }, signal) {
+async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal) {
  const { playwright } = checkoutPlaywright(root);
  const entry = new URL(link), deadline = performance.now() + timeout;
  const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
@@ -53,7 +53,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    }
   });
   phase = 'loading the entry';
-  try { await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(5000, remaining()) }); } catch { last = 'entry document did not finish loading'; }
+  try { await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last = 'entry document did not finish loading'; }
   if (browser.isConnected()) phase = 'waiting for the owner page to render';
   while (!stopped && !bounded.aborted && browser.isConnected()) {
    destination = new URL(page.url() === 'about:blank' ? entry.href : page.url());
@@ -94,7 +94,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    // time to finish on its own rather than being restarted on every poll.
    if (status && (status >= 400 || state?.retry || state?.refresh) && performance.now() - lastReload > 1000) {
     lastReload = performance.now();
-    try { await page.reload({ waitUntil: 'domcontentloaded', timeout: Math.min(5000, remaining()) }); } catch { last += '; the next destination document did not finish loading'; }
+    try { await page.reload({ waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last += '; the next destination document did not finish loading'; }
    }
    await pause(Math.min(100, remaining()), undefined, { signal: bounded }).catch(() => {});
   }

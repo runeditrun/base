@@ -9,6 +9,7 @@ import { shared } from '../../cli/shared.mjs';
 import { openUrl as keyOpenUrl, personaOpenUrl, requireDevKey } from '../../cli/dev-identity.mjs';
 import { statSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
+import { allowedMinutes, slowNote } from '../../cli/load-scale.mjs';
 import { join } from 'node:path';
 
 const elapsed = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
@@ -18,10 +19,9 @@ const quiet = 20000;
 // stretches every step by about its load per core. Say so while the person waits,
 // with a ceiling that grows with that load rather than a fixed one it can outlive.
 const busy = (load, cores) => load / cores >= 1.5;
-export const allowedMinutes = (load = loadavg()[0], cores = availableParallelism()) => busy(load, cores) ? Math.max(10, Math.ceil(load / cores * 1.5)) : 10;
 export function waitAdvice(load = loadavg()[0], cores = availableParallelism()) {
  if (!busy(load, cores)) return `This usually takes about a minute. Allow up to ${allowedMinutes(load, cores)} minutes`;
- return `This computer is busy (load ${Math.round(load)} on ${cores} cores), so each step runs about ${Math.round(load / cores)} times slower than usual. Allow up to ${allowedMinutes(load, cores)} minutes`;
+ return `${slowNote({ load, cores, factor: load / cores })} Allow up to ${allowedMinutes(load, cores)} minutes`;
 }
 
 // The launch's newest log write: preparation writes launch.log, the starting

@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import { contained } from './project.mjs';
 import { invalid, missing, refuse } from './errors.mjs';
 import { loopback } from './parse.mjs';
+import { scaled } from './load-scale.mjs';
 import { PERSONA_LINK_SECONDS, signPersonaGrant } from '../modules/operator-auth/dev/persona-grant.mjs';
 
 // The per-checkout key gate. Setup writes RER_DEV_KEY (32 random bytes) to
@@ -76,7 +77,7 @@ export async function entryRedeemsPersona(url, signal) {
 // The persona list the running app declares, read with the key header.
 export async function resolvePersona(url, key, as, signal) {
  const { appFetch } = await shared('app-fetch.mjs');
- const response = await appFetch(url + '/__dev/personas', { headers: { [DEV_KEY_HEADER]: key }, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)].filter(Boolean)) });
+ const response = await appFetch(url + '/__dev/personas', { headers: { [DEV_KEY_HEADER]: key }, signal: AbortSignal.any([signal, AbortSignal.timeout(scaled(10000))].filter(Boolean)) });
  if (!response.ok) { await response.body?.cancel(); throw refuse(`The application did not serve dev identity (HTTP ${response.status}). Check its local-only entry.`); }
  const personas = await response.json(), email = as.toLowerCase(), persona = personas.find(entry => entry.as === as || (as.includes('@') && entry.email?.toLowerCase() === email));
  if (persona) return persona;
