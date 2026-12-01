@@ -108,19 +108,22 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
 
- // The folder hint gives two commands that work from another directory.
+ // npm can discover the home again from this folder, with its original cache.
  const npmCache = join(root, 'npm cache');
- const npm = { ...env, npm_config_cache: npmCache, npm_command: 'exec', npm_lifecycle_event: 'npx' };
- const npx = `npm_config_cache='${npmCache}' npx -y @runeditrun/rer@latest`;
+ const npm = { ...env, npm_command: 'exec', npm_lifecycle_event: 'npx' };
+ const withCache = { ...npm, npm_config_cache: npmCache };
+ const released = '@runeditrun/rer@latest';
  for (const [directory, settings, prefix] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
-  [cwd, npm, `RER_HOME=${folderHome} ${npx}`],
-  [root, { ...npm, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} ${npx}`],
+  [cwd, npm, `npx -y ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
+  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
  ]) {
   const next = await rerBusiness(['next'], { cwd: directory, env: settings });
   assert.equal(next.code, 0, next.stderr);
   const listHint = next.stdout.split('\n').find(line => line.includes(`${prefix} list`));
   assert.ok(listHint?.includes(`${prefix} business next`), next.stdout);
+  if (settings.npm_command) assert.doesNotMatch(listHint, /RER_HOME=/);
  }
 
  const disconnected = await rerBusiness(['disconnect'], { cwd, env });
