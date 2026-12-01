@@ -55,6 +55,14 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  assert.deepEqual(output[0], { version: 1, verb: 'verify', event: 'result', ok: true, exitCode: 0, childExitCode: 0, signal: null });
  assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line => line.startsWith('['))), args);
  assert.deepEqual((await readdir(p.root)).sort(), ['OPERATIONS.json', 'task.mjs']);
+
+ p.descriptor.commands.dev = p.descriptor.commands.verify; await p.save();
+ const devArgs = ['--port', 'project-owned', '--host', '0.0.0.0', '--help', 'two words'];
+ const dev = p.run(['dev', '--json', '--', ...devArgs]);
+ assert.equal(dev.status, 0, dev.stderr);
+ assert.deepEqual(JSON.parse(dev.stderr.split('\n').find(line => line.startsWith('['))), devArgs);
+ assert.deepEqual(events(dev).map(event => event.event), ['result']);
+ assert.equal(p.run(['dev', '--host', '0.0.0.0', '--json']).status, 2, 'only common flags belong to the independent wrapper');
 });
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
@@ -75,15 +83,6 @@ test('independent commands preserve numeric child failure and signal exits, emit
   const output = events(result); assert.equal(output.length, 2); assert.equal(output[0].event, 'error');
   assert.deepEqual(output[1], { version: 1, verb: 'verify', event: 'result', ok: false, exitCode, childExitCode, signal });
  }
-});
-
-test('independent raw tail never validates project-owned port, host or help flags',async t=>{
- const p=await project(t);p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
- const args=['--port','project-owned','--host','0.0.0.0','--help','two words'];
- const result=p.run(['dev','--json','--',...args]);assert.equal(result.status,0,result.stderr);
- assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line=>line.startsWith('['))),args);
- assert.equal(events(result).length,1);assert.equal(events(result)[0].event,'result');
- assert.equal(p.run(['dev','--host','0.0.0.0','--json']).status,2,'only common flags belong to the independent wrapper');
 });
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {
