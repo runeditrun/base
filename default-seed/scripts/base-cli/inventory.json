@@ -1007,7 +1007,7 @@
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
-      "sha256": "610aa68db153d87c1908b4dc9d4a58615d517f7917c5350856fab199d41ccbfd"
+      "sha256": "7054d2165ecb841e8e957db0d0c268f17ccdb77b1d520ee0dd86689989334e2b"
     },
     "cli/door-clauses.mjs": {
       "source": "cli/door-clauses.mjs",
@@ -1133,6 +1133,10 @@
       "source": "cli/listing.mjs",
       "sha256": "ffaae77f567960d63726e1bf342d4867fdfe9723d5e324357eefd5d259c1444e"
     },
+    "cli/load-scale.mjs": {
+      "source": "cli/load-scale.mjs",
+      "sha256": "90efb14bdf4f6db174f7440caf2231eeed8fda4ddab33b0e8a6d3aa19d790547"
+    },
     "cli/local-env.mjs": {
       "source": "cli/local-env.mjs",
       "sha256": "baf63954e1c84e55158102a46479a541a78f4b78d4ebaa3248e5af21e811ee60"
@@ -1163,7 +1167,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "441afdd33dc79077fae69866ce5f15a2f88ce07a798a08d13fba6c62f9805c17"
+      "sha256": "990841977196809a81dfb069da4c680a1ca76fcf31fdcc84d535d4cd25941395"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1199,11 +1203,11 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "29d72dbda191ce238b0b55d5d9b960716fc5d4262578eda3803a47e51a65054d"
+      "sha256": "b8c0909e383fc5f1924b424d2a3b717df470d5d582a6aeddb96dc6c262bda0f7"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
-      "sha256": "cf2ed556b3c06cf3f7225a3530ca176340ddf3ac53dc549c94ed03391ab31354"
+      "sha256": "09182f62b0d7a085815f4fee4dcb797fae1315338a138dd30564d7cb5a6e8c25"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",
@@ -1399,7 +1403,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "a6750908910db13fb8a5abf6fd26acd6d5de5ba0fa0c0c9927782c2aa6c54abd"
+      "sha256": "d0e1d46b43cd0ef6d0d000b88543c39a398bd457251b1d4b91d63840df6604b4"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
