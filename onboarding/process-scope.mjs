@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
-import { extensionMs, inspectionMs, readProcessIdentity, readProcessTable, sameBirth } from './process-table.mjs'
+import { expired, extensionMs, inspectionMs, readProcessIdentity, readProcessTable, sameBirth, untilAnswered } from './process-table.mjs'
 
 const execute = promisify(execFile)
 const scopes = new WeakMap()
@@ -17,9 +17,12 @@ const marker = 'RER_ONBOARDING_PROCESS_OWNER'
 // No process present before this store can have been started by it. This
 // immutable exclusion avoids repeatedly reading foreign environments; it never
 // authorizes signalling a process. Every later match still requires its token.
-export async function createProcessBaseline() {
+// It is taken before any command starts, so a slow read on a busy machine is
+// looked at again rather than ending the command (untilAnswered). `read` is the
+// process edge, as for readProcessTable.
+export async function createProcessBaseline(read) {
   const baseline = Object.freeze({})
-  baselines.set(baseline, new Set((await readProcessTable()).map(birthKey)))
+  baselines.set(baseline, new Set((await untilAnswered(timeout => readProcessTable(timeout, undefined, read))).map(birthKey)))
   return baseline
 }
 export function createProcessScope(baseline, token = randomUUID()) {
@@ -81,7 +84,9 @@ export async function scopedProcesses(scope, table, timeout = inspectionMs, prev
           if (process.platform !== 'linux') for (const [pid, text] of await readEnvironments([member.pid], Math.max(1, inspectionEnd - Date.now()))) environments.set(pid, text)
           continue
         }
-        throw new Error(`Could not inspect ownership of process ${member.pid} (${error.code ?? 'missing'}, state ${current.state}).`)
+        const unanswered = `Could not inspect ownership of process ${member.pid} (${error.code ?? 'missing'}, state ${current.state}).`
+        if (Date.now() >= inspectionEnd) throw expired(unanswered, error)
+        throw new Error(unanswered)
       }
     }
     if (environment.split(/[\0\s]+/).some(value => value.startsWith(marker + '=')
@@ -105,6 +110,7 @@ async function readEnvironments(pids, timeout) {
     // ps may lose a candidate while it enumerates. Keep partial private output
     // only for that exit code; each missing identity is checked by the caller.
     if (error.code === 1 && typeof error.stdout === 'string') stdout = error.stdout
+    else if (error.killed) throw expired('Could not inspect scoped process ownership in time.')
     else throw new Error('Could not inspect scoped process ownership.')
   }
   const environments = new Map()

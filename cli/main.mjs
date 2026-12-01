@@ -108,7 +108,7 @@ export async function main(argv) {
   out.result(true, 0, result); return 0;
  } catch (error) {
   const expected = error instanceof RerError;
-  const failure = expected ? error : unexpectedFailure(error);
+  const failure = expected ? error : await unexpectedFailure(error);
   out.error(failure); out.result(false, failure.exitCode, { ...failure.exportDetails, ...(failure.siteDeploy ? {siteDeploy:failure.siteDeploy} : {}), ...(failure.d1Import ? {d1Import:failure.d1Import} : {}), ...(failure.childExitCode === undefined ? {} : { childExitCode: failure.childExitCode, signal: failure.signal }) });
   // The command's finally blocks have run. Allow pending output and cleanup to
   // drain, but give a lingering handle at most three seconds to keep rer alive.
@@ -118,7 +118,10 @@ export async function main(argv) {
 }
 
 // A failure rer did not classify keeps its own first line; the hint is the next step.
-function unexpectedFailure(error) {
+// A busy machine (a process inspection that never answered) already names its own.
+async function unexpectedFailure(error) {
+ const {shared}=await import('./shared.mjs');
+ if ((await shared('failures.mjs')).isBusyFailure(error)) return new RerError('safety_refusal', String(error.message), 4);
  const message = String(error?.message ?? error).split('\n')[0].trim().slice(0, 300);
  return new RerError('command_failed', `${message || 'Command failed.'}\nUnexpected failure: run the command again, and if it repeats inspect the project operating documentation.`, 1);
 }
