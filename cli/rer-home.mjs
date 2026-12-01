@@ -36,6 +36,8 @@ const derived = home => ({
  RER_BUSINESS_STATE_DIR: join(home, 'business'),
  RER_LOCAL_HOME: join(home, 'local'),
  npm_config_cache: join(home, 'npm'),
+ // pnpm's store: named, or pnpm (PNPM_HOME set) probes ~/Library/pnpm and every folder up to / for a place to put it.
+ npm_config_store_dir: join(home, 'data', 'pnpm', 'store'),
  XDG_CONFIG_HOME: join(home, 'config'),
  XDG_CACHE_HOME: join(home, 'cache'),
  XDG_DATA_HOME: join(home, 'data'),
