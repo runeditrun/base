@@ -35,12 +35,14 @@ import { checkoutProjectHashProblems } from '../edition-authoring/project-hashes
 export async function describe(project) {
  const pkg = await readPackage(project.root), cliVersion = runningVersion(), versioned = cliVersion ? { cliVersion } : {};
  const defaults = { serverLimit: serverDefaults.serverLimit, idleSeconds: serverDefaults.idleSeconds };
+ const seed = await readSeedMetadata(project.root);
+ const regional = seed?.regionalSetup ? { regionalSetup: seed.regionalSetup } : {};
  if (project.profile === 'independent') return {
-  contractVersion: 1, ...versioned, profile: 'independent', defaults, pins: {}, aliases: {},
+  contractVersion: 1, ...versioned, profile: 'independent', ...regional, defaults, pins: {}, aliases: {},
   verbs: Object.fromEntries(Object.entries(project.descriptor.commands).map(([verb, declaration]) => [verb, { flags: ['--help', '--cwd', '--non-interactive', '--json', ...(['install','setup','build','verify','dev','preview','deploy','export','import'].includes(verb)?['--no-queue']:[]), '--'], effects: declaration.effects }])),
  };
  const capabilities = project.adapter?.verbs ?? {};
- return { contractVersion: 1, ...versioned, profile: 'first-party', defaults, pins: { node: pkg.engines?.node, pnpm: pkg.packageManager?.replace(/^pnpm@/, '') },
+ return { contractVersion: 1, ...versioned, profile: 'first-party', ...regional, defaults, pins: { node: pkg.engines?.node, pnpm: pkg.packageManager?.replace(/^pnpm@/, '') },
   verbs: Object.fromEntries(Object.entries(capabilities).map(([verb, capability]) => {
    const adapterEffects = capability.effects;
    const operationsEffects = project.descriptor.commands?.[verb]?.effects;
@@ -62,6 +64,13 @@ export async function describe(project) {
   door: { protocol: doorProtocol },
   browser: await browserDoctor(project.root, project.adapter?.browser),
  };
+}
+
+async function readSeedMetadata(root) {
+ try {
+  const path = await contained(root, 'seed.json', { optional: true });
+  if ((await lstat(path)).isFile()) return JSON.parse(await readFile(path, 'utf8'));
+ } catch { /* Optional metadata cannot prevent inspection of commands. */ }
 }
 
 // prepared: local setup has completed (the private settings file holds the

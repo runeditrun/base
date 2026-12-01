@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.g3d31e892",
+  "cliVersion": "0.2.156-dev.gced2c66d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1091,7 +1091,7 @@
     },
     "cli/inspect.mjs": {
       "source": "cli/inspect.mjs",
-      "sha256": "05eb0f7ff427612b15e0e9da3cfc1903d09153abac464e148ebfd8470b25ad5f"
+      "sha256": "8d18548880f906e21a3e8fe2930bfef6956bd92042ad7507e429847e3a5a5d24"
     },
     "cli/jsonc.mjs": {
       "source": "cli/jsonc.mjs",
