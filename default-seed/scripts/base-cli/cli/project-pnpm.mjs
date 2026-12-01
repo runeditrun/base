@@ -2,9 +2,9 @@
 // The verified cache is private to rer; the resulting PATH travels to children.
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
-import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
+import { availableParallelism, loadavg, tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { cachedPnpm, downloadPnpm } from './pnpm-runtime.mjs';
+import { cachedPnpm, downloadPnpm, pnpmCache } from './pnpm-runtime.mjs';
 import { missing, RerError } from './errors.mjs';
 import { shellQuote } from './node-runtime-cache.mjs';
 import { probePnpm } from './pnpm-probe.mjs';
@@ -54,7 +54,7 @@ async function ensure(root, { env = process.env, signal, report = () => {}, stor
   try { directory = await downloadPnpm(pin, signal, { env }); }
   catch (error) {
    if (signal?.aborted || error instanceof RerError) throw error;
-   const prefix = join(env.HOME || homedir(), '.rer', 'pnpm', `manual-${pin}`);
+   const prefix = join(pnpmCache(env), `manual-${pin}`);
    throw missing(`pnpm ${pin} could not be fetched (${error.message}). Retry with a working connection, or run in this shell: npm install --prefix ${shellQuote(prefix)} --no-save pnpm@${pin} && export PATH=${shellQuote(join(prefix, 'node_modules/.bin'))}:"$PATH"`);
   }
  }

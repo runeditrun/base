@@ -1,6 +1,6 @@
 import { constants, linkSync, unlinkSync, writeSync, openSync, closeSync, fstatSync, fchmodSync, ftruncateSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 function requireOwner(stat, path, directory = false) {
@@ -12,14 +12,21 @@ function requireOwner(stat, path, directory = false) {
 // Refuse links and foreign-owned storage before changing permissions or bytes.
 export async function privateDirectory(root, parts) {
  let path = root;
- for (const part of parts) {
+ for (const [index, part] of parts.entries()) {
   path = join(path, part);
   try { await mkdir(path, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
   const handle = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { const stat = await handle.stat(); requireOwner(stat, path, true); if ((stat.mode & 0o7777) !== 0o700) await handle.chmod(0o700); } finally { await handle.close(); }
-  // Self-ignore on both creation and resume. Atomic private-file replacement
-  // validates existing ownership/links before changing any bytes.
+  // Self-ignore on both creation and resume, so no seed's ignore rules matter:
+  // .seed/ whole, and each private folder rer keeps in .rer/ (local/, deploy/,
+  // demo/: settings, deploy env files, keys). .rer/ itself is not ignored: a
+  // site's docs-search corpus lives at .rer/<path>/corpus.json. Atomic
+  // private-file replacement validates ownership/links before changing bytes.
   if (part === '.seed') await writePrivateFile(join(path, '.gitignore'), '*\n');
+  else if (index === 1 && parts[0] === '.rer') {
+   const ignore = join(path, '.gitignore'), current = await readFile(ignore, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
+   if (!current.split('\n').includes('*')) await writePrivateFile(ignore, `*\n${current}`);
+  }
  }
  return path;
 }

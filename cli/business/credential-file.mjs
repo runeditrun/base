@@ -1,10 +1,10 @@
 import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { localCause, redact } from './errors.mjs';
 import { rememberDeviceCredential } from './run-mask.mjs';
+import { rerHome } from '../rer-home.mjs';
 
 export function credentialDirectory(env = process.env) {
  const value = env.RER_BUSINESS_CREDENTIAL_DIR;
@@ -16,16 +16,16 @@ export function credentialDirectory(env = process.env) {
 export const osStorage = 'OS credential storage';
 
 // The owner-only credentials folder inside the Business state folder. It holds
-// the device credential whenever RER_BUSINESS_STATE_DIR is set (an agent's
-// sandbox), and otherwise only where OS credential storage is not available.
+// the device credential whenever RER_BUSINESS_STATE_DIR or RER_HOME is set (an
+// agent's sandbox), and otherwise only where OS credential storage is not available.
 export function stateCredentialDirectory(env = process.env) {
  const chosen = env.RER_BUSINESS_STATE_DIR;
  if (chosen?.includes('\0')) throw Error('RER_BUSINESS_STATE_DIR must name a folder.');
- return join(chosen ? resolve(chosen) : join(env.HOME || homedir(), '.rer', 'business'), 'credentials');
+ return join(chosen ? resolve(chosen) : join(rerHome(env), 'business'), 'credentials');
 }
 
 export const credentialLocation = (env = process.env) => credentialDirectory(env)
- ?? (env.RER_BUSINESS_STATE_DIR ? stateCredentialDirectory(env) : `${osStorage} (or ${stateCredentialDirectory(env)} where it is not available)`);
+ ?? (env.RER_BUSINESS_STATE_DIR || env.RER_HOME ? stateCredentialDirectory(env) : `${osStorage} (or ${stateCredentialDirectory(env)} where it is not available)`);
 
 /** Explicit private storage for a sealed launcher. Never consult OS storage,
  * including when the file is absent or the selected directory is refused. */

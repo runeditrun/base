@@ -41,11 +41,13 @@ Advanced commands (Usage: ~/.local/bin/rer business VERB)
   status [--json]                Pairing, service, current task and checkpoint
   disconnect                     Revoke this computer, then remove local credentials and additions;
                                  inside an agent sandbox it names the one command that finishes
-State lives in $RER_BUSINESS_STATE_DIR when set, otherwise in ~/.rer/business.
+State lives in $RER_BUSINESS_STATE_DIR when set, otherwise in business/ inside
+$RER_HOME when that is set (an agent sandbox: RER_HOME="$PWD/.rer-home" keeps all of
+rer in the working folder), otherwise in ~/.rer/business.
 The device credential is an atomic 0600 file in a caller-owned 0700 folder that is
 not a symlink (unsafe folders are refused): in $RER_BUSINESS_CREDENTIAL_DIR when set,
-otherwise in the state folder's credentials folder when RER_BUSINESS_STATE_DIR is set
-(an agent sandbox; the Keychain is never touched). With neither set it is kept in
+otherwise in the state folder's credentials folder when RER_BUSINESS_STATE_DIR or
+RER_HOME is set (an agent sandbox; the Keychain is never touched). With neither set it is kept in
 OS Keychain/Secret Service; where that refuses or is unreachable (a sandbox, a headless
 session) it goes to ~/.rer/business/credentials instead, said in one line on stderr.
 Names use a digest of origin and Business ID; secrets never enter names or storage diagnostics.
@@ -104,7 +106,8 @@ Pair this computer with a Business. Prints a code and a link: the owner opens th
 link in a signed-in browser, checks the code and approves. Waits for that (up to
 the code's 10 minutes), then keeps the device credential in an atomic 0600 file in a
 caller-owned 0700 folder: RER_BUSINESS_CREDENTIAL_DIR when set, otherwise the
-credentials folder of RER_BUSINESS_STATE_DIR when that is set. With neither, it uses
+credentials folder of the state folder when RER_BUSINESS_STATE_DIR or RER_HOME is
+set (in an agent sandbox, RER_HOME="$PWD/.rer-home"). With neither, it uses
 OS Keychain/Secret Service, or ~/.rer/business/credentials (said in one line) where
 that refuses or is unreachable. Keep both variables consistent across all Business
 invocations, including the service process.

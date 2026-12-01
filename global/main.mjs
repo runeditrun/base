@@ -8,6 +8,7 @@ import { handleBrokenPipes } from './output.mjs';
 import { repositoryCommands, repositoryHelp } from './cli/repository-contract.mjs';
 import { repoArguments } from './cli/repository.mjs';
 import { appSignInHelp } from '../cli/app-address.mjs';
+import { applyRerHome } from '../cli/rer-home.mjs';
 
 const help = `Usage: ~/.local/bin/rer VERB [FLAGS]
 
@@ -60,6 +61,9 @@ ${appSignInHelp}
 
 export async function main(argv) {
  handleBrokenPipes();
+ // Before anything computes a folder: RER_HOME moves all of rer's state, and
+ // the folders of every tool it starts, into the one folder it names.
+ try { applyRerHome(); } catch (error) { process.stderr.write(`${error.message}\n`); return error.exitCode ?? 1; }
  const [verb] = argv;
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));

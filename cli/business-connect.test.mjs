@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,15 +50,18 @@ async function platform(t) {
  return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen };
 }
 
-test('an agent sandbox connects, calls and disconnects with the credential in an owner-only file and no Keychain; a refusing Keychain falls back in one line; no network exits 69 with one line', async t => {
- const root = await mkdtemp(join(tmpdir(), 'rer-business-connect-'));
+test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line', async t => {
+ const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
  const { origin, credential, seen } = await platform(t);
- // As the Connect prompt runs it: state in the working folder, HOME elsewhere.
- const env = { PATH: process.env.PATH, HOME: join(root, 'home'), RER_BUSINESS_STATE_DIR: join(root, 'work', '.rer-business') };
- const stateDir = env.RER_BUSINESS_STATE_DIR, credentials = join(stateDir, 'credentials'), cwd = root;
+ // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
+ // Later commands in that folder (sandboxed or not) find the same home without any setting.
+ const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
+ await mkdir(cwd);
+ const env = { PATH: process.env.PATH, HOME: join(root, 'home') }, sandboxed = { ...env, CODEX_SANDBOX: 'seatbelt' };
+ const stateDir = join(folderHome, 'business'), credentials = join(stateDir, 'credentials');
 
- const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env });
+ const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env: sandboxed });
  assert.equal(connected.code, 0, connected.stderr);
  assert.match(connected.stdout, /^Code: WDJB-MJHT$/m);
  assert.ok(connected.stdout.includes(`Approved. Device credential stored in ${credentials}.`), connected.stdout);
@@ -69,10 +72,14 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  assert.equal(await mode(credentials), 0o700);
  assert.equal(await mode(stateDir), 0o700);
  assert.equal(await readFile(join(credentials, files[0]), 'utf8'), credential);
+ // The home is owner-only and keeps itself out of any repository it sits in; HOME was never written.
+ assert.equal(await mode(folderHome), 0o700);
+ assert.match(await readFile(join(folderHome, '.gitignore'), 'utf8'), /^\*$/m);
+ await assert.rejects(stat(env.HOME), { code: 'ENOENT' });
  // The same store the CLI uses reads it without ever starting an OS credential tool.
  const noKeychain = () => assert.fail('the OS credential store was used');
- assert.equal(await createCredentialStore({ platform: 'darwin', env, run: noKeychain }).get(credentialHandle(origin, 'biz_1')), credential);
- const sandbox = createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'other') }, run: noKeychain }), probe = credentialHandle(origin, 'biz_3');
+ assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_HOME: folderHome }, run: noKeychain }).get(credentialHandle(origin, 'biz_1')), credential);
+ const sandbox = createCredentialStore({ platform: 'darwin', env: { ...env, RER_HOME: join(root, 'other') }, run: noKeychain }), probe = credentialHandle(origin, 'biz_3');
  await sandbox.check(); await sandbox.set(probe, credential); assert.equal(await sandbox.get(probe), credential); await sandbox.delete(probe);
  assert.equal(await sandbox.get(probe), null);
  // A pairing an older rer kept in the Keychain with a state folder still reads there.

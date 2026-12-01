@@ -6,6 +6,7 @@ import { invalid, RerError } from './errors.mjs';
 import { resolveProject, parsingProfile } from './project.mjs';
 import { check, describe, doctorSummary } from './inspect.mjs';
 import { selectNodeRuntime } from './node-runtime.mjs';
+import { applyRerHome } from './rer-home.mjs';
 import { resolve } from 'node:path';
 
 export async function main(argv) {
@@ -13,6 +14,7 @@ export async function main(argv) {
  // their own argv get a status without changing the lifetime of their process.
  const executable = argv === undefined;
  argv ??= process.argv.slice(2);
+ try { applyRerHome(); } catch (error) { process.stderr.write(`${error.message}\n`); return error.exitCode ?? 1; }
  if (argv[0] === 'rehearse') return (await import('./rehearse.mjs')).rehearseCommand(argv.slice(1));
  if (argv[0] === 'door' && argv[1] === 'clauses') return (await import('./door-clauses.mjs')).doorClausesCommand(argv.slice(2));
  if (argv[0] === 'business') return (await import('./business/command.mjs')).businessCommand(argv.slice(1));

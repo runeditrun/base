@@ -529,13 +529,14 @@ Network failures keep the pairing for retry. Terminal server refusals remove it.
 Pairings are kept through the original deadline plus the ten-minute collection
 window, so an approval near the code's end can still be collected.
 
-State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `~/.rer/business`.
+State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `business/` in rer's home
+(see "rer's home" below; `~/.rer/business` unless a folder home is in use).
 `RER_STATE_DIR` belongs to `rer demo` and Business never reads it. The short-lived
 device code and displayed code are kept only in private `pairing.json` (0600),
 removed when pairing ends. The device credential is an atomic owner-only file
 (0600, in a 0700 folder that is not a symlink) whenever a folder is named:
 `$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/` inside
-`$RER_BUSINESS_STATE_DIR` when that is set. With a folder named, Business never
+the state folder when `$RER_BUSINESS_STATE_DIR` is set or a folder home is in use. With a folder named, Business never
 touches the Keychain. With neither, it is kept in macOS Keychain or Linux Secret
 Service under the per-origin, per-Business account; where that refuses or is
 unreachable (an agent sandbox, a headless session, no `secret-tool`), connect
@@ -567,12 +568,13 @@ services use absolute Node and CLI paths. No model process is started.
 
 An agent can run `npx -y @runeditrun/rer business connect --business ID --origin URL --timeout 30`
 directly, without a global installation. In Codex's workspace-write sandbox,
-allow network access, set `RER_BUSINESS_STATE_DIR="$PWD/.rer-business"` so state stays
-inside the working folder, and put npm's cache there too with
-`npm_config_cache="$PWD/.rer/npm"`. The device credential is then kept in
-`.rer-business/credentials/` (0600 file, 0700 folder) and the Keychain, which
-macOS refuses inside that sandbox, is never used, so connect, call, next, run
-and disconnect all run inside the sandbox. Do not install a
+allow network access and run `npx -y --cache .rer-home/npm @runeditrun/rer …`
+from the working folder: npm's cache then sits in the folder (npm starts before
+rer and cannot be moved by it), and rer, seeing Codex's sandbox, keeps all of its
+own state in `.rer-home/` there. The device credential is kept in
+`.rer-home/business/credentials/` (0600 file, 0700 folder) and the Keychain, which
+macOS refuses inside that sandbox, is never used, so connect, call, next, run,
+disconnect, install, build and deploy all stay inside the folder. Do not install a
 background service or change user settings unless the owner enables those
 options and the sandbox permits their locations. A credential an older rer kept
 in the Keychain still reads; inside that sandbox macOS refuses to remove that
@@ -580,6 +582,27 @@ Keychain item (`security` exits 161 and leaves it), so
 `disconnect` revokes on the server, exits 0, says "revoked on the server; the
 local credential is still stored" and names the one command that removes it when
 run outside the sandbox; until then `status` says revoked, never paired.
+
+### rer's home
+
+rer keeps everything it keeps on this computer in one folder, chosen once at the
+start of each command: `RER_HOME` when set; else the nearest `.rer-home` folder rer
+made at or above the current folder; else, inside Codex's sandbox
+(`CODEX_SANDBOX` set), `.rer-home` in the current folder; else `~/.rer` (an owner
+who never used a sandbox sees no change). With a folder home, rer creates it
+owner-only (0700) with a `.gitignore` of `*` so no repository commits it, and puts
+inside it: `node/` and `pnpm/` (rer's verified runtimes: one locked download per
+pin that sibling checkouts wait on), `business/` (state and credential),
+`servers/`, `jobs/`, `door/`, `local/` (the companion), `npm/`, and the XDG
+folders `config/`, `cache/`, `data/`, `state/` it hands every tool it runs
+(wrangler's config and logs, pnpm's store, Corepack, rer's own install root
+`data/rer` and launcher `bin/`), and `playwright/`. `RER_SERVERS_DIR`,
+`RER_JOBS_DIR`, `RER_DOOR_DIR`, `RER_BUSINESS_STATE_DIR`,
+`RER_BUSINESS_CREDENTIAL_DIR`, `RER_LOCAL_HOME`, `npm_config_cache`,
+`XDG_*_HOME` and `PLAYWRIGHT_BROWSERS_PATH` each still override their one folder.
+`install.sh` honours `RER_HOME` too. A seed pinned to an older rer receives every
+folder variable above, but keeps its Node and pnpm runtimes in `~/.rer` until it
+pins this rer.
 
 `rer business next` returns, within 60 seconds, one locally templated
 classification, owner link or agent step, or says what `run` would start, and
