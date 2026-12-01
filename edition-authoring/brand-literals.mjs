@@ -75,7 +75,7 @@ export function brandLiterals(root) {
       // A theme's other palette tokens (text, link, focus...) may share the colour; only the accent is setup's.
       if (accentRe?.test(text) && !/--rer-(?!accent)[a-z-]+\s*:/.test(text)) findings.push({...at, kind: 'accent'});
       // A stylesheet that declares the accent, or colours Base's frame buttons itself, hides setup's colour.
-      if (/\.css$/.test(file) && (/--rer-accent\s*:/.test(text) || (/rer-themed[^{]*(?:\bbutton|\.action|\.btn)\b[^{]*\{[^}]*\bbackground(?:-color)?\s*:\s*(?!transparent|none|inherit|var\(--rer-accent)/.test(text)))) findings.push({...at, kind: 'theme-accent'});
+      if (/\.css$/.test(file) && (/--rer-accent\s*:/.test(text) || (/rer-themed[^{]*(?:\bbutton|\.action|\.btn)\b[^{]*\{[^}]*\bbackground(?:-color)?\s*:(?!\s*(?:transparent|none|inherit)\b)(?![^;}]*var\(--rer-accent)/.test(text)))) findings.push({...at, kind: 'theme-accent'});
     });
   }
   const installer = 'scripts/installer/local.mjs', setup = read(path.join(root, installer));

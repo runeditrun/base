@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.163-dev.g371d42c5",
+  "cliVersion": "0.2.163-dev.gc43c5c74",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1699,7 +1699,7 @@
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
-      "sha256": "df87f90f539b76b0517a8940b9f098e558c55f3f8df9bff5eb39a0adfdcc2dde"
+      "sha256": "7eeabdfb5cd8e6ccec81746c86fbf63322d3d69ae970b5d59eb02f9f7b54942a"
     },
     "edition-authoring/cli.mjs": {
       "source": "edition-authoring/cli.mjs",
