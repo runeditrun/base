@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants as files, readFileSync } from 'node:fs';
 import { freemem, totalmem } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { rerInvocation } from './rer-invocation.mjs';
 
 const outOfMemory = /out of memory|heap limit|ENOMEM|Cannot allocate memory/i;
 const quote = value => /^[A-Za-z0-9_./~@=:+-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -40,7 +41,7 @@ function memoryPressure() {
 }
 
 /** Lines explaining a package manager stopped by SIGNAL (or exit 137); undefined when it was not. */
-export function packageManagerDeath({ command = 'pnpm', signal, exitCode, elapsedMs, output = '', env = process.env, rerun = 'the same ~/.local/bin/rer command' }) {
+export function packageManagerDeath({ command = 'pnpm', signal, exitCode, elapsedMs, output = '', env = process.env, rerun = `the same ${rerInvocation()} command` }) {
  const stopped = signal ?? (exitCode === 137 ? 'SIGKILL' : undefined);
  if (!stopped) return undefined;
  const { pnpm, node } = packageManagerRuntime(env);
