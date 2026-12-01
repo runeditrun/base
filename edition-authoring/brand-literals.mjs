@@ -74,7 +74,8 @@ export function brandLiterals(root) {
       if (nameRe?.test(text)) findings.push({...at, kind: 'name'});
       // A theme's other palette tokens (text, link, focus...) may share the colour; only the accent is setup's.
       if (accentRe?.test(text) && !/--rer-(?!accent)[a-z-]+\s*:/.test(text)) findings.push({...at, kind: 'accent'});
-      if (/\.css$/.test(file) && /--rer-accent\s*:/.test(text)) findings.push({...at, kind: 'theme-accent'});
+      // A stylesheet that declares the accent, or colours Base's frame buttons itself, hides setup's colour.
+      if (/\.css$/.test(file) && (/--rer-accent\s*:/.test(text) || (/rer-themed[^{]*(?:\bbutton|\.action|\.btn)\b[^{]*\{[^}]*\bbackground(?:-color)?\s*:\s*(?!transparent|none|inherit|var\(--rer-accent)/.test(text)))) findings.push({...at, kind: 'theme-accent'});
     });
   }
   const installer = 'scripts/installer/local.mjs', setup = read(path.join(root, installer));
@@ -90,7 +91,7 @@ export function brandLiterals(root) {
 const MEANING = {
   name: 'the seed\'s own name as a literal; read the name from src/branding.json',
   accent: 'the seed\'s default colour as a literal; use var(--rer-accent), which the shell sets from src/branding.json',
-  'theme-accent': 'a stylesheet sets --rer-accent itself; drop it so setup\'s colour applies',
+  'theme-accent': 'a stylesheet sets the accent itself (declares --rer-accent or colours Base\'s buttons); drop it or use var(--rer-accent) so setup\'s colour applies',
   'setup-drops-wording': 'setup rewrites src/branding.json with name and colour only, dropping wording; keep the other keys',
   'no-wording': 'add "wording": {"lobby", "signIn", "mail"} to src/branding.json',
 };

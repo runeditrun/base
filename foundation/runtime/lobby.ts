@@ -39,7 +39,8 @@ const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&':
 const hashes = new Map<string, Promise<string>>()
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 
-const accentStyle = (identity: EditionIdentity) => identity.accentColor ? `:root{--rer-brand-accent:${identity.accentColor};--rer-brand-accent-text:${ink(identity.accentColor)}}` : ''
+// Setup's colour is the accent token itself, above the theme's :root, so any rule reading var(--rer-accent) gets it.
+const accentStyle = (identity: EditionIdentity) => identity.accentColor ? `:root:root{--rer-brand-accent:${identity.accentColor};--rer-brand-accent-text:${ink(identity.accentColor)};--rer-accent:var(--rer-brand-accent);--rer-accent-text:var(--rer-brand-accent-text)}` : ''
 
 /**
  * The Lobby document for one state. Identity and state shape it; `loginHint`,
