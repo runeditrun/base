@@ -64,7 +64,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
    sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
     name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
-    credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle)).credentialNames,
+    credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle, undefined, undefined, true)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });
    if (sender?.off) {
     store.report(`${mailOffSignIn ? 'Mail is off' : 'No mail sender from Run Edit Run'}: ${sender.off.replace(/[.\s]+$/, '')}.`);
@@ -74,7 +74,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    Object.assign(production.env, relayMail);
    declaration = withMailInputs(declaration, production.env);
    const notices = [];
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line) }) ?? {});
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
    let heldMail = [];
    if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {

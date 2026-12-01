@@ -59,15 +59,14 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  const givenText=JSON.stringify(given.events)+given.progress;
  for(const line of ['keeps the MAIL_FROM it holds','--set-secret MAIL_FROM'])assert.ok(givenText.includes(line),givenText);
  assert.ok(!givenText.includes(other),'the environment-mapped value retains deploy secret redaction');
- const calls=f.provider.state.calls.length;
- writes=f.provider.state.writes.length;
- // A Wrangler sender is what a native uploader binds: a given sender that differs is refused before any provider call.
+ // rer's own deploy uploads from deploy.json, so a Wrangler sender the release ships is one more default, never a
+ // conflict with a given sender (a Business relay's). The MAIL_FROM this Worker holds still stays, as above.
  await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM=${productionSender}\n`);
  await writeFile(join(f.root,'wrangler.jsonc'),JSON.stringify({vars:{MAIL_FROM:other}}));
- const sourceConflict=await run();
- assert.equal(sourceConflict.code,4,JSON.stringify(sourceConflict.events));
- assert.ok(JSON.stringify(sourceConflict.events).includes('wrangler.jsonc'));
- assert.equal(f.provider.state.calls.length,calls);
+ const wranglerDefault=await run();
+ assert.equal(wranglerDefault.code,0,JSON.stringify(wranglerDefault.events));
+ assert.ok(wranglerDefault.progress.includes('keeps the MAIL_FROM it holds'),wranglerDefault.progress);
+ writes=f.provider.state.writes.length;
  // A template placeholder the seed's installer fills in is not a second sender.
  await writeFile(join(f.root,'wrangler.jsonc'),JSON.stringify({vars:{MAIL_FROM:'__MAIL_FROM__'}}));
  const placeholder=await run();

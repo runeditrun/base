@@ -24,11 +24,11 @@ export function mailOffNotice({ signIn, credentialNames = [], turnOn }, environm
 // the runtime. Independently authored authentication remains the adapter's job.
 // `mailOffSignIn` names the seed's mail-less sign-in command when the caller holds it apart
 // from `adapter` (the owner deploy runs on the lifecycle, the seed declares on its command adapter).
-export async function requireProductionAuth({ root, declaration, env, setupManifest, setupSeed, adapter, declarationPath, options = {}, mailOffSignIn: declaredSignIn = mailOffSignInCommand(adapter), report }) {
+export async function requireProductionAuth({ root, declaration, env, setupManifest, setupSeed, adapter, declarationPath, options = {}, mailOffSignIn: declaredSignIn = mailOffSignInCommand(adapter), report, ownerUpload }) {
  const dependencies = setupManifest?.dependencies?.filter(item => item.interface === 'oidc-provider@1') ?? [];
  const bindings = { ...declaration.vars };
  for (const secret of declaration.secrets ?? []) if (env[secret.environment]?.trim()) bindings[secret.binding] = env[secret.environment];
- const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report);
+ const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report, ownerUpload);
  if (!setupManifest?.steps?.some(step => step.type === 'owner-claim') && !dependencies.length && !mail.declared) return;
  // MAIL_PROVIDER=none is accepted only for a seed that declares how its owner signs in without mail.
  const mailOffSignIn = mail.off ? declaredSignIn : undefined;

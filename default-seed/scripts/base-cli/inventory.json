@@ -867,7 +867,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "2c99fb63987034f4f49a95c3a2e097dcdbc20c32b8256740f7f8604e1486079c"
+      "sha256": "40bd6d1a007ac5005bfa91922e86d41c8b457c9176dbbad871a356f05c9b4a9c"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -963,7 +963,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "42d0fc3bde518d5448aaa514dfc0744dc551c92b86c648c4238e9d14b7d29af9"
+      "sha256": "85a638587d41554ad2f62332dc3dc781503c10d36183204c77aa0fe6f819fe2e"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -1239,11 +1239,11 @@
     },
     "cli/production-auth.mjs": {
       "source": "cli/production-auth.mjs",
-      "sha256": "103371d455ae865de8b674adbf25668dec47e6eb5fc4a34ad12ff3018c0f4d13"
+      "sha256": "7f5aa7c50a0894e032696bec3ed0e132fff66ad83f2a90b0a703b4e7a84ed6d6"
     },
     "cli/production-mail.mjs": {
       "source": "cli/production-mail.mjs",
-      "sha256": "fc0e9aa3ec0917b9e5bf35c5af29c2b8455c410294bef32957ec8c73ce895787"
+      "sha256": "8bcf1f5cbc4f5168f0e075d9c9c867835ebd052a8452bb2600dc94dc0daa5636"
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",

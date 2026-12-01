@@ -47,11 +47,12 @@ export function mailOffSignInCommand(adapter) {
 // Packaging can declare inputs that a product's deploy adapter adds to the
 // root declaration later. Read that source contract, never arbitrary ambient
 // keys or the adapter's executable source, before any build or provider write.
-export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}) {
+// `ownerUpload`: rer's own deploy uploads the Worker from the deploy declaration, so a Wrangler file's sender is one more
+// shipped default there. A seed's native uploader binds its Wrangler vars itself: a given sender never overrides those.
+export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}, ownerUpload = adapter?.deploy?.managesHostedOwner === true) {
  const bindings = { ...declaration.vars }, secrets = new Set(), publicInputs = new Set(), declaredProviders = new Set(), credentialDeclarations = [];
  const senders = [{ source: `${declarationPath} vars.MAIL_FROM`, value: declaration.vars?.MAIL_FROM }];
- // Wrangler files are what a native uploader binds: a given sender never overrides them silently.
- senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: true })));
+ senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: !ownerUpload })));
  let senderFix = `Edit vars.MAIL_FROM in ${declarationPath}`;
  const environmentFix = name => `Set ${name} in your environment or owned 0600 --env-file`;
  for (const secret of declaration.secrets ?? []) {
@@ -105,9 +106,10 @@ export async function productionMail(root, declaration, env, declarationPath = '
  // turns mail off.
  if (mailOffSignIn && present(env.MAIL_PROVIDER) && env.MAIL_PROVIDER.trim() === 'none' && 'MAIL_PROVIDER' in bindings) bindings.MAIL_PROVIDER = 'none';
  const off = bindings.MAIL_PROVIDER === 'none';
- // The sender the owner gives (environment or --env-file) is the one bound: it wins over the defaults deploy.json and the
- // packaging ship (a company's earlier vars.MAIL_FROM edit included), and rer says so. Given senders must agree with each
- // other and with Wrangler's; with none given, every source must agree.
+ // The sender the owner gives (environment or --env-file, or the Business relay's) is the one bound: it wins over the
+ // defaults the release ships (deploy.json, the packaging, and Wrangler vars when rer uploads; a company's earlier
+ // vars.MAIL_FROM edit included), and rer says so in one line. Given senders must agree with each other and with a native
+ // uploader's Wrangler vars; with none given, every source must agree.
  const given = senders.filter(item => item.given && present(item.value));
  try { validateMailSenders(given.length ? [...given, ...senders.filter(item => item.bound)] : senders); }
  catch (error) { throw refuse(`${error.message} Nothing was built or uploaded.`); }
