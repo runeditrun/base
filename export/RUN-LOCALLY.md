@@ -312,7 +312,7 @@ setup then establishes the owner and private local configuration excluded from
 the archive. Start development to use the restored installation.
 
 Sign-in never travels with an archive. A product whose archive carries its
-operators restores each team member except the owner as **needs a new invite**
+operators restores each team member except one owner as **needs a new invite**
 on the members page: they cannot sign in, Reactivate refuses, and **Re-invite**
 sends the normal invitation; accepting it signs them in with the same role and
 records. When the archive carries no operators, `rer import` says so: invite

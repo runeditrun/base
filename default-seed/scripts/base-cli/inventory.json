@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.163-dev.g85baf0cf",
+  "cliVersion": "0.2.163-dev.g3799d32c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5059,7 +5059,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "1806a4dd61be5abd5018692aa2287c3fcd28aec91296a7cc84b02c3d288463a2"
+      "sha256": "4a0b8816549b21d58b97f309e8d9c91e6fcc266f00428767acce48a81a0ecd5b"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5251,7 +5251,7 @@
     },
     "modules/portability/restored-staff.mjs": {
       "source": "modules/portability/restored-staff.mjs",
-      "sha256": "7ac66fd055ae992a1793b5dcc6e3bfe14de37cf2c4729924aec3c526f332c37d"
+      "sha256": "e52e484afa9ee0cc371d6155fe0180bc6aaba8e8dc89f315d94624cafffe1027"
     },
     "modules/portability/schema-identity.mjs": {
       "source": "modules/portability/schema-identity.mjs",
