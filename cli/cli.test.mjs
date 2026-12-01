@@ -55,6 +55,15 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  assert.deepEqual(output[0], { version: 1, verb: 'verify', event: 'result', ok: true, exitCode: 0, childExitCode: 0, signal: null });
  assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line => line.startsWith('['))), args);
  assert.deepEqual((await readdir(p.root)).sort(), ['OPERATIONS.json', 'task.mjs']);
+ const describe = () => {
+  const result = p.run(['describe', '--json']);
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  return JSON.parse(result.stdout);
+ };
+ assert.equal(describe().regionalSetup, undefined);
+ const regionalSetup = { path: '/app/settings', countries: ['AU'], currencies: ['AUD'], taxProfiles: { AU: ['GST'] } };
+ await writeFile(join(p.root, 'seed.json'), JSON.stringify({ id: 'example', regionalSetup }));
+ assert.deepEqual(describe().regionalSetup, regionalSetup);
 });
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
