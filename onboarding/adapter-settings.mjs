@@ -168,8 +168,11 @@ async function rewriteSetting(root, options, values, key, value) {
 
 // Select the origin only after recovery, under the same lock as publication.
 export async function prepareSettings(context, hooks) {
- const operation = context.operationToken ? await localOperation(context.root, context.operationToken) : await recoverInterrupted(context.root) ?? await localOperation(context.root);
+ const operation = await localOperation(context.root, context.operationToken, {
+  action: 'setup', signal: context.signal, progress: text => context.store.report?.(text.trimEnd()),
+ });
  try {
+  if (!context.operationToken) await recoverInterrupted(context.root, operation);
   context.origin = await chooseOrigin(context, hooks);
   context.vars = await moveSavedOrigin(context, hooks.secrets, await writeSecrets(context, hooks.secrets));
   await hooks.secrets.afterWrite?.(context);

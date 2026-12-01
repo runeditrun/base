@@ -44,7 +44,11 @@ export async function boundedCommand(project,options,argv,out){
     await store.stop(child);
     if(project.profile==='first-party'){
      const {recoverInterrupted}=await shared('local/recovery.mjs');
-     const held=await recoverInterrupted(project.root);await held?.release();
+     // Another live workflow owns its private originals until it releases the lock.
+     const held = await recoverInterrupted(project.root, undefined, { wait: false }).catch(error => {
+      if (error.code !== 'LOCAL_OPERATION_BUSY') throw error;
+     });
+     await held?.release();
     }
    }
   }).catch(error=>{

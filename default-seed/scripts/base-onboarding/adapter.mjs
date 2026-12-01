@@ -96,7 +96,13 @@ export function localInstaller(hooks = {}) {
   let app, context, release;
   try {
    let operation;
-   if(store.ownCleanup){operation=await recoverInterrupted(root)??await localOperation(root);let released=false;release=async()=>{if(!released){released=true;await operation.release();}};store.ownCleanup(signal,release);}
+   if (store.ownCleanup) {
+    operation = await localOperation(root, undefined, { action: 'setup', signal, progress: text => store.report?.(text.trimEnd()) });
+    let released = false;
+    release = async () => { if (!released) { released = true; await operation.release(); } };
+    store.ownCleanup(signal, release);
+    await recoverInterrupted(root, operation);
+   }
    // The installer page offers the checkout's one-click dev entry after setup.
    const devKey = await installerDevKey(root);
    if (devKey) store.addSecrets?.([devKey]);
@@ -184,7 +190,8 @@ async function build(context, hooks) {
   for (const [index,[command, args = [], options = {}]] of commands.entries()) {
    await context.run(labels.build, command, args, { step: 'build', ...options, afterCommand: result => (result?.code!==0 || index===commands.length-1) ? restore() : undefined, env: { ...buildEnvironment(context.manifest?.fields.map(field=>field.name),options.env??process.env), RER_LOCAL_OPERATION: operation.token } });
   }
- }, { settings: [...(context.privateSettings ?? ['.dev.vars', '.dev.vars.previous']), hooks.secrets?.file ?? '.dev.vars'], nested: context.operationToken ?? null, report: message => { restoreFailure = message; store.report?.(message); } });
+ }, { settings: [...(context.privateSettings ?? ['.dev.vars', '.dev.vars.previous']), hooks.secrets?.file ?? '.dev.vars'], nested: context.operationToken ?? null,
+  signal: context.signal, progress: text => store.report?.(text.trimEnd()), report: message => { restoreFailure = message; store.report?.(message); } });
  if (restoreFailure) throw installationFailure('command_failed', { step: 'build' });
  await assertArchiveFree(join(root, 'dist'));
 }

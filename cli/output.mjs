@@ -22,6 +22,10 @@ export function output(options) {
    write(1, shown + '\n');
   },
   progress(text) { write(2, text); },
+  localOperationWait(text) {
+   if (options.json) this.event('waiting', { phase: 'local-operation', message: text.trimEnd() });
+   else this.progress(text);
+  },
   result(ok, exitCode, details = {}) {
    if (finished) throw Error('Duplicate CLI result'); finished = true;
    if (structuredResult) this.event('result', { ok, exitCode, ...details });

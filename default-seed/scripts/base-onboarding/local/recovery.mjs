@@ -45,9 +45,9 @@ export async function strandedOriginals(root) {
 // Recovery runs under the operation lock, so a live build's hidden file is
 // never taken: that build owns the lock and the caller is told to wait. Returns
 // the operation the caller now holds (the one passed in, or a new one).
-export async function recoverInterrupted(root, operation) {
+export async function recoverInterrupted(root, operation, options) {
   if ((await strandedOriginals(root)).length === 0) return operation
-  const held = operation ?? await localOperation(root)
+  const held = operation ?? await localOperation(root, undefined, { action: 'recover', ...options })
   try { await restore(root) } catch (error) {
     if (!operation) await held.release()
     throw error

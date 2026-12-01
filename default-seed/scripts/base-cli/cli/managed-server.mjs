@@ -73,7 +73,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  try{
   if(options.stop){await registry.stop(mode,options);return {};}
   controller.signal.throwIfAborted();
-  if(options.door||options.direct)await moveCheckout(project,options,out,registry);
+  if(options.door||options.direct)await moveCheckout(project,options,out,registry,controller.signal);
   const devIdentity=project.adapter.devIdentity;
   if(options.as!==undefined&&!(devIdentity&&options.verb==='dev'))throw invalid('--as needs a seed that declares devIdentity.');
   let devKey=devIdentity?await readDevKey(project.root):null;
@@ -110,7 +110,9 @@ export async function managedServer(project,options,out,{clock={}}={}){
   });
   await stateSafety(project);
   const {localOperation}=await shared('local/operation.mjs');
-  try{operation=await localOperation(project.root);}catch(error){throw refuse(error.message);}
+  try {
+   operation = await localOperation(project.root, undefined, { action: mode, signal: controller.signal, progress: text => out.localOperationWait(text) });
+  } catch (error) { throw refuse(error.message); }
   const ownership=await refuseLegacyProcess(project,{verb:options.verb,operation,isolated:options.demo});
   if(ownership?.lockProof)out.progress('Local process inspection did not answer; continuing with the exclusive checkout launch lock.\n');
   const {recoverInterrupted}=await shared('local/recovery.mjs');await recoverInterrupted(project.root,operation);

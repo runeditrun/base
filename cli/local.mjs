@@ -77,7 +77,8 @@ export async function reset(project, options, out) {
  await stateSafety(project);
  const { localOperation } = await shared('local/operation.mjs');
  let operation;
- try { operation = await localOperation(project.root); } catch (error) { throw refuse(error.message); }
+ try { operation = await localOperation(project.root, undefined, { action: 'reset', progress: text => out.localOperationWait(text) }); }
+ catch (error) { throw refuse(error.message); }
  try { return await resetHeld(project,options,out,operation); }
  finally { await operation.release(); }
 }
