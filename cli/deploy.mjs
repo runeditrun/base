@@ -18,6 +18,7 @@ import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
+import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
@@ -78,16 +79,25 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    const notices = [];
    ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
-   let heldMail = [];
-   if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
+   let heldMail = [], live;
+   const liveSecrets = async () => {
     const state = await hookState(root, environment);
-    try { heldMail = (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
-    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which mail settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+    try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
+    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+   };
+   const reachable = !options.dryRun && cloudflareCredentials.every(name => production.env[name]?.trim());
+   if (reachable && !Object.keys(relayMail).length) {
+    heldMail = await liveSecrets();
     const kept = heldMailChange(declaration, production.env, heldMail, again);
     if (kept) store.report(kept);
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
    if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
+   // An answer only the owner can give, that neither this run nor the Worker holds, is asked for now: one request, before the build.
+   const asked = reachable ? absentOwnerAnswers(declaration, setupManifest, production.env) : [];
+   const held = asked.length ? await liveSecrets() : [];
+   const unheld = asked.filter(item => !held.includes(item.binding));
+   if (unheld.length) throw ownerAnswersMissing(unheld, { product: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), again, envFile: options.envFile });
    if (!options.dryRun) committedSource(root, options);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));

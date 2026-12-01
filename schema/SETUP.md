@@ -39,6 +39,17 @@ applicable fields required with no inferred defaults so `rer setup` prompts
 for them or accepts them through `--answers` before deployment. Seed code owns
 the supported combinations and how each answer is applied.
 
+An owner answer is a fact only the owner can give that the hosted app needs
+before its owner can work, such as the business postal address a newsletter
+prints in its footer. Declare it once: a public field here (its `label` and
+`help` say what it is and why) that `deploy.json` binds as a required secret
+with no `default`. `rer setup` takes it and keeps it in the checkout's private
+settings, and deploy reads it from there. When nobody has given it, a dry run
+and the end of setup list it, and a real deploy stops before it builds with one
+request that an agent can put to the owner as written. A Worker that already
+holds the value deploys without it. The field may stay optional here, so a
+local start does not wait for it; the app's own page can still ask for it.
+
 The installer ignores platform-only `runtimeEditable`, `runtime` and `prefill`.
 It renders unsupported extension fields ordinarily and leaves extension effects
 to edition hooks. Binding-free extension-only manifests need no invented owner
