@@ -196,6 +196,14 @@ Lander-Regenerate: node src/base/contract-docs.mjs write
 Lander-Regenerate: node scripts/edition-authoring/cli.mjs lock
 ```
 
+After any change, run the one re-lock command last, after every regenerate
+command: `node scripts/edition-authoring/cli.mjs lock` (`pnpm run source:lock`
+where the edition declares it). It takes new files without `git add`, refreshes
+the digests in `rer-project.json` (a setup-manifest edit needs nothing else),
+rewrites `sources.lock.json` and prints what it changed. Then run the source
+check (`pnpm run source:check`) and commit the lock with the files it lists. Never
+edit a digest or the lock by hand.
+
 Do not infer provisioning from a command named `setup`, deployment from a push,
 or previews from a pull request. Those behaviours require actual scripts or
 workflows. Missing configuration must remain visible. Never invent working

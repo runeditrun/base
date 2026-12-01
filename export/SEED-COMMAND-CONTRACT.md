@@ -89,8 +89,10 @@ frozen dependency-lock validation, with install scripts disabled), then
 `verify:base-source` (`rer check --profile first-party`: the command contract,
 recorded CLI/onboarding source inventory and recorded auth-copy custody).
 These templates have no edition-authoring source lock to refresh. An edition
-that adds one must declare `source:lock` and refresh it after its build and
-before checking it in `source:check`; never refresh custody records to hide drift.
+that adds one must declare `source:lock` (the tool's `lock`, which takes untracked
+files that are not ignored and refreshes the `rer-project.json` digests and the lock
+in one run) and run it after its build and before checking it in `source:check`;
+never refresh custody records to hide drift.
 Platform recognizes `verify:agent` ahead of `verify:fast`, and also runs declared
 source/custody checks separately. No browser or external network is needed after
 the pinned install. This is not runtime, browser, migration, deployment or full
