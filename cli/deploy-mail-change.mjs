@@ -87,7 +87,18 @@ export function heldMailChange(declaration, env, live, again) {
  const given = secretsOf(declaration).filter(item => MAIL.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
  const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name));
  if (!held.length) return;
- const command = `${again} --set-secret ${inOrder(given).join(',')}`;
+ // A change of sender or key without the provider would pair them with the provider the Worker holds (the relay's, say).
+ const provider = live.includes('MAIL_PROVIDER') && !given.includes('MAIL_PROVIDER') && secretsOf(declaration).some(item => item.binding === 'MAIL_PROVIDER');
+ const command = `${again} --set-secret ${inOrder(provider ? [...given, 'MAIL_PROVIDER'] : given).join(',')}${provider ? ', with MAIL_PROVIDER in the file set to the provider these settings are for' : ''}`;
  if (fresh.length) throw refuse(`This Worker already holds ${held.join(', ')}, and a deploy keeps what it holds, so the ${fresh.join(', ')} you gave would sit beside them and its mail would be in pieces. Change its mail in one step: ${command}. Nothing was built or uploaded.`);
  return `Mail: this Worker keeps the ${held.join(', ')} it holds; a deploy does not replace ${held.length > 1 ? 'them' : 'it'}. To use the values you gave instead, run ${command}.`;
+}
+
+/** A secret change that sets a sending key without MAIL_PROVIDER on a Worker holding the relay's MAIL_RELAY_URL would pair
+ * the key with the relay: refused, naming the change with the provider. `live` names the secrets the Worker holds. */
+export function relayKeyChange(declaration, named, live, again) {
+ const keys = named.filter(name => [...OWN_KEYS, 'MAIL_ACCOUNT_ID'].includes(name));
+ if (!live.includes('MAIL_RELAY_URL') || named.includes('MAIL_PROVIDER') || named.includes('MAIL_RELAY_URL') || !keys.length) return;
+ if (!secretsOf(declaration).some(item => item.binding === 'MAIL_PROVIDER')) return;
+ throw refuse(`This Worker sends through Run Edit Run's relay (it holds MAIL_RELAY_URL), and --set-secret ${named.join(',')} would pair ${keys.join(', ')} with it. Name the provider in the same change: ${again} --set-secret ${inOrder([...named, 'MAIL_PROVIDER']).join(',')} with MAIL_PROVIDER in the file set to the provider these settings are for. Nothing was changed.`);
 }

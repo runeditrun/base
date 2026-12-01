@@ -1,7 +1,7 @@
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
-import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange } from './deploy-mail-change.mjs';
+import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -77,7 +77,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
    let heldMail = [];
    if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
     const state = await hookState(root, environment);
-    heldMail = (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys })).liveSecrets;
+    try { heldMail = (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
+    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which mail settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
     const kept = heldMailChange(declaration, production.env, heldMail, again);
     if (kept) store.report(kept);
    }
@@ -150,15 +151,18 @@ export function ownerDeploy(declarationPath, lifecycle) {
    if (change.length) {
     step = 'secrets';
     const bindings = (options.setSecret ?? options.unsetSecret).split(','), flag = options.setSecret ? '--set' : '--unset';
+    if (options.setSecret) relayKeyChange(declaration, bindings, (await owner('address', state ? ['--state', state] : [])).liveSecrets, again);
     await owner('secret', [...bindings.flatMap(binding => [flag, binding]), ...(state ? ['--state', state] : [])]);
     // Off the relay: a held relay URL goes too, so a later connected deploy keeps this mail. Only when held: removing a
     // name the Worker does not hold still retires it from later deploys.
     let relayRemoved = false;
     if (options.setSecret && leavesRelay(declaration, bindings, env)) {
      try {
-      if ((await owner('address', state ? ['--state', state] : [])).liveSecrets.includes('MAIL_RELAY_URL')) {
-       await owner('secret', ['--unset', 'MAIL_RELAY_URL', ...(state ? ['--state', state] : [])]);
-       relayRemoved = true;
+      // The text relay goes with the mail relay: its key is the relay's, never the provider's.
+      const live = (await owner('address', state ? ['--state', state] : [])).liveSecrets, relayNames = ['MAIL_RELAY_URL', 'TEXT_RELAY_URL'].filter(name => live.includes(name) && !bindings.includes(name));
+      if (relayNames.includes('MAIL_RELAY_URL')) {
+       await owner('secret', [...relayNames.flatMap(name => ['--unset', name]), ...(state ? ['--state', state] : [])]);
+       relayRemoved = relayNames;
       }
      }
      catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set and live, but checking for or removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
@@ -166,7 +170,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
     store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
     if (relayRemoved) {
      await forgetMailBusiness(root, environment);
-     store.report(`Removed MAIL_RELAY_URL in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
+     store.report(`Removed ${relayRemoved.join(' and ')} in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
