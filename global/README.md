@@ -278,13 +278,21 @@ as an exact devDependency instead (`"@runeditrun/rer": "0.2.0"`, locked in
 `pnpm-lock.yaml`): its `OPERATIONS.json` argv and package scripts are `rer VERB`,
 which inside `pnpm run` is the pinned copy in `node_modules/.bin`, so
 `pnpm install --frozen-lockfile && pnpm run build` needs no global `rer`. A global
-`rer` hands every verb to the pinned package, launching included. Until
+`rer` normally hands each verb to the pinned package, launching included. Until
 `node_modules` holds the pinned version (a fresh clone, or a pulled pin change),
 commands that run project code install it first (the frozen `pnpm install`),
 then run it; commands started at once share that one install. Help, version,
 read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
+
+For a first-party release using rer's owner deploy and pinned before rer
+0.2.153, run the current launcher with `rer deploy --env-file FILE` and the
+Business's `mail.sender` answer in the
+owned 0600 file. With `MAIL_PROVIDER=rer`, the current owner deploy controller
+binds the relay settings using the release's own adapter and frozen build
+dependencies. This works with the tag's original `deploy.json`.
+
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
 `TZ`, `SSH_AUTH_SOCK`, `NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`, `XDG_*`, proxy
@@ -400,8 +408,7 @@ release after rer 0.2.77; adopters still need their own public-door proof.
 
 ## Verbs
 
-In a checkout, every verb runs that checkout's own pinned `rer`; `rer VERB --help`
-there lists its flags:
+In a checkout, `rer VERB --help` lists its command flags:
 
 `install`, `setup`, `dev`, `preview`, `build`, `verify`, `reset --yes`, `deploy`,
 `export`, `import`, `doctor`, `describe`, `check`, `release`,

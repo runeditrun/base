@@ -127,8 +127,13 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
+ // A released seed's adapter can still carry the pre-shared-binding
+ // ownerDeploy closure. For relay mail run the shared controller with that
+ // adapter's own build lifecycle. Custom deploy hooks still own their uploads.
+ const deploy = adapter.deploy.managesHostedOwner && process.env.MAIL_PROVIDER?.trim() === 'rer'
+  ? ownerDeploy(path, adapter) : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
-  try { return await adapter.deploy({ ...hookContext, [deferDryRunSummary]: true }); }
+  try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
@@ -136,7 +141,7 @@ async function deployScoped(context) {
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
- }) : withDeployProgress(line => store.report(line), () => adapter.deploy(hookContext), 'Running the application deployment');
+ }) : withDeployProgress(line => store.report(line), () => deploy(hookContext), 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
  if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey) return ownerDeploy(path, adapter)(context);
