@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.161-dev.gf969ed8e",
+  "cliVersion": "0.2.161-dev.g16c5812c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1132,6 +1132,10 @@
     "cli/local.mjs": {
       "source": "cli/local.mjs",
       "sha256": "b37d341feacdffdfd691037e9c33547a01b907b3d0bbe256f62a2b748c80dc25"
+    },
+    "cli/mail-settings.mjs": {
+      "source": "cli/mail-settings.mjs",
+      "sha256": "8b03e0086568a55ef838c31032321e0145e7f599372e4c9cd6fe49aa32838588"
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
@@ -2687,7 +2691,7 @@
     },
     "modules/delivery-producer/mail.mjs": {
       "source": "modules/delivery-producer/mail.mjs",
-      "sha256": "a5125d3f023552e229b414c1024bb226a4c8d899c386bd2a538a59888d283ef4"
+      "sha256": "5b7b069f1316e2251e5be02adc73d17a07a01f2c7e44f21b7efaad8d9dd06fd4"
     },
     "modules/delivery-producer/migrations.mjs": {
       "source": "modules/delivery-producer/migrations.mjs",
