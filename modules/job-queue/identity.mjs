@@ -45,14 +45,18 @@ export async function alive(owner) {
   }
   catch (error) {
     if (!['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'PROBE_TIMEOUT', 'EPERM', 'EACCES'].includes(error.code)) throw error;
-    if (!owner.pgid && ['ENOENT', 'ECONNREFUSED'].includes(error.code)) return false;
   }
   // An unreadable socket can keep a lease occupied but never authenticates
   // it. Reclaim a running job only after independent evidence of departure.
   if (!pidExists(owner.pid)) return false;
-  const current = await processInfo(owner.pid);
-  return Boolean(current && !current.zombie && !replaced(owner, current) &&
-    !(owner.marker && current.title && !current.title.includes(owner.marker)));
+  try {
+    const current = await processInfo(owner.pid);
+    return Boolean(current && !current.zombie && !replaced(owner, current) &&
+      !(owner.marker && current.title && !current.title.includes(owner.marker)));
+  } catch (error) {
+    if (error.processUnread) return true;
+    throw error;
+  }
 }
 
 export function probeIdentity(owner, signal) {
