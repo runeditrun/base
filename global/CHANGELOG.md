@@ -7,6 +7,10 @@
 - `rer deploy` (and `--dry-run`) no longer stops at "prepare deploy" with a bare `invalid-public-variable`. The line names the variable (`invalid-public-variable (var:MAIL_FROM)`) and the next line says which rule it broke and where it is declared: its name is not an identifier; it is declared twice, with the file and key of both (`deploy.json vars.OWNER_NOTE` and `deploy.json secrets (binding OWNER_NOTE)`) and the `publicSettings` edit that makes the var the default a supplied value replaces; rer binds that name itself; or its value is not text. A value is never printed. The plan's other entry refusals (`duplicate-or-invalid-binding`, `invalid-resource-name`, `duplicate-resource-name`, the secret, service, queue, Durable Object and cron checks) name the entry they refused the same way, with its `deploy.json` key when the file lists it.
 - A seed that lists one of Base's public mail inputs (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `TEXT_RELAY_URL`) as an optional `deploy.json` secret and keeps its shipped default in `vars` deploys it as the switchable public setting rer already makes of it when unlisted: a supplied value wins and the default binds otherwise. Before, the var and the secret of one name could not both bind and the deploy was refused: Easel 0.2.2's second dry run in a stranger walk failed at +28.85 min after the agent listed `MAIL_FROM` as an optional secret for the Business relay's sender without adding it to `publicSettings`.
 
+### Business call flags
+
+- `rer business call` and the agent verbs take `--grant_id X` and `--grant_id=X` as the same flag as `--grant-id`, so an agent that copies a field name from a tool's schema is no longer refused with `Unknown flag`. A name that is neither spelling (`--Grant_Id`) is still refused, and the refusal names the kebab-case flag to use.
+
 ## 0.2.156
 
 Signed: Run Edit Run fleet, 2026-12-01.

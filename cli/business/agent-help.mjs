@@ -7,7 +7,7 @@ const flags = `
   --app ID, --installation-id ID   The installed app (from ${rerInvocation()} business installations list)
   --FLAG VALUE                     Any other flag is an argument of the tool: --change-id, --preparation-id,
                                    --domain-id, --request-key, --method, --surface, --hostname, --public-path
-                                   (kebab-case becomes snake_case). A value that starts with { or [ is JSON;
+                                   (kebab-case becomes snake_case; --change_id is the same flag). A value that starts with { or [ is JSON;
                                    @FILE reads a file. --args JSON gives the whole arguments object
   --json                           Print the tool's structuredContent as JSON (progress goes to stderr)
   --wait, --timeout SECONDS, --interval SECONDS
@@ -41,7 +41,7 @@ export const agentHelp = {
 List the tools the Business server offers: name and a one-line description. Use ${rerInvocation()} business call TOOL to call one that has no verb.
 `,
  call: `Usage: ${rerInvocation()} business call TOOL [--flag VALUE ...] [--args JSON] [--json]
-Call any Business tool by name, such as installation.status. Flags become the tool's arguments (kebab-case to snake_case).
+Call any Business tool by name, such as installation.status. Flags become the tool's arguments (kebab-case to snake_case; the snake_case spelling is accepted too).
 Exits 0 done, 1 refused or failed, 3 not built yet.
 `,
  mcp: `Usage: ${rerInvocation()} business mcp
