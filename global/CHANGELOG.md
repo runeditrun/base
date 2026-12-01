@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.158
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Node that is already on this computer
+
+- Before downloading a checkout's pinned Node, rer reuses an exact copy it can trust: another rer home's verified copy (`~/.rer`, or a sibling or nearby seed's `.rer-home`, since Codex's sandbox gives each seed its own), held to the same checks as its own cache, or the `node@<pin>` npm exec left in npm's cache. The selection line names where the Node came from. In a Codex workspace Easel's `rer build` stopped after 13 minutes with "could not be acquired within 60 seconds" while that Node sat in npm's cache.
+- A failed Node or pnpm download names its cause in one line: DNS (host or proxy), the proxy refusing the connection or tunnel, TLS, the HTTP status, a stall, or a full disk. A proxy is named by scheme, host and port only. A download that is still moving is no longer cut at 60 seconds: it stops after 60 seconds with nothing arriving, and 900 seconds bound the whole acquisition.
 
 ### A new seed shows where the Business relay goes
 
