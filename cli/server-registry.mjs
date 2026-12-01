@@ -10,6 +10,7 @@ import { socketPath } from '../modules/job-queue/socket-path.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse, invalid } from './errors.mjs';
 import { serverDefaults } from './contract.mjs';
+import { allowedMinutes, loadScale, slowNote } from './load-scale.mjs';
 import { serverLimitFile } from './server-limit-file.mjs';
 import { rerHome } from './rer-home.mjs';
 import { availableMemory } from '../modules/job-queue/resources.mjs';
@@ -224,7 +225,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
  }
  async function update(fields){Object.assign(owned,fields);await change(state=>{const item=state.running.find(item=>item.generation===owned.generation);if(!item)throw Error('Server reservation disappeared');Object.assign(item,fields);});}
  async function updateActivity(fields){await change(state=>{const item=state.running.find(item=>item.generation===owned.generation);if(item)Object.assign(item,fields);});}
- async function waitReady(record,signal,{timeoutMs=300000,now=()=>performance.now()}={}){
+ async function waitReady(record,signal,{timeoutMs=allowedMinutes()*60000,now=()=>performance.now()}={}){
   const deadline=now()+timeoutMs;
   while(now()<deadline){
    signal?.throwIfAborted();if(!await alive(record.owner))throw refuse('Concurrent server startup failed. Retry after recovery.');
@@ -233,7 +234,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    catch(error){if(signal?.aborted)throw error;}
    if(now()<deadline)await delay(Math.min(250,deadline-now()),undefined,{signal});
   }
-  throw refuse('The existing server is still starting. Wait for its ready output.');
+  const slow=loadScale();throw refuse(`The existing server is still starting.${slow.busy?` ${slowNote(slow)} It waited ${Math.round(timeoutMs/1000)} seconds for it.`:''} Wait for its ready output.`);
  }
 
  return {checkout,existing,stop,reserve,serve,update,updateActivity,waitReady,ownerEntry:record=>request(record,'owner-entry'),custodyToken:()=>owned?.token,

@@ -6,15 +6,24 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { ensureChromium, browsersPresent } from './browser-runtime.mjs';
 import { invalid, missing, RerError } from './errors.mjs';
+import { allowedMinutes, loadScale, scaled, slowNote } from './load-scale.mjs';
 
-const browserSetupTimeout = 300000;
+const browserSetupBase = 300000;
+// A persona link is valid for 15 minutes; a wait scaled past that would outlive it.
+const personaLinkBudget = 14 * 60000;
 
 // Use the browser protocol itself: fragment exchange, cookies, server and
 // client redirects, and rendered content. No application destination is fixed.
 export async function ownerEntryReady(root, link, signal, store, { persona = false, startupLog = store?.logPath } = {}) {
- // A freshly started dev server can still be compiling its first client
- // module graph. A reattach only checks an already running application.
- const timeout = Number(process.env.RER_OWNER_READY_TIMEOUT_MS ?? (store ? 180000 : 60000));
+ // A busy computer stretches every step, so the default budget is the allowance
+ // the launch prints ("Allow up to N minutes"), one number from one source; an
+ // explicit RER_OWNER_READY_TIMEOUT_MS is taken as given. A fresh dev server can
+ // still be compiling its first client module graph, and a reattach checks an
+ // application that may be just as slow to answer.
+ const scale = loadScale(), explicit = process.env.RER_OWNER_READY_TIMEOUT_MS !== undefined;
+ const timeout = Number(process.env.RER_OWNER_READY_TIMEOUT_MS ?? Math.min(allowedMinutes(scale.load, scale.cores) * 60000, persona ? personaLinkBudget : Infinity));
+ const browserSetupTimeout = scaled(browserSetupBase, scale);
+ const slow = scale.busy && !explicit ? ` ${slowNote(scale)} The wait was lengthened to ${Math.round(timeout / 1000)} seconds for it, the allowance the launch prints.` : '';
  if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 2147483647) throw invalid('RER_OWNER_READY_TIMEOUT_MS must be positive integer milliseconds, at most 2147483647.');
  const homeOverride = process.env.RER_OWNER_BROWSER_HOME;
  if (homeOverride !== undefined && (!isAbsolute(homeOverride) || !(await stat(homeOverride).catch(() => null))?.isDirectory())) {
@@ -29,7 +38,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
   } catch (error) {
    signal?.throwIfAborted();
    if (!setupTimeout.aborted) throw error;
-   throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${browserSetupTimeout / 1000} seconds. No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
+   throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${browserSetupTimeout / 1000} seconds.${scale.busy ? ` ${slowNote(scale)}` : ''} No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
   }
  } else if (!await browsersPresent(root)) {
   throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ${rerInvocation()} verify to provision it, then run the command again.`);
@@ -39,7 +48,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  // project lookup take place in the worker with the installer's original HOME.
  const browserHome = homeOverride ?? (process.platform === 'darwin' ? userInfo().homedir : undefined);
  const entry = new URL(link), began = performance.now();
- const { result, browserExit } = await runProbe({ root, link, timeout, browserHome }, signal);
+ const { result, browserExit } = await runProbe({ root, link, timeout, browserHome, pageMs: scaled(5000, scale) }, signal);
  signal?.throwIfAborted();
  if (result?.ready) return;
  const entryName = entry.origin + entry.pathname;
@@ -52,7 +61,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  const when = stoppedAt < timeout
   ? `after ${stoppedAt} ms (readiness budget ${timeout} ms)`
   : `within ${timeout} ms`;
- const message = `Owner entry ${entryName} did not become ready ${when}. Destination ${last}${diagnostics} No ready link was announced. ${log}Check startup output, then run the command again.`;
+ const message = `Owner entry ${entryName} did not become ready ${when}. Destination ${last}${diagnostics}${slow} No ready link was announced. ${log}Check startup output, then run the command again.`;
  // The entry page reads account-bound links, but the server did not redeem one.
  const hint = "The seed's dev owner-entry route may lack the persona redeemer. See “Local dev identity and the key gate” in Base's operator-auth adoption guide (https://github.com/runeditrun/base/blob/main/modules/operator-auth/README.md#local-dev-identity-and-the-key-gate).";
  throw new RerError('owner_entry_not_ready', message, 1, persona && !result?.stopped && result?.exchanged === false ? { humanMessage: `${message} ${hint}` } : {});
