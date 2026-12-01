@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.159
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### A long temp folder
+
+- Every unix socket rer makes (the job-queue policy socket, job identity and supervisor sockets, a dev server's control socket) now fits the platform's path limit (104 bytes on macOS, 108 on Linux), falling back to `/tmp` when the temp folder's path is too long. Under a long `TMPDIR` (a Codex sandbox, a nested temp folder) `rer build` and `rer deploy --remove` had stopped with `ENOENT chmod <TMPDIR>/rer-policy-<id>.sock`.
+
 ## 0.2.158
 
 Signed: Run Edit Run fleet, 2026-12-01.
