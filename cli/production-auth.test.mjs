@@ -97,9 +97,9 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.ok(said(invalid).includes('is not an address') && said(invalid).includes('--env-file deploy.env') && !said(invalid).includes('invalid-sender'),said(invalid));
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=you@example.com\n');
  assert.ok(said(await run()).includes('example.com, which is reserved'),'a fixture domain is named as one');
- await writeFile(join(f.root,'deploy.env'),'# mail\nexport PRODUCT_MAIL_FROM=hello@acme-co.io\n');
+ await writeFile(join(f.root,'deploy.env'),`# mail\nexport PRODUCT_MAIL_FROM=${productionSender}\n`);
  const unparsed=said(await run());
- assert.ok(unparsed.includes('deploy.env:2 is not a NAME=VALUE line') && unparsed.includes('--env-file deploy.env') && !unparsed.includes('acme-co'),unparsed);
+ assert.ok(unparsed.includes('deploy.env:2 is not a NAME=VALUE line') && unparsed.includes('--env-file deploy.env') && !unparsed.includes(productionSender),unparsed);
  await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM='${other}'\n`);
  assert.equal((await run()).code,0,'a single-quoted sender, as a shell file writes it, is the sender inside the quotes');
  // A secret change cannot bind a placeholder sender either: a later redeploy trusts what the Worker holds.

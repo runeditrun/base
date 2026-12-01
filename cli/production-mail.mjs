@@ -43,7 +43,7 @@ const senderRule = value => {
 };
 /** The refusal for a MAIL_FROM that is set but is no real sender: where it came from, the rule it broke, a valid shape,
  * the one edit, and the command to run next. */
-export const senderProblem = (value, source, fix, again) => `MAIL_FROM (from ${source}) ${senderRule(value)}. A valid value is a mailbox on your mail provider's verified domain, such as hello@yourcompany.com or Your Company <hello@yourcompany.com>. ${fix}, then run ${again}.`;
+export const senderProblem = (value, source, fix, again) => `MAIL_FROM (from ${source}) ${senderRule(value)}. A valid value is a mailbox on your mail provider's verified domain: name@domain or Display Name <name@domain>. ${fix}, then run ${again}.`;
 // The MAIL_PROVIDER values a deploy accepts, with `none` only for a seed that signs its owner in without mail.
 export const providerChoices = mailOffSignIn => `${providers.slice(0, -1).join(', ')} or ${providers.at(-1)}${mailOffSignIn ? ', or none to turn outbound email off' : ''}`;
 
