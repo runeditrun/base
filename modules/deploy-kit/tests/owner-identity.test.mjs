@@ -16,10 +16,14 @@ const declaration = {version:1,project:'runeditrun/penny',compatibilityDate:'202
 async function setup(t, declared = declaration) {
   const provider = ownerProvider({creationDates:true}); t.after(() => provider.close());
   const dir = await realpath(await mkdtemp(join(tmpdir(),'owner-identity-'))); t.after(() => rm(dir,{recursive:true,force:true}));
-  const api = cloudflare(provider);
+  // Cloudflare can take longer than the 90 s readiness window to turn a new Worker's route on (walk h's rig took 26.5 s).
+  let now = 0;
+  const fetch = async (input, init = {}) => { if (init.method === 'POST' && new URL(input).pathname.endsWith('/subdomain')) now += 95_000; return provider.fetch(input, init); };
+  const api = cloudflare({...provider,fetch});
   const target = await ownerTarget(api,{project:declaration.project,environment:'production'});
   const artifact = build('export default {scheduled() {},fetch(){return new Response("first")}}');
-  const args = {api,target,artifact,plan:ownerPlan(target,declared,artifact),statePath:join(dir,'state.json'),fetch:provider.fetch};
+  const args = {api,target,artifact,plan:ownerPlan(target,declared,artifact),statePath:join(dir,'state.json'),fetch:provider.fetch,
+    healthOptions:{now:() => now,sleep:async ms => { now += ms; }}};
   return {...provider,args};
 }
 function change(args) {
@@ -31,6 +35,8 @@ test('Worker ownership checks each receipt identity even if a replacement preser
   for (const field of ['versionId','deploymentId','etag']) await t.test(field, async t => {
     const {args,state} = await setup(t);
     await ownerDeploy(args);
+    // The first deploy comes up whole after a slow route switch: the readiness wait starts once route and schedules are on.
+    assert.equal(state.subdomain,true); assert.deepEqual(state.schedules.map(row => row.cron),['* * * * *']);
     // Settings and the old fingerprint remain intact; only the provider identity changes.
     if (field === 'versionId') {
       state.version.id = randomUUID(); state.deployments[0].versions[0].version_id = state.version.id;
