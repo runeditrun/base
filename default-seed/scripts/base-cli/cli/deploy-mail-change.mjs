@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { missing, refuse } from './errors.mjs';
 import { realSender } from './production-mail.mjs';
 import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
@@ -12,7 +12,6 @@ import { RerError } from './errors.mjs';
 import { hostedMailCredentials } from './hosted-mail.mjs';
 import { deliveryDeclarationSources } from './delivery-declarations.mjs';
 import { sourcePath } from '../modules/delivery-producer/migrations.mjs';
-import { shared } from './shared.mjs';
 import { registerHistoryInstallation, preparationDatabase } from './agent-history-database.mjs';
 import { verificationRpc } from './agent-rpc.mjs';
 import { hostedOrigins } from './hosted-hosts.mjs';

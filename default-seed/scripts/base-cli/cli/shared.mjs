@@ -5,3 +5,4 @@ import { fileURLToPath } from 'node:url';
 const portable = basename(dirname(fileURLToPath(new URL('../', import.meta.url)))) === 'scripts';
 export const onboardingURL = new URL(portable ? '../../base-onboarding/' : '../onboarding/', import.meta.url);
 export const shared = file => import(new URL(file, onboardingURL));
+export const { rerInvocation, rememberRerInvocation } = await shared('rer-invocation.mjs');

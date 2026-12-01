@@ -1,8 +1,7 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { shared } from './shared.mjs';
 import { contained } from './project.mjs';
 import { invalid, missing, refuse } from './errors.mjs';
 import { loopback } from './parse.mjs';

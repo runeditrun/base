@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../../shared.mjs';
 import { existsSync, realpathSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, delimiter, resolve } from 'node:path';

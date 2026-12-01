@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';

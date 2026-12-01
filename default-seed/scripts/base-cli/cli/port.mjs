@@ -1,10 +1,9 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { readJson } from '../modules/job-queue/storage.mjs';
 import { serversDirectory, stopInstruction } from './server-registry.mjs';
-import { shared } from './shared.mjs';
 import { refuse } from './errors.mjs';
 
 export const defaultPort = 8787;

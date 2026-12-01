@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 // Read-only setup facts shared by the launcher, list and portable Business carry.
 // Vendored commands cannot import global/launch, so these rules live with the CLI.
 import { createHash } from 'node:crypto';
@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { serversDirectory } from './server-registry.mjs';
 import { exactVersion } from './package-mode.mjs';
-import { shared } from './shared.mjs';
 
 async function readJson(path) {
  try { return JSON.parse(await readFile(path, 'utf8')); }

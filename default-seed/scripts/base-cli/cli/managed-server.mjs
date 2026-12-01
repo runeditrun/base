@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { launchSummary } from './run-transfers.mjs';
 import { readySummary } from './ready-summary.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
@@ -13,7 +13,6 @@ import { runtimeFrontDoor } from './runtime-front-door.mjs';
 import {serverResources} from './server-resources.mjs';
 import { productionBuild } from './preview-cache.mjs';
 import {localSettingKeys} from './settings.mjs';
-import { shared } from './shared.mjs';
 import { availablePort,selectedOrigin,stateSafety,refuseLegacyProcess } from './local.mjs';
 import { tools } from './inspect.mjs';
 import { invalid,missing,refuse,RerError,lifecycleError } from './errors.mjs';

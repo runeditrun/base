@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import {adoptEdition} from '../edition-authoring/adopt.mjs';
 import {resolve} from 'node:path';
 import {refreshCopies, options as copyOptions} from '../edition-authoring/base-copies.mjs';

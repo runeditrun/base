@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { execFileSync } from 'node:child_process';
 import { refuse } from './errors.mjs';
 import { deployAgain } from './deploy-inputs.mjs';

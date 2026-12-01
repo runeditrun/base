@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 // The Base hydration check (SEED-COMMAND-CONTRACT.md, "Hydration units"). rer
 // verify runs it on the production build served as rer deploy hosts it; run it on
 // its own against a running rer dev or rer preview with --origin:

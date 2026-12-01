@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { Readable } from 'node:stream';
 import { createReadStream } from 'node:fs';
 import { diffArchives } from '../modules/portability/diff.mjs';

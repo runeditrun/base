@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { shellQuote } from './node-runtime-cache.mjs';
 // The one line a finished export ends with: which copy it exported, the
 // archive, its size and what it holds.

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 // The front door's protocol (version 1). The door itself lives in the global
 // `rer` package, which bundles this file; each checkout's pinned copy reads the
 // same state, so the two meet only here.
@@ -28,7 +28,6 @@ import { identity } from '../modules/job-queue/identity.mjs';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
 
 export const doorProtocol = 1;
 export const defaultDoorPort = 8700;

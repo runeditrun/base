@@ -1,10 +1,9 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { createInterface } from 'node:readline/promises';
 import { invalid, missing, refuse } from './errors.mjs';
 import { validOwnerName } from './parse.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { savedSetupAnswers, rememberSetupAnswers } from './setup-answers.mjs';
-import { shared } from './shared.mjs';
 import { heldDeployments } from './deployment-record.mjs';
 import { deployBusiness } from './deploy-business.mjs';
 import { serverSaid, toolRefusal, refusalView } from './business/refusal.mjs';

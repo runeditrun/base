@@ -1,9 +1,8 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { lstat, readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { contained } from './project.mjs';
-import { shared } from './shared.mjs';
 import { origin, loopback, listenHost } from './parse.mjs';
 import { refuse } from './errors.mjs';
 import { defaultPort, firstFreePort, busyPortMessage } from './port.mjs';

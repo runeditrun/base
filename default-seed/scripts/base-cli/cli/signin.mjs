@@ -1,9 +1,8 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
-import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
 import { deployDiagnostic, providerRefusal, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';

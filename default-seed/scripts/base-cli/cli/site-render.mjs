@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 // Child of `rer build --site` and `rer dev`: builds the seed's declared site
 // entry with the checkout's own Vite for Node (an SSR build), loads it and
 // calls its sitePages({ styles }), then writes the static run site: "/" to
@@ -13,7 +13,6 @@ import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 // page; one that does not parse stops the build, naming its lines. `hosting`
 // (cli/site-hosting.mjs) is what its /docs/hosting page says.
 // Usage: node site-render.mjs ROOT ENTRY OUTPUT [CONFIG]
-import { shared } from './shared.mjs';
 const { seedIcons, readIconFiles } = await shared('icon-files.mjs');
 import { cp, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
