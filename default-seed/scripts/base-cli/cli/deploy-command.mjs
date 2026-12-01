@@ -78,7 +78,7 @@ export async function hostedDeployNeeds(project) {
  const selfOff = none && relayDeclarations(declaration).every(Boolean) && (pinnedSenderAcquisition(root) || !await pinnedOwnerController(root, adapter.deploy));
  let { signIn } = (selfOff ? await auth({ ...env, MAIL_PROVIDER: 'none', [providerName]: 'none' }).catch(() => undefined) : undefined) ?? await auth(env) ?? {};
  if (none && !selfOff && signIn) signIn = `${providerName}=none to deploy with mail off (sign in with ${signInCommand}), or ${signIn}`;
- return neededForRealDeploy({ declaration, env, signIn });
+ return neededForRealDeploy({ declaration, env, signIn, setupManifest });
 }
 
 export function deployCommand(context) {
@@ -121,7 +121,7 @@ async function deployScoped(context) {
   const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
   const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
   const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
-  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
+  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
   if (!context[deferDryRunSummary]) {
    if (mailOff) store.report(mailOffNotice(mailOff, options.environment ?? 'production'), { names: mailOff.credentialNames });
    // The one completion line: rer's own plan step (or its deliberate skip) succeeded. A hook's own line says only that the hook finished.
