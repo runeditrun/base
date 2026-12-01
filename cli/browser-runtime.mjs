@@ -4,6 +4,7 @@ import { rerInvocation, shared } from './shared.mjs';
 // launches a browser or downloads anything. The browser itself downloads on
 // the first command that needs it (rer verify, or rer run of a Playwright
 // script), never during rer install: a deploy-only owner never fetches it.
+import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
@@ -15,6 +16,10 @@ export const browserDownload = `${rerInvocation()} verify downloads the required
 export function checkoutPlaywright(root, { required = true } = {}) {
  const require = createRequire(join(root, 'package.json'));
  for (const name of ['playwright-core', '@playwright/test', 'playwright']) {
+  // Only a package in the checkout's own node_modules: one found through
+  // NODE_PATH (some cloud images set it) or a folder above the checkout pins
+  // another Chromium revision than the checkout's own tests run.
+  if (!existsSync(join(root, 'node_modules', name, 'package.json'))) continue;
   let entry;
   try { entry = require.resolve(name); } catch (error) { if (error.code === 'MODULE_NOT_FOUND') continue; throw error; }
   const playwright = require(name);

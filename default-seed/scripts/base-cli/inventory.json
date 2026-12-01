@@ -523,7 +523,7 @@
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
-      "sha256": "44519e7587db7589f831453e14a791c3dafee45e70a5048081ce5d63a877b4f2"
+      "sha256": "9bb1bb7dfcbea82a209449d9aaaac1124baa39d6b1c835795170c268c99edb21"
     },
     "cli/business/agent-args-file.mjs": {
       "source": "cli/business/agent-args-file.mjs",

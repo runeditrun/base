@@ -2,6 +2,66 @@
 
 To set this seed up for a company (its name, brand and data, or a deploy to its own Cloudflare account), follow [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness): its `README.md`, then `skills/bring-it-up`.
 
+## In a checkout of this repository
+
+You cloned it, or you are an agent working in it. From the checkout root:
+
+```sh
+npx -y --cache .rer-home/npm @runeditrun/rer@PIN install
+npx -y --cache .rer-home/npm @runeditrun/rer@PIN setup --owner-email you@example.com
+npx -y --cache .rer-home/npm @runeditrun/rer@PIN dev
+```
+
+`PIN` is the exact `@runeditrun/rer` version this checkout's `package.json` pins
+in `devDependencies`; print it with
+`node -p "require('./package.json').devDependencies['@runeditrun/rer']"`. That pin
+is the rer version for this checkout, so this README never names one. Below,
+`rer VERB` means `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB` from the
+checkout root, never a bare `rer` from PATH (an older global `rer` can win
+there). A checkout whose `package.json` has no such pin carries its own copy of
+rer, which any launcher version runs. These lines need Node 22 or later; without
+it, the installer in the next section brings its own.
+
+`dev` prints `RER_READY` and a sign-in link (`RER_OPEN`). Stop it with
+`rer dev --stop`.
+
+### First run on a new machine: the browser
+
+`rer dev` checks the owner sign-in in headless Chromium before it prints
+`RER_OPEN`, and the browser tests run in Chromium. Both use this checkout's own
+Playwright (`@playwright/test` in `package.json`) and the Chromium revision it
+pins, so there is one browser to install. `rer dev` downloads it on first need,
+which can take several minutes. To fetch it ahead (a new machine, or after the
+Playwright pin changes), run this after `rer install`:
+
+```sh
+node node_modules/@playwright/test/cli.js install chromium
+```
+
+If `NODE_PATH` names a global Playwright (some cloud images set one), run these
+commands with `NODE_PATH` unset so nothing outside the checkout is picked up.
+
+## Without a checkout: launch by name
+
+To start from nothing, launch by repository name. This clones a new checkout
+into `run-foundation`, so do not use it inside an existing one:
+
+```sh
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-foundation
+```
+
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line above and write that number into every command, as rer's own
+messages do. It clones the repository, installs the pinned dependencies, sets up a local owner on
+a free port, starts the real app and prints `RER_READY` and a sign-in link. Without Node 22 or
+later, run `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-foundation`
+instead; it brings its own Node. From then on you are in a checkout: use the section above.
+A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install`.
+
+## Data move-in
+
 For a product that offers data move-in, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
 
@@ -20,36 +80,7 @@ When adding data move-in, mount the shared door and build `/app/import` before
 publishing that workflow; do not add a separate importer. Follow Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
-Start it with one line:
-
-```sh
-npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
-npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-foundation
-```
-
-`VERSION` is one rer version for the whole session: the newest npm has listed for at least
-10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
-Print it once with the first line above and write that number into every command, as rer's own
-messages do.
-
-It clones the repository into `run-foundation`, installs the pinned
-dependencies, sets up a local owner on a free port, starts the real app and
-prints `RER_READY` and a sign-in link. To set up without starting, run
-`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION setup just-every/run-foundation`. Without Node 22 or
-later, run `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-foundation`
-instead; it brings its own Node. To start it again later, run
-`cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev`. A person who wants a bare `rer`
-can run `npx -y @runeditrun/rer cli install`; below, `rer VERB` is
-`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB` otherwise.
-
-This edition is runnable after composition. Inside the composed edition's
-checkout, to install for a real owner, run the verbs yourself:
-
-```sh
-rer install
-rer setup --owner-email you@example.com
-rer dev
-```
+## How the commands behave
 
 Commands that run project work select the exact Node version declared by the
 project. They use an exact matching installed runtime or a checksum-verified
@@ -132,13 +163,13 @@ Archive restore requires an empty destination and explicit confirmation. Use
 the signed-in import door when bringing records in.
 
 `verify` ends by loading each public page of the production build in Chromium to
-prove its sections hydrate as separate units (`src/base/hydration/README.md`); run
-`pnpm exec playwright install chromium` once on a new machine.
+prove its sections hydrate as separate units (`src/base/hydration/README.md`); it
+uses the browser from "First run on a new machine" above.
 
 Reset is destructive local cleanup. Archive restore requires an empty destination and
 explicit confirmation. Use `rer describe` to inspect the
-checkout's actual commands and flags. The maintained pins are Node 22.20.0 and
-pnpm 10.12.4. Read `RUN-LOCALLY.md` for data custody, deploy requirements and
+checkout's actual commands and flags. The Node and pnpm versions are the ones
+`package.json` pins (`engines.node`, `packageManager`). Read `RUN-LOCALLY.md` for data custody, deploy requirements and
 remote-transfer support.
 
 ## Foundation scope
