@@ -3,9 +3,8 @@ import { deployEnvironment } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { contained } from './project.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
-import { mailbox } from './parse.mjs';
+import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { mailOffSignInCommand } from './production-mail.mjs';
-import { shared } from './shared.mjs';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { join } from 'node:path';
 
@@ -79,27 +78,20 @@ function httpsOrigin(value) {
 
 // The owner's address as the deploy reads it, under the name the seed declares
 // (its owner-claim field, else its installer's email input, else OWNER_EMAIL):
-// the environment, an --env-file, else the checkout's saved owner setting.
+// the environment or an --env-file, and for an owner-claim field the checkout's
+// saved owner setting. Normalized as the tool's own sign-in normalizes it.
 async function ownerEmail(root, options, declaration, setupManifest, adapter, again) {
- const settings = adapter.hooks?.secrets ?? adapter.settings;
- const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+ const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
  const binding = setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField ?? adapter.input?.names?.email ?? 'OWNER_EMAIL';
  const name = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(item => item?.binding === binding)?.environment ?? binding;
- let value = env[name]?.trim().toLowerCase();
- if (!value && settings) {
-  const { readSettings } = await shared('adapter-settings.mjs');
-  const saved = (await readSettings(root, settings)).values[binding];
-  if (typeof saved === 'string') value = saved.trim().toLowerCase();
- }
- if (!value) throw missing(`~/.local/bin/rer signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
- if (!mailbox(value)) throw invalid(`${name} is not a plain mailbox address. Correct it, then run ${again}.`);
- return value;
+ if (!env[name]?.trim()) throw missing(`~/.local/bin/rer signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
+ try { return normalizeEmail(env[name]); }
+ catch { throw invalid(`${name} is not a mailbox address. Correct it, then run ${again}.`); }
 }
 
 // The tool's own words, as plain text: a JSON answer's message/error/status, else its text.
 async function toolWords(response) {
- let text = '';
- try { text = (await response.text()).slice(0, 64 * 1024); } catch {}
+ const text = await capped(response, 64 * 1024);
  const location = response.headers.get('location');
  let words = text;
  try {
@@ -108,6 +100,24 @@ async function toolWords(response) {
  } catch {
   if (/^\s*</.test(text)) words = (/<title[^>]*>([^<]*)<\/title>/i.exec(text)?.[1] ?? '').trim() || '(an HTML page)';
  }
- words = words.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
- return [words, location ? `(Location: ${location.slice(0, 300).replace(/[\u0000-\u001f\u007f-\u009f]/g, '')})` : ''].filter(Boolean).join(' ');
+ words = plain(words).replace(/\s+/g, ' ').trim().slice(0, 500);
+ return [words, location ? `(Location: ${plain(location.slice(0, 300))})` : ''].filter(Boolean).join(' ');
+}
+
+// Control and format characters (escape sequences, bidi overrides) never reach the terminal.
+const plain = text => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ');
+
+// At most `limit` bytes of the body: the rest is never read.
+async function capped(response, limit) {
+ const reader = response.body?.getReader(), chunks = [];
+ let size = 0;
+ try {
+  while (reader && size < limit) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   chunks.push(value); size += value.byteLength;
+  }
+ } catch { /* What arrived before a broken body is still the tool's answer. */ }
+ finally { reader?.cancel().catch(() => {}); }
+ return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit));
 }
