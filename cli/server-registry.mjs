@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { createConnection, createServer } from 'node:net';
 import { randomUUID, createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';

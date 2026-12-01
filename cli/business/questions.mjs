@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { randomUUID } from 'node:crypto';
 import { Api, identifier } from './api.mjs';
 import { sensitive } from './detector.mjs';

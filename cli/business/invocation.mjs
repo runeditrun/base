@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 
 export function businessCommand(verb) {
  return `${rerInvocation()} business ${verb}`;

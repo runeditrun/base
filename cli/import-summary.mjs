@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 // Only declared safe replacement values and aggregate counts reach the terminal.
 export function importSummary(details = {}) {
  const { input, tables, target = 'local', objects, captureLog, nextCommand = `${rerInvocation()} setup` } = details;

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 // Door mode for one checkout: its saved origin is http://NAME.localhost:PORT,
 // it serves on 127.0.0.1:<OS-assigned port> behind the machine's front door,
 // and its probes go straight to that port (never through the door). A saved
@@ -10,7 +10,6 @@ import { claimSiteName, doorHost, doorOrigin, doorProtocol, doorSecretHeader, do
 import { refuse } from './errors.mjs';
 import { firstFreePort } from './port.mjs';
 import { localSettingKeys } from './settings.mjs';
-import { shared } from './shared.mjs';
 
 const moveRecord = '.rer/local/door-move.json';
 

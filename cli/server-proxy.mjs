@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { setupCommand } from './setup-command.mjs';
 import { scanCommand } from './scan-command.mjs';
 import { connect } from './connect.mjs';

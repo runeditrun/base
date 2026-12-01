@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import '../sqlite-notice.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';

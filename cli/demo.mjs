@@ -1,9 +1,8 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { missing, refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
 import { requiredLocalSettings } from './settings.mjs';
 import { contained } from './project.mjs';
 import { demoRunDeclaration } from '../modules/demo/declaration.mjs';

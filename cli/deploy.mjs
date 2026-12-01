@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
@@ -6,7 +6,6 @@ import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
-import { shared } from './shared.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';

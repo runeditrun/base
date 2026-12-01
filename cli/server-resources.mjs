@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import {loadavg,tmpdir} from 'node:os';
 import {statfs,lstat,readdir} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';

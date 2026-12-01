@@ -1,4 +1,4 @@
-import { rememberRerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rememberRerInvocation } from './shared.mjs';
 import './sqlite-notice.mjs';
 import {authoringVerbs} from './contract.mjs';
 import { parse, help } from './parse.mjs';

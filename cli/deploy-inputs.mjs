@@ -1,7 +1,6 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
 import { relative } from 'node:path';
-import { shared } from './shared.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';

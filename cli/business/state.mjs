@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { mkdir, readFile, readdir, writeFile, rename, chmod, open, unlink, rm, rmdir, lstat, utimes } from 'node:fs/promises';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

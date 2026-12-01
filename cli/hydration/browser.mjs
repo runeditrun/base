@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 // Chromium from the seed's own Playwright, the two ways of serving pages to it
 // (the production build as rer deploy hosts it, or a running origin), and one
 // load: scripts held until the probe releases them, every external request aborted.

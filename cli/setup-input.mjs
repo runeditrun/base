@@ -1,11 +1,10 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import {randomBytes} from 'node:crypto';
 import {readFile,realpath} from 'node:fs/promises';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
 import {relative} from 'node:path';
 import {contained} from './project.mjs';
-import {shared} from './shared.mjs';
 import {localSettingKeys} from './settings.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';

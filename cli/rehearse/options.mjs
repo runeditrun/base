@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import {resolve} from 'node:path';
 import {invalid} from '../errors.mjs';
 

@@ -1,7 +1,6 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
 import { busyPortMessage } from './port.mjs';
 
 // Bind the actual serving socket, including the race after a successful

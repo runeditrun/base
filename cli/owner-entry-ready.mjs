@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { Worker } from 'node:worker_threads';
 import { createInterface } from 'node:readline';
 import { userInfo } from 'node:os';

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { deployVariableClause } from './deploy-variables.mjs';
 import { browserDoctor } from './browser-runtime.mjs';
 import { dependencyDoctor } from './dependency-doctor.mjs';
@@ -9,7 +9,6 @@ import { delimiter, dirname, resolve } from 'node:path';
 import { authoringVerbs, aliases, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, verbs, releaseFlags } from './contract.mjs';
 import { runningVersion } from './version.mjs';
 import { contained, readPackage } from './project.mjs';
-import { shared } from './shared.mjs';
 import { missing } from './errors.mjs';
 import { projectNodePin } from './node-runtime-discovery.mjs';
 import { localSettingKeys, requiredLocalSettings } from './settings.mjs';

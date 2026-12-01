@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { refuse } from './errors.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
 import { hookState } from './deploy-hook-record.mjs';

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { heldDeployments } from './deployment-record.mjs';
 import { invalid } from './errors.mjs';
 import { hostedExportCommand } from './hosted-export-command.mjs';

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { Api } from './api.mjs';
 import { mcpClient, ownerLink } from './questions.mjs';
 import { paired } from './local-commands.mjs';

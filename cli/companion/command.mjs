@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { open, unlink } from 'node:fs/promises';

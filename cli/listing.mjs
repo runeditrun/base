@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { writeListing } from '../modules/release/listing.mjs';
 import { previousListing } from '../modules/release/previous-listing.mjs';
 

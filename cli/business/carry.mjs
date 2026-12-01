@@ -1,5 +1,5 @@
 import { businessCommand } from './invocation.mjs';
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { Api } from './api.mjs';
 import { createCredentialStore } from './keychain.mjs';
 import { credentialLocation } from './credential-file.mjs';

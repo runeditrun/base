@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { realpath, readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { saveState } from './state.mjs';

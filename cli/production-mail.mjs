@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 import { readFile } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { refuse } from './errors.mjs';

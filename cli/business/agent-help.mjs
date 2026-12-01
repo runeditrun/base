@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { rows, families } from './agent-table.mjs';
 
 const verb = name => name.split(' ')[1];

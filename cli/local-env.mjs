@@ -1,6 +1,5 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
 import { refuseLocalEnvFiles } from '../modules/deploy-kit/local-only.mjs';
 
 // Wrangler (and the Cloudflare Vite plugin through it) reads .dev.vars, then .env

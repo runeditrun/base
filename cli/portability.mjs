@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { lstat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { relative } from 'node:path';
@@ -7,7 +7,6 @@ import { readLegacyArchive } from '../modules/portability/format.mjs';
 import { fileRecords } from '../modules/portability/files.mjs';
 import { RerError, refuse } from './errors.mjs';
 import { policyModuleURL, serializablePolicy } from './portability-policy.mjs';
-import { shared } from './shared.mjs';
 import { emptyNativePreflight } from './portability-empty.mjs';
 import { withManagedDataImport } from './managed-data.mjs';
 import { ledgerRefusal } from './ledger-refusal.mjs';

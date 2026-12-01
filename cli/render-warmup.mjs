@@ -1,5 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
-import { shared } from './shared.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { RerError } from './errors.mjs';
 
 // `rer dev` serves modules on demand: the app's first document render loads its

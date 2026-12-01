@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { join } from 'node:path';
 import { installService, removeService } from './service.mjs';
 import { installPermissions, removePermissions } from './permissions.mjs';

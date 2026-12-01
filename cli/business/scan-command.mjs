@@ -1,4 +1,4 @@
-import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { scan } from './scan.mjs';
 import { localCause } from './errors.mjs';
 

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 // Presentation only: the structured error and its captured step stay intact.
 
 export function humanError(error, { retry } = {}) {

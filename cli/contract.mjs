@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation } from './shared.mjs';
 export const pins = Object.freeze({ node: '22.20.0', pnpm: '10.12.4' });
 // What a server start applies when the person sets nothing (RER_SERVER_LIMIT,
 // RER_SERVER_IDLE_SECONDS or --idle-timeout). describe reports them.

@@ -1,4 +1,4 @@
-import { rerInvocation } from '../onboarding/rer-invocation.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
 import { linkDependencies } from './dependencies.mjs';
@@ -7,7 +7,6 @@ import { localDefaultsVariable } from './setup-input.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { shared } from './shared.mjs';
 import { tools, doctor } from './inspect.mjs';
 import { availablePort, selectedOrigin, setupInput, stateSafety, refuseLegacyProcess } from './local.mjs';
 import { missing, refuse, RerError, lifecycleError, retainTransferFailure } from './errors.mjs';
