@@ -19,16 +19,16 @@ forces a full check, while `pnpm run build` builds the real Worker and assets.
 
 ## Run it locally
 
-Install the `rer` command once with the installer script on the RER site
-(`curl -fsSL https://runeditrun.com/install.sh | sh`, which brings its own Node
-when there is none), or with `npx -y @runeditrun/rer cli install` when Node 22
-or later is on PATH.
-From this seed's root, `rer dev` alone launches it: it installs dependencies,
-sets up a local owner on a free port, starts the app and prints `RER_READY` and
-a sign-in link. After the installer script, a terminal without `~/.local/bin` on
-PATH needs `export PATH="$HOME/.local/bin:$PATH"` before a bare `rer dev`, or it
-says `rer: command not found` (add that line to your shell startup file to keep
-it; `"$HOME/.local/bin/rer" cli path` shows the line for your shell).
+With Node 22 or later, run `rer` through npx from this seed's root; nothing is
+installed and PATH is untouched. `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev` alone launches it:
+it installs dependencies, sets up a local owner on a free port, starts the app and
+prints `RER_READY` and a sign-in link. Without Node, the installer script
+(`curl -fsSL https://runeditrun.com/install.sh | sh`) brings its own. A person who
+wants a bare `rer` can run `npx -y @runeditrun/rer cli install`; below,
+`rer VERB` is `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB` otherwise.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes, which the first command in `RUN-LOCALLY.md` prints (`@latest` can name a version npm
+cannot install yet for minutes after each publish).
 To install for a real owner, run the verbs yourself:
 
 ```sh
@@ -42,9 +42,12 @@ project. They use an exact matching installed runtime or a checksum-verified
 copy cached at `~/.rer/node/node-vVERSION-PLATFORM-ARCH/`; when needed on
 supported platforms, the runner retrieves the official Node release and checks
 its SHA-256 against `SHASUMS256.txt`. It does not change global Node installations.
-Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
-or acquisition fails, the command reports a repair invocation in this form:
-`npm exec --yes --package=node@VERSION -- node SCRIPT VERB --cwd PROJECT`.
+Set `RER_NODE_AUTO=0` to disable automatic selection. One fetch of a release
+runs at a time: sibling checkouts and commands that need it wait and then use
+its verified copy. If selection is disabled or the fetch fails, the message says
+what to do next. Run the project's own pnpm commands as `rer pnpm ARGS` (a pin
+update: `rer pnpm add -D -E @runeditrun/rer@VERSION`): it uses the pnpm and Node
+the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
@@ -213,6 +216,10 @@ same Cloudflare credentials. It prints a one-time owner sign-in link that works
 once, only for the owner, and expires within 15 minutes. Its use is recorded in
 the owner's audit log. Signed in that way, correct the address under "Your
 sign-in email" in Operator access.
+The same command is the agent's own proof session after deploy: it sends no
+mail and leaves the owner's mailed sign-in link valid. A failure names the
+Cloudflare call, HTTP status and error, or the local error when no Cloudflare
+answer came.
 
 Optional `AUTH_ALLOW_LIST` is a comma-separated additional email restriction,
 including the owner when enabled. `AUTH_IP_LIMIT` and `AUTH_EMAIL_LIMIT`

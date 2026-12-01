@@ -1,0 +1,43 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ownerDeploy } from './deploy.mjs';
+
+// Released pins predate an identity marker. Compare the actual callback with
+// one made by the checkout's own exported factory. Function metadata is also
+// used by seed wrappers and copying it does not copy the implementation.
+export async function pinnedOwnerController(root, deploy) {
+ if (typeof deploy !== 'function' || !deploy.managesHostedOwner || typeof deploy.declaration !== 'string') return false;
+ let entry;
+ try { entry = createRequire(join(root, 'package.json')).resolve('@runeditrun/rer/deploy'); }
+ catch (error) {
+  if (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED') return false;
+  throw error;
+ }
+ const pinned = await import(pathToFileURL(entry));
+ if (typeof pinned.ownerDeploy !== 'function' || pinned.ownerDeploy === ownerDeploy) return false;
+ const source = fn => Function.prototype.toString.call(fn);
+ // A second installation of the current controller can run its own deploy,
+ // including its usual Business mail behavior.
+ if (source(pinned.ownerDeploy) === source(ownerDeploy)) return false;
+ const original = pinned.ownerDeploy(deploy.declaration, {});
+ return source(deploy) === source(original);
+}
+
+// The Business sender request first shipped in rer 0.2.138. A routed deploy keeps the mail behavior its own pin had:
+// it asks for a sender when the checkout's installed rer is 0.2.138 or later, and never below. The version is read
+// beside the entry the pin exports as ./deploy, because not every pin exports its package.json.
+export function pinnedSenderAcquisition(root) {
+ let directory;
+ try { directory = dirname(createRequire(join(root, 'package.json')).resolve('@runeditrun/rer/deploy')); }
+ catch { return false; }
+ for (let up = 0; up < 4; up++, directory = dirname(directory)) {
+  let manifest;
+  try { manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')); } catch { continue; }
+  if (manifest.name !== '@runeditrun/rer') continue;
+  const core = /^(\d+)\.(\d+)\.(\d+)/.exec(manifest.version ?? '')?.slice(1).map(Number);
+  return Boolean(core) && (core[0] > 0 || core[1] > 2 || core[1] === 2 && core[2] >= 138);
+ }
+ return false;
+}

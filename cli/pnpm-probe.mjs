@@ -6,9 +6,10 @@ import { shared } from './shared.mjs';
 // The package manager never sees the caller's credentials. A failed probe's
 // error carries `reason`: what pnpm did instead of printing its version.
 export async function probePnpm(root, store, signal, env = process.env, timeoutMs = 10000) {
- const { dependencyEnvironment } = await shared('dependency-environment.mjs');
+ const { dependencyEnvironment } = await shared('dependency-environment.mjs'), { packageManagerDeath } = await shared('package-manager-death.mjs');
  const timeout = AbortSignal.timeout(timeoutMs), probeSignal = AbortSignal.any([signal, timeout].filter(Boolean));
  let child, result, cleanup, version = '', errors = '';
+ const started = Date.now();
  // Redact before bounding the text: a limit must not cut through a secret.
  const filter = store.redactionStream(text => { errors = (errors + text).slice(-4096); });
  try {
@@ -27,7 +28,8 @@ export async function probePnpm(root, store, signal, env = process.env, timeoutM
   : cleanup ? `pnpm --version exited ${code}; process cleanup failed: ${cleanup}`
   : code === null ? `pnpm --version was stopped by ${exitSignal}`
   : `pnpm --version exited ${code}${line ? `: ${line}` : ''}`;
- const diagnostic = `Command: pnpm --version\nExit code: ${code ?? 'none'}; signal: ${exitSignal ?? 'none'}\nStderr (redacted):\n${errors.trim() || '(no stderr)'}`;
+ const death = timeout.aborted ? undefined : packageManagerDeath({ command: 'pnpm --version', signal: exitSignal, exitCode: code, elapsedMs: Date.now() - started, output: errors, env: dependencyEnvironment(env) })?.map(line => store.redact(line));
+ const diagnostic = `Command: pnpm --version\nExit code: ${code ?? 'none'}; signal: ${exitSignal ?? 'none'}\n${death ? death.join('\n') + '\n' : ''}Stderr (redacted):\n${errors.trim() || '(no stderr)'}`;
  const message = `The pinned pnpm version probe failed (${reason}).\n${diagnostic}\nSelect the documented tool.`;
  throw Object.assign(missing(message), { reason, diagnostic });
 }

@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
+import { applyRerHome } from './rer-home.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
 const environment = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC' });
-const run = (root, args, entry = cli, env = environment()) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout: 20000 });
+const run = (root, args, entry = cli, env = environment(), timeout = 20000) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout });
 async function project(t) {
  const root = await mkdtemp(join(tmpdir(), 'rer-independent-'));
  t.after(() => rm(root, { recursive: true, force: true }));
@@ -55,6 +57,23 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  assert.deepEqual(output[0], { version: 1, verb: 'verify', event: 'result', ok: true, exitCode: 0, childExitCode: 0, signal: null });
  assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line => line.startsWith('['))), args);
  assert.deepEqual((await readdir(p.root)).sort(), ['OPERATIONS.json', 'task.mjs']);
+ const describe = () => {
+  const result = p.run(['describe', '--json']);
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  return JSON.parse(result.stdout);
+ };
+ assert.equal(describe().regionalSetup, undefined);
+ const regionalSetup = { path: '/app/settings', countries: ['AU'], currencies: ['AUD'], taxProfiles: { AU: ['GST'] } };
+ await writeFile(join(p.root, 'seed.json'), JSON.stringify({ id: 'example', regionalSetup }));
+ assert.deepEqual(describe().regionalSetup, regionalSetup);
+
+ p.descriptor.commands.dev = p.descriptor.commands.verify; await p.save();
+ const devArgs = ['--port', 'project-owned', '--host', '0.0.0.0', '--help', 'two words'];
+ const dev = p.run(['dev', '--json', '--', ...devArgs]);
+ assert.equal(dev.status, 0, dev.stderr);
+ assert.deepEqual(JSON.parse(dev.stderr.split('\n').find(line => line.startsWith('['))), devArgs);
+ assert.deepEqual(events(dev).map(event => event.event), ['result']);
+ assert.equal(p.run(['dev', '--host', '0.0.0.0', '--json']).status, 2, 'only common flags belong to the independent wrapper');
 });
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
@@ -67,23 +86,52 @@ test('independent missing command, file, outside input and disabled required loo
  p.descriptor.commands.verify.inputs = ['task.mjs']; p.descriptor.loops = [{ id: 'required-worker', type: 'worker', required: true, enabled: false }]; await p.save(); assert.equal(p.run(['verify', '--json']).status, 3);
 });
 
-test('independent commands preserve numeric child failure and signal exits, emitting one final result', async t => {
+test('independent commands preserve child failures and diagnose slow or killed queue supervisors', async t => {
  const p = await project(t);
+ const verify = (env = p.env, ...args) => run(p.root, ['verify', '--json', ...args], cli,
+  { RER_JOBS_NICE: '0', ...env }, 60000);
  for (const [source, exitCode, childExitCode, signal] of [["process.exit(17)", 17, 17, null], ["process.kill(process.pid,'SIGTERM')", 143, null, 'SIGTERM']]) {
   await writeFile(join(p.root, 'task.mjs'), source);
-  const result = p.run(['verify', '--json']); assert.equal(result.status, exitCode);
+  const result = verify(); assert.equal(result.status, exitCode, result.error?.message ?? result.stderr);
   const output = events(result); assert.equal(output.length, 2); assert.equal(output[0].event, 'error');
   assert.deepEqual(output[1], { version: 1, verb: 'verify', event: 'result', ok: false, exitCode, childExitCode, signal });
  }
-});
-
-test('independent raw tail never validates project-owned port, host or help flags',async t=>{
- const p=await project(t);p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
- const args=['--port','project-owned','--host','0.0.0.0','--help','two words'];
- const result=p.run(['dev','--json','--',...args]);assert.equal(result.status,0,result.stderr);
- assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line=>line.startsWith('['))),args);
- assert.equal(events(result).length,1);assert.equal(events(result)[0].event,'result');
- assert.equal(p.run(['dev','--host','0.0.0.0','--json']).status,2,'only common flags belong to the independent wrapper');
+ const preload = pathToFileURL(join(import.meta.dirname, 'fixtures/supervisor-startup.mjs')).href;
+ const withSupervisor = mode => verify(
+  { ...p.env, TMPDIR: p.env.RER_JOBS_DIR, NODE_OPTIONS: `--import=${preload}`, RER_TEST_SUPERVISOR: mode },
+  '--', 'ran after startup');
+ await writeFile(join(p.root, 'task.mjs'), "console.log(process.argv[2]);");
+ const slow = withSupervisor('slow');
+ assert.equal(slow.status, 0, slow.stderr);
+ assert.match(slow.stderr, /reading process identity/);
+ assert.match(slow.stderr, /checking the identity socket/);
+ assert.match(slow.stderr, /ran after startup/);
+ assert.equal(events(slow).at(-1).ok, true);
+ const killed = withSupervisor('killed');
+ assert.equal(killed.status, 137, killed.stderr);
+ const killedEvents = events(killed);
+ assert.equal(killedEvents.length, 2);
+ assert.match(killedEvents[0].message, /opening the identity socket.*SIGKILL/);
+ assert.match(killedEvents[0].message, /Supervisor interrupted during startup/);
+ assert.equal(killedEvents[1].ok, false);
+ assert.doesNotMatch(killed.stderr, /ran after startup/);
+ // rer pnpm: the checkout's pinned pnpm (a fake verified copy in rer's home; no registry) links from the store
+ // node_modules already uses, over any other the caller names, and a pnpm killed by SIGKILL is named with its Node and next step.
+ const home = join(p.root, 'home'), cached = join(home, 'pnpm', 'pnpm-10.12.4'), entry = join(cached, 'bin', 'pnpm.cjs'), linked = join(p.root, 'agent-store', 'v10');
+ const fake = "const [a] = process.argv.slice(2); if (a === 'config') console.log(process.env.npm_config_store_dir); else process.kill(process.pid, 'SIGKILL');\n";
+ applyRerHome({ RER_HOME: home }, p.root);
+ for (const folder of [join(cached, 'bin'), join(cached, 'shim'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true, mode: 0o700 });
+ await writeFile(entry, fake); await writeFile(join(cached, 'shim', 'pnpm'), '', { mode: 0o700 });
+ await writeFile(join(cached, '.rer-verified.json'), JSON.stringify({ version: '10.12.4', integrity: 'sha512-test', entrySha256: createHash('sha256').update(fake).digest('hex') }));
+ await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4' }));
+ await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
+ const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
+ // From the folder above, as an agent addresses sibling checkouts: pnpm's own --dir names the checkout.
+ const store = run(join(p.root, '..'), ['pnpm', '--dir', p.root, 'config', 'get', 'store-dir'], global, env);
+ assert.equal(store.status, 0, store.stderr); assert.equal(store.stdout.trim(), linked);
+ const pnpmKilled = run(p.root, ['pnpm', 'add', 'left-pad'], global, env);
+ assert.equal(pnpmKilled.status, 137, pnpmKilled.stderr);
+ for (const text of ['pnpm add was stopped by SIGKILL', `Package manager: ${entry}`, `Node: ${process.execPath} (v`, 'Looks like ', 'Next: ']) assert.ok(pnpmKilled.stderr.includes(text), `${text}\n${pnpmKilled.stderr}`);
 });
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {
@@ -208,7 +256,7 @@ test('portable CLI source inventory is deterministic and independent execution w
 
 test('cancellation drains descendant groups before the result and leaves zero owned descendants', async t => {
  const p = await project(t);
- await writeFile(join(p.root, 'task.mjs'), `import {spawn} from 'node:child_process';import{writeFileSync}from'node:fs';const c=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"],{stdio:'inherit'});writeFileSync('owned.json',JSON.stringify([process.pid,c.pid]));console.log('STARTED');setInterval(()=>{},1000);`);
+ await writeFile(join(p.root, 'task.mjs'), `import {spawn} from 'node:child_process';import{writeFileSync}from'node:fs';const c=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});process.send('ready');setInterval(()=>{},1000)"],{stdio:['inherit','inherit','inherit','ipc']});writeFileSync('owned.json',JSON.stringify([process.pid,c.pid]));c.once('message',()=>console.log('STARTED'));setInterval(()=>{},1000);`);
  const child = spawn(process.execPath, [cli, 'verify', '--json'], { cwd: p.root, env: p.env, stdio: ['ignore', 'pipe', 'pipe'] });
  const done = new Promise(resolve => child.once('close', code => resolve(code)));
  let stdout = '', stderr = ''; child.stdout.on('data', c => { stdout += c; }); child.stderr.on('data', c => { stderr += c; });

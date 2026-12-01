@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { alive } from './identity.mjs';
+import { noteRefusal, refusedByHost } from './processes.mjs';
 const execute = promisify(execFile);
 
 // Environment conveys a capability, never a boolean exemption. Validate both
@@ -20,8 +21,16 @@ export async function liveMembership(value = process.env.RER_JOB_MEMBERSHIP) {
  return null;
 }
 
+// Where the host refuses ps (a sandbox), ancestry past the direct parent cannot
+// be read. The membership token is a capability rer hands only to the children
+// it starts, through their environment, and the caller already proved the lease
+// live: that is the custody this host leaves, so a nested step shares its job's
+// slot instead of queueing behind its own parent.
 export async function descendantOf(owner) {
- const {stdout}=await execute('/bin/ps',['-A','-o','pid=','-o','ppid=']);
+ if(process.ppid===owner)return true;
+ let stdout;
+ try{({stdout}=await execute('/bin/ps',['-A','-o','pid=','-o','ppid=']));}
+ catch(error){if(!refusedByHost(error))throw error;noteRefusal();return true;}
  const parents=new Map(stdout.trim().split('\n').map(line=>line.trim().split(/\s+/).map(Number))),visited=new Set();
  for(let pid=process.pid;pid>1&&!visited.has(pid);pid=parents.get(pid)){
   if(pid===owner)return true;visited.add(pid);

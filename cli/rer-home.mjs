@@ -1,0 +1,91 @@
+import { accessSync, chmodSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+// rer's home: the one folder that holds everything rer keeps on this computer.
+// It is, in order:
+//   1. RER_HOME when set;
+//   2. the nearest .rer-home folder rer made at or above the current folder
+//      (so a later command, in a checkout below it or outside any sandbox,
+//      finds the same pairing and caches);
+//   3. inside Codex's sandbox (CODEX_SANDBOX set), .rer-home in the current
+//      folder, which that sandbox lets rer write;
+//   4. otherwise ~/.rer, where nothing else moves (an owner who never used a
+//      sandbox sees no change).
+// In cases 1-3 every byte rer and the tools it drives write stays inside it:
+//   node/  pnpm/        rer's verified Node and pnpm runtimes (one shared,
+//                       locked download per pin for every checkout below it)
+//   business/           Business state; business/credentials/ holds the device
+//                       credential as an owner-only file (never the Keychain)
+//   servers/ jobs/ door/ local/   the server registry, job queue, front door, companion
+//   npm/                npm's cache for what rer runs (npx itself needs
+//                       --cache .rer-home/npm: npm starts before rer does)
+//   config/ cache/ data/ state/   XDG folders for the tools rer runs (wrangler's
+//                       config and logs, pnpm's store, corepack) and rer's own
+//                       install root (data/rer, bin/) and update notice
+//   playwright/         browsers the headless owner-entry probe downloads
+// Each variable named in `derived` still overrides its one folder.
+export const folderName = '.rer-home';
+const marker = '# Everything rer keeps on this computer, including a sign-in credential. Never commit it.\n';
+export const rerHome = (env = process.env) => env.RER_HOME ? resolve(env.RER_HOME) : join(env.HOME || homedir(), '.rer');
+
+const derived = home => ({
+ RER_SERVERS_DIR: join(home, 'servers'),
+ RER_JOBS_DIR: join(home, 'jobs'),
+ RER_DOOR_DIR: join(home, 'door'),
+ RER_BUSINESS_STATE_DIR: join(home, 'business'),
+ RER_LOCAL_HOME: join(home, 'local'),
+ npm_config_cache: join(home, 'npm'),
+ // pnpm's store: named, or pnpm (PNPM_HOME set) probes ~/Library/pnpm and every folder up to / for a place to put it.
+ npm_config_store_dir: join(home, 'data', 'pnpm', 'store'),
+ XDG_CONFIG_HOME: join(home, 'config'),
+ XDG_CACHE_HOME: join(home, 'cache'),
+ XDG_DATA_HOME: join(home, 'data'),
+ XDG_STATE_HOME: join(home, 'state'),
+ PLAYWRIGHT_BROWSERS_PATH: join(home, 'playwright'),
+});
+
+const madeByRer = folder => { try { return readFileSync(join(folder, '.gitignore'), 'utf8').startsWith(marker); } catch { return false; } };
+// Another rer making the same new home this instant has written only part of its .gitignore (sibling checkouts
+// starting at once): bytes that are a prefix of rer's own file, in a folder that holds nothing else yet.
+const beingMade = folder => { try { return `${marker}*\n`.startsWith(readFileSync(join(folder, '.gitignore'), 'utf8')); } catch { return false; } };
+const owned = folder => { try { const info = lstatSync(folder); return info.isDirectory() && !info.isSymbolicLink() && (!process.getuid || info.uid === process.getuid()); } catch { return false; } };
+/** A folder home rer made (its marker .gitignore), this user's own and not a link. */
+export const isFolderHome = folder => owned(folder) && madeByRer(folder);
+const writable = folder => { try { accessSync(folder, constants.W_OK); return true; } catch { return false; } };
+
+/** The folder home a command run in `cwd` uses without RER_HOME: one rer made at or above it (this user's own, never a
+ * link), else Codex's sandbox's own in `cwd` when the sandbox lets rer write there (its read-only mode does not). */
+export function folderHome(cwd = process.cwd(), env = process.env) {
+ for (let folder = resolve(cwd); ; folder = dirname(folder)) {
+  const candidate = join(folder, folderName);
+  if (isFolderHome(candidate)) return candidate;
+  if (dirname(folder) === folder) break;
+ }
+ return env.CODEX_SANDBOX && writable(resolve(cwd)) ? join(resolve(cwd), folderName) : undefined;
+}
+
+/** Choose rer's home (above) once, at the start of a command: make it absolute in RER_HOME, create it owner-only with a
+ * .gitignore that keeps all of it out of any repository it sits in, and fill every unset folder variable from it, so this
+ * process and every tool it starts (an older pinned rer, pnpm, wrangler) write inside it. With none of 1-3: nothing changes. */
+export function applyRerHome(env = process.env, cwd = process.cwd()) {
+ if (env.RER_HOME !== undefined && (!env.RER_HOME.trim() || env.RER_HOME.includes('\0'))) throw Object.assign(Error(`RER_HOME must name a folder, for example RER_HOME="$PWD/${folderName}".`), { exitCode: 2 });
+ const given = env.RER_HOME !== undefined, chosen = env.RER_HOME ?? folderHome(cwd, env);
+ if (chosen === undefined) return;
+ const home = env.RER_HOME = resolve(cwd, chosen);
+ const refuse = reason => Object.assign(Error(`rer's home ${home} ${reason}. Move that folder aside, or set RER_HOME to a new, empty folder of rer's own.`), { exitCode: 2 });
+ let info;
+ try { info = lstatSync(home); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+ if (!info) mkdirSync(home, { recursive: true, mode: 0o700 });
+ else if (info.isSymbolicLink() || !info.isDirectory() || (process.getuid && info.uid !== process.getuid())) throw refuse("is not a folder of this user's (or is a link)");
+ // It must be rer's alone: its own .gitignore of '*' is what keeps the credential out of every repository. A folder
+ // rer did not make may hold only npm/, which `npx --cache` made a moment earlier (install.sh marks its home as rer does).
+ else if (!madeByRer(home) && readdirSync(home).some(name => name !== 'npm' && !(name === '.gitignore' && beingMade(home)))) throw refuse('already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there');
+ // Owner-only, even when npx made it first for its --cache: it holds the sign-in credential.
+ chmodSync(home, 0o700);
+ try { writeFileSync(join(home, '.gitignore'), `${marker}*\n`, { flag: 'wx', mode: 0o600 }); }
+ catch (error) { if (error.code !== 'EEXIST') throw error; }
+ // A home found above this folder, outside any sandbox, is said once, so a "not paired" elsewhere is explicable.
+ if (!given && !env.CODEX_SANDBOX && dirname(home) !== resolve(cwd)) process.stderr.write(`rer uses the folder home ${home} (found above this folder; RER_HOME chooses another).\n`);
+ for (const [name, value] of Object.entries(derived(home))) if (!env[name]) env[name] = value;
+}

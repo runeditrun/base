@@ -63,7 +63,8 @@ function checkedSecret(secret) {
 
 /** Where the device credential is kept:
  * - RER_BUSINESS_CREDENTIAL_DIR set: an owner-only file there (a sealed launcher).
- * - RER_BUSINESS_STATE_DIR set: an owner-only file in its credentials folder.
+ * - RER_BUSINESS_STATE_DIR or RER_HOME set: an owner-only file in the state
+ *   folder's credentials folder.
  *   An agent's sandbox sets this, and the Keychain is never written. Only a
  *   pairing an older rer kept in the Keychain, with no file, is read from it.
  * - Neither: macOS Keychain or Linux Secret Service. Where that refuses or is
@@ -81,7 +82,7 @@ export function createCredentialStore({ platform = process.platform, env = proce
  let os;
  try { os = osCredentialStore({ platform, env, run }); }
  catch (error) { os = { failure: Object.assign(error, { storageUnavailable: `${osStorage} is available only on macOS and Linux` }) }; }
- return layeredStore(os, file, say, { fileFirst: Boolean(env.RER_BUSINESS_STATE_DIR) });
+ return layeredStore(os, file, say, { fileFirst: Boolean(env.RER_BUSINESS_STATE_DIR || env.RER_HOME) });
 }
 
 function layeredStore(os, file, say, { fileFirst }) {

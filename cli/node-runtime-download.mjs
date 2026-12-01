@@ -1,29 +1,28 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { chmod, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
-import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { matchesRuntime } from './node-runtime-discovery.mjs';
 import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime } from './node-runtime-cache.mjs';
+import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
+import { downloadRuntimeFile, totalSeconds as limitSeconds } from './runtime-download.mjs';
 
-async function download(url, destination, limit, signal) {
- const response = await fetch(url, { signal, redirect: 'error' });
- if (!response.ok || !response.body) throw Error('The official Node release could not be downloaded.');
- let bytes = 0;
- const bounded = new Transform({ transform(chunk, encoding, callback) {
-  bytes += chunk.length; callback(bytes > limit ? Error('Node release download exceeds its size limit.') : null, chunk);
- } });
- await pipeline(response.body, bounded, createWriteStream(destination, { flags: 'wx', mode: 0o600 }), { signal });
+
+async function download(url, destination, limit, signal, started) {
+ try { await downloadRuntimeFile(url, destination, limit, signal); }
+ catch (error) { throw named(error, url, signal, started, limitSeconds); }
 }
 
 async function extract(archive, directory, name, signal) {
- const child = spawn('tar', ['-xzf', archive, '-C', directory, '--exclude', name + '/include'], { stdio: 'ignore', signal });
+ const child = spawn('tar', ['-xzf', archive, '-C', directory, '--exclude', name + '/include'], { stdio: ['ignore', 'ignore', 'pipe'], signal });
+ let said = '';
+ child.stderr.setEncoding('utf8').on('data', text => { if (said.length < 4096) said += text; });
  await new Promise((resolve, reject) => {
   let failure;
   child.once('error', error => { failure = error; });
-  child.once('close', code => code === 0 && !failure ? resolve() : reject(failure ?? Error('Verified Node release extraction failed.')));
+  // tar's own last line names a full disk ("No space left on device") or an unwritable folder.
+  child.once('close', code => code === 0 && !failure ? resolve() : reject(failure ?? Error(`Extracting the verified Node release into ${directory} failed${said.trim() ? `: ${said.trim().split(/\r?\n/).pop()}` : ''}.`)));
  });
 }
 
@@ -31,14 +30,19 @@ export async function downloadRuntime(version, cancellation) {
  if (!['darwin', 'linux'].includes(process.platform) || !['x64', 'arm64', 'armv7l', 'ppc64', 's390x'].includes(process.arch)) throw Error('Automatic Node download is unavailable on this platform.');
  const cache = await prepareNodeCache(), name = runtimeName(version), filename = `${name}.tar.gz`;
  const url = `https://nodejs.org/dist/v${version}/`;
- const temporary = await mkdtemp(join(cache, '.download-'));
- const signal = AbortSignal.any([cancellation, AbortSignal.timeout(60000)]);
+ const waiting = holder => process.stderr.write(`Waiting for Node ${version}: another rer${holder ? ` (PID ${holder.pid})` : ''} is downloading it into ${cache}.\n`);
+ return withAcquisitionLock(cache, name, { signal: cancellation, waiting }, async () => {
+ // A sibling that held the lock may have finished it.
+ const ready = await cachedRuntime(version);
+ if (ready) return ready;
+ const temporary = await mkdtemp(join(cache, '.download-')), started = Date.now();
+ const signal = AbortSignal.any([cancellation, AbortSignal.timeout(limitSeconds * 1000)].filter(Boolean));
  try {
   const sums = join(temporary, 'SHASUMS256.txt'), archive = join(temporary, filename);
-  await download(url + 'SHASUMS256.txt', sums, 1024 * 1024, signal);
+  await download(url + 'SHASUMS256.txt', sums, 1024 * 1024, signal, started);
   const expected = (await readFile(sums, 'utf8')).split(/\r?\n/).map(line => line.trim().split(/\s+/)).find(parts => parts[1] === filename)?.[0];
   if (!/^[a-f0-9]{64}$/.test(expected ?? '')) throw Error('The official release checksum is missing.');
-  await download(url + filename, archive, 150 * 1024 * 1024, signal);
+  await download(url + filename, archive, 150 * 1024 * 1024, signal, started);
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
   if (hash.digest('hex') !== expected) throw Error('Official Node release checksum verification failed; nothing was extracted or executed.');
@@ -56,4 +60,5 @@ export async function downloadRuntime(version, cancellation) {
   await tidyRuntime(version);
   return runtimeBinary(destination);
  } finally { await rm(temporary, { recursive: true, force: true }); }
+ });
 }

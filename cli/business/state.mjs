@@ -1,18 +1,19 @@
+import { rerInvocation } from '../shared.mjs';
 import { mkdir, readFile, readdir, writeFile, rename, chmod, open, unlink, rm, rmdir, lstat, utimes } from 'node:fs/promises';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { localCause } from './errors.mjs';
+import { rerHome } from '../rer-home.mjs';
 
 // RER_BUSINESS_STATE_DIR names the folder itself, for agent sandboxes that may write only
-// inside their working folder. Without it the state lives in ~/.rer/business.
-// RER_STATE_DIR belongs to rer demo and is never read here.
-export const chosenStateDirectory = () => Boolean(process.env.RER_BUSINESS_STATE_DIR);
+// inside their working folder; RER_HOME (rer-home.mjs) chooses business/ inside it. Without
+// either the state lives in ~/.rer/business. RER_STATE_DIR belongs to rer demo and is never read here.
+export const chosenStateDirectory = () => Boolean(process.env.RER_BUSINESS_STATE_DIR || process.env.RER_HOME);
 export function stateDirectory() {
  const chosen = process.env.RER_BUSINESS_STATE_DIR;
- if (!chosen) return join(homedir(), '.rer', 'business');
+ if (!chosen) return join(rerHome(), 'business');
  if (chosen.includes('\0')) throw Error('RER_BUSINESS_STATE_DIR must name a folder.');
  return resolve(chosen);
 }
@@ -28,7 +29,7 @@ async function loadJson(name) {
  // Under a path that is not a folder (ENOTDIR) nothing can have been saved yet.
  catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; }
  try { return JSON.parse(text); }
- catch { throw Error(`Business could not read ${path}: it is not valid JSON. Remove it, or run ~/.local/bin/rer business disconnect, then connect again.`); }
+ catch { throw Error(`Business could not read ${path}: it is not valid JSON. Remove it, or run ${rerInvocation()} business disconnect, then pair again.`); }
 }
 
 export const loadState = () => loadJson('state.json');
@@ -75,9 +76,9 @@ export async function checkStateWritable() {
  } catch (error) {
   await unlink(probe).catch(() => {});
   const fix = chosenStateDirectory()
-   ? 'Allow writes to that folder in this session, or set RER_BUSINESS_STATE_DIR to a folder this session can write'
-   : 'Allow writes to that folder, or set RER_BUSINESS_STATE_DIR to a folder this session can write (in Codex, one inside the working folder, such as RER_BUSINESS_STATE_DIR="$PWD/.rer-business")';
-  throw Error(`Business cannot save its state in ${directory}: ${localCause(error) ?? error.message}. Nothing was sent. ${fix}, then run connect again.`);
+   ? 'Allow writes to that folder in this session, or set RER_HOME to a folder this session can write'
+   : 'Allow writes to that folder, or set RER_HOME to a folder this session can write (in Codex, one inside the working folder, such as RER_HOME="$PWD/.rer-home", which keeps all of rer there)';
+  throw Error(`Business cannot save its state in ${directory}: ${localCause(error) ?? error.message}. Nothing was sent. ${fix}, then run the connect command again.`);
  } finally {
   for (const path of created) await rmdir(path).catch(() => {});
  }

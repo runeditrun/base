@@ -1,5 +1,181 @@
 # Changelog
 
+## 0.2.163
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One rer version per session, never one npm cannot install yet
+
+- For minutes after each publish, `npx @runeditrun/rer@latest` failed with `ETARGET No matching version found for @runeditrun/rer@<new>` while `npm view` already named it (0.2.160, an outside agent's walk). npx re-reads the short package document that resolves `latest` on every run, then installs from the full document, which npm keeps in its own cache for up to 300 s; a cache that had fetched it in the five minutes before a publish could not install the new version. The new tarball itself has also answered 404 for minutes (0.2.156, 0.2.157). One rule now names the version to use: the newest npm has listed for at least 10 minutes, no newer than `latest`. `rer update`, its notice and `install.sh` install that version (`--version X` and `RER_VERSION=X` still pin X).
+- Every next command rer prints when run through npx names the running launcher pinned (`npx -y --cache .rer-home/npm @runeditrun/rer@<its version> …`), not `@latest`, so a session stays on the version it started with; a checkout's own pinned rer prints the launcher's version too.
+- Base's AGENTS, README, RUN-LOCALLY, OPERATIONS and SEED-COMMAND-CONTRACT pages (Base, the default seed, the seed export and the foundation template) run rer as `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, one `VERSION` per session, printed by `npm view @runeditrun/rer time dist-tags --json` piped into the one-line picker they give.
+
+## 0.2.162
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One mail helper for seed deploy hooks
+
+- `@runeditrun/rer/mail` exports `hostedMailSettings(env)`: a seed's hosted deploy hook takes its mail (rer managed mail, Resend, SendGrid, Cloudflare or none) from the environment through Base, instead of keeping its own provider list. Chest 0.2.3's hook refused `MAIL_PROVIDER=rer` before deploying though its sender sends through the relay. A sender that is no real address is refused naming the rule it broke; the key never appears in a message.
+
+### MAIL_FROM refusals say which of three things is wrong
+
+- `rer deploy` told every MAIL_FROM fault with one line ("invalid or a placeholder sender") and a dry-run command, even on a real deploy. It now tells three apart and ends each with the command to run next (your own `--env-file`, `--environment` and `--cwd` included). (a) No sender: `MAIL_FROM is not set or is empty`, with where to set it and the shape of a valid one. (b) The `--env-file` did not parse: the file and line (`deploy.env:3 is not a NAME=VALUE line`, or `sets MAIL_FROM again (first set on line 1)`); the line's text is never printed. (c) A value that parsed: where it came from, the rule it broke (not an address, a domain reserved for examples and tests, or a placeholder name) and a valid shape; a value that is no address is not echoed.
+- An `--env-file` value in single quotes (`MAIL_FROM='apps@mail.example.org'`, as a shell file writes it) is now the value inside the quotes, as one in double quotes already was. Before, the quotes stayed part of the value and a valid sender was refused as invalid: an agent's own file failed its first deploy at +10 min in a stranger walk and the agent rewrote the file to get past it.
+
+### Seed template title
+
+- A new seed's browser title is the name `rer setup` writes to `src/branding.json`, not the literal "Foundation".
+
+## 0.2.161
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One pnpm store, one way to run pnpm, and a named kill
+
+- Every pnpm rer runs in a checkout links from one store: the store its `node_modules` is already linked from, whoever linked it; else the caller's `npm_config_store_dir` or rer's home; else pnpm's own store when it can be written; else the checkout's ignored `.seed/pnpm-store`. Before, `rer install` ran pnpm with `CI=true` and its own store, so pnpm silently emptied a `node_modules` an agent had linked from its workspace store and relinked it from `~/Library/pnpm/store`; the agent's next pin update (`pnpm add --store-dir …`) then stopped with `ERR_PNPM_UNEXPECTED_STORE` (Coffer 0.1.2 and Evidence 0.1.0 in an outside agent's walk).
+- `rer pnpm ARGS` runs any pnpm command in a checkout with the pnpm and Node it pins and that same store, never Corepack's pnpm. A pin update is `rer pnpm add -D -E @runeditrun/rer@VERSION`; `rer install` says so when it finishes. pnpm's own `--dir DIR` (or `-C DIR`) names the checkout, so sibling checkouts can be driven from the folder above them. Before, a bare `pnpm --dir .rer/gauge add …` run there went through Corepack, which ignores `--dir`, fetched the latest pnpm (12.x) instead of the seed's 10.12.4 pin and could not launch it (`Cannot find module …/corepack/v1/pnpm/12.25.1/bin/pnpm.cjs`, Gauge 0.1.2 and Blotter 0.1.1). Two such commands at once now share one locked fetch of the pinned pnpm.
+- Sibling checkouts whose first rer commands start at the same moment with a new rer home no longer refuse it: one could read the other's half-written `.gitignore` as files rer did not put there and stop with exit 2 (2 of 80 starts in a 4-way stampede; now 0 of 160).
+- rer no longer tells anyone to fetch Node with `npm exec --yes --package=node@VERSION`: sibling checkouts running it at once share npm's transient `_npx` folder, and one failed with `ENOENT` on its `package.json` (Balm 0.2.1). With `RER_NODE_AUTO=0` or a failed fetch, the message now says to run the command again (one locked fetch that every checkout shares) or to put that Node on PATH.
+- When a package manager rer runs is killed by a signal (an install, `rer pnpm`, the pnpm version check), rer names the package manager's path, the Node running it and whether that Node starts at all, the signal and how long it ran; says whether it looks like a sandbox or supervisor kill (exit 137 with no out-of-memory text while memory pressure is normal) or host memory pressure; and gives the one command to try next. Before, a `pnpm add` under a downloaded Node ended with only `Killed: 9` (exit 137).
+
+## 0.2.160
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Magic links
+
+- A sign-in link is created only for the exact address and operator version it was authorized for, so a link issued while the owner changes their email (which revokes earlier links) can never reach the former mailbox, and mail goes out only when the link was stored. The email-link limiter charges the caller's source before it counts the submitted address or token, so a refused source leaves no row behind, and `OperatorAuth.expireLimits()` lets a seed's scheduled job delete counters from finished windows. Found in Oncall 0.5.47's security review.
+
+### A first deploy's readiness wait
+
+- The 90-second readiness wait starts once a first deploy's route is on and its schedules are applied and read back, not when the upload ends: Coffer's workers.dev route took 26.5 s to turn on and the deploy then timed out while `/health` already answered 200. A readiness timeout says which of the route, the schedules or `/health` was not ready.
+
+### Seed instructions
+
+- A seed's AGENTS, README, RUN-LOCALLY and OPERATIONS pages run rer as `npx -y --cache .rer-home/npm @runeditrun/rer@latest`, never a global install plus a `PATH` export; a global install stays one optional line for a person.
+
+### Scheduled jobs
+
+- `rer deploy` runs its own deploy kit when a seed's adapter declares the built-in owner deploy, even with an older rer in the seed's lockfile. Lodge and Coaster had uploaded Workers with empty schedules because their adapters loaded the 0.2.134 kit. `deploy.json` crons take precedence, followed by the build's Wrangler config and then the source config. Redeploying restores missing triggers even when the Worker code is unchanged. Rer reads the schedules back and fails if they differ from the declaration. A seed’s own wrapper runs with its pin. The routed built-in keeps the mail behavior of the seed's own pin: it asks the connected Business for a day-one sender (or deploys with mail off) when the installed rer is 0.2.138 or later, and never below, where the pin had no such request.
+
+## 0.2.159
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### A long temp folder
+
+- Every unix socket rer makes (the job-queue policy socket, job identity and supervisor sockets, a dev server's control socket) now fits the platform's path limit (104 bytes on macOS, 108 on Linux), falling back to `/tmp` when the temp folder's path is too long. Under a long `TMPDIR` (a Codex sandbox, a nested temp folder) `rer build` and `rer deploy --remove` had stopped with `ENOENT chmod <TMPDIR>/rer-policy-<id>.sock`.
+
+## 0.2.158
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Node that is already on this computer
+
+- Before downloading a checkout's pinned Node, rer reuses an exact copy it can trust: another rer home's verified copy (`~/.rer`, or a sibling or nearby seed's `.rer-home`, since Codex's sandbox gives each seed its own), held to the same checks as its own cache, or the `node@<pin>` npm exec left in npm's cache. The selection line names where the Node came from. In a Codex workspace Easel's `rer build` stopped after 13 minutes with "could not be acquired within 60 seconds" while that Node sat in npm's cache.
+- A failed Node or pnpm download names its cause in one line: DNS (host or proxy), the proxy refusing the connection or tunnel, TLS, the HTTP status, a stall, or a full disk. A proxy is named by scheme, host and port only. A download that is still moving is no longer cut at 60 seconds: it stops after 60 seconds with nothing arriving, and 900 seconds bound the whole acquisition.
+
+### A new seed shows where the Business relay goes
+
+- The seed template's `deploy.json` (`foundation/template`, what a new seed starts from) declares `MAIL_RELAY_URL` beside `MAIL_PROVIDER`, `MAIL_FROM` and `MAIL_API_KEY`, and lists `MAIL_FROM` and `MAIL_RELAY_URL` as public settings. `MAIL_FROM` stays a provider default: the starter ships none, and a Business grant's relay sender binds it. Before, an agent reading the declaration found no relay URL and stopped to repair the configuration before its first deploy (Easel 0.2.2, Gauge 0.1.2 and Inkwell 0.1.1 in bz walks e and f), and rer before 0.2.153 never asked the Business for a sender for a seed declared this way.
+
+## 0.2.157
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Owner claim page
+
+- The owner-claim confirmation page, served before any claim is verified, no longer shows the configured owner's sign-in address to whoever opens it while the setup token lives: the field starts empty and is filled from the claim the opener hands the window. The public `/rer-business.css` reads only the settings revision and the brand colour, not the whole settings snapshot.
+
+### Commands rer prints can be run as printed
+
+- Every follow-up command rer prints (sign-in, deploy owner name, deploy and dry-run recovery, the mail relay refusal, `business next`, usage and help) names the launcher it was run with: `npx -y --cache <folder>/npm @runeditrun/rer@latest` with the npm cache relative to the working folder when rer came from npx, else the installed `rer`, instead of `~/.local/bin/rer`, which an agent working from npx does not have.
+
+### Deploy checks the sign-in page
+
+- After `/health`, `rer deploy` opens the deployed app's browser entry pages (the declared sign-in and app paths, `/signin` and `/app` by default, else `/`) on the deployment's own origin. A page that answers 5xx fails the deploy (exit 1) with its URL and status, instead of a deploy reported healthy whose sign-in page answers 500. Dry runs stay offline.
+
+### Cloudflare route writes that lose their answer
+
+- When enabling workers.dev, a custom domain or a Worker trigger times out, rer reads the route back and checks `/health` before deciding: a write that landed succeeds; a route that is still absent exits 1 naming the hostname, the request and the elapsed time.
+
+### Job start on a busy machine
+
+- A job supervisor that takes more than 10 seconds to become ready no longer fails the command (`Job supervisor did not become ready`, exit 64): each start phase gets 10 seconds to progress, 60 in all. A start that fails names its phase, elapsed time, exit code or signal, the supervisor's stderr tail and the socket error.
+- Cancelling a command (Ctrl-C, SIGTERM) no longer leaves behind a process that ignores SIGTERM. The job supervisor killed its group, the nested rer included, one second after a stop, while that rer was still giving its own command group two seconds to stop; whatever in that group ignored SIGTERM kept running. The supervisor now kills its group only once its command has exited (at most 30 seconds).
+
+### Setup
+
+- `seed.json` may declare `regionalSetup`: the address countries, currencies and jurisdiction-specific tax support a seed has, shown by `rer describe` before install. The setup guide asks for country, address region, currency and tax separately where they apply.
+- A setup manifest may declare the installer's owner name (`displayName`) as a text field; Nectar's and Platter's walk manifests stopped with exit 2 at that field and now pass.
+
+### Sign-in failures say why
+
+- `rer signin` that fails no longer stops at `signin-failed`: it names the Cloudflare call, its HTTP status and Cloudflare's error code and message, or says no Cloudflare answer came and gives the local error's code and first line (redacted, without links). An agent's proof sign-in with `rer signin` leaves the owner's mailed link valid.
+
+### Deploy refusals name what they refused
+
+- `rer deploy` (and `--dry-run`) no longer stops at "prepare deploy" with a bare `invalid-public-variable`. The line names the variable (`invalid-public-variable (var:MAIL_FROM)`) and the next line says which rule it broke and where it is declared: its name is not an identifier; it is declared twice, with the file and key of both (`deploy.json vars.OWNER_NOTE` and `deploy.json secrets (binding OWNER_NOTE)`) and the `publicSettings` edit that makes the var the default a supplied value replaces; rer binds that name itself; or its value is not text. A value is never printed. The plan's other entry refusals (`duplicate-or-invalid-binding`, `invalid-resource-name`, `duplicate-resource-name`, the secret, service, queue, Durable Object and cron checks) name the entry they refused the same way, with its `deploy.json` key when the file lists it.
+- A seed that lists one of Base's public mail inputs (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `TEXT_RELAY_URL`) as an optional `deploy.json` secret and keeps its shipped default in `vars` deploys it as the switchable public setting rer already makes of it when unlisted: a supplied value wins and the default binds otherwise. Before, the var and the secret of one name could not both bind and the deploy was refused: Easel 0.2.2's second dry run in a stranger walk failed at +28.85 min after the agent listed `MAIL_FROM` as an optional secret for the Business relay's sender without adding it to `publicSettings`.
+
+### Business call arguments from a file
+
+- `rer business call TOOL --args-file PATH` reads the tool's arguments (a JSON object) from a file, and `--args-file -` from stdin, so sign-in data and other secrets never sit on a command line or in shell history (it works on the agent verbs too). A file that group or others can read is refused with the `chmod 600 'PATH'` to run, and nothing from it is printed. A missing file, bad JSON, a non-object, `--args` given together with `--args-file`, and a key given both as a flag and in the file are each refused with a one-line usage error (exit 2).
+
+### Business call flags
+
+- `rer business call` and the agent verbs take `--grant_id X` and `--grant_id=X` as the same flag as `--grant-id`, so an agent that copies a field name from a tool's schema is no longer refused with `Unknown flag`. A name that is neither spelling (`--Grant_Id`) is still refused, and the refusal names the kebab-case flag to use.
+
+## 0.2.156
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Local operation handoff
+
+- If a checkout is finishing an install, build or other local operation, the next rer command names the operation, checkout and start time, then waits up to five minutes for the lock before proceeding. A running dev or preview server is reported immediately with its stop command. A lock left by a dead process is recovered automatically.
+
+### Secret defaults
+
+- A required `deploy.json` secret may declare `"default"`, a public neutral value such as `"[]"`. When the Worker holds none and the inputs supply none, `rer deploy` writes the default as the Worker secret and says so in one line (`Secret ALERT_DESTINATIONS: the Worker holds none and none was supplied, so rer set the deploy declaration's default "[]"`), instead of stopping with "Deploy needs ALERT_DESTINATIONS ... Nothing was uploaded". A supplied value still wins and is never printed, a later deploy keeps what the Worker holds, and `--set-secret NAME` replaces it. A secret without a default still stops; `default` cannot be combined with `optional`. `rer verify`'s hosted check binds the default when no `verifyStandIn` is given. A declaration using `default` needs rer 0.2.156 or later: earlier rer refuses it as `invalid-owner-declaration`.
+
+### Process tracking in an agent sandbox
+
+- `rer install`, `rer build`, `rer setup` and `rer dev` run inside an agent sandbox that refuses the computer's process table (Codex workspace-write on macOS, with or without network). Before, they stopped with `Could not read process identities.` before starting anything, and the agent asked the owner to run them outside the sandbox (Auth, Linen, Chest, Crank, Nook, Pantry, Platter, Easel, Nectar, Stall, Mango, Barrow, Lanyard, Willow, Lodge, Beam, Coaster, Uptime). rer no longer lists the computer's processes around its commands: each command runs as the leader of its own process group, rer stops it through that group (SIGTERM, a grace, then SIGKILL), and `rer dev` finds the application's listeners through the same group. Where rer checks another rer process (job slots, launch claims, the local operation lock) and the host refuses `ps`, it checks by PID and says so in one line: `rer: this computer does not let rer list processes ...`. A sandbox that refuses the ephemeral port range read gets the macOS default range, also with one line.
+
+### A busy machine
+
+- A slow process listing no longer fails the command around it. Every rer command lists the computer's processes before it starts anything and again after each step, to account for the processes it starts. On a busy Mac a listing that took over 30 seconds ended the command: Spool 0.7.44's `rer deploy` stopped right after `Heavy job admitted` with `Process inspection deadline expired.` and `Unexpected failure` (exit 1), nothing sent to Cloudflare, and the same command passed when run again. Now a listing that runs out of time is looked at again, each time with twice the time, with a `RER_PROCESS_INSPECTION_SLOW` warning, and the deploy, setup, dev or import goes on. A read that runs out of time is never taken as "no such process": it grants no ownership and signals nothing. Only a listing that answers nothing for 10 minutes ends the command, as a refusal (exit 4) that says to wait for the load to fall or end a stuck `ps`.
+- `rer dev` keeps a running server's record when it cannot read that server's process (a `ps` that fails under load), instead of dropping the record as stale, so a healthy server is not forgotten or started a second time.
+### All of rer in the working folder
+
+- rer keeps everything it keeps on this computer in one folder, its home: `RER_HOME` when set; else the nearest `.rer-home` rer made at or above the current folder; else, inside Codex's sandbox (`CODEX_SANDBOX`), `.rer-home` in the current folder; else `~/.rer` as before. With a folder home, its Node and pnpm runtimes, Business state and device credential (an owner-only file, never the Keychain), server registry, job queue, front door, companion, npm cache and the XDG folders it hands wrangler, pnpm and Corepack all stay inside it; it is created 0700 with a `.gitignore` of `*`, and a folder rer did not make that already holds anything (a repository, its own `.gitignore`) is refused with exit 2 rather than left for git to commit the credential. So in Codex's default sandbox with network allowed, `npx -y --cache .rer-home/npm @runeditrun/rer …` runs connect through deploy with no setting in front and nothing written outside the folder. Each folder variable (`RER_BUSINESS_STATE_DIR`, `RER_SERVERS_DIR`, `XDG_*_HOME`, …) still overrides its own folder. `install.sh` honours `RER_HOME`.
+- Sibling checkouts under one home share one download per Node or pnpm pin: the others wait on it (one line says so) instead of each racing the 60-second limit, which now starts only once a command holds the download. A timed-out download names its address, host and seconds; a freshly verified Node gets 15 s, not 1.5 s, to report its version on a busy machine.
+- A second rer command on a checkout whose state another rer command holds now says which: `rer build (PID n, started …, 12 s ago, in <checkout>)`. One that ends by itself (build, setup, deploy, a dry run) is waited on for up to 20 minutes, with a line every 30 s saying what it waits on, instead of exiting 4; a running `rer dev` or `rer preview` is refused with its own stop command. A holder rer did not start is named as such.
+- The job queue's per-command policy socket lives in rer's `jobs/` folder (inside the working folder with a folder home; the temp folder only where that path is too long for a socket) and is removed when its command exits, instead of `/tmp/rer-policy-<id>.sock` files that a killed command left behind.
+- Each private folder rer makes in a checkout's `.rer/` (`local/`, `deploy/`, `demo/`) carries a `.gitignore` of `*`, so a seed's own ignore rules no longer decide whether deploy env files show as untracked. Base's template ignores `.rer-home/`.
+
+### Relay sign-in mail on a seed's first deploy
+
+- `rer deploy` (and `--dry-run`) takes the `MAIL_FROM` the environment, an `--env-file` or a Business's `mail.sender` gives over a sender the release ships in its Wrangler `vars`, the same way it already did over `deploy.json` and the packaging: rer's own deploy uploads from `deploy.json`, so the Wrangler value is a default there, and rer names what it replaced in one line. Before, Auth 0.1.3 and Easel 0.2.2 refused a Business relay's sender with `Conflicting MAIL_FROM senders` (exit 4) on their first deploy. A seed's native uploader (its own deploy hook) still binds its Wrangler `vars`, so a different given sender is still refused there, and a `MAIL_FROM` the deployed Worker already holds is still kept until `--set-secret MAIL_FROM`.
+- The dry run judges production sign-in mail on the mail inputs the deploy binds (`MAIL_RELAY_URL` included), so a relay answer no longer lists `MAIL_RELAY_URL` as still needed on a seed whose `deploy.json` does not list it.
+- Base's foundation template sends `MAIL_PROVIDER=rer` mail to `MAIL_RELAY_URL`; before, a seed built on it bound the relay and then failed every send with `rer_relay_url_required`.
+
+### First start on a busy computer
+
+- A first `rer dev` that runs past the time its progress lines allowed no longer repeats "Allow up to 10 minutes". From then on each line names the step, the time on it and in all, says the launch is still running (a failure or stop is printed), shows the launch log and how long since it changed, and says when to call it stuck and how to restart. No new deadline: the launch keeps going, and `RER_READY` is unchanged.
+
+### Helper ports
+
+- A seed's start hook gets `context.helperPort()` when the person gave rer the port (`rer dev --port N` or `RER_DEV_PORT_FROM`): the next free port above the app's, so a helper such as Uptime's practice target stays in that range (it took 57516 under `rer dev --port 8730`). With no port given it is undefined and the seed keeps its own default.
+
+### Smaller fixes
+
+- `rer business connect --timeout` (and Ctrl-C, SIGTERM) stops only between polls: a poll already sent runs to its answer, so an approval that lands after the deadline is stored and connect exits 0, instead of the server consuming it while rer dropped it and the owner had to approve twice.
+- rer fetches a checkout's pinned pnpm into its own cache and runs it on the checkout's pinned Node through the configured npm registry and proxy, never the host's Corepack (which fetched pnpm/latest and died behind a proxy on Node 26).
+- `rer dev` names the missing Wrangler entry path at startup, and resolves dev Workers in a checkout nested under a folder rer keeps state in.
+- A seed adapter that fails to load is reported with its redacted error instead of a bare failure.
+
 ## 0.2.155
 
 Signed: Run Edit Run fleet, 2026-12-01.
@@ -8,7 +184,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 
 - `rer business connect`, `call`, `next`, `run`, `status` and `disconnect` no longer need the macOS Keychain. With `RER_BUSINESS_STATE_DIR` set (the Connect prompt sets it), the device credential is an atomic 0600 file in that folder's 0700 `credentials/` folder and the Keychain is never touched. Before, Codex's sandbox refused the Keychain and connect exited 1 before issuing a code. With no folder named and a Keychain or Secret Service that refuses or is unreachable, the credential goes to `~/.rer/business/credentials` with one line on stderr; a credential already in the Keychain still reads.
 - When the Business server cannot be reached (no DNS, connection refused, a sandbox blocking the network), every `rer business` command exits 69 with one line naming the origin, the usual cause (an agent's sandbox blocking the network) and what to allow.
-
 ## 0.2.154
 
 Signed: Run Edit Run fleet, 2026-12-01.
@@ -24,7 +199,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Owner name on a first deploy
 
 - When the installer needs a hosted owner name and none is given or saved, a connected `rer deploy` uses the owner name of the Business paired to this computer and says so once (`owner name from your Business: <name>`). Before, a first `rer deploy --non-interactive` from an agent stopped with exit 3, `Deploy needs your owner name`. The owner claim and the relay sender share one Business read; a Business name the hosted bootstrap cannot accept is refused before any upload, and a Business that does not answer names `--owner-name` and uploads nothing. Dry runs stay offline.
-
 ### Sign-in mail
 
 - `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).

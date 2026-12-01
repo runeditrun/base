@@ -6,7 +6,9 @@
 #
 # It reads the version, tarball and sha512 integrity from the npm registry
 # (npm_config_registry, default https://registry.npmjs.org; RER_VERSION=X pins an
-# exact version, otherwise latest), verifies the download, refuses archives with
+# exact version, otherwise the newest version npm has listed for at least 10
+# minutes, no newer than latest: for minutes after a publish npm cannot serve the
+# new tarball yet; rer update uses the same rule), verifies the download, refuses archives with
 # absolute paths, .. entries, links or devices (and anything tar could read
 # differently from this script's own check), and installs through the
 # package's own `rer cli install`: the same layout as
@@ -30,6 +32,23 @@ main() {
  export RER_BUDGET_SHOWN RER_TRANSFER_NODE_BYTES
  if [ "${1:-}" = -- ]; then shift; fi
  package='@runeditrun/rer'
+ # RER_HOME keeps all of rer in the one folder of its own it names (in an agent
+ # sandbox, $PWD/.rer-home): its Node, install root and launcher (data/, bin/) too.
+ if [ -n "${RER_HOME:-}" ]; then
+  case "$RER_HOME" in /*) ;; *) RER_HOME="$PWD/$RER_HOME" ;; esac
+  # Mark it as rer does (cli/rer-home.mjs) before anything lands in it: owner-only, with a .gitignore of '*' so no
+  # repository commits the sign-in credential kept there. A folder rer did not make that holds files is refused.
+  rer_marker='# Everything rer keeps on this computer, including a sign-in credential. Never commit it.'
+  if [ -L "$RER_HOME" ] || { [ -e "$RER_HOME" ] && [ ! -d "$RER_HOME" ]; }; then fail "rer's home $RER_HOME is not a folder (or is a link). Set RER_HOME to a new, empty folder of rer's own."; fi
+  if [ "$(head -n 1 "$RER_HOME/.gitignore" 2>/dev/null)" != "$rer_marker" ]; then
+   if [ -d "$RER_HOME" ] && [ -n "$(ls -A "$RER_HOME" | grep -vx npm)" ]; then fail "rer's home $RER_HOME already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there. Move that folder aside, or set RER_HOME to a new, empty folder of rer's own."; fi
+   mkdir -p "$RER_HOME"
+   printf '%s\n*\n' "$rer_marker" > "$RER_HOME/.gitignore"
+  fi
+  chmod 700 "$RER_HOME"
+  XDG_DATA_HOME=${XDG_DATA_HOME:-$RER_HOME/data}
+  export RER_HOME XDG_DATA_HOME
+ fi
 
  case "$(uname -s 2>/dev/null || echo unknown)" in
   Linux | Darwin) ;;
@@ -65,9 +84,13 @@ var wanted = process.argv[3];
 function stop(message) { process.stderr.write('rer install: ' + message + '\n'); process.exit(1); }
 var metadata;
 try { metadata = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); } catch (error) { stop('the registry answered with something that is not package metadata.'); }
-var version = wanted || (metadata['dist-tags'] || {}).latest;
+var time = metadata.time || {}, latest = time[(metadata['dist-tags'] || {}).latest];
+var settled = Object.keys(metadata.versions || {}).filter(function (v) {
+ return time[v] && latest && time[v] <= latest && Date.now() - Date.parse(time[v]) >= 10 * 60000;
+}).sort(function (a, b) { return Date.parse(time[a]) - Date.parse(time[b]); }).pop();
+var version = wanted || settled;
 var release = (metadata.versions || {})[version];
-if (!release) stop(wanted ? 'version ' + wanted + ' of @runeditrun/rer is not published.' : 'the registry names no latest version of @runeditrun/rer.');
+if (!release) stop(wanted ? 'version ' + wanted + ' of @runeditrun/rer is not published.' : 'the registry lists no version of @runeditrun/rer published 10 or more minutes ago, up to latest.');
 var dist = release.dist || {};
 if (!/^sha512-[A-Za-z0-9+\/]+=*$/.test(dist.integrity || '')) stop('the registry gives no sha512 integrity for ' + version + '.');
 if (!dist.tarball) stop('the registry gives no tarball for ' + version + '.');
@@ -176,7 +199,6 @@ NODE
  # The command can tell the person how to run rer again from their own shell,
  # where the launcher may not be on PATH yet.
  RER_INVOKED_AS="$launcher"
- if [ "$(command -v rer 2>/dev/null || true)" = "$RER_INVOKED_AS" ]; then RER_INVOKED_AS=rer; fi
  # The caller's own PATH decides whether a later bare `rer` works. Read it before
  # it is extended for the command below. Business connect stays free of shell advice.
  path_step=

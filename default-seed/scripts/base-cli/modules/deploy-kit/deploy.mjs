@@ -64,20 +64,26 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');
-  // The 90 s readiness window times the wait after the upload, so it starts once the upload has finished, not before a slow one.
-  if (!unchanged) { if (!resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint}); window.start(); }
-  if (!unchanged) api = readinessAPI(api, window);
-  const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window}); assert(published,'missing-deployed-worker');
+  if (!unchanged && !resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint});
+  // The uploaded version's readback has its own bound from the end of the upload.
+  const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window:window.begin()}); assert(published,'missing-deployed-worker');
   if (plan.limits?.cpu_ms !== undefined) assert(published.settings.limits?.cpu_ms === plan.limits.cpu_ms, 'worker-cpu-limit-readback-mismatch');
   verifyBindings(published.settings.bindings,bindings);
   verifyScheduledHandler(published,plan);
   // Finish routing activation before applying schedules to this deployment.
-  const origin = await workerOrigin(api,plan.worker,{enable:!unchanged,workersDev:plan.workersDev !== false});
-  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,reapplyCrons:!unchanged});
+  const origin = await workerOrigin(api,plan.worker,{enable:!unchanged,workersDev:plan.workersDev !== false,window});
+  const host = origin ? new URL(origin).hostname : plan.worker;
+  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,mutateCrons:!repeatOnly,reapplyCrons:!unchanged,host,window});
   const active = await activeWorker(api,plan.worker); assert(active,'missing-deployed-worker');
   assert(active.versionId === published.versionId && active.deploymentId === published.deploymentId && active.etag === published.etag,'deployment-changed-during-triggers');
   verifyBindings(active.settings.bindings,bindings);
   verifyScheduledHandler(active,plan);
+  // The 90 s readiness window times only the wait for the activated Worker: it starts once its route is on and its
+  // schedules are applied and read back, however long Cloudflare took to apply them, and bounds every step after.
+  if (!unchanged) {
+    Object.assign(window.conditions,{route:origin ? 'on' : 'none',schedules:[...plan.crons]});
+    window.start(); api = readinessAPI(api, window);
+  }
   const receipt = {version:1,accountId:api.accountId,worker:plan.worker,origin,source:artifact.source,run:artifact.run,artifactSha256,configSha256:hash(config),fingerprint,config,resources,
     durableObjects:await durableNamespaces(api,plan,{requireAll:true}),secrets:plan.secrets.map(x => x.binding),migrations,
     provider:{versionId:active.versionId,deploymentId:active.deploymentId,etag:active.etag},changed:!unchanged};

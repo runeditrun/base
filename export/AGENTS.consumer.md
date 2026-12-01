@@ -7,11 +7,12 @@ work stands. Any part of it (UI, logic, schema, infrastructure) may be changed f
 ## Launch for review
 
 When asked to launch, run or review this app as it is (a local look; nothing is
-being set up for a company), run this from the checkout root
-and nothing else:
+being set up for a company), run these two lines from the checkout root
+(the second with the version the first prints) and nothing else:
 
 ```sh
-rer dev
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -26,9 +27,14 @@ rer dev
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
 
-Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
-or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
-For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+Never install `rer` or change PATH for this. Every `rer` in this file means
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
+with none, that is your first fix), so `rer dev` is that line followed by `dev`.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line of the launch block and write that number into every
+command, as rer's own messages do.
+A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
 
 ## Set up for a company
 
@@ -45,6 +51,14 @@ To install for a real owner instead of a review launch, run the verbs yourself
 from this edition's checkout root. `rer` runs each verb with the rer version this
 checkout pins.
 
+Before installing for a company, check `regionalSetup` in `seed.json` for the
+supported address countries, workspace currencies, tax profiles and limits.
+Confirm the country, address region, currency and tax profile individually.
+Follow its `path` for in-app settings or supply the declared `rer-setup.json`
+fields with `rer setup --answers`. Seek an adaptation when the required
+configuration falls outside the declaration. Check with the seed when its
+regional support is undeclared.
+
 ```sh
 rer install
 rer setup --owner-email you@example.com
@@ -56,9 +70,12 @@ project. They use an exact matching installed runtime or a checksum-verified
 copy cached at `~/.rer/node/node-vVERSION-PLATFORM-ARCH/`; when needed on
 supported platforms, the runner retrieves the official Node release and checks
 its SHA-256 against `SHASUMS256.txt`. It does not change global Node installations.
-Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
-or acquisition fails, the command reports a repair invocation in this form:
-`npm exec --yes --package=node@VERSION -- node SCRIPT VERB --cwd PROJECT`.
+Set `RER_NODE_AUTO=0` to disable automatic selection. One fetch of a release
+runs at a time: sibling checkouts and commands that need it wait and then use
+its verified copy. If selection is disabled or the fetch fails, the message says
+what to do next. Run the project's own pnpm commands as `rer pnpm ARGS` (a pin
+update: `rer pnpm add -D -E @runeditrun/rer@VERSION`): it uses the pnpm and Node
+the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.

@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
 import { deployMailSender } from './deploy-mail-sender.mjs';
@@ -5,7 +6,6 @@ import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
-import { shared } from './shared.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
@@ -19,6 +19,7 @@ import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
+import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { committedSource } from './deploy-source.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
@@ -33,7 +34,7 @@ import { deployPlanLines } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { relative } from 'node:path';
 
-export function ownerDeploy(declarationPath, lifecycle) {
+export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
  return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
@@ -44,6 +45,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse(`${declarationPath} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
   const environment = options.environment ?? 'production';
+  const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const again = deployAgain(options);
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
@@ -57,14 +59,14 @@ export function ownerDeploy(declarationPath, lifecycle) {
   let production, ownerInput, signIn, mailOff, sender, relayMail = {};
   if (!change.length) {
    const businessConnection = deployBusiness(signal);
-   production = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
+   production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
-   sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
+   if (acquireBusinessSender) sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
     name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
-    credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle)).credentialNames,
+    credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle, undefined, undefined, true)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });
    if (sender?.off) {
     store.report(`${mailOffSignIn ? 'Mail is off' : 'No mail sender from Run Edit Run'}: ${sender.off.replace(/[.\s]+$/, '')}.`);
@@ -74,7 +76,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    Object.assign(production.env, relayMail);
    declaration = withMailInputs(declaration, production.env);
    const notices = [];
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line) }) ?? {});
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
    let heldMail = [];
    if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
@@ -92,7 +94,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
+  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
   Object.assign(env, relayMail);
   declaration = withMailInputs(declaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
@@ -100,7 +102,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
-  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
+  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
   if (crons?.length) store.report(`Scheduled triggers from the Worker configuration (${declarationPath} names none): ${crons.join(', ')}`);
   const { createRedaction } = await shared('redaction.mjs');
   const redaction = createRedaction();
@@ -169,10 +171,10 @@ export function ownerDeploy(declarationPath, lifecycle) {
      }
      catch (error) { throw new RerError('safety_refusal', `${bindings.join(', ')} ${bindings.length > 1 ? 'are' : 'is'} set and live, but checking for or removing Run Edit Run's MAIL_RELAY_URL did not finish (${error instanceof RerError ? error.message : 'the Worker secret change failed'}). Finish it with ${again} --unset-secret MAIL_RELAY_URL before any other deploy.`, 4); }
     }
-    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${again.replace('~/.local/bin/rer deploy', '~/.local/bin/rer signin')} recognise this version.`, { names: bindings });
+    store.report(`${options.setSecret ? 'Set' : 'Removed'} ${bindings.join(', ')} on this environment's Worker as one new version that keeps every other setting of the live version, recorded it and verified hosted readiness. Nothing else to run: ${again} and ${deployAgain(options, 'signin')} recognise this version.`, { names: bindings });
     if (relayRemoved) {
      await forgetMailBusiness(root, environment);
-     store.report(`Removed ${relayRemoved.join(' and ')} in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ~/.local/bin/rer business call mail.sender.revoke --tool NAME if one is live.`);
+     store.report(`Removed ${relayRemoved.join(' and ')} in a second version: this Worker no longer uses Run Edit Run's relay, and a later deploy keeps the mail set here. Revoke the relay's sender with ${rerInvocation()} business call mail.sender.revoke --tool NAME if one is live.`);
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
@@ -209,6 +211,11 @@ export function ownerDeploy(declarationPath, lifecycle) {
     catch (error) { throw replaceFailure(error, { sender, environment, again }); }
     store.report(`Mail is on: set ${sender.replace.join(', ')} on this environment's Worker to the relay sender's settings as one new version.`, { names: sender.replace });
    }
+   if (deployed.origin) {
+    step = 'check browser entry pages';
+    const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
+    await checkHostedEntry({ origin: deployed.origin, paths, options, signal, redact: redaction.redact });
+   }
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
    const email = declared(claim?.emailField);
@@ -232,7 +239,7 @@ function replaceFailure(error, { sender, environment, again }) {
  const { tool, unbound = [] } = sender, cause = error instanceof RerError ? error.message : 'the Worker secret change failed';
  // The new key lives only on the Worker, so no secret change can finish this by hand: a fresh sender from a plain deploy
  // does. Without the relay URL on the Worker, that deploy reads the held key as the owner's own: it goes first.
- const revoke = `Revoke the new sender with ~/.local/bin/rer business call mail.sender.revoke --tool "${tool}"`;
+ const revoke = `Revoke the new sender with ${rerInvocation()} business call mail.sender.revoke --tool "${tool}"`;
  const finish = unbound.includes('MAIL_RELAY_URL')
   ? `${revoke}, remove its key with ${again} --unset-secret MAIL_API_KEY, then ${again} to issue another.`
   : `${revoke}, then ${again} to issue another.`;
@@ -251,7 +258,7 @@ function secretChangeInputs(declaration, options, env, again) {
  if (absent.length) throw missing(`${flag} ${options.setSecret} needs a value for each secret; ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} not set. Set ${absent.length > 1 ? 'them' : 'it'} in the environment or in an --env-file file (owned, mode 0600, one line per secret), then run ${again} ${flag} ${options.setSecret} again. Nothing was changed.`);
  // A sender that would fail the deploy check is not bound by a secret change either: a later redeploy trusts what the Worker holds.
  const from = declared.find(item => item.binding === 'MAIL_FROM' && named.includes('MAIL_FROM'));
- if (from && !realSender(env[from.environment])) throw refuse(`${senderProblem} Set ${from.environment} to one, then run ${again} ${flag} ${options.setSecret} again. Nothing was changed.`);
+ if (from && env[from.environment]?.trim() && !realSender(env[from.environment])) throw refuse(`${senderProblem(env[from.environment], `${from.environment} in your environment or --env-file`, `Set ${from.environment} in your environment or owned 0600 --env-file`, `${again} ${flag} ${options.setSecret}`)} Nothing was changed.`);
  checkMailSecretChange(declaration, named, env, again);
 }
 
@@ -281,6 +288,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  const code = diagnostic?.code ?? (/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? redact(error.message) : 'deploy-failed');
  const limitsMessage = workerLimitsMessage(code);
  if (limitsMessage) return limitsMessage;
+ if (code === 'cron-readback-mismatch') return `Cloudflare accepted the scheduled trigger update, but the Worker's live schedules do not match the declaration (cron-readback-mismatch). The Worker may already be serving. Run ${again} to reconcile its schedules again.`;
  const at = step === 'deploy' ? diagnostic?.step ?? 'prepare deploy' : step;
  const secrets = secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
  if (secrets) return secrets;
@@ -290,6 +298,9 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  const resource = diagnostic?.resource ?? (error.resource ? redact(String(error.resource)) : undefined);
  if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove --yes.`;
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
+ // A refused plan entry: the rule it broke and where the declaration declares it (names only).
+ if (typeof error.detail === 'string') lines.push(redact(error.detail));
+ if (error.readiness) lines.push(`${readinessFailure(error.readiness)}.`);
  const asset = assetFailure(error, redact);
  if (asset) lines.push(`${asset}.`);
  const transport = providerFailure(error, redact);
@@ -300,6 +311,15 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (migration) lines.push(redact(migration));
  if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange }));
  return lines.join('\n');
+}
+
+// A readiness timeout names what was not ready when the wait after activation ended: the route, the schedules or /health.
+function readinessFailure({ route, schedules, health }) {
+ const ok = health === 'HTTP 200';
+ const notReady = [...(route ? [] : ['the route (not confirmed on)']), ...(schedules ? [] : ['the schedules (not confirmed applied)']), ...(ok ? [] : [`/health (${health ?? 'not requested yet'})`])];
+ const ready = [...(route === 'on' ? ['the workers.dev route was on'] : route === 'none' ? ['the Worker has no public route'] : []),
+  ...(schedules ? [schedules.length ? `schedules ${schedules.join(', ')} were applied` : 'no schedules are declared'] : []), ...(ok ? ['/health answered 200'] : [])];
+ return `Not ready when the readiness wait ended: ${notReady.join(', ') || 'nothing, the wait ended during this step'}${ready.length ? `. Ready: ${ready.join('; ')}` : ''}`;
 }
 
 function recovery({ code, at, resource, again, retry, secretChange }) {

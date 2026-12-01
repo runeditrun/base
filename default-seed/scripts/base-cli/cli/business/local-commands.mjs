@@ -8,16 +8,16 @@ import { removePermissions, permissionsAdded } from './permissions.mjs';
 import { Api, pause } from './api.mjs';
 import { loadProgress } from './progress.mjs';
 import { removeCarries } from './carry.mjs';
-import { rerCommand, businessCommand } from './invocation.mjs';
+import { businessCommand } from './invocation.mjs';
 import { describe } from './errors.mjs';
 import { supportsTaskKind } from './supervisor.mjs';
 
 export async function paired() {
  const state = await loadState();
- if (!state?.origin || !state.businessId || !state.executorId) throw Error(`This computer is not paired. Run ${rerCommand()} business connect --business ID; the Business Connect page names the ID.`);
+ if (!state?.origin || !state.businessId || !state.executorId) throw Error(`This computer is not paired. Run ${businessCommand('connect --business ID')}; the Business Connect page names the ID.`);
  if (state.revoked) throw Error(`This computer was ${revokedText(state)}`);
  const credential = await createCredentialStore().get(deviceCredentialHandle(state));
- if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run ${rerCommand()} business disconnect, then run ${rerCommand()} business connect --business ID; the Connect page at ${state.origin}/business names the ID.`);
+ if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run ${businessCommand('disconnect')}, then run ${businessCommand('connect --business ID')}; the Connect page at ${state.origin}/business names the ID.`);
  return { state, credential };
 }
 
@@ -105,10 +105,10 @@ export async function disconnect() {
  // Until the server confirms, the device stays connected: keep its credential
  // and everything else so disconnect can run again after browser revocation.
  if (revocation === 'unsupported') {
-  process.stdout.write(`This computer is still connected to Business: the server would not revoke it from this computer. Revoke it in ${page}, then run ${rerCommand()} business disconnect again to remove its local service, credentials and added permissions.\n`);
+  process.stdout.write(`This computer is still connected to Business: the server would not revoke it from this computer. Revoke it in ${page}, then run ${businessCommand('disconnect')} again to remove its local service, credentials and added permissions.\n`);
   return;
  }
- if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation, so this computer is still connected and its credentials were kept. Retry ${rerCommand()} business disconnect, or revoke it in ${page} and then run disconnect again.`);
+ if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation, so this computer is still connected and its credentials were kept. Retry ${businessCommand('disconnect')}, or revoke it in ${page} and then run ${businessCommand('disconnect')} again.`);
  const wasRevoked = Boolean(state?.revoked);
  const leftovers = await forgetLocally(state);
  if (leftovers.length) {

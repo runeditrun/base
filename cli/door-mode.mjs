@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 // Door mode for one checkout: its saved origin is http://NAME.localhost:PORT,
 // it serves on 127.0.0.1:<OS-assigned port> behind the machine's front door,
 // and its probes go straight to that port (never through the door). A saved
@@ -9,17 +10,16 @@ import { claimSiteName, doorHost, doorOrigin, doorProtocol, doorSecretHeader, do
 import { refuse } from './errors.mjs';
 import { firstFreePort } from './port.mjs';
 import { localSettingKeys } from './settings.mjs';
-import { shared } from './shared.mjs';
 
 const moveRecord = '.rer/local/door-move.json';
 
 // The enabled door this checkout can use, or a refusal saying why not.
 export async function enabledDoor(env = process.env) {
  const state = await readDoorState(env);
- if (!state?.door?.enabled) throw refuse(`The front door is not enabled on this computer (${state?.directory ?? 'RER_DOOR_DIR'}). Enable it with ~/.local/bin/rer door enable, or serve directly with ~/.local/bin/rer dev --direct.`);
+ if (!state?.door?.enabled) throw refuse(`The front door is not enabled on this computer (${state?.directory ?? 'RER_DOOR_DIR'}). Enable it with ${rerInvocation()} door enable, or serve directly with ${rerInvocation()} dev --direct.`);
  const running = await runningDoor(env);
  const protocol = running?.protocol ?? state.door.protocol;
- if (protocol !== doorProtocol) throw refuse(`The front door speaks protocol ${protocol}, which this checkout's rer (protocol ${doorProtocol}) does not know. Run ~/.local/bin/rer door restart with the installed rer.`);
+ if (protocol !== doorProtocol) throw refuse(`The front door speaks protocol ${protocol}, which this checkout's rer (protocol ${doorProtocol}) does not know. Run ${rerInvocation()} door restart with the installed rer.`);
  return state.door;
 }
 
@@ -43,7 +43,7 @@ export async function selectDoor(project, options, previous, fields) {
   return doorSelection(saved.name, saved.port, fields);
  }
  if (!options.door) return undefined;
- if (previous) throw refuse('This checkout is already set up at ' + previous.origin + '. Move it to the front door with ~/.local/bin/rer dev --door, which keeps its data.');
+ if (previous) throw refuse('This checkout is already set up at ' + previous.origin + `. Move it to the front door with ${rerInvocation()} dev --door, which keeps its data.`);
  const door = await enabledDoor(), name = await claimSiteName(process.env, project.root, { mode: 'door' });
  return doorSelection(name, door.port, fields);
 }
@@ -72,7 +72,7 @@ export async function routeRunning(record) {
  const { listeners } = await shared('process-diagnostics.mjs');
  const live = await alive(record.owner).catch(() => false);
  const holds = live && (await listeners([record.owner.pid])).some(row => row.pid === record.owner.pid && row.names.some(name => /^(?:127\.0\.0\.1|\[?::ffff:127\.0\.0\.1\]?):(\d+)$/.exec(name)?.[1] === String(record.port)));
- if (!holds) throw refuse(`This checkout's server (PID ${record.owner?.pid}) is not serving on its recorded port 127.0.0.1:${record.port}, so nothing was sent to it. Stop it with ~/.local/bin/rer dev --stop, then start it again with ~/.local/bin/rer dev.`);
+ if (!holds) throw refuse(`This checkout's server (PID ${record.owner?.pid}) is not serving on its recorded port 127.0.0.1:${record.port}, so nothing was sent to it. Stop it with ${rerInvocation()} dev --stop, then start it again with ${rerInvocation()} dev.`);
  const { routeOrigin } = await shared('app-fetch.mjs');
  routeOrigin(record.url, { port: record.port, headers: { [doorSecretHeader]: record.door.secret } });
 }
@@ -98,16 +98,16 @@ export async function savedOrigin(project) {
 // rer dev --door / --direct: rewrite only the saved origin, keeping the local
 // database and state. --door records the direct origin it replaces; --direct
 // restores it (or the first free port from 8787, or --port).
-export async function moveCheckout(project, options, out, registry) {
+export async function moveCheckout(project, options, out, registry, signal) {
  const secrets = project.adapter?.hooks?.secrets;
  if (!secrets) throw refuse('This checkout declares no saved origin, so it cannot move to or from the front door.');
  const { readSettings, replaceSavedOrigin } = await shared('adapter-settings.mjs');
  const key = localSettingKeys(project).origin, current = (await readSettings(project.root, secrets)).values[key];
- if (!current) throw refuse('This checkout is not set up yet. Run ~/.local/bin/rer dev without --door or --direct; with the door enabled it is set up there.');
+ if (!current) throw refuse(`This checkout is not set up yet. Run ${rerInvocation()} dev without --door or --direct; with the door enabled it is set up there.`);
  const atDoor = Boolean(doorSite(current));
  if (options.door === atDoor) return;
  const running = await registry.existing(options.verb, { ...options, supplied: new Set() });
- if (running) throw refuse(`Stop this checkout's running server first (~/.local/bin/rer dev --stop), then move it.`);
+ if (running) throw refuse(`Stop this checkout's running server first (${rerInvocation()} dev --stop), then move it.`);
  let target, record;
  const { privateDirectory, readPrivateFile, writePrivateFile } = await shared('private-files.mjs');
  if (options.door) {
@@ -123,12 +123,13 @@ export async function moveCheckout(project, options, out, registry) {
  }
  const { localOperation } = await shared('local/operation.mjs');
  let operation;
- try { operation = await localOperation(project.root); } catch (error) { throw refuse(error.message); }
+ try { operation = await localOperation(project.root, undefined, { action: 'move', signal, progress: text => out.localOperationWait(text) }); }
+ catch (error) { throw refuse(error.message); }
  try {
   await replaceSavedOrigin(project.root, secrets, target);
   if (record) { await privateDirectory(project.root, ['.rer', 'local']); await writePrivateFile(join(project.root, moveRecord), JSON.stringify(record) + '\n'); }
   else await rm(join(project.root, moveRecord), { force: true });
  } finally { await operation.release(); }
- const line = options.door ? `Moved this checkout from ${current} to ${target}, through the front door. Its data is kept; ~/.local/bin/rer dev --direct moves it back.` : `Moved this checkout from ${current} back to ${target}. Its data is kept.`;
+ const line = options.door ? `Moved this checkout from ${current} to ${target}, through the front door. Its data is kept; ${rerInvocation()} dev --direct moves it back.` : `Moved this checkout from ${current} back to ${target}. Its data is kept.`;
  if (options.json) out.event('moved', { from: current, to: target }); else out.human(line);
 }

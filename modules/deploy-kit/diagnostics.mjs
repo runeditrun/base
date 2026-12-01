@@ -139,6 +139,13 @@ export function deploymentDiagnostics(api, {onCreated} = {}) {
 export function providerFailure(error, redact = String) {
   const imported = importFailureText(error,redact);
   if (imported) return imported;
+  const readback = error?.writeReadback;
+  if (readback) {
+    const {target,operation,elapsedMs,reason} = readback;
+    const transport = providerText(error.cause?.providerTransport?.reason ?? error.cause?.name ?? 'transport failure',redact,120);
+    const outcome = reason ? `. Readback failed (${providerText(reason,redact,120)})` : '';
+    return `Cloudflare ${providerText(operation,redact,300)} for ${providerText(target,redact,300)} could not be confirmed (elapsed ${elapsedMs} ms). Write failed with ${transport}${outcome}`;
+  }
   const retained = failures.get(error)?.providerRequest;
   if (retained) {
     const step = providerText(failures.get(error).step,redact,200);

@@ -1,3 +1,4 @@
+import { rerInvocation } from './shared.mjs';
 import { readFile } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { refuse } from './errors.mjs';
@@ -17,7 +18,7 @@ const nativeCredential = { sendgrid: 'SENDGRID_API_KEY', resend: 'RESEND_API_KEY
 const present = value => typeof value === 'string' && Boolean(value.trim());
 // The sender forms the mail runtime sends from: a bare address or "Display Name <address>".
 const sender = value => { try { parseAddress(value); return true; } catch { return false; } };
-const SENDER = "MAIL_FROM (a real sender on your provider's verified domain; bare address or Display Name <address>)";
+const SENDER = "MAIL_FROM is not set or is empty (set it in your environment or owned 0600 --env-file to a mailbox on your provider's verified domain: name@domain or Display Name <name@domain>)";
 const fixtureSender = value => {
  if (!sender(value)) return false;
  const domain = parseAddress(value).email.toLowerCase().split('@')[1];
@@ -33,9 +34,19 @@ const placeholderSender = value => {
 };
 
 export const realSender = value => sender(value) && !placeholderSender(value);
+// Which rule a given sender broke, in words. A value that is no address is never echoed (it may be a key pasted in the
+// wrong line); one that parsed shows only its domain or name, which are public, never the whole value.
+export const senderRule = value => {
+ if (!sender(value)) return `is not an address the mail runtime can send from (the value is not shown): it must be a bare address (name@domain) or Display Name <name@domain>${/^\s*["']|["']\s*$/.test(value) ? '; it still has quotation marks around it' : ''}`;
+ const { email } = parseAddress(value), [local, domain] = email.toLowerCase().split('@');
+ if (fixtureSender(value)) return `uses the domain ${domain}, which is reserved for examples and tests and which no mail relay delivers from`;
+ return /^(?:your-?domain|your-?business|fake|placeholder|changeme)\./.test(domain) ? `uses the placeholder domain ${domain}` : `uses the placeholder name ${local}@, which is not a mailbox you own`;
+};
+/** The refusal for a MAIL_FROM that is set but is no real sender: where it came from, the rule it broke, a valid shape,
+ * the one edit, and the command to run next. */
+export const senderProblem = (value, source, fix, again) => `MAIL_FROM (from ${source}) ${senderRule(value)}. A valid value is a mailbox on your mail provider's verified domain: name@domain or Display Name <name@domain>. ${fix}, then run ${again}.`;
 // The MAIL_PROVIDER values a deploy accepts, with `none` only for a seed that signs its owner in without mail.
 export const providerChoices = mailOffSignIn => `${providers.slice(0, -1).join(', ')} or ${providers.at(-1)}${mailOffSignIn ? ', or none to turn outbound email off' : ''}`;
-export const senderProblem = `MAIL_FROM is invalid or a placeholder sender. Replace it with a real sender address on your mail provider's verified domain (a bare address or Display Name <address>).`;
 
 // A seed that signs its owner in without mail declares the command on its adapter
 // (`mailOffSignIn`: one line naming a command the person runs from the checkout).
@@ -47,19 +58,20 @@ export function mailOffSignInCommand(adapter) {
 // Packaging can declare inputs that a product's deploy adapter adds to the
 // root declaration later. Read that source contract, never arbitrary ambient
 // keys or the adapter's executable source, before any build or provider write.
-export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}) {
+// `ownerUpload`: rer's own deploy uploads the Worker from the deploy declaration, so a Wrangler file's sender is one more
+// shipped default there. A seed's native uploader binds its Wrangler vars itself: a given sender never overrides those.
+export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}, ownerUpload = adapter?.deploy?.managesHostedOwner === true, again = `${rerInvocation()} deploy --dry-run`) {
  const bindings = { ...declaration.vars }, secrets = new Set(), publicInputs = new Set(), declaredProviders = new Set(), credentialDeclarations = [];
  const senders = [{ source: `${declarationPath} vars.MAIL_FROM`, value: declaration.vars?.MAIL_FROM }];
- // Wrangler files are what a native uploader binds: a given sender never overrides them silently.
- senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: true })));
- let senderFix = `Edit vars.MAIL_FROM in ${declarationPath}`;
+ senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: !ownerUpload })));
+ let senderFix = `Edit vars.MAIL_FROM in ${declarationPath}`, senderSource = senders[0].source;
  const environmentFix = name => `Set ${name} in your environment or owned 0600 --env-file`;
  for (const secret of declaration.secrets ?? []) {
   secrets.add(secret.binding);
   if (present(env[secret.environment])) {
    if (secret.binding === 'MAIL_FROM') senders.push({ source: `${declarationPath} secrets.MAIL_FROM from ${secret.environment} (environment or --env-file)`, value: env[secret.environment], given: true });
    bindings[secret.binding] = env[secret.environment];
-   if (secret.binding === 'MAIL_FROM') senderFix = environmentFix(secret.environment);
+   if (secret.binding === 'MAIL_FROM') { senderFix = environmentFix(secret.environment); senderSource = `${secret.environment} in your environment or --env-file`; }
   }
  }
  for (const [path, select] of deliveryDeclarationSources) {
@@ -75,7 +87,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
   for (const [name, value] of Object.entries(spec.publicVariables ?? {})) {
    if (!(name in bindings) || name === 'MAIL_PROVIDER' && bindings[name] === 'later') {
     bindings[name] = value;
-    if (name === 'MAIL_FROM') senderFix = `Edit publicVariables.MAIL_FROM in ${path}`;
+    if (name === 'MAIL_FROM') { senderFix = `Edit publicVariables.MAIL_FROM in ${path}`; senderSource = `${path} publicVariables.MAIL_FROM`; }
    }
   }
   for (const name of [...(spec.secretNames ?? []), ...(spec.optionalSecretNames ?? [])]) {
@@ -84,7 +96,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
    if (!declaration.secrets?.some(secret => secret.binding === name) && present(env[name])) {
     bindings[name] = env[name];
     if (name === 'MAIL_FROM') senders.push({ source: `${path} secret MAIL_FROM (environment or --env-file)`, value: env[name], given: true });
-    if (name === 'MAIL_FROM') senderFix = environmentFix(name);
+    if (name === 'MAIL_FROM') { senderFix = environmentFix(name); senderSource = `${name} in your environment or --env-file`; }
    }
   }
   for (const provider of spec.mail?.providers ?? []) if (providers.includes(provider)) declaredProviders.add(provider);
@@ -97,7 +109,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  for (const name of publicInputs) if (present(env[name])) {
   if (name === 'MAIL_FROM') senders.push({ source: 'public MAIL_FROM (environment or --env-file)', value: env[name], given: true });
   bindings[name] = env[name];
-  if (name === 'MAIL_FROM') senderFix = environmentFix(name);
+  if (name === 'MAIL_FROM') { senderFix = environmentFix(name); senderSource = `${name} in your environment or --env-file`; }
  }
  // Outbound email is off only when the deployment says so in words: a seed that
  // declares a mail-less sign-in command and a MAIL_PROVIDER setting, with an
@@ -105,16 +117,17 @@ export async function productionMail(root, declaration, env, declarationPath = '
  // turns mail off.
  if (mailOffSignIn && present(env.MAIL_PROVIDER) && env.MAIL_PROVIDER.trim() === 'none' && 'MAIL_PROVIDER' in bindings) bindings.MAIL_PROVIDER = 'none';
  const off = bindings.MAIL_PROVIDER === 'none';
- // The sender the owner gives (environment or --env-file) is the one bound: it wins over the defaults deploy.json and the
- // packaging ship (a company's earlier vars.MAIL_FROM edit included), and rer says so. Given senders must agree with each
- // other and with Wrangler's; with none given, every source must agree.
+ // The sender the owner gives (environment or --env-file, or the Business relay's) is the one bound: it wins over the
+ // defaults the release ships (deploy.json, the packaging, and Wrangler vars when rer uploads; a company's earlier
+ // vars.MAIL_FROM edit included), and rer says so in one line. Given senders must agree with each other and with a native
+ // uploader's Wrangler vars; with none given, every source must agree.
  const given = senders.filter(item => item.given && present(item.value));
  try { validateMailSenders(given.length ? [...given, ...senders.filter(item => item.bound)] : senders); }
  catch (error) { throw refuse(`${error.message} Nothing was built or uploaded.`); }
  const replaced = given.length ? senders.filter(item => !item.given && !item.bound && present(item.value) && item.value !== given[0].value) : [];
  if (replaced.length) notice(`Mail: MAIL_FROM comes from what you gave (${given[0].source}), not ${replaced.map(item => `${item.source} (${JSON.stringify(item.value)})`).join(' or ')}: your own value wins over the checkout's default.`);
  let senderIssue;
- if (present(bindings.MAIL_FROM) && !realSender(bindings.MAIL_FROM)) senderIssue = `${senderProblem} ${senderFix}, then run ~/.local/bin/rer deploy --dry-run again.`;
+ if (present(bindings.MAIL_FROM) && !realSender(bindings.MAIL_FROM)) senderIssue = senderProblem(bindings.MAIL_FROM, senderSource, senderFix, again);
  // A declared MAIL_FROM secret the person did not supply may already be bound on the Worker: a redeploy needs no private file for it.
  const senderBoundLive = secrets.has('MAIL_FROM') && !present(bindings.MAIL_FROM);
  const provider = bindings.MAIL_PROVIDER;

@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // Zero-setup preparation, composed only of the pinned dispatcher's public
 // verbs so it works on every pin: limit check, install when needed, setup with
 // local answers when the checkout is not set up. It never prompts and never
@@ -16,6 +17,7 @@ import { zeroSetupOwner } from '../../onboarding/local/owner.mjs';
 import { claimPort, installState, savedPorts, setupState } from './state.mjs';
 import { runVerb } from './steps.mjs';
 import { localDefaults } from './local-defaults.mjs';
+import { launcherChosePort } from '../../cli/helper-port.mjs';
 import { installPinned } from './install-pinned.mjs';
 
 // The value given for a flag in the user's dev arguments.
@@ -32,11 +34,11 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  // pinned package's verbs.
  let installed = false;
  if (pinnedPackage(root)?.ready === false) {
-  if (doorStart) throw new LaunchFailure(3, `${root} is not installed, and the front door starts only prepared checkouts. Run ~/.local/bin/rer dev in it once.`);
+  if (doorStart) throw new LaunchFailure(3, `${root} is not installed, and the front door starts only prepared checkouts. Run ${rerInvocation()} dev in it once.`);
   const current = await pinPolicy(root, 'package');
   report({ phase: 'check', message: 'checking the server limit' });
   const capacity = await checkCapacity(await realpath(root), { ...env, ...personEnvironment(env, args, current) }, current);
-  if (capacity.own) throw new LaunchFailure(3, `A server of ${root} is running, but its node_modules lacks the rer version it pins. Stop it with ~/.local/bin/rer dev --stop, then run ~/.local/bin/rer dev again.`);
+  if (capacity.own) throw new LaunchFailure(3, `A server of ${root} is running, but its node_modules lacks the rer version it pins. Stop it with ${rerInvocation()} dev --stop, then run ${rerInvocation()} dev again.`);
   report({ phase: 'install', message: 'installing dependencies' });
   await recorded(directory, installState, () => installPinned(root, { env, output: text => log(text.trimEnd()), children, signal }));
   installed = true;
@@ -57,7 +59,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  // Repository setup can supply the same owner/answer inputs as checkout setup.
  const extraSetup = setupArgs.filter((arg, i) => !['--json', '--non-interactive', '--port', '--host', '--door', '--owner-email'].includes(arg) && !['--port', '--host', '--owner-email'].includes(setupArgs[i - 1]));
  const ownerArgs = flagValue(setupArgs, '--owner-email') ? ['--owner-email', flagValue(setupArgs, '--owner-email')] : [];
- const unprepared = what => new LaunchFailure(3, `${checkout} is not ${what}, and the front door starts only prepared checkouts. Run ~/.local/bin/rer dev in it once.`);
+ const unprepared = what => new LaunchFailure(3, `${checkout} is not ${what}, and the front door starts only prepared checkouts. Run ${rerInvocation()} dev in it once.`);
  if (!installed && await needsInstall(root, await installState.read(directory))) {
   if (doorStart) throw unprepared('installed');
   report({ phase: 'install', message: 'installing dependencies' });
@@ -66,7 +68,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const last = await setupState.read(directory), setup = await setupNeeded(root, described, last);
  if (setup && doorStart) throw unprepared('set up');
  const host = flagValue(args, '--host'), hostArgs = host ? ['--host', host] : [];
- const moveTo = (port, fields = {}) => step(setupState, ['setup', '--port', String(port), ...hostArgs], { ...fields, port }, setupEnv);
+ const moveTo = (port, fields = {}) => step(setupState, ['setup', '--port', String(port), ...hostArgs], { ...fields, port }, { ...setupEnv, [launcherChosePort]: '1' });
  if (setup === 'resume') {
   // Saved settings hold an owner and origin; setup keeps them.
   report({ phase: 'setup', message: 'finishing this checkout\'s setup, keeping its saved owner and port' });
@@ -88,7 +90,8 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
    const held = explicit ? [] : [...(await liveServers(childEnv)).map(record => record.port), ...await savedPorts(checkout, childEnv)];
    const { port, release } = explicit ? { port: Number(explicit) } : await freePort(held, port => claimPort(port, childEnv), from ? { ...childEnv, RER_DEV_PORT_FROM: String(from) } : childEnv);
    report({ phase: 'setup', message: `setting up a local owner (${owner}) on port ${port}` });
-   try { await step(setupState, ['setup', '--owner-email', owner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, setupEnv); }
+   // A port this launcher chose is not one the person gave (see cli/helper-port.mjs).
+   try { await step(setupState, ['setup', '--owner-email', owner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, explicit ? setupEnv : { ...setupEnv, [launcherChosePort]: '1' }); }
    catch (failure) {
     await release?.();
     if (explicit || attempt === 3 || failure.exitCode !== 4 || !await portTaken(port)) throw failure;

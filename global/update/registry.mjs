@@ -16,10 +16,25 @@ export async function packageMetadata({ env = process.env, signal } = {}) {
  try { return await response.json(); } catch { throw new UpdateFailure(`${url} did not answer with package metadata.`); }
 }
 
-// The release to install: the exact version asked for, else latest.
+// For minutes after a publish, npm names a version through latest that it cannot
+// install yet: npx re-reads the short document that resolves latest, but takes
+// the full one it installs from out of its own cache for up to 300 s, and the
+// tarball itself has answered 404 for minutes. So rer, install.sh and the text
+// agents copy all use one rule: the newest version npm has listed for at least
+// 10 minutes, no newer than latest. Ten minutes is twice the longest wait seen.
+export const settleMinutes = 10;
+
+export function settledVersion(metadata, now = Date.now()) {
+ const time = metadata.time ?? {}, latest = time[metadata['dist-tags']?.latest];
+ return Object.keys(metadata.versions ?? {})
+  .filter(version => time[version] && latest && time[version] <= latest && now - Date.parse(time[version]) >= settleMinutes * 60_000)
+  .sort((a, b) => Date.parse(time[a]) - Date.parse(time[b])).at(-1);
+}
+
+// The release to install: the exact version asked for, else the settled one.
 export function pickRelease(metadata, wanted) {
- const version = wanted ?? metadata['dist-tags']?.latest, release = metadata.versions?.[version];
- if (!release) throw new UpdateFailure(wanted ? `Version ${wanted} of ${packageName} is not published.` : `The registry names no latest version of ${packageName}.`);
+ const version = wanted ?? settledVersion(metadata), release = metadata.versions?.[version];
+ if (!release) throw new UpdateFailure(wanted ? `Version ${wanted} of ${packageName} is not published.` : `The registry lists no version of ${packageName} published ${settleMinutes} or more minutes ago, up to latest.`);
  return release;
 }
 

@@ -29,6 +29,9 @@ importers:
       miniflare:
         specifier: 5.20260907.0-alpha
         version: 5.20260907.0-alpha(patch_hash=9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb)(@types/node@24.19.2)
+      rer-legacy-fixture:
+        specifier: npm:@runeditrun/rer@0.2.134
+        version: '@runeditrun/rer@0.2.134'
       ws:
         specifier: 8.22.0
         version: 8.22.0
@@ -868,6 +871,11 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@runeditrun/rer@0.2.134':
+    resolution: {integrity: sha512-MDQo5xnZ2hPONsJRaw52kCNObh61l1M5NqewuZHIxvK13mLTtF7/jS2ovZ66mIKbpeTJJjWN5K2nMDMlKCrFhw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
@@ -2240,6 +2248,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@runeditrun/rer@0.2.134': {}
 
   '@sindresorhus/is@7.2.0': {}
 

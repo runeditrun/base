@@ -4,13 +4,11 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { exportReference } from '../../scripts/export-reference.mjs';
 import { isolatedQueue } from './queue.mjs';
 import { useWorkspaceDependencies } from './workspace-dependencies.mjs';
 import { commandCustody } from '../../onboarding/command-custody.mjs';
-import { createProcessBaseline, createProcessScope } from '../../onboarding/process-scope.mjs';
 
 const base=resolve(import.meta.dirname,'../..');
 export const generatedSQL=`CREATE TABLE computed_entries (
@@ -68,20 +66,18 @@ commandAdapter.portability.export=async context=>{
  await useWorkspaceDependencies(root);
  if(generated)await writeFile(join(root,'migrations/core/0999_computed_entries.sql'),generatedSQL);
  const env=await isolatedQueue(t,{PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',WRANGLER_SEND_METRICS:'false',RER_NODE_AUTO:'0'});
- const baseline=await createProcessBaseline();
  async function command(args,expected=0,extraEnv={}) {
   t.signal.throwIfAborted();
   assert.ok(!closing,'Fixture is shutting down');
-  const scope=createProcessScope(baseline);
-  const environment={...env,...extraEnv,RER_TEST_COMMAND_SCOPE:scope.token};
-  environment.NODE_OPTIONS=[environment.NODE_OPTIONS,`--import=${pathToFileURL(join(base,'cli/fixtures/command-scope.mjs')).href}`].filter(Boolean).join(' ');
-  const child=spawn(process.execPath,args,{cwd:root,env:environment,stdio:['ignore','pipe','pipe']});children.add(child);
-  child.custody=commandCustody(child,scope);
+  const environment={...env,...extraEnv};
+  // The command leads its own process group, as rer's commands do: that group is its custody.
+  const child=spawn(process.execPath,args,{cwd:root,env:environment,stdio:['ignore','pipe','pipe'],detached:true});children.add(child);
+  child.custody=commandCustody(child);
   let stdout='',stderr='';child.stdout.on('data',data=>stdout+=data);child.stderr.on('data',data=>stderr+=data);
   child.done=new Promise(resolve=>child.once('close',resolve));
   // Exit can precede close indefinitely when a descendant inherited a pipe.
-  // Retain custody after parent exit and stop only this launch's recorded
-  // process identities, including detached helpers, before awaiting its pipes.
+  // Retain custody after parent exit and stop what is left of this launch's
+  // process group before awaiting its pipes.
   const exited=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',resolve);});
   try { await exited; }
   finally { await child.custody?.stop(); }

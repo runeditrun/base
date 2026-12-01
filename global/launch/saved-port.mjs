@@ -9,6 +9,7 @@ import { liveServers } from '../registry.mjs';
 import { LaunchFailure } from './failure.mjs';
 import { describeCheckout, devStarted, freePort, portTaken, setupNeeded } from './facts.mjs';
 import { localDefaults } from './local-defaults.mjs';
+import { launcherChosePort } from '../../cli/helper-port.mjs';
 import { claimPort, launchPath, savedPorts, setupState } from './state.mjs';
 import { runVerb } from './steps.mjs';
 
@@ -53,9 +54,9 @@ export async function settleSavedPort(root, args, { env = process.env, note }) {
  if (!saved) return;
  const host = new URL(described.local.origin).hostname.replace(/^\[|\]$/g, ''), hostArgs = flagValue(args, '--host') ? ['--host', flagValue(args, '--host')] : [];
  const explicit = flagValue(args, '--port') === undefined ? undefined : Number(flagValue(args, '--port')), port = explicit ?? saved;
- const setup = to => runVerb(entry, ['setup', '--port', String(to), ...hostArgs], { root, env: { ...env, [localDefaults]: '1' }, note, log: () => {}, children: new Set() });
+ const setup = (to, chosen = false) => runVerb(entry, ['setup', '--port', String(to), ...hostArgs], { root, env: { ...env, [localDefaults]: '1', ...(chosen ? { [launcherChosePort]: '1' } : {}) }, note, log: () => {}, children: new Set() });
  if (await portTaken(port)) {
-  if (explicit === undefined && await moveFirstStart(saved, { root, checkout, args, env, report: ({ message }) => note(message), setup })) return;
+  if (explicit === undefined && await moveFirstStart(saved, { root, checkout, args, env, report: ({ message }) => note(message), setup: to => setup(to, true) })) return;
   if (explicit !== undefined || refusesBusySaved(described.cliVersion)) throw new LaunchFailure(4, await busyPortMessage({ port, host, root, saved: port === saved, env }));
   return;
  }

@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { delimiter, join, resolve, sep } from 'node:path';
 import { invalid, missing } from './errors.mjs';
 import { cachedRuntime, nodeCache, tidyRuntime } from './node-runtime-cache.mjs';
+import { reusableRuntime } from './node-runtime-reuse.mjs';
 
 const exact = value => typeof value === 'string' && /^v?\d+\.\d+\.\d+$/.test(value);
 // Read project-owned declarations, never import an adapter under the wrong Node.
@@ -26,11 +27,13 @@ export async function projectNodePin(root) {
 }
 
 export function matchesRuntime(binary, version) {
- const result = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 1500, maxBuffer: 1024, windowsHide: true });
+ const result = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 15000, maxBuffer: 1024, windowsHide: true });
  return result.status === 0 && result.stdout.trim() === `v${version}`;
 }
 
-export async function installedRuntime(version) {
+/** An exact Node VERSION already on this computer: rer's own verified cache, a version manager's or PATH's copy, then
+ * another rer home's verified copy or npm's (reusableRuntime). REPORT hears where a reused copy came from. */
+export async function installedRuntime(version, { cwd = process.cwd(), env = process.env, report = () => {} } = {}) {
  const home = homedir(), name = process.platform === 'win32' ? 'node.exe' : 'node';
  let cached, cacheError;
  try { cached = await cachedRuntime(version); } catch (error) { cacheError = error; }
@@ -52,5 +55,7 @@ export async function installedRuntime(version) {
   if (seen.has(canonical)) continue; seen.add(canonical);
   if (matchesRuntime(canonical, version)) return canonical;
  }
+ const reused = await reusableRuntime(version, { cwd, env, matches: matchesRuntime });
+ if (reused) { report(reused.source); return reused.binary; }
  if (cacheError) throw cacheError;
 }

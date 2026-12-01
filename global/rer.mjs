@@ -23,9 +23,13 @@ if (process.platform === 'win32') {
  process.stderr.write('rer runs on macOS and Linux. On Windows, install it inside WSL2.\n');
  process.exitCode = 1;
 } else if (below(process.versions.node, minimum)) {
- process.stderr.write('rer needs Node ' + minimum + ' or later; this is Node ' + process.versions.node + '. Install a newer Node, then run rer again.\n');
+ process.stderr.write('rer needs Node ' + minimum + ' or later; this is Node ' + process.versions.node + '. Install a newer Node, then run the same command again.\n');
  process.exitCode = 1;
 } else {
+ // The commands rer prints name this launcher, pinned, so a session stays on the
+ // version it started with; a checkout's own pinned rer and any rer this one
+ // starts print the same. Set before any module builds its usage text.
+ if (!process.env.RER_LAUNCHER_VERSION) process.env.RER_LAUNCHER_VERSION = manifest().version;
  import('../cli/sqlite-notice.mjs').then(function () { return import('./main.mjs'); }).then(function (module) { return module.main(process.argv.slice(2)); }).then(function (code) {
   if (code !== undefined) process.exitCode = code;
  });

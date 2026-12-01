@@ -15,11 +15,16 @@ export async function privateDirectory(root, path) {
   let current = root
   for (const part of parts) {
     current = resolve(current, part)
-    const status = await inspect(current)
-    if (status && (!status.isDirectory() || status.isSymbolicLink())) {
+    let status = await inspect(current)
+    if (!status) {
+      try { await mkdir(current, { mode: 0o700 }); continue } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+        status = await inspect(current)
+      }
+    }
+    if (!status?.isDirectory() || status.isSymbolicLink()) {
       throw new Error('Unsafe local setup directory; remove its symlink or non-directory first.')
     }
-    if (!status) await mkdir(current, { mode: 0o700 })
   }
 }
 

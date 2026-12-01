@@ -1,15 +1,17 @@
+import { rerInvocation } from './shared.mjs';
 import { createConnection, createServer } from 'node:net';
 import { randomUUID, createHash } from 'node:crypto';
-import { homedir, tmpdir } from 'node:os';
 import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { identity, alive } from '../modules/job-queue/identity.mjs';
+import { socketPath } from '../modules/job-queue/socket-path.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse, invalid } from './errors.mjs';
 import { serverDefaults } from './contract.mjs';
 import { serverLimitFile } from './server-limit-file.mjs';
+import { rerHome } from './rer-home.mjs';
 import { availableMemory } from '../modules/job-queue/resources.mjs';
 
 export function positive(value, name, fallback) {
@@ -17,7 +19,7 @@ export function positive(value, name, fallback) {
  if(!/^[1-9][0-9]*$/.test(String(value)) || !Number.isSafeInteger(Number(value)))throw invalid(`${name} must be positive integer seconds/count.`);
  return Number(value);
 }
-export const stopInstruction = record => `~/.local/bin/rer ${record.mode} --cwd ${JSON.stringify(record.checkout)} --stop`;
+export const stopInstruction = record => `${rerInvocation()} ${record.mode} --cwd ${JSON.stringify(record.checkout)} --stop`;
 // Plain-words listing of one running server for the limit refusal.
 const listing = record => `  ${record.mode} on port ${record.port ?? '(starting)'} in ${record.checkout}\n    stop it with: ${stopInstruction(record)}`;
 export const description = record => `${record.mode} ${record.url ?? '(starting)'} for ${record.checkout}; stop it with: ${stopInstruction(record)}`;
@@ -56,7 +58,7 @@ function memoryMessage(counted,available,floor,mode) {
  const gib=bytes=>(bytes/1024**3).toFixed(1);
  const head=`Not started: this computer is short of memory. ${gib(available)} GiB is available and a new server starts only at ${gib(floor)} GiB or more.`;
  const list=counted.length?`Running now:\n${counted.map(listing).join('\n')}\nA dev server holds about 0.5-1.3 GiB and a preview 0.4-0.8 GiB; stopping one with its command above frees that.`:'No dev or preview server is running, so something else is using the memory.';
- return `${head}\n${list}\nTo start anyway, lower the floor, for example RER_SERVERS_MIN_MEMORY_BYTES=${Math.floor(floor/2)} ~/.local/bin/rer ${mode} (0 turns it off).`;
+ return `${head}\n${list}\nTo start anyway, lower the floor, for example RER_SERVERS_MIN_MEMORY_BYTES=${Math.floor(floor/2)} ${rerInvocation()} ${mode} (0 turns it off).`;
 }
 function limitMessage(counted,cap,explicit,mode,file) {
  const holders=explicit?[]:counted.filter(item=>item.explicit&&item.limit===cap);
@@ -67,7 +69,7 @@ function limitMessage(counted,cap,explicit,mode,file) {
   :holders.length
   ?`The limit is ${cap} because ${holders.length===1?'a server was':'servers were'} started with RER_SERVER_LIMIT=${cap} (${holders.map(item=>item.checkout).join(', ')}). Stop ${holders.length===1?'it':'them'} and start again, or start everything with a higher RER_SERVER_LIMIT=N.`
   :explicit?`This start set RER_SERVER_LIMIT=${cap}; to allow more, start it with a higher RER_SERVER_LIMIT=N.`
-  :`To allow more, start this one with a higher limit, for example RER_SERVER_LIMIT=${cap*2} ~/.local/bin/rer ${mode}. Servers started without RER_SERVER_LIMIT allow ${defaultServerLimit}.`;
+  :`To allow more, start this one with a higher limit, for example RER_SERVER_LIMIT=${cap*2} ${rerInvocation()} ${mode}. Servers started without RER_SERVER_LIMIT allow ${defaultServerLimit}.`;
  return `${head}\n${list}\nTo make room, stop one with its command above. ${raise}`;
 }
 // A server is only ever stopped by the checkout that owns it, through its own
@@ -88,7 +90,7 @@ function limitMessage(counted,cap,explicit,mode,file) {
 // RER_SERVER_LIMIT and every running record's limit: records started under the
 // file are counted, and the limit they recorded lowers nothing.
 export const defaultServerLimit=serverDefaults.serverLimit;
-export const serversDirectory=(env=process.env)=>resolve(env.RER_SERVERS_DIR??join((env.HOME || homedir()),'.rer/servers'));
+export const serversDirectory=(env=process.env)=>resolve(env.RER_SERVERS_DIR??join(rerHome(env),'servers'));
 export async function serverRegistry(root,{env=process.env,memory=availableMemory}={}) {
  const floor=memoryFloor(env),explicit=env.RER_SERVER_LIMIT!==undefined,limit=positive(env.RER_SERVER_LIMIT,'RER_SERVER_LIMIT',defaultServerLimit),journey=declaresJourney(env);
  const checkout=await realpath(root), lifetime=await identity();
@@ -112,15 +114,18 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
  async function inspect(state,{recover=false}={}) {
   const kept=[];
   for(const record of state.running){
-   let current;
-   try{current=await processInfo(record.owner?.pid);}catch{current=undefined;}
+   // A process read that fails (ps starved or refused on a busy machine) is
+   // unknown, never dead: the record stays, so a healthy server is neither
+   // forgotten nor started twice, and the next inspection looks again.
+   let current,unknown=false;
+   try{current=await processInfo(record.owner?.pid);}catch(error){current=undefined;unknown=Boolean(error?.processUnread);}
    let live=false;
    // Other roots remain counted under their existing lifetime protocol; this
    // client never acquires stop/recovery authority over those live records.
    if(record.checkout!==checkout||record.owner?.checkout===record.checkout&&current&&current.title===record.owner.command){
-    try{live=await alive(record.owner);}catch{}
+    try{live=await alive(record.owner);}catch(error){unknown=Boolean(error?.processUnread);}
    }
-   if(live) kept.push(record);
+   if(live||unknown) kept.push(record);
    else {
     // Fleet inspection is passive. In particular --stop never recovers an
     // abandoned runtime, nor grants custody to a replacement at a recycled PID.
@@ -176,8 +181,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    const {title:command}=await processInfo(process.pid);
    owned={checkout,mode,journey,generation:randomUUID(),token:randomUUID(),owner:{...lifetime.info,checkout,command},limit:fileLimit?fileLimit.limit:limit,explicit:explicit||Boolean(fileLimit),startedAt:Number(process.hrtime.bigint()/1000000n),idleTimeout:options.idleTimeout};
    owned.lastActivity=owned.startedAt;owned.active=0;
-   const name=`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}.sock`;
-   owned.control=join(tmpdir(),name);if(Buffer.byteLength(owned.control)>=100)owned.control=join('/tmp',name);
+   owned.control=socketPath(`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}`);
    owned.runtime={pid:process.pid,token:owned.token};
    state.running.push(owned);return {owned};
   });

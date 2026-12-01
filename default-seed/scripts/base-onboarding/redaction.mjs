@@ -317,7 +317,12 @@ export function credentialValues(input, declared = []) {
  return Object.entries(input).flatMap(([key,value]) => {
   // An explicit model declaration remains an exact secret contract, including
   // short values. Environment heuristics must not turn boolean flags into masks.
-  if (typeof value === 'string') return declared.includes(key) || (value.length>=8 && (credentialName(key) || credentialUrl(value))) ? [value] : [];
+  if (typeof value === 'string') {
+   if (declared.includes(key)) return [value];
+   // The shell's PWD identifies the working directory in command diagnostics.
+   if (key === 'PWD' && value === process.cwd()) return [];
+   return value.length>=8 && (credentialName(key) || credentialUrl(value)) ? [value] : [];
+  }
   return value && typeof value==='object' ? credentialValues(value,declared) : [];
  });
 }

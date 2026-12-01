@@ -1,5 +1,6 @@
 import { assert, uuid, hexId, kvOf } from './validation.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
+import { writeWithReadback } from './write-readback.mjs';
 function unique(rows, key, name) { const found = rows.filter(x => x?.[key] === name); assert(found.length <= 1,'ambiguous-resource-name'); return found[0]; }
 /** Account-level resources found or created by name. Durable Object namespaces
  * belong to their Worker and are created by its upload migration instead. */
@@ -67,32 +68,44 @@ export async function reconcileResources(api, plan, { create = true } = {}) {
   }
   return resources;
 }
-export async function reconcileTriggers(api, plan, resources, { mutate = true, reapplyCrons = false } = {}) {
+export async function reconcileTriggers(api, plan, resources, { mutate = true, mutateCrons = mutate, reapplyCrons = false, host = plan.worker, window } = {}) {
   // PUT replaces the entire schedule set. Inspect it before any trigger write,
   // and never remove a schedule that the requested plan does not own.
   const crons = await checkCronOwnership(api, plan);
   const updates = [];
   for (const item of plan.queues.filter(x => x.consumer)) {
     const id = resources.queues.find(x => x.binding === item.binding).id;
-    const consumers = await api.request(`/queues/${id}/consumers`);
-    assert(Array.isArray(consumers), 'invalid-queue-consumers');
+    const path = `/queues/${id}/consumers`;
     const wanted = {type:'worker',script_name:plan.worker,settings:item.consumer,...(item.deadLetterQueue ? {dead_letter_queue:item.deadLetterQueue} : {})};
-    const matches = consumers.filter(x => workerConsumerScript(x) === plan.worker);
-    assert(consumers.length === matches.length && matches.length <= 1, 'queue-consumer-conflict');
-    const row = matches[0];
-    if (!row || (row.dead_letter_queue || '') !== (item.deadLetterQueue || '') || Object.entries(item.consumer).some(([k,v]) => row.settings?.[k] !== v)) {
+    const readConsumer = async client => {
+      const consumers = await client.request(path);
+      assert(Array.isArray(consumers), 'invalid-queue-consumers');
+      assert(consumers.length <= 1 && consumers.every(row => workerConsumerScript(row) === plan.worker), 'queue-consumer-conflict');
+      return consumers[0];
+    };
+    const matches = row => row && (row.dead_letter_queue || '') === (item.deadLetterQueue || '')
+      && Object.entries(item.consumer).every(([key,value]) => row.settings?.[key] === value);
+    const row = await readConsumer(api);
+    if (!matches(row)) {
       assert(mutate,'queue-consumer-drift');
       if (row) assert(hexId(row.consumer_id),'invalid-consumer-id');
-      updates.push({path:`/queues/${id}/consumers${row ? `/${row.consumer_id}`:''}`,options:{method:row ? 'PUT':'POST',body:wanted}});
+      const read = async client => {
+        const current = await readConsumer(client);
+        if (current) assert(hexId(current.consumer_id) && (!row || current.consumer_id === row.consumer_id),'invalid-consumer-id');
+        return matches(current);
+      };
+      updates.push({path:row ? `${path}/${row.consumer_id}` : path,options:{method:row ? 'PUT':'POST',step:'queue consumer',body:wanted},read});
     }
   }
   // Validate every consumer's ownership before applying any trigger update.
-  for (const {path,options} of updates) await api.request(path,options);
+  for (const {path,options,read} of updates) await writeWithReadback(api,path,options,{target:host,read,window});
   const desired = JSON.stringify([...plan.crons].sort());
   if (JSON.stringify(crons) !== desired || reapplyCrons && plan.crons.length > 0) {
-    assert(mutate,'cron-drift');
-    await api.request(`/workers/scripts/${plan.worker}/schedules`,{method:'PUT',body:plan.crons.map(cron => ({cron}))});
-    assert(JSON.stringify(await checkCronOwnership(api,plan)) === desired,'cron-drift');
+    assert(mutateCrons,'cron-drift');
+    const read = async client => JSON.stringify(await checkCronOwnership(client,plan)) === desired;
+    await writeWithReadback(api,`/workers/scripts/${plan.worker}/schedules`,
+      {method:'PUT',step:'scheduled triggers',body:plan.crons.map(cron => ({cron}))},{target:host,read,window});
+    assert(await read(api),'cron-readback-mismatch');
   }
 }
 

@@ -1,8 +1,8 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { lstat, readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { contained } from './project.mjs';
-import { shared } from './shared.mjs';
 import { origin, loopback, listenHost } from './parse.mjs';
 import { refuse } from './errors.mjs';
 import { defaultPort, firstFreePort, busyPortMessage } from './port.mjs';
@@ -38,7 +38,7 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
  let moved;
  if (setup && previous && previous.origin !== url) {
   const savedHost = previous.hostname.replace(/^\[|\]$/g, '');
-  if (savedHost !== host && !listenHost(savedHost)) throw refuse('Setup origin conflicts with the saved installation. Reuse its origin or back up data and run ~/.local/bin/rer reset --yes.');
+  if (savedHost !== host && !listenHost(savedHost)) throw refuse(`Setup origin conflicts with the saved installation. Reuse its origin or back up data and run ${rerInvocation()} reset --yes.`);
   moved = { from: previous.origin, to: url, fromPort: savedPort, hostMoved: savedHost !== host };
  }
  return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined, ...(taken ? { skipped: defaultPort } : {}) };
@@ -52,7 +52,7 @@ export async function availablePort(host, port, { root, saved = false, verb = 'd
  const context = inspectionContext({port,verb});
  const result = await probePort(host, port, { context });
  if (result.available) return port;
- if (result.code && result.code !== 'EADDRINUSE') throw refuse(`Port ${port} cannot be used on ${host}: ${result.code}. Check the address, or run ~/.local/bin/rer dev --port PORT with a free port.`);
+ if (result.code && result.code !== 'EADDRINUSE') throw refuse(`Port ${port} cannot be used on ${host}: ${result.code}. Check the address, or run ${rerInvocation()} dev --port PORT with a free port.`);
  if (move) return firstFreePort(host, port + 1);
  throw refuse(await busyPortMessage({ port, host, root, saved, context, listener: result.listener ?? null }));
 }
@@ -77,7 +77,8 @@ export async function reset(project, options, out) {
  await stateSafety(project);
  const { localOperation } = await shared('local/operation.mjs');
  let operation;
- try { operation = await localOperation(project.root); } catch (error) { throw refuse(error.message); }
+ try { operation = await localOperation(project.root, undefined, { action: 'reset', progress: text => out.localOperationWait(text) }); }
+ catch (error) { throw refuse(error.message); }
  try { return await resetHeld(project,options,out,operation); }
  finally { await operation.release(); }
 }
@@ -85,7 +86,7 @@ export async function reset(project, options, out) {
 async function resetHeld(project,options,out,operation) {
  await refuseLegacyProcess(project,{reset:true,verb:'reset',operation});
  const { strandedOriginals } = await shared('local/recovery.mjs');
- if ((await strandedOriginals(project.root)).length) throw refuse('An interrupted build holds private settings. Run ~/.local/bin/rer build to recover them before reviewing reset.');
+ if ((await strandedOriginals(project.root)).length) throw refuse(`An interrupted build holds private settings. Run ${rerInvocation()} build to recover them before reviewing reset.`);
  // The seed's own safety check (legacy data it still has to recover, for
  // example) runs before the inventory and confirmation; --yes cannot skip it.
  const preflight = project.adapter.resetPreflight;
@@ -129,7 +130,7 @@ export async function refuseLegacyProcess(project,{reset=false,verb='dev',operat
   if(!isolated){
    const {sqliteCustody}=await shared('local/sqlite-custody.mjs');
    const database=await sqliteCustody(project.root);
-   if(database)throw refuse(`Another process holds an active SQLite lock on ${database}. Process inspection did not identify its PID. Stop unmanaged local servers (including Wrangler), then retry. Use ~/.local/bin/rer dev --stop or ~/.local/bin/rer preview --stop for a registered server.`);
+   if(database)throw refuse(`Another process holds an active SQLite lock on ${database}. Process inspection did not identify its PID. Stop unmanaged local servers (including Wrangler), then retry. Use ${rerInvocation()} dev --stop or ${rerInvocation()} preview --stop for a registered server.`);
   }
   return {lockProof:true};
  }

@@ -19,7 +19,7 @@ const FRAME_STYLE = '.rer-themed body{box-sizing:border-box;margin:0;min-height:
   + '.rer-themed input[type=checkbox]{flex:none;width:20px;height:20px;margin:3px 0 0;accent-color:var(--rer-accent,var(--rer-brand-accent,var(--rer-text,#172033)))}'
   + '.rer-themed button{display:block;width:100%;min-height:48px;padding:12px 20px;border:0;border-radius:var(--rer-radius,12px);background:var(--rer-accent,var(--rer-brand-accent,var(--rer-text,#172033)));color:var(--rer-accent-text,var(--rer-brand-accent-text,var(--rer-surface,#fff)));font:inherit;font-weight:600;cursor:pointer}'
   + '.rer-themed a{color:var(--rer-link,var(--rer-text,#172033))}.rer-themed :focus-visible{outline:3px solid var(--rer-focus,#172033);outline-offset:3px}'
-  + '.rer-themed .rer-brand{display:flex;align-items:center;gap:12px;margin:0 0 28px;color:var(--rer-text,#172033);font-family:var(--rer-font-heading,var(--rer-font-body,inherit));font-size:18px;font-weight:600}'
+  + '.rer-themed .rer-brand{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;margin:0 0 28px;color:var(--rer-text,#172033);font-family:var(--rer-font-heading,var(--rer-font-body,inherit));font-size:18px;font-weight:600;overflow-wrap:anywhere}.rer-themed .rer-brand span{min-width:0;overflow-wrap:anywhere}'
   // content toggles the mark only when --rer-logo is declared; the background draws it at size.
   + '.rer-themed .rer-brand::before{content:var(--rer-logo,none);display:block;flex:none;width:32px;height:32px;overflow:hidden;text-indent:200%;white-space:nowrap;background:var(--rer-logo) center/contain no-repeat}'
   + '.rer-themed .rer-brand img{display:block;flex:none;width:32px;height:32px;object-fit:contain}.rer-themed .rer-brand:has(img)::before{display:none}'

@@ -1,4 +1,4 @@
-import { withCommandHelp } from '../cli/command-guidance.mjs';
+import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
 import { dispatcher, locate, pinnedPackage, unsupportedMessage } from './checkout.mjs';
@@ -8,65 +8,75 @@ import { handleBrokenPipes } from './output.mjs';
 import { repositoryCommands, repositoryHelp } from './cli/repository-contract.mjs';
 import { repoArguments } from './cli/repository.mjs';
 import { appSignInHelp } from '../cli/app-address.mjs';
+import { applyRerHome } from '../cli/rer-home.mjs';
 
-const help = `Usage: ~/.local/bin/rer VERB [FLAGS]
+const help = () => `Usage: ${rerInvocation()} VERB [FLAGS]
 
-  ~/.local/bin/rer dev <repo> [--dir DIR]      Clone, install, set up a local owner and start the app.
-  ~/.local/bin/rer setup <repo> [--dir DIR]    Clone, install and set up, then stop.
-  ~/.local/bin/rer install <repo> [--dir DIR]  Clone and install dependencies, then stop.
+  ${rerInvocation()} dev <repo> [--dir DIR]      Clone, install, set up a local owner and start the app.
+  ${rerInvocation()} setup <repo> [--dir DIR]    Clone, install and set up, then stop.
+  ${rerInvocation()} install <repo> [--dir DIR]  Clone and install dependencies, then stop.
 ${repositoryHelp}
 
 Inside a project (the nearest OPERATIONS.json at or above this folder, or --cwd DIR),
-every verb runs that checkout's own pinned rer: the @runeditrun/rer version its package.json
+commands normally run that checkout's own pinned rer: the @runeditrun/rer version its package.json
 pins (installed first for commands that run project code when node_modules holds another),
-else its vendored scripts/rer.mjs.
+else its vendored scripts/rer.mjs. For an older first-party pin's plain built-in Worker deploy,
+the current launcher reconciles schedules with the seed's build tools. Seed deploy hooks run with their pin.
 
-  ~/.local/bin/rer dev              Launch a first-party checkout with no setup steps: installs dependencies,
+  ${rerInvocation()} dev              Launch a first-party checkout with no setup steps: installs dependencies,
                        sets up a local owner and a free port when needed, starts the app and prints
                        RER_READY and a sign-in link. Without a terminal it returns once the app is
                        ready and leaves it running (--detach and --foreground override); allow up
-                       to 10 minutes on a first launch, or rerun it to reattach. ~/.local/bin/rer dev --stop stops it.
-  ~/.local/bin/rer rehearse [--cwd DIR] [--ref REF]
+                       to 10 minutes on a first launch, or rerun it to reattach. ${rerInvocation()} dev --stop stops it.
+  ${rerInvocation()} rehearse [--cwd DIR] [--ref REF]
                        Rehearse every managed build operation in a two-commit scratch copy.
-  ~/.local/bin/rer run SCRIPT [ARGS]
+  ${rerInvocation()} run SCRIPT [ARGS]
                        Run a package.json script with the pnpm and Node the checkout pins (rer keeps
-                       them off PATH): where a project's docs say pnpm run X, run ~/.local/bin/rer run X.
-  ~/.local/bin/rer run --script FILE [ARGS]
+                       them off PATH): where a project's docs say pnpm run X, run ${rerInvocation()} run X.
+  ${rerInvocation()} pnpm ARGS
+                       Run the pnpm the checkout pins, under its Node and with the pnpm store its
+                       dependencies link from: a pin update is ${rerInvocation()} pnpm add -D -E @runeditrun/rer@VERSION.
+  ${rerInvocation()} run --script FILE [ARGS]
                        Run a downloaded JavaScript file with rer's Node, including its private runtime.
                        Works outside a checkout; FILE is relative to here (or --cwd DIR).
-  ~/.local/bin/rer list [DIR]       The checkouts in DIR (default: here), newest first, with whether ~/.local/bin/rer dev can
+  ${rerInvocation()} list [DIR]       The checkouts in DIR (default: here), newest first, with whether ${rerInvocation()} dev can
                        launch them, whether they are set up, and their running URL. --json for data.
-  ~/.local/bin/rer business ...     Set up your business once and share its name, logo and brand colour
-                       with apps that support Business. Start with ~/.local/bin/rer business connect.
-  ~/.local/bin/rer companion ...    Pair this computer with a Run Edit Run app and run its change requests here
-                       with your own Codex or Claude. ~/.local/bin/rer companion --help lists the commands.
-  ~/.local/bin/rer door ...         The opt-in front door: every checkout at http://NAME.localhost:PORT, started
-                       on its first visit and stopped when idle. ~/.local/bin/rer door --help for its verbs.
-  ~/.local/bin/rer cli status       This rer: version, contents digest, install channel, launcher and other rer
+  ${rerInvocation()} business ...     Set up your business once and share its name, logo and brand colour
+                       with apps that support Business. Start with ${rerInvocation()} business connect.
+  ${rerInvocation()} companion ...    Pair this computer with a Run Edit Run app and run its change requests here
+                       with your own Codex or Claude. ${rerInvocation()} companion --help lists the commands.
+  ${rerInvocation()} door ...         The opt-in front door: every checkout at http://NAME.localhost:PORT, started
+                       on its first visit and stopped when idle. ${rerInvocation()} door --help for its verbs.
+  ${rerInvocation()} cli status       This rer: version, contents digest, install channel, launcher and other rer
                        commands on PATH. --json for data.
-  ~/.local/bin/rer cli install      Install this package for the current user (~/.local/bin/rer).
-  ~/.local/bin/rer cli path         Show the shell step that makes a bare rer work in new terminals.
-  ~/.local/bin/rer cli uninstall    Remove the launcher and the install root; ~/.rer is untouched.
-  ~/.local/bin/rer update           Move to the latest published rer (--version X for an exact one), the way it
-                       was installed: npx and install.sh installs switch atomically, npm installs run npm.
-  ~/.local/bin/rer --version        Print this rer's version; inside a checkout, also the version the checkout pins.
-  ~/.local/bin/rer queue NAME -- COMMAND [ARGS]
+  ${rerInvocation()} cli install      Install this package for the current user in your user bin directory.
+  ${rerInvocation()} cli path         Show the shell step that makes a bare rer work in new terminals.
+  ${rerInvocation()} cli uninstall    Remove the launcher and the install root; ~/.rer is untouched.
+  ${rerInvocation()} update           Move to the newest rer npm has listed for 10 minutes (--version X for an exact
+                       one), the way it was installed: npx and install.sh installs switch atomically,
+                       npm installs run npm.
+  ${rerInvocation()} --version        Print this rer's version; inside a checkout, also the version the checkout pins.
+  ${rerInvocation()} queue NAME -- COMMAND [ARGS]
                        Run COMMAND once this computer's job queue admits it (heavy package scripts
                        of a checkout that pins the rer package use it).
 
-Checkout verbs: ${Object.keys(checkoutVerbs).join(', ')}, listing. Run ~/.local/bin/rer VERB --help in a checkout for its flags.
+Checkout verbs: ${Object.keys(checkoutVerbs).join(', ')}, listing. Run ${rerInvocation()} VERB --help in a checkout for its flags.
 ${appSignInHelp}
 `;
 
 export async function main(argv) {
+ rememberRerInvocation();
  handleBrokenPipes();
+ // Before anything computes a folder: RER_HOME moves all of rer's state, and
+ // the folders of every tool it starts, into the one folder it names.
+ try { applyRerHome(); } catch (error) { process.stderr.write(`${error.message}\n`); return error.exitCode ?? 1; }
  const [verb] = argv;
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));
  if (verb === 'rehearse') return (await import('../cli/rehearse.mjs')).rehearseCommand(argv.slice(1));
  if (verb === '--version' || verb === '-v') return (await import('./version.mjs')).versionCommand(argv);
  if (verb === 'queue' && argv.length === 2 && argv[1] === '--help') {
-  process.stdout.write('Usage: ~/.local/bin/rer queue NAME -- COMMAND [ARGS]\nRun COMMAND once this computer\'s job queue admits it.\n');
+  process.stdout.write(`Usage: ${rerInvocation()} queue NAME -- COMMAND [ARGS]\nRun COMMAND once this computer's job queue admits it.\n`);
   return 0;
  }
  // Only the zero-setup launch sets this, for its own setup child; an explicit
@@ -78,14 +88,15 @@ export async function main(argv) {
  if (verb === 'companion') return (await import('../cli/companion/command.mjs')).companionCommand(argv.slice(1));
  const notice = await import('./update/notice.mjs');
  if (verb !== 'doctor' && !(verb === 'cli' && argv[1] === 'path') && notice.wantsNotice(argv)) await notice.updateNotice();
- if (!verb || verb === '--help' || verb === '-h' || verb === 'help') { process.stdout.write(withCommandHelp(help)); return 0; }
+ if (!verb || verb === '--help' || verb === '-h' || verb === 'help') { process.stdout.write(help()); return 0; }
  if (verb === 'cli') return (await import('./cli/command.mjs')).cliCommand(argv.slice(1));
  if (verb === 'list') return (await import('./list.mjs')).listCommand(argv.slice(1));
  if (verb === 'door' && argv[1] !== 'clauses') return (await import('./door/command.mjs')).doorCommand(argv.slice(1));
  if (verb === 'run') return (await import('./run.mjs')).runScript(argv.slice(1));
+ if (verb === 'pnpm') return (await import('./run.mjs')).runPnpm(argv.slice(1));
  if (repositoryCommands[verb] && argv.includes('--help')) {
   const { help } = await import('../cli/parse.mjs');
-  process.stdout.write(withCommandHelp(`${help(verb)}\n${repositoryCommands[verb].usage}\n${repositoryCommands[verb].effects}\n${repositoryHelp}`));
+  process.stdout.write(`${help(verb)}\n${repositoryCommands[verb].usage}\n${repositoryCommands[verb].effects}\n${repositoryHelp}`);
   return 0;
  }
  try {
@@ -128,15 +139,14 @@ export async function main(argv) {
  }
  if (verb === 'queue') {
   const [, name, separator, command] = argv;
-  if (!name || separator !== '--' || !command) { process.stderr.write('Usage: ~/.local/bin/rer queue NAME -- COMMAND [ARGS]\n'); return 2; }
+  if (!name || separator !== '--' || !command) { process.stderr.write(`Usage: ${rerInvocation()} queue NAME -- COMMAND [ARGS]\n`); return 2; }
   if (mode === 'package') return delegate(target, target.args);
   return (await import('../onboarding/queued-entry.mjs')).queuedCommandLine(argv.slice(1));
  }
- // A checkout that pins its own rer package runs all of it, launching included.
+ // A checkout that pins its own rer package normally runs it, launching included.
  // Until node_modules holds the pinned version (a fresh clone, or a pulled pin
  // change), a command that runs project code installs it with the frozen lockfile and then
- // runs the pinned verb, so a fresh clone checks and a changed pin deploys with
- // the pinned bytes; the zero-setup launch installs it first.
+ // runs the verb with the pinned dependencies; zero-setup launch installs them first.
  // Verbs started at once share one install, and one whose pin already looks
  // installed waits for an install still running.
  const pinned = first && mode !== 'package' ? pinnedPackage(target.root) : undefined;
@@ -147,7 +157,7 @@ export async function main(argv) {
    if (!(failure instanceof LaunchFailure)) throw failure;
    // A --json caller gets the failed step as data, as the checkout's own verbs report it.
    if (failure.event && target.args.includes('--json')) for (const event of [{ ...failure.event, verb }, { version: 1, verb, event: 'result', ok: false, exitCode: failure.exitCode }]) process.stdout.write(JSON.stringify(event) + '\n');
-   else process.stderr.write(humanError(failure, { retry: `~/.local/bin/rer ${verb} --cwd '${target.root.replaceAll("'", "'\\''")}'` }) + '\n');
+   else process.stderr.write(humanError(failure, { retry: `${rerInvocation()} ${verb} --cwd '${target.root.replaceAll("'", "'\\''")}'` }) + '\n');
    return failure.exitCode;
   }
  }
@@ -168,7 +178,7 @@ export async function main(argv) {
   catch (failure) {
    if (!(failure instanceof LaunchFailure)) throw failure;
    if (target.args.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: failure.exitCode === 4 ? 'safety_refusal' : 'launch_failed', message: failure.message, exitCode: failure.exitCode }, { version: 1, verb, event: 'result', ok: false, exitCode: failure.exitCode }]) process.stdout.write(JSON.stringify(event) + '\n');
-   else process.stderr.write(humanError(failure, { retry: `~/.local/bin/rer dev --cwd '${target.root.replaceAll("'", "'\\''")}'` }) + '\n');
+   else process.stderr.write(humanError(failure, { retry: `${rerInvocation()} dev --cwd '${target.root.replaceAll("'", "'\\''")}'` }) + '\n');
    return failure.exitCode;
   }
  }

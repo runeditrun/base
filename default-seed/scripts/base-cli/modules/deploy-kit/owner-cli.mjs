@@ -1,4 +1,4 @@
-import { readinessWindow, rememberReadiness } from './readiness-window.mjs';
+import { readinessWindow, rememberReadiness, readinessTimeout } from './readiness-window.mjs';
 import { deploymentDiagnostics, deployDiagnostic } from './diagnostics.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -96,11 +96,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
+  const planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
   let artifact;
   if (command === 'dry-run' || command === 'local-plan') {
     artifact = await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product});
     const worker = ownerWorkerName(declaration.project,values.environment);
-    const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,{localOnlyKeys,env,publicDefaults});
+    const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateMigrations(item.migrations);
     // Print names only: configuration values and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
@@ -121,14 +122,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     signal?.throwIfAborted();
     init.signal?.throwIfAborted();
     // The window clock can expire before its shared abort timer fires.
-    assert(!requestWindow?.active || requestWindow.remaining() > 0, 'deployment-readiness-timeout');
+    if (requestWindow?.active && !(requestWindow.remaining() > 0)) throw readinessTimeout(requestWindow);
     return request(input, init);
   };
   const requestSignal = () => {
     signal?.throwIfAborted();
     if (!requestWindow?.active) return signal;
     const remaining = requestWindow.remaining();
-    assert(remaining > 0, 'deployment-readiness-timeout');
+    if (!(remaining > 0)) throw readinessTimeout(requestWindow);
     return combinedSignal(signal, requestWindow.timeout(Math.max(1, Math.ceil(remaining))));
   };
   fetch = (input, init = {}) => {
@@ -201,12 +202,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);
-  const plan = ownerPlan(target,current,artifact,{localOnlyKeys,env,publicDefaults});
+  const plan = ownerPlan(target,current,artifact,planOptions);
   if (command === 'dry-run') {
     const checked = withScopeHints(api);
     const limits = await limitsForAccount(checked, plan.limits, signal);
     const exists = await workerSettings(checked,target.worker) !== null;
-    const {unset} = await secretBindings(checked,target.worker,plan,env,exists);
+    const {unset,defaulted} = await secretBindings(checked,target.worker,plan,env,exists);
+    for (const item of defaulted) notice(secretDefaultNotice(item, true));
     return {ok:true,dryRun:true,deployed:false,optionalUnset:unset.filter(binding => listed.has(binding)),...(limits ? {limits} : {})};
   }
   if (command === 'health') {
@@ -219,13 +221,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
   if (plan.crons.length) notice(cronNotice);
   // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
-  const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,{localOnlyKeys,env,publicDefaults}).secrets;
+  const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,planOptions).secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
-  const {receipt,created,sentSecrets,unsetSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
+  for (const item of defaultedSecrets) notice(secretDefaultNotice(item));
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.
   const optionalUnset = declaredSecrets.filter(item => item?.optional && listed.has(item.binding) && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
@@ -235,6 +238,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});
   rememberReadiness(result);
   return result;
+}
+
+// A declared default is public (the declaration holds it), so the line names it; a supplied value is never printed.
+function secretDefaultNotice({binding,value}, dryRun = false) {
+  return `Secret ${binding}: the Worker holds none and none was supplied, so ${dryRun ? 'a deploy sets' : 'rer set'} the deploy declaration's default ${JSON.stringify(value)}. To change it, deploy with --set-secret ${binding}.`;
 }
 
 // A native hook may call the kit in-process. Use one heartbeat and surface
@@ -281,7 +289,7 @@ export function report(error) {
   if (diagnostic) return {ok:false,...diagnostic,...removal,...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
   if (error.message === 'missing-input') return {ok:false,code:'missing-input',inputs:error.inputs};
   if (error.message === 'usage') return {ok:false,code:'usage',usage};
-  return {ok:false,code:/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'owner-deploy-failed',...removal,...(error.resource ? {resource:error.resource} : {}),...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
+  return {ok:false,code:/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'owner-deploy-failed',...removal,...(error.resource ? {resource:error.resource} : {}),...(error.detail ? {detail:error.detail} : {}),...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try { console.log(JSON.stringify(await main())); }

@@ -107,8 +107,10 @@ A reservation initially belongs to its calling process. A separate detached
 supervisor establishes its process group and transfers its identity into the
 lease **before** receiving permission to spawn the command under `nice -n 15`.
 The command and ordinary descendants inherit that group. Normal command exit,
-SIGINT or SIGTERM triggers TERM to the entire group, followed by KILL after the
-grace interval, then releases the slot. IPC loss tells the supervisor to stop
+SIGINT or SIGTERM triggers TERM to the entire group, followed by KILL once the
+grace interval has passed and the command itself has exited (at most 30 s), then
+releases the slot. Waiting for the command lets a nested rer stop the process
+groups it started before its own group is killed. IPC loss tells the supervisor to stop
 its group if the caller is killed. If the supervisor itself is killed, the next
 queue operation kills remaining group members before reclaiming the lease.
 PID reuse never authorizes killing a replacement group. POSIX keeps group IDs

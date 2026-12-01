@@ -1,4 +1,4 @@
-import { shared } from './shared.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { RerError } from './errors.mjs';
 
 // `rer dev` serves modules on demand: the app's first document render loads its
@@ -27,6 +27,6 @@ export async function warmDocumentRender(url, probe, signal, store, budgetMs = B
  } catch (error) {
   signal?.throwIfAborted();
   const log = store.logPath ? ` Check the startup log at ${store.redact(store.logPath)}.` : '';
-  throw new RerError('first_render_failed', `The application did not render its first page ${timeout.aborted ? `within ${Math.round(budgetMs / 1000)} s` : 'before the server was announced ready'}.${log} Run ~/.local/bin/rer dev again.`, 1, { cause: error });
+  throw new RerError('first_render_failed', `The application did not render its first page ${timeout.aborted ? `within ${Math.round(budgetMs / 1000)} s` : 'before the server was announced ready'}.${log} Run ${rerInvocation()} dev again.`, 1, { cause: error });
  }
 }

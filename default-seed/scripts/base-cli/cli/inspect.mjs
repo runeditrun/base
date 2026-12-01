@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { deployVariableClause } from './deploy-variables.mjs';
 import { browserDoctor } from './browser-runtime.mjs';
 import { dependencyDoctor } from './dependency-doctor.mjs';
@@ -8,7 +9,6 @@ import { delimiter, dirname, resolve } from 'node:path';
 import { authoringVerbs, aliases, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, verbs, releaseFlags } from './contract.mjs';
 import { runningVersion } from './version.mjs';
 import { contained, readPackage } from './project.mjs';
-import { shared } from './shared.mjs';
 import { missing } from './errors.mjs';
 import { projectNodePin } from './node-runtime-discovery.mjs';
 import { localSettingKeys, requiredLocalSettings } from './settings.mjs';
@@ -35,12 +35,14 @@ import { checkoutProjectHashProblems } from '../edition-authoring/project-hashes
 export async function describe(project) {
  const pkg = await readPackage(project.root), cliVersion = runningVersion(), versioned = cliVersion ? { cliVersion } : {};
  const defaults = { serverLimit: serverDefaults.serverLimit, idleSeconds: serverDefaults.idleSeconds };
+ const seed = await readSeedMetadata(project.root);
+ const regional = seed?.regionalSetup ? { regionalSetup: seed.regionalSetup } : {};
  if (project.profile === 'independent') return {
-  contractVersion: 1, ...versioned, profile: 'independent', defaults, pins: {}, aliases: {},
+  contractVersion: 1, ...versioned, profile: 'independent', ...regional, defaults, pins: {}, aliases: {},
   verbs: Object.fromEntries(Object.entries(project.descriptor.commands).map(([verb, declaration]) => [verb, { flags: ['--help', '--cwd', '--non-interactive', '--json', ...(['install','setup','build','verify','dev','preview','deploy','export','import'].includes(verb)?['--no-queue']:[]), '--'], effects: declaration.effects }])),
  };
  const capabilities = project.adapter?.verbs ?? {};
- return { contractVersion: 1, ...versioned, profile: 'first-party', defaults, pins: { node: pkg.engines?.node, pnpm: pkg.packageManager?.replace(/^pnpm@/, '') },
+ return { contractVersion: 1, ...versioned, profile: 'first-party', ...regional, defaults, pins: { node: pkg.engines?.node, pnpm: pkg.packageManager?.replace(/^pnpm@/, '') },
   verbs: Object.fromEntries(Object.entries(capabilities).map(([verb, capability]) => {
    const adapterEffects = capability.effects;
    const operationsEffects = project.descriptor.commands?.[verb]?.effects;
@@ -62,6 +64,13 @@ export async function describe(project) {
   door: { protocol: doorProtocol },
   browser: await browserDoctor(project.root, project.adapter?.browser),
  };
+}
+
+async function readSeedMetadata(root) {
+ try {
+  const path = await contained(root, 'seed.json', { optional: true });
+  if ((await lstat(path)).isFile()) return JSON.parse(await readFile(path, 'utf8'));
+ } catch { /* Optional metadata cannot prevent inspection of commands. */ }
 }
 
 // prepared: local setup has completed (the private settings file holds the
@@ -171,7 +180,7 @@ async function packageClauses(root, pkg) {
  }
  // Delivery operations, the scripts they run and CI workflows call the package too.
  const calls = await vendoredCalls(root);
- clauses.push(['SC-13.package.calls', !calls.length, `Run pnpm exec ~/.local/bin/rer VERB instead of the removed vendored copy (pnpm install --frozen-lockfile first where nothing has installed yet) in ${calls.length} place${calls.length === 1 ? '' : 's'}:\n${calls.slice(0, 20).join('\n')}${calls.length > 20 ? `\n...and ${calls.length - 20} more` : ''}`]);
+ clauses.push(['SC-13.package.calls', !calls.length, `Run pnpm exec rer VERB instead of the removed vendored copy (pnpm install --frozen-lockfile first where nothing has installed yet) in ${calls.length} place${calls.length === 1 ? '' : 's'}:\n${calls.slice(0, 20).join('\n')}${calls.length > 20 ? `\n...and ${calls.length - 20} more` : ''}`]);
  return clauses;
 }
 
@@ -199,15 +208,17 @@ async function rerPatchPath(root, pkg, version, hash) {
  return declared?.[selector] ?? declared?.[packageName];
 }
 
-// Without the pinned pnpm on PATH, rer provides it for this command only
-// (cli/pnpm-runtime.mjs); it never changes global tools.
+// Provide the checkout’s pinned pnpm to its managed commands.
 export async function tools(root, store, signal) {
  const node = await projectNodePin(root);
  if (node && process.versions.node !== node) throw missing(`Node ${node} is required. Run it with rer, with automatic project runtime selection enabled.`);
  const { ensureProjectPnpm } = await import('./project-pnpm.mjs');
- await ensureProjectPnpm(root, { signal, store, report: text => store.report?.(text) });
+ await ensureProjectPnpm(root, { signal, report: text => store.report?.(text) });
 }
+// The cached shim runs pnpm on RER_NODE_BINARY: this rer already runs on the checkout's Node (or was re-run on it with
+// RER_NODE_BINARY set), so that is the Node it names.
 const usePnpm = directory => {
+ process.env.RER_NODE_BINARY ??= process.execPath;
  process.env.RER_PNPM_ENTRY = resolve(directory, '..', 'bin', 'pnpm.cjs');
  process.env.PATH = [process.env.PATH, directory, dirname(process.execPath)].filter(value => value !== undefined).join(delimiter);
 };
@@ -289,7 +300,7 @@ export function doctorSummary(result) {
  if (result.missingInputs.length) {
   lines.push('Missing local inputs:');
   for (const name of result.missingInputs) lines.push(`  ${name}${result.sources[name] ? `: ${result.sources[name]}` : ''}`);
-  if (result.setupNeeded) lines.push('Run ~/.local/bin/rer setup to configure this checkout.');
+  if (result.setupNeeded) lines.push(`Run ${rerInvocation()} setup to configure this checkout.`);
  }
  const unavailable = result.operations.commands.filter(command => !command.available);
  if (unavailable.length) lines.push('Unavailable command inputs:', ...unavailable.map(command => `  ${command.name}: restore its declared input files.`));
@@ -318,6 +329,6 @@ async function devIdentityClauses(root, adapter) {
  const configs = (await Promise.all(['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs', 'wrangler.local.jsonc', 'wrangler.local.json', 'wrangler.local.toml'].map(text))).filter(Boolean);
  return [
   ['SC-05.dev-identity.entry', entry && await text(entry) !== null && entry !== main && configs.some(config => config.includes(entry)), 'Declare devIdentity.entry as an existing local-only Worker entry that the local Vite or wrangler configuration loads and that is not the deployed main.'],
-  ['SC-05.dev-identity.exclusion', production !== null && !/operator-auth\/dev\//.test(production) && !production.includes(entry.replace(/\.[a-z]+$/, '')) && Array.isArray(declaration.output) && declaration.output.length > 0, 'Keep the deployed main free of the dev layer and its local entry, and declare devIdentity.output so ~/.local/bin/rer build refuses output containing the dev layer.'],
+  ['SC-05.dev-identity.exclusion', production !== null && !/operator-auth\/dev\//.test(production) && !production.includes(entry.replace(/\.[a-z]+$/, '')) && Array.isArray(declaration.output) && declaration.output.length > 0, `Keep the deployed main free of the dev layer and its local entry, and declare devIdentity.output so ${rerInvocation()} build refuses output containing the dev layer.`],
  ];
 }

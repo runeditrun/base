@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
+import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
+import { localOperation } from '../../../onboarding/local/operation.mjs';
 
 const build = text => ({ version:1, source:{sha:hash(text).slice(0,40),tree:'6'.repeat(40)},run:{id:'0',attempt:'1'},main:'index.js',
   modules:[{path:'index.js',base64:Buffer.from(text).toString('base64'),sha256:hash(text)}],assets:[],migrations:[] });
@@ -15,10 +18,14 @@ const declaration = {version:1,project:'runeditrun/penny',compatibilityDate:'202
 async function setup(t, declared = declaration) {
   const provider = ownerProvider({creationDates:true}); t.after(() => provider.close());
   const dir = await realpath(await mkdtemp(join(tmpdir(),'owner-identity-'))); t.after(() => rm(dir,{recursive:true,force:true}));
-  const api = cloudflare(provider);
+  // Cloudflare can take longer than the 90 s readiness window to turn a new Worker's route on (walk h's rig took 26.5 s).
+  let now = 0;
+  const fetch = async (input, init = {}) => { if (init.method === 'POST' && new URL(input).pathname.endsWith('/subdomain')) now += 95_000; return provider.fetch(input, init); };
+  const api = cloudflare({...provider,fetch});
   const target = await ownerTarget(api,{project:declaration.project,environment:'production'});
   const artifact = build('export default {scheduled() {},fetch(){return new Response("first")}}');
-  const args = {api,target,artifact,plan:ownerPlan(target,declared,artifact),statePath:join(dir,'state.json'),fetch:provider.fetch};
+  const args = {api,target,artifact,plan:ownerPlan(target,declared,artifact),statePath:join(dir,'state.json'),fetch:provider.fetch,
+    healthOptions:{now:() => now,sleep:async ms => { now += ms; }}};
   return {...provider,args};
 }
 function change(args) {
@@ -30,6 +37,8 @@ test('Worker ownership checks each receipt identity even if a replacement preser
   for (const field of ['versionId','deploymentId','etag']) await t.test(field, async t => {
     const {args,state} = await setup(t);
     await ownerDeploy(args);
+    // The first deploy comes up whole after a slow route switch: the readiness wait starts once route and schedules are on.
+    assert.equal(state.subdomain,true); assert.deepEqual(state.schedules.map(row => row.cron),['* * * * *']);
     // Settings and the old fingerprint remain intact; only the provider identity changes.
     if (field === 'versionId') {
       state.version.id = randomUUID(); state.deployments[0].versions[0].version_id = state.version.id;
@@ -42,7 +51,56 @@ test('Worker ownership checks each receipt identity even if a replacement preser
   });
 });
 
-test('a replacement of an interrupted successful upload cannot inherit its pending fingerprint', async t => {
+test('an interrupted deploy reads back its route and preserves the pending upload identity', async t => {
+  for (const becomesLive of [true, false]) {
+    const fixture = await setup(t);
+    const path = '/workers/scripts/penny-production/subdomain';
+    let writes = 0, readsAfterWrite = 0, health = 0, lateResponse;
+    const fetch = async (input, init) => {
+      const url = new URL(input);
+      if (url.pathname === '/health') {
+        assert.equal(fixture.state.subdomain, true);
+        health++;
+      }
+      if (!url.pathname.endsWith(path)) return fixture.fetch(input, init);
+      if (init.method === 'POST') {
+        writes++;
+        // The client's timeout ends its wait. The provider may still apply the POST.
+        await delay(60_000, undefined, { signal: init.signal }).catch(() => {});
+        if (becomesLive) lateResponse = delay(50).then(() => fixture.fetch(input,{...init,signal:undefined}));
+        init.signal.throwIfAborted();
+      }
+      if (writes) readsAfterWrite++;
+      return fixture.fetch(input, init);
+    };
+    const provider = cloudflare({...fixture,fetch});
+    const api = {...provider,request:(endpoint,options) => provider.request(endpoint,
+      endpoint === path && options?.method === 'POST' ? {...options,deadlineMs:250} : options)};
+    let now = 0;
+    const run = ownerDeploy({...fixture.args,api,fetch,
+      healthOptions:{now:() => now,sleep:async ms => { await lateResponse; now += ms; }}});
+    if (becomesLive) {
+      const {receipt} = await run.catch(async error => {
+        const response = await lateResponse;
+        assert.fail(`deploy failed although the route enable later returned ${response?.status}: ${providerFailure(error)}`);
+      });
+      assert.equal((await lateResponse).status, 200);
+      assert.equal(receipt.origin, 'https://penny-production.fixture-account.workers.dev');
+      assert.equal(receipt.health.ok, true);
+      assert.ok(health > 0);
+    } else {
+      await assert.rejects(run, error => {
+        assert.match(providerFailure(error), /penny-production\.fixture-account\.workers\.dev/);
+        assert.match(providerFailure(error), /POST .*\/workers\/scripts\/penny-production\/subdomain/);
+        assert.match(providerFailure(error), /could not be confirmed \(elapsed \d+ ms\)/);
+        return true;
+      });
+      assert.equal(health, 0);
+    }
+    assert.equal(writes, 1);
+    assert.ok(readsAfterWrite > 1);
+  }
+
   const {args,state,fail} = await setup(t);
   fail('PUT',/^\/workers\/scripts\/penny-production\/schedules$/);
   await assert.rejects(ownerDeploy(args),/provider-http-500/);
@@ -75,13 +133,40 @@ test('a lost state file refuses existing resources, then the restored backup per
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 });
 
-test('a state-file lock refuses before any provider request and preserves the other run\'s lock', async t => {
+test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {
   const {args,state} = await setup(t);
   await writeFile(`${args.statePath}.lock`,'other-run\n');
   const calls = state.calls.length;
   await assert.rejects(ownerDeploy(args),/owner-state-locked/);
   assert.equal(state.calls.length,calls);
   assert.equal(await readFile(`${args.statePath}.lock`,'utf8'),'other-run\n');
+
+  const root = dirname(args.statePath);
+  const lockPath = join(root, '.wrangler/local-operation/active.json');
+  const install = await localOperation(root, undefined, { action: 'install' });
+  t.after(() => install.release());
+  const bytes = await readFile(lockPath, 'utf8');
+  const { startedAt } = JSON.parse(bytes);
+  assert.ok(Date.parse(startedAt) <= Date.now());
+  const progress = Promise.withResolvers();
+  const contender = localOperation(root, undefined, {
+    action: 'build', progress: progress.resolve, signal: AbortSignal.timeout(15000),
+  });
+  const notice = await Promise.race([progress.promise, contender]);
+  assert.equal(typeof notice, 'string', 'the build must wait before acquiring the lock');
+  for (const detail of ['install', root, startedAt]) assert.ok(notice.includes(detail), detail);
+  assert.equal(await readFile(lockPath, 'utf8'), bytes);
+  await install.release();
+  const buildLock = await contender;
+  assert.notEqual(buildLock.token, install.token);
+  await buildLock.release();
+
+  const preview = await localOperation(root, undefined, { action: 'preview' });
+  t.after(() => preview.release());
+  await assert.rejects(localOperation(root, undefined, { action: 'build' }), error => {
+    const stopTarget = error.message.split(' preview --stop --cwd ')[1];
+    return error.code === 'LOCAL_OPERATION_BUSY' && Boolean(stopTarget?.includes(root));
+  });
 });
 
 test('first-upload recovery requires the pending fingerprint as binding and annotation, and remains resumable after another lost response', async t => {

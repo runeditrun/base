@@ -1,3 +1,4 @@
+import { rerInvocation } from './rer-invocation.mjs';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -26,7 +27,7 @@ async function freePort(host = '127.0.0.1') {
   const probe = await probePort(host, port, { searching: true });
   if (probe.available) return port;
   // Only a port in use is skipped; any other refusal (EPERM, EACCES under a sandbox) would repeat on every pick.
-  if (probe.code !== 'EADDRINUSE' && !probe.listener) throw new Error(`Cannot check a free port on ${host}: ${probe.code ?? 'unknown error'}. Check the address or choose a port with ~/.local/bin/rer dev --port PORT.`);
+  if (probe.code !== 'EADDRINUSE' && !probe.listener) throw new Error(`Cannot check a free port on ${host}: ${probe.code ?? 'unknown error'}. Check the address or choose a port with ${rerInvocation()} dev --port PORT.`);
  }
 }
 
@@ -168,8 +169,11 @@ async function rewriteSetting(root, options, values, key, value) {
 
 // Select the origin only after recovery, under the same lock as publication.
 export async function prepareSettings(context, hooks) {
- const operation = context.operationToken ? await localOperation(context.root, context.operationToken) : await recoverInterrupted(context.root) ?? await localOperation(context.root);
+ const operation = await localOperation(context.root, context.operationToken, {
+  action: 'setup', signal: context.signal, progress: text => context.store.report?.(text.trimEnd()),
+ });
  try {
+  if (!context.operationToken) await recoverInterrupted(context.root, operation);
   context.origin = await chooseOrigin(context, hooks);
   context.vars = await moveSavedOrigin(context, hooks.secrets, await writeSecrets(context, hooks.secrets));
   await hooks.secrets.afterWrite?.(context);

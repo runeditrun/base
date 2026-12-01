@@ -5,8 +5,9 @@ Allow roughly 500 MB–1 GB of downloads and 1–3 GB of disk space for a first 
 <!-- END COLD RUN BUDGET -->
 
 `rer` is the Run Edit Run command. Install it once, then run `rer <verb>` in any
-Run Edit Run checkout: project verbs run that checkout's own pinned copy, so a
-checkout always gets the behaviour it was built and tested with.
+Run Edit Run checkout. Project commands normally use the checkout’s pinned rer.
+For a first-party Worker deploy that uses an older pin’s built-in owner deploy,
+the launcher supplies the deploy controller. Custom deploy hooks use their pin.
 
 For source authors, `rer adopt-edition` adds a recipe and lock to existing tracked
 seed source while preserving copy/composition provenance. `rer refresh-base
@@ -89,7 +90,8 @@ npm install -g @runeditrun/rer                    # npm's own global layout, wit
 `install.sh` is the file at the root of this package. It reads the version, the
 tarball and its sha512 integrity from the npm registry (`npm_config_registry`,
 default `https://registry.npmjs.org`; `RER_VERSION=X` pins an exact version,
-otherwise the latest), checks the download's integrity, file count and size,
+otherwise the newest version npm has listed for at least 10 minutes, no newer than
+`latest`: for minutes after a publish npm cannot serve the new one yet), checks the download's integrity, file count and size,
 refuses archives with absolute paths, `..` entries, links or devices, then runs
 the package's own `rer cli install`. A failed or refused download leaves the
 version you had selected.
@@ -139,7 +141,7 @@ Not supported: native Windows (`install.sh` and `rer` say to use WSL2), and
 ## Update
 
 ```sh
-rer update               # the latest published version
+rer update               # the newest version npm has listed for at least 10 minutes
 rer update --version X   # exactly X
 ```
 
@@ -278,13 +280,30 @@ as an exact devDependency instead (`"@runeditrun/rer": "0.2.0"`, locked in
 `pnpm-lock.yaml`): its `OPERATIONS.json` argv and package scripts are `rer VERB`,
 which inside `pnpm run` is the pinned copy in `node_modules/.bin`, so
 `pnpm install --frozen-lockfile && pnpm run build` needs no global `rer`. A global
-`rer` hands every verb to the pinned package, launching included. Until
+`rer` normally hands each verb to the pinned package, launching included. Until
 `node_modules` holds the pinned version (a fresh clone, or a pulled pin change),
 commands that run project code install it first (the frozen `pnpm install`),
 then run it; commands started at once share that one install. Help, version,
 read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
+
+On a first-party checkout pinned to an older rer, the current launcher runs its
+Worker deploy controller when the adapter uses the pinned package’s plain
+`ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
+deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
+
+The routed controller reconciles the seed’s Cron Triggers and keeps the mail
+behavior of the seed’s own pin. From pin 0.2.138 on, which first requested a
+Business sender, it asks the connected Business for day-one relay mail, or
+deploys with mail off when the seed signs its owner in without it. Below 0.2.138
+it requests no sender and writes no mail secret the owner did not supply; to use
+the relay there, pass its answer in an owned 0600 file with `--env-file FILE`. For pins
+before 0.2.153 the launcher also handles a secret change with literal
+`MAIL_PROVIDER=rer` or one naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL`.
+Use the current launcher as the deploy child of `rer business run --grant … --`.
+The checkout’s `node_modules/.bin/rer` runs its installed pin.
+
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
 `TZ`, `SSH_AUTH_SOCK`, `NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`, `XDG_*`, proxy
@@ -400,8 +419,7 @@ release after rer 0.2.77; adopters still need their own public-door proof.
 
 ## Verbs
 
-In a checkout, every verb runs that checkout's own pinned `rer`; `rer VERB --help`
-there lists its flags:
+In a checkout, `rer VERB --help` lists its command flags:
 
 `install`, `setup`, `dev`, `preview`, `build`, `verify`, `reset --yes`, `deploy`,
 `export`, `import`, `doctor`, `describe`, `check`, `release`,
@@ -529,13 +547,14 @@ Network failures keep the pairing for retry. Terminal server refusals remove it.
 Pairings are kept through the original deadline plus the ten-minute collection
 window, so an approval near the code's end can still be collected.
 
-State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `~/.rer/business`.
+State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `business/` in rer's home
+(see "rer's home" below; `~/.rer/business` unless a folder home is in use).
 `RER_STATE_DIR` belongs to `rer demo` and Business never reads it. The short-lived
 device code and displayed code are kept only in private `pairing.json` (0600),
 removed when pairing ends. The device credential is an atomic owner-only file
 (0600, in a 0700 folder that is not a symlink) whenever a folder is named:
 `$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/` inside
-`$RER_BUSINESS_STATE_DIR` when that is set. With a folder named, Business never
+the state folder when `$RER_BUSINESS_STATE_DIR` is set or a folder home is in use. With a folder named, Business never
 touches the Keychain. With neither, it is kept in macOS Keychain or Linux Secret
 Service under the per-origin, per-Business account; where that refuses or is
 unreachable (an agent sandbox, a headless session, no `secret-tool`), connect
@@ -565,14 +584,18 @@ pairing state are stored, so a storage failure cannot activate the computer.
 A service installed with `RER_BUSINESS_STATE_DIR` set keeps that folder. Background
 services use absolute Node and CLI paths. No model process is started.
 
-An agent can run `npx -y @runeditrun/rer business connect --business ID --origin URL --timeout 30`
-directly, without a global installation. In Codex's workspace-write sandbox,
-allow network access, set `RER_BUSINESS_STATE_DIR="$PWD/.rer-business"` so state stays
-inside the working folder, and put npm's cache there too with
-`npm_config_cache="$PWD/.rer/npm"`. The device credential is then kept in
-`.rer-business/credentials/` (0600 file, 0700 folder) and the Keychain, which
-macOS refuses inside that sandbox, is never used, so connect, call, next, run
-and disconnect all run inside the sandbox. Do not install a
+An agent can run `npx -y @runeditrun/rer@VERSION business connect --business ID --origin URL --timeout 30`
+directly, without a global installation. `VERSION` is one version for the whole
+session, the one `rer update` would pick: the newest npm has listed for at least
+10 minutes (for minutes after a publish, `@latest` can name a version npm cannot
+install yet); rer's own messages name it in every next command. In Codex's workspace-write sandbox,
+allow network access and run `npx -y --cache .rer-home/npm @runeditrun/rer …`
+from the working folder: npm's cache then sits in the folder (npm starts before
+rer and cannot be moved by it), and rer, seeing Codex's sandbox, keeps all of its
+own state in `.rer-home/` there. The device credential is kept in
+`.rer-home/business/credentials/` (0600 file, 0700 folder) and the Keychain, which
+macOS refuses inside that sandbox, is never used, so connect, call, next, run,
+disconnect, install, build and deploy all stay inside the folder. Do not install a
 background service or change user settings unless the owner enables those
 options and the sandbox permits their locations. A credential an older rer kept
 in the Keychain still reads; inside that sandbox macOS refuses to remove that
@@ -580,6 +603,30 @@ Keychain item (`security` exits 161 and leaves it), so
 `disconnect` revokes on the server, exits 0, says "revoked on the server; the
 local credential is still stored" and names the one command that removes it when
 run outside the sandbox; until then `status` says revoked, never paired.
+
+### rer's home
+
+rer keeps everything it keeps on this computer in one folder, chosen once at the
+start of each command: `RER_HOME` when set; else the nearest `.rer-home` folder rer
+made at or above the current folder (this user's own, never a link; found above
+the current folder outside a sandbox, it is named in one line on stderr); else,
+inside Codex's sandbox (`CODEX_SANDBOX` set) when it lets rer write the current
+folder, `.rer-home` there; else `~/.rer` (an owner who never used a sandbox sees no
+change). With a folder home, rer creates it owner-only (0700) with a `.gitignore`
+of `*` so no repository commits it; a folder rer did not make that already holds
+anything but npx's `npm/` (a repository, its own `.gitignore`) is refused with
+exit 2, since git could then commit the credential. Inside it rer puts: `node/` and `pnpm/` (rer's verified runtimes: one locked download per
+pin that sibling checkouts wait on), `business/` (state and credential),
+`servers/`, `jobs/`, `door/`, `local/` (the companion), `npm/`, and the XDG
+folders `config/`, `cache/`, `data/`, `state/` it hands every tool it runs
+(wrangler's config and logs, pnpm's store, Corepack, rer's own install root
+`data/rer` and launcher `bin/`), and `playwright/`. `RER_SERVERS_DIR`,
+`RER_JOBS_DIR`, `RER_DOOR_DIR`, `RER_BUSINESS_STATE_DIR`,
+`RER_BUSINESS_CREDENTIAL_DIR`, `RER_LOCAL_HOME`, `npm_config_cache`, `npm_config_store_dir` (pnpm's store),
+`XDG_*_HOME` and `PLAYWRIGHT_BROWSERS_PATH` each still override their one folder.
+`install.sh` honours `RER_HOME` too. A seed pinned to an older rer receives every
+folder variable above, but keeps its Node and pnpm runtimes in `~/.rer` until it
+pins this rer.
 
 `rer business next` returns, within 60 seconds, one locally templated
 classification, owner link or agent step, or says what `run` would start, and

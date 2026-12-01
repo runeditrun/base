@@ -3,6 +3,7 @@ import { extname } from 'node:path';
 import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST } from './render.mjs';
+import { writeWithReadback } from './write-readback.mjs';
 
 export async function activeWorker(api, worker) {
   let settings;
@@ -44,11 +45,13 @@ export function durableMigration(namespaces, current) {
 }
 const supplied = (item, env) => typeof env[item.environment] === 'string' && Boolean(env[item.environment].trim());
 // What a deploy binds for one declared secret: the secret the Worker already holds, the supplied value,
-// an unset optional secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
+// the declaration's default (written as the secret, so later deploys inherit it), an unset optional
+// secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
 // through this same rule (cli/production-mail.mjs), so it judges the value this deploy will bind.
 export function secretBinding(item, env, held = []) {
   if (held.includes(item.binding)) return {type:'inherit',name:item.binding};
   if (supplied(item, env)) return {type:'secret_text',name:item.binding,text:env[item.environment]};
+  if (item.default !== undefined) return {type:'secret_text',name:item.binding,text:item.default};
   if (item.optional && item.publicDefault !== undefined) return {type:'plain_text',name:item.binding,text:item.publicDefault};
   return undefined;
 }
@@ -58,7 +61,9 @@ export async function secretBindings(api, worker, plan, env, exists) {
   const bindings = []; const names = present.map(x => x.name);
   // An optional secret neither held nor supplied stays unbound; the app treats it as not connected.
   const unset = plan.secrets.filter(item => item.optional && !names.includes(item.binding) && !supplied(item, env)).map(item => item.binding);
-  const missingSecrets = plan.secrets.filter(item => !item.optional && !names.includes(item.binding) && !supplied(item, env))
+  // A required secret with a declared default is filled with it; one with none stops the deploy.
+  const defaulted = plan.secrets.filter(item => item.default !== undefined && !names.includes(item.binding) && !supplied(item, env)).map(({binding,default:value}) => ({binding,value}));
+  const missingSecrets = plan.secrets.filter(item => !item.optional && item.default === undefined && !names.includes(item.binding) && !supplied(item, env))
     .map(({binding,environment}) => ({binding,environment}));
   if (missingSecrets.length) {
     const error = new Error(`missing-secret-${missingSecrets[0].environment}`);
@@ -69,7 +74,7 @@ export async function secretBindings(api, worker, plan, env, exists) {
     const binding = secretBinding(item, env, names);
     if (binding) bindings.push(binding);
   }
-  return {bindings,names,unset,missing:plan.secrets.filter(x => !names.includes(x.binding) && !unset.includes(x.binding)).map(x => x.binding)};
+  return {bindings,names,unset,defaulted,missing:plan.secrets.filter(x => !names.includes(x.binding) && !unset.includes(x.binding)).map(x => x.binding)};
 }
 export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) {
   const manifest = {}; const byHash = new Map();
@@ -109,17 +114,28 @@ export async function uploadWorker(api, {plan,artifact,bindings,secrets,migratio
 }
 /** The workers.dev origin, enabling it when allowed. With `workersDev: false` the route is kept
  * off (a Worker reached only through service bindings) and there is no origin. */
-export async function workerOrigin(api, worker, { enable = false, workersDev = true } = {}) {
-  if (!workersDev) {
-    const state = await api.request(`/workers/scripts/${worker}/subdomain`);
-    assert(typeof state.enabled === 'boolean','invalid-worker-subdomain');
-    if (state.enabled) { assert(enable,'worker-subdomain-enabled'); await api.request(`/workers/scripts/${worker}/subdomain`,{method:'POST',body:{enabled:false,previews_enabled:false}}); }
-    return null;
+export async function workerOrigin(api, worker, { enable = false, workersDev = true, window, host = worker } = {}) {
+  let origin = null;
+  if (workersDev) {
+    const result = await api.request('/workers/subdomain');
+    assert(typeof result.subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(result.subdomain),'invalid-account-subdomain');
+    host = `${worker}.${result.subdomain}.workers.dev`;
+    origin = `https://${host}`;
   }
-  const result = await api.request('/workers/subdomain');
-  assert(typeof result.subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(result.subdomain),'invalid-account-subdomain');
-  const state = await api.request(`/workers/scripts/${worker}/subdomain`);
-  assert(typeof state.enabled === 'boolean','invalid-worker-subdomain');
-  if (!state.enabled) { assert(enable,'worker-subdomain-disabled'); await api.request(`/workers/scripts/${worker}/subdomain`,{method:'POST',body:{enabled:true,previews_enabled:false}}); }
-  return `https://${worker}.${result.subdomain}.workers.dev`;
+  const path = `/workers/scripts/${worker}/subdomain`;
+  const read = async client => {
+    const state = await client.request(path);
+    assert(typeof state.enabled === 'boolean','invalid-worker-subdomain');
+    return state;
+  };
+  if ((await read(api)).enabled !== workersDev) {
+    assert(enable,workersDev ? 'worker-subdomain-disabled' : 'worker-subdomain-enabled');
+    await writeWithReadback(api,path,{method:'POST',step:'route',body:{enabled:workersDev,previews_enabled:false}}, {
+      target:host,window,async read(client) {
+        const state = await read(client);
+        return state.enabled === workersDev && (state.previews_enabled === undefined || state.previews_enabled === false);
+      },
+    });
+  }
+  return origin;
 }

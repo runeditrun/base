@@ -33,11 +33,18 @@ export async function runtimeLoopbackPort(publicPort) {
  }
  throw Error('No free loopback port outside the ephemeral range was found for the local runtime.');
 }
+// macOS's and Windows' shipped dynamic range, the IANA range.
+const ianaRange = [49152, 65535];
 async function ephemeralRange() {
  if (process.platform === 'linux') return (await readFile('/proc/sys/net/ipv4/ip_local_port_range', 'utf8')).trim().split(/\s+/).map(Number);
- if (process.platform === 'darwin') return (await promisify(execFile)('/usr/sbin/sysctl', ['-n', 'net.inet.ip.portrange.first', 'net.inet.ip.portrange.last'])).stdout.trim().split(/\s+/).map(Number);
- // Windows' default dynamic range, the IANA range.
- return [49152, 65535];
+ if (process.platform !== 'darwin') return ianaRange;
+ try { return (await promisify(execFile)('/usr/sbin/sysctl', ['-n', 'net.inet.ip.portrange.first', 'net.inet.ip.portrange.last'])).stdout.trim().split(/\s+/).map(Number); }
+ catch (error) {
+  // A sandbox (Codex workspace-write) refuses this sysctl read: sysctl exits 1 saying so.
+  if (error.code !== 1 || !/Operation not permitted/.test(String(error.stderr))) throw error;
+  process.stderr.write(`rer: this computer does not let rer read its ephemeral port range (as in a sandbox); rer assumes the macOS default ${ianaRange.join('-')}.\n`);
+  return ianaRange;
+ }
 }
 function free(port) {
  const probe = createServer();

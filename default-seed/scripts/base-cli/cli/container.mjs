@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { shared } from './shared.mjs';
 import { selectedOrigin } from './local.mjs';
-import { refuse, missing } from './errors.mjs';
+import { refuse, refuseLocalOperation, missing } from './errors.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { CloudflareEnvFileError } from '../modules/deploy-kit/env-file.mjs';
 import { deployInputs } from '../modules/container/deploy-input.mjs';
@@ -33,7 +33,12 @@ export async function imageFolder(project,operation,config,{output,engine}={}) {
 export async function containerCommand(project,options,out) {
  if(options.stop)return runContainer(project,options,out);
  const {localOperation}=await shared('local/operation.mjs'),{recoverInterrupted}=await shared('local/recovery.mjs');
- const operation=await localOperation(project.root,process.env.RER_LOCAL_OPERATION);
+ let operation;
+ try {
+  operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION, {
+   action: options.verb, platform: 'container', progress: (text, details) => out.localOperationWait(text, details),
+  });
+ } catch (error) { if (error.code === 'LOCAL_OPERATION_BUSY') throw refuseLocalOperation(error); throw error; }
  try{await recoverInterrupted(project.root,operation);return await runContainer(project,options,out,operation);}catch(error){if(error.code==='SSH_HOST_REFUSAL'||error instanceof CloudflareEnvFileError)throw refuse(error.message);throw error;}finally{await operation.release();}
 }
 async function runContainer(project,options,out,operation) {

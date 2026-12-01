@@ -1,33 +1,88 @@
+import { rerInvocation } from '../rer-invocation.mjs';
 import { randomUUID } from 'node:crypto'
 import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { privateDirectory } from './files.mjs'
-import { processStart } from './process-table.mjs'
-import {processName,inspectionContext,uncheckedInspection} from '../process-diagnostics.mjs'
+import { processStart, startUnreadable, validPid } from './process-table.mjs'
 
-const busy = async (path) => {
- let owner;try{owner=JSON.parse(await readFile(path,'utf8'));}catch{}
- const pid=Number.isSafeInteger(owner?.pid)&&owner.pid>0?owner.pid:undefined;
- let command='process';
- if(pid)try{command=await processName(pid,inspectionContext({budgetMs:1000}));}catch(error){if(!uncheckedInspection(error))throw error;}
- const identity=pid?`PID ${pid} (${command})`:'an unidentified process';
- return Object.assign(new Error(`An active local operation owns the state: ${identity}. Stop it with ~/.local/bin/rer dev --stop or ~/.local/bin/rer preview --stop; for an unmanaged process, stop PID ${pid ?? 'shown in the lock'} before retrying.`), {code: 'LOCAL_OPERATION_BUSY', ownerPid: pid});
-}
 const graceMs = 10000
+const waitMs = 300000
+const serverActions = new Set(['dev', 'preview', 'demo'])
+const checkoutActions = new Set([...serverActions, 'install', 'setup', 'build', 'verify', 'deploy', 'export', 'import', 'reset', 'move', 'recover'])
+
+function operationDetails(root, owner) {
+  return {
+    action: checkoutActions.has(owner?.action) ? owner.action : undefined,
+    checkout: typeof owner?.checkout === 'string' && isAbsolute(owner.checkout) ? owner.checkout : root,
+    startedAt: typeof owner?.startedAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(owner.startedAt) ? owner.startedAt : undefined,
+    pid: validPid(owner?.pid) ? owner.pid : undefined,
+    platform: owner?.platform === 'container' ? 'container' : undefined,
+  }
+}
+
+// The bounded CLI can reconstruct this diagnostic with its own checkout path.
+// No free-form child output needs to pass through that path.
+export function localOperationMessage(root, details, redact = text => text) {
+  const { action, checkout, startedAt, pid, platform } = operationDetails(root, details)
+  const shown = checkout === root ? root : redact(checkout)
+  const name = `${action ? 'rer ' + action : 'a local operation (action unrecorded)'} in ${JSON.stringify(shown)}`
+  const holder = `${name} (start: ${startedAt ?? 'unrecorded'}${pid ? ', PID ' + pid : ''})`
+  if (serverActions.has(action)) {
+    const quoted = "'" + shown.replaceAll("'", "'\\''") + "'"
+    return `Local state is held by ${holder}. Run ${rerInvocation()} ${action}${platform ? ' --platform container' : ''} --stop --cwd ${quoted}, then retry this command.`
+  }
+  if (Number.isInteger(details.remainingSeconds) && details.remainingSeconds > 0 && details.remainingSeconds <= waitMs / 1000) {
+    return `Waiting for ${holder} to release local state (up to ${details.remainingSeconds} seconds left).`
+  }
+  if (details.expired === true) return `Still waiting for ${holder} after ${waitMs / 1000} seconds. Let that operation finish, then retry this command.`
+  return `Local state is held by ${holder}. Retry after it finishes.`
+}
+
+function localContention(root, { progress, signal, wait = true }) {
+  let deadline, reported
+  return async path => {
+    let owner
+    try { owner = JSON.parse(await readFile(path, 'utf8')) } catch (error) {
+      if (error.code === 'ENOENT') return // Released between the exclusive open and this read.
+      if (!(error instanceof SyntaxError)) throw error
+    }
+    const details = operationDetails(root, owner)
+    const busy = () => Object.assign(new Error(localOperationMessage(root, details)), {
+      code: 'LOCAL_OPERATION_BUSY', ownerPid: details.pid, localOperation: details,
+    })
+    if (serverActions.has(details.action) || !wait) return busy()
+    deadline ??= performance.now() + waitMs
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) {
+      details.expired = true
+      return busy()
+    }
+    const holder = localOperationMessage(root, details)
+    if (reported !== holder) {
+      reported = holder
+      details.remainingSeconds = Math.ceil(remaining / 1000)
+      progress?.(localOperationMessage(root, details) + '\n', details)
+    }
+    await delay(Math.min(1000, remaining), undefined, { signal })
+  }
+}
 
 // Setup holds this lock through its nested build and migration commands. A
 // separate build/setup cannot restore credentials into another active build.
 // The lock and every takeover guard record the owner's PID and start time, so a
 // PID reused by an unrelated process never keeps a dead owner's lock alive.
-export async function localOperation(root, inheritedToken) {
+export async function localOperation(root, inheritedToken, { action, platform, progress, signal, wait } = {}) {
   const directory = join(root, '.wrangler/local-operation')
   await privateDirectory(root, directory)
-  return fileOperation(join(directory, 'active.json'), inheritedToken)
+  return fileOperation(join(directory, 'active.json'), inheritedToken, localContention(root, { progress, signal, wait }), {
+    record: { action, platform, checkout: root }, signal,
+  })
 }
 
 // Shared with hosted deploy state: the same dead-process takeover and exclusive
 // guard protect both operations without deleting a live writer's lock.
-export async function fileOperation(path, inheritedToken, onBusy = busy) {
+export async function fileOperation(path, inheritedToken, onBusy, { record, signal } = {}) {
   if (inheritedToken) {
     let owner
     try { owner = JSON.parse(await readFile(path, 'utf8')) } catch { /* Fixed diagnostic below. */ }
@@ -39,17 +94,25 @@ export async function fileOperation(path, inheritedToken, onBusy = busy) {
   }
   const self = await currentProcess()
   let file
-  for (let attempt = 0; !file; attempt++) {
+  let mayTakeOver = true
+  while (!file) {
+    signal?.throwIfAborted()
     try { file = await open(path, 'wx', 0o600) } catch (error) {
       if (error.code !== 'EEXIST') throw error
       // A killed process cannot release its lock. Take over only when the
       // recorded process is gone; a half-written file gets a short grace.
-      if (attempt === 0 && await takeOver(path)) continue
-      throw await onBusy(path)
+      if (mayTakeOver && await takeOver(path)) {
+        mayTakeOver = false
+        continue
+      }
+      const refusal = await onBusy(path)
+      if (refusal) throw refusal
+      mayTakeOver = true
     }
   }
   const token = randomUUID()
-  try { await file.writeFile(JSON.stringify({ ...self, token })) } finally { await file.close() }
+  const operation = record && { ...record, startedAt: new Date().toISOString() }
+  try { await file.writeFile(JSON.stringify({ ...operation, ...self, token })) } finally { await file.close() }
   const acquired = await identity(path)
   return { token, release: async () => {
     let owner
@@ -61,8 +124,11 @@ export async function fileOperation(path, inheritedToken, onBusy = busy) {
   } }
 }
 
+// Where the host cannot read start times (a sandbox refuses ps), the record
+// carries the PID alone, and is judged by the PID alone (ownerAlive).
 async function currentProcess() {
-  return { pid: process.pid, start: await processStart(process.pid) }
+  try { return { pid: process.pid, start: await processStart(process.pid) } }
+  catch (error) { if (startUnreadable(error)) return { pid: process.pid }; throw error }
 }
 
 // A recorded owner is alive only while its PID exists and, when the record
@@ -73,7 +139,8 @@ export async function ownerAlive(owner) {
     if (error.code !== 'EPERM') throw error
   }
   if (typeof owner.start !== 'string') return true
-  return await processStart(owner.pid) === owner.start
+  try { return await processStart(owner.pid) === owner.start }
+  catch (error) { if (startUnreadable(error)) return true; throw error }
 }
 
 // Removing a stale lock by name alone could remove a lock another starter has
@@ -125,18 +192,15 @@ async function staleIdentity(path) {
   try {
     const status = await handle.stat({ bigint: true })
     const id = key(status)
-    try {
-      const recorded = JSON.parse(await handle.readFile('utf8'))
-      // Older deploy locks contain only a PID. Keep a live legacy holder; a
-      // dead one is safe to recover just like a structured operation record.
-      const owner = Number.isSafeInteger(recorded) ? { pid: recorded } : recorded
-      if (Number.isSafeInteger(owner.pid) && owner.pid > 0) {
-        if (await ownerAlive(owner)) return undefined
-        retained = true
-        return { handle, id }
-      }
-    } catch { /* Half-written or unreadable: judged by age below. */ }
-    if (Date.now() - Number(status.mtimeMs) <= graceMs) return undefined
+    const bytes = await handle.readFile('utf8')
+    let recorded
+    try { recorded = JSON.parse(bytes) } catch { /* Half-written: judged by age below. */ }
+    // Older deploy locks contain only a PID. A valid record needs an answer
+    // from the existing liveness check, even when process inspection is slow.
+    const owner = Number.isSafeInteger(recorded) ? { pid: recorded } : recorded
+    if (validPid(owner?.pid)) {
+      if (await ownerAlive(owner).catch(() => true)) return undefined
+    } else if (Date.now() - Number(status.mtimeMs) <= graceMs) return undefined
     retained = true
     return { handle, id }
   } finally { if (!retained) await handle.close() }

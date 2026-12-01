@@ -15,12 +15,13 @@ with their own supported readers and native adapters.
 
 ## Launch for review
 
-When asked to launch, run or review Base, run this from the Base repository
-root and nothing else; it launches the maintained reference app in
+When asked to launch, run or review Base, run these two lines from the Base
+repository root (the second with the version the first prints) and nothing else; it launches the maintained reference app in
 `default-seed`:
 
 ```sh
-rer dev --cwd default-seed
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --cwd default-seed
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -34,9 +35,14 @@ rer dev --cwd default-seed
 - Stop the app with `rer dev --stop --cwd default-seed`. If a start is refused,
   the message names the cause and the next command: run that command.
 
-Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
-or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
-For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+Never install `rer` or change PATH for this. Every `rer` in this file means
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
+with none, that is your first fix), so `rer dev` is that line followed by `dev`.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line of the launch block and write that number into every
+command, as rer's own messages do.
+A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
 
 ## Run it locally
 
@@ -83,6 +89,10 @@ the signed-in import door when bringing records in.
 To prove a deployed tool's mail once, run `rer signin --mail` from the checkout that
 deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in
 mail and prints the tool's answer (`rer signin` alone prints a one-time link without mail).
+For your own proof session after the owner's sign-in mail has gone out, use `rer signin`
+without `--mail`: it writes a separate one-time grant, sends no mail and leaves the owner's
+mailed link unused and valid. If it fails, its message names the Cloudflare call, HTTP status
+and Cloudflare's error, or says no Cloudflare answer came and gives the local error.
 
 Stop `dev` with `rer dev --stop` or Ctrl-C before running
 `verify` or `build`. Stop `preview` with `rer preview --stop`

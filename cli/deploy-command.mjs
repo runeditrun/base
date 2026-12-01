@@ -6,12 +6,14 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
+import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
+import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { committedSource } from './deploy-source.mjs';
@@ -72,7 +74,8 @@ export async function hostedDeployNeeds(project) {
  const auth = values => requireProductionAuth({ root, declaration, env: values, setupManifest, setupSeed, adapter, declarationPath: path, options });
  const providerName = (declaration.secrets ?? []).find?.(item => item?.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';
  const signInCommand = mailOffSignInCommand(adapter), none = signInCommand && !env.MAIL_PROVIDER?.trim() && !env[providerName]?.trim();
- const selfOff = none && relayDeclarations(declaration).every(Boolean);
+ // A deploy routed through this controller for a pin older than the Business sender request does not make mail off itself.
+ const selfOff = none && relayDeclarations(declaration).every(Boolean) && (pinnedSenderAcquisition(root) || !await pinnedOwnerController(root, adapter.deploy));
  let { signIn } = (selfOff ? await auth({ ...env, MAIL_PROVIDER: 'none', [providerName]: 'none' }).catch(() => undefined) : undefined) ?? await auth(env) ?? {};
  if (none && !selfOff && signIn) signIn = `${providerName}=none to deploy with mail off (sign in with ${signInCommand}), or ${signIn}`;
  return neededForRealDeploy({ declaration, env, signIn });
@@ -114,9 +117,11 @@ async function deployScoped(context) {
   const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
   const plan = result?.plan ?? (!planned ? undefined : (await owner(['local-plan', '--declaration', path, '--environment', options.environment ?? 'production', ...await deployProductArguments(root, deployProductDirectory(declaration))], production.env, { cwd: root, localOnlyKeys })).plan);
   result = { ...result, dryRun: true, deployed: false, providerChecked: false, plan };
-  const { signIn, mailOff } = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
+  // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
+  const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
+  const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
   const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
-  const needed = [...new Set([...neededForRealDeploy({ declaration, env: production.env, signIn, secretsChecked: false }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
+  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
   if (!context[deferDryRunSummary]) {
    if (mailOff) store.report(mailOffNotice(mailOff, options.environment ?? 'production'), { names: mailOff.credentialNames });
    // The one completion line: rer's own plan step (or its deliberate skip) succeeded. A hook's own line says only that the hook finished.
@@ -127,8 +132,11 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
+ const deploy = await pinnedOwnerController(root, adapter.deploy)
+  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
+  : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
-  try { return await adapter.deploy({ ...hookContext, [deferDryRunSummary]: true }); }
+  try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
@@ -136,7 +144,7 @@ async function deployScoped(context) {
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
- }) : withDeployProgress(line => store.report(line), () => adapter.deploy(hookContext), 'Running the application deployment');
+ }) : withDeployProgress(line => store.report(line), () => deploy(hookContext), 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
  if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey) return ownerDeploy(path, adapter)(context);
@@ -231,6 +239,9 @@ async function deployScoped(context) {
    if (!linked) await linkDependencies?.(origin);
    step = 'verify hosted setup';
    await checkHostedSetup({ origin, claimed: claimed ?? state?.ownerClaim?.outcome ?? claims.at(-1)?.outcome, signal: context.signal });
+   step = 'check browser entry pages';
+   const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
+   await checkHostedEntry({ origin, paths, options, signal: context.signal, redact: redaction.redact });
    const { setupToken: _, ...result } = deployed;
    return { ...result, ...(claimed ? { owner: claimed } : {}), dependenciesLinked: true };
   });
@@ -244,6 +255,7 @@ async function deployScoped(context) {
   const secrets = secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
+  if (step === 'check browser entry pages' && error instanceof RerError) throw error;
   if (error.hookFailure) throw commandFailure(store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message));
   if (error instanceof RerError && !deployed?.deployed && !recorded) { error.message = store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message); throw error; }
   const outcome = error.owner ?? claimed ?? observedClaims.at(-1)?.outcome;
@@ -260,6 +272,6 @@ async function deployScoped(context) {
   const exchange = error.ownerExchange ?? (error.message === 'owner-claim-failed' ? observedClaims.lastExchange ?? observedClaims.at(-1) : undefined);
   const ownerCause = ownerExchangeFailure(exchange);
   const d1Import = deployDiagnostic(error,redact)?.d1Import;
-  throw commandFailure(redact(`${state} Failed at ${step}: ${error.message}${refused ? ` (${refused})` : ''}${ownerCause ? ` (${ownerCause})` : ''}${error.cause ? ` (${error.cause})` : ''}.${migration ? ` ${migration}` : ''} Fix the cause and run ${again} again using the same environment credentials. ${outcome && recorded ? `To retire the token without rebuilding: ${again} --unset-secret ${setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField ?? 'SETUP_TOKEN'}.` : ''}`), d1Import ? {d1Import} : {});
+  throw commandFailure(redact(`${state} Failed at ${step}: ${error.message}${refused ? ` (${refused})` : ''}${ownerCause ? ` (${ownerCause})` : ''}${error.cause ? ` (${error.cause})` : ''}.${typeof error.detail === 'string' ? ` ${error.detail}` : ''}${migration ? ` ${migration}` : ''} Fix the cause and run ${again} again using the same environment credentials. ${outcome && recorded ? `To retire the token without rebuilding: ${again} --unset-secret ${setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField ?? 'SETUP_TOKEN'}.` : ''}`), d1Import ? {d1Import} : {});
  }
 }

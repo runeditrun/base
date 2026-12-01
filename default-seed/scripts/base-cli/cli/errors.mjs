@@ -9,6 +9,7 @@ export class RerError extends Error {
 export const invalid = message => new RerError('invalid_invocation', message, 2);
 export const missing = message => new RerError('missing_input', message, 3);
 export const refuse = message => new RerError('safety_refusal', message, 4);
+export const refuseLocalOperation = error => new RerError('safety_refusal', error.message, 4, { localOperation: error.localOperation });
 
 export async function lifecycleError(error, store) {
  let failure = error, classified = error instanceof RerError;

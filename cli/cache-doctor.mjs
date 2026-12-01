@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { nodeCache } from './node-runtime-cache.mjs';
 import { projectNodePin } from './node-runtime-discovery.mjs';
+import { rerHome } from './rer-home.mjs';
 
 // Read-only warnings about disk this machine spends twice: Node releases and
 // workerd binaries that checkouts pin differently, quarantine copies nothing
@@ -22,7 +23,7 @@ async function size(path) {
 // Other checkouts this machine knows about: the ones with a dev or preview
 // server registered right now.
 async function runningCheckouts(env) {
- const directory = resolve(env.RER_SERVERS_DIR ?? join(homedir(), '.rer/servers'));
+ const directory = resolve(env.RER_SERVERS_DIR ?? join(rerHome(env), 'servers'));
  let records;
  try { records = JSON.parse(await readFile(join(directory, 'state.json'), 'utf8')).running ?? []; } catch { return []; }
  const found = [];

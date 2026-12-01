@@ -1,3 +1,4 @@
+import { rerInvocation } from './rer-invocation.mjs';
 import { busyFailure } from './failures.mjs';
 
 // A queued step the job queue never admitted is a busy machine, not a failed
@@ -10,7 +11,7 @@ function waited(seconds) {
 }
 
 export function busyMessage(result, { verb, maxWait }) {
- const command = commandNames.has(verb) ? `~/.local/bin/rer ${verb}` : 'the same command';
+ const command = commandNames.has(verb) ? `${rerInvocation()} ${verb}` : 'the same command';
  const load = result.resources?.load, threshold = result.limits?.loadThreshold;
  if (result.reasonCodes?.includes('load') && Number.isFinite(load) && threshold !== undefined) {
   return `Not started: this computer is busy. Its 1-minute load is ${load.toFixed(1)} and jobs start only at ${threshold} or below; this step waited ${waited(maxWait)} for it to drop.\nTry again in a few minutes by running ${command} again, or start it anyway with a higher threshold, for example RER_JOBS_LOAD_THRESHOLD=${Math.ceil(Math.max(threshold, load) * 2)} ${command}.`;

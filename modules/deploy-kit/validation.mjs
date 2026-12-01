@@ -6,6 +6,18 @@ export function stable(value) {
   return JSON.stringify(value);
 }
 export function assert(value, code) { if (!value) throw new Error(code); }
+// A refusal of one declared entry names it (`kind:name`) and the rule it broke (`detail`), never a value.
+const shown = value => typeof value === 'string' ? (value.length <= 64 && !/[\x00-\x1f\x7f]/.test(value) ? value : JSON.stringify(value.slice(0, 64))) : `(${value === null ? 'null' : typeof value})`;
+export function refuseEntry(code, kind, name, detail) { return Object.assign(new Error(code), { resource: `${kind}:${shown(name)}`, ...(detail ? { detail } : {}) }); }
+function check(value, code, kind, name, detail) { if (!value) throw refuseEntry(code, kind, name, detail); }
+const BINDING_KINDS = { d1: 'D1 database', r2: 'R2 bucket', kv: 'KV namespace', queues: 'queue', durableObjects: 'Durable Object', secrets: 'secret', services: 'service' };
+const IDENTIFIER_RULE = 'is not an identifier (letters, digits and underscores, not starting with a digit)';
+/** Why a public variable cannot be bound: the rule it broke, naming the binding it collides with; undefined when it can. */
+export function publicVariableRule(key, value, bindings) {
+  if (!identifier(key)) return { rule: 'name', detail: `Public variable ${shown(key)}: its name ${IDENTIFIER_RULE}.` };
+  if (bindings.has(key)) return { rule: 'binding', with: bindings.get(key), detail: `Public variable ${key}: ${bindings.get(key) === 'rer' ? 'rer binds that name itself' : `a ${bindings.get(key)} binding has the same name`}, and a Worker binding name is used once.` };
+  if (typeof value !== 'string') return { rule: 'value', detail: `Public variable ${key}: its value is ${value === null ? 'null' : `a ${Array.isArray(value) ? 'list' : typeof value}`}, not text; a public variable is a string.` };
+}
 export const identifier = value => typeof value === 'string' && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value);
 export const resourceName = value => typeof value === 'string' && /^[a-z][a-z0-9-]{2,62}$/.test(value);
 export const uuid = value => typeof value === 'string' && /^(?!00000000-0000-0000-0000-000000000000)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
@@ -24,41 +36,52 @@ export function validatePlan(plan) {
   // KV is optional so plans written before KV support keep their exact shape.
   assert(plan.kv === undefined || Array.isArray(plan.kv), 'invalid-plan-resources');
   const kv = kvOf(plan);
-  const bindings = new Set(['RER_DEPLOY_SOURCE','RER_DEPLOY_FINGERPRINT','RER_VERSION']);
+  // Every binding name the Worker gets, with what binds it: rer's own deploy metadata first.
+  const bindings = new Map(['RER_DEPLOY_SOURCE','RER_DEPLOY_FINGERPRINT','RER_VERSION'].map(name => [name,'rer']));
   // Service bindings and the workers.dev opt-out are optional so earlier plans keep their exact shape.
   assert(plan.services === undefined || Array.isArray(plan.services) && plan.services.length, 'invalid-plan-resources');
   assert(plan.workersDev === undefined || plan.workersDev === false, 'invalid-plan');
-  for (const entry of [...plan.d1,...plan.r2,...kv,...plan.queues,...plan.durableObjects,...plan.secrets,...(plan.services ?? [])]) {
-    assert(identifier(entry.binding) && !bindings.has(entry.binding), 'duplicate-or-invalid-binding'); bindings.add(entry.binding);
+  const kinds = {d1:plan.d1,r2:plan.r2,kv,queues:plan.queues,durableObjects:plan.durableObjects,secrets:plan.secrets,services:plan.services ?? []};
+  for (const [kind,list] of Object.entries(kinds)) for (const entry of list) {
+    check(identifier(entry.binding), 'duplicate-or-invalid-binding', kind, entry.binding, `The ${BINDING_KINDS[kind]} binding ${shown(entry.binding)} ${IDENTIFIER_RULE}.`);
+    check(!bindings.has(entry.binding), 'duplicate-or-invalid-binding', kind, entry.binding, `The ${BINDING_KINDS[kind]} binding ${entry.binding} is also ${bindings.get(entry.binding) === 'rer' ? 'a name rer binds itself' : `a ${bindings.get(entry.binding)} binding`}, and a Worker binding name is used once.`);
+    bindings.set(entry.binding, BINDING_KINDS[kind]);
   }
-  for (const entry of [...plan.d1,...plan.r2,...kv,...plan.queues]) assert(resourceName(entry.name), 'invalid-resource-name');
-  for (const list of [plan.d1,plan.r2,kv,plan.queues]) assert(new Set(list.map(x => x.name)).size === list.length, 'duplicate-resource-name');
-  for (const entry of plan.d1) assert(Array.isArray(entry.migrations), 'invalid-migrations');
-  for (const entry of plan.durableObjects) assert(identifier(entry.className) && ['sqlite','classic'].includes(entry.storage), 'invalid-durable-object');
-  for (const secret of plan.secrets) assert(identifier(secret.environment), 'invalid-secret-environment');
-  for (const secret of plan.secrets) assert(secret.optional === undefined || secret.optional === true, 'invalid-optional-secret');
-  for (const secret of plan.secrets) assert(secret.publicDefault === undefined || secret.optional === true && typeof secret.publicDefault === 'string', 'invalid-public-secret-default');
-  for (const item of plan.services ?? []) assert(Object.keys(item).every(k => ['binding','service','entrypoint','props','grant'].includes(k)) && resourceName(item.service) && item.service !== plan.worker
+  for (const kind of ['d1','r2','kv','queues']) {
+    for (const entry of kinds[kind]) check(resourceName(entry.name), 'invalid-resource-name', kind, entry.binding);
+    const names = kinds[kind].map(x => x.name);
+    for (const entry of kinds[kind]) check(names.indexOf(entry.name) === names.lastIndexOf(entry.name), 'duplicate-resource-name', kind, entry.binding);
+  }
+  for (const entry of plan.d1) check(Array.isArray(entry.migrations), 'invalid-migrations', 'd1', entry.binding);
+  for (const entry of plan.durableObjects) check(identifier(entry.className) && ['sqlite','classic'].includes(entry.storage), 'invalid-durable-object', 'durableObjects', entry.binding);
+  for (const secret of plan.secrets) check(identifier(secret.environment), 'invalid-secret-environment', 'secrets', secret.binding);
+  for (const secret of plan.secrets) check(secret.optional === undefined || secret.optional === true, 'invalid-optional-secret', 'secrets', secret.binding);
+  for (const secret of plan.secrets) check(secret.default === undefined || secret.optional === undefined && typeof secret.default === 'string' && secret.default.length > 0 && secret.default.length <= 1024, 'invalid-secret-default', 'secrets', secret.binding);
+  for (const secret of plan.secrets) check(secret.publicDefault === undefined || secret.optional === true && typeof secret.publicDefault === 'string', 'invalid-public-secret-default', 'secrets', secret.binding);
+  for (const item of plan.services ?? []) check(Object.keys(item).every(k => ['binding','service','entrypoint','props','grant'].includes(k)) && resourceName(item.service) && item.service !== plan.worker
     && (item.entrypoint === undefined || identifier(item.entrypoint))
     && (item.props === undefined || Object.keys(item.props).join() === 'allowedHosts' && Array.isArray(item.props.allowedHosts)
-      && item.props.allowedHosts.every(host => typeof host === 'string' && /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host))), 'invalid-service-binding');
+      && item.props.allowedHosts.every(host => typeof host === 'string' && /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host))), 'invalid-service-binding', 'services', item.binding);
   for (const item of plan.services ?? []) if (item.grant !== undefined) {
     const grant = item.grant;
-    assert(item.entrypoint && !item.props && grant && Object.keys(grant).sort().join() === 'allowedHosts,fingerprint,provider,sourceSha'
+    check(item.entrypoint && !item.props && grant && Object.keys(grant).sort().join() === 'allowedHosts,fingerprint,provider,sourceSha'
       && /^[a-f0-9]{40}$/.test(grant.sourceSha) && /^[a-f0-9]{64}$/.test(grant.fingerprint)
       && grant.provider && Object.keys(grant.provider).sort().join() === 'deploymentId,etag,versionId'
       && uuid(grant.provider.versionId) && uuid(grant.provider.deploymentId) && typeof grant.provider.etag === 'string' && grant.provider.etag.length > 0
       && (grant.allowedHosts === null || Array.isArray(grant.allowedHosts) && new Set(grant.allowedHosts).size === grant.allowedHosts.length
-        && grant.allowedHosts.every(host => typeof host === 'string' && /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host))), 'invalid-service-grant');
+        && grant.allowedHosts.every(host => typeof host === 'string' && /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host))), 'invalid-service-grant', 'services', item.binding);
   }
-  for (const cron of plan.crons) assert(typeof cron === 'string' && /^[\d*/,-]+(?: [\d*/,-]+){4}$/.test(cron), 'invalid-cron');
-  assert(new Set(plan.crons).size === plan.crons.length, 'duplicate-cron');
-  for (const [key,value] of Object.entries(plan.vars ?? {})) assert(identifier(key) && !bindings.has(key) && typeof value === 'string', 'invalid-public-variable');
+  for (const cron of plan.crons) check(typeof cron === 'string' && /^[\d*/,-]+(?: [\d*/,-]+){4}$/.test(cron), 'invalid-cron', 'cron', cron);
+  for (const cron of plan.crons) check(plan.crons.indexOf(cron) === plan.crons.lastIndexOf(cron), 'duplicate-cron', 'cron', cron);
+  for (const [key,value] of Object.entries(plan.vars ?? {})) {
+    const broken = publicVariableRule(key, value, bindings);
+    if (broken) throw Object.assign(refuseEntry('invalid-public-variable', 'var', key, broken.detail), { rule: broken.rule, variable: key, ...(broken.with ? { collidesWith: broken.with } : {}) });
+  }
   for (const queue of plan.queues) {
-    if (queue.deadLetterQueue !== undefined) assert(queue.consumer && resourceName(queue.deadLetterQueue) && queue.deadLetterQueue !== queue.name && plan.queues.some(x => x.name === queue.deadLetterQueue && !x.consumer), 'invalid-dead-letter-queue');
+    if (queue.deadLetterQueue !== undefined) check(queue.consumer && resourceName(queue.deadLetterQueue) && queue.deadLetterQueue !== queue.name && plan.queues.some(x => x.name === queue.deadLetterQueue && !x.consumer), 'invalid-dead-letter-queue', 'queues', queue.binding);
     if (queue.consumer) {
-    assert(Object.keys(queue.consumer).every(k => ['batch_size','max_retries','max_wait_time_ms','max_concurrency','retry_delay'].includes(k)), 'invalid-consumer-setting');
-    assert(Object.values(queue.consumer).every(x => Number.isSafeInteger(x) && x >= 0), 'invalid-consumer-setting');
+    check(Object.keys(queue.consumer).every(k => ['batch_size','max_retries','max_wait_time_ms','max_concurrency','retry_delay'].includes(k)), 'invalid-consumer-setting', 'queues', queue.binding);
+    check(Object.values(queue.consumer).every(x => Number.isSafeInteger(x) && x >= 0), 'invalid-consumer-setting', 'queues', queue.binding);
   }
   }
   return plan;

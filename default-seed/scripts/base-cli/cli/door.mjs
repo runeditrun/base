@@ -1,8 +1,9 @@
+import { rerInvocation, shared } from './shared.mjs';
 // The front door's protocol (version 1). The door itself lives in the global
 // `rer` package, which bundles this file; each checkout's pinned copy reads the
 // same state, so the two meet only here.
 //
-// RER_DOOR_DIR (default ~/.rer/door): a 0700 directory owned by this account,
+// RER_DOOR_DIR (default door/ in RER_HOME, else ~/.rer/door): a 0700 directory owned by this account,
 // never a link, holding 0600 files:
 //   state.json    door policy, recorded environment and the registered sites
 //                 (and the names removed ones keep reserved)
@@ -20,14 +21,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { userInfo } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identity } from '../modules/job-queue/identity.mjs';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
+import { rerHome } from './rer-home.mjs';
 
 export const doorProtocol = 1;
 export const defaultDoorPort = 8700;
@@ -36,7 +36,7 @@ export const doorChallengeHeader = 'x-rer-door-challenge';
 export const doorIdentityPath = '/__rer/door/identity';
 export const doorDefaults = Object.freeze({ serverLimit: 10, idleSeconds: 43200 });
 
-export const doorDirectory = (env = process.env) => resolve(env.RER_DOOR_DIR ?? join(env.HOME || userInfo().homedir, '.rer/door'));
+export const doorDirectory = (env = process.env) => resolve(env.RER_DOOR_DIR ?? join(rerHome(env), 'door'));
 export const doorOrigin = (name, port) => `http://${name}.localhost:${port}`;
 export const doorHost = (name, port) => `${name}.localhost:${port}`;
 
@@ -201,8 +201,8 @@ export async function claimSiteName(env, checkout, { preferred, mode, origin, ex
  const claimed = await changeDoorState(env, state => {
   const { entry, holder } = claimEntry(state, checkout, preferred, held);
   if (exact && entry.name !== preferred) throw refuse(holder
-   ? `This checkout's saved origin names ${preferred}.localhost, which the front door has registered for another checkout (${holder.checkout}). Nothing was started and no sign-in link was printed. Give this checkout its own name: ~/.local/bin/rer dev --direct, then ~/.local/bin/rer dev --door.`
-   : `This checkout's saved origin names ${preferred}.localhost, but the front door has it registered as ${entry.name}. Nothing was started and no sign-in link was printed. Move it again: ~/.local/bin/rer dev --direct, then ~/.local/bin/rer dev --door.`);
+   ? `This checkout's saved origin names ${preferred}.localhost, which the front door has registered for another checkout (${holder.checkout}). Nothing was started and no sign-in link was printed. Give this checkout its own name: ${rerInvocation()} dev --direct, then ${rerInvocation()} dev --door.`
+   : `This checkout's saved origin names ${preferred}.localhost, but the front door has it registered as ${entry.name}. Nothing was started and no sign-in link was printed. Move it again: ${rerInvocation()} dev --direct, then ${rerInvocation()} dev --door.`);
   describe(entry);
   return { name: entry.name, id: entry.id };
  });
@@ -246,19 +246,19 @@ async function verifyOnce(env, port) {
  const holders = (await listeners(undefined,context,port)).filter(row => row.names.some(name => portOf(name) === port));
  const foreign = holders.find(row => row.pid !== record?.pid);
  const withheld = 'No sign-in link was printed.';
- if (foreign) throw refuse(`Port ${port} is held by PID ${foreign.pid} (${await processName(foreign.pid,context)}), which is not this account's front door${record ? ` (PID ${record.pid})` : ''}. ${withheld} Stop PID ${foreign.pid}, then run ~/.local/bin/rer door restart.`);
- if (!record || record.port !== port) throw refuse(`The front door is not running on port ${port}. ${withheld} Start it with ~/.local/bin/rer door start, then run this again.`);
+ if (foreign) throw refuse(`Port ${port} is held by PID ${foreign.pid} (${await processName(foreign.pid,context)}), which is not this account's front door${record ? ` (PID ${record.pid})` : ''}. ${withheld} Stop PID ${foreign.pid}, then run ${rerInvocation()} door restart.`);
+ if (!record || record.port !== port) throw refuse(`The front door is not running on port ${port}. ${withheld} Start it with ${rerInvocation()} door start, then run this again.`);
  const token = (await readPrivate(join(directory, 'token')))?.trim();
- if (!token) throw refuse(`The front door's token is missing from ${directory}. ${withheld} Run ~/.local/bin/rer door restart.`);
+ if (!token) throw refuse(`The front door's token is missing from ${directory}. ${withheld} Run ${rerInvocation()} door restart.`);
  for (const host of ['127.0.0.1', '::1']) {
   let answer;
   try { answer = await challenge(host, port, token); }
   catch (error) {
    // No IPv6 loopback, or nothing on [::1]:P while the door serves only 127.0.0.1.
    if (host === '::1' && ['ECONNREFUSED', 'EADDRNOTAVAIL', 'EAFNOSUPPORT', 'ENETUNREACH'].includes(error.code) && !record.addresses?.includes('::1')) continue;
-   throw refuse(`The front door (PID ${record.pid}) did not answer on ${host === '::1' ? '[::1]' : host}:${port}: ${error.code ?? error.message}. ${withheld} Run ~/.local/bin/rer door restart.`);
+   throw refuse(`The front door (PID ${record.pid}) did not answer on ${host === '::1' ? '[::1]' : host}:${port}: ${error.code ?? error.message}. ${withheld} Run ${rerInvocation()} door restart.`);
   }
-  if (!answer || answer.pid !== record.pid) throw refuse(`Something other than this account's front door (PID ${record.pid}) answers on ${host === '::1' ? '[::1]' : host}:${port}. ${withheld} Find and stop it, then run ~/.local/bin/rer door restart.`);
+  if (!answer || answer.pid !== record.pid) throw refuse(`Something other than this account's front door (PID ${record.pid}) answers on ${host === '::1' ? '[::1]' : host}:${port}. ${withheld} Find and stop it, then run ${rerInvocation()} door restart.`);
  }
  return record;
 }

@@ -105,13 +105,18 @@ function jsoncCrons(source, path) {
  return crons;
 }
 
+export async function readCronConfig(root, path, { optional = false } = {}) {
+ let source;
+ try { source = await readFile(await contained(root, path, { optional }), 'utf8'); }
+ catch (error) { if (optional && error.code === 'ENOENT') return undefined; throw error; }
+ return /\.toml$/.test(path) ? tomlCrons(source, path) : jsoncCrons(source, path);
+}
+
 // Every file of the discovery that declares triggers.crons, as { path, crons }.
 export async function declaredCronSources(root, adapter) {
  const found = [];
  for (const path of deployConfigPaths(adapter)) {
-  let source;
-  try { source = await readFile(await contained(root, path, { optional: true }), 'utf8'); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-  const crons = /\.toml$/.test(path) ? tomlCrons(source, path) : jsoncCrons(source, path);
+  const crons = await readCronConfig(root, path, { optional: true });
   if (crons !== undefined) found.push({ path, crons });
  }
  return found;

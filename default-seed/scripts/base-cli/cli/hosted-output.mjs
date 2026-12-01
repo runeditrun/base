@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
@@ -11,7 +12,6 @@ import { RerError } from './errors.mjs';
 import { hostedMailCredentials } from './hosted-mail.mjs';
 import { deliveryDeclarationSources } from './delivery-declarations.mjs';
 import { sourcePath } from '../modules/delivery-producer/migrations.mjs';
-import { shared } from './shared.mjs';
 import { registerHistoryInstallation, preparationDatabase } from './agent-history-database.mjs';
 import { verificationRpc } from './agent-rpc.mjs';
 import { hostedOrigins } from './hosted-hosts.mjs';
@@ -45,9 +45,9 @@ async function miniflareFor(root) {
 
 // Deploy binds its declared secrets. A secret item's verifyStandIn is the
 // hosted-valid value this check uses (MAIL_PROVIDER: "resend" where the setup
-// default "development" is refused once deployed); otherwise stand-ins follow
-// the setup manifest's kind or default.
-const standIn = (item, field) => typeof item.verifyStandIn === 'string' && item.verifyStandIn ? item.verifyStandIn : field?.kind === 'email' ? 'owner@example.com' : typeof field?.default === 'string' && field.default ? field.default : randomBytes(24).toString('hex');
+// default "development" is refused once deployed); then the secret's declared
+// default; otherwise stand-ins follow the setup manifest's kind or default.
+const standIn = (item, field) => typeof item.verifyStandIn === 'string' && item.verifyStandIn ? item.verifyStandIn : typeof item.default === 'string' && item.default ? item.default : field?.kind === 'email' ? 'owner@example.com' : typeof field?.default === 'string' && field.default ? field.default : randomBytes(24).toString('hex');
 const links = html => [...html.matchAll(/(?:src|href)=["'](\/[^"'#?\s]+)/g)].map(match => match[1].slice(1)).filter(path => !path.startsWith('/') && /\.[A-Za-z0-9]+$/.test(path));
 
 // Verification-only runtime bindings. Never write defaults back to the source
@@ -90,7 +90,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  const build = dirname(join(root, wrangler));
  let config;
  try { config = await read(join(root, wrangler)); }
- catch { throw new RerError('hosted_output_missing', `No production build at ${wrangler}. Run ~/.local/bin/rer build, then ~/.local/bin/rer verify.`, 1); }
+ catch { throw new RerError('hosted_output_missing', `No production build at ${wrangler}. Run ${rerInvocation()} build, then ${rerInvocation()} verify.`, 1); }
  // The build's own wrangler file says where its assets are: ../client from dist/server.
  const client = resolve(build, config.assets?.directory ?? '../client');
  let declaration;
@@ -262,7 +262,7 @@ export async function checkHostedOutput(root, options) {
   const deployment = body?.deployment ?? {};
   const wrong = health.status !== 200 ? [`HTTP ${health.status}`] : [...(body?.ok === true ? [] : ['ok']), ...['sourceSha', 'fingerprint', 'versionId'].filter(key => deployment[key] !== identity[key]).map(key => `deployment.${key}`)];
   if (wrong.length) failures.push(`/health lacks the deploy identity (${wrong.join(', ')}); it must answer {ok:true, deployment:{sourceSha, fingerprint, versionId}} from RER_DEPLOY_SOURCE, RER_DEPLOY_FINGERPRINT and RER_VERSION.id`);
-  if (failures.length) throw new RerError('hosted_output_failed', `The production build would break when hosted: ~/.local/bin/rer deploy runs the Worker before static assets (run_worker_first), and served this way:\n  ${failures.join('\n  ')}\nServe built files with staticAssetResponse and answer /health with deploymentHealth (SEED-COMMAND-CONTRACT.md, Hosted assets and deploy identity).`, 1, { failures });
+  if (failures.length) throw new RerError('hosted_output_failed', `The production build would break when hosted: ${rerInvocation()} deploy runs the Worker before static assets (run_worker_first), and served this way:\n  ${failures.join('\n  ')}\nServe built files with staticAssetResponse and answer /health with deploymentHealth (SEED-COMMAND-CONTRACT.md, Hosted assets and deploy identity).`, 1, { failures });
   return { assets: paths.length, health: 'identity' };
  } finally { await hosted.close(); }
 }

@@ -13,6 +13,7 @@ import {RerError} from './errors.mjs';
 export async function boundedCommand(project,options,argv,out){
  if(!['install','setup','build','verify','deploy','export','import','size'].includes(options.verb))return null;
  const {commandPolicy,queuedCommand,queueLabel,maxWaitSeconds}=await shared('queue.mjs');
+ const {localOperationMessage}=await shared('local/operation.mjs');
  const childArgs=[...argv];const cwdIndex=childArgs.indexOf('--cwd');if(cwdIndex>=0&&(childArgs.indexOf('--')<0||cwdIndex<childArgs.indexOf('--')))childArgs[cwdIndex+1]=project.root;
  const directory=await mkdtemp(join(tmpdir(),'rer-bounded-'));
  let policy,store,result,finalEvent,errorEvent,buffer='';const unclosed=[];
@@ -35,6 +36,7 @@ export async function boundedCommand(project,options,argv,out){
      if(event?.version===1&&event.verb===options.verb){
       if(event.event==='result')finalEvent=event;
       else if(event.event==='error')errorEvent=event;
+      else if(event.event==='waiting'&&event.phase==='local-operation'&&event.localOperation)out.localOperationWait(localOperationMessage(project.root,event.localOperation,store.redact)+'\n');
       else out.human(store.redact(JSON.stringify(event)));
      }else if(!options.json)out.human(store.redact(line));
     }});
@@ -44,7 +46,11 @@ export async function boundedCommand(project,options,argv,out){
     await store.stop(child);
     if(project.profile==='first-party'){
      const {recoverInterrupted}=await shared('local/recovery.mjs');
-     const held=await recoverInterrupted(project.root);await held?.release();
+     // Another live workflow owns its private originals until it releases the lock.
+     const held = await recoverInterrupted(project.root, undefined, { wait: false }).catch(error => {
+      if (error.code !== 'LOCAL_OPERATION_BUSY') throw error;
+     });
+     await held?.release();
     }
    }
   }).catch(error=>{
@@ -73,7 +79,10 @@ export async function boundedCommand(project,options,argv,out){
   if(errorEvent){
    let deployment={};
    try{deployment=JSON.parse(store.redact(JSON.stringify({environment:errorEvent.environment,availableDeployments:errorEvent.availableDeployments,step:errorEvent.step,...(!options.json&&errorEvent.humanMessage?{humanMessage:errorEvent.humanMessage}:{})})));}catch{}
-   out.error(new RerError(errorEvent.code,store.redact(errorEvent.message),exitCode,deployment));
+   const message = exitCode === 4 && errorEvent.localOperation
+    ? localOperationMessage(project.root, errorEvent.localOperation, store.redact)
+    : store.redact(errorEvent.message);
+   out.error(new RerError(errorEvent.code,message,exitCode,deployment));
   }
   const {version,verb,event,ok,exitCode:childExit,...details}=finalEvent;
   // Redaction can cut through a value that matches a credential; the outcome stands without its details.

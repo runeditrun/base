@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,9 +12,10 @@ import { credentialHandle } from './business/state.mjs';
 const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
-function rerBusiness(args, { cwd, env }) {
+function rerBusiness(args, { cwd, env, input }) {
  return new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+  if (input !== undefined) child.stdin.end(input);
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
   child.on('error', reject);
@@ -23,8 +24,13 @@ function rerBusiness(args, { cwd, env }) {
 }
 
 // The platform is the network edge: pairing, the device's own routes and the MCP door, as app.runeditrun.com answers them.
-async function platform(t) {
+// holdMs holds each poll's answer, as the owner's Approve landing mid-poll does; approve: false answers every poll
+// authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
+// the answer, and every later poll is refused with pairing_used.
+async function platform(t, { holdMs = 0, approve = true } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [];
+ let consumed = false, answered;
+ const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
@@ -32,33 +38,46 @@ async function platform(t) {
   const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
   seen.push({ method, url, bearer });
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
-  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
+   if (consumed) return json(410, { error: 'pairing already used', code: 'pairing_used' });
+   await new Promise(resolve => setTimeout(resolve, holdMs));
+   if (!approve) return json(202, { status: 'authorization_pending', interval: 1, expires_at: new Date(Date.now() + 600_000).toISOString() });
+   consumed = true; answered();
+   return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  }
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
-  if (method === 'GET' && url === '/api/business/executors/self') return json(404, { error: 'not here' });
+  if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
+   business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
+  });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
   if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent: { hand_off: 'connect Cloudflare next' } } });
+   const structuredContent = rpc.params.name === 'next_question' ? { tasks: [] } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
+   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });
   }
   json(404, { error: 'not here' });
  });
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
- t.after(() => new Promise(resolve => server.close(resolve)));
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen };
+ t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+ const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved };
 }
 
-test('an agent sandbox connects, calls and disconnects with the credential in an owner-only file and no Keychain; a refusing Keychain falls back in one line; no network exits 69 with one line', async t => {
- const root = await mkdtemp(join(tmpdir(), 'rer-business-connect-'));
+test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
+ const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
  const { origin, credential, seen } = await platform(t);
- // As the Connect prompt runs it: state in the working folder, HOME elsewhere.
- const env = { PATH: process.env.PATH, HOME: join(root, 'home'), RER_BUSINESS_STATE_DIR: join(root, 'work', '.rer-business') };
- const stateDir = env.RER_BUSINESS_STATE_DIR, credentials = join(stateDir, 'credentials'), cwd = root;
+ // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
+ // Later commands in that folder (sandboxed or not) find the same home without any setting.
+ const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
+ await mkdir(cwd);
+ const env = { PATH: process.env.PATH, HOME: join(root, 'home') }, sandboxed = { ...env, CODEX_SANDBOX: 'seatbelt' };
+ const stateDir = join(folderHome, 'business'), credentials = join(stateDir, 'credentials');
 
- const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env });
+ const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env: sandboxed });
  assert.equal(connected.code, 0, connected.stderr);
  assert.match(connected.stdout, /^Code: WDJB-MJHT$/m);
  assert.ok(connected.stdout.includes(`Approved. Device credential stored in ${credentials}.`), connected.stdout);
@@ -69,10 +88,14 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  assert.equal(await mode(credentials), 0o700);
  assert.equal(await mode(stateDir), 0o700);
  assert.equal(await readFile(join(credentials, files[0]), 'utf8'), credential);
+ // The home is owner-only and keeps itself out of any repository it sits in; HOME was never written.
+ assert.equal(await mode(folderHome), 0o700);
+ assert.match(await readFile(join(folderHome, '.gitignore'), 'utf8'), /^\*$/m);
+ await assert.rejects(stat(env.HOME), { code: 'ENOENT' });
  // The same store the CLI uses reads it without ever starting an OS credential tool.
  const noKeychain = () => assert.fail('the OS credential store was used');
- assert.equal(await createCredentialStore({ platform: 'darwin', env, run: noKeychain }).get(credentialHandle(origin, 'biz_1')), credential);
- const sandbox = createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'other') }, run: noKeychain }), probe = credentialHandle(origin, 'biz_3');
+ assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_HOME: folderHome }, run: noKeychain }).get(credentialHandle(origin, 'biz_1')), credential);
+ const sandbox = createCredentialStore({ platform: 'darwin', env: { ...env, RER_HOME: join(root, 'other') }, run: noKeychain }), probe = credentialHandle(origin, 'biz_3');
  await sandbox.check(); await sandbox.set(probe, credential); assert.equal(await sandbox.get(probe), credential); await sandbox.delete(probe);
  assert.equal(await sandbox.get(probe), null);
  // A pairing an older rer kept in the Keychain with a state folder still reads there.
@@ -85,6 +108,59 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ // A flag spelled in snake_case is the kebab-case flag, with a space or =; a name that is neither is refused with the kebab form to use.
+ for (const flags of [['--grant_id', 'g1'], ['--grant_id=g1'], ['--grant-id', 'g1']]) {
+  const spelled = await rerBusiness(['call', 'read_handover', ...flags, '--json'], { cwd, env });
+  assert.equal(spelled.code, 0, spelled.stderr);
+  assert.deepEqual(JSON.parse(spelled.stdout).got, { grant_id: 'g1' });
+ }
+ const upper = await rerBusiness(['call', 'read_handover', '--Grant_Id', 'g1'], { cwd, env });
+ assert.equal(upper.code, 2); assert.match(upper.stderr, /Unknown flag --Grant_Id\. Use --grant-id\./);
+ const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
+ assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
+
+ // npm can discover the home again from this folder, with its original cache.
+ const npmCache = join(root, 'npm cache');
+ const npm = { ...env, npm_command: 'exec', npm_lifecycle_event: 'npx' };
+ const withCache = { ...npm, npm_config_cache: npmCache };
+ // Next commands name the running launcher pinned: @latest can name a version npm cannot install yet.
+ const released = `@runeditrun/rer@${JSON.parse(await readFile(new URL('../global/package.json', import.meta.url), 'utf8')).version}`;
+ for (const [directory, settings, prefix] of [
+  [cwd, env, `RER_HOME=${folderHome} ${rer}`],
+  [cwd, npm, `npx -y ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
+  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
+ ]) {
+  const next = await rerBusiness(['next'], { cwd: directory, env: settings });
+  assert.equal(next.code, 0, next.stderr);
+  const listHint = next.stdout.split('\n').find(line => line.includes(`${prefix} list`));
+  assert.ok(listHint?.includes(`${prefix} business next`), next.stdout);
+  if (settings.npm_command) assert.doesNotMatch(listHint, /RER_HOME=/);
+ }
+
+ // --args-file reads the arguments from an owner-only file or stdin, so sign-in data stays off the command line.
+ const secret = { email: 'owner@example.test', code: 'sign-in-code-123456' }, argsPath = join(root, 'args.json');
+ await writeFile(argsPath, JSON.stringify(secret), { mode: 0o600 });
+ const fromFile = await rerBusiness(['call', 'read_handover', '--args-file', argsPath, '--grant_id', 'g1', '--json'], { cwd, env });
+ assert.equal(fromFile.code, 0, fromFile.stderr);
+ assert.deepEqual(JSON.parse(fromFile.stdout).got, { ...secret, grant_id: 'g1' });
+ const fromStdin = await rerBusiness(['call', 'read_handover', '--args-file', '-', '--json'], { cwd, env, input: JSON.stringify(secret) });
+ assert.equal(fromStdin.code, 0, fromStdin.stderr);
+ assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
+ await chmod(argsPath, 0o644);
+ const open = await rerBusiness(['call', 'read_handover', '--args-file', argsPath], { cwd, env });
+ assert.equal(open.code, 2); assert.ok(open.stderr.includes(`chmod 600 '${argsPath}'`), open.stderr);
+ assert.ok(!open.stderr.includes(secret.code) && !open.stdout.includes(secret.code));
+ await chmod(argsPath, 0o600);
+ for (const [flags, input, message] of [
+  [['--args-file', join(root, 'none.json')], undefined, /No file at .*none\.json/],
+  [['--args-file', '-'], '{"email":', /stdin is not valid JSON/],
+  [['--args-file', argsPath, '--args', '{}'], undefined, /both by --args and by --args-file/],
+  [['--args-file', argsPath, '--email', 'x'], undefined, /email is given both as a flag and in --args or --args-file/],
+ ]) {
+  const refused = await rerBusiness(['call', 'read_handover', ...flags], { cwd, env, input });
+  assert.equal(refused.code, 2, refused.stderr); assert.match(refused.stderr, message);
+ }
 
  const disconnected = await rerBusiness(['disconnect'], { cwd, env });
  assert.equal(disconnected.code, 0, disconnected.stderr);
@@ -120,4 +196,33 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  const keychain = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'k'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
  assert.equal(await createCredentialStore({ platform: 'darwin', env: paired, run: keychain }).get(handle), 'bz_device_' + 'k'.repeat(43));
  await assert.rejects(stat(paired.HOME), { code: 'ENOENT' });
+
+ // --timeout with no approval: the deadline passes between polls, exit 75, the same code kept.
+ const idle = await platform(t, { approve: false }), idleEnv = { ...env, RER_BUSINESS_STATE_DIR: join(root, 'idle') };
+ for (const run of [1, 2]) {
+  const waiting = await rerBusiness(['connect', '--business', 'biz_1', '--origin', idle.origin, '--timeout', '2'], { cwd, env: idleEnv });
+  assert.equal(waiting.code, 75, waiting.stdout + waiting.stderr);
+  assert.match(waiting.stdout, /^Code: WDJB-MJHT$/m);
+  assert.match(waiting.stderr, /Run this same command again to keep waiting \(same code\)\./);
+  assert.ok(idle.polls() >= run, 'it polled while waiting');
+ }
+ await assert.rejects(stat(join(idleEnv.RER_BUSINESS_STATE_DIR, 'credentials')), { code: 'ENOENT' });
+
+ // The owner's Approve lands while a poll is in flight at the deadline: the poll goes out about 1 s in and is answered
+ // about 3.5 s in, 1.5 s past a 2 s --timeout. Production 9f912c98 consumed that approval while rer dropped the answer.
+ const late = await platform(t, { holdMs: 2_500 }), lateEnv = { ...env, RER_BUSINESS_STATE_DIR: join(root, 'late') };
+ const lateArgs = ['connect', '--business', 'biz_1', '--origin', late.origin, '--timeout', '2'], lateCredentials = join(lateEnv.RER_BUSINESS_STATE_DIR, 'credentials');
+ const answered = await rerBusiness(lateArgs, { cwd, env: lateEnv });
+ await late.approved;
+ assert.equal(answered.code, 0, answered.stdout + answered.stderr);
+ assert.ok(answered.stdout.includes(`Approved. Device credential stored in ${lateCredentials}.`), answered.stdout);
+ const lateFiles = await readdir(lateCredentials);
+ assert.equal(lateFiles.length, 1);
+ assert.equal(await mode(join(lateCredentials, lateFiles[0])), 0o600);
+ assert.equal(await readFile(join(lateCredentials, lateFiles[0]), 'utf8'), late.credential);
+ const again = await rerBusiness(lateArgs, { cwd, env: lateEnv });
+ assert.equal(again.code, 0, again.stdout + again.stderr);
+ assert.doesNotMatch(again.stdout + again.stderr, /pairing_used|Code:/);
+ assert.match(again.stdout, /This computer is connected to Business at /);
+ assert.equal(late.polls(), 1, 'the next run did not poll a used pairing');
 });

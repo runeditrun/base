@@ -8,7 +8,7 @@ import { readDevKey } from './dev-identity.mjs';
 import { shared } from './shared.mjs';
 import { unpublishedIdentities } from './site-private.mjs';
 import { privateSitePaths } from './site-inputs.mjs';
-import { redactSiteText } from './site-diagnostics.mjs';
+import { redactHomePaths } from './redact-home.mjs';
 import { siteRuntime, buildSiteRuntime, runtimeSummary } from './site-runtime.mjs';
 import { deployDiagnostic, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { siteHosting } from './site-hosting.mjs';
@@ -74,7 +74,7 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
    // Command capture appends its absolute log path after the child output.
    const { approvedFailure, commandFailure } = await shared('failures.mjs');
    const diagnostic = approvedFailure(error);
-   if (diagnostic) throw Object.assign(commandFailure(redactSiteText(diagnostic.message), diagnostic), {cause:error});
+   if (diagnostic) throw Object.assign(commandFailure(redactHomePaths(diagnostic.message), diagnostic), {cause:error});
    throw error;
   }
   const privacy = await privateValues(project);
@@ -152,7 +152,7 @@ export async function siteCommand(project, options, store, signal, out) {
  try {
   const api = cloudflare({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN, settleLists: true, minUploadKBps: uploadMinKBps(process.env), requestSignal: () => signal });
   // The receipt is for the person; ownership is read from the provider, so a fresh checkout deploys too.
-  const result = await siteDeploy({ api, plan, files, receiptPath: join(project.root, '.rer', 'deploy', `site-${environment}.json`) });
+  const result = await siteDeploy({ api, plan, files, receiptPath: join(project.root, '.rer', 'deploy', `site-${environment}.json`), readiness: {signal} });
   return { dryRun: false, deployed: true, origin: result.origin, site: summary };
  } catch (error) {
   if (error instanceof RerError) throw error;
