@@ -45,6 +45,8 @@ jobs:
         run: node export/verify-ci.mjs --reuse
       - name: Fail over the test cap
         run: node scripts/ci/count-tests.mjs
+      - name: Foundation template writes no seed name or default colour on branded surfaces
+        run: node edition-authoring/brand-literals.mjs foundation/template --fail
       - id: stages
         name: Assign every full-verify stage exactly once
         run: |
