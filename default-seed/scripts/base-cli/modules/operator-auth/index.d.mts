@@ -1,6 +1,8 @@
 export type Role = 'owner' | 'admin' | 'member';
 export type SessionKind = 'native' | 'review' | 'oidc' | 'password' | 'dev';
 export interface Operator<R extends string = Role> { id: string; email: string; displayName: string; role: R; status: 'invited' | 'active' | 'inactive'; version: number; createdAt: number }
+/** An operator as the members list shows it: needsInvite when only a new, accepted invitation lets them sign in (a cancelled invitation, or staff held by an archive restore). */
+export interface OperatorListing<R extends string = Role> extends Operator<R> { needsInvite: boolean }
 export interface Session<R extends string = Role> { issuer?: string; subject?: string; sid?: string; id: string; kind: SessionKind; operatorId: string; operator: Operator<R>; createdAt: number; expiresAt: number }
 export interface CompletedSession<R extends string = Role> { session: Pick<Session<R>, 'id' | 'kind' | 'createdAt' | 'expiresAt'>; operator: Operator<R>; cookie: string; returnTo: string }
 export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
@@ -218,7 +220,7 @@ export interface OperatorAuth<R extends string = Role> {
   expireLimits(): Promise<void>;
   /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
   invite(request: Request, input: { email: string; displayName: string; role?: Role; returnTo?: string }): Promise<{ status: 'accepted'; delivery?: 'none'; signInUrl?: string }>;
-  listOperators(request: Request): Promise<Operator<R>[]>;
+  listOperators(request: Request): Promise<OperatorListing<R>[]>;
   /** Cancel a pending invitation using operators:deactivate policy; accepted invitations conflict. */
   cancelInvitation(request: Request, operatorId: string): Promise<Operator<R>>;
   setOperatorStatus(request: Request, operatorId: string, status: 'active' | 'inactive'): Promise<Operator<R>>;
@@ -228,7 +230,7 @@ export interface OperatorAuth<R extends string = Role> {
   delegatedAdministration(input: { personId: string; auditLabel: string; agentId: string }): {
     invite(input: { email: string; displayName: string; role?: 'admin' | 'member'; returnTo?: string }): Promise<{ status: 'accepted' }>;
     setRole(operatorId: string, role: 'admin' | 'member'): Promise<Operator<R>>;
-    listOperators(): Promise<Operator<R>[]>;
+    listOperators(): Promise<OperatorListing<R>[]>;
   };
   listSessions(request: Request, operatorId?: string): Promise<Array<{ id: string; kind: SessionKind; createdAt: number; expiresAt: number; active: boolean }>>;
   revokeSession(request: Request, sessionId: string): Promise<void>;
