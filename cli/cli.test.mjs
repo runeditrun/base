@@ -201,7 +201,7 @@ async function managedDevStartup(t) {
    }] }), scheduled: false,
   };
  `);
- const dev=(args=[])=>p.run(['dev','--json',...args]);
+ const dev=(args=[])=>run(p.root,['dev','--json',...args],cli,p.env,60000);
  const failure=(result,status,phase)=>{
   assert.equal(result.status,status,result.stderr||result.stdout);
   const output=events(result);
