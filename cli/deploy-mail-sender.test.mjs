@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
@@ -29,9 +30,35 @@ function businessDoor(origin, keyFor) {
 
 test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets owner-only relay mail from the connected Business, keeps both on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
  const f = await deployProviderFixture(t, { originVar: 'AUTH_ORIGIN', publicOriginSetting: 'PUBLIC_ORIGIN', vars: { MAIL_PROVIDER: 'resend' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
- // A seed that signs its owner in without mail (`mailOffSignIn`) can deploy with mail off.
- await writeFile(join(f.root, 'adapter.mjs'), (await readFile(join(f.root, 'adapter.mjs'), 'utf8')).replace('const lifecycle = {', "const lifecycle = {mailOffSignIn:'rer signin',"));
- // Its scheduled jobs are declared where rer dev reads them; deploy.json names no crons.
+ // A seed may wrap ownerDeploy and copy both of its public properties.
+ const wrapped = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [] });
+ await writeFile(join(wrapped.root, 'adapter.mjs'), `
+ import { writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { ownerDeploy } from '@runeditrun/rer/deploy';
+ const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ const builtin = ownerDeploy('deploy.json', lifecycle);
+ const wrapper = Object.assign(async ({ root }) => {
+  await writeFile(join(root, 'WRAPPER_RAN'), 'yes');
+  throw new Error('seed wrapper ran');
+ }, builtin);
+ export const commandAdapter = { ...lifecycle, deploy: wrapper };
+ `);
+ await mkdir(join(wrapped.root, 'node_modules/@runeditrun'), { recursive: true });
+ await symlink(dirname(fileURLToPath(import.meta.resolve('rer-legacy-fixture/package.json'))), join(wrapped.root, 'node_modules/@runeditrun/rer'));
+ const wrapperOutput = [];
+ const capture = [process.stdout, process.stderr].map(stream => t.mock.method(stream, 'write', chunk => { wrapperOutput.push(String(chunk)); return true; }));
+ try {
+  assert.equal(await wrapped.run(), 1, wrapperOutput.join(''));
+  assert.equal(await readFile(join(wrapped.root, 'WRAPPER_RAN'), 'utf8'), 'yes');
+  assert.equal(Boolean(wrapped.provider.state.version?.id), false);
+ } finally { for (const spy of capture) spy.mock.restore(); }
+ await writeFile(join(f.root, 'adapter.mjs'), `
+ import {ownerDeploy} from ${JSON.stringify(new URL('./deploy.mjs', import.meta.url).href)};
+ const lifecycle = {run: async () => {}, settings: {}, hooks: {}};
+ export const commandAdapter = {...lifecycle, mailOffSignIn: 'rer signin', deploy: ownerDeploy('deploy.json', lifecycle)};
+ `);
+ // Source config still works when the build lacks a triggers declaration.
  const crons = ['*/15 * * * *', '0 8 * * *'], schedules = () => f.provider.state.schedules.map(item => item.cron).sort();
  await writeFile(join(f.root, 'wrangler.jsonc'), `{\n // the seed's own schedule\n "triggers": { "crons": ${JSON.stringify(crons)} },\n}\n`);
  execFileSync('git', ['add', 'wrangler.jsonc'], { cwd: f.root });
@@ -44,8 +71,11 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  Object.assign(process.env, { RER_BUSINESS_STATE_DIR: join(home, 'state'), RER_BUSINESS_CREDENTIAL_DIR: join(home, 'credentials') });
  for (const name of ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'PUBLIC_ORIGIN']) delete process.env[name];
  const origin = 'https://business.example.test', keyFor = count => String(count).padStart(43, 'k'), key = keyFor(1), door = businessDoor(origin, keyFor);
+ let discardScheduleWrite = false;
  globalThis.fetch.mock.mockImplementation((input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
+  if (discardScheduleWrite && init.method === 'PUT' && url.pathname.endsWith('/schedules'))
+   return Response.json({ success: true, errors: [], result: { schedules: JSON.parse(init.body) } });
   return url.origin === origin ? door.fetch(url, init) : f.provider.fetch(input, init);
  });
  const output = [];
@@ -61,6 +91,12 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.deepEqual(schedules(), crons.toSorted());
  // The mail-off notice names the one secret change that switches to the relay.
  assert.ok(off.text.includes('--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY'), off.text);
+
+ // The uploaded build can declare its schedule without a source declaration.
+ const built = join(f.root, 'dist/server/wrangler.json');
+ await writeFile(built, JSON.stringify({ ...JSON.parse(await readFile(built, 'utf8')), triggers: { crons } }));
+ await writeFile(join(f.root, 'wrangler.jsonc'), '{}');
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'build owns the schedule'], { cwd: f.root });
 
  // Connected: the deploy asks the door once for this tool's sender and the Worker holds the relay settings and key.
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
@@ -84,6 +120,19 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(again.code, 0, again.text);
  assert.equal(door.calls.filter(call => call.name === 'mail.sender').length, 1);
  assert.equal(held().MAIL_API_KEY, key);
+
+ // Even an unchanged deploy repairs a missing schedule, and trusts the GET
+ // after the PUT instead of treating an HTTP success as proof.
+ const liveVersion = f.provider.state.version.id;
+ f.provider.state.schedules = [];
+ discardScheduleWrite = true;
+ const refused = await deploy();
+ assert.notEqual(refused.code, 0, refused.text);
+ assert.match(refused.text, /cron-readback-mismatch/);
+ discardScheduleWrite = false;
+ assert.equal((await deploy()).code, 0);
+ assert.equal(f.provider.state.version.id, liveVersion);
+ assert.deepEqual(schedules(), crons.toSorted());
 
  // The Business lists this Worker's sender as live: the key stays. It lists none (disconnected or revoked): the key is dead and replaced.
  const address = asked[0].arguments.address, issued = () => door.calls.filter(call => call.name === 'mail.sender').length;

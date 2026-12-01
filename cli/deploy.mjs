@@ -34,7 +34,7 @@ import { deployPlanLines } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { relative } from 'node:path';
 
-export function ownerDeploy(declarationPath, lifecycle) {
+export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
  return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
@@ -45,6 +45,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse(`${declarationPath} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
   const environment = options.environment ?? 'production';
+  const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const again = deployAgain(options);
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
@@ -58,12 +59,12 @@ export function ownerDeploy(declarationPath, lifecycle) {
   let production, ownerInput, signIn, mailOff, sender, relayMail = {};
   if (!change.length) {
    const businessConnection = deployBusiness(signal);
-   production = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
+   production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
-   sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
+   if (acquireBusinessSender) sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
     name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
     credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle, undefined, undefined, true)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });
@@ -93,7 +94,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings: lifecycle.settings, localOnlyKeys });
+  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
   Object.assign(env, relayMail);
   declaration = withMailInputs(declaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
@@ -101,7 +102,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
-  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
+  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
   if (crons?.length) store.report(`Scheduled triggers from the Worker configuration (${declarationPath} names none): ${crons.join(', ')}`);
   const { createRedaction } = await shared('redaction.mjs');
   const redaction = createRedaction();
@@ -287,6 +288,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  const code = diagnostic?.code ?? (/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? redact(error.message) : 'deploy-failed');
  const limitsMessage = workerLimitsMessage(code);
  if (limitsMessage) return limitsMessage;
+ if (code === 'cron-readback-mismatch') return `Cloudflare accepted the scheduled trigger update, but the Worker's live schedules do not match the declaration (cron-readback-mismatch). The Worker may already be serving. Run ${again} to reconcile its schedules again.`;
  const at = step === 'deploy' ? diagnostic?.step ?? 'prepare deploy' : step;
  const secrets = secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
  if (secrets) return secrets;

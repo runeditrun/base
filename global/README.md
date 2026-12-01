@@ -5,8 +5,9 @@ Allow roughly 500 MB–1 GB of downloads and 1–3 GB of disk space for a first 
 <!-- END COLD RUN BUDGET -->
 
 `rer` is the Run Edit Run command. Install it once, then run `rer <verb>` in any
-Run Edit Run checkout: project verbs run that checkout's own pinned copy, so a
-checkout always gets the behaviour it was built and tested with.
+Run Edit Run checkout. Project commands normally use the checkout’s pinned rer.
+For a first-party Worker deploy that uses an older pin’s built-in owner deploy,
+the launcher supplies the deploy controller. Custom deploy hooks use their pin.
 
 For source authors, `rer adopt-edition` adds a recipe and lock to existing tracked
 seed source while preserving copy/composition provenance. `rer refresh-base
@@ -278,13 +279,27 @@ as an exact devDependency instead (`"@runeditrun/rer": "0.2.0"`, locked in
 `pnpm-lock.yaml`): its `OPERATIONS.json` argv and package scripts are `rer VERB`,
 which inside `pnpm run` is the pinned copy in `node_modules/.bin`, so
 `pnpm install --frozen-lockfile && pnpm run build` needs no global `rer`. A global
-`rer` hands every verb to the pinned package, launching included. Until
+`rer` normally hands each verb to the pinned package, launching included. Until
 `node_modules` holds the pinned version (a fresh clone, or a pulled pin change),
 commands that run project code install it first (the frozen `pnpm install`),
 then run it; commands started at once share that one install. Help, version,
 read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
+
+On a first-party checkout pinned to an older rer, the current launcher runs its
+Worker deploy controller when the adapter uses the pinned package’s plain
+`ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
+deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
+
+The routed controller reconciles the seed’s Cron Triggers and uses mail inputs
+the owner supplies. It does not request a Business sender automatically. To use
+the relay, pass its answer in an owned 0600 file with `--env-file FILE`. For pins
+before 0.2.153 the launcher also handles a secret change with literal
+`MAIL_PROVIDER=rer` or one naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL`.
+Use the current launcher as the deploy child of `rer business run --grant … --`.
+The checkout’s `node_modules/.bin/rer` runs its installed pin.
+
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
 `TZ`, `SSH_AUTH_SOCK`, `NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`, `XDG_*`, proxy
@@ -400,8 +415,7 @@ release after rer 0.2.77; adopters still need their own public-door proof.
 
 ## Verbs
 
-In a checkout, every verb runs that checkout's own pinned `rer`; `rer VERB --help`
-there lists its flags:
+In a checkout, `rer VERB --help` lists its command flags:
 
 `install`, `setup`, `dev`, `preview`, `build`, `verify`, `reset --yes`, `deploy`,
 `export`, `import`, `doctor`, `describe`, `check`, `release`,

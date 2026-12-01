@@ -6,6 +6,7 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
+import { pinnedOwnerController } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
@@ -130,8 +131,11 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
+ const deploy = await pinnedOwnerController(root, adapter.deploy)
+  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: false })
+  : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
-  try { return await adapter.deploy({ ...hookContext, [deferDryRunSummary]: true }); }
+  try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
@@ -139,7 +143,7 @@ async function deployScoped(context) {
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
- }) : withDeployProgress(line => store.report(line), () => adapter.deploy(hookContext), 'Running the application deployment');
+ }) : withDeployProgress(line => store.report(line), () => deploy(hookContext), 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
  if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey) return ownerDeploy(path, adapter)(context);

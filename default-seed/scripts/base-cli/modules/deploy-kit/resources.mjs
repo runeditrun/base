@@ -68,7 +68,7 @@ export async function reconcileResources(api, plan, { create = true } = {}) {
   }
   return resources;
 }
-export async function reconcileTriggers(api, plan, resources, { mutate = true, reapplyCrons = false, host = plan.worker, window } = {}) {
+export async function reconcileTriggers(api, plan, resources, { mutate = true, mutateCrons = mutate, reapplyCrons = false, host = plan.worker, window } = {}) {
   // PUT replaces the entire schedule set. Inspect it before any trigger write,
   // and never remove a schedule that the requested plan does not own.
   const crons = await checkCronOwnership(api, plan);
@@ -101,11 +101,11 @@ export async function reconcileTriggers(api, plan, resources, { mutate = true, r
   for (const {path,options,read} of updates) await writeWithReadback(api,path,options,{target:host,read,window});
   const desired = JSON.stringify([...plan.crons].sort());
   if (JSON.stringify(crons) !== desired || reapplyCrons && plan.crons.length > 0) {
-    assert(mutate,'cron-drift');
+    assert(mutateCrons,'cron-drift');
     const read = async client => JSON.stringify(await checkCronOwnership(client,plan)) === desired;
     await writeWithReadback(api,`/workers/scripts/${plan.worker}/schedules`,
       {method:'PUT',step:'scheduled triggers',body:plan.crons.map(cron => ({cron}))},{target:host,read,window});
-    assert(await read(api),'cron-drift');
+    assert(await read(api),'cron-readback-mismatch');
   }
 }
 
