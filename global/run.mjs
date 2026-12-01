@@ -60,14 +60,50 @@ export async function runScript(args) {
  return runChild(program, parameters, target.root);
 }
 
-async function runChild(program, parameters, cwd) {
+export const pnpmUsage = `Usage: ~/.local/bin/rer pnpm [--cwd DIR] ARGS...
+Runs the pnpm this checkout pins, under the Node it pins, with the pnpm store its
+dependencies are linked from, so a pin update or an added package never meets
+ERR_PNPM_UNEXPECTED_STORE. Where a project's docs say pnpm ARGS, run
+~/.local/bin/rer pnpm ARGS; to move the rer pin: ~/.local/bin/rer pnpm add -D -E @runeditrun/rer@VERSION.
+`;
+
+export async function runPnpm(args) {
+ let cwd;
+ if (!args.length || ['--help', '-h'].includes(args[0])) { process.stdout.write(pnpmUsage); return args.length ? 0 : 2; }
+ if (args[0] === '--cwd') {
+  cwd = args[1];
+  if (!cwd?.trim() || cwd.startsWith('-')) { process.stderr.write(`A folder is required for --cwd.\n${pnpmUsage}`); return 2; }
+  args = args.slice(2);
+ }
+ const target = locate(cwd ? ['pnpm', '--cwd', cwd] : ['pnpm']);
+ if (!target.root || !['first-party', 'independent'].includes(target.profile)) {
+  process.stderr.write(`~/.local/bin/rer pnpm runs inside a checkout: a folder with OPERATIONS.json at or above this one, or --cwd DIR.\n`);
+  return 2;
+ }
+ const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
+ const { RerError } = await import('../cli/errors.mjs');
+ try { await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') }); }
+ catch (error) { if (!(error instanceof RerError)) throw error; process.stderr.write(error.message + '\n'); return error.exitCode; }
+ const { toolCommand } = await shared('tool-command.mjs');
+ const [program, parameters] = toolCommand('pnpm', args, process.env);
+ const started = Date.now(), result = await runChild(program, parameters, target.root, { detail: true });
+ if (result.signal || result.code === 137) {
+  // A killed package manager prints nothing of its own: name it, its Node, the signal and the next step.
+  const { packageManagerDeath } = await shared('package-manager-death.mjs');
+  const rerun = ['~/.local/bin/rer', 'pnpm', ...(cwd ? ['--cwd', cwd] : []), ...args].map(value => /^[A-Za-z0-9_./~@=:+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`).join(' ');
+  process.stderr.write(packageManagerDeath({ command: `pnpm ${args[0]}`, signal: result.signal, exitCode: result.code, elapsedMs: Date.now() - started, rerun }).join('\n') + '\n');
+ }
+ return result.exitCode;
+}
+
+async function runChild(program, parameters, cwd, { detail = false } = {}) {
  const child = spawn(program, parameters, { cwd, env: process.env, stdio: 'inherit' });
  const forward = new Map(['SIGINT', 'SIGTERM', 'SIGHUP'].map(signal => [signal, () => child.kill(signal)]));
  for (const [signal, handler] of forward) process.on(signal, handler);
  try {
   return await new Promise((resolve, reject) => {
    child.once('error', reject);
-   child.once('exit', (code, signal) => resolve(code ?? 128 + (constants.signals[signal] ?? 0)));
+   child.once('exit', (code, signal) => { const exitCode = code ?? 128 + (constants.signals[signal] ?? 0); resolve(detail ? { exitCode, code, signal } : exitCode); });
   });
  } finally { for (const [signal, handler] of forward) process.off(signal, handler); }
 }

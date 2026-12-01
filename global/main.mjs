@@ -33,6 +33,9 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
   ${rerInvocation()} run SCRIPT [ARGS]
                        Run a package.json script with the pnpm and Node the checkout pins (rer keeps
                        them off PATH): where a project's docs say pnpm run X, run ${rerInvocation()} run X.
+  ${rerInvocation()} pnpm ARGS
+                       Run the pnpm the checkout pins, under its Node and with the pnpm store its
+                       dependencies link from: a pin update is ${rerInvocation()} pnpm add -D -E @runeditrun/rer@VERSION.
   ${rerInvocation()} run --script FILE [ARGS]
                        Run a downloaded JavaScript file with rer's Node, including its private runtime.
                        Works outside a checkout; FILE is relative to here (or --cwd DIR).
@@ -89,6 +92,7 @@ export async function main(argv) {
  if (verb === 'list') return (await import('./list.mjs')).listCommand(argv.slice(1));
  if (verb === 'door' && argv[1] !== 'clauses') return (await import('./door/command.mjs')).doorCommand(argv.slice(1));
  if (verb === 'run') return (await import('./run.mjs')).runScript(argv.slice(1));
+ if (verb === 'pnpm') return (await import('./run.mjs')).runPnpm(argv.slice(1));
  if (repositoryCommands[verb] && argv.includes('--help')) {
   const { help } = await import('../cli/parse.mjs');
   process.stdout.write(`${help(verb)}\n${repositoryCommands[verb].usage}\n${repositoryCommands[verb].effects}\n${repositoryHelp}`);

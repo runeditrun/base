@@ -69,15 +69,16 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   const status=detail.reason==='cancel'?`cancelled (${outcome})`:detail.reason==='deadline'?`readiness deadline exceeded (${outcome})`:detail.error?`could not start${detail.errorCode?` (${detail.errorCode})`:''} (${outcome})`:outcome;
   const lines=(capture?.snapshot()||'').split('\n');if(lines.at(-1)==='')lines.pop();
   // The step, its command, exit code, last output and log, for callers that name a failed step.
-  const step=stepDiagnostic({name:redaction.redact(String(label)),command:capture?.display,exitCode:detail.code,signal:detail.signal,output:lines,log:redaction.redact(checkoutPath(capture?.cwd,logPath))});
-  return Object.assign(commandFailure(`${redaction.redact(String(label))}: ${status}.${detail.lastHealth?` Last health: ${redaction.redact(String(detail.lastHealth))}.`:''}\nCommand: ${capture?.display ?? '(none: the step failed inside rer)'}\nLast output (up to 40 lines):\n${lines.length?lines.slice(-40).join('\n'):'(no output)'}\nLog: ${redaction.redact(logPath)}`,{childExitCode:detail.code,signal:detail.signal,step}),{childExitCode:detail.code,signal:detail.signal,...(capture?.cause ? {cause:capture.cause} : {})});
+  const step=stepDiagnostic({name:redaction.redact(String(label)),command:capture?.display,exitCode:detail.code,signal:detail.signal,output:lines,log:redaction.redact(checkoutPath(capture?.cwd,logPath)),elapsedMs:capture?.started?Date.now()-capture.started:undefined});
+  if(step.diagnosis)step.diagnosis=step.diagnosis.map(line=>redaction.redact(line));
+  return Object.assign(commandFailure(`${redaction.redact(String(label))}: ${status}.${detail.lastHealth?` Last health: ${redaction.redact(String(detail.lastHealth))}.`:''}\nCommand: ${capture?.display ?? '(none: the step failed inside rer)'}${step.diagnosis?`\n${step.diagnosis.join('\n')}`:''}\nLast output (up to 40 lines):\n${lines.length?lines.slice(-40).join('\n'):'(no output)'}\nLog: ${redaction.redact(logPath)}`,{childExitCode:detail.code,signal:detail.signal,step}),{childExitCode:detail.code,signal:detail.signal,...(capture?.cause ? {cause:capture.cause} : {})});
  };
  const track=(label,child,groupLeader,view)=>{
   if(captures.has(child))return child;
   if(filterViteWarnings)view=viteDiagnosticsView(view);
   if(filterArchiveReceipts)view=archiveReceiptView(view);
   let resolveClose,resolveError,resolveExit;
-  const capture={tail:'',scope:signal,closed:new Promise(resolve=>{resolveClose=resolve;}),failed:new Promise(resolve=>{resolveError=resolve;}),exited:new Promise(resolve=>{resolveExit=resolve;})};
+  const capture={tail:'',started:Date.now(),scope:signal,closed:new Promise(resolve=>{resolveClose=resolve;}),failed:new Promise(resolve=>{resolveError=resolve;}),exited:new Promise(resolve=>{resolveExit=resolve;})};
   // Only a child rer spawned detached leads its own group; any other child is stopped through its handle.
   capture.custody=groupLeader?commandCustody(child):undefined;
   // Redact in arrival order across both descriptors: their concatenation is what

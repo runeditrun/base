@@ -47,7 +47,8 @@ async function install(root, { env, output, children, signal }) {
  const logPath = join(await privateDirectory(root, ['.seed', 'installer']), 'pin-install.log'), log = await openPrivateLog(logPath);
  output(`${installStep}\n`);
  const [program, args] = toolCommand('pnpm', ['install', '--frozen-lockfile'], env);
- const child = spawn(program, args, { cwd: root, env: { ...dependencyEnvironment(env), CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] });
+ const started = Date.now(), childEnv = { ...dependencyEnvironment(env), CI: 'true' };
+ const child = spawn(program, args, { cwd: root, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
  children?.add(child);
  if (signal?.aborted) child.kill('SIGTERM');
  let tail = '';
@@ -55,7 +56,7 @@ async function install(root, { env, output, children, signal }) {
  const { code, name } = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', (exit, name) => resolve({ code: exit ?? (name ? 128 : 1), name })); }).finally(() => log.close());
  children?.delete(child);
  if (code !== 0) {
-  const step = stepDiagnostic({ name: installStep, command: 'pnpm install --frozen-lockfile', exitCode: code, signal: name, output: tail.split('\n'), log: checkoutPath(root, logPath) });
+  const step = stepDiagnostic({ name: installStep, command: 'pnpm install --frozen-lockfile', exitCode: code, signal: name, output: tail.split('\n'), log: checkoutPath(root, logPath), elapsedMs: Date.now() - started, env: childEnv });
   const message = stepFailureText(step);
   throw new LaunchFailure(code, message, { version: 1, event: 'error', code: 'install_step_failed', message, exitCode: code, step });
  }
