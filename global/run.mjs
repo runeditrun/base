@@ -60,11 +60,11 @@ export async function runScript(args) {
  return runChild(program, parameters, target.root);
 }
 
-export const pnpmUsage = `Usage: ~/.local/bin/rer pnpm [--cwd DIR | --dir DIR | -C DIR] ARGS...
+export const pnpmUsage = `Usage: ${rerInvocation()} pnpm [--cwd DIR | --dir DIR | -C DIR] ARGS...
 Runs the pnpm this checkout pins, under the Node it pins, with the pnpm store its
 dependencies are linked from, so a pin update or an added package never meets
 ERR_PNPM_UNEXPECTED_STORE, and never Corepack's pnpm. Where a project's docs say pnpm ARGS, run
-~/.local/bin/rer pnpm ARGS; to move the rer pin: ~/.local/bin/rer pnpm add -D -E @runeditrun/rer@VERSION.
+${rerInvocation()} pnpm ARGS; to move the rer pin: ${rerInvocation()} pnpm add -D -E @runeditrun/rer@VERSION.
 `;
 
 export async function runPnpm(args) {
@@ -81,7 +81,7 @@ export async function runPnpm(args) {
  }
  const target = locate(cwd ? ['pnpm', '--cwd', cwd] : ['pnpm']);
  if (!target.root || !['first-party', 'independent'].includes(target.profile)) {
-  process.stderr.write(`~/.local/bin/rer pnpm runs inside a checkout: a folder with OPERATIONS.json at or above this one, or --cwd DIR.\n`);
+  process.stderr.write(`${rerInvocation()} pnpm runs inside a checkout: a folder with OPERATIONS.json at or above this one, or --cwd DIR.\n`);
   return 2;
  }
  const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
@@ -94,7 +94,7 @@ export async function runPnpm(args) {
  if (result.signal || result.code === 137) {
   // A killed package manager prints nothing of its own: name it, its Node, the signal and the next step.
   const { packageManagerDeath } = await shared('package-manager-death.mjs');
-  const rerun = ['~/.local/bin/rer', 'pnpm', ...(cwd ? ['--cwd', cwd] : []), ...args].map(value => /^[A-Za-z0-9_./~@=:+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`).join(' ');
+  const rerun = `${rerInvocation()} ` + ['pnpm', ...(cwd ? ['--cwd', cwd] : []), ...args].map(value => /^[A-Za-z0-9_./~@=:+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`).join(' ');
   process.stderr.write(packageManagerDeath({ command: `pnpm ${args[0]}`, signal: result.signal, exitCode: result.code, elapsedMs: Date.now() - started, rerun }).join('\n') + '\n');
  }
  return result.exitCode;
