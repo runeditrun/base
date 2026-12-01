@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### A new seed shows where the Business relay goes
+
+- The seed template's `deploy.json` (`foundation/template`, what a new seed starts from) declares `MAIL_RELAY_URL` beside `MAIL_PROVIDER`, `MAIL_FROM` and `MAIL_API_KEY`, and lists `MAIL_FROM` and `MAIL_RELAY_URL` as public settings. `MAIL_FROM` stays a provider default: the starter ships none, and a Business grant's relay sender binds it. Before, an agent reading the declaration found no relay URL and stopped to repair the configuration before its first deploy (Easel 0.2.2, Gauge 0.1.2 and Inkwell 0.1.1 in bz walks e and f), and rer before 0.2.153 never asked the Business for a sender for a seed declared this way.
+
 ## 0.2.156
 
 Signed: Run Edit Run fleet, 2026-12-01.
