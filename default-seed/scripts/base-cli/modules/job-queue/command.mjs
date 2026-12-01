@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { stopGroup } from './processes.mjs';
-import { socketPath } from './identity.mjs';
+import { socketPath } from './socket-path.mjs';
 import { supervisorStartup } from './startup.mjs';
 
 export function signalExit(signal) { return 128 + (constants.signals[signal] ?? 1); }
 
 export async function execute(command, job, config, adopt, signal, onStarted, options = {}) {
-  const nonce = randomUUID(), socket = socketPath(`rer-job-supervisor-${nonce}`);
+  const nonce = randomUUID(), socket = socketPath(`rer-job-supervisor-${nonce}.sock`);
   // The standalone queue keeps the worker's stderr on the caller's descriptor.
   // Only the supervisor's stderr needs a pipe for startup diagnostics.
   const spawnSupervisor = options.spawn ?? spawn;
