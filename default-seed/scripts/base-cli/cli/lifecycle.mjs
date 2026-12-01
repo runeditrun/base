@@ -13,6 +13,7 @@ import { missing, refuse, RerError, lifecycleError, retainTransferFailure } from
 import { executeDeclared } from './independent.mjs';
 import { transfer } from './transfers.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
+import { helperPorts } from './helper-port.mjs';
 import { localCliSessionProof, localSettingKeys } from './settings.mjs';
 import { rememberSetupAnswers } from './setup-answers.mjs';
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
@@ -142,7 +143,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
   const privateSettings = [...adapter.settings, '.rer/local/models.json', ...(project.privateInputs??[])];
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
-   { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined });
+   { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), helperPort: options.verb === 'setup' ? helperPorts(selected) : undefined, operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined });
   // A production build never sees the checkout's local settings, whatever the seed's build runs.
   if (options.verb === 'build') await withoutLocalSettings(project.root, { settings: privateSettings, operationToken: operation?.token }, run);
   else await run();

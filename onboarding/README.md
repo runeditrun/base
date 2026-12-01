@@ -57,6 +57,14 @@ to `127.0.0.1:context.runtimePort`. rer's traffic proxy owns the port in
 `context.origin`; use `context.origin` for public URLs and cookies, rather
 than as the app's listening address.
 
+A helper the `start` hook runs beside the app on a port of its own (a
+practice target, a fixture server) takes that port from
+`await context.helperPort()` when `context.helperPort` is set: the next free
+port above the app's, so it stays in the range the person gave rer
+(`rer dev --port N`, or `RER_DEV_PORT_FROM`). Each call hands out another
+port, and busy ports are passed over. When the person gave no port,
+`context.helperPort` is undefined and the helper keeps the seed's own default.
+
 A seed that declares `devIdentity` on its command adapter gets the key-gated way
 in from the installer without declaring anything more: before setup the installer
 creates the checkout's dev key (as `rer setup` does) and passes it to the hooks as
