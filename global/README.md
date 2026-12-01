@@ -594,8 +594,7 @@ folder, `.rer-home` there; else `~/.rer` (an owner who never used a sandbox sees
 change). With a folder home, rer creates it owner-only (0700) with a `.gitignore`
 of `*` so no repository commits it; a folder rer did not make that already holds
 anything but npx's `npm/` (a repository, its own `.gitignore`) is refused with
-exit 2, since git could then commit the credential. Inside it rer puts
-inside it: `node/` and `pnpm/` (rer's verified runtimes: one locked download per
+exit 2, since git could then commit the credential. Inside it rer puts: `node/` and `pnpm/` (rer's verified runtimes: one locked download per
 pin that sibling checkouts wait on), `business/` (state and credential),
 `servers/`, `jobs/`, `door/`, `local/` (the companion), `npm/`, and the XDG
 folders `config/`, `cache/`, `data/`, `state/` it hands every tool it runs
