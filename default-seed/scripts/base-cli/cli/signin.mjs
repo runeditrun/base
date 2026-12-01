@@ -5,7 +5,7 @@ import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
-import { deployDiagnostic, providerRefusal, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { secretChangeMessage } from './deploy-secret-error.mjs';
 
@@ -49,6 +49,17 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
  }
  if (code === 'owner-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds an owner sign-in table, so rer cannot tell which one signs in the owner. Nothing was written.`);
  if (code === 'owner-not-claimed') return refuse(`No owner has claimed the ${environment} deployment yet. Run ~/.local/bin/rer deploy --environment ${environment}: it claims the owner. Nothing was written.`);
- const refusal = providerRefusal(error, redact);
- return new RerError('command_failed', `~/.local/bin/rer signin failed: ${/^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed'}${refusal ? ` (${refusal})` : ''}. No sign-in link was issued; run ${again} again.`, 1);
+ const shown = /^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed';
+ const cause = providerFailure(error, redact) ?? localFailure(error, redact, shown);
+ return new RerError('command_failed', `~/.local/bin/rer signin failed: ${shown}${cause ? ` (${cause})` : ''}. No sign-in link was issued; run ${again} again.`, 1);
+}
+
+// A failure with no Cloudflare answer (a lock, file or process read on this machine) says so,
+// with the error's own code and first line, redacted and without URLs.
+function localFailure(error, redact, shown) {
+ const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
+ const call = typeof error?.syscall === 'string' && /^[a-z_]{1,32}$/.test(error.syscall) ? ` ${error.syscall}` : '';
+ const said = providerText(String(error?.message ?? error).split('\n', 1)[0], redact, 300);
+ if (!code && said === shown) return undefined;
+ return `no Cloudflare response; ${code ? `${code}${call}: ` : ''}${said}`;
 }

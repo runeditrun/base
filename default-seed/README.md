@@ -213,6 +213,10 @@ same Cloudflare credentials. It prints a one-time owner sign-in link that works
 once, only for the owner, and expires within 15 minutes. Its use is recorded in
 the owner's audit log. Signed in that way, correct the address under "Your
 sign-in email" in Operator access.
+The same command is the agent's own proof session after deploy: it sends no
+mail and leaves the owner's mailed sign-in link valid. A failure names the
+Cloudflare call, HTTP status and error, or the local error when no Cloudflare
+answer came.
 
 Optional `AUTH_ALLOW_LIST` is a comma-separated additional email restriction,
 including the owner when enabled. `AUTH_IP_LIMIT` and `AUTH_EMAIL_LIMIT`
