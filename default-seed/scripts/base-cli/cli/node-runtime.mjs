@@ -4,6 +4,7 @@ import { dirname, delimiter } from 'node:path';
 import { projectNodePin, installedRuntime } from './node-runtime-discovery.mjs';
 import { downloadRuntime } from './node-runtime-download.mjs';
 import { missing, RerError } from './errors.mjs';
+import { nodeCache } from './node-runtime-cache.mjs';
 
 export async function selectNodeRuntime(options, argv, out) {
  // Inspection keeps its read-only contract, and stop works without tool setup.
@@ -19,9 +20,11 @@ export async function selectNodeRuntime(options, argv, out) {
  }]));
  for (const [signal, handler] of handlers) process.on(signal, handler);
  try {
-  let binary = await installedRuntime(version);
+  let source;
+  let binary = await installedRuntime(version, { cwd: options.cwd, report: from => { source = from; } });
   if (termination) return { exitCode: termination === 'SIGINT' ? 130 : 143 };
   if (!binary) {
+   if (!options.json) out.human(`Fetching Node ${version} from nodejs.org into ${nodeCache()}.`);
    try { binary = await downloadRuntime(version, cancellation.signal); }
    catch (error) {
     if (termination) return { exitCode: termination === 'SIGINT' ? 130 : 143 };
@@ -30,7 +33,7 @@ export async function selectNodeRuntime(options, argv, out) {
     throw missing(`Node ${version} is required. ${reason} With access to nodejs.org, run the same command again: rer fetches one verified copy that every checkout shares. Or put Node ${version} first on PATH (rer also finds nvm, fnm, Volta and Homebrew installs).`);
    }
   }
-  const message = `Using project Node ${version} (current Node ${process.versions.node}).`;
+  const message = `Using project Node ${version} (current Node ${process.versions.node})${source ? `, reused from ${source}` : ''}.`;
   if (options.json) out.event('node-selection', { versionSelected: version, previousVersion: process.versions.node, message });
   else out.human(message);
   child = spawn(binary, [...process.execArgv, process.argv[1], ...argv], {
