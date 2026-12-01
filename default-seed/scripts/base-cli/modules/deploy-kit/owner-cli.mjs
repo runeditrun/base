@@ -1,4 +1,4 @@
-import { readinessWindow, rememberReadiness } from './readiness-window.mjs';
+import { readinessWindow, rememberReadiness, readinessTimeout } from './readiness-window.mjs';
 import { deploymentDiagnostics, deployDiagnostic } from './diagnostics.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -121,14 +121,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     signal?.throwIfAborted();
     init.signal?.throwIfAborted();
     // The window clock can expire before its shared abort timer fires.
-    assert(!requestWindow?.active || requestWindow.remaining() > 0, 'deployment-readiness-timeout');
+    if (requestWindow?.active && !(requestWindow.remaining() > 0)) throw readinessTimeout(requestWindow);
     return request(input, init);
   };
   const requestSignal = () => {
     signal?.throwIfAborted();
     if (!requestWindow?.active) return signal;
     const remaining = requestWindow.remaining();
-    assert(remaining > 0, 'deployment-readiness-timeout');
+    if (!(remaining > 0)) throw readinessTimeout(requestWindow);
     return combinedSignal(signal, requestWindow.timeout(Math.max(1, Math.ceil(remaining))));
   };
   fetch = (input, init = {}) => {
