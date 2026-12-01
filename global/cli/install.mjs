@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // rer cli install: copy the running package's own bytes into an immutable
 // version directory, switch `current` atomically, keep the previous version,
 // prune older ones and write the launcher. Never edits shell profiles.
@@ -7,7 +8,7 @@ import { basename, join, resolve } from 'node:path';
 import { ownManifest, ownRoot, packageDigest, packageFileList } from '../package-info.mjs';
 import { installRecord, launcherCommand, launcherOwner, launcherScript, layout } from './layout.mjs';
 import { pathAdvice } from './path-link.mjs';
-import { commandNotFoundHelp } from '../../cli/command-guidance.mjs';
+import { terminalHelp } from '../../modules/operator-auth/terminal-guidance.mjs';
 import { runningDoor } from '../../cli/door.mjs';
 import { channelOf } from './status.mjs';
 
@@ -47,7 +48,7 @@ async function closing(paths) {
  if (process.env.RER_INSTALL_NO_NEXT) return notices ? notices + '\n' : '';
  const advice = await pathAdvice(paths);
  const terminal = !advice && ['zsh', 'bash'].includes(basename(process.env.SHELL ?? '')) ? 'Open a new Terminal window, then `rer` works by name.\n' : '';
- const launcher = launcherCommand(paths), recovery = commandNotFoundHelp.replace('~/.local/bin/rer', () => launcher);
+ const launcher = launcherCommand(paths), recovery = terminalHelp.replace('~/.local/bin/rer', () => launcher);
  return `Run a downloaded JavaScript tool with the installed runtime: ${launcher} run --script ./tool.mjs [ARGS...]\nNext, start an app: ${launcher} dev <owner>/<repo>\n${recovery}\n${advice ? advice + '\n' : terminal}`;
 }
 
@@ -57,7 +58,7 @@ export async function install({ quiet = false } = {}) {
  const channel = (process.env.RER_INSTALL_CHANNEL ?? (await channelOf(paths)).channel) === 'script' ? 'script' : 'npx';
  const launcher = await launcherOwner(paths.launcher);
  if (launcher.state === 'foreign') {
-  const command = `${launcherCommand(paths)} cli install`;
+  const command = `${rerInvocation()} cli install`;
   process.stderr.write(`${command}: ${paths.launcher} already exists and was not written by ${command} (it may be the unrelated npm package "rer"). Nothing was changed. Remove or rename it, then run the install again.\n`);
   return 4;
  }

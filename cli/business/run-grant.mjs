@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 import { randomUUID } from 'node:crypto';
 import { Api, ApiError, identifier } from './api.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
@@ -10,7 +11,7 @@ const kindOf = grant => grant.startsWith('github-') ? 'github' : 'cloudflare';
 // A Cloudflare child lasts at most 15 minutes; a GitHub installation token at most an hour (GitHub's own fixed lifetime,
 // timed from GitHub's clock, so a minute of skew is allowed).
 const longest = { cloudflare: 900_000, github: 3_660_000 };
-const usage = 'Usage: ~/.local/bin/rer business run --grant G -- <command> [args...]\n';
+const usage = `Usage: ${rerInvocation()} business run --grant G -- <command> [args...]\n`;
 const refused = 'Business command refused or its credential exchange failed. Check pairing, selected account, deploy action, grant and Cloudflare consent in Business.';
 // Read only safe prose, the pending flag and the catalogue's two counts.
 function exchangeGap(body) {
@@ -45,7 +46,7 @@ async function cleanup(api, id, kind) {
 export async function cleanupCommand(args) {
  const flags = args.slice(1);
  if (args.length < 1 || args.length > 3 || flags.some(flag => !['--status', '--github'].includes(flag)) || new Set(flags).size !== flags.length || !/^[a-f0-9-]{36}$/.test(args[0])) {
-  process.stderr.write('Usage: ~/.local/bin/rer business cleanup LEASE [--github] [--status]\n'); return 2;
+  process.stderr.write(`Usage: ${rerInvocation()} business cleanup LEASE [--github] [--status]\n`); return 2;
  }
  const {state, credential} = await paired(), api = new Api(state.origin, credential), id = args[0];
  const kind = flags.includes('--github') ? 'github' : 'cloudflare', statusOnly = flags.includes('--status');
@@ -81,7 +82,7 @@ export async function grantCommand(args) {
  } finally {
   const { status, reason } = await cleanup(api, id, kind);
   const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
-  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ~/.local/bin/rer business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
+  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
   lease = undefined;
   for (const [signal, handler] of handlers) process.removeListener(signal, handler);
  }

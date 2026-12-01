@@ -176,7 +176,6 @@ NODE
  # The command can tell the person how to run rer again from their own shell,
  # where the launcher may not be on PATH yet.
  RER_INVOKED_AS="$launcher"
- if [ "$(command -v rer 2>/dev/null || true)" = "$RER_INVOKED_AS" ]; then RER_INVOKED_AS=rer; fi
  # The caller's own PATH decides whether a later bare `rer` works. Read it before
  # it is extended for the command below. Business connect stays free of shell advice.
  path_step=

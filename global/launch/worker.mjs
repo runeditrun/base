@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // The detached launch worker: node worker.mjs ROOT TOKEN ARGS_JSON REQUESTED_AT
 // (REQUESTED_AT: when the `rer dev` that spawned it started, epoch ms).
 // It runs in its own session, so killing the `rer dev` that started it (or that
@@ -52,7 +53,7 @@ if (await claim()) {
   await events.write({ event: 'ready', ready: started.ready, pid, ...(ours ? { log: serverLog } : {}) });
  } catch (error) {
   log(String(error?.stack ?? error));
-  const failure = workerFailure(stopping.signal.aborted ? new LaunchFailure(1, '~/.local/bin/rer dev --stop stopped this launch before the app was ready.') : error, { root });
+  const failure = workerFailure(stopping.signal.aborted ? new LaunchFailure(1, `${rerInvocation()} dev --stop stopped this launch before the app was ready.`) : error, { root });
   await events.write({ event: 'failed', exitCode: failure.exitCode, message: failure.message, error: failure.event });
  } finally {
   await releaseLaunch(directory, token);

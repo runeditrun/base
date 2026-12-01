@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { createInterface } from 'node:readline/promises';
 import { invalid, missing, refuse } from './errors.mjs';
 import { validOwnerName } from './parse.mjs';
@@ -53,7 +54,7 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
     if (displayName === undefined) return { input, ownerNameSource };
    }
   } else {
-   if (options.dryRun) return { input, neededForRealDeploy: ['owner name (--owner-name or ~/.local/bin/rer setup)'] };
+   if (options.dryRun) return { input, neededForRealDeploy: [`owner name (--owner-name or ${rerInvocation()} setup)`] };
    displayName = await promptForName(options, signal);
   }
  }
@@ -91,7 +92,7 @@ function emailName(emailField, declaration, env) {
 }
 
 async function promptForName(options, signal) {
- const advice = 'Deploy needs your owner name; run ~/.local/bin/rer deploy --owner-name "Your name" (or ~/.local/bin/rer setup --owner-name "Your name"). Nothing was uploaded.';
+ const advice = `Deploy needs your owner name; run ${rerInvocation()} deploy --owner-name "Your name" (or ${rerInvocation()} setup --owner-name "Your name"). Nothing was uploaded.`;
  if (options.nonInteractive || options.json || !process.stdin.isTTY) throw missing(advice);
  const prompt = createInterface({ input: process.stdin, output: process.stderr });
  const closed = new Promise((_, reject) => prompt.once('close', () => reject(missing(advice))));

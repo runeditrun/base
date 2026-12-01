@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import {loadavg,tmpdir} from 'node:os';
 import {statfs,lstat,readdir} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
@@ -63,7 +64,7 @@ async function admitLoad(threshold,load,{signal,onLoadWaiting}){
   if(!onLoadWaiting||remaining<=0){
    const waited=onLoadWaiting?` It waited ${loadWaitMinutes} minutes for the load to drop.`:'';
    const override=Math.ceil(Math.max(threshold,known?measured:0)*2);
-   throw refuse(`Not started: this computer is busy. Its 1-minute load is ${sample} and a server starts only at ${threshold} or below.${waited}\nTry again in a few minutes, or start it anyway with a higher threshold, for example RER_SERVERS_LOAD_THRESHOLD=${override} ~/.local/bin/rer dev.`);
+   throw refuse(`Not started: this computer is busy. Its 1-minute load is ${sample} and a server starts only at ${threshold} or below.${waited}\nTry again in a few minutes, or start it anyway with a higher threshold, for example RER_SERVERS_LOAD_THRESHOLD=${override} ${rerInvocation()} dev.`);
   }
   if(current>=reportAt){
    const elapsedSeconds=Math.floor(elapsed/1000);

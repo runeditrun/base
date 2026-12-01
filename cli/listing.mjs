@@ -1,9 +1,10 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { writeListing } from '../modules/release/listing.mjs';
 import { previousListing } from '../modules/release/previous-listing.mjs';
 
 export async function dispatchListing(args) {
   if (args.length === 1 && args[0] === '--help') {
-    console.log('Usage: ~/.local/bin/rer listing --repo DIR --ref COMMIT --output NEW_DIR\n\nRead committed listing facts and assets without gates, signing or tags.\nWrites listing.json and its relative asset paths. --ref defaults to HEAD.');
+    console.log(`Usage: ${rerInvocation()} listing --repo DIR --ref COMMIT --output NEW_DIR\n\nRead committed listing facts and assets without gates, signing or tags.\nWrites listing.json and its relative asset paths. --ref defaults to HEAD.`);
     return 0;
   }
   try {

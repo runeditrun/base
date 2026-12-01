@@ -5,7 +5,7 @@ import { loadState, saveState, credentialHandle, deviceCredentialHandle, loadPen
 import { createCredentialStore } from './keychain.mjs';
 import { credentialLocation } from './credential-file.mjs';
 import { applyChoices } from './choices.mjs';
-import { rerCommand, businessCommand } from './invocation.mjs';
+import { businessCommand } from './invocation.mjs';
 import { Stopped } from './errors.mjs';
 import { agentKind, deviceName, workingFolder, operatingSystem } from './device.mjs';
 import { revokedText } from './local-commands.mjs';
@@ -27,7 +27,7 @@ export async function connect(options = {}) {
  const stored = await loadState();
  if (stored) return connectDevice({ ...options, business: stored.businessId });
  const origin = originUrl(options.origin ?? pending?.origin);
- throw Error(`Set up your business: open ${origin}/business and take the prompt from the Business Connect page. It names the ID for ${rerCommand()} business connect --business ID.`);
+ throw Error(`Set up your business: open ${origin}/business and take the prompt from the Business Connect page. It names the ID for ${businessCommand('connect --business ID')}.`);
 }
 
 const shortCode = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
@@ -65,21 +65,21 @@ async function connectDevice({ business, origin, timeout } = {}) {
   business = identifier(business ?? pending?.businessId);
   if (stored) {
    if (stored.revoked) throw Error(`This computer was ${revokedText(stored)}`);
-   if (stored.origin !== origin || stored.businessId !== business) throw Error(`This state folder is connected to Business ${identifier(stored.businessId)} at ${originUrl(stored.origin)}. Run disconnect, or use another RER_BUSINESS_STATE_DIR.`);
+   if (stored.origin !== origin || stored.businessId !== business) throw Error(`This state folder is connected to Business ${identifier(stored.businessId)} at ${originUrl(stored.origin)}. Run ${businessCommand('disconnect')}, or use another RER_BUSINESS_STATE_DIR.`);
    const credential = await createCredentialStore().get(deviceCredentialHandle(stored));
-   if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run disconnect, then connect again.`);
+   if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run ${businessCommand('disconnect')}, then pair again.`);
    await unlock(); unlock = undefined;
    return await connected(new Api(origin, credential), stored, { reconnecting: true });
   }
   if (pending && Date.parse(pending.flow === 'device' ? pending.keep_until : pending.expires_at) <= Date.now()) { await clearPending(); pending = null; }
-  if (pending && (pending.flow !== 'device' || pending.origin !== origin || pending.businessId !== business)) throw Error('Business is already waiting for another pairing. Resume that command, or run business disconnect before joining another Business.');
+  if (pending && (pending.flow !== 'device' || pending.origin !== origin || pending.businessId !== business)) throw Error(`Business is already waiting for another pairing. Resume that command, or run ${businessCommand('disconnect')} before joining another Business.`);
   if (pending) {
    validateDevicePairing({ ...pending, business_id: pending.businessId }, origin, business);
-   if (!timestampValid(pending.keep_until) || Date.parse(pending.keep_until) > Date.parse(pending.expires_at) + approvalWindow) throw Error('The saved Business pairing is invalid. Run business disconnect, then connect again.');
+   if (!timestampValid(pending.keep_until) || Date.parse(pending.keep_until) > Date.parse(pending.expires_at) + approvalWindow) throw Error(`The saved Business pairing is invalid. Run ${businessCommand('disconnect')}, then pair again.`);
   }
   // Both storage probes precede even the unauthenticated pairing start.
   const store = createCredentialStore();
-  resume = `${rerCommand()} business connect --business ${business} --origin ${origin}${timeout === undefined ? '' : ` --timeout ${timeout}`}`;
+  resume = `${businessCommand(`connect --business ${business} --origin ${origin}`)}${timeout === undefined ? '' : ` --timeout ${timeout}`}`;
   try { await store.check(); }
   catch (error) { throw Error(`${error.message} ${pending ? 'The saved pairing was kept.' : 'Nothing was sent; no pairing was started.'}`); }
   const api = new Api(origin);
@@ -104,7 +104,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
   process.stdout.write(`Code: ${pending.user_code}\nApprove at: ${pending.verification_uri}#${pending.user_code}\nOpen the link signed in as an owner, check the code, then approve.\nWaiting until ${clock(pending.expires_at)}. Keep this command running.\nRun this same command again to keep waiting (same code).\n`);
   if (timeout !== undefined) timer = setTimeout(() => stop.abort('timeout'), timeout * 1000);
   while (!stop.signal.aborted) {
-   if (Date.now() >= Date.parse(pending.keep_until)) { await clearPending(); throw Error('Business pairing expired (pairing_expired). Run connect again.'); }
+   if (Date.now() >= Date.parse(pending.keep_until)) { await clearPending(); throw Error('Business pairing expired (pairing_expired). Run the connect command again.'); }
    await pause(Math.max(0, (pending.next_poll_at ?? Date.now() + pending.interval * 1000) - Date.now()), stop.signal);
    const response = await api.post(`${pairingRoute}/poll`, { device_code: pending.device_code }, { signal: stop.signal, withStatus: true, quiet: true });
    const result = response?.body;
@@ -131,7 +131,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
  } catch (error) {
   if (!stop.signal.aborted) {
    const ended = terminalPairing.get(error.code);
-   if (ended && error.status === ended[0]) { await clearPending(); throw Error(`Business pairing ${ended[1]} (${error.code}). Run connect again.${serverSaid(error.reason)}`); }
+   if (ended && error.status === ended[0]) { await clearPending(); throw Error(`Business pairing ${ended[1]} (${error.code}). Run the connect command again.${serverSaid(error.reason)}`); }
    throw error;
   }
  } finally {
@@ -139,7 +139,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
   process.off('SIGINT', interrupt); process.off('SIGTERM', terminate);
   await unlock?.();
  }
- if (!pending) throw new Stopped('Stopped before starting a Business pairing. Run connect again.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
+ if (!pending) throw new Stopped('Stopped before starting a Business pairing. Run the connect command again.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
  if (stop.signal.reason === 'timeout') throw new Stopped(`Still waiting for approval until ${clock(pending.expires_at)}. Run this same command again to keep waiting (same code).`, 75);
  throw new Stopped(`Stopped waiting for approval. The pairing is saved: run ${resume} to resume it.`, stop.signal.reason === 'SIGTERM' ? 143 : 130);
 }

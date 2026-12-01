@@ -34,14 +34,17 @@ async function platform(t) {
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
   if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
-  if (method === 'GET' && url === '/api/business/executors/self') return json(404, { error: 'not here' });
+  if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
+   business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
+  });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
   if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent: { hand_off: 'connect Cloudflare next' } } });
+   const structuredContent = rpc.params.name === 'next_question' ? { tasks: [] } : { hand_off: 'connect Cloudflare next' };
+   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });
   }
   json(404, { error: 'not here' });
  });
@@ -85,6 +88,19 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+
+ // The folder hint gives two commands that work from another directory.
+ const npmCache = join(root, 'npm cache');
+ for (const [settings, launcher] of [
+  [env, rer],
+  [{ ...env, npm_config_cache: npmCache, npm_command: 'exec', npm_lifecycle_event: 'npx' }, `npm_config_cache='${npmCache}' npx -y @runeditrun/rer`],
+ ]) {
+  const next = await rerBusiness(['next'], { cwd, env: settings });
+  assert.equal(next.code, 0, next.stderr);
+  const prefix = `RER_BUSINESS_STATE_DIR=${stateDir} ${launcher}`;
+  const listHint = next.stdout.split('\n').find(line => line.includes(`${prefix} list`));
+  assert.ok(listHint?.includes(`${prefix} business next`), next.stdout);
+ }
 
  const disconnected = await rerBusiness(['disconnect'], { cwd, env });
  assert.equal(disconnected.code, 0, disconnected.stderr);

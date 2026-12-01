@@ -1,3 +1,4 @@
+import { rerInvocation } from './rer-invocation.mjs';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -26,7 +27,7 @@ async function freePort(host = '127.0.0.1') {
   const probe = await probePort(host, port, { searching: true });
   if (probe.available) return port;
   // Only a port in use is skipped; any other refusal (EPERM, EACCES under a sandbox) would repeat on every pick.
-  if (probe.code !== 'EADDRINUSE' && !probe.listener) throw new Error(`Cannot check a free port on ${host}: ${probe.code ?? 'unknown error'}. Check the address or choose a port with ~/.local/bin/rer dev --port PORT.`);
+  if (probe.code !== 'EADDRINUSE' && !probe.listener) throw new Error(`Cannot check a free port on ${host}: ${probe.code ?? 'unknown error'}. Check the address or choose a port with ${rerInvocation()} dev --port PORT.`);
  }
 }
 

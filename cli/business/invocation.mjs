@@ -1,36 +1,5 @@
-import { accessSync, statSync, constants } from 'node:fs';
-import { delimiter, join, resolve, sep } from 'node:path';
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 
-const npx = 'npx -y @runeditrun/rer';
-const word = value => /^[A-Za-z0-9_./~:@%+=,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-
-function onPath(path = '') {
- // npm exec puts node_modules/.bin directories on PATH only for its own run.
- for (const directory of path.split(delimiter).filter(entry => entry && !entry.endsWith(join('node_modules', '.bin')))) {
-  const candidate = join(directory, 'rer');
-  try { accessSync(candidate, constants.X_OK); if (statSync(candidate).isFile()) return true; }
-  catch (error) { if (!['ENOENT', 'EACCES', 'ENOTDIR'].includes(error.code)) throw error; }
- }
- return false;
-}
-
-// How the person runs this rer again from their own shell in a later turn.
-// An npx run leaves nothing installed; install.sh says which launcher it ran
-// (RER_INVOKED_AS), since it adds that launcher to PATH only for itself.
-export function rerCommand(env = process.env) {
- // The running entry identifies the invocation even when its dispatcher was
- // delegated to a checkout's pinned copy in another package/cache directory.
- if ((process.argv[1] ?? '').split(sep).includes('_npx')) return npx;
- if (env.RER_INVOKED_AS) return env.RER_INVOKED_AS === 'rer' ? '~/.local/bin/rer' : word(env.RER_INVOKED_AS);
- return onPath(env.PATH) ? '~/.local/bin/rer' : npx;
-}
-
-// A rer business command the person can paste into another shell, such as a
-// terminal outside an agent sandbox: it names the state folder when one was chosen.
-export function businessCommand(verb, env = process.env) {
- const folders = ['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR'].map(key => {
-  const folder = env[key];
-  return folder && !folder.includes('\0') ? `${key}=${word(resolve(folder))} ` : '';
- }).join('');
- return `${folders}${rerCommand(env)} business ${verb}`;
+export function businessCommand(verb) {
+ return `${rerInvocation()} business ${verb}`;
 }

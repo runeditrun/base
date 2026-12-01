@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 // Child of `rer build --site` and `rer dev`: builds the seed's declared site
 // entry with the checkout's own Vite for Node (an SSR build), loads it and
 // calls its sitePages({ styles }), then writes the static run site: "/" to
@@ -35,7 +36,7 @@ const ASSETS = 'site-assets';
 
 let vite;
 try { vite = await import(pathToFileURL(createRequire(join(root, 'package.json')).resolve('vite')).href); }
-catch { fail('The run site renders with the checkout\'s own Vite. Run ~/.local/bin/rer install first.'); }
+catch { fail(`The run site renders with the checkout's own Vite. Run ${rerInvocation()} install first.`); }
 process.env.NODE_ENV ??= 'production';
 
 let contract;
