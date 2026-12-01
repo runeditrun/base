@@ -13,7 +13,7 @@ const CREDENTIAL_NAME = new RegExp(`(?:^|[_.-])(?:${CREDENTIAL_WORD})s?(?:$|[_.-
 // Keep camelCase matching separate: inline flag modifiers are unavailable in
 // Base's maintained Node 22 runtime. These names require a real case boundary.
 const CAMEL_CREDENTIAL_NAME = /[A-Za-z0-9](?:Token|Secret|Credential|Key|Pat|Dsn|Auth|Pass|Passwd|Password|Pwd|Signature|Sig|Cookie)s?(?:$|[_.-]|[A-Z0-9])/;
-const FIELD_NAME = '(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|cookie|credential|secret|signature|sig|key|pat|dsn|auth|pass)';
+const FIELD_NAME = '(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|cookie|credential|secret|signature|sig|key|pat|dsn|auth|pass)';
 const DEV_FIELD = '(?<![A-Za-z0-9])rer-(?:dev|persona)';
 // A field name may follow `_` or `-` (DB_PASSWORD, client_secret, x-api-key),
 // but not a letter or digit inside an ordinary word.
@@ -52,7 +52,7 @@ const BARE_AUTH = '\\b(?:Bearer|Basic)\\s+(?=' + AUTH_CHAR + '*[0-9+=]|[A-Za-z0-
 // the rest of a Cookie or Set-Cookie header are private.
 const AUTH_PARAMS = '(?:[A-Za-z0-9_-]+=(?:"[^"\\r\\n]*"|[^\\s",<>]+)\\s*(?:,\\s*)?)+';
 const AUTH_HEADER = '\\b(?:Proxy-)?Authorization["\']?\\s*[=:]\\s*["\']?[A-Za-z][A-Za-z0-9_-]*\\s+(?:' + AUTH_PARAMS + '|[^\\s"\'<>]+)';
-const COOKIE_HEADER = '(?<![A-Za-z0-9_-])(?:Set-)?Cookie["\']?[^\\S\\r\\n]*:[^\\S\\r\\n]*(?:[^\\s=;,"\'<>]+=[^\\s;,"\'<>]*[^\\S\\r\\n]*(?:;[^\\S\\r\\n]*)?)+';
+const COOKIE_HEADER = '(?<![A-Za-z0-9_-])(?:Set-)?Cookie["\']?[^\\S\\r\\n]*:[^\\S\\r\\n]*[^\\r\\n]+';
 // Userinfo ends at the last @ before the path, query or fragment, so a password
 // may contain @. A password containing / is recognised when the text after the
 // first : is not a port; that password is bounded and never backtracked, so

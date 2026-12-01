@@ -134,7 +134,12 @@ export async function main(argv) {
    const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
    const { RerError } = await import('../cli/errors.mjs');
    try { await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') }); }
-   catch (error) { if (!(error instanceof RerError)) throw error; process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n'); return error.exitCode; }
+   catch (error) {
+    if (!(error instanceof RerError)) throw error;
+    const message = argv.includes('--json') ? error.message : humanError(error);
+    process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    return error.exitCode;
+   }
   }
  }
  if (verb === 'queue') {
