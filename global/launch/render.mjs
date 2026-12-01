@@ -34,18 +34,18 @@ function newestLog(directory, now) {
  return newest && { path: newest.path, ago: elapsed(Math.max(0, now - newest.changed)) };
 }
 
-// A wait line. Past the time it said to allow, it says so instead of repeating
-// it: the launch is still running (its worker is alive, or this command would
-// have said it stopped), on which step and for how long, and the log whose
-// changes show that it is working. No deadline: the launch keeps going.
-export function waitLine({ current, stepMs, totalMs, directory, stopHint, now = Date.now(), load = loadavg()[0], cores = availableParallelism() }) {
- const allowed = allowedMinutes(load, cores);
- if (totalMs < allowed * 60000) return `still ${current} (${elapsed(stepMs)}). ${waitAdvice(load, cores)}; if this command is stopped, run ~/.local/bin/rer dev again to reattach.`;
+// A wait line. Once the wait passes the longest time it said to allow
+// (`promised`, in minutes), it says so from then on instead of repeating an
+// allowance: the launch is still running (its worker is alive, or this command
+// would have said it stopped), on which step and for how long, and the log
+// whose changes show that it is working. No deadline: the launch keeps going.
+export function waitLine({ current, stepMs, totalMs, overdue, promised, directory, stopHint, now = Date.now(), load = loadavg()[0], cores = availableParallelism() }) {
+ if (!overdue) return `still ${current} (${elapsed(stepMs)}). ${waitAdvice(load, cores)}; if this command is stopped, run ~/.local/bin/rer dev again to reattach.`;
  const log = directory && newestLog(directory, now);
  const quietMinutes = Math.max(5, Math.ceil(load / cores * 2));
  return [
   `still ${current} (${elapsed(stepMs)} on this step, ${elapsed(totalMs)} in all).`,
-  `That is longer than the ${allowed} minutes this said to allow${busy(load, cores) ? ` on a computer this busy (load ${Math.round(load)} on ${cores} cores)` : ''}, but the launch is still running: had it failed or stopped, this would say so.`,
+  `That is longer than this said to allow (up to ${promised} minutes)${busy(load, cores) ? ` on a computer this busy (load ${Math.round(load)} on ${cores} cores)` : ''}, but the launch is still running: had it failed or stopped, this would say so.`,
   log ? `It is working while its log keeps changing: ${log.path} last changed ${log.ago} ago.` : 'It is working while this step keeps moving.',
   `It is stuck only if neither this step nor that log has changed for ${quietMinutes} minutes; then stop it with ${stopHint} and run ~/.local/bin/rer dev again.`,
   'If this command is stopped, run ~/.local/bin/rer dev again to reattach.',
@@ -58,6 +58,8 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
  const started = Date.now();
  // The wait the person sees starts with this command (or, attached, with the launch).
  let launchStarted = Math.min(started, performance.timeOrigin);
+ // The longest wait a line has allowed, and whether the wait has passed it.
+ let promised = 0, overdue = false;
  let current = 'preparing', last = Date.now(), phaseStarted = last, currentPhase;
  const event = (name, fields) => process.stdout.write(JSON.stringify({ version: 1, verb: 'dev', event: name, ...fields }) + '\n');
  const line = text => process.stderr.write(`rer dev: ${text}\n`);
@@ -69,7 +71,14 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
  return {
   phase({ phase, message }) { if (phase !== 'note') { if (phase !== currentPhase) phaseStarted = Date.now(); currentPhase = phase; current = message; } progress(phase, message); },
   attaching(startedAt) { launchStarted = Math.min(launchStarted, startedAt); progress('attach', `attaching to the launch already preparing this checkout (started ${elapsed(Date.now() - startedAt)} ago)`); },
-  heartbeat() { const now = Date.now(); if (now - last >= quiet) progress('waiting', waitLine({ current, stepMs: now - phaseStarted, totalMs: now - launchStarted, directory, stopHint, now })); },
+  heartbeat() {
+   const now = Date.now();
+   if (now - last < quiet) return;
+   const load = loadavg()[0], cores = availableParallelism(), totalMs = now - launchStarted;
+   if (!overdue) promised = Math.max(promised, allowedMinutes(load, cores));
+   overdue ||= totalMs >= promised * 60000;
+   progress('waiting', waitLine({ current, stepMs: now - phaseStarted, totalMs, overdue, promised, directory, stopHint, now, load, cores }));
+  },
   // The dispatcher's ready event, as its own human ready lines.
   async ready(ready, { log, pid }) {
    const link = ready.openUrl ? new URL(ready.openUrl) : null;
