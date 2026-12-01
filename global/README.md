@@ -286,13 +286,18 @@ read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
 
-For a first-party release using rer's owner deploy and pinned before rer
-0.2.153, run the current launcher with `rer deploy --env-file FILE` and the
-Business's `mail.sender` answer in the
-owned 0600 file. With `MAIL_PROVIDER=rer`, the current owner deploy controller
-binds the relay settings using the release's own adapter and frozen build
-dependencies. This works with the tag's original `deploy.json`.
-Use the current launcher for the suggested `--set-secret` repair and as the deploy child of `rer business run --grant … --`, since `node_modules/.bin/rer` runs the checkout's old pin. The launcher reads the literal `MAIL_PROVIDER` input, and a secret change naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL` also selects the current controller.
+On a first-party checkout pinned to an older rer, the current launcher runs its
+Worker deploy controller when the adapter uses the pinned package’s plain
+`ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
+deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
+
+The routed controller reconciles the seed’s Cron Triggers and uses mail inputs
+the owner supplies. It does not request a Business sender automatically. To use
+the relay, pass its answer in an owned 0600 file with `--env-file FILE`. For pins
+before 0.2.153 the launcher also handles a secret change with literal
+`MAIL_PROVIDER=rer` or one naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL`.
+Use the current launcher as the deploy child of `rer business run --grant … --`.
+The checkout’s `node_modules/.bin/rer` runs its installed pin.
 
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,

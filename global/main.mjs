@@ -19,8 +19,8 @@ ${repositoryHelp}
 Inside a project (the nearest OPERATIONS.json at or above this folder, or --cwd DIR),
 commands normally run that checkout's own pinned rer: the @runeditrun/rer version its package.json
 pins (installed first for commands that run project code when node_modules holds another),
-else its vendored scripts/rer.mjs. For an older package pin, a managed deploy with MAIL_PROVIDER=rer
-uses this launcher's shared relay binding and the checkout's pinned adapter and build tools.
+else its vendored scripts/rer.mjs. A hosted deploy of a first-party seed with an older package pin
+uses this launcher's deploy controller and the seed's pinned adapter and build tools.
 
   ~/.local/bin/rer dev              Launch a first-party checkout with no setup steps: installs dependencies,
                        sets up a local owner and a free port when needed, starts the app and prints
@@ -133,11 +133,10 @@ export async function main(argv) {
   if (mode === 'package') return delegate(target, target.args);
   return (await import('../onboarding/queued-entry.mjs')).queuedCommandLine(argv.slice(1));
  }
- // A checkout that pins its own rer package runs all of it, launching included.
+ // A checkout that pins its own rer package normally runs it, launching included.
  // Until node_modules holds the pinned version (a fresh clone, or a pulled pin
  // change), a command that runs project code installs it with the frozen lockfile and then
- // runs the pinned verb, so a fresh clone checks and a changed pin deploys with
- // the pinned bytes; the zero-setup launch installs it first.
+ // runs the verb with the pinned dependencies; zero-setup launch installs them first.
  // Verbs started at once share one install, and one whose pin already looks
  // installed waits for an install still running.
  const pinned = first && mode !== 'package' ? pinnedPackage(target.root) : undefined;
