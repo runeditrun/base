@@ -8,6 +8,11 @@ dist/
 .seed/
 .cache/
 *.tsbuildinfo
+.rer-home/
+# Backups and exports hold the company's data: never commit them.
+exports/
+*.rer
+!tests/**/*.rer
 
 .rer/local/
 .rer/deploy/
