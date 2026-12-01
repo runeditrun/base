@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
 const environment = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC' });
-const run = (root, args, entry = cli, env = environment()) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout: 20000 });
+const run = (root, args, entry = cli, env = environment(), timeout = 20000) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout });
 async function project(t) {
  const root = await mkdtemp(join(tmpdir(), 'rer-independent-'));
  t.after(() => rm(root, { recursive: true, force: true }));
@@ -67,14 +68,35 @@ test('independent missing command, file, outside input and disabled required loo
  p.descriptor.commands.verify.inputs = ['task.mjs']; p.descriptor.loops = [{ id: 'required-worker', type: 'worker', required: true, enabled: false }]; await p.save(); assert.equal(p.run(['verify', '--json']).status, 3);
 });
 
-test('independent commands preserve numeric child failure and signal exits, emitting one final result', async t => {
+test('independent commands preserve child failures and diagnose slow or killed queue supervisors', async t => {
  const p = await project(t);
+ const verify = (env = p.env, ...args) => run(p.root, ['verify', '--json', ...args], cli,
+  { RER_JOBS_NICE: '0', ...env }, 60000);
  for (const [source, exitCode, childExitCode, signal] of [["process.exit(17)", 17, 17, null], ["process.kill(process.pid,'SIGTERM')", 143, null, 'SIGTERM']]) {
   await writeFile(join(p.root, 'task.mjs'), source);
-  const result = p.run(['verify', '--json']); assert.equal(result.status, exitCode);
+  const result = verify(); assert.equal(result.status, exitCode, result.error?.message ?? result.stderr);
   const output = events(result); assert.equal(output.length, 2); assert.equal(output[0].event, 'error');
   assert.deepEqual(output[1], { version: 1, verb: 'verify', event: 'result', ok: false, exitCode, childExitCode, signal });
  }
+ const preload = pathToFileURL(join(import.meta.dirname, 'fixtures/supervisor-startup.mjs')).href;
+ const withSupervisor = mode => verify(
+  { ...p.env, TMPDIR: p.env.RER_JOBS_DIR, NODE_OPTIONS: `--import=${preload}`, RER_TEST_SUPERVISOR: mode },
+  '--', 'ran after startup');
+ await writeFile(join(p.root, 'task.mjs'), "console.log(process.argv[2]);");
+ const slow = withSupervisor('slow');
+ assert.equal(slow.status, 0, slow.stderr);
+ assert.match(slow.stderr, /reading process identity/);
+ assert.match(slow.stderr, /checking the identity socket/);
+ assert.match(slow.stderr, /ran after startup/);
+ assert.equal(events(slow).at(-1).ok, true);
+ const killed = withSupervisor('killed');
+ assert.equal(killed.status, 137, killed.stderr);
+ const killedEvents = events(killed);
+ assert.equal(killedEvents.length, 2);
+ assert.match(killedEvents[0].message, /opening the identity socket.*SIGKILL/);
+ assert.match(killedEvents[0].message, /Supervisor interrupted during startup/);
+ assert.equal(killedEvents[1].ok, false);
+ assert.doesNotMatch(killed.stderr, /ran after startup/);
 });
 
 test('independent raw tail never validates project-owned port, host or help flags',async t=>{

@@ -53,6 +53,7 @@ export async function queuedCommand(command, args, options) {
     if (typeof options.onWaiting === 'function') return options.onWaiting(wait);
     return options.report?.(waitingText(wait, waitingMessage));
    },
+   onStartup: options.report,
    onStarted: () => options.report(`Heavy job admitted: ${options.label}`) });
   if (result.supervisorEnded) options.report?.(result.error);
   return result;

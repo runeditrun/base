@@ -16,13 +16,16 @@ function stop() {
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 process.on('disconnect', stop);
-const lifetime = await identity();
+const lifetime = await identity({
+  socket: process.argv[4],
+  onPhase: phase => process.send({ phase })
+});
 process.send({ ready: { ...lifetime.info, marker, pgid: process.pid } });
 process.on('message', message => {
   if (started || stopping || !message.command) return;
   started = true;
   const child = spawn('/usr/bin/nice', ['-n', String(message.nice), ...message.command],
-    { cwd: message.cwd, env: { ...process.env, RER_JOB_MEMBERSHIP: message.membership }, stdio: 'inherit' });
+    { cwd: message.cwd, env: { ...process.env, RER_JOB_MEMBERSHIP: message.membership }, stdio: ['inherit', 'inherit', message.directStderr ? 4 : 'inherit'] });
   child.once('error', error => process.send?.({ done: { code: 127, error: error.message } }));
   child.once('exit', (code, signal) => {
     if (process.connected) process.send({ done: { code, signal } });
