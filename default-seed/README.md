@@ -20,12 +20,15 @@ forces a full check, while `pnpm run build` builds the real Worker and assets.
 ## Run it locally
 
 With Node 22 or later, run `rer` through npx from this seed's root; nothing is
-installed and PATH is untouched. `npx -y --cache .rer-home/npm @runeditrun/rer@latest dev` alone launches it:
+installed and PATH is untouched. `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev` alone launches it:
 it installs dependencies, sets up a local owner on a free port, starts the app and
 prints `RER_READY` and a sign-in link. Without Node, the installer script
 (`curl -fsSL https://runeditrun.com/install.sh | sh`) brings its own. A person who
 wants a bare `rer` can run `npx -y @runeditrun/rer cli install`; below,
-`rer VERB` is `npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB` otherwise.
+`rer VERB` is `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB` otherwise.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes, which the first command in `RUN-LOCALLY.md` prints (`@latest` can name a version npm
+cannot install yet for minutes after each publish).
 To install for a real owner, run the verbs yourself:
 
 ```sh

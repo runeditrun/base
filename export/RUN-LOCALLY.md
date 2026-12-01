@@ -7,23 +7,29 @@ Allow roughly 500 MB–1 GB of downloads and 1–3 GB of disk space for a first 
 Start a published seed with one line (Node 22 or later; git is required; rer brings pnpm):
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest dev <owner/repo>
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev <owner/repo>
 ```
 
-For example, use `npx -y --cache .rer-home/npm @runeditrun/rer@latest dev just-every/run-inkwell`.
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line above and write that number into every command, as rer's own
+messages do.
+
+For example, use `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-inkwell`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
 contents arrive as a checkout needs them), so `git checkout <tag>` adopts an
 older release. To set up without starting, use
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest setup <owner/repo>`. To start the seed again later, run
-`cd <repo> && npx -y --cache .rer-home/npm @runeditrun/rer@latest dev`. Without Node 22 or later, use
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION setup <owner/repo>`. To start the seed again later, run
+`cd <repo> && npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev`. Without Node 22 or later, use
 `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev <owner/repo>`: it
 brings its own Node and installs `rer` in `~/.local/bin`, editing no shell
 profile (its last lines say how to put it on PATH; `"$HOME/.local/bin/rer" cli path`
 shows the line for your shell). A person who wants a bare `rer` can also run
 `npx -y @runeditrun/rer cli install`. The installer's Node stays private to `rer`:
 it puts no `node`, `npm` or `npx` on PATH. In the rest of this file `rer VERB`
-means `npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB` run from the checkout, or a bare `rer VERB`
+means `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB` run from the checkout, or a bare `rer VERB`
 if you installed it. First-party commands fetch and verify
 the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed. That pnpm stays
@@ -32,11 +38,11 @@ off PATH, so where a project's docs say `pnpm run X -- ARGS`, run
 `rer run` alone lists the scripts.
 
 Downloaded JavaScript tools also run with rer's runtime. Open the
-folder containing the file and run `npx -y --cache .rer-home/npm @runeditrun/rer@latest run --script ./tool.mjs`
+folder containing the file and run `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION run --script ./tool.mjs`
 followed by its arguments. For the Oncall PagerDuty exporter, from Downloads:
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest run --script ./oncall-export.mjs pagerduty
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION run --script ./oncall-export.mjs pagerduty
 ```
 
 This uses the Node running `rer`. It
@@ -172,7 +178,7 @@ ports in one browser each keep their own sign-in.
 A first `rer setup` without `--port` saves the first free port from 8787 and prints
 it in one line; it never saves a port another process listens on, on any
 address. To move a checkout whose saved port is held by another checkout (or
-by nothing), run `npx -y --cache .rer-home/npm @runeditrun/rer@latest dev --port N` in it: only the saved port
+by nothing), run `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --port N` in it: only the saved port
 changes, its owner and data are kept, no reset is needed, and the app starts
 there. A refusal for a busy port names the process or checkout that holds it
 and gives that exact command with a free port. A first start whose port another

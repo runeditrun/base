@@ -1,6 +1,6 @@
 import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
-// rer update [--version X]: move this rer to the registry's latest version (or
-// X), the way it was installed. A user install (npx or install.sh) downloads,
+// rer update [--version X]: move this rer to the settled version (the newest npm
+// has listed for 10 minutes, registry.mjs) or X, the way it was installed. A user install (npx or install.sh) downloads,
 // verifies and switches atomically through the new package's own
 // `rer cli install`, keeping its channel; a failed or mismatched download
 // leaves the current version selected. An npm global install runs npm for its
@@ -14,7 +14,7 @@ import { layout } from '../cli/layout.mjs';
 import { channelOf } from '../cli/status.mjs';
 import { ownManifest, ownRoot, packageDigest, packageName } from '../package-info.mjs';
 import { readPackage, writePackage } from './archive.mjs';
-import { compareVersions, packageMetadata, pickRelease, registryUrl, UpdateFailure } from './registry.mjs';
+import { compareVersions, packageMetadata, pickRelease, registryUrl, settleMinutes, UpdateFailure } from './registry.mjs';
 
 const usage = `Usage: ${rerInvocation()} update [--version X]\n`;
 
@@ -68,7 +68,7 @@ export async function update(args) {
  try {
   const release = pickRelease(await packageMetadata(), options.version);
   if (!options.version && compareVersions(current, release.version) > 0) {
-   process.stdout.write(`rer ${current} is newer than the latest published version (${release.version}); nothing changed. ${rerInvocation()} update --version ${release.version} installs that one.\n`);
+   process.stdout.write(`rer ${current} is newer than ${release.version}, the newest rer npm has listed for ${settleMinutes} minutes; nothing changed. ${rerInvocation()} update --version ${release.version} installs that one.\n`);
    return 0;
   }
   // The same version counts as current only with the same contents: a

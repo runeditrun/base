@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.163
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One rer version per session, never one npm cannot install yet
+
+- For minutes after each publish, `npx @runeditrun/rer@latest` failed with `ETARGET No matching version found for @runeditrun/rer@<new>` while `npm view` already named it (0.2.160, an outside agent's walk). npx re-reads the short package document that resolves `latest` on every run, then installs from the full document, which npm keeps in its own cache for up to 300 s; a cache that had fetched it in the five minutes before a publish could not install the new version. The new tarball itself has also answered 404 for minutes (0.2.156, 0.2.157). One rule now names the version to use: the newest npm has listed for at least 10 minutes, no newer than `latest`. `rer update`, its notice and `install.sh` install that version (`--version X` and `RER_VERSION=X` still pin X).
+- Every next command rer prints when run through npx names the running launcher pinned (`npx -y --cache .rer-home/npm @runeditrun/rer@<its version> …`), not `@latest`, so a session stays on the version it started with; a checkout's own pinned rer prints the launcher's version too.
+- Base's AGENTS, README, RUN-LOCALLY, OPERATIONS and SEED-COMMAND-CONTRACT pages (Base, the default seed, the seed export and the foundation template) run rer as `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, one `VERSION` per session, printed by `npm view @runeditrun/rer time dist-tags --json` piped into the one-line picker they give.
+
 ## 0.2.162
 
 Signed: Run Edit Run fleet, 2026-12-01.

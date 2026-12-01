@@ -18,14 +18,14 @@ When adding data move-in, mount the shared door and build `/app/import` before
 publishing that workflow; do not add a separate importer. Follow Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
-Start a fresh copy with one line: `npx -y --cache .rer-home/npm @runeditrun/rer@latest dev just-every/run-foundation`
-(set up only: `npx -y --cache .rer-home/npm @runeditrun/rer@latest setup just-every/run-foundation`; without
+Start a fresh copy with one line: `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-foundation`
+(set up only: `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION setup just-every/run-foundation`; without
 Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-foundation`).
 It clones, installs, sets up a local owner and starts the app; to start it again
-later, run `cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@latest dev`. Run all other
+later, run `cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev`. Run all other
 first-party operations from the composed, runnable edition checkout the same way
-(`rer VERB` below is `npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB`; a person may install a bare
-`rer` with `npx -y @runeditrun/rer cli install`). The detailed flags and
+(`rer VERB` below is `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB`; a person may install a bare
+`rer` with `npx -y @runeditrun/rer cli install`). `VERSION` is one rer version for the whole session: the newest npm has listed for at least 10 minutes, which the first command in `RUN-LOCALLY.md` prints (`@latest` can name a version npm cannot install yet for minutes after each publish). The detailed flags and
 effects are in `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md`.
 
 To install for a real owner instead, run the verbs yourself inside the checkout:

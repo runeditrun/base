@@ -23,18 +23,24 @@ publishing that workflow; do not add a separate importer. Follow Base's
 Start it with one line:
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@latest dev just-every/run-foundation
+npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
+npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-foundation
 ```
+
+`VERSION` is one rer version for the whole session: the newest npm has listed for at least
+10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
+Print it once with the first line above and write that number into every command, as rer's own
+messages do.
 
 It clones the repository into `run-foundation`, installs the pinned
 dependencies, sets up a local owner on a free port, starts the real app and
 prints `RER_READY` and a sign-in link. To set up without starting, run
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest setup just-every/run-foundation`. Without Node 22 or
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION setup just-every/run-foundation`. Without Node 22 or
 later, run `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-foundation`
 instead; it brings its own Node. To start it again later, run
-`cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@latest dev`. A person who wants a bare `rer`
+`cd run-foundation && npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev`. A person who wants a bare `rer`
 can run `npx -y @runeditrun/rer cli install`; below, `rer VERB` is
-`npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB` otherwise.
+`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION VERB` otherwise.
 
 This edition is runnable after composition. Inside the composed edition's
 checkout, to install for a real owner, run the verbs yourself:

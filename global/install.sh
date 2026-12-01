@@ -6,7 +6,9 @@
 #
 # It reads the version, tarball and sha512 integrity from the npm registry
 # (npm_config_registry, default https://registry.npmjs.org; RER_VERSION=X pins an
-# exact version, otherwise latest), verifies the download, refuses archives with
+# exact version, otherwise the newest version npm has listed for at least 10
+# minutes, no newer than latest: for minutes after a publish npm cannot serve the
+# new tarball yet; rer update uses the same rule), verifies the download, refuses archives with
 # absolute paths, .. entries, links or devices (and anything tar could read
 # differently from this script's own check), and installs through the
 # package's own `rer cli install`: the same layout as
@@ -82,9 +84,13 @@ var wanted = process.argv[3];
 function stop(message) { process.stderr.write('rer install: ' + message + '\n'); process.exit(1); }
 var metadata;
 try { metadata = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); } catch (error) { stop('the registry answered with something that is not package metadata.'); }
-var version = wanted || (metadata['dist-tags'] || {}).latest;
+var time = metadata.time || {}, latest = time[(metadata['dist-tags'] || {}).latest];
+var settled = Object.keys(metadata.versions || {}).filter(function (v) {
+ return time[v] && latest && time[v] <= latest && Date.now() - Date.parse(time[v]) >= 10 * 60000;
+}).sort(function (a, b) { return Date.parse(time[a]) - Date.parse(time[b]); }).pop();
+var version = wanted || settled;
 var release = (metadata.versions || {})[version];
-if (!release) stop(wanted ? 'version ' + wanted + ' of @runeditrun/rer is not published.' : 'the registry names no latest version of @runeditrun/rer.');
+if (!release) stop(wanted ? 'version ' + wanted + ' of @runeditrun/rer is not published.' : 'the registry lists no version of @runeditrun/rer published 10 or more minutes ago, up to latest.');
 var dist = release.dist || {};
 if (!/^sha512-[A-Za-z0-9+\/]+=*$/.test(dist.integrity || '')) stop('the registry gives no sha512 integrity for ' + version + '.');
 if (!dist.tarball) stop('the registry gives no tarball for ' + version + '.');

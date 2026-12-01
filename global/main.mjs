@@ -52,8 +52,9 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
   ${rerInvocation()} cli install      Install this package for the current user in your user bin directory.
   ${rerInvocation()} cli path         Show the shell step that makes a bare rer work in new terminals.
   ${rerInvocation()} cli uninstall    Remove the launcher and the install root; ~/.rer is untouched.
-  ${rerInvocation()} update           Move to the latest published rer (--version X for an exact one), the way it
-                       was installed: npx and install.sh installs switch atomically, npm installs run npm.
+  ${rerInvocation()} update           Move to the newest rer npm has listed for 10 minutes (--version X for an exact
+                       one), the way it was installed: npx and install.sh installs switch atomically,
+                       npm installs run npm.
   ${rerInvocation()} --version        Print this rer's version; inside a checkout, also the version the checkout pins.
   ${rerInvocation()} queue NAME -- COMMAND [ARGS]
                        Run COMMAND once this computer's job queue admits it (heavy package scripts
