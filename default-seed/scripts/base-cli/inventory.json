@@ -225,7 +225,7 @@
     },
     "process-cleanup.mjs": {
       "source": "onboarding/process-cleanup.mjs",
-      "sha256": "7a51918592c1f241434d22b2813c9c3cb0945df056719803a0ba991ccff8eaba"
+      "sha256": "c412303d483ed39bacbb96450af936364b0e8cd8c3ec04b64f9a60f56bc237cf"
     },
     "process-diagnostics.mjs": {
       "source": "onboarding/process-diagnostics.mjs",
@@ -233,11 +233,11 @@
     },
     "process-scope.mjs": {
       "source": "onboarding/process-scope.mjs",
-      "sha256": "d33ba3b90be242e7b6bd0c734fbff793f0ae84df2cffad5834f41062c98a3b72"
+      "sha256": "fd30aa7d01f10ea779b1dee5c97df4115cac170e72208e42539e4b31dd81c934"
     },
     "process-table.mjs": {
       "source": "onboarding/process-table.mjs",
-      "sha256": "6ce0568487c59076c891c8c6ab16f3eebee30bfeedfdaad7e44838b66ab4c813"
+      "sha256": "f3fff189637c5e694ea53e6c23609b100e1693e5621656ce9a30d5e0c5fbc657"
     },
     "process-tree.mjs": {
       "source": "onboarding/process-tree.mjs",
@@ -1107,7 +1107,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "7955f884c97e97210ad3aa9e8ac27521a9489fb349812d311f6198aaacb8c36a"
+      "sha256": "e65baf03cbde08bfe3b6974df71d04ece5df20bedd893417c3d6b561ce437422"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
@@ -1327,7 +1327,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "06ac449cf2243ae53e854ae475fbd5da1a317785c612631db72cc96bc80ab371"
+      "sha256": "c0127d4de8165bd6d6744e301e41bad521d1b210029dc5a62f2f6b8cd9c2693f"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
@@ -4187,7 +4187,7 @@
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
-      "sha256": "7ccc5569b720187e782c3ab5636d7201ea565638212529dbbb102f87aa9f5d39"
+      "sha256": "7011335bed9c6f7dc030c2dd3b578cd7c95a4460f72417f2e1d78ad8dfb317e1"
     },
     "modules/job-queue/resources.mjs": {
       "source": "modules/job-queue/resources.mjs",

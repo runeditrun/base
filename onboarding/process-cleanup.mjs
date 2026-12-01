@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { inspectionMs, readProcessIdentity, readProcessTable, sameBirth, validPid } from './process-table.mjs'
+import { inspectionMs, readProcessIdentity, readProcessTable, sameBirth, untilAnswered, validPid } from './process-table.mjs'
 import { readOwnedTree } from './process-tree.mjs'
 
 const graceMs = 1000
@@ -20,7 +20,7 @@ export async function stopOwnedGroup(child, signal, ownership) {
   const deadline = Date.now() + cleanupMs
   // Even callers without a prior capture must establish actual ancestry. A
   // same-PGID sibling is not ours, and a lost launcher cannot establish custody.
-  ownership ??= await readOwnedTree(child)
+  ownership ??= await untilAnswered(timeout => readOwnedTree(child, [], timeout))
   const inspect = async (timeout) => {
     const current = await readOwnedTree(child, ownership, timeout)
     // Retain departed group leaders as provenance, not as signal targets.
@@ -33,18 +33,25 @@ export async function stopOwnedGroup(child, signal, ownership) {
   let lastGroup = []
 
   // Every inspection gets its full bound (and process-table's extension): a
-  // slow but complete read is still a valid observation. The cleanup deadline
-  // ends the loop below, and only processes observed alive at it fail cleanup.
+  // slow but complete read is still a valid observation, and one that runs out
+  // of time is looked at again (untilAnswered), never read as an empty group.
+  // The cleanup deadline ends the loop below, and only processes observed alive
+  // at it fail cleanup.
   const snapshot = async () => {
-    const current = await inspect(inspectionMs)
+    const current = await untilAnswered(inspect)
     lastGroup = current
     return current
   }
-  const send = async (member, name, requireLeaf = true) => {
+  // An identity read that ran out of time is unknown: no signal is sent, and the
+  // next outer scan looks again. The final resume (strict) reports it instead.
+  const identified = read => read.catch(error => { if (error?.inspectionExpired) return; throw error })
+  const send = async (member, name, requireLeaf = true, strict = false) => {
     // Recheck both identity and children immediately before each numeric PID
     // signal. Never send a negative/group signal that can kill parents first.
-    const current = requireLeaf ? await readProcessTable(inspectionMs) : []
-    const target = await readProcessIdentity(member.pid, inspectionMs)
+    const read = strict ? (value) => value : identified
+    const current = requireLeaf ? await read(readProcessTable(inspectionMs)) : []
+    const target = await read(readProcessIdentity(member.pid, inspectionMs))
+    if (!current || !target) return false
     if (!sameBirth(member, target) || isZombie(target)) return false
     if (requireLeaf && !isLeaf(target, current)) return false
     if (name === 'SIGKILL' && !isStopped(target)) return false
@@ -65,7 +72,7 @@ export async function stopOwnedGroup(child, signal, ownership) {
   // until scoped/ancestry discovery establishes its own full identity.
   const leader = ownership.find(member => member.pid === pgid)
   if (leader && child.exitCode == null && child.signalCode == null) {
-    const live = await readProcessIdentity(pgid, inspectionMs)
+    const live = await identified(readProcessIdentity(pgid, inspectionMs))
     if (sameBirth(leader, live) && live.ppid === process.pid && !isZombie(live)) {
       try { process.kill(pgid, signal); signalled.set(key(live), Date.now()) }
       catch (error) { if (error.code !== 'ESRCH') throw new Error(`Could not send ${signal} to owned process ${pgid}.`) }
@@ -123,7 +130,7 @@ export async function stopOwnedGroup(child, signal, ownership) {
     // Inspection/signalling failures must not leave a process suspended.
     const errors = []
     for (const member of stopped.values()) {
-      try { await send(member, 'SIGCONT', false) } catch (error) { errors.push(error) }
+      try { await send(member, 'SIGCONT', false, true) } catch (error) { errors.push(error) }
     }
     // Preserve the original failure while reporting a failure to resume an owned process.
     // eslint-disable-next-line no-unsafe-finally
