@@ -20,7 +20,8 @@ publishing that workflow; do not add a separate importer. Follow Base's
 
 ## Launch for review
 
-When asked to launch, run or review this app, run this from the checkout root
+When asked to launch, run or review this app as it is (a local look; nothing is
+being set up for a company), run this from the checkout root
 and nothing else:
 
 ```sh
@@ -30,8 +31,9 @@ rer dev
 - It installs and sets up a fresh checkout by itself and prints progress; a
   first launch can take several minutes. Give the shell tool at least 10
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
-- Never run install, setup, reset or deploy for this, and never ask for an
-  email, port, password or answers file.
+- Never run install, setup, reset or deploy for a review launch, and never ask
+  for an email, port, password or answers file. These rules cover review
+  launches only, not setting the seed up for a company (next section).
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -41,6 +43,15 @@ rer dev
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+
+## Set up for a company
+
+To set this seed up for a company (its name, brand and data, a deploy to its own
+Cloudflare account, or a connection to the company's own agent), do not use the
+review launch above. Follow
+[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
+its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
+company's name and details is right.
 
 ## Run it locally
 
