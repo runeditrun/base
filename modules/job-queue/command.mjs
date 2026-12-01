@@ -70,7 +70,7 @@ export async function execute(command, job, config, adopt, signal, onStarted, op
         else if (readiness && !readiness.exit) readiness.exit = { code: child.exitCode, signal: child.signalCode };
       }
       try { await options.cleanup?.(child,outcome); }
-      finally { if (owner) await stopGroup(owner, config.killGraceMs); }
+      finally { if (owner) await stopGroup(owner, config.killGraceMs, () => !ended()); }
       // Its group is stopped; output still arriving on a dead supervisor's pipes
       // comes from escaped descendants, which the caller's cleanup stops.
       if (outcome?.supervisorEnded) { child.stdout?.destroy(); child.stderr?.destroy(); }

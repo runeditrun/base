@@ -7,13 +7,11 @@ const execute = promisify(execFile);
 // A read that fails (as opposed to finding no such process, which is null) is
 // marked processUnread: the process is unknown, never gone.
 const unread = error => Object.assign(error, { processUnread: true });
-// A sandbox (Codex workspace-write on macOS) refuses to start ps at all. The
-// kernel still answers whether a PID exists, so the read keeps that answer and
-// marks the start time `unverified`: every rer in that sandbox records and
-// compares the same value, and a process is never taken for another by a start
-// time nobody could read. rer says so once, in one line.
+// Older records can have the sentinel instead of an observed birth. Treat it
+// as missing evidence on either side of a comparison.
 export const unverifiedStart = 'unverified';
-export const refusedByHost = error => /^spawn/.test(error?.syscall ?? '') && ['EPERM', 'EACCES'].includes(error.code);
+export const refusedByHost = error => [126, 127, 'EPERM', 'EACCES', 'ENOENT'].includes(error?.code);
+export const ownStart = Math.floor(Date.now() - process.uptime() * 1000);
 let refusalNoted = false;
 // The line is said once per command: the rer that says it marks its environment,
 // and the rer commands it starts inherit the mark.
@@ -21,15 +19,25 @@ export function noteRefusal() {
   if (refusalNoted || process.env.RER_PROCESS_TABLE_REFUSED === '1') return;
   refusalNoted = true;
   process.env.RER_PROCESS_TABLE_REFUSED = '1';
-  process.stderr.write('rer: this computer does not let rer list processes (ps is refused, as in a sandbox); rer goes on with the processes it started itself and checks other rer processes by PID alone.\n');
+  process.stderr.write('rer: this computer does not let rer list processes (ps is unavailable). Rer checks its own processes using their recorded identities and kernel liveness.\n');
 }
-function existing(pid) {
-  noteRefusal();
-  try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return null; if (error.code !== 'EPERM') throw error; }
-  return { pid, start: unverifiedStart, zombie: false, title: undefined };
+export function pidExists(pid) {
+  if (!Number.isInteger(pid) || pid < 1 || pid > 0x7fffffff) throw Error('Invalid process PID');
+  try { process.kill(pid, 0); }
+  catch (error) { if (error.code === 'ESRCH') return false; if (error.code !== 'EPERM') throw error; }
+  return true;
 }
 
-export async function processInfo(pid) {
+// A Node stamp is slightly later than its kernel birth. A later observed
+// birth proves replacement; an earlier one cannot prove ownership.
+export function replaced(owner, current) {
+  if (current.start === unverifiedStart || current.start === undefined) return false;
+  if (owner.start && owner.start !== unverifiedStart && !Number.isFinite(owner.start)) return current.start !== owner.start;
+  const stamp = owner.startedAt ?? owner.start;
+  return process.platform === 'darwin' && Number.isFinite(stamp) && Date.parse(current.start + ' UTC') > stamp;
+}
+
+export async function processInfo(pid, { quiet = false } = {}) {
   if (!Number.isInteger(pid) || pid < 1) throw Error('Invalid process PID');
   if (process.platform === 'linux') {
     try {
@@ -43,11 +51,17 @@ export async function processInfo(pid) {
   if (process.platform !== 'darwin') throw Error('Job queue supports macOS and Linux');
   try {
     const { stdout } = await execute('/bin/ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'stat=', '-o', 'command='],
-      { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } });
+      { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, timeout: 5000, killSignal: 'SIGKILL' });
     const match = stdout.trim().match(/^(.{24})\s+(\S+)\s+(.*)$/);
     if (!match) throw Error(`Cannot inspect process ${pid}`);
     return { pid, start: match[1], zombie: match[2].startsWith('Z'), title: match[3] };
-  } catch (error) { if (error.code === 1) return null; if (refusedByHost(error)) return existing(pid); throw unread(error); }
+  } catch (error) {
+    if (refusedByHost(error) || error.code === 1 && !error.stderr?.trim()) {
+      if (!quiet && refusedByHost(error)) noteRefusal();
+      return pidExists(pid) ? { pid, start: unverifiedStart, zombie: false, title: undefined } : null;
+    }
+    throw unread(error);
+  }
 }
 
 export function signalGroup(pgid, signal) {
@@ -55,12 +69,12 @@ export function signalGroup(pgid, signal) {
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
 }
 
-async function groupLive(pgid) {
+export async function groupLive(pgid) {
   if (process.platform === 'darwin') {
     let stdout;
-    // Where ps is refused, killpg's EPERM is the only answer: no member rer may signal.
-    try { ({ stdout } = await execute('/bin/ps', ['-A', '-o', 'pgid=', '-o', 'stat='])); }
-    catch (error) { if (refusedByHost(error)) return false; throw error; }
+    // Where ps is refused, killpg's EPERM cannot establish an empty group.
+    try { ({ stdout } = await execute('/bin/ps', ['-A', '-o', 'pgid=', '-o', 'stat='], { timeout: 5000, killSignal: 'SIGKILL' })); }
+    catch (error) { if (refusedByHost(error)) return undefined; throw error; }
     // A member already exiting (stat flag E) cannot be signalled and is ending,
     // like a zombie; killpg answers EPERM for a group of only such members.
     return stdout.trim().split('\n').some(line => {
@@ -83,26 +97,34 @@ export async function deliverGroupSignal(pgid, signal, { send = signalGroup, liv
   catch (error) {
     // Darwin excludes zombies in killpg and can return EPERM for a stopped group.
     // Completion requires independent evidence; a live/unknown group stays held.
-    if (error.code === 'EPERM' && !await live(pgid)) return false;
+    if (error.code === 'EPERM' && await live(pgid) === false) return false;
     throw error;
   }
 }
 
 // A group ID cannot be reused while the old group has surviving members (POSIX).
 // A live replacement leader is never signalled; both platforms check its unique title.
-export async function stopGroup(owner, graceMs) {
+export async function stopGroup(owner, graceMs, ownsChild = () => false) {
   if (!owner?.pgid) return;
   if (!Number.isInteger(owner.pgid) || owner.pgid < 2 || owner.pgid !== owner.pid)
     throw Error('Invalid lease process group');
-  const current = await processInfo(owner.pid);
-  if (current && !current.zombie && (current.start !== owner.start
-    || (owner.marker && current.title && !current.title.includes(owner.marker)))) return;
+  const maySignal = async () => {
+    if (ownsChild() || !pidExists(owner.pid)) return true;
+    const current = await processInfo(owner.pid);
+    if (!current) return true;
+    if (replaced(owner, current)) return false;
+    if (!current.zombie && owner.marker && current.title) return current.title.includes(owner.marker);
+    if (current.start !== unverifiedStart && current.start === owner.start) return true;
+    // If the group really has gone, there is nothing left to stop. No other
+    // answer grants authority over a live PID whose birth could not be read.
+    if (!await deliverGroupSignal(owner.pgid, 0)) return false;
+    throw Error('Cannot confirm custody of the remaining job process group');
+  };
+  if (!await maySignal()) return;
   if (await deliverGroupSignal(owner.pgid, 'SIGTERM')) {
     await delay(graceMs);
     // Check again immediately before escalation, including the recycled PID case.
-    const after = await processInfo(owner.pid);
-    if (after && !after.zombie && (after.start !== owner.start
-      || (owner.marker && after.title && !after.title.includes(owner.marker)))) return;
+    if (!await maySignal()) return;
     await deliverGroupSignal(owner.pgid, 'SIGKILL');
   }
 }

@@ -122,7 +122,8 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    let live=false;
    // Other roots remain counted under their existing lifetime protocol; this
    // client never acquires stop/recovery authority over those live records.
-   if(record.checkout!==checkout||record.owner?.checkout===record.checkout&&current&&current.title===record.owner.command){
+   if(record.checkout!==checkout||record.owner?.checkout===record.checkout&&current&&
+      (current.title===undefined||record.owner.command===undefined||current.title===record.owner.command)){
     try{live=await alive(record.owner);}catch(error){unknown=Boolean(error?.processUnread);}
    }
    if(live||unknown) kept.push(record);

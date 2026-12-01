@@ -30,11 +30,10 @@ async function cleanup(child, state, timeoutMs) {
     const deadline = performance.now() + budgetMs
     do {
       try {
-        const live = state.posix ? await liveOwnedGroup(state.pid, Math.max(1, Math.min(1000, deadline - performance.now()))) : !state.exited && !state.error
+        const live = state.posix ? await liveOwnedGroup(state.pid) : !state.exited && !state.error
         if (state.closed && !live) return { settled: true, deadlineExpired: false }
       } catch (error) {
-        // Even a ps timeout at our deadline retains its actual cause. The
-        // elapsed deadline and inspection failure are both visible outcomes.
+        // Preserve the cause of an inspection failure alongside the deadline.
         errors.push(failure(`group inspection failed: ${thrownMessage(error)}`, error))
         // Inspection failure is never proof of an empty group. Still allow
         // bounded signal delivery after KILL before releasing pipe endpoints.

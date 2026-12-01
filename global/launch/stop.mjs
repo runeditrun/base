@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import { processInfo } from '../../modules/job-queue/processes.mjs';
+import { processInfo, replaced, unverifiedStart } from '../../modules/job-queue/processes.mjs';
 import { readProcessTable, sameBirth } from '../../onboarding/process-table.mjs';
 import { delegate } from '../delegate.mjs';
 import { liveServers } from '../registry.mjs';
@@ -24,7 +24,7 @@ export async function stopLaunch(target, devArgs, { checkout, directory }) {
  const verified = holder && await verifiedWorker(holder, checkout);
  const launch = verified ? await tree([holder]) : [];
  if (verified) await endWorker(holder, checkout);
- else if (holder) {
+ else if (holder && verified !== undefined) {
   await rm(join(directory, 'worker.json'), { force: true });
   process.stderr.write(`Dropped foreign or unverified launch worker entry for ${checkout}; no signal was sent.\n`);
  }
@@ -52,6 +52,7 @@ async function verifiedWorker(holder, checkout) {
  if (!Number.isSafeInteger(holder.pid) || holder.pid < 2 || typeof holder.token !== 'string') return false;
  const current = await processInfo(holder.pid);
  const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
+ if (current?.start === unverifiedStart) return undefined;
  return Boolean(current && !current.zombie && current.start === holder.start
   && holder.checkout === checkout && current.title === holder.command
   && current.title.includes(`${worker} ${checkout} ${holder.token} `));
@@ -75,7 +76,9 @@ async function tree(identities) {
  for (const identity of identities) {
   if (!identity?.pid || !identity.start) continue;
   const current = await processInfo(identity.pid);
-  if (current && !current.zombie && current.start === identity.start) roots.add(identity.pid);
+  // A registry owner enters only after the control socket authenticated it.
+  if (current && !current.zombie && current.start !== unverifiedStart &&
+      (current.start === identity.start || identity.socket && !replaced(identity, current))) roots.add(identity.pid);
  }
  if (!roots.size) return [];
  const table = await readProcessTable(), found = table.filter(entry => roots.has(entry.pid));

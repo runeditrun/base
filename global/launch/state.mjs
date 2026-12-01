@@ -11,7 +11,7 @@
 //   pin-install.json  the process installing the checkout's pinned rer package
 import { appendFile, link, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { processInfo } from '../../modules/job-queue/processes.mjs';
+import { ownStart, processInfo, replaced } from '../../modules/job-queue/processes.mjs';
 import { serversDirectory } from '../registry.mjs';
 import { launchRedaction } from './capture.mjs';
 
@@ -29,7 +29,7 @@ async function readJson(path) { try { return JSON.parse(await readFile(path, 'ut
 async function live(holder) {
  if (!holder?.pid) return false;
  const current = await processInfo(holder.pid);
- return Boolean(current && !current.zombie && current.start === holder.start);
+ return Boolean(current && !current.zombie && !replaced(holder, current));
 }
 
 export async function liveWorker(directory) {
@@ -56,7 +56,7 @@ async function linkClaim(path, record) {
 export async function claimPort(port, env = process.env) {
  const directory = join(serversDirectory(env), 'launches', 'ports'), path = join(directory, `${port}.json`);
  await mkdir(directory, { recursive: true, mode: 0o700 });
- const { start } = await processInfo(process.pid);
+ const start = process.platform === 'linux' ? (await processInfo(process.pid)).start : ownStart;
  for (let attempt = 0; attempt < 2; attempt++) {
   if (await linkClaim(path, { pid: process.pid, start })) return { release: async () => { if ((await readJson(path))?.pid === process.pid) await rm(path, { force: true }); } };
   if (await live(await readJson(path))) return undefined;
@@ -74,7 +74,8 @@ const pause = () => new Promise(resolveWait => setTimeout(resolveWait, 200));
 
 export async function claimPinInstall(checkout, { env = process.env, signal, onWait } = {}) {
  await launchDirectory(checkout, env);
- const path = pinInstallPath(checkout, env), { start } = await processInfo(process.pid);
+ const path = pinInstallPath(checkout, env);
+ const start = process.platform === 'linux' ? (await processInfo(process.pid)).start : ownStart;
  for (let waited = false; ; ) {
   signal?.throwIfAborted();
   if (await linkClaim(path, { pid: process.pid, start })) return async () => { if ((await readJson(path))?.pid === process.pid) await rm(path, { force: true }); };
