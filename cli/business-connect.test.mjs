@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,9 +12,10 @@ import { credentialHandle } from './business/state.mjs';
 const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
-function rerBusiness(args, { cwd, env }) {
+function rerBusiness(args, { cwd, env, input }) {
  return new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+  if (input !== undefined) child.stdin.end(input);
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
   child.on('error', reject);
@@ -114,6 +115,30 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(upper.code, 2); assert.match(upper.stderr, /Unknown flag --Grant_Id\. Use --grant-id\./);
  const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
  assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
+
+ // --args-file reads the arguments from an owner-only file or stdin, so sign-in data stays off the command line.
+ const secret = { email: 'owner@example.test', code: 'sign-in-code-123456' }, argsPath = join(root, 'args.json');
+ await writeFile(argsPath, JSON.stringify(secret), { mode: 0o600 });
+ const fromFile = await rerBusiness(['call', 'read_handover', '--args-file', argsPath, '--grant_id', 'g1', '--json'], { cwd, env });
+ assert.equal(fromFile.code, 0, fromFile.stderr);
+ assert.deepEqual(JSON.parse(fromFile.stdout).got, { ...secret, grant_id: 'g1' });
+ const fromStdin = await rerBusiness(['call', 'read_handover', '--args-file', '-', '--json'], { cwd, env, input: JSON.stringify(secret) });
+ assert.equal(fromStdin.code, 0, fromStdin.stderr);
+ assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
+ await chmod(argsPath, 0o644);
+ const open = await rerBusiness(['call', 'read_handover', '--args-file', argsPath], { cwd, env });
+ assert.equal(open.code, 2); assert.ok(open.stderr.includes(`chmod 600 '${argsPath}'`), open.stderr);
+ assert.ok(!open.stderr.includes(secret.code) && !open.stdout.includes(secret.code));
+ await chmod(argsPath, 0o600);
+ for (const [flags, input, message] of [
+  [['--args-file', join(root, 'none.json')], undefined, /No file at .*none\.json/],
+  [['--args-file', '-'], '{"email":', /stdin is not valid JSON/],
+  [['--args-file', argsPath, '--args', '{}'], undefined, /both by --args and by --args-file/],
+  [['--args-file', argsPath, '--email', 'x'], undefined, /email is given both as a flag and in --args or --args-file/],
+ ]) {
+  const refused = await rerBusiness(['call', 'read_handover', ...flags], { cwd, env, input });
+  assert.equal(refused.code, 2, refused.stderr); assert.match(refused.stderr, message);
+ }
 
  const disconnected = await rerBusiness(['disconnect'], { cwd, env });
  assert.equal(disconnected.code, 0, disconnected.stderr);

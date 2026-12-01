@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.g027c6d8c",
+  "cliVersion": "0.2.156-dev.g0fc57795",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -517,13 +517,17 @@
       "source": "cli/browser-runtime.mjs",
       "sha256": "ce63bde487c96939d7f8470be970db4cc47719ec4be4a8af8531d7acd11a5ad8"
     },
+    "cli/business/agent-args-file.mjs": {
+      "source": "cli/business/agent-args-file.mjs",
+      "sha256": "0e26ad7b7917532de677975eba30e00577a190b9ef9a278f9b8f5810426137b5"
+    },
     "cli/business/agent-args.mjs": {
       "source": "cli/business/agent-args.mjs",
-      "sha256": "1f12548230bc3db55a5c7f43b0fb9ac828d733ad7601aed6c02313108c93060a"
+      "sha256": "05afe9c9f5e5bdda8376433d3831014e55ebf076da41df572f243800f980d263"
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
-      "sha256": "24941e49821fcbe18c75337f0ef803e33a08258ef273a7d8bcdd1a6431f71b0e"
+      "sha256": "276c5fd92b3acd034e99dbd940a4448c5d8204b41ada4ee6ea49bc7401a980d5"
     },
     "cli/business/agent-output.mjs": {
       "source": "cli/business/agent-output.mjs",

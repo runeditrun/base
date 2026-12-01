@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { aliases } from './agent-table.mjs';
+import { readArgsFile } from './agent-args-file.mjs';
 
 const booleans = new Set(['json', 'wait', 'publish', 'help']);
 const numbers = new Set(['timeout', 'interval']);
@@ -23,7 +24,8 @@ async function value(flag, text) {
 }
 
 /** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json,
- * --wait, --publish, --timeout SECONDS and --interval SECONDS steer rer itself; --args JSON adds a whole arguments object. */
+ * --wait, --publish, --timeout SECONDS and --interval SECONDS steer rer itself; --args JSON adds a whole arguments object, and
+ * --args-file PATH (or - for stdin) reads that object from an owner-only file so its values never sit on a command line. */
 export async function parseArguments(args) {
  const control = {}, named = {}, words = [];
  for (let index = 0; index < args.length; index++) {
@@ -35,6 +37,12 @@ export async function parseArguments(args) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(flag)) throw new Usage(`Unknown flag ${token.slice(0, 40)}.${kebab(written)}`);
   if (booleans.has(flag)) { control[flag] = true; continue; }
   const text = inline ?? args[++index];
+  if (flag === 'args-file') {
+   if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage('A value is required for --args-file: a file path, or - for stdin.');
+   if (Object.hasOwn(control, 'argsFile')) throw new Usage('Repeated flag --args-file.');
+   control.argsFile = text;
+   continue;
+  }
   if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage(`A value is required for --${flag}.`);
   const target = numbers.has(flag) ? control : named;
   const key = numbers.has(flag) ? flag : snake(flag);
@@ -45,9 +53,18 @@ export async function parseArguments(args) {
    control[flag] = number;
   } else named[key] = await value(flag, text);
  }
- const { args: whole, ...rest } = named;
- if (whole !== undefined && (whole === null || typeof whole !== 'object' || Array.isArray(whole))) throw new Usage('--args takes a JSON object.');
- for (const key of Object.keys(whole ?? {})) if (Object.hasOwn(rest, key)) throw new Usage(`${key} is given both as a flag and in --args.`);
+ const { args: inlineWhole, ...rest } = named;
+ if (control.argsFile !== undefined && inlineWhole !== undefined) throw new Usage('Arguments are given both by --args and by --args-file. Use one.');
+ let whole = inlineWhole;
+ if (control.argsFile !== undefined) {
+  try { whole = JSON.parse(await readArgsFile(control.argsFile, { Usage })); } catch (error) {
+   if (error instanceof Usage) throw error;
+   throw new Usage(`${control.argsFile === '-' ? 'stdin' : control.argsFile} is not valid JSON for --args-file.`);
+  }
+  delete control.argsFile;
+ }
+ if (whole !== undefined && (whole === null || typeof whole !== 'object' || Array.isArray(whole))) throw new Usage('--args and --args-file take a JSON object.');
+ for (const key of Object.keys(whole ?? {})) if (Object.hasOwn(rest, key)) throw new Usage(`${key} is given both as a flag and in --args or --args-file.`);
  return { arguments: { ...whole, ...rest }, control, words };
 }
 

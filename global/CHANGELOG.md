@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Business call arguments from a file
+
+- `rer business call TOOL --args-file PATH` reads the tool's arguments (a JSON object) from a file, and `--args-file -` from stdin, so sign-in data and other secrets never sit on a command line or in shell history (it works on the agent verbs too). A file that group or others can read is refused with the `chmod 600 'PATH'` to run, and nothing from it is printed. A missing file, bad JSON, a non-object, `--args` given together with `--args-file`, and a key given both as a flag and in the file are each refused with a one-line usage error (exit 2).
+
 ### Business call flags
 
 - `rer business call` and the agent verbs take `--grant_id X` and `--grant_id=X` as the same flag as `--grant-id`, so an agent that copies a field name from a tool's schema is no longer refused with `Unknown flag`. A name that is neither spelling (`--Grant_Id`) is still refused, and the refusal names the kebab-case flag to use.
