@@ -8,7 +8,7 @@ import { readDevKey } from './dev-identity.mjs';
 import { shared } from './shared.mjs';
 import { unpublishedIdentities } from './site-private.mjs';
 import { privateSitePaths } from './site-inputs.mjs';
-import { redactSiteText } from './site-diagnostics.mjs';
+import { redactHomePaths } from './redact-home.mjs';
 import { siteRuntime, buildSiteRuntime, runtimeSummary } from './site-runtime.mjs';
 import { deployDiagnostic, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { siteHosting } from './site-hosting.mjs';
@@ -74,7 +74,7 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
    // Command capture appends its absolute log path after the child output.
    const { approvedFailure, commandFailure } = await shared('failures.mjs');
    const diagnostic = approvedFailure(error);
-   if (diagnostic) throw Object.assign(commandFailure(redactSiteText(diagnostic.message), diagnostic), {cause:error});
+   if (diagnostic) throw Object.assign(commandFailure(redactHomePaths(diagnostic.message), diagnostic), {cause:error});
    throw error;
   }
   const privacy = await privateValues(project);

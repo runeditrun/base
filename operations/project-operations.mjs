@@ -109,7 +109,11 @@ export async function readProjectOperations(root, descriptor, validateSources) {
     const contract = descriptor.seedContract;
     if (!contract || contract.version !== 1 || contract.profile !== 'first-party' || !text(contract.adapter)
         || Object.keys(contract).some(key => !['version', 'profile', 'adapter'].includes(key))) throw new Error('Invalid seed command contract.');
-    await localFile(root, contract.adapter);
+    try { await localFile(root, contract.adapter); }
+    catch (error) {
+      if (error.code === 'ENOENT') error.adapterPath = contract.adapter;
+      throw error;
+    }
   }
   if (!text(descriptor.project) || !Array.isArray(descriptor.requiredEnvironment)
       || descriptor.requiredEnvironment.some(name => !environmentName(name))
