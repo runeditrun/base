@@ -1,32 +1,17 @@
-# Agent instructions
+# {{name}}: agent instructions
 
-For a product that offers data move-in, sign in as the owner and use its import
-screen. First step: open this path on the destination app:
-
-```text
-/app/import
-```
-
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
-
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
-[door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
+{{name}} is a Run Edit Run seed (`{{repository}}`, run site `{{domain}}`): an app that
+runs as it is and that a coding agent changes to fit a company. Any part of it (UI,
+logic, schema, infrastructure) may be changed for the company that runs it.
 
 ## Launch for review
 
 When asked to launch, run or review this app as it is (a local look; nothing is
-being set up for a company), run these two lines from the checkout root
-(the second with the version the first prints) and nothing else:
+being set up for a company), run this one line from the checkout root and
+nothing else:
 
 ```sh
-npm view @runeditrun/rer time dist-tags --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0)),t=p.time,l=t[p["dist-tags"].latest];console.log(Object.keys(t).filter(v=>/^\d+\.\d+\.\d+$/.test(v)&&t[v]<=l&&Date.now()-Date.parse(t[v])>=6e5).sort((a,b)=>t[a]<t[b]?-1:1).pop())'
-npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev
+npx -y --cache .rer-home/npm @runeditrun/rer@PIN dev
 ```
 
 - It installs and sets up a fresh checkout by itself and prints progress; a
@@ -34,43 +19,49 @@ npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - Never run install, setup, reset or deploy for a review launch, and never ask
   for an email, port, password or answers file. These rules cover review
-  launches only, not setting the seed up for a company (next section).
+  launches only, not setting the seed up for a company (below).
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
 
-Never install `rer` or change PATH for this. Every `rer` in this file means
-`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
-with none, that is your first fix), so `rer dev` is that line followed by `dev`.
-`VERSION` is one rer version for the whole session: the newest npm has listed for at least
-10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
-Print it once with the first line of the launch block and write that number into every
-command, as rer's own messages do.
-A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
-
-## Set up for a company
-
-To set this seed up for a company (its name, brand and data, a deploy to its own
-Cloudflare account, or a connection to the company's own agent), do not use the
-review launch above. Follow
-[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
-its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
-company's name and details is right.
+`PIN` is the exact `@runeditrun/rer` version this checkout's `package.json` pins
+in `devDependencies`. Print it once with
+`node -p "require('./package.json').devDependencies['@runeditrun/rer']"` and
+write that number in place of `PIN`; rer's own messages print the same form.
+Every `rer VERB` in this file means
+`npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, run from the checkout
+root (Node 22 or later; with none, that is your first fix). Never use a bare
+`rer` from PATH for this checkout: an older global `rer` can win there. Never
+install `rer` or change PATH for this. A checkout whose `package.json` has no
+such pin carries its own copy of rer, which any launcher version runs.
 
 ## Run it locally
 
-This guide ships with a composed, runnable foundation edition. To install for a
-real owner instead of a review launch, run the verbs yourself from that
-edition's checkout root. `rer` runs each verb with this checkout's own pinned
-copy (`scripts/rer.mjs`).
+To install for a real owner instead of a review launch, run the verbs yourself
+from the checkout root, in this order:
 
 ```sh
 rer install
 rer setup --owner-email you@example.com
 rer dev
 ```
+
+`rer dev` checks the owner sign-in in headless Chromium before it prints
+`RER_OPEN`, and the browser tests run in Chromium. Both use this checkout's own
+Playwright (`@playwright/test` in `package.json`) and the Chromium revision it
+pins. `rer dev` downloads that browser on first need, which can take several
+minutes; to fetch it ahead (a new machine, or after the Playwright pin changes),
+run this after `rer install`:
+
+```sh
+node node_modules/@playwright/test/cli.js install chromium
+```
+
+If `NODE_PATH` names a global Playwright (some cloud images set one), run these
+commands with `NODE_PATH` unset so nothing outside the checkout is picked up.
+
 
 Commands that run project work select the exact Node version declared by the
 project. They use an exact matching installed runtime or a checksum-verified
@@ -158,7 +149,61 @@ flags, private state, deployment inputs and remote limitations.
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
 `rer build` builds the real Worker and assets.
 
-## Work on this foundation
+## Adapt, update and move data
+
+Changing this seed for a company, taking a newer release into a changed copy and
+taking data out and back each have one procedure in
+[runeditrun/agent-harness](https://github.com/runeditrun/agent-harness). Follow
+it instead of writing your own:
+
+- Adapt it (name, brand, fields, rules, pages, mail):
+  [make-it-fit](https://github.com/runeditrun/agent-harness/blob/main/skills/make-it-fit/SKILL.md).
+- Take a newer release into a changed copy:
+  [take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md).
+  It merges the release tag (never `git pull` onto changed work), keeps the
+  release's side of its release record, regenerates the locks and rehearses the
+  migrations on a restored copy before the real one.
+- Back up, restore or move the data:
+  [backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
+  Archives go in `exports/` (git ignores it and `*.rer`) or outside the
+  checkout, never in a tracked folder.
+<!-- if docs/site.json -->
+- A new Markdown file (an example's README too) is published only when
+  `docs/site.json` lists it: add it there as a page or to its GitHub-only list,
+  or the docs build refuses, naming the file.
+<!-- end if -->
+
+## Set up for a company
+
+To set this seed up for a company (its name, brand and data, a deploy to its own
+Cloudflare account, or a connection to the company's own agent), do not use the
+review launch above. Follow
+[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
+its [README](https://github.com/runeditrun/agent-harness#readme), then
+[bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md).
+There, asking the owner for the company's name and details is right.
+
+<!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
+
+## Work on {{name}}
+
+For a product that offers data move-in, sign in as the owner and use its import
+screen. First step: open this path on the destination app:
+
+```text
+/app/import
+```
+
+Upload a supported source export, review the plan and its differences, then
+approve that exact plan to apply it. Reconcile the result against native data;
+use Undo from the same history when needed. Base's reference accepts people JSON
+here, not installation `.rer` archives. Editions adopt this same door
+with their own supported readers and native adapters.
+
+This technical foundation has no product import screen or product data yet.
+When adding data move-in, mount the shared door and build `/app/import` before
+publishing that workflow; do not add a separate importer. Follow Base's
+[door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
 Choose and verify the edition UX before adding product functionality. This
 source includes minimal real owner and operator auth, D1 and silent development
