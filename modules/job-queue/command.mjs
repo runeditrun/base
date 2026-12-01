@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { stopGroup } from './processes.mjs';
-import { socketPath } from './identity.mjs';
+import { socketPath } from './socket-path.mjs';
 import { supervisorStartup } from './startup.mjs';
 
 export function signalExit(signal) { return 128 + (constants.signals[signal] ?? 1); }
