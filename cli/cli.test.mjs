@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
+import { pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
@@ -46,7 +48,7 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  assert.equal(parse(['dev', '--host', '::1']).host, '::1');
 });
 
-test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv', async t => {
+test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv for verify and dev', async t => {
  const p = await project(t);
  const args = ['two words', '; touch injected', '$(printf injected)', '--unknown-option', '--json'];
  const result = p.run(['verify', '--json', '--', ...args]);
@@ -55,6 +57,12 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  assert.deepEqual(output[0], { version: 1, verb: 'verify', event: 'result', ok: true, exitCode: 0, childExitCode: 0, signal: null });
  assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line => line.startsWith('['))), args);
  assert.deepEqual((await readdir(p.root)).sort(), ['OPERATIONS.json', 'task.mjs']);
+ p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
+ const devArgs=['--port','project-owned','--host','0.0.0.0','--help','two words'];
+ const dev=p.run(['dev','--json','--',...devArgs]);assert.equal(dev.status,0,dev.stderr);
+ assert.deepEqual(JSON.parse(dev.stderr.split('\n').find(line=>line.startsWith('['))),devArgs);
+ assert.equal(events(dev).length,1);assert.equal(events(dev)[0].event,'result');
+ assert.equal(p.run(['dev','--host','0.0.0.0','--json']).status,2,'only common flags belong to the independent wrapper');
 });
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
@@ -85,12 +93,12 @@ test('command wrappers preserve child exit status and report redacted launcher s
  await writeFile(join(pin, 'package.json'), JSON.stringify({ version: pinVersion }));
  await writeFile(join(pin, 'bin/rer.mjs'), `console.log(JSON.stringify({local:{prepared:false}}));`);
  const launcher = join(pin, 'global/rer.mjs'), global = join(base, 'global/rer.mjs');
- const secrets = ['example-password-value', 'example-token-value', 'example-key-value', 'example-cookie-value', 'example-from-env'];
+ const secrets = ['example-password-value', 'example-token-value', 'example-key-value', 'example-cookie-value', 'example-from-env', 'example-second-cookie'];
  await writeFile(launcher, `
   for (let n = 1; n <= 44; n++) console.error(\`stderr line \${n}\`);
   process.stderr.write('dbPassword="example-');
   setTimeout(() => {
-   console.error('password-value"\\nTOKEN=${secrets[1]}\\nAPI_KEY=${secrets[2]}\\nCookie: session=${secrets[3]}');
+   console.error('password-value"\\nTOKEN=${secrets[1]}\\nAPI_KEY=${secrets[2]}\\nCookie: session=${secrets[3]}; preference=${secrets[5]}');
    console.error(process.env.FIXTURE_SECRET);
    process.exitCode = 17;
   }, 25);
@@ -112,13 +120,62 @@ test('command wrappers preserve child exit status and report redacted launcher s
  assert.match(silent.stderr, /launcher stopped \(exit 23\)[\s\S]*\(no stderr\)/);
 });
 
-test('independent raw tail never validates project-owned port, host or help flags',async t=>{
- const p=await project(t);p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
- const args=['--port','project-owned','--host','0.0.0.0','--help','two words'];
- const result=p.run(['dev','--json','--',...args]);assert.equal(result.status,0,result.stderr);
- assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line=>line.startsWith('['))),args);
- assert.equal(events(result).length,1);assert.equal(events(result)[0].event,'result');
- assert.equal(p.run(['dev','--host','0.0.0.0','--json']).status,2,'only common flags belong to the independent wrapper');
+test('managed dev reports the failing startup phase and the last readiness status', async t => {
+ const p=await project(t);
+ p.descriptor.seedContract={version:1,profile:'first-party',adapter:'adapter.mjs'};
+ p.descriptor.commands.dev=p.descriptor.commands.verify;await p.save();
+ const pkg=join(p.root,'package.json'), version=spawnSync('pnpm',['--version'],{encoding:'utf8'}).stdout.trim();
+ await writeFile(join(p.root,'.node-version'),`${process.versions.node}\n`);
+ await writeFile(join(p.root,'.dev.vars'),'OWNER_EMAIL=owner@example.test\n',{mode:0o600});
+ await writeFile(join(p.root,'adapter.mjs'),`
+  import { localInstaller } from ${JSON.stringify(pathToFileURL(join(base,'onboarding/adapter.mjs')).href)};
+  export const commandAdapter = {
+   ...localInstaller({ secrets: {}, start: () => [process.execPath, ['runtime.mjs'], {
+    runtimePortHandshake: true, timeoutMs: 3500, intervalMs: 100, stdio: ['ignore','pipe','pipe','ipc'],
+    health: '/health?token=example-probe-value',
+   }] }), scheduled: false,
+  };
+ `);
+ const dev=(args=[])=>p.run(['dev','--json',...args]);
+ const failure=(result,status,phase)=>{
+  assert.equal(result.status,status,result.stderr||result.stdout);
+  const output=events(result);
+  assert.ok(output.some(event=>event.event==='startup'&&event.phase===phase),result.stdout);
+  assert.ok(!output.some(event=>event.event==='ready'));
+  const message=output.find(event=>event.event==='error')?.message;
+  assert.ok(message?.includes(`Dev startup failed during ${phase}`),message);
+  return message;
+ };
+ await writeFile(pkg,JSON.stringify({packageManager:'pnpm@*'}));
+ assert.match(failure(dev(),3,'install'),/exact pnpm version/);
+ await writeFile(pkg,JSON.stringify({packageManager:`pnpm@${version}`}));
+
+ const holder=createServer();
+ await new Promise(resolve=>holder.listen(0,'127.0.0.1',resolve));
+ try {
+  const {port}=holder.address();
+  assert.match(failure(dev(['--port',String(port)]),4,'bind'),new RegExp(`Port ${port} .*use`));
+ } finally { await new Promise(resolve=>holder.close(resolve)); }
+
+ await writeFile(join(p.root,'runtime.mjs'),`
+  process.send({type:'rer-startup-phase',phase:'build'});
+  console.error('vite config could not load');
+  process.exitCode=19;
+  process.disconnect();
+ `);
+ assert.match(failure(dev(),1,'build'),/exit 19[\s\S]*vite config could not load/);
+
+ await writeFile(join(p.root,'runtime.mjs'),`
+  import { createServer } from 'node:http';
+  const server=createServer((req,res)=>{res.writeHead(503);res.end('fixture unavailable');});
+  server.listen(0,'127.0.0.1',()=>process.send({type:'rer-listening',requestedPort:0,port:server.address().port}));
+ `);
+ const timedOut=dev(['--detach']);
+ const message=failure(timedOut,1,'ready probe');
+ assert.match(message,/readiness deadline exceeded/);
+ assert.match(message,/GET http:\/\/127\.0\.0\.1:\d+\/health\b/);
+ assert.match(message,/Last status: HTTP 503/);
+ assert.ok(!timedOut.stdout.includes('example-probe-value'));
 });
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {

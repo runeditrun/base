@@ -50,7 +50,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  report({ phase: 'check', message: 'checking the server limit' });
  const capacity = await checkCapacity(checkout, childEnv, pin);
  if (capacity.own) { await bringBackDoor(plan, env, report); return { entry, added, own: capacity.own }; }
- const note = message => report({ phase: 'note', message });
+ const note = (message, phase = 'note') => report({ phase, message });
  const step = (record, args, fields, env = childEnv) => recorded(directory, record, () => runVerb(entry, args, { root, env, note, log, children, signal }), fields);
  // Only this setup fills the seed's declared local defaults.
  const setupEnv = { ...childEnv, [localDefaults]: '1' };

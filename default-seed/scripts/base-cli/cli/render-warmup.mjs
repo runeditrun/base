@@ -21,12 +21,15 @@ export async function warmDocumentRender(url, probe, signal, store, budgetMs = B
  const { appFetch } = await shared('app-fetch.mjs');
  store.report?.('Preparing the first page render; a first launch can take a few minutes on a busy computer.');
  const timeout = AbortSignal.timeout(budgetMs);
+ const probeUrl = new URL(WARMUP_PATH, url);
+ let status;
  try {
-  const response = await appFetch(new URL(WARMUP_PATH, url), { headers: { 'x-rer-probe': probe, accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.any([signal, timeout].filter(Boolean)) });
+  const response = await appFetch(probeUrl, { headers: { 'x-rer-probe': probe, accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.any([signal, timeout].filter(Boolean)) });
+  status = response.status;
   await response.arrayBuffer();
  } catch (error) {
   signal?.throwIfAborted();
   const log = store.logPath ? ` Check the startup log at ${store.redact(store.logPath)}.` : '';
-  throw new RerError('first_render_failed', `The application did not render its first page ${timeout.aborted ? `within ${Math.round(budgetMs / 1000)} s` : 'before the server was announced ready'}.${log} Run ~/.local/bin/rer dev again.`, 1, { cause: error });
+  throw new RerError('first_render_failed', `The application did not render its first page ${timeout.aborted ? `within ${Math.round(budgetMs / 1000)} s` : 'before the server was announced ready'}. GET ${probeUrl} last status: ${status === undefined ? 'no HTTP response' : `HTTP ${status}`}.${log} Run ~/.local/bin/rer dev again.`, 1, { cause: error });
  }
 }

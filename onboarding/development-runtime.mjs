@@ -16,6 +16,7 @@ function reportStartupFailure(error) {
  console.error(`Vite startup failed in project directory ${JSON.stringify(projectDirectory)}.${pathDetail}`);
 }
 process.once('uncaughtExceptionMonitor',reportStartupFailure);
+process.send?.({type:'rer-startup-phase',phase:'build'});
 const require=createRequire(join(projectDirectory,'package.json'));
 const {createServer}=await import(pathToFileURL(require.resolve('vite')).href);
 const args=process.argv.slice(2),port=Number(args[args.indexOf('--port')+1]);
@@ -30,6 +31,7 @@ let stopping;
 const stop=()=>stopping??=server.close().finally(()=>{if(process.connected)process.disconnect();});
 process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
 try {
+ process.send?.({type:'rer-startup-phase',phase:'bind'});
  await server.listen();
  process.removeListener('uncaughtExceptionMonitor',reportStartupFailure);
  const actual=server.httpServer.address().port;
