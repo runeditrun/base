@@ -1155,7 +1155,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "0d639494cf16f495316e30d5aa80f6a8421d57be7a16de4685bbdd18d06dd1dc"
+      "sha256": "b4128f68ba2780db3a93cd977e7487162217161723352b59c6c4c8de9dd89d71"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
