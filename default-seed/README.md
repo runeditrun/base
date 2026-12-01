@@ -19,16 +19,13 @@ forces a full check, while `pnpm run build` builds the real Worker and assets.
 
 ## Run it locally
 
-Install the `rer` command once with the installer script on the RER site
-(`curl -fsSL https://runeditrun.com/install.sh | sh`, which brings its own Node
-when there is none), or with `npx -y @runeditrun/rer cli install` when Node 22
-or later is on PATH.
-From this seed's root, `rer dev` alone launches it: it installs dependencies,
-sets up a local owner on a free port, starts the app and prints `RER_READY` and
-a sign-in link. After the installer script, a terminal without `~/.local/bin` on
-PATH needs `export PATH="$HOME/.local/bin:$PATH"` before a bare `rer dev`, or it
-says `rer: command not found` (add that line to your shell startup file to keep
-it; `"$HOME/.local/bin/rer" cli path` shows the line for your shell).
+With Node 22 or later, run `rer` through npx from this seed's root; nothing is
+installed and PATH is untouched. `npx -y --cache .rer-home/npm @runeditrun/rer@latest dev` alone launches it:
+it installs dependencies, sets up a local owner on a free port, starts the app and
+prints `RER_READY` and a sign-in link. Without Node, the installer script
+(`curl -fsSL https://runeditrun.com/install.sh | sh`) brings its own. A person who
+wants a bare `rer` can run `npx -y @runeditrun/rer cli install`; below,
+`rer VERB` is `npx -y --cache .rer-home/npm @runeditrun/rer@latest VERB` otherwise.
 To install for a real owner, run the verbs yourself:
 
 ```sh

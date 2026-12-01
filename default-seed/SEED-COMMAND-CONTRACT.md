@@ -1250,8 +1250,8 @@ setup, reset or deploy for a review and never asks for an email, port, password
 or answers file. It gives the owner the `RER_READY` address and the `RER_OPEN`
 link (a credential, shared only with the owner in that chat) and asks nothing.
 It stops the app with `rer dev --stop` and, on a refusal, runs the next command
-the message names. One line tells a reader without `rer` to run
-`npx -y @runeditrun/rer cli install` or the installer script on the RER site.
+the message names. One line tells the agent to run every `rer` command as
+`npx -y --cache .rer-home/npm @runeditrun/rer@latest`, never installing it or changing PATH.
 Base's `export/AGENTS.md` holds the current wording; keep the section under
 about 25 lines.
 
