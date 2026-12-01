@@ -214,6 +214,8 @@ export interface OperatorAuth<R extends string = Role> {
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
   getSession(request: Request): Promise<Session<R> | null>;
   signOut(request: Request): Promise<{ cookie: string }>;
+  /** Remove sign-in rate counters from finished windows; call from a scheduled job. */
+  expireLimits(): Promise<void>;
   /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
   invite(request: Request, input: { email: string; displayName: string; role?: Role; returnTo?: string }): Promise<{ status: 'accepted'; delivery?: 'none'; signInUrl?: string }>;
   listOperators(request: Request): Promise<Operator<R>[]>;

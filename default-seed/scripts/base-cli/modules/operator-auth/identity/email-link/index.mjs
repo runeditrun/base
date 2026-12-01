@@ -25,14 +25,17 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if ((scope === 'magic' || scope === 'bootstrap') && await isLocalCli(request, config)) return;
     const ip = await clientIp(request);
     if (typeof ip !== 'string' || !ip || ip.length > 128) deny('client_ip_unavailable', 503);
+    // The source budget is charged and checked first: a refused source never
+    // allocates a counter for the subject (an email or token) it submitted.
+    const count = async (subject, max) => {
+      const counts = await store.limits([await hash('rate', subject)], clock(), config.limitWindowSeconds * 1000);
+      if (!Array.isArray(counts) || counts.length !== 1 || !Number.isSafeInteger(counts[0]) || counts[0] < 0) deny('invalid_proof_persistence', 503);
+      if (counts[0] > max) deny('rate_limited', 429);
+    };
+    await count(`${scope}:ip:${ip}`, config.ipLimit);
     // Bootstrap's email is the configured owner, shared by every caller. An
     // unauthenticated caller must not spend another client's setup budget.
-    const subjects = [`${scope}:ip:${ip}`];
-    if (scope !== 'bootstrap') subjects.push(`${scope}:email:${email}`);
-    const keys = await Promise.all(subjects.map(subject => hash('rate', subject)));
-    const counts = await store.limits(keys, clock(), config.limitWindowSeconds * 1000);
-    if (!Array.isArray(counts) || counts.length !== keys.length || counts.some(value => !Number.isSafeInteger(value) || value < 0)) deny('invalid_proof_persistence', 503);
-    if (counts[0] > config.ipLimit || (scope !== 'bootstrap' && counts[1] > config.emailLimit)) deny('rate_limited', 429);
+    if (scope !== 'bootstrap') await count(`${scope}:email:${email}`, config.emailLimit);
   }
   async function newToken(kind, returnTo) {
     const token = opaqueToken();
@@ -103,7 +106,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
       const token = await newToken('magic', safeReturnTo(returnTo));
       const { token: _secret, ...record } = token;
-      if (await store.token({ ...record, operatorId: operator.id, expectedVersion: operator.version, now: clock() })) await sendLink(email, token);
+      if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
       return accepted;
     },
     async previewLink(request, token) {
