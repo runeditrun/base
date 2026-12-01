@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.153-dev.gc3508675",
+  "cliVersion": "0.2.153-dev.gefded840",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1023,7 +1023,7 @@
     },
     "cli/hosted-output.mjs": {
       "source": "cli/hosted-output.mjs",
-      "sha256": "320185a31c8ba73cd932780865a607ed797cd7d62478285569aeb87717dae27d"
+      "sha256": "1c10cbaff368c87cd6404a8cd63425c3023049987a3fbe6fbdeb106961c40155"
     },
     "cli/hosted-owner.mjs": {
       "source": "cli/hosted-owner.mjs",
@@ -2911,7 +2911,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "3ac7b4750bc5a250922e8cd3f71b467834cce39e188171e67de10d5473d62e21"
+      "sha256": "4c5bad76d4dea6d40d3bcddedf14bf45d28be676df76119f0d0231b38cc05702"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3011,7 +3011,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "0db24553031541a9068a0a8b1476a8c8a7639fdac4e52b7d6b356d8ad26424c4"
+      "sha256": "5c5d1636d0d286684529451a99ed851c90f31696d35fef96ed78e376028b0991"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3043,7 +3043,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "81c0ee2c529eaf281cc153ac6e26d74808f235ff8fc187d1b7e71fbf0122d0bc"
+      "sha256": "d9f6d467b2b1adcd85728f4a4e103de272fbb9ba6b96a34e30507f8753d8ae5c"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3139,7 +3139,7 @@
     },
     "modules/deploy-kit/validation.mjs": {
       "source": "modules/deploy-kit/validation.mjs",
-      "sha256": "930902dc22039596936ad7757b4cb64ef78be03310ce4b08af62ee6ee7ba681c"
+      "sha256": "ecef530f2f8a6ec0814b067d584bac8c4a7259bdd425e94b7c5bd90d87d74296"
     },
     "modules/deploy-kit/worker-limits.mjs": {
       "source": "modules/deploy-kit/worker-limits.mjs",
@@ -3147,7 +3147,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "83e57a41bf142a8e6fbcfb05766c1d89faff067522b7165c255e96b87f39897c"
+      "sha256": "765a2b38ee8d69c3f32d3ad4a81dffeb87767f2ad19af0b8f4bbad0fd1a18898"
     },
     "modules/erasure/CONTRACT.md": {
       "source": "modules/erasure/CONTRACT.md",
