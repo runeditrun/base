@@ -1,3 +1,4 @@
+import { rerInvocation } from './shared.mjs';
 import { execFileSync } from 'node:child_process';
 import { refuse } from './errors.mjs';
 import { deployAgain } from './deploy-inputs.mjs';
@@ -9,7 +10,7 @@ import { trackedChanges, unrecordedChanges } from './setup-writes.mjs';
 export function committedSource(root, options) {
  const again = deployAgain(options);
  const changes = trackedChanges(root);
- if (!changes) throw refuse(`~/.local/bin/rer deploy publishes the checkout's last Git commit, and this checkout has none. Commit the source with Git, then run ${again} again. Nothing was uploaded.`);
+ if (!changes) throw refuse(`${rerInvocation()} deploy publishes the checkout's last Git commit, and this checkout has none. Commit the source with Git, then run ${again} again. Nothing was uploaded.`);
  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
  const paths = unrecordedChanges(root, changes);
  if (!paths.length) return sha;

@@ -1,3 +1,4 @@
+import { rerInvocation } from './rer-invocation.mjs';
 import { readSettings, replaceSavedSetting } from './adapter-settings.mjs';
 import { commandFailure } from './failures.mjs';
 import { writePrivateFile } from './private-files.mjs';
@@ -15,7 +16,7 @@ export function localOperatorSettings(vars) {
 export async function prepareOperatorMail({root,input}) {
  const saved=(await readSettings(root,{})).values;
  if(input.MAIL_PROVIDER!==undefined&&input.MAIL_PROVIDER!==localOperatorMailProvider&&!saved.OWNER_EMAIL) {
-  throw commandFailure(`Local prerequisite MAIL_PROVIDER: found ${JSON.stringify(input.MAIL_PROVIDER)}; expected ${localOperatorMailProvider}; run ~/.local/bin/rer setup with MAIL_PROVIDER=${localOperatorMailProvider} in the --answers file.`,{});
+  throw commandFailure(`Local prerequisite MAIL_PROVIDER: found ${JSON.stringify(input.MAIL_PROVIDER)}; expected ${localOperatorMailProvider}; run ${rerInvocation()} setup with MAIL_PROVIDER=${localOperatorMailProvider} in the --answers file.`,{});
  }
 }
 

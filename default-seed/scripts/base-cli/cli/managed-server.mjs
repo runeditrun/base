@@ -1,3 +1,4 @@
+import { rerInvocation, shared } from './shared.mjs';
 import { launchSummary } from './run-transfers.mjs';
 import { readySummary } from './ready-summary.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
@@ -13,7 +14,6 @@ import { helperPorts } from './helper-port.mjs';
 import {serverResources} from './server-resources.mjs';
 import { productionBuild } from './preview-cache.mjs';
 import {localSettingKeys} from './settings.mjs';
-import { shared } from './shared.mjs';
 import { availablePort,selectedOrigin,stateSafety,refuseLegacyProcess } from './local.mjs';
 import { tools } from './inspect.mjs';
 import { invalid,missing,refuse,RerError,lifecycleError } from './errors.mjs';
@@ -32,7 +32,7 @@ const ownerOpenReceipt = '.rer/local/open-url';
 // A busy default port moved this run; the detached launcher relays the same line.
 export function portMoved(out,json,{port,busyPort,url}){
  if(json)out.event('port',{port,busyPort,url});
- else out.human(`Port ${busyPort} is in use, so this run serves on ${url}. The checkout keeps port ${busyPort}; ~/.local/bin/rer dev --port ${port} moves it.`);
+ else out.human(`Port ${busyPort} is in use, so this run serves on ${url}. The checkout keeps port ${busyPort}; ${rerInvocation()} dev --port ${port} moves it.`);
 }
 
 // Dev opens through the local identity exchange. Preview serves production output.
@@ -46,13 +46,13 @@ export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUr
  out.human(`RER_READY ${url}`);
  if(dev){
   if(dev.signedInAs)out.human(`RER_SIGNED_IN ${dev.signedInAs}`);
-  else if(dev.ownerLeft)out.human('No active owner remains in this app. Use ~/.local/bin/rer dev --as PERSONA with an active operator, or ~/.local/bin/rer reset --yes and ~/.local/bin/rer setup for a new owner.');
+  else if(dev.ownerLeft)out.human(`No active owner remains in this app. Use ${rerInvocation()} dev --as PERSONA with an active operator, or ${rerInvocation()} reset --yes and ${rerInvocation()} setup for a new owner.`);
   out.human(`RER_OPEN ${dev.openUrl}`);
   if (!root && !dev.native) out.human("Open that link on this computer. Its fragment holds this checkout's dev key, which the page keeps only as a cookie; never share the link.");
  }
  if(ownerOpenUrl){out.human(`RER_OWNER_OPEN ${ownerOpenUrl}`);out.human('Native owner entry: open on this computer once within 15 minutes. The link is not saved.');}
  if(siteUrl){if(!root)out.human(`Site: ${siteUrl}`);out.human(`RER_SITE ${siteUrl}`);}
- if(demo){out.human(`RER_DEMO_ENDS_ON_STOP ${demo.state}`);out.human(`This demo runs on its own data in that folder, which is deleted when it stops: ~/.local/bin/rer demo --stop, Ctrl-C, or at its end (${demo.ends.slice(11,16)}). Public reads and checks run for real. This checkout's own data is untouched.`);}
+ if(demo){out.human(`RER_DEMO_ENDS_ON_STOP ${demo.state}`);out.human(`This demo runs on its own data in that folder, which is deleted when it stops: ${rerInvocation()} demo --stop, Ctrl-C, or at its end (${demo.ends.slice(11,16)}). Public reads and checks run for real. This checkout's own data is untouched.`);}
 }
 export async function managedServer(project,options,out,{clock={}}={}){
  const registry=await serverRegistry(project.root),controller=new AbortController();
@@ -130,7 +130,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
     selected={...selected,port,url};
    }
   }
-  if(!selected.vars[keys.email])throw missing(`Local prerequisite ${keys.email}: found unset; expected set; run ~/.local/bin/rer setup.`);
+  if(!selected.vars[keys.email])throw missing(`Local prerequisite ${keys.email}: found unset; expected set; run ${rerInvocation()} setup.`);
   if(devIdentity&&!devKey)devKey=await requireDevKey(project.root);
   if(devIdentity&&['dev','preview'].includes(options.verb))refuseManagedInstallation(selected.vars,process.env);
   if(options.demo)demo=await demoPreflight(project,selected.vars,options.idleTimeout);
@@ -140,7 +140,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
    if(result===true)return;
    // Older adapters can still return false; named failures carry only safe values.
    const {field,found,expected}=result||{field:'localPrerequisites',found:'false',expected:'true'};
-   throw missing(`Local prerequisite ${field}: found ${found}; expected ${expected}; run ~/.local/bin/rer setup.`);
+   throw missing(`Local prerequisite ${field}: found ${found}; expected ${expected}; run ${rerInvocation()} setup.`);
   };
   if(options.verb!=='dev')await prerequisites();
   await registry.update({url:selected.url,host:selected.host,port:selected.port,models:options.models??'fake'});
@@ -198,7 +198,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
     await registry.update({siteUrl:site.url});
    } catch(error) {
     if(error.code!=='site_private_data')throw error;
-    const message=`Run site preview refused: ${error.message} The app is running; fix the site and run ~/.local/bin/rer build --site before publishing it.`;
+    const message=`Run site preview refused: ${error.message} The app is running; fix the site and run ${rerInvocation()} build --site before publishing it.`;
     if(options.json)out.event('warning',{code:error.code,message});else out.progress(`Warning: ${message}\n`);
    }
   }
