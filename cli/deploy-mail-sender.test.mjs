@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -277,4 +277,44 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  for (const name of ['invalid-public-variable', 'var:OWNER_NOTE', 'deploy.json vars.OWNER_NOTE', 'deploy.json secrets (binding OWNER_NOTE)', 'publicSettings']) assert.ok(collided.text.includes(name), collided.text);
  assert.ok(!collided.text.includes(note), collided.text);
  assert.equal(f.provider.state.writes.length, writes);
+
+ // A routed pin keeps the mail behavior its own rer had. The Business sender request first shipped in 0.2.138: a pin
+ // below it (Oncall's 0.2.131) never asked for one; a pin from it on (Spool's 0.2.152) did, or went out with mail off.
+ const g = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
+ globalThis.fetch.mock.mockImplementation((input, init = {}) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  return url.origin === origin ? door.fetch(url, init) : g.provider.fetch(input, init);
+ });
+ const legacy = dirname(fileURLToPath(import.meta.resolve('rer-legacy-fixture/package.json'))), pin = join(g.root, 'node_modules/@runeditrun/rer');
+ await mkdir(dirname(pin), { recursive: true });
+ await cp(legacy, pin, { recursive: true });
+ await writeFile(join(g.root, 'adapter.mjs'), `
+ import { ownerDeploy } from '@runeditrun/rer/deploy';
+ const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };
+ `);
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'pinned built-in deploy'], { cwd: g.root });
+ const routed = async version => {
+  await writeFile(join(pin, 'package.json'), JSON.stringify({ ...JSON.parse(await readFile(join(legacy, 'package.json'), 'utf8')), version }));
+  g.provider.state.secrets = [];
+  const before = issued();
+  output.length = 0;
+  const code = await g.run();
+  return { code, text: output.join(''), asked: issued() - before, mail: g.provider.state.secrets.map(({ name }) => name).filter(name => name.startsWith('MAIL_')), provider: g.provider.state.secrets.find(({ name }) => name === 'MAIL_PROVIDER')?.value };
+ };
+ await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
+ const old = await routed('0.2.131');
+ assert.equal(old.code, 0, old.text);
+ assert.deepEqual([old.asked, old.mail], [0, []]);
+ const connected = await routed('0.2.152');
+ assert.equal(connected.code, 0, connected.text);
+ assert.deepEqual([connected.asked, connected.provider], [1, 'rer']);
+ const stateDir = process.env.RER_BUSINESS_STATE_DIR;
+ process.env.RER_BUSINESS_STATE_DIR = join(home, 'disconnected');
+ const alone = await routed('0.2.152');
+ process.env.RER_BUSINESS_STATE_DIR = stateDir;
+ assert.equal(alone.code, 0, alone.text);
+ assert.deepEqual([alone.asked, alone.provider], [0, 'none']);
+ assert.match(alone.text, /Mail is off/);
+ assert.ok(g.provider.state.version?.id);
 });

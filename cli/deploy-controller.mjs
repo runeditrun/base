@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ownerDeploy } from './deploy.mjs';
 
@@ -22,4 +23,21 @@ export async function pinnedOwnerController(root, deploy) {
  if (source(pinned.ownerDeploy) === source(ownerDeploy)) return false;
  const original = pinned.ownerDeploy(deploy.declaration, {});
  return source(deploy) === source(original);
+}
+
+// The Business sender request first shipped in rer 0.2.138. A routed deploy keeps the mail behavior its own pin had:
+// it asks for a sender when the checkout's installed rer is 0.2.138 or later, and never below. The version is read
+// beside the entry the pin exports as ./deploy, because not every pin exports its package.json.
+export function pinnedSenderAcquisition(root) {
+ let directory;
+ try { directory = dirname(createRequire(join(root, 'package.json')).resolve('@runeditrun/rer/deploy')); }
+ catch { return false; }
+ for (let up = 0; up < 4; up++, directory = dirname(directory)) {
+  let manifest;
+  try { manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')); } catch { continue; }
+  if (manifest.name !== '@runeditrun/rer') continue;
+  const core = /^(\d+)\.(\d+)\.(\d+)/.exec(manifest.version ?? '')?.slice(1).map(Number);
+  return Boolean(core) && (core[0] > 0 || core[1] > 2 || core[1] === 2 && core[2] >= 138);
+ }
+ return false;
 }

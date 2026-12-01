@@ -6,7 +6,7 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
-import { pinnedOwnerController } from './deploy-controller.mjs';
+import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
@@ -74,7 +74,8 @@ export async function hostedDeployNeeds(project) {
  const auth = values => requireProductionAuth({ root, declaration, env: values, setupManifest, setupSeed, adapter, declarationPath: path, options });
  const providerName = (declaration.secrets ?? []).find?.(item => item?.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';
  const signInCommand = mailOffSignInCommand(adapter), none = signInCommand && !env.MAIL_PROVIDER?.trim() && !env[providerName]?.trim();
- const selfOff = none && relayDeclarations(declaration).every(Boolean);
+ // A deploy routed through this controller for a pin older than the Business sender request does not make mail off itself.
+ const selfOff = none && relayDeclarations(declaration).every(Boolean) && (pinnedSenderAcquisition(root) || !await pinnedOwnerController(root, adapter.deploy));
  let { signIn } = (selfOff ? await auth({ ...env, MAIL_PROVIDER: 'none', [providerName]: 'none' }).catch(() => undefined) : undefined) ?? await auth(env) ?? {};
  if (none && !selfOff && signIn) signIn = `${providerName}=none to deploy with mail off (sign in with ${signInCommand}), or ${signIn}`;
  return neededForRealDeploy({ declaration, env, signIn });
@@ -132,7 +133,7 @@ async function deployScoped(context) {
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
  const deploy = await pinnedOwnerController(root, adapter.deploy)
-  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: false })
+  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
   : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
   try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
