@@ -26,6 +26,27 @@
 - The job queue's per-command policy socket lives in rer's `jobs/` folder (inside the working folder with a folder home; the temp folder only where that path is too long for a socket) and is removed when its command exits, instead of `/tmp/rer-policy-<id>.sock` files that a killed command left behind.
 - Each private folder rer makes in a checkout's `.rer/` (`local/`, `deploy/`, `demo/`) carries a `.gitignore` of `*`, so a seed's own ignore rules no longer decide whether deploy env files show as untracked. Base's template ignores `.rer-home/`.
 
+### Relay sign-in mail on a seed's first deploy
+
+- `rer deploy` (and `--dry-run`) takes the `MAIL_FROM` the environment, an `--env-file` or a Business's `mail.sender` gives over a sender the release ships in its Wrangler `vars`, the same way it already did over `deploy.json` and the packaging: rer's own deploy uploads from `deploy.json`, so the Wrangler value is a default there, and rer names what it replaced in one line. Before, Auth 0.1.3 and Easel 0.2.2 refused a Business relay's sender with `Conflicting MAIL_FROM senders` (exit 4) on their first deploy. A seed's native uploader (its own deploy hook) still binds its Wrangler `vars`, so a different given sender is still refused there, and a `MAIL_FROM` the deployed Worker already holds is still kept until `--set-secret MAIL_FROM`.
+- The dry run judges production sign-in mail on the mail inputs the deploy binds (`MAIL_RELAY_URL` included), so a relay answer no longer lists `MAIL_RELAY_URL` as still needed on a seed whose `deploy.json` does not list it.
+- Base's foundation template sends `MAIL_PROVIDER=rer` mail to `MAIL_RELAY_URL`; before, a seed built on it bound the relay and then failed every send with `rer_relay_url_required`.
+
+### First start on a busy computer
+
+- A first `rer dev` that runs past the time its progress lines allowed no longer repeats "Allow up to 10 minutes". From then on each line names the step, the time on it and in all, says the launch is still running (a failure or stop is printed), shows the launch log and how long since it changed, and says when to call it stuck and how to restart. No new deadline: the launch keeps going, and `RER_READY` is unchanged.
+
+### Helper ports
+
+- A seed's start hook gets `context.helperPort()` when the person gave rer the port (`rer dev --port N` or `RER_DEV_PORT_FROM`): the next free port above the app's, so a helper such as Uptime's practice target stays in that range (it took 57516 under `rer dev --port 8730`). With no port given it is undefined and the seed keeps its own default.
+
+### Smaller fixes
+
+- `rer business connect --timeout` (and Ctrl-C, SIGTERM) stops only between polls: a poll already sent runs to its answer, so an approval that lands after the deadline is stored and connect exits 0, instead of the server consuming it while rer dropped it and the owner had to approve twice.
+- rer fetches a checkout's pinned pnpm into its own cache and runs it on the checkout's pinned Node through the configured npm registry and proxy, never the host's Corepack (which fetched pnpm/latest and died behind a proxy on Node 26).
+- `rer dev` names the missing Wrangler entry path at startup, and resolves dev Workers in a checkout nested under a folder rer keeps state in.
+- A seed adapter that fails to load is reported with its redacted error instead of a bare failure.
+
 ## 0.2.155
 
 Signed: Run Edit Run fleet, 2026-12-01.
@@ -34,12 +55,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 
 - `rer business connect`, `call`, `next`, `run`, `status` and `disconnect` no longer need the macOS Keychain. With `RER_BUSINESS_STATE_DIR` set (the Connect prompt sets it), the device credential is an atomic 0600 file in that folder's 0700 `credentials/` folder and the Keychain is never touched. Before, Codex's sandbox refused the Keychain and connect exited 1 before issuing a code. With no folder named and a Keychain or Secret Service that refuses or is unreachable, the credential goes to `~/.rer/business/credentials` with one line on stderr; a credential already in the Keychain still reads.
 - When the Business server cannot be reached (no DNS, connection refused, a sandbox blocking the network), every `rer business` command exits 69 with one line naming the origin, the usual cause (an agent's sandbox blocking the network) and what to allow.
-### Relay sign-in mail on a seed's first deploy
-
-- `rer deploy` (and `--dry-run`) takes the `MAIL_FROM` the environment, an `--env-file` or a Business's `mail.sender` gives over a sender the release ships in its Wrangler `vars`, the same way it already did over `deploy.json` and the packaging: rer's own deploy uploads from `deploy.json`, so the Wrangler value is a default there, and rer names what it replaced in one line. Before, Auth 0.1.3 and Easel 0.2.2 refused a Business relay's sender with `Conflicting MAIL_FROM senders` (exit 4) on their first deploy. A seed's native uploader (its own deploy hook) still binds its Wrangler `vars`, so a different given sender is still refused there, and a `MAIL_FROM` the deployed Worker already holds is still kept until `--set-secret MAIL_FROM`.
-- The dry run judges production sign-in mail on the mail inputs the deploy binds (`MAIL_RELAY_URL` included), so a relay answer no longer lists `MAIL_RELAY_URL` as still needed on a seed whose `deploy.json` does not list it.
-- Base's foundation template sends `MAIL_PROVIDER=rer` mail to `MAIL_RELAY_URL`; before, a seed built on it bound the relay and then failed every send with `rer_relay_url_required`.
-
 ## 0.2.154
 
 Signed: Run Edit Run fleet, 2026-12-01.
@@ -55,14 +70,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Owner name on a first deploy
 
 - When the installer needs a hosted owner name and none is given or saved, a connected `rer deploy` uses the owner name of the Business paired to this computer and says so once (`owner name from your Business: <name>`). Before, a first `rer deploy --non-interactive` from an agent stopped with exit 3, `Deploy needs your owner name`. The owner claim and the relay sender share one Business read; a Business name the hosted bootstrap cannot accept is refused before any upload, and a Business that does not answer names `--owner-name` and uploads nothing. Dry runs stay offline.
-### First start on a busy computer
-
-- A first `rer dev` that runs past the time its progress lines allowed no longer repeats "Allow up to 10 minutes". From then on each line names the step, the time on it and in all, says the launch is still running (a failure or stop is printed), shows the launch log and how long since it changed, and says when to call it stuck and how to restart. No new deadline: the launch keeps going, and `RER_READY` is unchanged.
-
-### Helper ports
-
-- A seed's start hook gets `context.helperPort()` when the person gave rer the port (`rer dev --port N` or `RER_DEV_PORT_FROM`): the next free port above the app's, so a helper such as Uptime's practice target stays in that range (it took 57516 under `rer dev --port 8730`). With no port given it is undefined and the seed keeps its own default.
-
 ### Sign-in mail
 
 - `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
