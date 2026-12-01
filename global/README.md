@@ -522,6 +522,9 @@ again: it prints the same code and link and resumes the saved pairing.
 Ctrl-C and SIGTERM also keep it, exiting 130 and 143. Exit 0 means the credential
 was stored and the server has seen the connected computer; exit 1 means refusal,
 expiry, an already-used pairing or another failure, and exit 2 means bad usage.
+Exit 69 means the server could not be reached: stderr has one line, such as
+`Could not reach https://app.runeditrun.com: its name did not resolve (ENOTFOUND). An agent's sandbox blocking the network is the usual cause: allow this command network access to app.runeditrun.com (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.`
+Every other `rer business` command exits 69 with the same line.
 Network failures keep the pairing for retry. Terminal server refusals remove it.
 Pairings are kept through the original deadline plus the ten-minute collection
 window, so an approval near the code's end can still be collected.
@@ -529,10 +532,16 @@ window, so an approval near the code's end can still be collected.
 State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `~/.rer/business`.
 `RER_STATE_DIR` belongs to `rer demo` and Business never reads it. The short-lived
 device code and displayed code are kept only in private `pairing.json` (0600),
-removed when pairing ends. Device credentials remain in macOS Keychain or Linux
-Secret Service under the existing per-origin, per-Business account; there is no
-plaintext credential store. Linux needs `secret-tool` and an unlocked desktop
-Secret Service session. Connect refuses a state folder already connected to a
+removed when pairing ends. The device credential is an atomic owner-only file
+(0600, in a 0700 folder that is not a symlink) whenever a folder is named:
+`$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/` inside
+`$RER_BUSINESS_STATE_DIR` when that is set. With a folder named, Business never
+touches the Keychain. With neither, it is kept in macOS Keychain or Linux Secret
+Service under the per-origin, per-Business account; where that refuses or is
+unreachable (an agent sandbox, a headless session, no `secret-tool`), connect
+keeps it in `~/.rer/business/credentials` instead and says so in one line on
+stderr. Every command reads that file first and then the OS store, so a computer
+already paired in the Keychain keeps working. Connect refuses a state folder already connected to a
 different origin or Business: disconnect first or use a separate
 `RER_BUSINESS_STATE_DIR`. It reports this computer's plain name, working folder,
 agent and OS (including WSL) for the owner to recognise.
@@ -560,14 +569,14 @@ An agent can run `npx -y @runeditrun/rer business connect --business ID --origin
 directly, without a global installation. In Codex's workspace-write sandbox,
 allow network access, set `RER_BUSINESS_STATE_DIR="$PWD/.rer-business"` so state stays
 inside the working folder, and put npm's cache there too with
-`npm_config_cache="$PWD/.rer/npm"`. macOS refuses Keychain writes from inside
-that sandbox, so connect stops before starting and asks for this one command to
-run outside the sandbox (in Codex, approve running that command outside the
-sandbox when it asks); later commands
-only read the credential and run inside the sandbox. Do not install a
+`npm_config_cache="$PWD/.rer/npm"`. The device credential is then kept in
+`.rer-business/credentials/` (0600 file, 0700 folder) and the Keychain, which
+macOS refuses inside that sandbox, is never used, so connect, call, next, run
+and disconnect all run inside the sandbox. Do not install a
 background service or change user settings unless the owner enables those
-options and the sandbox permits their locations. Inside that sandbox macOS also
-refuses to remove the Keychain item (`security` exits 161 and leaves it), so
+options and the sandbox permits their locations. A credential an older rer kept
+in the Keychain still reads; inside that sandbox macOS refuses to remove that
+Keychain item (`security` exits 161 and leaves it), so
 `disconnect` revokes on the server, exits 0, says "revoked on the server; the
 local credential is still stored" and names the one command that removes it when
 run outside the sandbox; until then `status` says revoked, never paired.
