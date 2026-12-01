@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g62fe5449",
+  "cliVersion": "0.2.155-dev.gb80570f3",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -867,11 +867,15 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "2c99fb63987034f4f49a95c3a2e097dcdbc20c32b8256740f7f8604e1486079c"
+      "sha256": "5ae8cebee016a216211a2a0d2d8b47edea7917075de6cc64beb575563e51d50d"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
       "sha256": "97c52f10e8ee67148255cdde56ae63a81b3784420eb42faaa04a127d63a8dc43"
+    },
+    "cli/deploy-entry.mjs": {
+      "source": "cli/deploy-entry.mjs",
+      "sha256": "c74b6c010ab134af2a35f0d4ab0d5b18414ac08377a2bf6c96936f3b53ddfcde"
     },
     "cli/deploy-hook-record.mjs": {
       "source": "cli/deploy-hook-record.mjs",
@@ -963,7 +967,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "42d0fc3bde518d5448aaa514dfc0744dc551c92b86c648c4238e9d14b7d29af9"
+      "sha256": "d1dfc49937b0da19de52b3ec5e58cd9dee3eaf374b3f3a8ebcea5d1447b5ddf6"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
