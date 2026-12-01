@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.154-dev.g8717b5c8",
+  "cliVersion": "0.2.154-dev.g9c289469",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1075,7 +1075,7 @@
     },
     "cli/inspect.mjs": {
       "source": "cli/inspect.mjs",
-      "sha256": "acd453c1809c07f08ed93cda16bf92a951220493b0b8cffe825fb0536ae1ff8a"
+      "sha256": "718bf55dacda3f4b477fa6b01eb32d0ed64271ed871cad6445607837dfebae5d"
     },
     "cli/jsonc.mjs": {
       "source": "cli/jsonc.mjs",
@@ -1139,11 +1139,15 @@
     },
     "cli/node-runtime-download.mjs": {
       "source": "cli/node-runtime-download.mjs",
-      "sha256": "474e9222cc714c007c8be7707b83c7703af8df37d4634fe89ac61e5ff713860e"
+      "sha256": "0578085e60fda5965a5001c68058a57af48b4b434b4e58ec8e659a918bc1d7ae"
     },
     "cli/node-runtime.mjs": {
       "source": "cli/node-runtime.mjs",
       "sha256": "d5edabd45812203ed9315bfe3fb3be4b1eb1f6fe5a2d30551d4e39f7226b0293"
+    },
+    "cli/npm-registry.mjs": {
+      "source": "cli/npm-registry.mjs",
+      "sha256": "07873d095e16943b7667d02af681c936b713d40be89802b9c611c2cd6afce3e4"
     },
     "cli/output.mjs": {
       "source": "cli/output.mjs",
@@ -1183,7 +1187,7 @@
     },
     "cli/pnpm-runtime.mjs": {
       "source": "cli/pnpm-runtime.mjs",
-      "sha256": "027370fa7929d5b19c79eb1fe41938b00416fefccea15b6f6c7d25ece8c5008e"
+      "sha256": "79a3737b97ccfe0ccf46a35a819400ae07c216f116a3ae238dc601992ad7858c"
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
@@ -1247,7 +1251,7 @@
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
-      "sha256": "b235299681f9820cea147f8c0984f63a45e061681df8591d9b75d028bddd2b7b"
+      "sha256": "9994322dd5a84d6caf5b0c5cc6591f16667ed5b17ac27337be693241aa152af6"
     },
     "cli/project.mjs": {
       "source": "cli/project.mjs",
@@ -1304,6 +1308,10 @@
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
       "sha256": "e03e7012353ffe2ea81c86d98ff3c033f9bcda4b429c43ec305972a6e61d6a48"
+    },
+    "cli/runtime-download.mjs": {
+      "source": "cli/runtime-download.mjs",
+      "sha256": "a2a137fcde341c00313df3a0291d44f70e955cd05c3833cf86d1e93e6cadd93b"
     },
     "cli/runtime-front-door.mjs": {
       "source": "cli/runtime-front-door.mjs",
