@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.2.160
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Magic links
+
+- A sign-in link is created only for the exact address and operator version it was authorized for, so a link issued while the owner changes their email (which revokes earlier links) can never reach the former mailbox, and mail goes out only when the link was stored. The email-link limiter charges the caller's source before it counts the submitted address or token, so a refused source leaves no row behind, and `OperatorAuth.expireLimits()` lets a seed's scheduled job delete counters from finished windows. Found in Oncall 0.5.47's security review.
+
+### A first deploy's readiness wait
+
+- The 90-second readiness wait starts once a first deploy's route is on and its schedules are applied and read back, not when the upload ends: Coffer's workers.dev route took 26.5 s to turn on and the deploy then timed out while `/health` already answered 200. A readiness timeout says which of the route, the schedules or `/health` was not ready.
+
+### Seed instructions
+
+- A seed's AGENTS, README, RUN-LOCALLY and OPERATIONS pages run rer as `npx -y --cache .rer-home/npm @runeditrun/rer@latest`, never a global install plus a `PATH` export; a global install stays one optional line for a person.
 
 ### Scheduled jobs
 
