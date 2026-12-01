@@ -7,5 +7,6 @@ dist/
 
 .seed/
 .rer/local/
+.rer/deploy/
 .rer/demo/
 .rer/demo-host/
