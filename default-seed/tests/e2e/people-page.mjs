@@ -50,3 +50,28 @@ export async function readableActivity({ baseUrl, cookie, persistPath, execute }
   for (const raw of [departed, owner.id, '[object Object]', '{&#34;', '{"']) assert.equal(html.includes(raw), false, `the page never shows ${raw}`)
   return { actors: 'named', evidence: 'labelled' }
 }
+
+// The custom-fields door through the built Worker: the owner defines a choice
+// field, a person created with a value shows it on their row, a search and a
+// filter find them by it, and the CSV download carries it in its own column.
+export async function fieldsThrough({ baseUrl, cookie }) {
+  const get = (path) => fetch(`${baseUrl}${path}`, { headers: { cookie } }).then((response) => response.text())
+  const post = (path, body) => fetch(`${baseUrl}${path}`, {
+    method: 'POST', redirect: 'manual',
+    headers: { cookie, origin: baseUrl, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body),
+  })
+  const defined = await post('/app/fields', { action: 'define', recordType: 'person', label: 'Region', kind: 'choice', choices: 'North\nIslands' })
+  assert.equal(defined.status, 303, 'the owner adds a field')
+  const form = await get('/app/people')
+  assert.match(form, /<select name="field\.region">/, 'the create form offers the field')
+  const key = form.match(/name="commandKey" value="([^"]+)"/)?.[1]
+  const created = await post('/app/people', { commandKey: key, name: 'Island Person', email: 'island.person@example.test', 'field.region': 'islands' })
+  assert.equal(created.status, 303)
+  const row = (html) => html.match(/<li><a [^>]+>Island Person<\/a>.*?<\/li>/)?.[0] ?? ''
+  assert.match(row(await get('/app/people')), /Region: Islands/, 'the row shows the value')
+  for (const query of ['q=islands', 'field.region=Islands']) assert.match(row(await get(`/app/people?${query}`)), /Island Person/, `${query} finds them`)
+  assert.equal(row(await get('/app/people?field.region=North')), '', 'another value filters them out')
+  const csv = await get('/app/people.csv?field.region=Islands')
+  assert.match(csv, /^\ufeff?Name,Email,Added,Region\r\nIsland Person,island\.person@example\.test,[^,]+,Islands\r\n$/, 'the CSV carries the field as a column')
+  return { defined: 'Region', row: true, search: true, filter: true, csv: true }
+}

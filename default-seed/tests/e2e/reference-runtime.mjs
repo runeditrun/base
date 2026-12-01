@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { spawnOwnedProcess, stopOwnedProcess } from '../owned-process.mjs'
 import { advertisedOrigin, listenerConfig } from '../worker-listener.mjs'
-import { readableActivity, refreshSafeCreate } from './people-page.mjs'
+import { fieldsThrough, readableActivity, refreshSafeCreate } from './people-page.mjs'
 import { agentDoorPages } from './agent-pages.mjs'
 import { freshSeedImportDoor } from './import-door.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
@@ -274,6 +274,7 @@ async function main() {
     const execute = (sql) => command('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'default-seed-reference', '--local', '--persist-to', persistPath, '--config', config, '--command', sql])
     const refreshSafe = await refreshSafeCreate({ baseUrl, cookie, persistPath })
     const activity = await readableActivity({ baseUrl, cookie, persistPath, execute })
+    const fields = await fieldsThrough({ baseUrl, cookie })
     const browser = await browserNavigationCheck(baseUrl, cookie)
     const agentPages = await agentDoorPages(root)
     const ownerRelay = await ownerRelaySignIn()
@@ -287,6 +288,7 @@ async function main() {
       importDoor,
       refreshSafe,
       activity,
+      fields,
       browser,
       agentPages,
       ownerRelay,
