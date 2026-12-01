@@ -296,6 +296,8 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  const resource = diagnostic?.resource ?? (error.resource ? redact(String(error.resource)) : undefined);
  if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove --yes.`;
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
+ // A refused plan entry: the rule it broke and where the declaration declares it (names only).
+ if (typeof error.detail === 'string') lines.push(redact(error.detail));
  const asset = assetFailure(error, redact);
  if (asset) lines.push(`${asset}.`);
  const transport = providerFailure(error, redact);

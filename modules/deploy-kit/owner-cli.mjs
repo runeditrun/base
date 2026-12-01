@@ -96,11 +96,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
+  const planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
   let artifact;
   if (command === 'dry-run' || command === 'local-plan') {
     artifact = await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product});
     const worker = ownerWorkerName(declaration.project,values.environment);
-    const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,{localOnlyKeys,env,publicDefaults});
+    const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateMigrations(item.migrations);
     // Print names only: configuration values and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
@@ -201,7 +202,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);
-  const plan = ownerPlan(target,current,artifact,{localOnlyKeys,env,publicDefaults});
+  const plan = ownerPlan(target,current,artifact,planOptions);
   if (command === 'dry-run') {
     const checked = withScopeHints(api);
     const limits = await limitsForAccount(checked, plan.limits, signal);
@@ -220,7 +221,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
   if (plan.crons.length) notice(cronNotice);
   // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
-  const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,{localOnlyKeys,env,publicDefaults}).secrets;
+  const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,planOptions).secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
   const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
@@ -288,7 +289,7 @@ export function report(error) {
   if (diagnostic) return {ok:false,...diagnostic,...removal,...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
   if (error.message === 'missing-input') return {ok:false,code:'missing-input',inputs:error.inputs};
   if (error.message === 'usage') return {ok:false,code:'usage',usage};
-  return {ok:false,code:/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'owner-deploy-failed',...removal,...(error.resource ? {resource:error.resource} : {}),...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
+  return {ok:false,code:/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'owner-deploy-failed',...removal,...(error.resource ? {resource:error.resource} : {}),...(error.detail ? {detail:error.detail} : {}),...(error.missingSecrets ? {missingSecrets:error.missingSecrets} : {})};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try { console.log(JSON.stringify(await main())); }

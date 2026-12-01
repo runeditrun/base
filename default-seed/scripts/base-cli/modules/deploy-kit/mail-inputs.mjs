@@ -2,7 +2,10 @@
 // takes each of them as an optional deploy secret even where its deploy.json does not list it, so an owner who gives one
 // (mail.sender's answer, or their own provider's settings, in the environment or an owned 0600 --env-file) gets it bound
 // as given, over the release's shipped default, with no edit to deploy.json. A name the owner does not give binds the
-// shipped default (a public setting, as before) or stays unbound; a name the Worker holds is kept.
+// shipped default (a public setting, as before) or stays unbound; a name the Worker holds is kept. A seed that lists one of
+// the public names itself as an optional secret and keeps its shipped default in vars has declared the same thing, so it
+// is the same public setting: without this, the var and the secret of one name could not both bind and the deploy refused
+// it as invalid-public-variable (Easel 0.2.2, walk e, MAIL_FROM).
 const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL'];
 // Key-shaped names are always redacted, so they cannot carry a public default: one the seed ships as a var stays a var.
 const PRIVATE = ['MAIL_SUBSCRIBE_SITE_KEY', 'MAIL_API_KEY'];
@@ -19,11 +22,12 @@ export function withMailInputs(declaration, env) {
  const added = MAIL_INPUTS.filter(name => !listed(name) && !(PRIVATE.includes(name) && Object.hasOwn(vars, name)));
  const given = item => env && MAIL_INPUTS.includes(item?.binding) && typeof item.environment === 'string' && item.environment !== item.binding
   && !present(env[item.environment]) && present(env[item.binding]);
- if (!added.length && !secrets.some(given)) return declaration;
  const publicSettings = Array.isArray(declaration.publicSettings) ? declaration.publicSettings : [];
+ const defaulted = PUBLIC.filter(name => !publicSettings.includes(name) && typeof vars[name] === 'string' && secrets.some(item => item?.binding === name && item.optional === true));
+ if (!added.length && !defaulted.length && !secrets.some(given)) return declaration;
  return {
   ...declaration,
   secrets: [...secrets.map(item => given(item) ? { ...item, environment: item.binding } : item), ...added.map(binding => ({ binding, environment: binding, optional: true }))],
-  publicSettings: [...publicSettings, ...added.filter(name => PUBLIC.includes(name) && !publicSettings.includes(name))],
+  publicSettings: [...publicSettings, ...defaulted, ...added.filter(name => PUBLIC.includes(name) && !publicSettings.includes(name))],
  };
 }
