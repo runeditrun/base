@@ -1,5 +1,5 @@
 import { invalid, missing } from './errors.mjs';
-import { realSender, senderProblem } from './production-mail.mjs';
+import { realSender, senderRule } from './production-mail.mjs';
 import { providerLabels } from '../modules/delivery-producer/mail.mjs';
 import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs';
 
@@ -31,7 +31,7 @@ export function hostedMailSettings(env = process.env) {
  const label = providerLabels[provider], own = nativeKeys[provider]?.name;
  const from = value('MAIL_FROM');
  if (!from) throw missing(`Set MAIL_FROM to the sender ${provider === 'rer' ? "your Business's mail.sender gave" : `${label} has verified for you`}. ${nothing}`);
- if (!realSender(from)) throw invalid(`${senderProblem} ${nothing}`);
+ if (!realSender(from)) throw invalid(`MAIL_FROM ${senderRule(from)}. A valid value is a mailbox on your mail provider's verified domain: name@domain or Display Name <name@domain>. ${nothing}`);
  const apiKey = key || (own ? value(own) : '');
  if (!apiKey) throw missing(`Set ${own ? `MAIL_API_KEY (or ${own})` : 'MAIL_API_KEY'} to your ${label} key. ${nothing}`);
  const settings = { provider, label, from, apiKey };

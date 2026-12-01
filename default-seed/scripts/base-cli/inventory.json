@@ -911,7 +911,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "1f883c7ffa9ab728fe90dfad0da8277c6226a24d448085f44fbc6c958982ff72"
+      "sha256": "2f853c3c249be2bd0361016c679c2040581292505e64affaf2b5a85c6e387042"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -987,7 +987,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "7dea31f778b85604c2a917e8775b8a4a34835adfdd9ba46c54ad230b08de3d29"
+      "sha256": "9fbdf3f2c4d283ffb5caa086e0e0d65aecfbe9c05ad13d4df87031e9883e8a41"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -1135,7 +1135,7 @@
     },
     "cli/mail-settings.mjs": {
       "source": "cli/mail-settings.mjs",
-      "sha256": "8b03e0086568a55ef838c31032321e0145e7f599372e4c9cd6fe49aa32838588"
+      "sha256": "3f8b8a4e3e86fb5b41ee9f3e2bb1b631d1c5192c7b34b5d2d4f3768e12bb8eb4"
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
@@ -1283,11 +1283,11 @@
     },
     "cli/production-auth.mjs": {
       "source": "cli/production-auth.mjs",
-      "sha256": "985951ce8d7d6b3b4038586f7bbf3da05c4ef21b9cb3bc9562001d48ce5b8dde"
+      "sha256": "aba92252816fc56bc3234edcae598038af2559cff16ca0faca16e70d3938b897"
     },
     "cli/production-mail.mjs": {
       "source": "cli/production-mail.mjs",
-      "sha256": "0f9801b70615542b1f1aa076d61b032c1f2f7bc8f1c9671364c08c16bb093449"
+      "sha256": "1f0c80264aa0ed034108e34135e48f7f1afed0c976cb552e13eba2c92400c97b"
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
@@ -3031,7 +3031,7 @@
     },
     "modules/deploy-kit/env-file.mjs": {
       "source": "modules/deploy-kit/env-file.mjs",
-      "sha256": "474bcb8771db7e618140b1c6876be30605ff2e6ee7a533d049fd4ebd1fe2ad05"
+      "sha256": "ad6428d55d4788060e3740642197cc1a183a566299b8102708d50397088043d8"
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",

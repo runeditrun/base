@@ -5,6 +5,7 @@ import { hookState } from './deploy-hook-record.mjs';
 import { savedSetupAnswers } from './setup-answers.mjs';
 import { productionMail, mailOffSignInCommand, providerChoices } from './production-mail.mjs';
 import { mailSwitch, mailOnLater } from './deploy-mail-change.mjs';
+import { deployAgain } from './deploy-inputs.mjs';
 
 // What a deploy says when outbound email is deliberately off: the state and the way in. A seed that
 // declares its mail credential secrets (`mail.credentialSecretNames`) gets this line only when it is
@@ -25,10 +26,11 @@ export function mailOffNotice({ signIn, credentialNames = [], turnOn }, environm
 // `mailOffSignIn` names the seed's mail-less sign-in command when the caller holds it apart
 // from `adapter` (the owner deploy runs on the lifecycle, the seed declares on its command adapter).
 export async function requireProductionAuth({ root, declaration, env, setupManifest, setupSeed, adapter, declarationPath, options = {}, mailOffSignIn: declaredSignIn = mailOffSignInCommand(adapter), report, ownerUpload }) {
+ const again = deployAgain(options);
  const dependencies = setupManifest?.dependencies?.filter(item => item.interface === 'oidc-provider@1') ?? [];
  const bindings = { ...declaration.vars };
  for (const secret of declaration.secrets ?? []) if (env[secret.environment]?.trim()) bindings[secret.binding] = env[secret.environment];
- const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report, ownerUpload);
+ const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report, ownerUpload, again);
  if (!setupManifest?.steps?.some(step => step.type === 'owner-claim') && !dependencies.length && !mail.declared) return;
  // MAIL_PROVIDER=none is accepted only for a seed that declares how its owner signs in without mail.
  const mailOffSignIn = mail.off ? declaredSignIn : undefined;
@@ -64,5 +66,5 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  const choices = providerChoices(declaredSignIn);
  if (options.dryRun) return { signIn: `${blank ? `MAIL_PROVIDER (it resolves blank; set it to ${choices})` : mail.missing}${dependencies.length ? ', or an approved Auth SSO install' : ''}` };
  if (blank) throw refuse(`MAIL_PROVIDER resolves to a blank value, which this deploy would bind as the Worker's mail provider, leaving sign-in mail with no sender. Accepted values: ${choices}. Set ${mail.providerEnvironment ? `${mail.providerEnvironment} in your environment or --env-file, or ` : ''}vars.MAIL_PROVIDER in ${declarationPath ?? 'the deploy declaration'}. Nothing was built or uploaded.`);
- throw refuse(`Production sign-in is not configured. Configure outbound email; missing or invalid: ${mail.missing}. Mail settings (mail.sender's answer, as given, or your own provider's) go in an owned 0600 --env-file, not in ${declarationPath ?? 'the deploy declaration'}. Or select and approve an Auth SSO install through the declared oidc-provider@1 setup dependency. Local dev and demo use automatic RER_OPEN sign-in. Nothing was built or uploaded.`);
+ throw refuse(`Production sign-in is not configured. Configure outbound email; missing or invalid: ${mail.missing}. Mail settings (mail.sender's answer, as given, or your own provider's) go in an owned 0600 --env-file, not in ${declarationPath ?? 'the deploy declaration'}; once they are set, run ${again}. Or select and approve an Auth SSO install through the declared oidc-provider@1 setup dependency. Local dev and demo use automatic RER_OPEN sign-in. Nothing was built or uploaded.`);
 }
