@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.168
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One re-lock takes new files and refreshes every digest
+
+- `node scripts/edition-authoring/cli.mjs lock` (a seed's `pnpm run source:lock`) now takes new files Git does not ignore without a `git add` first, rewrites every stale `path` + `sha256`/`digest` in `rer-project.json` (a setup-manifest edit included), writes `sources.lock.json`, and prints what it changed and what to commit. An agent that added a file or edited `rer-setup.json` used to pass locally and fail CI's source check (cloud walk row 13).
+- `check` names the files that differ and the re-lock command. The seed AGENTS templates and the seed command contract name the one command.
+
 ## 0.2.167
 
 Signed: Run Edit Run fleet, 2026-12-01.
