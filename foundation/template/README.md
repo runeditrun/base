@@ -1,5 +1,7 @@
 # Run it locally
 
+To set this seed up for a company (its name, brand and data, or a deploy to its own Cloudflare account), follow [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness): its `README.md`, then `skills/bring-it-up`.
+
 For a product that offers data move-in, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
 
