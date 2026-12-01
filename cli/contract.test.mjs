@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, cp, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, cp, readFile, realpath, writeFile, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { exportCLI } from './export.mjs';
 import { verbs, aliases, pins } from './contract.mjs';
@@ -21,6 +22,7 @@ async function structuralSeed(t) {
  const save = async (declaration = descriptor, packageJson = pkg, extra = '') => { await writeFile(join(root, 'OPERATIONS.json'), JSON.stringify(declaration)); await writeFile(join(root, 'package.json'), JSON.stringify(packageJson)); await writeFile(join(root, 'adapter.mjs'), adapter + extra); };
  const check = () => {
   const result = spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'check', '--profile', 'first-party', '--json'], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  assert.ifError(result.error);
   const report = JSON.parse(result.stdout.trim()); return { ...result, report };
  };
  await save();
@@ -62,6 +64,25 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  await save();
  const corrected = check();
  assert.equal(corrected.status, 0, corrected.stderr);
+ const secret = randomBytes(16).toString('hex');
+ const token = 'ghp_' + randomBytes(18).toString('hex');
+ const resolvedAdapter = join(await realpath(root), 'adapter.mjs');
+ const install = () => spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'install', '--cwd', root], { cwd: dirname(root), encoding: 'utf8', timeout: 10000,
+  env: { ...process.env, PWD: dirname(resolvedAdapter), RER_TEST_SECRET: secret } });
+ await save(descriptor, undefined, `import './unavailable-adapter-input.mjs';\n`);
+ const unresolved = install();
+ assert.equal(unresolved.status, 2, unresolved.stderr);
+ for (const messagePart of ['"adapter.mjs"', resolvedAdapter, 'unavailable-adapter-input.mjs']) assert.ok(unresolved.stderr.includes(messagePart));
+ await save(descriptor, undefined, `throw new Error(${JSON.stringify(`Adapter input ${homedir()}/private.mjs rejected ${secret} ${token}\nPrivate detail below the first line`)});\n`);
+ const redacted = install();
+ assert.equal(redacted.status, 2, redacted.stderr);
+ assert.ok(redacted.stderr.includes('~/private.mjs'));
+ for (const privatePart of [homedir(), secret, token, 'Private detail below the first line']) assert.ok(!redacted.stderr.includes(privatePart));
+ await rm(join(root, 'adapter.mjs'));
+ const absent = install();
+ assert.equal(absent.status, 3, absent.stderr);
+ assert.ok(absent.stderr.includes(resolvedAdapter));
+ await save();
  // Missing actual exported implementation is a supply-chain failure, not a
  // declaration pin: keep the real refusal even when the declaration is valid.
  await rm(join(root, 'scripts/base-cli/cli/lifecycle.mjs'));

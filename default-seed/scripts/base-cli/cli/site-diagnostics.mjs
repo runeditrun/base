@@ -1,14 +1,8 @@
-import { homedir } from 'node:os';
 import { StringDecoder } from 'node:string_decoder';
+import { redactHomePaths } from './redact-home.mjs';
 
 // Vite and config plugins can write directly, before a build rejects. Redact
 // at this child process's output boundary, including paths split across writes.
-export function redactSiteText(text) {
- return text.replaceAll(homedir(), '~')
-  .replace(/\/(?:Users|home)\/[^/\s:)'"<>]+/g, '~')
-  .replace(/[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[^\\/\r\n:)'"<>]+/gi, '~');
-}
-
 export function redactSiteOutput() {
  for (const stream of [process.stdout, process.stderr]) {
   const write = stream.write.bind(stream), decoder = new StringDecoder('utf8');
@@ -18,10 +12,10 @@ export function redactSiteOutput() {
    pending += typeof chunk === 'string' ? chunk : decoder.write(chunk);
    const end = pending.lastIndexOf('\n') + 1;
    const ready = pending.slice(0, end); pending = pending.slice(end);
-   if (ready) return write(redactSiteText(ready), encoding, callback);
+   if (ready) return write(redactHomePaths(ready), encoding, callback);
    callback?.(); return true;
   };
-  process.on('exit', () => { pending += decoder.end(); if (pending) write(redactSiteText(pending)); });
+  process.on('exit', () => { pending += decoder.end(); if (pending) write(redactHomePaths(pending)); });
  }
 }
 
