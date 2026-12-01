@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 // Read-only view of the shared server registry that every pinned dispatcher
 // writes (RER_SERVERS_DIR, else servers/ in RER_HOME or the account's ~/.rer).
 import { readFile } from 'node:fs/promises';
@@ -21,4 +22,4 @@ export async function liveServers(env = process.env) {
  return live;
 }
 
-export const stopCommand = record => `~/.local/bin/rer ${record.mode} --stop --cwd ${JSON.stringify(record.checkout)}`;
+export const stopCommand = record => `${rerInvocation()} ${record.mode} --stop --cwd ${JSON.stringify(record.checkout)}`;

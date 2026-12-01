@@ -1,3 +1,4 @@
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // The update notice: in human output on a terminal, at most once per 24 hours,
 // one line naming a newer published version. Never in --json output or when
 // stdout is not a terminal, never more than about 1.5 s of delay (even when the
@@ -29,7 +30,7 @@ export async function updateNotice(env = process.env) {
   await writeFile(file, JSON.stringify({ checkedAt: Date.now() }) + '\n');
   const latest = await latestVersion(env);
   const current = ownManifest().version;
-  if (latest && compareVersions(latest, current) > 0) process.stderr.write(`rer ${latest} is available (this is ${current}). Update with: ~/.local/bin/rer update\n`);
+  if (latest && compareVersions(latest, current) > 0) process.stderr.write(`rer ${latest} is available (this is ${current}). Update with: ${rerInvocation()} update\n`);
  } catch {
   // The notice never stands in the way of the command.
  }

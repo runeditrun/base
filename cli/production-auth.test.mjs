@@ -311,7 +311,7 @@ export const commandAdapter = {...seed${signIn ? `, mailOffSignIn: ${JSON.string
  assert.doesNotMatch(text, /production sign-in mail/);
  await wrap('rer signin');
  const supplied = await seed.text(['deploy', '--dry-run', '--env-file', 'production.env', '--owner-name', 'Maya Chen']);
- assert.ok((supplied.stdout + supplied.stderr).includes('~/.local/bin/rer signin'), 'adapter-provided rer commands use the installed launcher');
+ assert.match(supplied.stdout + supplied.stderr, /\brer\.mjs signin\b/, 'adapter-provided rer commands use the source launcher that ran this deploy');
  // It cannot be combined with anything that binds a way to send.
  await env('MAIL_PROVIDER=none\nMAIL_API_KEY=test-only-mail-credential\n');
  const conflict = await refusal();

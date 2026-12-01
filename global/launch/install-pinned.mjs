@@ -60,5 +60,5 @@ async function install(root, { env, output, children, signal }) {
   throw new LaunchFailure(code, message, { version: 1, event: 'error', code: 'install_step_failed', message, exitCode: code, step });
  }
  const pinned = pinnedPackage(root);
- if (!pinned?.ready) throw new LaunchFailure(3, `${root} pins ${packageName} ${pinned?.declared}, but after pnpm install node_modules holds ${pinned?.installed ?? 'no copy of it'}. Correct the pin or the lockfile (pnpm install), then run rer again.`);
+ if (!pinned?.ready) throw new LaunchFailure(3, `${root} pins ${packageName} ${pinned?.declared}, but after pnpm install node_modules holds ${pinned?.installed ?? 'no copy of it'}. Correct the pin or the lockfile (pnpm install), then run the same command again.`);
 }

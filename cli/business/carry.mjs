@@ -1,3 +1,5 @@
+import { businessCommand } from './invocation.mjs';
+import { rerInvocation } from '../shared.mjs';
 import { Api } from './api.mjs';
 import { createCredentialStore } from './keychain.mjs';
 import { credentialLocation } from './credential-file.mjs';
@@ -35,8 +37,8 @@ function warning(origin, error, checkout, report = true) {
   : error.unreachable ? 'the server is unreachable'
   : error.message === 'credential unavailable' ? `the Business credential is unavailable in ${credentialLocation()}`
   : error.preparation ? error.message
-  : localCause(error) ?? (['the response names another Business', 'the Business profile is invalid', 'the checkout is not first-party', 'the carry path is linked or not a regular file', 'the existing file is not a carry for this paired Business', 'the carry registry is invalid', 'the checkout is not set up yet: run ~/.local/bin/rer setup'].includes(error.message) ? error.message : 'the Business profile could not be refreshed');
- const step = error.code === 'ENOENT' ? ' Open the app with ~/.local/bin/rer dev --cwd FOLDER, then run business next again.' : '';
+  : localCause(error) ?? (['the response names another Business', 'the Business profile is invalid', 'the checkout is not first-party', 'the carry path is linked or not a regular file', 'the existing file is not a carry for this paired Business', 'the carry registry is invalid', `the checkout is not set up yet: run ${rerInvocation()} setup`].includes(error.message) ? error.message : 'the Business profile could not be refreshed');
+ const step = error.code === 'ENOENT' ? ` Open the app with ${rerInvocation()} dev --cwd FOLDER, then run ${businessCommand('next')} again.` : '';
  const text = `Business carry at ${origin}${checkout ? ` for ${JSON.stringify(checkout)}` : ''}: ${reason}; keeping any local carry.${step}\n`;
  if (report) process.stderr.write(text);
  return text;
@@ -52,7 +54,7 @@ export async function carryCheckIn(state, self, { summarize = false } = {}) {
   for (const { checkout, live } of await carryCheckouts(refused, state)) {
    try {
     if (!carry) {
-     skipped.push({ checkout, warning: `Business carry skipped for ${JSON.stringify(checkout)}: the server did not provide this Business's profile; retry business next after the server supports profile sharing.\n` });
+     skipped.push({ checkout, warning: `Business carry skipped for ${JSON.stringify(checkout)}: the server did not provide this Business's profile; retry ${businessCommand('next')} after the server supports profile sharing.\n` });
      failed++; continue;
     }
     const changed = await writeCarry(checkout, carry, { existingOnly: !live });
