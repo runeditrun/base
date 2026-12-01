@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -15,6 +15,12 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) 
 
 export async function withAcquisitionLock(cache, name, { signal, waiting = () => {} } = {}, body) {
  const lock = join(cache, `.acquire-${name}`), owner = join(lock, 'owner.json'), mine = randomUUID();
+ // Folders a steal or release moved aside and could not remove (a race, a crash) are swept once they are old.
+ for (const entry of await readdir(cache).catch(() => [])) {
+  if (!entry.startsWith(`.acquire-${name}.stale-`) && !entry.startsWith(`.acquire-${name}.done-`)) continue;
+  const aside = join(cache, entry);
+  if (Date.now() - ((await stat(aside).catch(() => null))?.mtimeMs ?? Date.now()) > staleMs) await rm(aside, { recursive: true, force: true }).catch(() => {});
+ }
  let told = false;
  for (;;) {
   signal?.throwIfAborted();
@@ -22,8 +28,11 @@ export async function withAcquisitionLock(cache, name, { signal, waiting = () =>
   try { await mkdir(lock, { mode: 0o700 }); made = true; } catch (error) { if (error.code !== 'EEXIST') throw error; }
   if (made) {
    // A waiter that judged this lock stale an instant ago may move it aside before the record lands: then it is lost, try again.
-   try { await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, id: mine, started: new Date().toISOString() }) + '\n', { mode: 0o600 }); break; }
+   try { await writeFile(owner, JSON.stringify({ pid: process.pid, id: mine, started: new Date().toISOString() }) + '\n', { mode: 0o600 }); }
    catch (error) { if (error.code !== 'ENOENT') throw error; continue; }
+   // A waiter's hand-back can land on this path just after the record: hold only if it still names this command.
+   try { if (JSON.parse(await readFile(owner, 'utf8')).id === mine) break; } catch {}
+   continue;
   }
   let holder, beat;
   try { holder = JSON.parse(await readFile(owner, 'utf8')); } catch {}
