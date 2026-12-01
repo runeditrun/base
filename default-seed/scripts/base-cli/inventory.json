@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gbf9b1eda",
+  "cliVersion": "0.2.155-dev.g7617f171",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -145,7 +145,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "d050ef64cb0568d4e617a8700ac928871d892ce5bd5fc465f67bb2aa064eab35"
+      "sha256": "c4e8c32131b2ad11c226a2e2368668d0ad24820f2b2082d7258594a612e240ff"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
