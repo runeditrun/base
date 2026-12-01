@@ -1151,19 +1151,23 @@
     },
     "cli/node-runtime-cache.mjs": {
       "source": "cli/node-runtime-cache.mjs",
-      "sha256": "3dfad9a16666f4498f4864cf9f23c204d1663f61097b3f75d8fdadbde6875066"
+      "sha256": "40d711871134f82a23c39bb0b86ae90d304e0f8cbeff9d36e9f9be34aaeb3e67"
     },
     "cli/node-runtime-discovery.mjs": {
       "source": "cli/node-runtime-discovery.mjs",
-      "sha256": "a53c2768fca1d48fe2b16684bb481b88066029f7827a3d7bc91bf537efeb1c09"
+      "sha256": "5d0dcfbc4b5300c318822a28fd031e783f01a62f14ea11abe6706a2c1e79e60a"
     },
     "cli/node-runtime-download.mjs": {
       "source": "cli/node-runtime-download.mjs",
-      "sha256": "d918a7a9becada3f282d0fd9442c210afe26647bc7397e1e68a853b4ce3a0b05"
+      "sha256": "3d8f200e506e774234f3b47e298bd5314990a45d53e4d763db38a563c808e6ac"
+    },
+    "cli/node-runtime-reuse.mjs": {
+      "source": "cli/node-runtime-reuse.mjs",
+      "sha256": "7d065738d9e6c984f72e881d2c9e5d14c06aeb80bc1af618fd7453ff214a9942"
     },
     "cli/node-runtime.mjs": {
       "source": "cli/node-runtime.mjs",
-      "sha256": "1dde496f9c76282ccabb66ee50f86bb92db68cb59c6d9b79405ba6b1d6e691bf"
+      "sha256": "7e8ed6214e527f18ce166712ddcf4fdddc288f872889f8b5d4a505597fa713bd"
     },
     "cli/npm-registry.mjs": {
       "source": "cli/npm-registry.mjs",
@@ -1207,7 +1211,7 @@
     },
     "cli/pnpm-runtime.mjs": {
       "source": "cli/pnpm-runtime.mjs",
-      "sha256": "3a68737409b856418145a46353020ce2b922cc146373909cbea576a066cd4c9f"
+      "sha256": "3f660c0e338bad2b7799f51f8d67ff9cece595f777348cbfb886035e62065da6"
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
@@ -1271,7 +1275,7 @@
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
-      "sha256": "9994322dd5a84d6caf5b0c5cc6591f16667ed5b17ac27337be693241aa152af6"
+      "sha256": "d9bf2e20e161e6dd929328c9a1be6364a3166941660a5948c3ba623b891f5c94"
     },
     "cli/project.mjs": {
       "source": "cli/project.mjs",
@@ -1331,7 +1335,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "585fef4bdbd3dd456c1c1b29051f0cac972b63a0688a049e1d45e58c25534eae"
+      "sha256": "e16d6f23d9eafde71ea6c7265998bff437e756ea30c75247aeea3af9a52c84e2"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
@@ -1339,11 +1343,11 @@
     },
     "cli/runtime-acquisition.mjs": {
       "source": "cli/runtime-acquisition.mjs",
-      "sha256": "061d68b8b3250d3e4ddb38bcaf1cf5ea6d284c59f5ce0597f6e5a97558f49f48"
+      "sha256": "ad77a0c28bfee935f2784a5f6b52fe35ba00c009c116947d454815ce2d6cb990"
     },
     "cli/runtime-download.mjs": {
       "source": "cli/runtime-download.mjs",
-      "sha256": "a2a137fcde341c00313df3a0291d44f70e955cd05c3833cf86d1e93e6cadd93b"
+      "sha256": "f6da45f33a468a46e896853bdbdfce28d92b25975433080a22b1e22d3661cad8"
     },
     "cli/runtime-front-door.mjs": {
       "source": "cli/runtime-front-door.mjs",

@@ -47,6 +47,8 @@ const derived = home => ({
 
 const madeByRer = folder => { try { return readFileSync(join(folder, '.gitignore'), 'utf8').startsWith(marker); } catch { return false; } };
 const owned = folder => { try { const info = lstatSync(folder); return info.isDirectory() && !info.isSymbolicLink() && (!process.getuid || info.uid === process.getuid()); } catch { return false; } };
+/** A folder home rer made (its marker .gitignore), this user's own and not a link. */
+export const isFolderHome = folder => owned(folder) && madeByRer(folder);
 const writable = folder => { try { accessSync(folder, constants.W_OK); return true; } catch { return false; } };
 
 /** The folder home a command run in `cwd` uses without RER_HOME: one rer made at or above it (this user's own, never a
@@ -54,7 +56,7 @@ const writable = folder => { try { accessSync(folder, constants.W_OK); return tr
 export function folderHome(cwd = process.cwd(), env = process.env) {
  for (let folder = resolve(cwd); ; folder = dirname(folder)) {
   const candidate = join(folder, folderName);
-  if (owned(candidate) && madeByRer(candidate)) return candidate;
+  if (isFolderHome(candidate)) return candidate;
   if (dirname(folder) === folder) break;
  }
  return env.CODEX_SANDBOX && writable(resolve(cwd)) ? join(resolve(cwd), folderName) : undefined;

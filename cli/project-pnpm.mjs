@@ -53,7 +53,7 @@ async function projectNode(root, env, signal) {
  const version = await projectNodePin(root);
  if (!version || process.versions.node === version) return process.execPath;
  if (env.RER_NODE_AUTO === '0') throw missing(`Node ${version} is required. Run with Node ${version} or enable automatic runtime selection.`);
- try { return await installedRuntime(version) ?? await downloadRuntime(version, signal); }
+ try { return await installedRuntime(version, { cwd: root, env }) ?? await downloadRuntime(version, signal); }
  catch (error) {
   if (signal.aborted || error instanceof RerError) throw error;
   throw missing(`Node ${version} is required and could not be acquired (${error.message}). Retry with a working connection.`);
