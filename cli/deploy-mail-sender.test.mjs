@@ -33,10 +33,15 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  // A seed may wrap ownerDeploy and copy both of its public properties.
  const wrapped = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [] });
  await writeFile(join(wrapped.root, 'adapter.mjs'), `
+ import { writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
  import { ownerDeploy } from '@runeditrun/rer/deploy';
  const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
  const builtin = ownerDeploy('deploy.json', lifecycle);
- const wrapper = Object.assign(async () => { throw new Error('seed wrapper ran'); }, builtin);
+ const wrapper = Object.assign(async ({ root }) => {
+  await writeFile(join(root, 'WRAPPER_RAN'), 'yes');
+  throw new Error('seed wrapper ran');
+ }, builtin);
  export const commandAdapter = { ...lifecycle, deploy: wrapper };
  `);
  await mkdir(join(wrapped.root, 'node_modules/@runeditrun'), { recursive: true });
@@ -44,8 +49,8 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const wrapperOutput = [];
  const capture = [process.stdout, process.stderr].map(stream => t.mock.method(stream, 'write', chunk => { wrapperOutput.push(String(chunk)); return true; }));
  try {
-  assert.equal(await wrapped.run(), 1);
-  assert.match(wrapperOutput.join(''), /seed wrapper ran/);
+  assert.equal(await wrapped.run(), 1, wrapperOutput.join(''));
+  assert.equal(await readFile(join(wrapped.root, 'WRAPPER_RAN'), 'utf8'), 'yes');
   assert.equal(Boolean(wrapped.provider.state.version?.id), false);
  } finally { for (const spy of capture) spy.mock.restore(); }
  await writeFile(join(f.root, 'adapter.mjs'), `
