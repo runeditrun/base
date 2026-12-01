@@ -23,9 +23,11 @@ export async function findPeople(db: D1Database, fields: CustomFields, query: Li
 
 const DOWNLOAD_LIMIT = 10_000
 
-/** GET /app/people.csv and /app/people.json: the list's matches, field values included. */
+/** GET /app/people.csv and /app/people.json: the list's matches, field values included.
+ * More matches than one download holds is refused, never cut short. */
 export async function peopleDownload(db: D1Database, fields: CustomFields, url: URL, format: 'csv' | 'json') {
-  const { rows, values } = await findPeople(db, fields, await listQuery(fields, url), DOWNLOAD_LIMIT)
+  const { rows, values } = await findPeople(db, fields, await listQuery(fields, url), DOWNLOAD_LIMIT + 1)
+  if (rows.length > DOWNLOAD_LIMIT) return new Response(`More than ${DOWNLOAD_LIMIT} people match. Narrow the list with a search or filter and download each part; rer export saves everything.\n`, { status: 413, headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' } })
   const disposition = { 'content-disposition': `attachment; filename="people.${format}"` }
   if (format === 'csv') {
     const table = [['Name', 'Email', 'Added', ...await fields.csvHeader(PERSON)]]

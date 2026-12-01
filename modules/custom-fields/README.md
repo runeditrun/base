@@ -22,8 +22,9 @@ with the [adoption recipe](ADOPTING.md). The reference adoption is Base's
 - Fields are never deleted. **Archive** hides a field from forms, rows, search,
   filters and downloads and keeps its values; **Restore** brings them back.
 - Choices are only ever added, so a stored value always names a live choice.
-  A choice value is stored as its label; a number as canonical text (`1200`); a
-  date as `YYYY-MM-DD`; text on one line, at most 500 characters.
+  A choice value is stored as its label; a number as typed less commas (`1,200`
+  is `1200`; `007` keeps its zeros), at most 30 characters; a date as
+  `YYYY-MM-DD`; text on one line, at most 500 characters.
 - `scope` keeps customers apart in a seed whose database holds several (a
   workspace or account id). Every read and write filters by the scope the door
   was constructed with; a single-business seed leaves it `''`.
@@ -36,7 +37,8 @@ with the [adoption recipe](ADOPTING.md). The reference adoption is Base's
 
 `createCustomFields({ db, recordTypes, scope? })`: construct per request.
 `recordTypes` is `[{ type: 'ticket', label: 'Tickets' }, ...]`; `type` is a
-lowercase key values are stored under and must never change.
+lowercase key values are stored under and must never change. Add `table` (and
+`idColumn` when not `id`) so a value is only written while its record exists.
 
 | Method | Use |
 | --- | --- |
@@ -45,13 +47,14 @@ lowercase key values are stored under and must never change.
 | `saveStatements(type, id, values)` | D1 statements for the record's batch, so it never lands without its values. |
 | `deleteStatement(type, id)` | Deletes a record's values (the trigger already does; use it where a seed deletes without one). |
 | `read(type, ids)` | `Map<id, { key: value }>` for active fields. |
+| `subjectValues(type, id)` | One record's values in every field, archived ones included: for its subject's own export. |
 | `formInputs(type, values?, errors?)` | Labelled inputs for the create/edit form, filled from stored values or the posted form. |
 | `rowSummary(type, values)` | "Label: value · Label: value" for a list row. |
 | `searchSql(type, idColumn, text)` | `{ sql, params }` to OR into the seed's text search. |
 | `readFilters(type, searchParams)` / `filterSql(type, idColumn, filters)` / `filterInputs(type, filters)` | Field filters from `field.<key>=value` URL params (at most 10 apply), as SQL to AND into the list query and as inputs for its GET form. |
 | `filterQuery(text, filters)` | The query string that keeps search and filters on download links. |
 | `csvHeader(type)` / `csvCells(type, values)` / `toCsv(rows)` | CSV columns headed by field labels; `toCsv` quotes per RFC 4180 and neutralises formula cells. |
-| `jsonValues(type, values)` / `jsonFields(type)` | A record's `fields` object keyed by field key (numbers as numbers), and what each key means. |
+| `jsonValues(type, values)` / `jsonFields(type)` | A record's `fields` object keyed by field key (a number as a JSON number when that keeps every digit), and what each key means. |
 | `define`, `archive`, `restore`, `addChoice`, `fields`, `active` | The definitions API the page uses, for a seed's own settings screen or agent tools. |
 
 `idColumn` is a plain column name such as `tickets.id`; anything else throws.

@@ -3,7 +3,7 @@ import { csvCells, csvHeader, jsonFields, jsonValues, toCsv } from './export.ts'
 import { filterInputs, filterQuery, formInputs, rowSummary } from './html.ts'
 import { definitionsPage, type PageAccess, type Respond } from './page.ts'
 import { filterSql, readFilters, searchSql } from './query.ts'
-import { deleteStatement, parseValues, readValues, saveStatements, type Input } from './values.ts'
+import { deleteStatement, identifier, parseValues, readValues, saveStatements, type Input } from './values.ts'
 import type { CustomFieldsOptions, FieldDefinition, FieldError, FieldValues, NewField } from './types.ts'
 
 export * from './types.ts'
@@ -17,6 +17,7 @@ export function createCustomFields(options: CustomFieldsOptions) {
   const types = options.recordTypes
   if (!types.length || new Set(types.map(type => type.type)).size !== types.length || types.some(type => !/^[a-z][a-z0-9_]{0,39}$/.test(type.type)))
     throw new Error('custom-fields: declare 1 or more record types with distinct lowercase keys')
+  for (const type of types) for (const name of [type.table, type.idColumn]) if (name !== undefined) identifier(name)
   const store: Store = { db: options.db, scope: options.scope ?? '', recordTypes: types, now: options.now ?? (() => new Date().toISOString()), newId: options.newId ?? (() => crypto.randomUUID()) }
   let loaded: Promise<FieldDefinition[]> | undefined
   const all = () => (loaded ??= listFields(store))
@@ -43,6 +44,8 @@ export function createCustomFields(options: CustomFieldsOptions) {
     saveStatements: (recordType: string, recordId: string, values: Map<string, string | null>) => saveStatements(store, known(recordType), recordId, values),
     deleteStatement: (recordType: string, recordId: string) => deleteStatement(store, known(recordType), recordId),
     read: (recordType: string, ids: readonly string[]) => readValues(store, known(recordType), ids),
+    /** One record's values in every field, archived ones included, keyed by field key: for its subject's own export. */
+    subjectValues: async (recordType: string, id: string) => jsonValues((await all()).filter(field => field.recordType === known(recordType)), (await readValues(store, recordType, [id], true)).get(id)),
 
     searchSql: (recordType: string, idColumn: string, text: string) => searchSql(store, known(recordType), idColumn, text),
     readFilters: async (recordType: string, params: URLSearchParams) => readFilters(await active(recordType), params),

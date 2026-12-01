@@ -17,11 +17,12 @@ export const csvHeader = (active: FieldDefinition[]) => active.map(field => fiel
 /** One record's cells, in the same order as `csvHeader`; empty where it has no value. */
 export const csvCells = (active: FieldDefinition[], values: FieldValues | undefined) => active.map(field => values?.[field.key] ?? '')
 
-/** One record's values for a JSON download, keyed by field key; numbers as numbers. */
+/** One record's values for a JSON download, keyed by field key; a number as a JSON
+ * number when that keeps every digit as typed, else as its text. */
 export function jsonValues(active: FieldDefinition[], values: FieldValues | undefined): Record<string, string | number | null> {
   return Object.fromEntries(active.map(field => {
     const value = values?.[field.key]
-    return [field.key, value === undefined ? null : field.kind === 'number' ? Number(value) : value]
+    return [field.key, value === undefined ? null : field.kind === 'number' && String(Number(value)) === value ? Number(value) : value]
   }))
 }
 

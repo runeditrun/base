@@ -69,8 +69,7 @@ export async function exportPerson(db: D1Database, bucket: R2Bucket, id: string)
     const object = await bucket.get(String(key))
     files.push({ ...file, base64: object ? base64(new Uint8Array(await object.arrayBuffer())) : null })
   }
-  const fields = peopleFields(db)
-  return { person: { ...person, details: JSON.parse(person.details), fields: await fields.jsonValues(PERSON, (await fields.read(PERSON, [id])).get(id)) }, notes, files }
+  return { person: { ...person, details: JSON.parse(person.details), fields: await peopleFields(db).subjectValues(PERSON, id) }, notes, files }
 }
 
 export function erasureRequestedStatement(db: D1Database, actor: string, id: string) {
