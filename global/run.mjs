@@ -60,20 +60,24 @@ export async function runScript(args) {
  return runChild(program, parameters, target.root);
 }
 
-export const pnpmUsage = `Usage: ~/.local/bin/rer pnpm [--cwd DIR] ARGS...
+export const pnpmUsage = `Usage: ~/.local/bin/rer pnpm [--cwd DIR | --dir DIR | -C DIR] ARGS...
 Runs the pnpm this checkout pins, under the Node it pins, with the pnpm store its
 dependencies are linked from, so a pin update or an added package never meets
-ERR_PNPM_UNEXPECTED_STORE. Where a project's docs say pnpm ARGS, run
+ERR_PNPM_UNEXPECTED_STORE, and never Corepack's pnpm. Where a project's docs say pnpm ARGS, run
 ~/.local/bin/rer pnpm ARGS; to move the rer pin: ~/.local/bin/rer pnpm add -D -E @runeditrun/rer@VERSION.
 `;
 
 export async function runPnpm(args) {
  let cwd;
  if (!args.length || ['--help', '-h'].includes(args[0])) { process.stdout.write(pnpmUsage); return args.length ? 0 : 2; }
- if (args[0] === '--cwd') {
-  cwd = args[1];
-  if (!cwd?.trim() || cwd.startsWith('-')) { process.stderr.write(`A folder is required for --cwd.\n${pnpmUsage}`); return 2; }
-  args = args.slice(2);
+ // pnpm's own --dir DIR (-C DIR, --dir=DIR) names the checkout too: from a parent folder a bare pnpm --dir takes
+ // Corepack's latest pnpm, not the checkout's pin (walk f: Gauge and Blotter, MODULE_NOT_FOUND for pnpm 12).
+ const end = args.indexOf('--'), flag = args.findIndex((value, index) => (end < 0 || index < end) && ['--cwd', '--dir', '-C'].includes(value) || /^--dir=/.test(value));
+ if (flag >= 0) {
+  const inline = /^--dir=/.test(args[flag]);
+  cwd = inline ? args[flag].slice(6) : args[flag + 1];
+  if (!cwd?.trim() || cwd.startsWith('-')) { process.stderr.write(`A folder is required for ${inline ? '--dir' : args[flag]}.\n${pnpmUsage}`); return 2; }
+  args = [...args.slice(0, flag), ...args.slice(flag + (inline ? 1 : 2))];
  }
  const target = locate(cwd ? ['pnpm', '--cwd', cwd] : ['pnpm']);
  if (!target.root || !['first-party', 'independent'].includes(target.profile)) {
