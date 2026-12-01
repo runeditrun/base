@@ -37,7 +37,11 @@ The foundation edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, the one branding source: the app's actual name and
+  colour (setup writes these two and keeps every other key) and its
+  customer-facing `wording`: `lobby` (the Lobby's line), `signIn` (a line under
+  the sign-in heading) and `mail` (the closing line of sign-in and invitation
+  mail), each one line of at most 280 characters.
 
 The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
 `SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI

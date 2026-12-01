@@ -11,6 +11,7 @@ import {json, tracked, writeTree, fresh} from './files.mjs';
 import {resolveSources} from './lock.mjs';
 import {adoptEdition} from './adopt.mjs';
 import {checkoutProjectHashProblems} from './project-hashes.mjs';
+import {printBrandReport} from './brand-literals.mjs';
 
 const root = process.cwd();
 const resolve = (retain = false, diagnostics = false) => resolveSources(root, retain, diagnostics);
@@ -66,6 +67,7 @@ try {
   else if (command === 'lock') {
     result = resolve(true);
     fs.writeFileSync(path.join(root, 'sources.lock.json'), json(result));
+    printBrandReport(root);
   } else if (command === 'check') result = {ok: true, ...check()};
   else if (command === 'materialize' && argument) result = materialize(argument);
   else if (command === 'promote' && argument) result = promote(argument);
@@ -82,7 +84,7 @@ try {
     }
   } else if (command === 'record-base') result = recordCopy(root, options(args.slice(1), 3));
   else if (command === 'adapt-base') result = adaptCopy(root, options(args.slice(1), 1));
-  else if (command === 'refresh-base') result = refreshCopies(root, options(args.slice(1), 1));
+  else if (command === 'refresh-base') { result = refreshCopies(root, options(args.slice(1), 1)); printBrandReport(root); }
   else throw Error('Usage: cli.mjs adopt|inspect|lock|check|receipt <sidecar-json>|changes|extract <id|parent> <new-output>|compare <id|parent> <candidate-checkout> [current-parent-checkout]|materialize <new-output>|promote <id>|release <new-local-git-repository>|verify-base [--record <file>] [--base <checkout>] [--offline]|record-base <path> <origin-path> <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api|--offline --base <checkout>]|adapt-base <file> [--record <file>]|refresh-base <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api]');
   console.log(json(result));
 } catch (error) {
