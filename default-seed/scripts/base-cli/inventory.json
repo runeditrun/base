@@ -149,7 +149,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "ae0d5c83e7d805dd5e74fe291e33a138c9a67b3200a152990bc8cfb096ca8c11"
+      "sha256": "35c2049cb172e65e02740d4f27a65ceb56784d87daabbc1645e074cf09d9a45f"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -157,7 +157,7 @@
     },
     "local/process-table.mjs": {
       "source": "onboarding/local/process-table.mjs",
-      "sha256": "d07773c2b88e2c11ad412503c71b34fde79b4a92295ef4ef313edfd9ea2f5622"
+      "sha256": "e72f5883257e54043fe9dd893b3f4c86bf6248e8485802f5aac1d8bf069a0828"
     },
     "local/recovery.mjs": {
       "source": "onboarding/local/recovery.mjs",
