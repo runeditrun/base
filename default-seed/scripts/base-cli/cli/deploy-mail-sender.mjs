@@ -43,7 +43,16 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  const business = await businessConnection.pairing();
  // A key another Business issued is not dead because this computer is connected to a different one now.
  if (holdsKey && business?.businessId) { const issuer = await mailBusiness(root, environment); if (issuer && issuer !== business.businessId) return; }
- const credential = await businessConnection.deviceCredential();
+ let credential;
+ try { credential = await businessConnection.deviceCredential(); }
+ catch (error) {
+  // Only the OS credential store failing is handled here; the read happens before anything is built or uploaded.
+  if (error?.storageUnavailable === undefined) throw error;
+  const said = error.message.replace(/[.\s]+$/, '');
+  // A Worker that holds a sender keeps it, as when the Business is out of reach: the deploy goes on and says so.
+  if (holdsKey) { report(`Warning: this computer's Business credential could not be read (${said}), so rer did not check Run Edit Run's mail sender; this Worker keeps the sender it already holds.`); return; }
+  throw refuse(`${said}. Nothing was built or uploaded. Deploy again when it answers, or supply this seed's own mail settings.`);
+ }
  // A Worker holding a sender stays as it is unless the Business says that sender is gone (below).
  if (holdsKey && !credential) return;
  if (!business?.origin || !business.businessId || !business.executorId) return { off: `this computer is not connected to a Business. Connect it with ${businessCommand('connect --business ID')} and deploy again` };
