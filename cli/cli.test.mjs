@@ -86,7 +86,7 @@ test('independent missing command, file, outside input and disabled required loo
  p.descriptor.commands.verify.inputs = ['task.mjs']; p.descriptor.loops = [{ id: 'required-worker', type: 'worker', required: true, enabled: false }]; await p.save(); assert.equal(p.run(['verify', '--json']).status, 3);
 });
 
-test('independent commands preserve child failures and diagnose slow or killed queue supervisors', async t => {
+test('independent commands preserve child failures, diagnose slow or killed queue supervisors and report redacted launcher stderr', async t => {
  const p = await project(t);
  const verify = (env = p.env, ...args) => run(p.root, ['verify', '--json', ...args], cli,
   { RER_JOBS_NICE: '0', ...env }, 60000);
@@ -144,6 +144,41 @@ test('independent commands preserve child failures and diagnose slow or killed q
   await helper.run('Node child', 'node', ['-p', 'process.execPath'], { cwd: p.root, env: helperEnv });
  } finally { await helper.closeCommands(); }
  for (const text of [linked, process.execPath]) assert.ok(helperOutput.includes(text), `${text}\n${helperOutput}`);
+ const pin = join(p.root, 'node_modules/@runeditrun/rer');
+ const pinVersion = '1.0.0';
+ const pnpm = spawnSync('pnpm', ['--version'], { encoding: 'utf8' }).stdout.trim();
+ await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: `pnpm@${pnpm}`, devDependencies: { '@runeditrun/rer': pinVersion } }));
+ p.descriptor.seedContract = {};
+ await p.save();
+ for (const dir of ['bin', 'global']) await mkdir(join(pin, dir), { recursive: true });
+ await writeFile(join(pin, 'package.json'), JSON.stringify({ version: pinVersion }));
+ await writeFile(join(pin, 'bin/rer.mjs'), `console.log(JSON.stringify({local:{prepared:false}}));`);
+ const launcher = join(pin, 'global/rer.mjs');
+ const secrets = ['example-password-value', 'example-token-value', 'example-key-value', 'example-cookie-value', 'example-from-env'];
+ await writeFile(launcher, `
+  for (let n = 1; n <= 44; n++) console.error(\`stderr line \${n}\`);
+  process.stderr.write('dbPassword="example-');
+  setTimeout(() => {
+   console.error('password-value"\\nTOKEN=${secrets[1]}\\nAPI_KEY=${secrets[2]}\\nCookie: session=${secrets[3]}');
+   console.error(process.env.FIXTURE_SECRET);
+   process.exitCode = 17;
+  }, 25);
+  console.log('launcher stdout');
+ `);
+ const result = run(p.root, ['dev'], global, { ...p.env, FIXTURE_SECRET: secrets[4], RER_NO_UPDATE_CHECK: '1' });
+ assert.equal(result.status, 17);
+ assert.equal(result.stdout.trim(), 'launcher stdout');
+ assert.ok(secrets.every(secret => !result.stderr.includes(secret)));
+ const diagnostic = result.stderr.split("The checkout's dev launcher stopped (exit 17).")[1];
+ assert.ok(diagnostic, 'the launcher exit code is printed');
+ const tail = diagnostic.trim().split('\n').slice(1);
+ assert.equal(tail.length, 40);
+ assert.equal(tail[0], 'stderr line 10');
+ assert.ok(tail.slice(-5).every(line => line.endsWith('[redacted]')));
+ await writeFile(launcher, 'process.exit(23);');
+ const silent = run(p.root, ['dev'], global, { ...p.env, RER_NO_UPDATE_CHECK: '1' });
+ assert.equal(silent.status, 23);
+ assert.match(silent.stderr, /launcher stopped \(exit 23\)[\s\S]*\(no stderr\)/);
 });
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {
