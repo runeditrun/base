@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.168-dev.g8042df12",
+  "cliVersion": "0.2.168-dev.g94bb8836",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1155,7 +1155,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "a7c3cd55d186b9fc192a6cf1e92d3b0bb80cc41678f38d469c36589e83b544ae"
+      "sha256": "7df71eadbf8086564f112a8886d301f83b1462140726cc1453134e18a3989611"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",

@@ -77,7 +77,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  const cleanup=()=>cleanupPromise??=(async()=>{
   scheduling.abort();clearTimeout(demoEnd);activity?.close();
   for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
-   try{await close();}catch(error){const text=String(error?.message??error);unclosed.push((store?store.redact(text):text).split('\n')[0]);}
+   try{await close();}catch(error){const text=String(error?.message??error);unclosed.push((store?store.redact(text):text).split('\n')[0].replace(/\.$/,''));}
   }
  })();
  const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return unclosed.length?{unclosed}:{};};
