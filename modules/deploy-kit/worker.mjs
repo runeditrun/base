@@ -44,11 +44,13 @@ export function durableMigration(namespaces, current) {
 }
 const supplied = (item, env) => typeof env[item.environment] === 'string' && Boolean(env[item.environment].trim());
 // What a deploy binds for one declared secret: the secret the Worker already holds, the supplied value,
-// an unset optional secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
+// the declaration's default (written as the secret, so later deploys inherit it), an unset optional
+// secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
 // through this same rule (cli/production-mail.mjs), so it judges the value this deploy will bind.
 export function secretBinding(item, env, held = []) {
   if (held.includes(item.binding)) return {type:'inherit',name:item.binding};
   if (supplied(item, env)) return {type:'secret_text',name:item.binding,text:env[item.environment]};
+  if (item.default !== undefined) return {type:'secret_text',name:item.binding,text:item.default};
   if (item.optional && item.publicDefault !== undefined) return {type:'plain_text',name:item.binding,text:item.publicDefault};
   return undefined;
 }
@@ -58,7 +60,9 @@ export async function secretBindings(api, worker, plan, env, exists) {
   const bindings = []; const names = present.map(x => x.name);
   // An optional secret neither held nor supplied stays unbound; the app treats it as not connected.
   const unset = plan.secrets.filter(item => item.optional && !names.includes(item.binding) && !supplied(item, env)).map(item => item.binding);
-  const missingSecrets = plan.secrets.filter(item => !item.optional && !names.includes(item.binding) && !supplied(item, env))
+  // A required secret with a declared default is filled with it; one with none stops the deploy.
+  const defaulted = plan.secrets.filter(item => item.default !== undefined && !names.includes(item.binding) && !supplied(item, env)).map(({binding,default:value}) => ({binding,value}));
+  const missingSecrets = plan.secrets.filter(item => !item.optional && item.default === undefined && !names.includes(item.binding) && !supplied(item, env))
     .map(({binding,environment}) => ({binding,environment}));
   if (missingSecrets.length) {
     const error = new Error(`missing-secret-${missingSecrets[0].environment}`);
@@ -69,7 +73,7 @@ export async function secretBindings(api, worker, plan, env, exists) {
     const binding = secretBinding(item, env, names);
     if (binding) bindings.push(binding);
   }
-  return {bindings,names,unset,missing:plan.secrets.filter(x => !names.includes(x.binding) && !unset.includes(x.binding)).map(x => x.binding)};
+  return {bindings,names,unset,defaulted,missing:plan.secrets.filter(x => !names.includes(x.binding) && !unset.includes(x.binding)).map(x => x.binding)};
 }
 export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) {
   const manifest = {}; const byHash = new Map();
