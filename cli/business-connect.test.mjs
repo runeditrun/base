@@ -93,7 +93,7 @@ test('an agent sandbox connects, calls and disconnects with the credential in an
  const npmCache = join(root, 'npm cache');
  for (const [settings, launcher] of [
   [env, rer],
-  [{ ...env, npm_config_cache: npmCache, npm_command: 'exec', npm_lifecycle_event: 'npx' }, `npm_config_cache='${npmCache}' npx -y @runeditrun/rer`],
+  [{ ...env, npm_config_cache: npmCache, npm_command: 'exec', npm_lifecycle_event: 'npx' }, `npm_config_cache='${npmCache}' npx -y @runeditrun/rer@latest`],
  ]) {
   const next = await rerBusiness(['next'], { cwd, env: settings });
   assert.equal(next.code, 0, next.stderr);
