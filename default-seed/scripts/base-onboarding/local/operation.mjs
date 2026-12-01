@@ -4,7 +4,7 @@ import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { privateDirectory } from './files.mjs'
-import { processStart, startUnreadable, validPid } from './process-table.mjs'
+import { currentStart, inspectionUnavailable, processStart, validPid } from './process-table.mjs'
 
 const graceMs = 10000
 const waitMs = 300000
@@ -86,10 +86,10 @@ export async function fileOperation(path, inheritedToken, onBusy, { record, sign
   if (inheritedToken) {
     let owner
     try { owner = JSON.parse(await readFile(path, 'utf8')) } catch { /* Fixed diagnostic below. */ }
-    if (owner?.token !== inheritedToken || !Number.isSafeInteger(owner.pid) || owner.pid <= 0) {
+    if (owner?.token !== inheritedToken || !validPid(owner.pid)) {
       throw new Error('The parent local setup operation is no longer active. Run the command again.')
     }
-    if (!await ownerAlive(owner)) throw new Error('The parent local setup process has stopped. Run the command again.')
+    if (!await ownerAlive(owner, { inherited: true })) throw new Error('The parent local setup process has stopped. Run the command again.')
     return { token: inheritedToken, release: async () => {} }
   }
   const self = await currentProcess()
@@ -124,23 +124,27 @@ export async function fileOperation(path, inheritedToken, onBusy, { record, sign
   } }
 }
 
-// Where the host cannot read start times (a sandbox refuses ps), the record
-// carries the PID alone, and is judged by the PID alone (ownerAlive).
 async function currentProcess() {
-  try { return { pid: process.pid, start: await processStart(process.pid) } }
-  catch (error) { if (startUnreadable(error)) return { pid: process.pid }; throw error }
+  return { pid: process.pid, start: process.platform === 'linux' ? await processStart(process.pid) : currentStart }
 }
 
-// A recorded owner is alive only while its PID exists and, when the record
-// carries a start time, that PID still names the same process.
-export async function ownerAlive(owner) {
+// An inherited token already names the lock. A contender may additionally use
+// the kernel's birth time to rule out a reused PID. Keep the lock if the host
+// only answers the liveness probe.
+export async function ownerAlive(owner, { inherited = false } = {}) {
+  if (!validPid(owner.pid)) return false
   try { process.kill(owner.pid, 0) } catch (error) {
     if (error.code === 'ESRCH') return false
     if (error.code !== 'EPERM') throw error
   }
-  if (typeof owner.start !== 'string') return true
-  try { return await processStart(owner.pid) === owner.start }
-  catch (error) { if (startUnreadable(error)) return true; throw error }
+  if (owner.start === undefined || (inherited && process.platform !== 'linux')) return true
+  const observed = await processStart(owner.pid)
+  if (observed === inspectionUnavailable) return true
+  if (observed === undefined) return false
+  // Node's start is a few milliseconds after the kernel's, and ps rounds
+  // down to whole seconds. Only a definitely later birth proves PID reuse.
+  if (Number.isFinite(owner.start)) return !observed.startsWith('ps:') || Number(observed.slice(3)) <= owner.start
+  return observed === owner.start
 }
 
 // Removing a stale lock by name alone could remove a lock another starter has

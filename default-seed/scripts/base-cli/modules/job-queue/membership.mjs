@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { alive } from './identity.mjs';
+import { probeIdentity } from './identity.mjs';
 import { noteRefusal, refusedByHost } from './processes.mjs';
 const execute = promisify(execFile);
 
@@ -15,7 +15,7 @@ export async function liveMembership(value = process.env.RER_JOB_MEMBERSHIP) {
   if (typeof claim.directory !== 'string' || typeof claim.id !== 'string' || typeof claim.token !== 'string') return null;
   const state = JSON.parse(await readFile(join(claim.directory, 'state.json'), 'utf8'));
   const job = state.running.find(job => job.id === claim.id && job.membership === claim.token);
-  if (!job || !await alive(job.owner)) return null;
+  if (!job || !await probeIdentity(job.owner)) return null;
   if(await descendantOf(job.owner.pid))return {id:job.id,label:job.label,repository:job.repository};
  } catch { /* Invalid, stale or unrelated inheritance requires normal admission. */ }
  return null;
