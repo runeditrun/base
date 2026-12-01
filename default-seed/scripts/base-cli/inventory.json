@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g65c1d748",
+  "cliVersion": "0.2.155-dev.g2baa8164",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2759,7 +2759,7 @@
     },
     "modules/demo-host/page-style.mjs": {
       "source": "modules/demo-host/page-style.mjs",
-      "sha256": "26284e7360cc9d37cd8c9588da5208e1a1aed5f67413ff3fd57abbbbae3d7355"
+      "sha256": "c789a73c8b53d241637539e085df27b2dd5bd5722999f659448faf9a432cb544"
     },
     "modules/demo-host/pages.mjs": {
       "source": "modules/demo-host/pages.mjs",
