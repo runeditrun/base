@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { relative } from 'node:path';
 import { shared } from './shared.mjs';
 import { invalid, refuse } from './errors.mjs';
-import { CloudflareEnvFileError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
+import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
@@ -20,6 +20,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   try { values = await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
   catch (error) {
    if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
+   if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
    throw invalid(`The --env-file ${options.envFile} could not be used: ${error.code === 'ENOENT' ? 'no such file' : error.message}.`);
   }
   Object.assign(env, values);
@@ -105,7 +106,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
 
 export function deployAgain(options) {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `~/.local/bin/rer deploy --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `~/.local/bin/rer deploy --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

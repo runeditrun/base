@@ -90,7 +90,18 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal(held.code,0,JSON.stringify(held.events));
  assert.equal(f.provider.state.writes.length,writes,'a held sender makes no provider writes');
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=invalid-sender\n');
- assert.equal((await run()).code,4,'a supplied invalid sender still refuses over a held one');
+ const invalid=await run();
+ assert.equal(invalid.code,4,'a supplied invalid sender still refuses over a held one');
+ // Three different faults, three different words, each naming the next command; a value that is no address is never echoed.
+ const said=result=>result.events.find(event=>event.event==='error').message;
+ assert.ok(said(invalid).includes('is not an address') && said(invalid).includes('--env-file deploy.env') && !said(invalid).includes('invalid-sender'),said(invalid));
+ await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=you@example.com\n');
+ assert.ok(said(await run()).includes('example.com, which is reserved'),'a fixture domain is named as one');
+ await writeFile(join(f.root,'deploy.env'),`# mail\nexport PRODUCT_MAIL_FROM=${productionSender}\n`);
+ const unparsed=said(await run());
+ assert.ok(unparsed.includes('deploy.env:2 is not a NAME=VALUE line') && unparsed.includes('--env-file deploy.env') && !unparsed.includes(productionSender),unparsed);
+ await writeFile(join(f.root,'deploy.env'),`PRODUCT_MAIL_FROM='${other}'\n`);
+ assert.equal((await run()).code,0,'a single-quoted sender, as a shell file writes it, is the sender inside the quotes');
  // A secret change cannot bind a placeholder sender either: a later redeploy trusts what the Worker holds.
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=you@example.com\n');
  assert.equal(await f.run('--env-file','deploy.env','--set-secret','MAIL_FROM'),4,'--set-secret refuses a placeholder sender');
@@ -257,10 +268,8 @@ export const commandAdapter = {...seed, deploy: context => seed.deploy(context)}
  // The documented display-name sender passes like a bare address, quoted or not; an invalid one names the accepted forms.
  for (const from of [`Your Business <${productionSender}>`, `"Your Business <${productionSender}>"`]) assert.match(await error(`MAIL_FROM=${from}\nRESEND_API_KEY=test-only-provider-credential\n`), /not committed/, from);
  const invalidSender = await error(`MAIL_FROM=Your Business ${productionSender}\nRESEND_API_KEY=test-only-provider-credential\n`);
- const guidance = /\((?<forms>[^)]+)\)\.\s+(?<correction>[^.]+),\s+then\b/.exec(invalidSender)?.groups;
- assert.ok(guidance, invalidSender);
- assert.deepEqual(guidance.forms.split(/\s+or\s+/).map(form => form.replace(/^a\s+/, '')), ['bare address', 'Display Name <address>'], invalidSender);
- assert.match(guidance.correction, /\bMAIL_FROM\b.*\benvironment\b.*--env-file\b/, invalidSender);
+ assert.ok(invalidSender.includes('is not an address') && invalidSender.includes('bare address (name@domain) or Display Name <name@domain>') && !invalidSender.includes('Your Business'), invalidSender);
+ assert.match(invalidSender, /Set MAIL_FROM in your environment or owned 0600 --env-file, then run ~\/\.local\/bin\/rer deploy\b.*--env-file\b/, invalidSender);
  assert.match(await error(`MAIL_FROM=${productionSender}\nMAIL_PROVIDER=resend\nSENDGRID_API_KEY=test-only-provider-credential\n`), /RESEND_API_KEY/, 'explicit provider cannot borrow another provider key');
  assert.match(await error(`MAIL_FROM=${productionSender}\nMAIL_API_KEY=test-only-provider-credential\n`), /SENDGRID_API_KEY.*RESEND_API_KEY/, 'an ambiguous shared key does not resolve a deferred native provider');
  spec.optionalSecretNames = ['RESEND_API_KEY'];
