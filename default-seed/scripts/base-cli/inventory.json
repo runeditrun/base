@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.gad61d619",
+  "cliVersion": "0.2.156-dev.g39ffe9a8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -305,7 +305,7 @@
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
-      "sha256": "768f87fb86c7222ee821383cdcae284e85d309e1ec382b446ddbca751303b33d"
+      "sha256": "4c0cf296090c397c69cd1cb1b1c76c3bb6722758149e73559627bd96827920c2"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
