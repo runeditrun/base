@@ -83,9 +83,13 @@
       "source": "onboarding/dev-identity.mjs",
       "sha256": "8bec99d94f251c62d770cb7826c9462f80c9345256946cf10b4bee9b924f8f62"
     },
+    "development-file-scope.mjs": {
+      "source": "onboarding/development-file-scope.mjs",
+      "sha256": "06fe1961563c0f663d7f103332b354e7ad5fb16ab431de1eecb2ccb9cc3355dd"
+    },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "db95a05420065e5488baec71192ab5884fdefbc8167411645207e9645066fbeb"
+      "sha256": "f08988ac4651e0f16b9338f56dba0a998c3c55223530f0b9d7623a652ae6f98d"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
@@ -297,7 +301,7 @@
     },
     "redaction.mjs": {
       "source": "onboarding/redaction.mjs",
-      "sha256": "5feb2bd2223e1ccd9d706913c9ac7a8ac2d01dcab1af58ca69729ffe217091bb"
+      "sha256": "b83a248a17abf546d2a75b0d6f0aceb27f46e65afadaa8191b53e8651c238bf7"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
