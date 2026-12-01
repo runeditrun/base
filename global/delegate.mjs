@@ -5,7 +5,7 @@
 // re-exec and queued child spawns behave as they do when it is run directly.
 // The dispatcher sets process.exitCode itself.
 import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { dispatcher, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
 
@@ -43,7 +43,11 @@ async function usesLauncherDeploy(target, args) {
     if ((options.setSecretValues?.MAIL_PROVIDER ?? file.MAIL_PROVIDER ?? process.env.MAIL_PROVIDER)?.trim() !== 'rer') return false;
    }
   }
-  const { resolveProject } = await import('../cli/project.mjs');
+  // Load the seed the way its own dispatcher does. Custom hooks keep their
+  // pin's module resolution even when we delegate in this same process.
+  const pinnedDispatcher = dispatcher(target.root);
+  if (pinnedDispatcher.mode !== 'package') return false;
+  const { resolveProject } = await import(pathToFileURL(join(dirname(pinnedDispatcher.entry), '../cli/project.mjs')));
   const { pinnedOwnerController } = await import('../cli/deploy-controller.mjs');
   const { adapter } = await resolveProject(target.root);
   return await pinnedOwnerController(target.root, adapter?.deploy);

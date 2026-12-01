@@ -6,6 +6,7 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
+import { pinnedOwnerController } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
@@ -127,9 +128,9 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
- // ownerDeploy is a built-in. An adapter can have imported its descriptor
- // from an older rer dependency, so run it with this command's controller.
- const deploy = adapter.deploy.managesHostedOwner ? ownerDeploy(path, adapter) : adapter.deploy.bind(adapter);
+ const deploy = await pinnedOwnerController(root, adapter.deploy)
+  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: false })
+  : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
   try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }
   catch (error) {

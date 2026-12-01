@@ -19,8 +19,8 @@ ${repositoryHelp}
 Inside a project (the nearest OPERATIONS.json at or above this folder, or --cwd DIR),
 commands normally run that checkout's own pinned rer: the @runeditrun/rer version its package.json
 pins (installed first for commands that run project code when node_modules holds another),
-else its vendored scripts/rer.mjs. A hosted deploy of a first-party seed with an older package pin
-uses this launcher's deploy controller and the seed's pinned adapter and build tools.
+else its vendored scripts/rer.mjs. For an older first-party pin's plain built-in Worker deploy,
+the current launcher reconciles schedules with the seed's build tools. Seed deploy hooks run with their pin.
 
   ~/.local/bin/rer dev              Launch a first-party checkout with no setup steps: installs dependencies,
                        sets up a local owner and a free port when needed, starts the app and prints

@@ -33,7 +33,7 @@ import { deployPlanLines } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { relative } from 'node:path';
 
-export function ownerDeploy(declarationPath, lifecycle) {
+export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
  return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
@@ -63,7 +63,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
-   sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
+   if (acquireBusinessSender) sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection,
     name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
     credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });

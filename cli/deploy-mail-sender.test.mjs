@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
@@ -29,13 +30,28 @@ function businessDoor(origin, keyFor) {
 
 test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets owner-only relay mail from the connected Business, keeps both on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
  const f = await deployProviderFixture(t, { originVar: 'AUTH_ORIGIN', publicOriginSetting: 'PUBLIC_ORIGIN', vars: { MAIL_PROVIDER: 'resend' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
- // A seed's installed copy of the built-in advertises the same deploy descriptor.
- // The running CLI must own the deployment even when the dependency is older.
+ // A seed may wrap ownerDeploy and copy both of its public properties.
+ const wrapped = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [] });
+ await writeFile(join(wrapped.root, 'adapter.mjs'), `
+ import { ownerDeploy } from '@runeditrun/rer/deploy';
+ const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ const builtin = ownerDeploy('deploy.json', lifecycle);
+ const wrapper = Object.assign(async () => { throw new Error('seed wrapper ran'); }, builtin);
+ export const commandAdapter = { ...lifecycle, deploy: wrapper };
+ `);
+ await mkdir(join(wrapped.root, 'node_modules/@runeditrun'), { recursive: true });
+ await symlink(dirname(fileURLToPath(import.meta.resolve('rer-legacy-fixture/package.json'))), join(wrapped.root, 'node_modules/@runeditrun/rer'));
+ const wrapperOutput = [];
+ const capture = [process.stdout, process.stderr].map(stream => t.mock.method(stream, 'write', chunk => { wrapperOutput.push(String(chunk)); return true; }));
+ try {
+  assert.equal(await wrapped.run(), 1);
+  assert.match(wrapperOutput.join(''), /seed wrapper ran/);
+  assert.equal(Boolean(wrapped.provider.state.version?.id), false);
+ } finally { for (const spy of capture) spy.mock.restore(); }
  await writeFile(join(f.root, 'adapter.mjs'), `
- const legacyDeploy = Object.assign(async () => { throw new Error('old deploy controller ran'); }, {
-  declaration: 'deploy.json', managesHostedOwner: true,
- });
- export const commandAdapter = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin', deploy: legacyDeploy };
+ import {ownerDeploy} from ${JSON.stringify(new URL('./deploy.mjs', import.meta.url).href)};
+ const lifecycle = {run: async () => {}, settings: {}, hooks: {}};
+ export const commandAdapter = {...lifecycle, mailOffSignIn: 'rer signin', deploy: ownerDeploy('deploy.json', lifecycle)};
  `);
  // Source config still works when the build lacks a triggers declaration.
  const crons = ['*/15 * * * *', '0 8 * * *'], schedules = () => f.provider.state.schedules.map(item => item.cron).sort();

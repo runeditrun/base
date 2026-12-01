@@ -8,7 +8,7 @@
 
 ### Scheduled jobs
 
-- `rer deploy` runs its own deploy kit when a seed's adapter declares the built-in owner deploy, even with an older rer in the seed's lockfile. Lodge and Coaster had uploaded Workers with empty schedules because their adapters loaded the 0.2.134 kit. `deploy.json` crons take precedence, followed by the build's Wrangler config and then the source config. Redeploying restores missing triggers even when the Worker code is unchanged. Rer reads the schedules back and fails if they differ from the declaration.
+- `rer deploy` runs its own deploy kit when a seed's adapter declares the built-in owner deploy, even with an older rer in the seed's lockfile. Lodge and Coaster had uploaded Workers with empty schedules because their adapters loaded the 0.2.134 kit. `deploy.json` crons take precedence, followed by the build's Wrangler config and then the source config. Redeploying restores missing triggers even when the Worker code is unchanged. Rer reads the schedules back and fails if they differ from the declaration. A seed’s own wrapper runs with its pin. The routed built-in accepts owner-supplied relay settings and leaves automatic Business sender acquisition to native deploys.
 
 ## 0.2.155
 
