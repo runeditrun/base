@@ -148,7 +148,8 @@ test('independent commands preserve child failures, diagnose slow or killed queu
  const pin = join(p.root, 'node_modules/@runeditrun/rer');
  const pinVersion = '1.0.0';
  const pnpm = spawnSync('pnpm', ['--version'], { encoding: 'utf8' }).stdout.trim();
- await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: `pnpm@${pnpm}`, devDependencies: { '@runeditrun/rer': pinVersion } }));
+ await writeFile(join(p.root, '.node-version'), `${process.versions.node}\n`);
+ await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: `pnpm@${pnpm}`, engines: { node: process.versions.node }, devDependencies: { '@runeditrun/rer': pinVersion } }));
  p.descriptor.seedContract = {};
  await p.save();
  for (const dir of ['bin', 'global']) await mkdir(join(pin, dir), { recursive: true });
@@ -167,7 +168,7 @@ test('independent commands preserve child failures, diagnose slow or killed queu
   console.log('launcher stdout');
  `);
  const result = run(p.root, ['dev'], global, { ...p.env, FIXTURE_SECRET: secrets[4], RER_NO_UPDATE_CHECK: '1' });
- assert.equal(result.status, 17);
+ assert.equal(result.status, 17, result.stderr);
  assert.equal(result.stdout.trim(), 'launcher stdout');
  assert.ok(secrets.every(secret => !result.stderr.includes(secret)));
  const diagnostic = result.stderr.split("The checkout's dev launcher stopped (exit 17).")[1];
