@@ -587,10 +587,14 @@ run outside the sandbox; until then `status` says revoked, never paired.
 
 rer keeps everything it keeps on this computer in one folder, chosen once at the
 start of each command: `RER_HOME` when set; else the nearest `.rer-home` folder rer
-made at or above the current folder; else, inside Codex's sandbox
-(`CODEX_SANDBOX` set), `.rer-home` in the current folder; else `~/.rer` (an owner
-who never used a sandbox sees no change). With a folder home, rer creates it
-owner-only (0700) with a `.gitignore` of `*` so no repository commits it, and puts
+made at or above the current folder (this user's own, never a link; found above
+the current folder outside a sandbox, it is named in one line on stderr); else,
+inside Codex's sandbox (`CODEX_SANDBOX` set) when it lets rer write the current
+folder, `.rer-home` there; else `~/.rer` (an owner who never used a sandbox sees no
+change). With a folder home, rer creates it owner-only (0700) with a `.gitignore`
+of `*` so no repository commits it; a folder rer did not make that already holds
+anything but npx's `npm/` (a repository, its own `.gitignore`) is refused with
+exit 2, since git could then commit the credential. Inside it rer puts
 inside it: `node/` and `pnpm/` (rer's verified runtimes: one locked download per
 pin that sibling checkouts wait on), `business/` (state and credential),
 `servers/`, `jobs/`, `door/`, `local/` (the companion), `npm/`, and the XDG
