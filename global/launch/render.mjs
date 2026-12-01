@@ -1,4 +1,4 @@
-import { withCommandHelp } from '../../cli/command-guidance.mjs';
+import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 import { humanError } from '../../cli/human-error.mjs';
 // What `rer dev` prints while it launches: a progress line at least every 20
 // seconds (a `progress` event with --json), then the dispatcher's ready lines.
@@ -40,15 +40,16 @@ function newestLog(directory, now) {
 // would have said it stopped), on which step and for how long, and the log
 // whose changes show that it is working. No deadline: the launch keeps going.
 export function waitLine({ current, stepMs, totalMs, overdue, promised, directory, stopHint, now = Date.now(), load = loadavg()[0], cores = availableParallelism() }) {
- if (!overdue) return `still ${current} (${elapsed(stepMs)}). ${waitAdvice(load, cores)}; if this command is stopped, run ~/.local/bin/rer dev again to reattach.`;
+ const dev = `${rerInvocation()} dev`;
+ if (!overdue) return `still ${current} (${elapsed(stepMs)}). ${waitAdvice(load, cores)}; if this command is stopped, run ${dev} again to reattach.`;
  const log = directory && newestLog(directory, now);
  const quietMinutes = Math.max(5, Math.ceil(load / cores * 2));
  return [
   `still ${current} (${elapsed(stepMs)} on this step, ${elapsed(totalMs)} in all).`,
   `That is longer than this said to allow (up to ${promised} minutes)${busy(load, cores) ? ` on a computer this busy (load ${Math.round(load)} on ${cores} cores)` : ''}, but the launch is still running: had it failed or stopped, this would say so.`,
   log ? `It is working while its log keeps changing: ${log.path} last changed ${log.ago} ago.` : 'It is working while this step keeps moving.',
-  `It is stuck only if neither this step nor that log has changed for ${quietMinutes} minutes; then stop it with ${stopHint} and run ~/.local/bin/rer dev again.`,
-  'If this command is stopped, run ~/.local/bin/rer dev again to reattach.',
+  `It is stuck only if neither this step nor that log has changed for ${quietMinutes} minutes; then stop it with ${stopHint} and run ${dev} again.`,
+  `If this command is stopped, run ${dev} again to reattach.`,
  ].join(' ');
 }
 
@@ -112,7 +113,7 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
    if (ready.siteUrl) out.push(...(root ? [] : [`Site: ${ready.siteUrl}`]), `RER_SITE ${ready.siteUrl}`);
    out.push(`The server keeps running in the background${pid ? ` (PID ${pid})` : ''}. Stop it with: ${stopHint}`);
    if (log) out.push(`Server log (private): ${log}`);
-   process.stdout.write(withCommandHelp(out.join('\n')) + '\n');
+   process.stdout.write(out.join('\n') + '\n');
   },
   failure(failure) {
    if (json) {

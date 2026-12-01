@@ -1,5 +1,5 @@
 import { refuse } from './errors.mjs';
-import { shared } from './shared.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 
 // The launcher sets this on the setup it runs with a port it chose itself, so
 // that port does not count as one the person gave.
@@ -23,7 +23,7 @@ export function helperPorts(selected, env = process.env) {
  return async () => {
   const { searchPort } = await shared('port-probe.mjs');
   const found = await searchPort({ host: '127.0.0.1', from: selected.port + 1, hosts: ['127.0.0.1', '::1'], skip: port => handed.has(port), verb: 'dev' });
-  if (found.port === undefined) throw refuse(`No free port for a local helper from ${found.range[0]} to ${found.range[1]}: all ${found.tried} ports tried were in use. Stop something that holds one, or run ~/.local/bin/rer dev --port PORT with free ports above it.`);
+  if (found.port === undefined) throw refuse(`No free port for a local helper from ${found.range[0]} to ${found.range[1]}: all ${found.tried} ports tried were in use. Stop something that holds one, or run ${rerInvocation()} dev --port PORT with free ports above it.`);
   handed.add(found.port);
   return found.port;
  };

@@ -1,10 +1,10 @@
+import { rerInvocation, shared } from './shared.mjs';
 import {randomBytes} from 'node:crypto';
 import {readFile,realpath} from 'node:fs/promises';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
 import {relative} from 'node:path';
 import {contained} from './project.mjs';
-import {shared} from './shared.mjs';
 import {localSettingKeys} from './settings.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';
@@ -35,7 +35,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const ignored = Object.keys(answers).filter(key => key !== names.email && !Object.hasOwn(seed.model.fields, key));
  for (const key of ignored) delete answers[key];
  if (ignored.length) {
-  const message = `This installer's setup does not take ${ignored.join(', ')}, so setup ignored ${ignored.length > 1 ? 'them' : 'it'}. Put hosting settings in the private file you pass to ~/.local/bin/rer deploy --env-file.`;
+  const message = `This installer's setup does not take ${ignored.join(', ')}, so setup ignored ${ignored.length > 1 ? 'them' : 'it'}. Put hosting settings in the private file you pass to ${rerInvocation()} deploy --env-file.`;
   if (options.json) out.event('warning', { code: 'undeclared_setup_answer', names: ignored, message }); else out.progress(`${message}\n`);
  }
  const hasOwnerName = Object.hasOwn(seed.model.fields, names.name);
@@ -108,7 +108,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
    return `${key} (${type}${choices?`; choices: ${choices.map(value=>JSON.stringify(value)).join(' | ')}`:''})`;
   });
   const fileHelp=omitMail&&!Object.keys(shape).length?'Keep the other answers in the owner-only JSON file (chmod 600 answers.json)':`Create an owner-only JSON file (chmod 600 answers.json) shaped ${JSON.stringify(shape)}`;
-  throw missing(`Missing or invalid active setup fields: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ~/.local/bin/rer setup --answers answers.json --non-interactive. --owner-email EMAIL and --owner-name NAME are also accepted when declared; use manifest field names inside the JSON, never an environment-file wrapper.`);
+  throw missing(`Missing or invalid active setup fields: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ${rerInvocation()} setup --answers answers.json --non-interactive. --owner-email EMAIL and --owner-name NAME are also accepted when declared; use manifest field names inside the JSON, never an environment-file wrapper.`);
  }
  if(!mailbox(answers[names.email]))throw invalid('Provide a valid plain owner mailbox.');
  answers[names.email]=answers[names.email].toLowerCase();
@@ -116,13 +116,13 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const {owners,placeholder}=await assertLocalOwner(project.root,answers[names.email],message=>refuse(message),project.adapter.hooks?.localOwner,`${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'}`);
  // The zero-setup owner gives way to the real one; lifecycle renames it in place.
  if(placeholder&&placeholder.toLowerCase()!==answers[names.email])project.ownerReplacement={from:placeholder,to:answers[names.email]};
- if(savedEmail&&!mailbox(savedEmail))throw refuse('Saved owner is malformed. Restore private settings or run ~/.local/bin/rer reset --yes.');
+ if(savedEmail&&!mailbox(savedEmail))throw refuse(`Saved owner is malformed. Restore private settings or run ${rerInvocation()} reset --yes.`);
  if(savedEmail&&savedEmail.toLowerCase()!==answers[names.email]&&(owners.length?!placeholder:savedEmail.toLowerCase()!==zeroSetupOwner(await realpath(project.root)))){
-  if(owners.length)throw refuse(`Private setting ${names.email} differs from the retained database owner. Restore ${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'} to ${answers[names.email]}, then run ~/.local/bin/rer setup --owner-email ${answers[names.email]}; or back up data and run ~/.local/bin/rer reset --yes. Private bytes were kept.`);
-  throw refuse(`Owner conflicts with the saved installation (${savedEmail}). Run ~/.local/bin/rer setup --owner-email ${savedEmail}, or back up data, run ~/.local/bin/rer dev --stop, then ~/.local/bin/rer reset --yes followed by ~/.local/bin/rer setup --owner-email ${answers[names.email]}. Reset deletes local data.`);
+  if(owners.length)throw refuse(`Private setting ${names.email} differs from the retained database owner. Restore ${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'} to ${answers[names.email]}, then run ${rerInvocation()} setup --owner-email ${answers[names.email]}; or back up data and run ${rerInvocation()} reset --yes. Private bytes were kept.`);
+  throw refuse(`Owner conflicts with the saved installation (${savedEmail}). Run ${rerInvocation()} setup --owner-email ${savedEmail}, or back up data, run ${rerInvocation()} dev --stop, then ${rerInvocation()} reset --yes followed by ${rerInvocation()} setup --owner-email ${answers[names.email]}. Reset deletes local data.`);
  }
 
- try{return seed.model.validateInput(answers,known);}catch{throw missing('Installer answers are incomplete. Supply the active manifest fields using ~/.local/bin/rer setup --answers answers.json --non-interactive.');}
+ try{return seed.model.validateInput(answers,known);}catch{throw missing(`Installer answers are incomplete. Supply the active manifest fields using ${rerInvocation()} setup --answers answers.json --non-interactive.`);}
 }
 
 async function question(label,privateValue,signal){
@@ -130,7 +130,7 @@ async function question(label,privateValue,signal){
  const output=new Writable({write(chunk,_encoding,done){if(!muted)process.stderr.write(chunk);done();}});
  const prompt=createInterface({input:process.stdin,output,terminal:true});
  prompt.on('SIGINT',()=>process.kill(process.pid,'SIGINT'));
- const closed=new Promise((_,reject)=>prompt.once('close',()=>reject(missing('Terminal input closed before setup answers were complete. Use ~/.local/bin/rer setup --answers answers.json --non-interactive.'))));
+ const closed=new Promise((_,reject)=>prompt.once('close',()=>reject(missing(`Terminal input closed before setup answers were complete. Use ${rerInvocation()} setup --answers answers.json --non-interactive.`))));
  try{const pending=prompt.question(label+'\n',{signal});muted=privateValue;return await Promise.race([pending,closed]);}finally{prompt.close();muted=false;output.end();if(privateValue)process.stderr.write('\n');}
 }
 

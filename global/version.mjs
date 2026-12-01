@@ -1,3 +1,4 @@
+import { rerInvocation } from '../onboarding/rer-invocation.mjs';
 // rer --version: this rer's version on the first line. Inside a first-party
 // checkout (or with --cwd DIR) a second line names the version that checkout
 // pins: its package's, or the one its vendored copy recorded, which
@@ -14,7 +15,7 @@ export async function versionCommand(argv) {
  if (pinned) {
   process.stdout.write(pinned.ready
    ? `This checkout (${target.root}) pins rer ${pinned.installed} (package).\n`
-   : `This checkout (${target.root}) pins rer ${pinned.declared} (package), ${pinned.installed ? `but node_modules holds ${pinned.installed}` : 'not installed yet'}: run ~/.local/bin/rer install.\n`);
+   : `This checkout (${target.root}) pins rer ${pinned.declared} (package), ${pinned.installed ? `but node_modules holds ${pinned.installed}` : 'not installed yet'}: run ${rerInvocation()} install.\n`);
   return 0;
  }
  const { mode, entry } = dispatcher(target.root);

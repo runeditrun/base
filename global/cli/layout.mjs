@@ -17,8 +17,6 @@ export function layout(env = process.env) {
 
 const marker = '# rer launcher, written by `rer cli install` (@runeditrun/rer). Do not edit.';
 
-export const launcherCommand = paths => paths.bin === paths.defaultBin ? '~/.local/bin/rer' : shellQuote(paths.launcher);
-
 // The managed runtime stays inside the install root; npx installs use PATH.
 export function launcherScript(data) {
  return `#!/bin/sh
@@ -36,9 +34,7 @@ if [ -z "$node" ]; then
  echo "rer: Node is missing. Run: curl -fsSL https://runeditrun.com/install.sh | sh" >&2
  exit 127
 fi
-RER_INVOKED_AS=rer
-if [ "$(command -v rer 2>/dev/null || true)" != "$0" ]; then RER_INVOKED_AS="$0"; fi
-export RER_INVOKED_AS
+export RER_INVOKED_AS="$0"
 exec "$node" "$root/current/global/rer.mjs" "$@"
 `;
 }

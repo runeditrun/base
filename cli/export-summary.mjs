@@ -1,3 +1,4 @@
+import { rerInvocation } from './shared.mjs';
 import { shellQuote } from './node-runtime-cache.mjs';
 // The one line a finished export ends with: which copy it exported, the
 // archive, its size and what it holds.
@@ -11,7 +12,7 @@ export function exportSummary({ target = 'local', origin, output, bytes, tables,
  return [
   `Exported ${copy} to ${output} (${size(bytes)}): ${counted(tables.length, 'table')}, ${counted(rows, 'row')}`,
   captureLog && `Full output: ${captureLog}`,
-  `To restore into an empty installation: ~/.local/bin/rer import --input ${file} --yes`,
+  `To restore into an empty installation: ${rerInvocation()} import --input ${file} --yes`,
  ].filter(Boolean).join('\n');
 }
 
