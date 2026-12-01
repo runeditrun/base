@@ -40,7 +40,7 @@ export async function themeFrame(theme?: FrameTheme): Promise<Frame> {
   if (logo !== undefined && !/^\/rer-business-logo\?v=[a-f0-9]{12,64}$/.test(logo)) throw new Error('A Business logo must use the versioned same-origin logo route.')
   if (!/^\/(?!\/)[A-Za-z0-9._~/-]{1,200}\.css$/.test(theme.href) || theme.href.includes('/.')) throw new Error('Declare the seed theme as a same-origin path to its served .css file.')
   if (theme.accentColor !== undefined && !/^#[0-9a-f]{6}$/i.test(theme.accentColor)) throw new Error('A frame accent color is #rrggbb.')
-  const style = (theme.accentColor ? `.rer-themed{--rer-brand-accent:${theme.accentColor};--rer-brand-accent-text:${ink(theme.accentColor)}}` : '') + FRAME_STYLE
+  const style = (theme.accentColor ? `:root.rer-themed{--rer-brand-accent:${theme.accentColor};--rer-brand-accent-text:${ink(theme.accentColor)};--rer-accent:var(--rer-brand-accent);--rer-accent-text:var(--rer-brand-accent-text)}` : '') + FRAME_STYLE
   if (!hashes.has(style)) hashes.set(style, digest(style))
   return {
     htmlClass: ' class="rer-themed"',

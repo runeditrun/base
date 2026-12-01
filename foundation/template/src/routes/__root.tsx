@@ -11,7 +11,7 @@ import { ink } from '../base/theme-frame'
 // saves in src/branding.json; never write the product name here. Setup's colour
 // is the accent every page reads (var(--rer-accent)); this rule follows the
 // theme so no stylesheet sets the accent itself.
-const brandStyle = `:root{--rer-brand-accent:${branding.primaryColor};--rer-brand-accent-text:${ink(branding.primaryColor)};--rer-accent:var(--rer-brand-accent);--rer-accent-text:var(--rer-brand-accent-text)}`
+const brandStyle = `:root:root{--rer-brand-accent:${branding.primaryColor};--rer-brand-accent-text:${ink(branding.primaryColor)};--rer-accent:var(--rer-brand-accent);--rer-accent-text:var(--rer-brand-accent-text)}`
 export const Route = createRootRoute({
   head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }, { title: branding.name }] }),
   notFoundComponent: () => <h1>Not found</h1>,
