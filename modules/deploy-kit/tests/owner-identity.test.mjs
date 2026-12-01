@@ -4,7 +4,9 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
+import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
@@ -42,7 +44,56 @@ test('Worker ownership checks each receipt identity even if a replacement preser
   });
 });
 
-test('a replacement of an interrupted successful upload cannot inherit its pending fingerprint', async t => {
+test('an interrupted deploy reads back its route and preserves the pending upload identity', async t => {
+  for (const becomesLive of [true, false]) {
+    const fixture = await setup(t);
+    const path = '/workers/scripts/penny-production/subdomain';
+    let writes = 0, readsAfterWrite = 0, health = 0, lateResponse;
+    const fetch = async (input, init) => {
+      const url = new URL(input);
+      if (url.pathname === '/health') {
+        assert.equal(fixture.state.subdomain, true);
+        health++;
+      }
+      if (!url.pathname.endsWith(path)) return fixture.fetch(input, init);
+      if (init.method === 'POST') {
+        writes++;
+        // The client's timeout ends its wait. The provider may still apply the POST.
+        await delay(60_000, undefined, { signal: init.signal }).catch(() => {});
+        if (becomesLive) lateResponse = delay(50).then(() => fixture.fetch(input,{...init,signal:undefined}));
+        init.signal.throwIfAborted();
+      }
+      if (writes) readsAfterWrite++;
+      return fixture.fetch(input, init);
+    };
+    const provider = cloudflare({...fixture,fetch});
+    const api = {...provider,request:(endpoint,options) => provider.request(endpoint,
+      endpoint === path && options?.method === 'POST' ? {...options,deadlineMs:250} : options)};
+    let now = 0;
+    const run = ownerDeploy({...fixture.args,api,fetch,
+      healthOptions:{now:() => now,sleep:async ms => { await lateResponse; now += ms; }}});
+    if (becomesLive) {
+      const {receipt} = await run.catch(async error => {
+        const response = await lateResponse;
+        assert.fail(`deploy failed although the route enable later returned ${response?.status}: ${providerFailure(error)}`);
+      });
+      assert.equal((await lateResponse).status, 200);
+      assert.equal(receipt.origin, 'https://penny-production.fixture-account.workers.dev');
+      assert.equal(receipt.health.ok, true);
+      assert.ok(health > 0);
+    } else {
+      await assert.rejects(run, error => {
+        assert.match(providerFailure(error), /penny-production\.fixture-account\.workers\.dev/);
+        assert.match(providerFailure(error), /POST .*\/workers\/scripts\/penny-production\/subdomain/);
+        assert.match(providerFailure(error), /could not be confirmed \(elapsed \d+ ms\)/);
+        return true;
+      });
+      assert.equal(health, 0);
+    }
+    assert.equal(writes, 1);
+    assert.ok(readsAfterWrite > 1);
+  }
+
   const {args,state,fail} = await setup(t);
   fail('PUT',/^\/workers\/scripts\/penny-production\/schedules$/);
   await assert.rejects(ownerDeploy(args),/provider-http-500/);
