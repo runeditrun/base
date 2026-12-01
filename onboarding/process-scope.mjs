@@ -3,29 +3,21 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
-import { extensionMs, inspectionMs, readProcessIdentity, readProcessTable, sameBirth } from './process-table.mjs'
+import { extensionMs, inspectionMs, readProcessIdentity, refusal, sameBirth } from './process-table.mjs'
 
 const execute = promisify(execFile)
 const scopes = new WeakMap()
-const baselines = new WeakMap()
 const birthKey = member => `${member.pid}:${member.birth}`
 const marker = 'RER_ONBOARDING_PROCESS_OWNER'
 
 // An exclusive inherited token follows a child through chdir, setsid and
-// reparenting. Shared directory, executable name and process group never grant
-// ownership. Tokens and inspected environments stay private to this module.
-// No process present before this store can have been started by it. This
-// immutable exclusion avoids repeatedly reading foreign environments; it never
-// authorizes signalling a process. Every later match still requires its token.
-export async function createProcessBaseline() {
-  const baseline = Object.freeze({})
-  baselines.set(baseline, new Set((await readProcessTable()).map(birthKey)))
-  return baseline
-}
-export function createProcessScope(baseline, token = randomUUID()) {
+// reparenting. rer's own commands are stopped through their process group
+// (owned-group.mjs); the token marks a command as nested under rer, and lets a
+// later start recover a dead launcher's server (command-recovery.mjs), the one
+// reader of other processes' environments. Tokens stay private to this module.
+export function createProcessScope(token = randomUUID()) {
   const scope = Object.freeze({ token })
-  if (baseline && !baselines.has(baseline)) throw new Error('Unknown process baseline.')
-  scopes.set(scope, { excluded: baselines.get(baseline), unmarked: new Map() })
+  scopes.set(scope, { unmarked: new Map() })
   return scope
 }
 export function processScopeEnvironment(scope, environment) {
@@ -43,14 +35,13 @@ export async function scopedProcesses(scope, table, timeout = inspectionMs, prev
   // still proves ownership. Arguments/environment never leave this function.
   // A zombie keeps no environment to read and no descendants (they were reparented
   // and carry the marker themselves), so it can neither prove nor hold ownership.
-  const { excluded, unmarked } = scopes.get(scope)
+  const { unmarked } = scopes.get(scope)
   const liveKeys = new Set(table.map(birthKey))
   for (const key of unmarked.keys()) if (!liveKeys.has(key)) unmarked.delete(key)
   // A stable unmarked foreign process cannot inherit a new launch token without
   // a fork. Known owners (including exec transitions) are always reinspected;
   // their descendants are independently discovered by ancestry as well.
-  const candidates = table.filter(member => !excluded?.has(birthKey(member))
-    && (!unmarked.has(birthKey(member)) || previous.some(saved => sameBirth(saved, member))) && !member.state?.startsWith('Z')
+  const candidates = table.filter(member => (!unmarked.has(birthKey(member)) || previous.some(saved => sameBirth(saved, member))) && !member.state?.startsWith('Z')
     && (member.uid === undefined || member.uid === process.getuid())
 )
   if (!candidates.length) return []
@@ -105,7 +96,7 @@ async function readEnvironments(pids, timeout) {
     // ps may lose a candidate while it enumerates. Keep partial private output
     // only for that exit code; each missing identity is checked by the caller.
     if (error.code === 1 && typeof error.stdout === 'string') stdout = error.stdout
-    else throw new Error('Could not inspect scoped process ownership.')
+    else throw refusal(error) ?? new Error('Could not inspect scoped process ownership.')
   }
   const environments = new Map()
   for (const line of stdout.split('\n')) {

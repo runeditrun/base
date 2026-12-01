@@ -9,13 +9,12 @@ import { commandFailure } from './failures.mjs';
 import { checkoutPath, stepDiagnostic } from './step-failure.mjs';
 import { waitForReadiness } from './readiness.mjs';
 import { commandCustody } from './command-custody.mjs';
-import { createProcessBaseline, createProcessScope, inheritedScopeTokens, processScopeEnvironment } from './process-scope.mjs';
+import { createProcessScope, inheritedScopeTokens, processScopeEnvironment } from './process-scope.mjs';
 import { toolCommand } from './tool-command.mjs';
 import { isWranglerMigrationApply, wranglerMigrationView } from './migration-progress.mjs';
 import { isWranglerQuery, wranglerQueryView, viteDiagnosticsView, archiveReceiptView } from './command-diagnostics-view.mjs';
 
 export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,filterViteWarnings=false,filterArchiveReceipts=false}={}) {
- const custodyBaseline=['darwin','linux'].includes(process.platform)?await createProcessBaseline():undefined;
  const logPath=join(directory,'install.log'), log=await openPrivateLog(logPath);
  let policy=queuePolicy?await commandPolicy().catch(async error=>{
   await log.close().catch(()=>{});
@@ -30,7 +29,6 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   redaction.addSecrets(secrets.filter(value=>typeof value==='string'));
  };
  registerCustody(process.env);registerCustody(policy.environment);redaction.addSecrets([custodyToken].filter(Boolean));
- const ownershipRecords=new WeakMap();
  const captures=new WeakMap(), active=new Set(), managed=new Set();
  const cleanups=new Map();
  let signal, closed=false, terminalClosed=false;
@@ -74,13 +72,14 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   const step=stepDiagnostic({name:redaction.redact(String(label)),command:capture?.display,exitCode:detail.code,signal:detail.signal,output:lines,log:redaction.redact(checkoutPath(capture?.cwd,logPath))});
   return Object.assign(commandFailure(`${redaction.redact(String(label))}: ${status}.${detail.lastHealth?` Last health: ${redaction.redact(String(detail.lastHealth))}.`:''}\nCommand: ${capture?.display ?? '(none: the step failed inside rer)'}\nLast output (up to 40 lines):\n${lines.length?lines.slice(-40).join('\n'):'(no output)'}\nLog: ${redaction.redact(logPath)}`,{childExitCode:detail.code,signal:detail.signal,step}),{childExitCode:detail.code,signal:detail.signal,...(capture?.cause ? {cause:capture.cause} : {})});
  };
- const track=(label,child,ownershipScope,view)=>{
+ const track=(label,child,groupLeader,view)=>{
   if(captures.has(child))return child;
   if(filterViteWarnings)view=viteDiagnosticsView(view);
   if(filterArchiveReceipts)view=archiveReceiptView(view);
   let resolveClose,resolveError,resolveExit;
   const capture={tail:'',scope:signal,closed:new Promise(resolve=>{resolveClose=resolve;}),failed:new Promise(resolve=>{resolveError=resolve;}),exited:new Promise(resolve=>{resolveExit=resolve;})};
-  capture.custody=commandCustody(child,ownershipScope);
+  // Only a child rer spawned detached leads its own group; any other child is stopped through its handle.
+  capture.custody=groupLeader?commandCustody(child):undefined;
   // Redact in arrival order across both descriptors: their concatenation is what
   // reaches the shared page, disk and terminal sinks.
   // A command's view (see migration-progress.mjs) shortens what the terminal, page and
@@ -120,8 +119,8 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   capture.stopping=(async()=>{
    if(capture.custody)await capture.custody.stop();
    else if(active.has(child)){
-    // Windows and injected non-process test children have no POSIX identities.
-    // A direct ChildProcess handle remains the authority on Windows.
+    // Windows, injected test children and a child rer did not spawn itself
+    // lead no group of rer's: their ChildProcess handle is the authority.
     child.kill?.('SIGTERM');
     capture.stopTimer=setTimeout(()=>{if(active.has(child))child.kill?.('SIGKILL');},1000);
     capture.stopTimer.unref();
@@ -151,7 +150,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   const {signal:providedSignal,afterCommand,onChild,heavy,phase,display,view,...native}=options;
   const commandSignal=signal&&providedSignal?AbortSignal.any([signal,providedSignal]):providedSignal||signal;
   if(commandSignal?.aborted)throw failure(label,{reason:'cancel'});
-  const ownershipScope=createProcessScope(custodyBaseline);redaction.addSecrets([ownershipScope.token,...inheritedScopeTokens(process.env),...inheritedScopeTokens(native.env)]);
+  const ownershipScope=createProcessScope();redaction.addSecrets([ownershipScope.token,...inheritedScopeTokens(process.env),...inheritedScopeTokens(native.env)]);
   const [program,argv]=toolCommand(command,args,native.env??process.env);
   let child;
   try { child=spawn(program,argv,{...native,env:processScopeEnvironment(ownershipScope,{...(native.env??process.env),...policy.environment,...(custodyToken?{RER_ONBOARDING_PROCESS_OWNER:[...inheritedScopeTokens(native.env??process.env),custodyToken].join(',')}:{})}),shell:false,detached:process.platform!=='win32',stdio:[Array.isArray(native.stdio)?native.stdio[0]:'ignore','pipe','pipe',...(native.stdio?.includes('ipc')?['ipc']:[])]}) }
@@ -162,8 +161,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
    throw error;
   }
   onChild?.(child);
-  ownershipRecords.set(child,{pid:child.pid,token:ownershipScope.token});
-  track(label,child,ownershipScope,view?.());
+  track(label,child,process.platform!=='win32',view?.());
   Object.assign(captures.get(child),{cwd:native.cwd??process.cwd(),display:redaction.redact(String(display??command))});
   const cancel=()=>{void stopCommand(child);};
   commandSignal?.addEventListener('abort',cancel,{once:true});if(commandSignal?.aborted)cancel();
@@ -193,7 +191,6 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
  };
  return {
   async configureQueue(value){if(!queuePolicy){queuePolicy=value;policy=await commandPolicy();registerCustody(policy.environment);}},
-  ownership:child=>ownershipRecords.get(child),
   addSecrets:redaction.addSecrets, redact:redaction.redact, redactionStream:redaction.stream, report, logPath, track, stopCommands,
   ownCleanup(scope,action){const actions=cleanups.get(scope)??[];actions.push(action);cleanups.set(scope,actions);},
   setCommandSignal(value){signal=value;},

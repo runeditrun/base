@@ -12,6 +12,13 @@ export const inspectionMs = 5000
 // about ownership; it is repeated within the same bound rather than ending a
 // launch whose own processes are accounted for.
 const transient = (message) => Object.assign(new Error(message), { transient: true })
+// A sandbox (Codex workspace-write on macOS) refuses to start ps at all. That is
+// the host's answer, not a slow or racing read: it is never retried, and a caller
+// that inspects processes rer did not start skips that inspection with one line.
+export const hostRefused = (error) => Boolean(error?.hostRefused)
+export const refusal = (error) => /^spawn/.test(error?.syscall ?? '') && ['EPERM', 'EACCES'].includes(error.code)
+  ? Object.assign(new Error('This computer does not let rer list its processes (ps was refused, as in a sandbox).', { cause: error }), { hostRefused: true })
+  : undefined
 const retryMs = 10
 // A busy machine can starve ps, or this process, past the ordinary bound while
 // the read itself is healthy; its finished output can even be queued behind
@@ -92,7 +99,7 @@ async function processGroup(pgid, signal) {
     ({ stdout } = await execute('/bin/ps', [
       '-ax', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'uid=', '-o', 'stat=', '-o', 'lstart=',
     ], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, signal, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 }))
-  } catch (error) { if (signal.aborted) throw error; throw transient('Could not read process identities.') }
+  } catch (error) { if (signal.aborted) throw error; throw refusal(error) ?? transient('Could not read process identities.') }
   const group = []
   for (const line of stdout.split('\n').filter((line) => line.trim())) {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.{24})\s*$/)
@@ -127,7 +134,7 @@ async function psIdentity(pid, timeout) {
   try {
     ({ stdout } = await execute('/bin/ps', ['-p', String(pid), '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'uid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'ucomm='],
       { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, timeout, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 }))
-  } catch (error) { if (error.code === 1 && !error.stdout?.trim()) return; throw transient('Could not inspect process identity.') }
+  } catch (error) { if (error.code === 1 && !error.stdout?.trim()) return; throw refusal(error) ?? transient('Could not inspect process identity.') }
   const match = stdout.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.{24})\s+(.+?)\s*$/)
   if (!match) throw transient('Invalid process identity.')
   const [, id, parent, groupId, uid, state, birth, command] = match

@@ -151,16 +151,23 @@ export async function portListener(port,host,context=inspectionContext()){
  const optional=async action=>{try{return await action();}catch(error){if(!uncheckedInspection(error))throw error;}};
  return {pid:row.pid,command:await optional(()=>processName(row.pid,context))??'process',cwd:await optional(()=>processCwd(row.pid,context))};
 }
-async function descendants(pid,context){
- const rows=(await run('/bin/ps',['-axo','pid=,ppid='],context)).trim().split('\n').map(line=>line.trim().split(/\s+/).map(Number));
- const owned=new Set([pid]);for(let changed=true;changed;){changed=false;for(const [child,parent]of rows)if(owned.has(parent)&&!owned.has(child)){owned.add(child);changed=true;}}
- return owned;
+// rer starts the application as the leader of its own process group (commands.mjs
+// spawns it detached), and what it forks stays in that group: the group is its
+// tree. lsof selects the group directly and Linux reads each process's group from
+// procfs, so no host process table (which a sandbox refuses) is listed.
+async function groupMembers(pgid,context){
+ if(process.platform==='linux'){
+  const owned=new Set([pgid]);
+  for(const pid of await linuxPids()){const text=await readFile(`/proc/${pid}/stat`,'utf8').catch(()=>'');if(text&&Number(text.slice(text.lastIndexOf(')')+2).split(' ')[2])===pgid)owned.add(pid);}
+  return owned;
+ }
+ return new Set([pgid,...records(await run(lsof,['-nP','-b','-w','-a','-g',String(pgid),'-d','cwd','-Fp'],context)).map(row=>row.pid)]);
 }
-// The process's own listeners first, then its descendants', each in port order:
+// The process's own listeners first, then its group's, each in port order:
 // a runtime's own application listener comes before the helper sockets its
 // children open (Miniflare's workerd also answers the application's health).
 export async function listenerPorts(pid,context=inspectionContext()){
- const owned=await descendants(pid,context),rows=(await listeners([...owned],context)).filter(row=>owned.has(row.pid));
+ const owned=await groupMembers(pid,context),rows=(await listeners([...owned],context)).filter(row=>owned.has(row.pid));
  const ports=group=>group.flatMap(row=>row.names.map(portOf)).filter(port=>Number.isInteger(port)&&port>0&&port<=65535).sort((a,b)=>a-b);
  return [...new Set([...ports(rows.filter(row=>row.pid===pid)),...ports(rows.filter(row=>row.pid!==pid))])];
 }
@@ -173,7 +180,7 @@ export async function listenerOwnership(pid,port,host,context=inspectionContext(
  // A cancelled launch has stopped its app, so its listener never appears:
  // end now rather than polling ps and lsof until the inspection budget.
  context.signal?.throwIfAborted();
- const owned=await descendants(pid,context);
+ const owned=await groupMembers(pid,context);
  const ownRows=await listeners([...owned],context);
  const own=ownRows.find(row=>owned.has(row.pid)&&row.sockets.some(socket=>serves(socket,port,host)===true));
  const localhost=host&&normalizedAddress(host)==='localhost';

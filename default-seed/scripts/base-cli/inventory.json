@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gf5395693",
+  "cliVersion": "0.2.155-dev.g0a805529",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -57,7 +57,7 @@
     },
     "command-custody.mjs": {
       "source": "onboarding/command-custody.mjs",
-      "sha256": "60c2be80991054feb4c9d56205e65ed0c8d01cfbe10dec698eb312bf90faecf6"
+      "sha256": "9773b57f0061cf7093691ac3236d125fcbb314ea04df420222fdd575ee4aa462"
     },
     "command-diagnostics-view.mjs": {
       "source": "onboarding/command-diagnostics-view.mjs",
@@ -65,11 +65,11 @@
     },
     "command-recovery.mjs": {
       "source": "onboarding/command-recovery.mjs",
-      "sha256": "4b6e383f56206a4b3b9f2394b79f1921cc8e20384f5be9e9694c1bb0dde968b6"
+      "sha256": "2ab66d2dd90bec236d56e8e10933128cc1408eb845f2da14165a1d4d28681079"
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "fa5c959fc83e287f8efb81381ab0dfbf4f5b88ff4a85f24967e7e4d6d7032915"
+      "sha256": "ee9cf0a6282f56fa32e0a7f48673910b838f345f7ba847fb56a30a4f9b352eb4"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -145,7 +145,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "d050ef64cb0568d4e617a8700ac928871d892ce5bd5fc465f67bb2aa064eab35"
+      "sha256": "2e61786d3ad594b18c11c5bc07e9654d2403b294e6ce139cb58ec110bd0e54a6"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -153,7 +153,7 @@
     },
     "local/process-table.mjs": {
       "source": "onboarding/local/process-table.mjs",
-      "sha256": "8b7c9324fc1fb11757cd0fa68e0b8214588c57e641f6039629ceea54e658133f"
+      "sha256": "8ec29b7efd08d5654ce13b543b97ffb566bae1937baba3eda15c875d88ab48ab"
     },
     "local/recovery.mjs": {
       "source": "onboarding/local/recovery.mjs",
@@ -203,6 +203,10 @@
       "source": "onboarding/operator-settings.mjs",
       "sha256": "0e016053a7075328ffc636f687550a04dc67470f3408fe5f77ea6fec72218b5e"
     },
+    "owned-group.mjs": {
+      "source": "onboarding/owned-group.mjs",
+      "sha256": "6af2fe618666eef1b4dcc9e066310f0c38cd03da4dcb7ebc7be6bcd656e41d87"
+    },
     "package.json": {
       "source": "onboarding/package.json",
       "sha256": "426a264b8a8d6ec12549ebaf5e9f013ab49e710053c0404431e229e5bf1ca34f"
@@ -229,15 +233,15 @@
     },
     "process-diagnostics.mjs": {
       "source": "onboarding/process-diagnostics.mjs",
-      "sha256": "20574c7e2f00620fb37c6d1eb657d62ad912fa9a031c54bfe8ee60c2b3e1d1a4"
+      "sha256": "afc88be3b63c027c24af995d88ad83e1fdffd88e1f30455ec7b2f062862916c6"
     },
     "process-scope.mjs": {
       "source": "onboarding/process-scope.mjs",
-      "sha256": "d33ba3b90be242e7b6bd0c734fbff793f0ae84df2cffad5834f41062c98a3b72"
+      "sha256": "fd3f27127ee43651d2bc6716001fed3def2b4b703d36bf9522cc33d33aaf04a9"
     },
     "process-table.mjs": {
       "source": "onboarding/process-table.mjs",
-      "sha256": "6ce0568487c59076c891c8c6ab16f3eebee30bfeedfdaad7e44838b66ab4c813"
+      "sha256": "5787fccd2c5619ee88936a4cf8ab2f6bb19777fec286f53aa0e22e9057e801fe"
     },
     "process-tree.mjs": {
       "source": "onboarding/process-tree.mjs",
@@ -1307,7 +1311,7 @@
     },
     "cli/runtime-front-door.mjs": {
       "source": "cli/runtime-front-door.mjs",
-      "sha256": "2feb5a2f259c514d7a23d51c2122e1a1ef13241d80d05b0a04ac0ca0ee9ab7e3"
+      "sha256": "77b7defc8692590e0ae2038bfe53c35c1be40a142d785cf71bc703067b4559ce"
     },
     "cli/scheduled.mjs": {
       "source": "cli/scheduled.mjs",
@@ -4171,7 +4175,7 @@
     },
     "modules/job-queue/membership.mjs": {
       "source": "modules/job-queue/membership.mjs",
-      "sha256": "93ee4b02bef24d78092b6a759d6e828312a7b525ab7edfd6b9f84a0bf43f8133"
+      "sha256": "013982d0f6af4880fe7db6b25a3edb81d930e858beb1edbaa625e918b58e7793"
     },
     "modules/job-queue/module.json": {
       "source": "modules/job-queue/module.json",
@@ -4183,7 +4187,7 @@
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
-      "sha256": "7ccc5569b720187e782c3ab5636d7201ea565638212529dbbb102f87aa9f5d39"
+      "sha256": "9078a0b3e7eb6fadb9ed19fa8e989a98bee2373ad7fab72e183fb4d09ae43dc6"
     },
     "modules/job-queue/resources.mjs": {
       "source": "modules/job-queue/resources.mjs",

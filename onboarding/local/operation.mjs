@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { privateDirectory } from './files.mjs'
-import { processStart } from './process-table.mjs'
+import { processStart, startUnreadable } from './process-table.mjs'
 import {processName,inspectionContext,uncheckedInspection} from '../process-diagnostics.mjs'
 
 const busy = async (path) => {
@@ -61,8 +61,11 @@ export async function fileOperation(path, inheritedToken, onBusy = busy) {
   } }
 }
 
+// Where the host cannot read start times (a sandbox refuses ps), the record
+// carries the PID alone, and is judged by the PID alone (ownerAlive).
 async function currentProcess() {
-  return { pid: process.pid, start: await processStart(process.pid) }
+  try { return { pid: process.pid, start: await processStart(process.pid) } }
+  catch (error) { if (startUnreadable(error)) return { pid: process.pid }; throw error }
 }
 
 // A recorded owner is alive only while its PID exists and, when the record
@@ -73,7 +76,8 @@ export async function ownerAlive(owner) {
     if (error.code !== 'EPERM') throw error
   }
   if (typeof owner.start !== 'string') return true
-  return await processStart(owner.pid) === owner.start
+  try { return await processStart(owner.pid) === owner.start }
+  catch (error) { if (startUnreadable(error)) return true; throw error }
 }
 
 // Removing a stale lock by name alone could remove a lock another starter has

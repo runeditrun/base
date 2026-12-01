@@ -1,24 +1,17 @@
-import { readProcessIdentity, validPid } from './process-table.mjs';
-import { stopOwnedGroup } from './process-cleanup.mjs';
+import { groupState, stopGroup } from './owned-group.mjs';
 
-// Pin the original launch PID rather than reading a mutable ChildProcess.pid at
-// shutdown. Exit/close ends output capture, but never retires descendant custody.
-export function commandCustody(child, scope) {
- if (!validPid(child.pid) || !['darwin', 'linux'].includes(process.platform)
-  || (!scope && (child.exitCode != null || child.signalCode != null))) return;
- const owner = Object.freeze({ pid: child.pid, get exitCode() { return child.exitCode; }, get signalCode() { return child.signalCode; } });
- const ownership = [];
- Object.defineProperty(ownership, 'scope', { value: scope });
- // Capture the actual launch identity directly. A global startup scan can
- // compete with the app's startup and delay an otherwise prompt cancellation.
- const captured = readProcessIdentity(owner.pid).then(live => {
-  if (live?.ppid === process.pid && owner.exitCode == null && owner.signalCode == null) ownership.push(live);
- });
- // Attach a handler now; the error is still propagated to the awaited cleanup.
- void captured.catch(() => {});
- let stopping;
+// A command rer spawned `detached` leads its own process group (pgid = its PID).
+// Custody is that group, pinned at launch: exit/close ends output capture, but
+// the group's other members stay rer's until the group is empty. Once the group
+// is seen empty it is retired, so a later stop never signals a reused ID.
+export function commandCustody(child) {
+ const pgid = child.pid;
+ if (!Number.isSafeInteger(pgid) || pgid < 2 || !['darwin', 'linux'].includes(process.platform)
+  || child.exitCode != null || child.signalCode != null) return;
+ let retired = false, stopping;
+ child.once('exit', () => { if (groupState(pgid) === 'gone') retired = true; });
  return { stop() {
-  stopping ??= captured.then(() => stopOwnedGroup(owner, 'SIGTERM', ownership));
+  stopping ??= retired ? Promise.resolve() : stopGroup(pgid).finally(() => { retired = true; });
   return stopping;
  } };
 }
