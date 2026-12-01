@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.163-dev.g85baf0cf",
+  "cliVersion": "0.2.163-dev.g199a6808",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -691,7 +691,7 @@
     },
     "cli/business/run-grant.mjs": {
       "source": "cli/business/run-grant.mjs",
-      "sha256": "b4982687ef2ba6c10877aaacdf55ff968af8b37d7c8015f1791a7a9479efdb08"
+      "sha256": "f0fcf815c147ff63580e3b08783ddbd7804857746173b3d72836173379e04ebd"
     },
     "cli/business/run-mask.mjs": {
       "source": "cli/business/run-mask.mjs",
