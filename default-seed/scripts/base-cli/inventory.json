@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.gd5cb05f9",
+  "cliVersion": "0.2.155-dev.g99334e30",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1303,7 +1303,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "38839afcc1ca48d6e65b49857cdf1f3591df8d9a3b9a7606049be3f2b75e0743"
+      "sha256": "585fef4bdbd3dd456c1c1b29051f0cac972b63a0688a049e1d45e58c25534eae"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",

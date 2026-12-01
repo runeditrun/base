@@ -601,7 +601,7 @@ folders `config/`, `cache/`, `data/`, `state/` it hands every tool it runs
 (wrangler's config and logs, pnpm's store, Corepack, rer's own install root
 `data/rer` and launcher `bin/`), and `playwright/`. `RER_SERVERS_DIR`,
 `RER_JOBS_DIR`, `RER_DOOR_DIR`, `RER_BUSINESS_STATE_DIR`,
-`RER_BUSINESS_CREDENTIAL_DIR`, `RER_LOCAL_HOME`, `npm_config_cache`,
+`RER_BUSINESS_CREDENTIAL_DIR`, `RER_LOCAL_HOME`, `npm_config_cache`, `npm_config_store_dir` (pnpm's store),
 `XDG_*_HOME` and `PLAYWRIGHT_BROWSERS_PATH` each still override their one folder.
 `install.sh` honours `RER_HOME` too. A seed pinned to an older rer receives every
 folder variable above, but keeps its Node and pnpm runtimes in `~/.rer` until it
