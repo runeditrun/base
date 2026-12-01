@@ -415,7 +415,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "039d709b8917cf69655f72cd0854acaf97f01fdcdf97901ce99213e2fc0b3492"
+      "sha256": "5bbd5469e05a50897d4b445bf23bacdd5ce10b2688154d744c14fd54b1f0d9ce"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -823,7 +823,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "47c2878a668951c93beb97addc4aebf5c15490693e2477bfe1624ff8ec2b3c71"
+      "sha256": "24a07e4f19d9d731cfc062dd3d0743da1ff3d609c8b9ba2fa16ca2ace03bce51"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -999,7 +999,7 @@
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
-      "sha256": "c482ec53cbc1686dce835937c6b2734426f038a89a0fc8cf47e77ad8475f6bd9"
+      "sha256": "610aa68db153d87c1908b4dc9d4a58615d517f7917c5350856fab199d41ccbfd"
     },
     "cli/door-clauses.mjs": {
       "source": "cli/door-clauses.mjs",
@@ -1115,7 +1115,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "4a3c5d93a2ac86fd02ad4faa321a3e34bcf98276d40c30f0ba7e9b199fbdd1de"
+      "sha256": "6118fe4b4e15cb794867a372bdcef14655a332d46e38a354faaabd3ca0e91d40"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1155,7 +1155,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "121f2c4c1f1b07307dd2b3226aae923e11e7bf58da1ea382bd897f69dc6df544"
+      "sha256": "83840baf50d229219b249d44be1aa6e1780cc41d6e59e03b0711aa831a870cd6"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1195,7 +1195,7 @@
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
-      "sha256": "62c5073dd9f201bd988e8e5f26c7455ace0eaceef707bcfffe69ee2a51eca92c"
+      "sha256": "cf2ed556b3c06cf3f7225a3530ca176340ddf3ac53dc549c94ed03391ab31354"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",
@@ -1207,7 +1207,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "23e2db938af1549551ad1b821e9527ef36318a5ef0231aa8160bc19b65c5faa4"
+      "sha256": "802e8593abbdcdabf1eb0acf270b7759f6316acae7a6ee49f5cc14fcde399eda"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1299,7 +1299,7 @@
     },
     "cli/ready-summary.mjs": {
       "source": "cli/ready-summary.mjs",
-      "sha256": "654b7c1ff472ca9cb79551cee9b07cd3cec2e6d97952019eab2dd9dccaef3056"
+      "sha256": "0f163df2660840348bbeeb8e6206cd606fd066fd023b5a4dcaed7c3ed7414d4e"
     },
     "cli/redact-home.mjs": {
       "source": "cli/redact-home.mjs",
@@ -4555,7 +4555,7 @@
     },
     "modules/operator-auth/README.md": {
       "source": "modules/operator-auth/README.md",
-      "sha256": "6fa2202148d6163c6b77ee71a70edcc1321a78b79d60f68eca0eaa705f2b9e9b"
+      "sha256": "cf00c54bc12835bce9a2659bec8b91d5a610b8772facb38fd059fa652040f7d5"
     },
     "modules/operator-auth/SCHEDULED-POLICY.md": {
       "source": "modules/operator-auth/SCHEDULED-POLICY.md",
@@ -4763,7 +4763,7 @@
     },
     "modules/operator-auth/dev/index.mjs": {
       "source": "modules/operator-auth/dev/index.mjs",
-      "sha256": "4a7e47e3e649bb6ca91cf0edf3167151c478a341464f665a8fe5592734f45dfe"
+      "sha256": "24de7f32187b34ea0ad884a9b70d2d4390bd12e37eeb3520681293cf40a1b929"
     },
     "modules/operator-auth/dev/invited.mjs": {
       "source": "modules/operator-auth/dev/invited.mjs",

@@ -62,7 +62,8 @@ rer dev
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
-signed in as the owner, including with the legacy `dev --login` flag. For a composed
+signed in as the owner. To sign in as an invited member, run `rer dev --as THEIR_EMAIL`
+on the running checkout and open the `RER_OPEN` URL it prints. For a composed
 foundation, run the same commands from the runnable edition checkout root.
 
 The other supported operations are:

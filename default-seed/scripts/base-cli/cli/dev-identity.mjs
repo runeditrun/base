@@ -63,6 +63,16 @@ export function refuseManagedInstallation(...sources) {
  }
 }
 
+// Whether the app's entry page redeems a link bound to one person (Base's
+// operator-auth dev layer from 18 Nov 2026 on). The page is the keyless,
+// loopback-only exchange page; its inline script names each fragment it reads.
+export async function entryRedeemsPersona(url, signal) {
+ const { appFetch } = await shared('app-fetch.mjs');
+ const response = await appFetch(url + '/__dev/key', { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)].filter(Boolean)) });
+ if (!response.ok) { await response.body?.cancel(); throw refuse(`The application did not serve its local entry page (HTTP ${response.status}). Check its local-only entry.`); }
+ return (await response.text()).includes('rer-persona');
+}
+
 // The persona list the running app declares, read with the key header.
 export async function resolvePersona(url, key, as, signal) {
  const { appFetch } = await shared('app-fetch.mjs');

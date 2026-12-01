@@ -150,8 +150,8 @@ packages from its store.
 
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
-as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`
-uses the same automatic sign-in. Treat `RER_OPEN` as a credential; do not share it.
+as the owner, at `/setup` until first-run is finished. Treat `RER_OPEN` as a
+credential; do not share it.
 Until first-run completion is stored durably, app routes send the signed-in owner
 to `/setup`; signed-out visitors sign in and return there. Once complete,
 `/setup` opens the app or settings.
@@ -234,9 +234,12 @@ real dev session, and the key is removed from the address bar and kept only as a
 host-only cookie. Treat that line as a credential and open it only on this
 computer. The app name and browser title identify Dev mode.
 `rer dev --as PERSONA` issues a link for that persona on this checkout. Open it
-within 15 minutes to start a normal dev session for that account. Use
-`--as signed-out` to open without a session. Only plain `rer dev` (including
-the legacy `--login` form) saves the checkout-wide owner link in `.rer/local/open-url`.
+within 15 minutes to start a normal dev session for that account. (A seed
+whose dev layer predates such links gets the checkout-key link with `as=`, and
+`rer dev` says so: it can sign in as anyone, so keep it on this computer.) Use
+`--as signed-out` to open without a session. To sign in as an invited member,
+run `rer dev --as THEIR_EMAIL` on the running checkout; no second server starts.
+Only plain `rer dev` saves the checkout-wide owner link in `.rer/local/open-url`.
 Captured email and its browser UI have been retired.
 
 Dev and preview are managed servers. In a terminal the first invocation stays

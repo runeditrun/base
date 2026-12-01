@@ -278,8 +278,7 @@ lockfiles, tool versions and output bytes in a nonsecret `.rer/local` receipt;
 changed or incomplete output is rebuilt. Changes made while serving do not
 rebuild preview. A build that regenerates its own files declares them as
 `generatedOutputs` on the command adapter (see the seed command contract); those
-paths are not inputs, while any other file touched during the build is refused by name. Both use the same `.wrangler/state` and saved owner. Dev opens signed in through `RER_OPEN`, including with the legacy
-`--login` flag. Stop before changing modes.
+paths are not inputs, while any other file touched during the build is refused by name. Both use the same `.wrangler/state` and saved owner. Dev opens signed in through `RER_OPEN`. Stop before changing modes.
 
 Setup, local import/restore, reset and local startup hold the checkout's exclusive
 operation lock through completion (or until serving stops).
@@ -348,7 +347,8 @@ front door and `--host` take precedence.
 
 `setup` claims the local owner and stops its temporary runtime. `dev` prints
 `RER_OPEN` to open automatically as that owner. It does not capture email or
-request a sign-in message. Legacy `--login` uses this same automatic entry.
+request a sign-in message. `dev --as EMAIL` on the running checkout prints an
+`RER_OPEN` link that signs in that invited or active member.
 
 Production deployment requires outbound email configured in the actual declared
 bindings (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`, and `MAIL_ACCOUNT_ID` for
