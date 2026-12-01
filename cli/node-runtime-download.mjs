@@ -6,9 +6,8 @@ import { join } from 'node:path';
 import { matchesRuntime } from './node-runtime-discovery.mjs';
 import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime } from './node-runtime-cache.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
-import { downloadRuntimeFile } from './runtime-download.mjs';
+import { downloadRuntimeFile, totalSeconds as limitSeconds } from './runtime-download.mjs';
 
-const limitSeconds = 60;
 
 async function download(url, destination, limit, signal, started) {
  try { await downloadRuntimeFile(url, destination, limit, signal); }
@@ -16,11 +15,14 @@ async function download(url, destination, limit, signal, started) {
 }
 
 async function extract(archive, directory, name, signal) {
- const child = spawn('tar', ['-xzf', archive, '-C', directory, '--exclude', name + '/include'], { stdio: 'ignore', signal });
+ const child = spawn('tar', ['-xzf', archive, '-C', directory, '--exclude', name + '/include'], { stdio: ['ignore', 'ignore', 'pipe'], signal });
+ let said = '';
+ child.stderr.setEncoding('utf8').on('data', text => { if (said.length < 4096) said += text; });
  await new Promise((resolve, reject) => {
   let failure;
   child.once('error', error => { failure = error; });
-  child.once('close', code => code === 0 && !failure ? resolve() : reject(failure ?? Error('Verified Node release extraction failed.')));
+  // tar's own last line names a full disk ("No space left on device") or an unwritable folder.
+  child.once('close', code => code === 0 && !failure ? resolve() : reject(failure ?? Error(`Extracting the verified Node release into ${directory} failed${said.trim() ? `: ${said.trim().split(/\r?\n/).pop()}` : ''}.`)));
  });
 }
 

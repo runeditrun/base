@@ -66,8 +66,9 @@ export async function withAcquisitionLock(cache, name, { signal, waiting = () =>
  }
 }
 
-/** A time-limit failure that names the address, its host and the seconds spent; any other error unchanged. */
+/** A time-limit failure that names the address, its host, the seconds spent and what had arrived; any other error unchanged. */
 export function named(error, url, signal, started, limitSeconds) {
  if (signal?.reason?.name !== 'TimeoutError') return error;
- return Error(`The download of ${url} (from ${new URL(url).host}) did not finish within ${limitSeconds} s (${Math.round((Date.now() - started) / 1000)} s since this download began). Check this computer's connection to ${new URL(url).host}, then run the same command again.`);
+ const host = new URL(url).host, received = error?.received ? `, ${(error.received / 1024 / 1024).toFixed(1)} MB received` : '';
+ return Error(`Too slow: the download of ${url} (from ${host}) was still running at rer's ${limitSeconds} s limit (${Math.round((Date.now() - started) / 1000)} s since it began${received}). Run the same command again on a faster connection.`);
 }

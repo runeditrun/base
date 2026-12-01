@@ -8,9 +8,8 @@ import { shellQuote } from './node-runtime-cache.mjs';
 import { rerHome } from './rer-home.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { npmRegistry } from './npm-registry.mjs';
-import { downloadRuntimeFile } from './runtime-download.mjs';
+import { downloadRuntimeFile, totalSeconds as limitSeconds } from './runtime-download.mjs';
 
-const limitSeconds = 60;
 
 // The project's pinned pnpm, provided the way rer provides its pinned Node:
 // fetched once from the npm registry, its tarball checked against the
