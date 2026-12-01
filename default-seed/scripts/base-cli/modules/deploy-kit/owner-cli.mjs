@@ -206,7 +206,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const checked = withScopeHints(api);
     const limits = await limitsForAccount(checked, plan.limits, signal);
     const exists = await workerSettings(checked,target.worker) !== null;
-    const {unset} = await secretBindings(checked,target.worker,plan,env,exists);
+    const {unset,defaulted} = await secretBindings(checked,target.worker,plan,env,exists);
+    for (const item of defaulted) notice(secretDefaultNotice(item, true));
     return {ok:true,dryRun:true,deployed:false,optionalUnset:unset.filter(binding => listed.has(binding)),...(limits ? {limits} : {})};
   }
   if (command === 'health') {
@@ -222,10 +223,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,{localOnlyKeys,env,publicDefaults}).secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
-  const {receipt,created,sentSecrets,unsetSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
+  for (const item of defaultedSecrets) notice(secretDefaultNotice(item));
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.
   const optionalUnset = declaredSecrets.filter(item => item?.optional && listed.has(item.binding) && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
@@ -235,6 +237,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});
   rememberReadiness(result);
   return result;
+}
+
+// A declared default is public (the declaration holds it), so the line names it; a supplied value is never printed.
+function secretDefaultNotice({binding,value}, dryRun = false) {
+  return `Secret ${binding}: the Worker holds none and none was supplied, so ${dryRun ? 'a deploy sets' : 'rer set'} the deploy declaration's default ${JSON.stringify(value)}. To change it, deploy with --set-secret ${binding}.`;
 }
 
 // A native hook may call the kit in-process. Use one heartbeat and surface

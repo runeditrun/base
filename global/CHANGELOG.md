@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Secret defaults
+
+- A required `deploy.json` secret may declare `"default"`, a public neutral value such as `"[]"`. When the Worker holds none and the inputs supply none, `rer deploy` writes the default as the Worker secret and says so in one line (`Secret ALERT_DESTINATIONS: the Worker holds none and none was supplied, so rer set the deploy declaration's default "[]"`), instead of stopping with "Deploy needs ALERT_DESTINATIONS ... Nothing was uploaded". A supplied value still wins and is never printed, a later deploy keeps what the Worker holds, and `--set-secret NAME` replaces it. A secret without a default still stops; `default` cannot be combined with `optional`. `rer verify`'s hosted check binds the default when no `verifyStandIn` is given. A declaration using `default` needs rer 0.2.156 or later: earlier rer refuses it as `invalid-owner-declaration`.
+
 ## 0.2.155
 
 Signed: Run Edit Run fleet, 2026-12-01.
