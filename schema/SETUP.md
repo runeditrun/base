@@ -11,6 +11,34 @@ functions. With `setup.manifestFile: "rer-setup.json"`, the producer requires
 `JSON.stringify(manifest, null, 2)` plus a newline at rest and binds the exact
 committed bytes; other source selections retain canonical emission.
 
+Before installation, read the optional `regionalSetup` declaration in
+[`seed.json`](SEED.schema.json). `rer describe --json` also shows it. For example:
+
+```json
+"regionalSetup": {
+  "path": "/app/settings",
+  "countries": ["AU"],
+  "currencies": ["AUD"],
+  "taxProfiles": {"AU": ["GST"]},
+  "notes": "Manual invoicing with GST. Automated filing is unavailable."
+}
+```
+
+`countries` describes supported address countries, `currencies` describes
+workspace currencies, and `taxProfiles` lists supported choices by tax
+jurisdiction. List restrictions on subdivisions, combinations and workflows
+in `notes`. An omitted declaration means support is unknown. A country or
+currency outside a declared list is outside the seed's stated setup support.
+
+Ask for or take the address country, address subdivision (state, province or
+region), workspace currency and applicable tax profile as separate answers.
+A timezone or address must never silently select a currency or tax profile.
+Follow `path` when the running seed collects these choices. When the installer
+collects them, declare separate public fields in `rer-setup.json`; mark the
+applicable fields required with no inferred defaults so `rer setup` prompts
+for them or accepts them through `--answers` before deployment. Seed code owns
+the supported combinations and how each answer is applied.
+
 The installer ignores platform-only `runtimeEditable`, `runtime` and `prefill`.
 It renders unsupported extension fields ordinarily and leaves extension effects
 to edition hooks. Binding-free extension-only manifests need no invented owner

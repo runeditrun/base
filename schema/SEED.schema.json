@@ -34,6 +34,10 @@
       "minLength": 1,
       "description": "The authored homepage headline, for listing sync."
     },
+    "regionalSetup": {
+      "$ref": "#/$defs/regionalSetup",
+      "description": "Regional capabilities an agent can inspect before installing the seed. Omit when undeclared."
+    },
     "brand": {
       "type": "object",
       "additionalProperties": false,
@@ -221,6 +225,46 @@
     }
   },
   "$defs": {
+    "regionalSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["countries", "currencies", "taxProfiles"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]*$",
+          "description": "Same-origin page that takes the regional answers when collected in the running app."
+        },
+        "countries": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Z]{2}$"},
+          "description": "Address countries with supported subdivision input. Use two-letter country codes."
+        },
+        "currencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Z]{3}$"},
+          "description": "Supported workspace currencies, as three-letter currency codes."
+        },
+        "taxProfiles": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Z]{2}$"},
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
+          "description": "Tax profiles by jurisdiction country code. Use notes for any subdivision or capability limits."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Limits on combinations, subdivisions, tax handling or payment providers that affect setup."
+        }
+      }
+    },
     "semver": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"

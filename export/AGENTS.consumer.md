@@ -45,6 +45,14 @@ To install for a real owner instead of a review launch, run the verbs yourself
 from this edition's checkout root. `rer` runs each verb with the rer version this
 checkout pins.
 
+Before installing for a company, check `regionalSetup` in `seed.json` for the
+supported address countries, workspace currencies, tax profiles and limits.
+Confirm the country, address region, currency and tax profile individually.
+Follow its `path` for in-app settings or supply the declared `rer-setup.json`
+fields with `rer setup --answers`. Seek an adaptation when the required
+configuration falls outside the declaration. Check with the seed when its
+regional support is undeclared.
+
 ```sh
 rer install
 rer setup --owner-email you@example.com
