@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -13,23 +14,47 @@ const beatMs = 2000, staleMs = 30000, pollMs = 500;
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
 export async function withAcquisitionLock(cache, name, { signal, waiting = () => {} } = {}, body) {
- const lock = join(cache, `.acquire-${name}`), owner = join(lock, 'owner.json');
+ const lock = join(cache, `.acquire-${name}`), owner = join(lock, 'owner.json'), mine = randomUUID();
  let told = false;
  for (;;) {
   signal?.throwIfAborted();
-  try { await mkdir(lock, { mode: 0o700 }); break; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  let made = false;
+  try { await mkdir(lock, { mode: 0o700 }); made = true; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  if (made) {
+   // A waiter that judged this lock stale an instant ago may move it aside before the record lands: then it is lost, try again.
+   try { await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, id: mine, started: new Date().toISOString() }) + '\n', { mode: 0o600 }); break; }
+   catch (error) { if (error.code !== 'ENOENT') throw error; continue; }
+  }
   let holder, beat;
   try { holder = JSON.parse(await readFile(owner, 'utf8')); } catch {}
   try { beat = (await stat(lock)).mtimeMs; } catch { continue; }
-  if ((holder && !alive(holder.pid)) || Date.now() - beat > staleMs) { await rm(lock, { recursive: true, force: true }); continue; }
+  if ((holder && !alive(holder.pid)) || Date.now() - beat > staleMs) {
+   // Steal by moving the stale lock aside (one waiter wins the rename), then remove the moved copy.
+   const aside = `${lock}.stale-${randomUUID()}`;
+   try { await rename(lock, aside); } catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; continue; }
+   // If what moved is not the lock judged stale (a successor took the path meanwhile), hand it back.
+   let moved; try { moved = JSON.parse(await readFile(join(aside, 'owner.json'), 'utf8')); } catch {}
+   if (moved?.id !== holder?.id) { await rename(aside, lock).catch(() => {}); continue; }
+   await rm(aside, { recursive: true, force: true }).catch(() => {});
+   continue;
+  }
   if (!told) { told = true; waiting(holder); }
   await delay(pollMs, undefined, signal ? { signal } : undefined);
  }
- await writeFile(owner, JSON.stringify({ pid: process.pid, started: new Date().toISOString() }) + '\n', { mode: 0o600 });
  const timer = setInterval(() => { const now = new Date(); utimes(lock, now, now).catch(() => {}); }, beatMs);
  timer.unref();
  try { return await body(); }
- finally { clearInterval(timer); await rm(lock, { recursive: true, force: true }); }
+ finally {
+  clearInterval(timer);
+  // Release only a lock this command still holds: one stolen while it was stopped belongs to its successor.
+  try {
+   if (JSON.parse(await readFile(owner, 'utf8')).id === mine) {
+    const aside = `${lock}.done-${mine}`;
+    await rename(lock, aside);
+    await rm(aside, { recursive: true, force: true });
+   }
+  } catch {}
+ }
 }
 
 /** A time-limit failure that names the address, its host and the seconds spent; any other error unchanged. */

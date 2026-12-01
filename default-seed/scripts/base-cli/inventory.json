@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g489948e8",
+  "cliVersion": "0.2.155-dev.g0313f813",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1303,7 +1303,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "38f68e7fb321e39ab9058ae228947822558691a9463a456a4934538357279536"
+      "sha256": "82ede4459cb413e63e760bc594ce63dc8ded61122f6c3263e1df9663ecc66330"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
@@ -1311,7 +1311,7 @@
     },
     "cli/runtime-acquisition.mjs": {
       "source": "cli/runtime-acquisition.mjs",
-      "sha256": "b111d1228057a91818f7835e29f46fc9f7d8be95338e1e1fafb137f4db9bc675"
+      "sha256": "04e6094793da573779be76b2c327b1f57ca4171243be7b4c3feeddfc7b25b407"
     },
     "cli/runtime-front-door.mjs": {
       "source": "cli/runtime-front-door.mjs",

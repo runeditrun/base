@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -44,14 +44,18 @@ const derived = home => ({
 });
 
 const madeByRer = folder => { try { return readFileSync(join(folder, '.gitignore'), 'utf8').startsWith(marker); } catch { return false; } };
+const owned = folder => { try { const info = lstatSync(folder); return info.isDirectory() && !info.isSymbolicLink() && (!process.getuid || info.uid === process.getuid()); } catch { return false; } };
+const writable = folder => { try { accessSync(folder, constants.W_OK); return true; } catch { return false; } };
 
-/** The folder home a command run in `cwd` uses without RER_HOME: one rer made above it, else Codex's sandbox's own. */
+/** The folder home a command run in `cwd` uses without RER_HOME: one rer made at or above it (this user's own, never a
+ * link), else Codex's sandbox's own in `cwd` when the sandbox lets rer write there (its read-only mode does not). */
 export function folderHome(cwd = process.cwd(), env = process.env) {
  for (let folder = resolve(cwd); ; folder = dirname(folder)) {
-  if (madeByRer(join(folder, folderName))) return join(folder, folderName);
+  const candidate = join(folder, folderName);
+  if (owned(candidate) && madeByRer(candidate)) return candidate;
   if (dirname(folder) === folder) break;
  }
- return env.CODEX_SANDBOX ? join(resolve(cwd), folderName) : undefined;
+ return env.CODEX_SANDBOX && writable(resolve(cwd)) ? join(resolve(cwd), folderName) : undefined;
 }
 
 /** Choose rer's home (above) once, at the start of a command: make it absolute in RER_HOME, create it owner-only with a
@@ -59,16 +63,22 @@ export function folderHome(cwd = process.cwd(), env = process.env) {
  * process and every tool it starts (an older pinned rer, pnpm, wrangler) write inside it. With none of 1-3: nothing changes. */
 export function applyRerHome(env = process.env, cwd = process.cwd()) {
  if (env.RER_HOME !== undefined && (!env.RER_HOME.trim() || env.RER_HOME.includes('\0'))) throw Object.assign(Error(`RER_HOME must name a folder, for example RER_HOME="$PWD/${folderName}".`), { exitCode: 2 });
- const chosen = env.RER_HOME ?? folderHome(cwd, env);
+ const given = env.RER_HOME !== undefined, chosen = env.RER_HOME ?? folderHome(cwd, env);
  if (chosen === undefined) return;
  const home = env.RER_HOME = resolve(cwd, chosen);
+ const refuse = reason => Object.assign(Error(`rer's home ${home} ${reason}. Set RER_HOME to a folder of its own, for example RER_HOME="$PWD/${folderName}".`), { exitCode: 2 });
  let info;
  try { info = lstatSync(home); } catch (error) { if (error.code !== 'ENOENT') throw error; }
  if (!info) mkdirSync(home, { recursive: true, mode: 0o700 });
- else if (info.isSymbolicLink() || !info.isDirectory() || (process.getuid && info.uid !== process.getuid())) throw Object.assign(Error(`rer's home ${home} is not a folder of this user's (or is a link). Set RER_HOME to a real folder, for example RER_HOME="$PWD/${folderName}".`), { exitCode: 2 });
+ else if (info.isSymbolicLink() || !info.isDirectory() || (process.getuid && info.uid !== process.getuid())) throw refuse("is not a folder of this user's (or is a link)");
+ // It must be rer's alone: its own .gitignore of '*' is what keeps the credential out of every repository. A folder
+ // rer did not make may hold only npm/, which `npx --cache` made a moment earlier.
+ else if (!madeByRer(home) && readdirSync(home).some(name => name !== 'npm')) throw refuse('already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there');
  // Owner-only, even when npx made it first for its --cache: it holds the sign-in credential.
  chmodSync(home, 0o700);
  try { writeFileSync(join(home, '.gitignore'), `${marker}*\n`, { flag: 'wx', mode: 0o600 }); }
  catch (error) { if (error.code !== 'EEXIST') throw error; }
+ // A home found above this folder, outside any sandbox, is said once, so a "not paired" elsewhere is explicable.
+ if (!given && !env.CODEX_SANDBOX && dirname(home) !== resolve(cwd)) process.stderr.write(`rer uses the folder home ${home} (found above this folder; RER_HOME chooses another).\n`);
  for (const [name, value] of Object.entries(derived(home))) if (!env[name]) env[name] = value;
 }
