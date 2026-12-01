@@ -37,7 +37,10 @@ export async function containedInput(root, path, { optional = false, privateFile
   }
   if (status.isSymbolicLink()) throw refuse(`Symlink refused at ${path}; preserve it and resolve placement first.`);
   if (i < parts.length - 1 && !status.isDirectory()) throw refuse(`Unsafe path ancestor for ${path}.`);
-  if (privateFile && i === parts.length - 1 && (!status.isFile() || status.nlink !== 1 || (status.mode & 0o077) !== 0 || (process.getuid && status.uid !== process.getuid()))) throw refuse(`Input must be an owned regular private file (0600): ${path}.`);
+  if (privateFile && i === parts.length - 1 && (!status.isFile() || status.nlink !== 1 || (status.mode & 0o077) !== 0 || (process.getuid && status.uid !== process.getuid()))) {
+   const onlyMode = status.isFile() && status.nlink === 1 && !(process.getuid && status.uid !== process.getuid());
+   throw refuse(`Input must be an owned regular private file (0600): ${path}.${onlyMode ? ` It has mode ${(status.mode & 0o777).toString(8).padStart(4, '0')}; run: chmod 600 ${JSON.stringify(destination)}` : ''}`);
+  }
  }
  return destination;
 }

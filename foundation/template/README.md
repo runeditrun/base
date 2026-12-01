@@ -160,7 +160,9 @@ The edition has two homepages. An installed instance's `/` is the Lobby, served
 by `src/server.ts` from `src/base/lobby.ts` with `GET /setup/state`: Sign in, or
 Finish setup until the owner confirms first-run setup. `src/identity.ts` holds
 its edition identity (the name from `src/branding.json`, its purpose, tagline,
-sign-in route and run site origin). The run site (`src/site/pages.ts`, every Run
+sign-in route and run site origin). The purpose keeps a `{deployment}` placeholder,
+which the Lobby and run site replace with the installation's name; the run-site
+build refuses a purpose without it. The run site (`src/site/pages.ts`, every Run
 page string in `src/site/run.json`, the domain in `deploy-site.json`) is a small
 homepage whose action is Run <name>, `/run` and a not-found page:
 `rer build --site` writes it to `dist/site`, `rer dev` serves it as `RER_SITE`,
