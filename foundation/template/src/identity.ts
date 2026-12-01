@@ -20,4 +20,6 @@ export const identity: EditionIdentity = {
   band: '/brand/band.svg',
   fonts: '/fonts/fonts.css',
   accentColor: branding.primaryColor,
+  // The installation's customer-facing lines (lobby, signIn, mail), kept in src/branding.json.
+  wording: branding.wording,
 }
