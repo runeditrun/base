@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.156
+
+Signed: Run Edit Run fleet, 2026-12-01.
 
 ### Local operation handoff
 
