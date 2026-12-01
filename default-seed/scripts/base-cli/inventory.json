@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g62fe5449",
+  "cliVersion": "0.2.155-dev.g65c1d748",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -377,11 +377,11 @@
     },
     "ui/style.css": {
       "source": "onboarding/ui/style.css",
-      "sha256": "ed825ecaef8a27c9f940cf9febe10ba664e4a93fd7661c50c80ccccc6cc7a80a"
+      "sha256": "161095f4f94059c89faf7a5064d71b1ec765e970885b7523aecf6e645d9ae0f8"
     },
     "ui/theme.css": {
       "source": "onboarding/ui/theme.css",
-      "sha256": "a7a64e574f0d534d256015c03dbe4dc47942253498df712e46ea4d31d2d202a2"
+      "sha256": "2d6555220c9f021901342aff878b2645dcc6873b5220ff058d58c3d21d76a705"
     },
     "ui/workspace-art.js": {
       "source": "onboarding/ui/workspace-art.js",
@@ -2759,7 +2759,7 @@
     },
     "modules/demo-host/page-style.mjs": {
       "source": "modules/demo-host/page-style.mjs",
-      "sha256": "c758d08fe7baed75bbeff0eb61ec190ed54c98aa37affce54118e5ae6ce93c48"
+      "sha256": "26284e7360cc9d37cd8c9588da5208e1a1aed5f67413ff3fd57abbbbae3d7355"
     },
     "modules/demo-host/pages.mjs": {
       "source": "modules/demo-host/pages.mjs",
@@ -4675,7 +4675,7 @@
     },
     "modules/operator-auth/dev-gate.mjs": {
       "source": "modules/operator-auth/dev-gate.mjs",
-      "sha256": "60a049f19dd3febb7130faf674b85757663b2bbeec9d72fadf74463fa942110d"
+      "sha256": "18a0da501c3030cf2865a6e595a914c717114eae4a0d1e02d4d6153d871e63be"
     },
     "modules/operator-auth/dev/cli-session.mjs": {
       "source": "modules/operator-auth/dev/cli-session.mjs",
@@ -4871,7 +4871,7 @@
     },
     "modules/operator-auth/page.mjs": {
       "source": "modules/operator-auth/page.mjs",
-      "sha256": "546ff9279dcd282c7d4f2444e48297961634cfb03d7a2c0416fd63f15d342a42"
+      "sha256": "103546befe2134edf6709d68159cadf9dee22d949aaa4f9cb7c5397f4282cf9a"
     },
     "modules/operator-auth/policy.d.mts": {
       "source": "modules/operator-auth/policy.d.mts",

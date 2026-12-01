@@ -5,7 +5,7 @@
 .rer-themed .brand,.rer-themed .panel h1,.rer-themed .agent-handoff h2,.rer-themed .known-group-title{font-family:var(--rer-font-heading,var(--rer-font-body,inherit))}
 .rer-themed .brand,.rer-themed .sidebar{color:var(--rer-text)}
 /* content toggles the mark only when --rer-logo is declared; the background draws it at size. */
-.rer-themed .brand{display:flex;align-items:center;gap:12px}
+.rer-themed .brand{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .rer-themed .brand::before{content:var(--rer-logo,none);display:block;flex:none;width:36px;height:36px;overflow:hidden;text-indent:200%;white-space:nowrap;background:var(--rer-logo) center/contain no-repeat}
 .rer-themed .panel{background:var(--rer-surface);border-radius:var(--rer-radius,26px);box-shadow:0 1px 2px #0000000d,0 14px 36px #00000014}
 .rer-themed .field label,.rer-themed .field-title,.rer-themed .panel .target-choices legend,.rer-themed .email-unit .target-choices legend{color:var(--rer-text)}

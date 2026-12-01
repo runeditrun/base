@@ -11,6 +11,8 @@ test('sign-in serves the installation mark beside its name and refuses unsafe ma
   const html = await response.text();
   assert.match(html, /<img[^>]*src="\/brand\/mark\.svg"[^>]*alt="Harbour &lt;Teams&gt; &amp; Co"[^>]*width="32"[^>]*height="32"[^>]*decoding="async"/);
   assert.match(html, /<span data-rer-name>Harbour &lt;Teams&gt; &amp; Co<\/span>/);
+  assert.match(html, /\.brand\{[^}]*min-width:0[^}]*overflow-wrap:anywhere/);
+  assert.match(html, /\.brand span\{[^}]*min-width:0[^}]*overflow-wrap:anywhere/);
   assert.match(response.headers.get('content-security-policy'), /(?:^|;) img-src 'self'(?:;|$)/);
 
   const config = { origin: 'https://app.example', OWNER_EMAIL: 'owner@example.com', SESSION_SECRET: 'test-only-branding-session-secret' };

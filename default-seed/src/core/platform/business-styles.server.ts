@@ -1,8 +1,8 @@
 // Static app-slot rules share the already linked Business stylesheet. The
 // declared installer theme remains tokens/fonts only.
 const workspaceCss = `.business-workspace { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
-.business-workspace img { object-fit: contain; }
-.business-workspace h2, .business-workspace p { margin: 0; }
+.business-workspace img { flex: none; object-fit: contain; }
+.business-workspace h2, .business-workspace p { margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .business-primary {
   display: inline-block;
   padding: .6rem 1rem;
