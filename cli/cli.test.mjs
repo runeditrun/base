@@ -10,6 +10,7 @@ import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
+import { applyRerHome } from './rer-home.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
 const environment = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC' });
 const run = (root, args, entry = cli, env = environment()) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout: 20000 });
@@ -75,6 +76,22 @@ test('independent commands preserve numeric child failure and signal exits, emit
   const output = events(result); assert.equal(output.length, 2); assert.equal(output[0].event, 'error');
   assert.deepEqual(output[1], { version: 1, verb: 'verify', event: 'result', ok: false, exitCode, childExitCode, signal });
  }
+ // rer pnpm: the checkout's pinned pnpm (a fake verified copy in rer's home; no registry) links from the store
+ // node_modules already uses, over any other the caller names, and a pnpm killed by SIGKILL is named with its Node and next step.
+ const home = join(p.root, 'home'), cached = join(home, 'pnpm', 'pnpm-10.12.4'), entry = join(cached, 'bin', 'pnpm.cjs'), linked = join(p.root, 'agent-store', 'v10');
+ const fake = "const [a] = process.argv.slice(2); if (a === 'config') console.log(process.env.npm_config_store_dir); else process.kill(process.pid, 'SIGKILL');\n";
+ applyRerHome({ RER_HOME: home }, p.root);
+ for (const folder of [join(cached, 'bin'), join(cached, 'shim'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true, mode: 0o700 });
+ await writeFile(entry, fake); await writeFile(join(cached, 'shim', 'pnpm'), '', { mode: 0o700 });
+ await writeFile(join(cached, '.rer-verified.json'), JSON.stringify({ version: '10.12.4', integrity: 'sha512-test', entrySha256: createHash('sha256').update(fake).digest('hex') }));
+ await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4' }));
+ await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
+ const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
+ const store = run(p.root, ['pnpm', 'config', 'get', 'store-dir'], global, env);
+ assert.equal(store.status, 0, store.stderr); assert.equal(store.stdout.trim(), linked);
+ const killed = run(p.root, ['pnpm', 'add', 'left-pad'], global, env);
+ assert.equal(killed.status, 137, killed.stderr);
+ for (const text of ['pnpm add was stopped by SIGKILL', `Package manager: ${entry}`, `Node: ${process.execPath} (v`, 'Looks like ', 'Next: ']) assert.ok(killed.stderr.includes(text), `${text}\n${killed.stderr}`);
 });
 
 test('independent raw tail never validates project-owned port, host or help flags',async t=>{

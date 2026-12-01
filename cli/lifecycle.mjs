@@ -114,7 +114,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
     installingFrozen = false;
     // The test browser downloads on first need (verify), not here. Package
     // scripts run with the pinned pnpm through rer run, which keeps pnpm off PATH.
-    if (!options.json) store.report('Run this project\'s package scripts with ~/.local/bin/rer run SCRIPT (it uses the pnpm this project pins).');
+    if (!options.json) store.report('Run this project\'s package scripts with ~/.local/bin/rer run SCRIPT (it uses the pnpm this project pins), and any other pnpm command, such as a pin update, with ~/.local/bin/rer pnpm ARGS (it also uses the pnpm store these dependencies link from).');
     return {};
    } catch (error) { if (signal.aborted) throw error; throw await installStepError(error, store, project.root); } finally { installingFrozen = false; }
   }
