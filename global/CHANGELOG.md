@@ -1,10 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.2.154
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### A first deploy, whole, in one run
+
+- A seed's own deploy hook that builds the kit's Cloudflare client itself (Cradle) now gets the same allowance for pending migrations as rer's own deploy. Before, a first deploy of Cradle's 118 migrations stopped at `provider-request-budget` (`PUT /workers/scripts/cradle-production`) and had to be run again.
+- After a hook deploy, rer sets each optional secret its deploy declaration names and the environment or `--env-file` gives, which the hook did not send and rer has not retired, in one new Worker version, and says so by name. Before, a secret added to `deploy-owner.json` while Cradle's hook uploads from `deploy.json` was missing on the Worker after `deploy: complete` until `rer deploy --set-secret NAME`. Mail credentials (they follow the provider the hook chose) and installation keys stay the hook's.
+- `rer deploy --dry-run` prints `Worker: <name>` first, before any input check or hook, so an agent can ask `mail.sender` for the Worker's address before the mail settings are in. The plan block that follows no longer repeats it.
+- The names a Business's `mail.sender` hands every tool (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `MAIL_API_KEY`, `TEXT_RELAY_URL`, `MAIL_SUBSCRIBE_SITE_KEY`) no longer draw the "Undeclared --env-file settings" notice when a seed does not declare them: an agent writes the answer as given. Their values stay redacted.
+- Base's mail module ships `index.d.mts`: a seed types `createMailSender(...).send()` with every field it accepts, `messageKey` included, and needs no declaration of its own.
+
+### Owner name on a first deploy
+
+- When the installer needs a hosted owner name and none is given or saved, a connected `rer deploy` uses the owner name of the Business paired to this computer and says so once (`owner name from your Business: <name>`). Before, a first `rer deploy --non-interactive` from an agent stopped with exit 3, `Deploy needs your owner name`. The owner claim and the relay sender share one Business read; a Business name the hosted bootstrap cannot accept is refused before any upload, and a Business that does not answer names `--owner-name` and uploads nothing. Dry runs stay offline.
 
 ### Sign-in mail
 
 - `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
+- When a tool cannot send a sign-in link, its answer to the person stays the same (`mail_unavailable`), but the Worker log now records why: a throw from the app's mail sender, a refused result or a missing sender, with the error class or status and code, never the address, the link or a provider's words. Before, Mango 0.5.1's relay sign-in failed with nothing in the log.
+
+### Setup and deploy inputs
+
+- An answers file (or any input file) given outside the seed checkout is refused with the path rer resolved, a line saying the file must sit inside the checkout and be given relative to it, and an example (`.rer/setup-answers.json`). An absolute path that resolves inside the checkout is now accepted. Before, an outside agent got `Missing input file` or `Path must be a contained checkout path without traversal` and nothing about where to put it.
+- `rer check` reads a deploy template's whole-value `"__MAIL_FROM__"` as a slot, as `rer deploy` has since 0.2.153, so a seed whose template keeps it beside a literal sender passes both. A different literal sender still refuses everywhere.
+
+### Business calls
+
+- `rer business call TOOL --app lamp` sends `app` to a tool that declares `app` (such as `installation.status`). Before, `--app` always became `installation_id`, and the Business answered 403. A tool that declares `installation_id` and not `app` still gets `installation_id`.
+
+### Seed templates
+
+- A seed's `AGENTS.md` "Launch for review" block covers launching, running and reviewing the app as it is; setting a seed up for a company now points the agent to github.com/runeditrun/agent-harness, where asking the owner for the company's details is right. Before, "set up this seed for my company" read as a review launch and the agent left the company name to the owner.
+- Shell lines in the release and agreement-signing module docs brace `${VAR}` before `:` so they also run in zsh, the default shell of Claude Code on a Mac.
 
 ## 0.2.153
 
@@ -30,14 +59,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Scheduled jobs
 
 - `rer deploy` gives the Worker the Cron Triggers the seed's `wrangler.jsonc` (or `wrangler.json`, `wrangler.toml`, a deploy template) declares when its `deploy.json` names no `crons`: the same ones `rer dev` runs, named in one line before the upload. Before, 27 of 58 released seeds (Platter, Beam, Nectar, Inkwell and others whose `deploy.json` lists no `crons`) went live with no schedule, so their reminders, digests and checks never ran hosted. A `deploy.json` that names `crons` still decides; nothing in a seed changes. A seed takes it by bumping its rer pin. Workers Free allows five Cron Triggers per account, so an account holding several such seeds may need Workers Paid. A live schedule the seed does not declare is still refused (`cron-drift`), never removed; going back to an older rer after this one set the schedules needs them cleared first.
-
-### A first deploy, whole, in one run
-
-- A seed's own deploy hook that builds the kit's Cloudflare client itself (Cradle) now gets the same allowance for pending migrations as rer's own deploy. Before, a first deploy of Cradle's 118 migrations stopped at `provider-request-budget` (`PUT /workers/scripts/cradle-production`) and had to be run again.
-- After a hook deploy, rer sets each optional secret its deploy declaration names and the environment or `--env-file` gives, which the hook did not send and rer has not retired, in one new Worker version, and says so by name. Before, a secret added to `deploy-owner.json` while Cradle's hook uploads from `deploy.json` was missing on the Worker after `deploy: complete` until `rer deploy --set-secret NAME`. Mail credentials (they follow the provider the hook chose) and installation keys stay the hook's.
-- `rer deploy --dry-run` prints `Worker: <name>` first, before any input check or hook, so an agent can ask `mail.sender` for the Worker's address before the mail settings are in. The plan block that follows no longer repeats it.
-- The names a Business's `mail.sender` hands every tool (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL`, `MAIL_API_KEY`, `TEXT_RELAY_URL`, `MAIL_SUBSCRIBE_SITE_KEY`) no longer draw the "Undeclared --env-file settings" notice when a seed does not declare them: an agent writes the answer as given. Their values stay redacted.
-- Base's mail module ships `index.d.mts`: a seed types `createMailSender(...).send()` with every field it accepts, `messageKey` included, and needs no declaration of its own.
 
 ### Migrations
 
