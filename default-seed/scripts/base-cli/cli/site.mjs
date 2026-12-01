@@ -152,7 +152,7 @@ export async function siteCommand(project, options, store, signal, out) {
  try {
   const api = cloudflare({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN, settleLists: true, minUploadKBps: uploadMinKBps(process.env), requestSignal: () => signal });
   // The receipt is for the person; ownership is read from the provider, so a fresh checkout deploys too.
-  const result = await siteDeploy({ api, plan, files, receiptPath: join(project.root, '.rer', 'deploy', `site-${environment}.json`) });
+  const result = await siteDeploy({ api, plan, files, receiptPath: join(project.root, '.rer', 'deploy', `site-${environment}.json`), readiness: {signal} });
   return { dryRun: false, deployed: true, origin: result.origin, site: summary };
  } catch (error) {
   if (error instanceof RerError) throw error;
