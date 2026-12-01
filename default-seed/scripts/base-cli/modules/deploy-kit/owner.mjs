@@ -516,7 +516,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
-      const active = await uploadedWorker({api,worker:plan.worker,upload:result,previous:priorWorker,fingerprint:state.pendingUpload.fingerprint,window});
+      const active = await uploadedWorker({api,worker:plan.worker,upload:result,previous:priorWorker,fingerprint:state.pendingUpload.fingerprint,window:window.begin()});
       state.pendingUpload.provider = deploymentIdentity(active);
       state.owned.worker = {status:'created'}; await save();
     }

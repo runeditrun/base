@@ -9,8 +9,12 @@ export function readinessWindow({ totalMs = 90000, clock = () => performance.now
  let start;
  return {
   clock, signal, sleep:ms => pause(ms,signal,sleep), timeout:ms => combinedSignal(signal,timeout(ms)),
+  // What the deploy had made ready when the wait began, and /health's last answer: a timeout names what was not.
+  conditions: {},
   get active() { return start !== undefined; },
   start() { start ??= clock(); },
+  // A separate bound on the same clock, started now: the uploaded version's readback, which comes before activation.
+  begin() { const next = readinessWindow({totalMs,clock,sleep,signal,timeout}); next.start(); return next; },
   remaining() { return start === undefined ? totalMs : Math.max(0, totalMs - (clock() - start)); },
   async pause() { const left = this.remaining(); if (left > 0) await this.sleep(Math.min(2000, left)); },
  };
@@ -27,8 +31,12 @@ export function readinessAPI(api, window, failure = 'deployment-readiness-timeou
  return {...api, request(path, options = {}) {
   window.signal?.throwIfAborted();
   const remaining = Math.min(window.remaining(),options.deadlineMs ?? Infinity);
-  assert(remaining > 0, failure);
+  if (!(remaining > 0)) throw readinessTimeout(window, failure);
   const deadline = window.timeout(Math.max(1, Math.ceil(remaining)));
   return api.request(path, {...options, deadlineMs:remaining, signal:options.signal ? AbortSignal.any([options.signal,deadline]) : deadline});
  }};
+}
+
+export function readinessTimeout(window, failure = 'deployment-readiness-timeout') {
+ return Object.assign(new Error(failure), {readiness:{...window?.conditions}});
 }

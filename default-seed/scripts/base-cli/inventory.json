@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.159-dev.g517b98bb",
+  "cliVersion": "0.2.159-dev.gd995e876",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -983,7 +983,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "3712abaf2af53fa42e67fa988b0ed731864310d0eb948e67d6b60e9ffbd5335d"
+      "sha256": "7dea31f778b85604c2a917e8775b8a4a34835adfdd9ba46c54ad230b08de3d29"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -3011,7 +3011,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "8161dcd6f81db97b3a688ec7cf8f7d4605e915cec45c9e87ad283c30bb19769c"
+      "sha256": "1a6da3d3e35f77daab535a8b7937966feda731f19fb93886d8be5855e9a14d1a"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3023,7 +3023,7 @@
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",
-      "sha256": "6df94126ed673bb8a7068fed393f00dc66a593e9edfecf39ff3ba52b8d5e76d7"
+      "sha256": "345db19cac7ce632f1e53f45a01146c5279346a432bf7f66f1d8cd5b2bd70342"
     },
     "modules/deploy-kit/health.mjs": {
       "source": "modules/deploy-kit/health.mjs",
@@ -3067,7 +3067,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "fcc2ff975276726b5b3498ceb2617fc80c8c5a0c3956190e655a67ac0746bfeb"
+      "sha256": "93b489309a4d300ff419e1afd2884bbf258f48a8032ec7cb10f4d6ae2fe9a17a"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3099,7 +3099,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "6b641e54c737ec110ccc8db97ed30aae22b7802f9a7a771b6e0effa9e0435567"
+      "sha256": "4ae4797afabe2504c271af9367c2378ec4826201ee1a260324e81147f710c12d"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3143,7 +3143,7 @@
     },
     "modules/deploy-kit/readiness-window.mjs": {
       "source": "modules/deploy-kit/readiness-window.mjs",
-      "sha256": "ba5f6ca0274ee99ed7c1722f665363e0d2f99f0e68caadb349c146d3ab4af798"
+      "sha256": "7573bdd9eb8e6abf3422a6ce920d93531643a6bc7dc44a9b99e20adf25517890"
     },
     "modules/deploy-kit/receipt.mjs": {
       "source": "modules/deploy-kit/receipt.mjs",

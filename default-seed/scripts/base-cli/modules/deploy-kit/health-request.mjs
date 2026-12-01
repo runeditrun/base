@@ -94,6 +94,7 @@ export async function waitHealth({origin,receipt,versionId,expected={sourceSha:r
     if (remaining <= 0) break;
     const result = await healthRequest({origin,expected,request,timeoutMs:Math.max(1,Math.ceil(Math.min(timeoutMs,remaining))),offsetMs:Math.round(clock()-start),retryIdentityMismatch,signal});
     attempts.push(result.attempt); await onAttempt(result.attempt,attempts);
+    if (window?.conditions) window.conditions.health = result.attempt.status === null ? 'no answer' : `HTTP ${result.attempt.status}${result.attempt.status === 200 && result.attempt.errorClass ? `, ${result.attempt.errorClass}` : ''}`;
     if (!result.attempt.errorClass) return {ok:true,versionId,attempts};
     // A newly uploaded workers.dev route can briefly disappear even after its
     // first healthy answer. Only the observed edge 1042 response gets this exception.

@@ -300,6 +300,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
  // A refused plan entry: the rule it broke and where the declaration declares it (names only).
  if (typeof error.detail === 'string') lines.push(redact(error.detail));
+ if (error.readiness) lines.push(`${readinessFailure(error.readiness)}.`);
  const asset = assetFailure(error, redact);
  if (asset) lines.push(`${asset}.`);
  const transport = providerFailure(error, redact);
@@ -310,6 +311,15 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (migration) lines.push(redact(migration));
  if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange }));
  return lines.join('\n');
+}
+
+// A readiness timeout names what was not ready when the wait after activation ended: the route, the schedules or /health.
+function readinessFailure({ route, schedules, health }) {
+ const ok = health === 'HTTP 200';
+ const notReady = [...(route ? [] : ['the route (not confirmed on)']), ...(schedules ? [] : ['the schedules (not confirmed applied)']), ...(ok ? [] : [`/health (${health ?? 'not requested yet'})`])];
+ const ready = [...(route === 'on' ? ['the workers.dev route was on'] : route === 'none' ? ['the Worker has no public route'] : []),
+  ...(schedules ? [schedules.length ? `schedules ${schedules.join(', ')} were applied` : 'no schedules are declared'] : []), ...(ok ? ['/health answered 200'] : [])];
+ return `Not ready when the readiness wait ended: ${notReady.join(', ') || 'nothing, the wait ended during this step'}${ready.length ? `. Ready: ${ready.join('; ')}` : ''}`;
 }
 
 function recovery({ code, at, resource, again, retry, secretChange }) {
