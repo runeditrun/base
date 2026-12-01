@@ -211,7 +211,11 @@ Choose the coherent change that minimises total work, cost, elapsed time and
 owner attention, including future verification and updates.
 
 Use existing configuration or extension APIs where they help. Core changes are
-fully legitimate. Adding or removing capabilities requires handling their data,
+fully legitimate. A custom field or category the business needs goes through
+Base's custom-fields door (`modules/custom-fields/ADOPTING.md`): if this seed has
+not adopted it, adopt it on the record types it belongs to by declaring them.
+A field is finished only when its create and edit forms, list rows, search,
+filters, CSV and JSON downloads and the archive round trip all carry it. Adding or removing capabilities requires handling their data,
 dependencies and integrated journeys explicitly. Keep files small, remove dead
 code, and preserve server-side authorisation and secret boundaries. Access data
 through the product's repository layer and validate inputs at trust boundaries.

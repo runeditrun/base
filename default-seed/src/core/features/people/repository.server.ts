@@ -1,4 +1,5 @@
 import { newUlid } from '../../platform/identifiers.server'
+import { PERSON, peopleFields } from './fields.server'
 
 export interface PersonInput { name: string; email: string; details: Record<string, unknown> }
 
@@ -16,14 +17,20 @@ export async function personExists(db: D1Database, id: string) {
   return Boolean(await db.prepare('SELECT 1 FROM people WHERE id=?').bind(id).first())
 }
 
-export async function createPerson(db: D1Database, actor: string, input: PersonInput, operationId?: string) {
+/** `fields` writes the person's custom field values in the same batch, so a person never lands without them. */
+export async function createPerson(db: D1Database, actor: string, input: PersonInput, operationId?: string, fields?: (id: string) => D1PreparedStatement[]) {
   const id = newUlid()
   await db.batch([
     db.prepare('INSERT INTO people(id,name,email,details,created_at) VALUES(?,?,?,?,?)').bind(id, input.name, input.email, JSON.stringify(input.details), now()),
+    ...fields?.(id) ?? [],
     auditStatement(db, actor, 'person.created', 'person', id, { name: input.name, email: input.email, ...(operationId ? { operationId } : {}) }),
   ])
   return id
 }
+
+/** The audit row of a field edit names the fields, never their values. */
+export const fieldsUpdatedStatement = (db: D1Database, actor: string, id: string, fields: string[]) =>
+  auditStatement(db, actor, 'person.fields.updated', 'person', id, { fields })
 
 export async function addNote(db: D1Database, actor: string, personId: string, body: string, operationId?: string) {
   const id = newUlid()
@@ -51,7 +58,7 @@ export async function attachFile(db: D1Database, bucket: R2Bucket, actor: string
   return id
 }
 
-/** The subject's own export: profile, notes and files with their bytes. */
+/** The subject's own export: profile with its field values, notes and files with their bytes. */
 export async function exportPerson(db: D1Database, bucket: R2Bucket, id: string) {
   const person = await db.prepare('SELECT id,name,email,details,created_at FROM people WHERE id=?').bind(id).first<Record<string, string>>()
   if (!person) return null
@@ -62,7 +69,8 @@ export async function exportPerson(db: D1Database, bucket: R2Bucket, id: string)
     const object = await bucket.get(String(key))
     files.push({ ...file, base64: object ? base64(new Uint8Array(await object.arrayBuffer())) : null })
   }
-  return { person: { ...person, details: JSON.parse(person.details) }, notes, files }
+  const fields = peopleFields(db)
+  return { person: { ...person, details: JSON.parse(person.details), fields: await fields.jsonValues(PERSON, (await fields.read(PERSON, [id])).get(id)) }, notes, files }
 }
 
 export function erasureRequestedStatement(db: D1Database, actor: string, id: string) {
