@@ -35,9 +35,8 @@ export async function createQueue(options = {}) {
     for (const key of ['queued', 'running']) {
       const kept = [];
       for (const job of state[key]) {
-        if (await alive(job.owner)) kept.push(job);
+        if (await alive(job.owner) || key === 'running' && !await stopGroup(job.owner, config.killGraceMs)) kept.push(job);
         else {
-          if (key === 'running') await stopGroup(job.owner, config.killGraceMs);
           if (job.owner.socket) await unlink(job.owner.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
         }
       }
