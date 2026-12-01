@@ -955,7 +955,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "5c6defa998034e9c87f6e542ce9953fef56521415311d4594c745954f0d4563a"
+      "sha256": "6af396fedf2c86f002f7dccf07d8451e35dc6410eeaf03986795cd81ac99c046"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",

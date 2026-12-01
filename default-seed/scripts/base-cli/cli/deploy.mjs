@@ -71,6 +71,8 @@ export function ownerDeploy(declarationPath, lifecycle) {
    Object.assign(relayMail, sender?.values);
    Object.assign(production.env, relayMail);
    declaration = withMailInputs(declaration, production.env);
+   const notices = [];
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line) }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
    let heldMail = [];
    if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
@@ -80,8 +82,7 @@ export function ownerDeploy(declarationPath, lifecycle) {
     if (kept) store.report(kept);
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
-   const report = heldMail.includes('MAIL_FROM') ? undefined : line => store.report(line);
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report }) ?? {});
+   if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
    if (!options.dryRun) committedSource(root, options);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
