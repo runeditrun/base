@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Secret defaults
+
+- A required `deploy.json` secret may declare `"default"`, a public neutral value such as `"[]"`. When the Worker holds none and the inputs supply none, `rer deploy` writes the default as the Worker secret and says so in one line (`Secret ALERT_DESTINATIONS: the Worker holds none and none was supplied, so rer set the deploy declaration's default "[]"`), instead of stopping with "Deploy needs ALERT_DESTINATIONS ... Nothing was uploaded". A supplied value still wins and is never printed, a later deploy keeps what the Worker holds, and `--set-secret NAME` replaces it. A secret without a default still stops; `default` cannot be combined with `optional`. `rer verify`'s hosted check binds the default when no `verifyStandIn` is given. A declaration using `default` needs rer 0.2.156 or later: earlier rer refuses it as `invalid-owner-declaration`.
+
+### Process tracking in an agent sandbox
+
+- `rer install`, `rer build`, `rer setup` and `rer dev` run inside an agent sandbox that refuses the computer's process table (Codex workspace-write on macOS, with or without network). Before, they stopped with `Could not read process identities.` before starting anything, and the agent asked the owner to run them outside the sandbox (Auth, Linen, Chest, Crank, Nook, Pantry, Platter, Easel, Nectar, Stall, Mango, Barrow, Lanyard, Willow, Lodge, Beam, Coaster, Uptime). rer no longer lists the computer's processes around its commands: each command runs as the leader of its own process group, rer stops it through that group (SIGTERM, a grace, then SIGKILL), and `rer dev` finds the application's listeners through the same group. Where rer checks another rer process (job slots, launch claims, the local operation lock) and the host refuses `ps`, it checks by PID and says so in one line: `rer: this computer does not let rer list processes ...`. A sandbox that refuses the ephemeral port range read gets the macOS default range, also with one line.
+
+### A busy machine
+
+- A slow process listing no longer fails the command around it. Every rer command lists the computer's processes before it starts anything and again after each step, to account for the processes it starts. On a busy Mac a listing that took over 30 seconds ended the command: Spool 0.7.44's `rer deploy` stopped right after `Heavy job admitted` with `Process inspection deadline expired.` and `Unexpected failure` (exit 1), nothing sent to Cloudflare, and the same command passed when run again. Now a listing that runs out of time is looked at again, each time with twice the time, with a `RER_PROCESS_INSPECTION_SLOW` warning, and the deploy, setup, dev or import goes on. A read that runs out of time is never taken as "no such process": it grants no ownership and signals nothing. Only a listing that answers nothing for 10 minutes ends the command, as a refusal (exit 4) that says to wait for the load to fall or end a stuck `ps`.
+- `rer dev` keeps a running server's record when it cannot read that server's process (a `ps` that fails under load), instead of dropping the record as stale, so a healthy server is not forgotten or started a second time.
+
 ## 0.2.155
 
 Signed: Run Edit Run fleet, 2026-12-01.

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
+import { busyFailure } from './failures.mjs'
 
 const execute = promisify(execFile)
 // One bounded wait for any process inspection; a loaded machine can take over a
@@ -12,6 +13,9 @@ export const inspectionMs = 5000
 // about ownership; it is repeated within the same bound rather than ending a
 // launch whose own processes are accounted for.
 const transient = (message) => Object.assign(new Error(message), { transient: true })
+// A read that ran out of time answered nothing: it is "unknown", never "gone" and
+// never "foreign". Callers that only keep bookkeeping look again (untilAnswered).
+export const expired = (message, cause) => Object.assign(new Error(message, cause ? { cause } : undefined), { inspectionExpired: true })
 // A sandbox (Codex workspace-write on macOS) refuses to start ps at all. That is
 // the host's answer, not a slow or racing read: it is never retried, and a caller
 // that inspects processes rer did not start skips that inspection with one line.
@@ -35,7 +39,8 @@ async function withinBound(timeout, attempt, extension = extensionMs) {
   try {
     for (;;) {
       try { return await attempt(Math.max(1, deadline - Date.now())) } catch (error) {
-        if (!error.transient || Date.now() + retryMs >= deadline) throw error
+        if (!error.transient) throw error
+        if (Date.now() + retryMs >= deadline) throw Object.assign(error, { inspectionExpired: true })
         await delay(retryMs)
       }
     }
@@ -153,7 +158,7 @@ export async function readProcessTable(timeout = inspectionMs, pgid, read = proc
       return await Promise.race([read(pgid, controller.signal), new Promise((_, reject) => {
         timer = setTimeout(() => {
           controller.abort()
-          reject(new Error('Process inspection deadline expired.'))
+          reject(expired('Process inspection deadline expired.'))
         }, remaining)
       })])
     } finally { clearTimeout(timer) }
@@ -163,3 +168,24 @@ export async function readProcessTable(timeout = inspectionMs, pgid, read = proc
 // Custody follows a process lifetime: exec changes its executable name without
 // changing its PID or start time. Names are metadata, never lifetime identity.
 export const sameBirth = (left, right) => validPid(left?.pid) && left.pid === right?.pid && left.birth === right?.birth
+
+// A busy machine can keep ps (or this process) from answering within one read's
+// bound while nothing is wrong. Where the read only keeps custody bookkeeping, an
+// expired read is looked at again, each time with twice the bound, so a uniformly
+// slow read is eventually given the time it needs. Only an inspection that answers
+// nothing for busyInspectionMs is a hung ps; it ends with the step a person can take.
+export const busyInspectionMs = 600000
+export async function untilAnswered(attempt, outer = busyInspectionMs) {
+  const started = Date.now()
+  for (let timeout = inspectionMs; ; timeout *= 2) {
+    try { return await attempt(Math.max(1, Math.min(timeout, started + outer - extensionMs - Date.now()))) } catch (error) {
+      if (!error?.inspectionExpired) throw error
+      const waited = Math.round((Date.now() - started) / 1000)
+      if (Date.now() - started >= outer - extensionMs) {
+        throw Object.assign(busyFailure(`Process inspection did not answer for ${waited} seconds, so rer could not account for the processes its command starts and stops; nothing it could not identify was signalled. This computer is too busy or a ps process is stuck: wait for its load to fall (or end the stuck ps in Activity Monitor), then run the same command again.`), { cause: error })
+      }
+      process.emitWarning(`Process inspection has not answered after ${waited} s on a busy machine; looking again (up to ${Math.round(outer / 1000)} s in all).`,
+        { code: 'RER_PROCESS_INSPECTION_SLOW' })
+    }
+  }
+}
