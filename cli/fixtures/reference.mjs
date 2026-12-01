@@ -53,10 +53,12 @@ export async function setupOrigin(child) {
 }
 
 export async function fixture(kind,t) {
- const directory=await mkdtemp(join(tmpdir(),'rer-real-journey-')), root=join(directory,'seed with spaces');
+ const directory=await mkdtemp(join(tmpdir(),'rer-real-journey-')), root=join(directory,'.rer','seed with spaces');
  const children=new Set();
  async function stop(child) { if(child.exitCode!==null||child.signalCode!==null)return;child.kill('SIGTERM');await Promise.race([child.done,pause(15000)]);if(child.exitCode===null&&child.signalCode===null)throw Error('CLI did not finish owned teardown'); }
  t.after(async()=>{for(const child of children)await stop(child);await rm(directory,{recursive:true,force:true,maxRetries:3,retryDelay:100});});
+ // Agents keep disposable installations under their workspace's .rer directory.
+ await mkdir(join(directory,'.rer'));
  if(kind==='default-seed')await exportReference(base,root);
  else {
   const snapshot=join(directory,'base'),family=join(directory,'family');await mkdir(snapshot);
