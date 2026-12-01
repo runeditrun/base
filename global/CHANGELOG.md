@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Sign-in mail
+
+- `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
+
 ## 0.2.153
 
 Signed: Run Edit Run fleet, 2026-12-01.
@@ -20,10 +26,6 @@ Signed: Run Edit Run fleet, 2026-12-01.
 ### Owner claim
 
 - A claim session's refused `POST /auth/signout` no longer stops `rer deploy` between the claim and the setup token's removal, or turns a finished deploy into `owner-claim-failed` with two recovery commands. The claim, its record, the token's removal, dependency linking and the hosted-setup check always finish, and rer reports once which session is left and that nothing needs running again.
-
-### Sign-in mail
-
-- `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
 
 ### Scheduled jobs
 
