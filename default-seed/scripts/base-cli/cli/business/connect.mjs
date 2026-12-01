@@ -55,7 +55,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
- let pending, resume, timer, unlock;
+ let pending, resume, unlock, polling = false, timedOut = false;
  try {
   await checkStateWritable();
   unlock = await lockPairing(stop.signal);
@@ -102,11 +102,19 @@ async function connectDevice({ business, origin, timeout } = {}) {
   // One write puts the fixed lines first, even without a TTY. Never echo the
   // code elsewhere in prose or errors; the fragment is not sent to a server.
   process.stdout.write(`Code: ${pending.user_code}\nApprove at: ${pending.verification_uri}#${pending.user_code}\nOpen the link signed in as an owner, check the code, then approve.\nWaiting until ${clock(pending.expires_at)}. Keep this command running.\nRun this same command again to keep waiting (same code).\n`);
-  if (timeout !== undefined) timer = setTimeout(() => stop.abort('timeout'), timeout * 1000);
+  // --timeout, Ctrl-C and SIGTERM end the wait only between polls. A poll
+  // already sent runs to its response (bounded by the request's own timeout):
+  // the server consumes the approval when it answers with the credential, so a
+  // dropped answer would cost the owner a second Approve. A credential that
+  // arrives past the deadline is stored as any other.
+  const deadline = timeout === undefined ? Infinity : Date.now() + timeout * 1000;
   while (!stop.signal.aborted) {
    if (Date.now() >= Date.parse(pending.keep_until)) { await clearPending(); throw Error('Business pairing expired (pairing_expired). Run connect again.'); }
-   await pause(Math.max(0, (pending.next_poll_at ?? Date.now() + pending.interval * 1000) - Date.now()), stop.signal);
-   const response = await api.post(`${pairingRoute}/poll`, { device_code: pending.device_code }, { signal: stop.signal, withStatus: true, quiet: true });
+   const next = pending.next_poll_at ?? Date.now() + pending.interval * 1000;
+   if (next > deadline) { await pause(Math.max(0, deadline - Date.now()), stop.signal); timedOut = true; break; }
+   await pause(Math.max(0, next - Date.now()), stop.signal);
+   polling = true;
+   const response = await api.post(`${pairingRoute}/poll`, { device_code: pending.device_code }, { withStatus: true, quiet: true });
    const result = response?.body;
    if (response?.status === 200 && result?.status === 'paired') {
     // The one successful response is consumed even when a local write fails.
@@ -127,20 +135,21 @@ async function connectDevice({ business, origin, timeout } = {}) {
     || result.status === 'slow_down' && result.interval < Math.min(60, pending.interval + 5)) throw Error('Business server returned an invalid device pairing status.');
    pending = { ...pending, interval: result.interval, next_poll_at: Date.now() + result.interval * 1000 };
    await savePending(pending);
+   polling = false;
   }
  } catch (error) {
-  if (!stop.signal.aborted) {
+  // A poll's own outcome is reported even when a stop arrived while it ran.
+  if (!stop.signal.aborted || polling) {
    const ended = terminalPairing.get(error.code);
    if (ended && error.status === ended[0]) { await clearPending(); throw Error(`Business pairing ${ended[1]} (${error.code}). Run connect again.${serverSaid(error.reason)}`); }
    throw error;
   }
  } finally {
-  clearTimeout(timer);
   process.off('SIGINT', interrupt); process.off('SIGTERM', terminate);
   await unlock?.();
  }
  if (!pending) throw new Stopped('Stopped before starting a Business pairing. Run connect again.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
- if (stop.signal.reason === 'timeout') throw new Stopped(`Still waiting for approval until ${clock(pending.expires_at)}. Run this same command again to keep waiting (same code).`, 75);
+ if (timedOut) throw new Stopped(`Still waiting for approval until ${clock(pending.expires_at)}. Run this same command again to keep waiting (same code).`, 75);
  throw new Stopped(`Stopped waiting for approval. The pairing is saved: run ${resume} to resume it.`, stop.signal.reason === 'SIGTERM' ? 143 : 130);
 }
 

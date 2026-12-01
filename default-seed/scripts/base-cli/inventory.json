@@ -563,7 +563,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "43632d05543a04c10d7298b70c9e3fe01cb05cedbfa3551e5392848bfe53f987"
+      "sha256": "cbd32b698f1841bfd67ff16b16d9c9401a9c82e64a934bca9bcb8d28dd0cbdfd"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
