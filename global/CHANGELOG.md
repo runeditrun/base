@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.166
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer deploy ends one way per outcome when the Keychain does not answer
+
+- Under load, `rer deploy` printed a Keychain timeout, exited 1 and then printed an ok JSON, so an agent deployed again (bz walk). The device credential is read before anything is built or uploaded. If the Worker holds no relay sender, rer now refuses (exit 4), names the credential store, says nothing was built or uploaded and what to do, and prints no ok result. If the Worker already holds its sender, the deploy goes on with that sender, prints one Warning line and exits 0 once live.
+- `security` and `secret-tool` get 90 seconds (was 30); `RER_KEYCHAIN_TIMEOUT_SECONDS` (1-3600) overrides.
+
+### rer's commands run pnpm and node on the Node rer runs on
+
+- A seed's test helper that drives `@runeditrun/rer/commands` from the workspace's own Node spawned `pnpm` and `node` by name from PATH: no pnpm on a fresh Mac (`spawn pnpm ENOENT`), or a system Node ahead of the workspace's one. rer now runs the checkout's verified pinned pnpm from rer's home on `RER_NODE_BINARY` or the Node rer runs on, even outside a rer command, and the killed package manager diagnosis names that same pnpm.
+
 ## 0.2.165
 
 Signed: Run Edit Run fleet, 2026-12-01.
