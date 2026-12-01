@@ -34,6 +34,16 @@ main() {
  # sandbox, $PWD/.rer-home): its Node, install root and launcher (data/, bin/) too.
  if [ -n "${RER_HOME:-}" ]; then
   case "$RER_HOME" in /*) ;; *) RER_HOME="$PWD/$RER_HOME" ;; esac
+  # Mark it as rer does (cli/rer-home.mjs) before anything lands in it: owner-only, with a .gitignore of '*' so no
+  # repository commits the sign-in credential kept there. A folder rer did not make that holds files is refused.
+  rer_marker='# Everything rer keeps on this computer, including a sign-in credential. Never commit it.'
+  if [ -L "$RER_HOME" ] || { [ -e "$RER_HOME" ] && [ ! -d "$RER_HOME" ]; }; then fail "rer's home $RER_HOME is not a folder (or is a link). Set RER_HOME to a new, empty folder of rer's own."; fi
+  if [ "$(head -n 1 "$RER_HOME/.gitignore" 2>/dev/null)" != "$rer_marker" ]; then
+   if [ -d "$RER_HOME" ] && [ -n "$(ls -A "$RER_HOME" | grep -vx npm)" ]; then fail "rer's home $RER_HOME already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there. Move that folder aside, or set RER_HOME to a new, empty folder of rer's own."; fi
+   mkdir -p "$RER_HOME"
+   printf '%s\n*\n' "$rer_marker" > "$RER_HOME/.gitignore"
+  fi
+  chmod 700 "$RER_HOME"
   XDG_DATA_HOME=${XDG_DATA_HOME:-$RER_HOME/data}
   export RER_HOME XDG_DATA_HOME
  fi

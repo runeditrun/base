@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.155-dev.g222d41d5",
+  "cliVersion": "0.2.155-dev.gd5cb05f9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -587,7 +587,7 @@
     },
     "cli/business/invocation.mjs": {
       "source": "cli/business/invocation.mjs",
-      "sha256": "29b10391ec25a05b5324ec76bc5da855df88ba5529d1a6261eef302801382694"
+      "sha256": "bf3ae2ab85e28a71d06eaed56afdf198de0416ae3067b544366de97ae84bb703"
     },
     "cli/business/keychain.mjs": {
       "source": "cli/business/keychain.mjs",
@@ -1303,7 +1303,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "82ede4459cb413e63e760bc594ce63dc8ded61122f6c3263e1df9663ecc66330"
+      "sha256": "38839afcc1ca48d6e65b49857cdf1f3591df8d9a3b9a7606049be3f2b75e0743"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
@@ -1311,7 +1311,7 @@
     },
     "cli/runtime-acquisition.mjs": {
       "source": "cli/runtime-acquisition.mjs",
-      "sha256": "04e6094793da573779be76b2c327b1f57ca4171243be7b4c3feeddfc7b25b407"
+      "sha256": "061d68b8b3250d3e4ddb38bcaf1cf5ea6d284c59f5ce0597f6e5a97558f49f48"
     },
     "cli/runtime-front-door.mjs": {
       "source": "cli/runtime-front-door.mjs",
