@@ -34,9 +34,11 @@ async function legacyRelayDeploy(target, args) {
  try {
   const options = parse(args, target.root);
   if (options.help || options.site || options.demo || options.platform === 'container' ||
-      options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) return false;
+      options.remove || options.reopenInstallationKey) return false;
+  const secretNames = (options.setSecret ?? options.unsetSecret ?? options.rotateSecret)?.split(',');
+  if (secretNames?.some(name => name === 'MAIL_RELAY_URL' || name === 'TEXT_RELAY_URL')) return true;
   const values = options.envFile ? await readDeployEnvFile(target.root, options.envFile) : {};
-  return (values.MAIL_PROVIDER ?? process.env.MAIL_PROVIDER)?.trim() === 'rer';
+  return (options.setSecretValues?.MAIL_PROVIDER ?? values.MAIL_PROVIDER ?? process.env.MAIL_PROVIDER)?.trim() === 'rer';
  } catch {
   // The pinned command reports its normal validation error.
   return false;

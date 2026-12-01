@@ -292,6 +292,7 @@ Business's `mail.sender` answer in the
 owned 0600 file. With `MAIL_PROVIDER=rer`, the current owner deploy controller
 binds the relay settings using the release's own adapter and frozen build
 dependencies. This works with the tag's original `deploy.json`.
+Use the current launcher for the suggested `--set-secret` repair and as the deploy child of `rer business run --grant … --`, since `node_modules/.bin/rer` runs the checkout's old pin. The launcher reads the literal `MAIL_PROVIDER` input, and a secret change naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL` also selects the current controller.
 
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
