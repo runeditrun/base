@@ -47,6 +47,12 @@ owner-claim step; multiple owner claims are always invalid. The schema still
 requires at least one field and one step. Authenticated editions retain their
 real owner claim; default-seed uses `setup-token` with `SETUP_TOKEN`.
 
+Environment fields use uppercase binding names. An installer that accepts the
+owner's name in `displayName` can declare it as a `text` field. The installer
+uses that declaration for the owner-name prompt, keeps the key in setup answers
+and passes it to the owner hook. Conditions and runtime exclusions can reference
+it by the same name.
+
 Secret `input` metadata explicitly distinguishes `entered` and `managed` values.
 An entered secret requires `ownerVisible: true` and cannot declare `generate`.
 A managed secret requires `ownerVisible: false`; it may be generated or supplied
@@ -90,7 +96,7 @@ not supply an answer, change input validation or alter field visibility.
 A hint also requires the input name to be explicitly listed for that Business
 field in [`business-field-inputs.mjs`](business-field-inputs.mjs). That table
 preserves the current corpus mappings and adds named public profile aliases.
-Lookup uppercases the name once; the manifest still requires ASCII upper snake
+Lookup uppercases the name once. Environment binding names use ASCII upper snake
 case. Separators, prefixes, suffixes and Unicode lookalikes are never folded.
 Unknown names must be added through a Base schema change or renamed to a listed
 input for that field. Each Business field may be claimed by only one input.
