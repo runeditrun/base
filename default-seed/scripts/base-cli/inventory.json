@@ -69,7 +69,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "8b6a6cb25fe2e8997125778c8da0764771e75d6deddbc7fffe6729c33ece3fa2"
+      "sha256": "4c56e7c17184e0d7dce3257cdf5caf754fcfbb6e1ad5feb380680b726775180f"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -213,7 +213,7 @@
     },
     "package-manager-death.mjs": {
       "source": "onboarding/package-manager-death.mjs",
-      "sha256": "51c3ac69a33c8e2b0150b80a6b7509c81e66c1e3d3447e34862532f9da1a6261"
+      "sha256": "a865323f7678a81e25c343f126cfa6cf4361f50bf3130e2600f3f87576b97e4e"
     },
     "package.json": {
       "source": "onboarding/package.json",
@@ -365,7 +365,7 @@
     },
     "tool-command.mjs": {
       "source": "onboarding/tool-command.mjs",
-      "sha256": "bf34bcca187b792fb093d9069f1aad3dcb50aa717298ea604407f162b23b2d8d"
+      "sha256": "51482e2323323df26b499f2ed0730ec860f81c682267a0cc55833f1417a9623e"
     },
     "ui/activity.js": {
       "source": "onboarding/ui/activity.js",

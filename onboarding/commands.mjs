@@ -152,7 +152,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   const commandSignal=signal&&providedSignal?AbortSignal.any([signal,providedSignal]):providedSignal||signal;
   if(commandSignal?.aborted)throw failure(label,{reason:'cancel'});
   const ownershipScope=createProcessScope();redaction.addSecrets([ownershipScope.token,...inheritedScopeTokens(process.env),...inheritedScopeTokens(native.env)]);
-  const [program,argv]=toolCommand(command,args,native.env??process.env);
+  const [program,argv]=toolCommand(command,args,native.env??process.env,native.cwd??process.cwd());
   let child;
   try { child=spawn(program,argv,{...native,env:processScopeEnvironment(ownershipScope,{...(native.env??process.env),...policy.environment,...(custodyToken?{RER_ONBOARDING_PROCESS_OWNER:[...inheritedScopeTokens(native.env??process.env),custodyToken].join(',')}:{})}),shell:false,detached:process.platform!=='win32',stdio:[Array.isArray(native.stdio)?native.stdio[0]:'ignore','pipe','pipe',...(native.stdio?.includes('ipc')?['ipc']:[])]}) }
   catch (error) {
