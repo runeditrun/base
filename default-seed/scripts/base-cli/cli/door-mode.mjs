@@ -98,7 +98,7 @@ export async function savedOrigin(project) {
 // rer dev --door / --direct: rewrite only the saved origin, keeping the local
 // database and state. --door records the direct origin it replaces; --direct
 // restores it (or the first free port from 8787, or --port).
-export async function moveCheckout(project, options, out, registry) {
+export async function moveCheckout(project, options, out, registry, signal) {
  const secrets = project.adapter?.hooks?.secrets;
  if (!secrets) throw refuse('This checkout declares no saved origin, so it cannot move to or from the front door.');
  const { readSettings, replaceSavedOrigin } = await shared('adapter-settings.mjs');
@@ -123,7 +123,8 @@ export async function moveCheckout(project, options, out, registry) {
  }
  const { localOperation } = await shared('local/operation.mjs');
  let operation;
- try { operation = await localOperation(project.root); } catch (error) { throw refuse(error.message); }
+ try { operation = await localOperation(project.root, undefined, { action: 'move', signal, progress: text => out.localOperationWait(text) }); }
+ catch (error) { throw refuse(error.message); }
  try {
   await replaceSavedOrigin(project.root, secrets, target);
   if (record) { await privateDirectory(project.root, ['.rer', 'local']); await writePrivateFile(join(project.root, moveRecord), JSON.stringify(record) + '\n'); }

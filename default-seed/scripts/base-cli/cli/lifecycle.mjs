@@ -60,7 +60,11 @@ async function runLifecycle(project, options, out, deployRedaction) {
    await stateSafety(project);
    const { localOperation } = await shared('local/operation.mjs');
    // The run site reads no local state: it builds beside a running rer dev.
-   if (!options.site) try { operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION); } catch (error) { throw refuse(error.message); }
+   if (!options.site) try {
+    operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION, {
+     action: options.verb, signal, progress: text => out.localOperationWait(text),
+    });
+   } catch (error) { throw refuse(error.message); }
    if(options.verb==='setup'||options.verb==='import'&&(options.target??'local')==='local'){
     const ownership=await refuseLegacyProcess(project,{verb:options.verb,operation});
     if(ownership?.lockProof)out.progress('Local process inspection did not answer; continuing with the exclusive checkout launch lock.\n');

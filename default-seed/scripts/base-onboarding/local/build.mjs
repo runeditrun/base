@@ -9,7 +9,7 @@ import { inspectBuildFile, hideBuildFile, restoreBuildFile } from './build-files
 // Hide every declared private setting and backup under the shared operation
 // lock. Renames and exclusive links preserve each original inode and mode;
 // encoded names let the next operation recover a hard-killed build.
-export async function withoutLocalVariables(root, action, { nested = process.env.RER_LOCAL_OPERATION, report, settings = ['.dev.vars', '.dev.vars.previous'] } = {}) {
+export async function withoutLocalVariables(root, action, { nested = process.env.RER_LOCAL_OPERATION, report, progress, signal, settings = ['.dev.vars', '.dev.vars.previous'] } = {}) {
   const hidden = []
   let work, operation, restoration
   const restore = () => restoration ??= (async () => {
@@ -28,7 +28,7 @@ export async function withoutLocalVariables(root, action, { nested = process.env
 
   })()
   try {
-    operation = await localOperation(root, nested)
+    operation = await localOperation(root, nested, { action: 'build', progress, signal })
     if (!nested) await recoverInterrupted(root, operation)
     const files = []
     for (const file of new Set(['.dev.vars', '.dev.vars.previous', ...settings])) {
