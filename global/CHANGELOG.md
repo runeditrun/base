@@ -8,6 +8,15 @@
 - The dry run judges production sign-in mail on the mail inputs the deploy binds (`MAIL_RELAY_URL` included), so a relay answer no longer lists `MAIL_RELAY_URL` as still needed on a seed whose `deploy.json` does not list it.
 - Base's foundation template sends `MAIL_PROVIDER=rer` mail to `MAIL_RELAY_URL`; before, a seed built on it bound the relay and then failed every send with `rer_relay_url_required`.
 
+## 0.2.155
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### Business connect in an agent sandbox
+
+- `rer business connect`, `call`, `next`, `run`, `status` and `disconnect` no longer need the macOS Keychain. With `RER_BUSINESS_STATE_DIR` set (the Connect prompt sets it), the device credential is an atomic 0600 file in that folder's 0700 `credentials/` folder and the Keychain is never touched. Before, Codex's sandbox refused the Keychain and connect exited 1 before issuing a code. With no folder named and a Keychain or Secret Service that refuses or is unreachable, the credential goes to `~/.rer/business/credentials` with one line on stderr; a credential already in the Keychain still reads.
+- When the Business server cannot be reached (no DNS, connection refused, a sandbox blocking the network), every `rer business` command exits 69 with one line naming the origin, the usual cause (an agent's sandbox blocking the network) and what to allow.
+
 ## 0.2.154
 
 Signed: Run Edit Run fleet, 2026-12-01.

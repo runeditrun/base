@@ -2,7 +2,7 @@ import { writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadState, loadPending, saveState, stateDirectory, removeStateDirectory, removeWorkFiles, deviceCredentialHandle, liveSupervisor } from './state.mjs';
 import { createCredentialStore } from './keychain.mjs';
-import { credentialDirectory, credentialLocation, fileCredentialStore } from './credential-file.mjs';
+import { credentialDirectory, credentialLocation, fileCredentialStore, osStorage } from './credential-file.mjs';
 import { removeService, serviceStatus } from './service.mjs';
 import { removePermissions, permissionsAdded } from './permissions.mjs';
 import { Api, pause } from './api.mjs';
@@ -99,7 +99,8 @@ export async function disconnect() {
  const state = await loadState();
  const origin = state?.origin ?? (await loadPending())?.origin;
  const page = origin && (state?.businessId ? `${origin}/business/${encodeURIComponent(state.businessId)}/settings` : `${origin}/business`);
- const credential = state?.origin ? await createCredentialStore().get(deviceCredentialHandle(state)) : null;
+ const store = state?.origin ? createCredentialStore() : null;
+ const credential = store ? await store.get(deviceCredentialHandle(state)) : null;
  const revocation = credential ? await revoke(state.origin, credential) : 'not_sent';
  // Until the server confirms, the device stays connected: keep its credential
  // and everything else so disconnect can run again after browser revocation.
@@ -119,7 +120,7 @@ export async function disconnect() {
   ? `Business disconnected. Device ${wasRevoked ? 'was already revoked' : 'revoked'}; local service, credentials and added permissions removed.\n`
   : wasRevoked ? 'Business disconnected. Device was already revoked on the server; local service, credentials and added permissions removed.\n'
   : `Business disconnected on this computer: local service, credentials and added permissions removed. Nothing was revoked: no device credential was stored here${page ? `. If this computer still shows in ${page}, revoke it there` : ''}.\n`);
- if (credential && credentialDirectory() !== null) process.stdout.write(`Device credential file removed from ${credentialLocation()}.\n`);
+ if (credential && store.location !== osStorage) process.stdout.write(`Device credential file removed from ${store.location}.\n`);
 }
 
 export async function status({ json = false } = {}) {
@@ -130,15 +131,17 @@ export async function status({ json = false } = {}) {
  if (!state) {
   process.stdout.write(json ? JSON.stringify({ paired: false, service: 'not_installed', current_task: null, checkpoint: null, credential_storage: location }) + '\n' : `Business: not paired.\nService: not installed.\nTask: none.\nCheckpoint: none.\nCredential storage: ${location}.\n`); return;
  }
- const stored = !state.revoked && state.origin && await createCredentialStore().get(deviceCredentialHandle(state));
+ const store = createCredentialStore();
+ const stored = !state.revoked && state.origin && await store.get(deviceCredentialHandle(state));
+ const kept = stored ? store.location : location;
  const service = await serviceStatus();
  const active = state.revoked ? null : (await loadProgress()).current;
  if (json) {
-  process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked ? { revoked: true } : {}), service: service.running ? 'running' : service.installed ? 'stopped' : 'not_installed', current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: location }) + '\n');
+  process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked ? { revoked: true } : {}), service: service.running ? 'running' : service.installed ? 'stopped' : 'not_installed', current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
   return;
  }
  process.stdout.write(`Business: ${state.revoked ? revokedText(state) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
  process.stdout.write(`Task: ${supportsTaskKind(active?.kind) ? active.kind : 'none'}.\n`);
  process.stdout.write(`Checkpoint: ${active?.checkpoint ? 'saved' : 'none'}${Number.isSafeInteger(active?.uploadedBytes) ? `; ${active.uploadedBytes} bytes uploaded` : ''}.\n`);
- process.stdout.write(`Credential storage: ${location}.\n`);
+ process.stdout.write(`Credential storage: ${kept}.\n`);
 }

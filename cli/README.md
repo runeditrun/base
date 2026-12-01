@@ -819,19 +819,21 @@ expire within 15 minutes and are never saved. Restarting retires them.
 ## Business device credential storage
 
 Business state lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise in
-`~/.rer/business`. Device credentials use the OS Keychain on macOS or Secret
-Service on Linux by default; leaving `RER_BUSINESS_CREDENTIAL_DIR` unset preserves
-that behavior.
+`~/.rer/business`. The device credential is an atomic `0600` file whenever a
+folder is named: `$RER_BUSINESS_CREDENTIAL_DIR` when set, otherwise `credentials/`
+inside `$RER_BUSINESS_STATE_DIR` when that is set (an agent's sandbox, such as
+Codex's, sets it). Either folder must be caller-owned, mode `0700`, and must not
+be a symbolic link; unsafe folders are refused. With a folder named, credential
+operations never touch OS credential storage.
 
-Set `RER_BUSINESS_CREDENTIAL_DIR` to keep the device credential in an atomic
-`0600` file in that directory instead. The directory must be caller-owned, mode
-`0700`, and must not be a symbolic link; unsafe directories are refused. Filenames use a
-digest derived from the platform origin and Business ID. Device secrets never
-appear in filenames or storage diagnostics. With this variable set, device
-credential operations never touch OS credential storage. There is no automatic
-migration between stores: use the same selection to access an existing pairing.
-All public Business commands use the selected backend when accessing device
-credentials.
+With neither variable set, the credential goes to the OS Keychain on macOS or
+Secret Service on Linux. Where that refuses or is unreachable (an agent sandbox, a
+headless session, no `secret-tool`), it goes to `~/.rer/business/credentials`
+instead, with one line on stderr. Commands read that file first and then the OS
+store, so a computer already paired in the Keychain keeps working. Filenames use
+a digest derived from the platform origin and Business ID. Device secrets never
+appear in filenames or storage diagnostics. All public Business commands use the
+same selection when accessing device credentials.
 
 A sealed launcher must set both directories consistently for **every** Business
 invocation, including the service process. Setting the state directory alone does

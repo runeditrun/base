@@ -46,22 +46,28 @@ async function refusal(response, quiet = false, detail) {
  return error;
 }
 
+// No network: a refused, unresolved or blocked connection. Business commands
+// exit with this code and one plain line, so an agent can tell "allow the
+// network" apart from a refusal (1) or a wait (75).
+export const exitUnreachable = 69;
 const network = {
- ECONNREFUSED: 'the connection was refused; check that the server is running',
- ENOTFOUND: 'its name did not resolve; network access may be off in this session',
- EAI_AGAIN: 'its name did not resolve; network access may be off in this session',
- EPERM: 'the network was blocked (Operation not permitted); allow network access for this session',
- EACCES: 'the network was blocked (permission denied); allow network access for this session',
+ ECONNREFUSED: 'the connection was refused',
+ ENOTFOUND: 'its name did not resolve',
+ EAI_AGAIN: 'its name did not resolve',
+ EPERM: 'the connection was not permitted',
+ EACCES: 'the connection was not permitted',
  ECONNRESET: 'the connection was reset',
  ETIMEDOUT: 'the connection timed out',
  EHOSTUNREACH: 'the host is unreachable',
  ENETUNREACH: 'the network is unreachable',
 };
 function unreachable(origin, error) {
- const code = error?.cause?.code ?? error?.code;
+ const code = error?.cause?.code ?? error?.cause?.errors?.[0]?.code ?? error?.code;
  const cause = error?.name === 'TimeoutError' ? 'it did not answer within 30 seconds'
-  : network[code] ?? (code ? `the request failed (${code})` : `the request failed (${error?.cause?.message ?? error?.message ?? 'no reason given'})`);
- return Error(`Could not reach the Business server at ${origin}: ${redact(cause)}.`);
+  : network[code] ? `${network[code]} (${code})` : code ? `the request failed (${code})` : `the request failed (${error?.cause?.message ?? error?.message ?? 'no reason given'})`;
+ const host = new URL(origin).host;
+ const failure = Error(redact(`Could not reach ${origin}: ${cause}. An agent's sandbox blocking the network is the usual cause: allow this command network access to ${host} (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.`).replace(/\s+/g, ' '));
+ return Object.assign(failure, { unreachable: true, exitCode: exitUnreachable });
 }
 
 export class Api {

@@ -278,17 +278,6 @@ test('incomplete or crossing CASE and parenthesis scopes never become a trigger 
 });
 
 
-test('END used as a SQLite result alias does not open or close an expression scope', t => {
-  const db = database(t);
-  const sql = `${schema}
-    CREATE TRIGGER end_alias AFTER INSERT ON source
-      BEGIN SELECT CASE WHEN 1 THEN 2 END END; END;
-    INSERT INTO source VALUES (1);`;
-  validate(sql);
-  db.exec(sql);
-  assert.equal(db.prepare('SELECT CASE WHEN 1 THEN 2 END END').get().END, 2);
-});
-
 test('safe trigger SQL reaches the provider byte-for-byte before the completion marker', async t => {
   const fixture = providerFixture();
   t.after(() => fixture.close());
@@ -305,7 +294,7 @@ test('safe trigger SQL reaches the provider byte-for-byte before the completion 
 });
 
 
-test('CASE END distinguishes keyword identifiers from the expression terminator', t => {
+test('CASE END distinguishes keyword identifiers (a column, a result alias) from the expression terminator', t => {
   const db = database(t);
   const sql = `CREATE TABLE source(value, end); CREATE TABLE audit(value);
     CREATE TRIGGER end_column AFTER INSERT ON source
@@ -315,6 +304,16 @@ test('CASE END distinguishes keyword identifiers from the expression terminator'
   validate(sql);
   db.exec(sql);
   assert.equal(db.prepare('SELECT value FROM audit').get().value, 3);
+
+  // END as a result alias neither opens nor closes an expression scope.
+  const aliasDb = database(t);
+  const aliasSql = `${schema}
+    CREATE TRIGGER end_alias AFTER INSERT ON source
+      BEGIN SELECT CASE WHEN 1 THEN 2 END END; END;
+    INSERT INTO source VALUES (1);`;
+  validate(aliasSql);
+  aliasDb.exec(aliasSql);
+  assert.equal(aliasDb.prepare('SELECT CASE WHEN 1 THEN 2 END END').get().END, 2);
 });
 
 test('END after OVER names a window: it cannot close an unfinished CASE, and with its own CASE terminator it executes', t => {

@@ -81,10 +81,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
   const store = createCredentialStore();
   resume = `${rerCommand()} business connect --business ${business} --origin ${origin}${timeout === undefined ? '' : ` --timeout ${timeout}`}`;
   try { await store.check(); }
-  catch (error) {
-   const outside = error.sandboxRefused ? ` Approve this command outside the sandbox: ${resume}. Every other business command runs inside the sandbox.` : '';
-   throw Error(`${error.message}${outside} ${pending ? 'The saved pairing was kept.' : 'Nothing was sent; no pairing was started.'}`);
-  }
+  catch (error) { throw Error(`${error.message} ${pending ? 'The saved pairing was kept.' : 'Nothing was sent; no pairing was started.'}`); }
   const api = new Api(origin);
   if (!pending) {
    const name = deviceName(), folder = workingFolder();
@@ -121,7 +118,7 @@ async function connectDevice({ business, origin, timeout } = {}) {
      await store.set(handle, result.device_credential);
      try { await saveState(state); } catch (error) { await store.delete(handle); throw error; }
      await clearPending();
-     process.stdout.write(`Approved. Device credential stored in ${credentialLocation()}.\n`);
+     process.stdout.write(`Approved. Device credential stored in ${store.location}.\n`);
      return await connected(new Api(origin, result.device_credential), state);
     } finally { await clearPending(); }
    }
