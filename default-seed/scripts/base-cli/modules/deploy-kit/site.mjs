@@ -6,6 +6,7 @@ import { uploadAssets, workerOrigin } from './worker.mjs';
 import { readinessWindow, readinessAPI } from './readiness-window.mjs';
 import { uploadVersionId } from './uploaded-worker.mjs';
 import { ownedSiteVersion, waitForSiteDomains, waitForSiteUpload } from './site-readback.mjs';
+import { writeWithReadback } from './write-readback.mjs';
 import { siteRuntime, siteRuntimeBindings } from './site-runtime.mjs';
 export { servedVersion, siteReadbackSummary } from './site-readback.mjs';
 
@@ -129,10 +130,22 @@ export async function siteDeploy({ api, plan, files, receiptPath, readiness = {}
   assert(versionId, 'invalid-upload-version');
   const readback = () => waitForSiteUpload({ api, worker: plan.worker, versionId, fingerprint, previous, window, runtime, module: SITE_MODULE });
   await readback();
-  await workerOrigin(api, plan.worker, { enable: true, workersDev: false });
+  await workerOrigin(api, plan.worker, { enable: true, workersDev: false, host: plan.domain, window });
   for (const hostname of plan.hostnames) {
     if (attached.some(row => row?.hostname === hostname)) continue;
-    const row = await api.request('/workers/domains', { method: 'PUT', step:`attaching custom domain ${hostname}`, body: { environment: 'production', hostname, service: plan.worker, zone_id: zone.id } });
+    const row = await writeWithReadback(api, '/workers/domains', {
+      method: 'PUT', step:`attaching custom domain ${hostname}`, body: { environment: 'production', hostname, service: plan.worker, zone_id: zone.id },
+    }, { target:hostname, window, async read(client) {
+      const domains = await client.request(`/workers/domains?zone_id=${zone.id}`);
+      assert(Array.isArray(domains), 'invalid-domain-list');
+      const matches = domains.filter(domain => domain?.hostname === hostname);
+      const [domain] = matches;
+      if (!domain) return null;
+      assert(matches.length === 1 && domain.service === plan.worker && typeof domain.id === 'string'
+        && (domain.environment ?? 'production') === 'production', 'domain-readback-mismatch');
+      assert(domain.enabled === undefined || typeof domain.enabled === 'boolean', 'invalid-domain-list');
+      return domain.enabled === false ? null : domain;
+    }});
     assert(row?.hostname === hostname && row.service === plan.worker && typeof row.id === 'string', 'invalid-domain-attach');
   }
   // Readback: the kit's Worker live and both domains on it.

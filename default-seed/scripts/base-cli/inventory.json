@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.156-dev.gced2c66d",
+  "cliVersion": "0.2.156-dev.g7d8e4c4d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1471,7 +1471,7 @@
     },
     "cli/site.mjs": {
       "source": "cli/site.mjs",
-      "sha256": "19c45baa6061c0d6c63d15cb490ccae271bd1ce20bca1012548c192ccf2ab9d1"
+      "sha256": "0ab225c4a3ab01fd8968450898178ec99edfe50944fa7e406be9ad83052affe1"
     },
     "cli/size/build-facts.mjs": {
       "source": "cli/size/build-facts.mjs",
@@ -2999,11 +2999,11 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "125b85ac961a5a9ac57b8c0dc5d3987c5572fd87367553480da40ac76acbc987"
+      "sha256": "7cae9839966d2dc19439756c6fa1d4abc1d7bddf610065fe00652aebe223cfa5"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
-      "sha256": "0e86b6de8bbf9a3bfa06bd713518504e468dd1f62a9ae180164bf84ff704e4f7"
+      "sha256": "14c58a37a7a4733951157197110df72c87c7915e5f2a32604b6f24b354f06273"
     },
     "modules/deploy-kit/env-file.mjs": {
       "source": "modules/deploy-kit/env-file.mjs",
@@ -3127,7 +3127,7 @@
     },
     "modules/deploy-kit/readiness-window.mjs": {
       "source": "modules/deploy-kit/readiness-window.mjs",
-      "sha256": "54542585c60482cd977a2052397f4ba5ab04f5bc8b9d359c0dc749b10c952121"
+      "sha256": "ba5f6ca0274ee99ed7c1722f665363e0d2f99f0e68caadb349c146d3ab4af798"
     },
     "modules/deploy-kit/receipt.mjs": {
       "source": "modules/deploy-kit/receipt.mjs",
@@ -3139,7 +3139,7 @@
     },
     "modules/deploy-kit/resources.mjs": {
       "source": "modules/deploy-kit/resources.mjs",
-      "sha256": "ed17ef6de4392319743b5457cc437b13b9a273028aba4fc9ed3385574f571e90"
+      "sha256": "d141da535f12ce70f5ecff319fd8599b2c374e27695531431d9d149cb75d932b"
     },
     "modules/deploy-kit/service-grants.mjs": {
       "source": "modules/deploy-kit/service-grants.mjs",
@@ -3155,7 +3155,7 @@
     },
     "modules/deploy-kit/site.mjs": {
       "source": "modules/deploy-kit/site.mjs",
-      "sha256": "bf45c7cfa38d75b43cb4c39a5713765ed95f2b242b451c3e7eba4c01777c69ad"
+      "sha256": "f5755334d06f6d9f28afad8c4d8119f55d80a9402aeb99559df7b79c6c0df709"
     },
     "modules/deploy-kit/sql-safety.mjs": {
       "source": "modules/deploy-kit/sql-safety.mjs",
@@ -3191,7 +3191,11 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "765a2b38ee8d69c3f32d3ad4a81dffeb87767f2ad19af0b8f4bbad0fd1a18898"
+      "sha256": "a1c096e12d4d6c35b1cf1cbfc882b880a3f8151c7b029adfe70514395a70a3d0"
+    },
+    "modules/deploy-kit/write-readback.mjs": {
+      "source": "modules/deploy-kit/write-readback.mjs",
+      "sha256": "82e1539e88aa6e9dcd3bfffd0a841a2a00fa5409c1a5121dbcebf295c7fecc67"
     },
     "modules/erasure/CONTRACT.md": {
       "source": "modules/erasure/CONTRACT.md",
