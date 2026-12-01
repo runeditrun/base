@@ -6,6 +6,11 @@ const numbers = new Set(['timeout', 'interval']);
 export class Usage extends Error {}
 
 const snake = flag => flag.replaceAll('-', '_');
+// The kebab-case spelling to offer for a refused flag name, when its lower-cased form is one.
+function kebab(written) {
+ const flag = written.toLowerCase().replaceAll('_', '-');
+ return /^[a-z][a-z0-9-]{0,40}$/.test(flag) ? ` Use --${flag}.` : '';
+}
 // A value that starts like JSON is sent as JSON; @FILE reads a JSON (or text) file. Anything else is text.
 async function value(flag, text) {
  let source = text;
@@ -17,7 +22,7 @@ async function value(flag, text) {
  try { return JSON.parse(source); } catch { throw new Usage(`--${flag} is not valid JSON.`); }
 }
 
-/** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case); --json,
+/** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json,
  * --wait, --publish, --timeout SECONDS and --interval SECONDS steer rer itself; --args JSON adds a whole arguments object. */
 export async function parseArguments(args) {
  const control = {}, named = {}, words = [];
@@ -25,8 +30,9 @@ export async function parseArguments(args) {
   const token = args[index];
   if (token === '-h') { control.help = true; continue; }
   if (!token.startsWith('--') || token === '--') { words.push(token); continue; }
-  const [flag, inline] = token.slice(2).split(/=(.*)/s, 2);
-  if (!/^[a-z][a-z0-9-]{0,40}$/.test(flag)) throw new Usage(`Unknown flag ${token.slice(0, 40)}.`);
+  const [written, inline] = token.slice(2).split(/=(.*)/s, 2);
+  const flag = written.replaceAll('_', '-');
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(flag)) throw new Usage(`Unknown flag ${token.slice(0, 40)}.${kebab(written)}`);
   if (booleans.has(flag)) { control[flag] = true; continue; }
   const text = inline ?? args[++index];
   if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage(`A value is required for --${flag}.`);

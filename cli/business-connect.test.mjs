@@ -52,7 +52,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent: { hand_off: 'connect Cloudflare next' } } });
+   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent: { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) } } });
   }
   json(404, { error: 'not here' });
  });
@@ -104,6 +104,16 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ // A flag spelled in snake_case is the kebab-case flag, with a space or =; a name that is neither is refused with the kebab form to use.
+ for (const flags of [['--grant_id', 'g1'], ['--grant_id=g1'], ['--grant-id', 'g1']]) {
+  const spelled = await rerBusiness(['call', 'read_handover', ...flags, '--json'], { cwd, env });
+  assert.equal(spelled.code, 0, spelled.stderr);
+  assert.deepEqual(JSON.parse(spelled.stdout).got, { grant_id: 'g1' });
+ }
+ const upper = await rerBusiness(['call', 'read_handover', '--Grant_Id', 'g1'], { cwd, env });
+ assert.equal(upper.code, 2); assert.match(upper.stderr, /Unknown flag --Grant_Id\. Use --grant-id\./);
+ const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
+ assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
 
  const disconnected = await rerBusiness(['disconnect'], { cwd, env });
  assert.equal(disconnected.code, 0, disconnected.stderr);
