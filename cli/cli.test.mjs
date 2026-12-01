@@ -87,7 +87,8 @@ test('independent commands preserve numeric child failure and signal exits, emit
  await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4' }));
  await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
  const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
- const store = run(p.root, ['pnpm', 'config', 'get', 'store-dir'], global, env);
+ // From the folder above, as an agent addresses sibling checkouts: pnpm's own --dir names the checkout.
+ const store = run(join(p.root, '..'), ['pnpm', '--dir', p.root, 'config', 'get', 'store-dir'], global, env);
  assert.equal(store.status, 0, store.stderr); assert.equal(store.stdout.trim(), linked);
  const killed = run(p.root, ['pnpm', 'add', 'left-pad'], global, env);
  assert.equal(killed.status, 137, killed.stderr);

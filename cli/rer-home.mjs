@@ -46,6 +46,9 @@ const derived = home => ({
 });
 
 const madeByRer = folder => { try { return readFileSync(join(folder, '.gitignore'), 'utf8').startsWith(marker); } catch { return false; } };
+// Another rer making the same new home this instant has written only part of its .gitignore (sibling checkouts
+// starting at once): bytes that are a prefix of rer's own file, in a folder that holds nothing else yet.
+const beingMade = folder => { try { return `${marker}*\n`.startsWith(readFileSync(join(folder, '.gitignore'), 'utf8')); } catch { return false; } };
 const owned = folder => { try { const info = lstatSync(folder); return info.isDirectory() && !info.isSymbolicLink() && (!process.getuid || info.uid === process.getuid()); } catch { return false; } };
 const writable = folder => { try { accessSync(folder, constants.W_OK); return true; } catch { return false; } };
 
@@ -75,7 +78,7 @@ export function applyRerHome(env = process.env, cwd = process.cwd()) {
  else if (info.isSymbolicLink() || !info.isDirectory() || (process.getuid && info.uid !== process.getuid())) throw refuse("is not a folder of this user's (or is a link)");
  // It must be rer's alone: its own .gitignore of '*' is what keeps the credential out of every repository. A folder
  // rer did not make may hold only npm/, which `npx --cache` made a moment earlier (install.sh marks its home as rer does).
- else if (!madeByRer(home) && readdirSync(home).some(name => name !== 'npm')) throw refuse('already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there');
+ else if (!madeByRer(home) && readdirSync(home).some(name => name !== 'npm' && !(name === '.gitignore' && beingMade(home)))) throw refuse('already holds files rer did not put there (a repository, a .gitignore of its own), so git could commit the sign-in credential rer keeps there');
  // Owner-only, even when npx made it first for its --cache: it holds the sign-in credential.
  chmodSync(home, 0o700);
  try { writeFileSync(join(home, '.gitignore'), `${marker}*\n`, { flag: 'wx', mode: 0o600 }); }
