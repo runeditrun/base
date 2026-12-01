@@ -42,11 +42,14 @@ Advanced commands (Usage: ~/.local/bin/rer business VERB)
   disconnect                     Revoke this computer, then remove local credentials and additions;
                                  inside an agent sandbox it names the one command that finishes
 State lives in $RER_BUSINESS_STATE_DIR when set, otherwise in ~/.rer/business.
-Device credentials use OS Keychain/Secret Service unless RER_BUSINESS_CREDENTIAL_DIR is set.
-When set, all public Business commands use atomic 0600 device credential files there,
-in a caller-owned 0700 directory that is not a symlink; unsafe directories are refused.
+The device credential is an atomic 0600 file in a caller-owned 0700 folder that is
+not a symlink (unsafe folders are refused): in $RER_BUSINESS_CREDENTIAL_DIR when set,
+otherwise in the state folder's credentials folder when RER_BUSINESS_STATE_DIR is set
+(an agent sandbox; the Keychain is never touched). With neither set it is kept in
+OS Keychain/Secret Service; where that refuses or is unreachable (a sandbox, a headless
+session) it goes to ~/.rer/business/credentials instead, said in one line on stderr.
 Names use a digest of origin and Business ID; secrets never enter names or storage diagnostics.
-This selection never touches OS device credential storage; no automatic migration occurs.
+Exits 69 when the Business server cannot be reached (no network, or a sandbox blocking it).
 A sealed launcher must set both directories consistently for every Business invocation,
 including its service process. Example private per-session directories:
   umask 077
@@ -99,17 +102,19 @@ Exits 0 completed, idle or waiting for the owner; 1 failed; 2 usage.
  connect: `Usage: ~/.local/bin/rer business connect --business ID [--origin URL] [--timeout SECONDS]
 Pair this computer with a Business. Prints a code and a link: the owner opens the
 link in a signed-in browser, checks the code and approves. Waits for that (up to
-the code's 10 minutes), then keeps the device credential in OS Keychain/Secret Service,
-or an atomic 0600 file when RER_BUSINESS_CREDENTIAL_DIR is set. That directory must
-be caller-owned, mode 0700, and not a symlink; unsafe directories are refused.
-File storage never touches OS device credential storage and does not migrate it.
-Keep both RER_BUSINESS_STATE_DIR and RER_BUSINESS_CREDENTIAL_DIR consistent across
-all Business invocations, including the service process.
+the code's 10 minutes), then keeps the device credential in an atomic 0600 file in a
+caller-owned 0700 folder: RER_BUSINESS_CREDENTIAL_DIR when set, otherwise the
+credentials folder of RER_BUSINESS_STATE_DIR when that is set. With neither, it uses
+OS Keychain/Secret Service, or ~/.rer/business/credentials (said in one line) where
+that refuses or is unreachable. Keep both variables consistent across all Business
+invocations, including the service process.
   --business ID      The Business to join; the Connect prompt names it.
   --origin URL       Business platform address (default: ${appAddress}).
   --timeout SECONDS  Wait at most this long, then exit 75 with the pairing kept;
                      run the same command again to keep waiting (same code).
-Exits 0 connected, 1 ended (refused, expired or failed), 2 usage, 75 still waiting.
+Exits 0 connected, 1 ended (refused, expired or failed), 2 usage, 69 could not
+reach the server (no network, or an agent sandbox blocking it; allow network access
+and run it again), 75 still waiting.
 `,
  token: `Usage: ~/.local/bin/rer business token
 Print an MCP Authorization header object for this computer's paired Business.

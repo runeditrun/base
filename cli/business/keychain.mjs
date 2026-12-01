@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { credentialDirectory, fileCredentialStore } from './credential-file.mjs';
+import { lstat } from 'node:fs/promises';
+import { credentialDirectory, fileCredentialStore, osStorage, stateCredentialDirectory } from './credential-file.mjs';
 
 const service = 'com.runeditrun.business';
 const sandboxed = 'an agent sandbox blocks this. Run this one command outside the sandbox (in Codex, approve running it outside the sandbox when it asks), or in your own terminal';
@@ -22,8 +23,11 @@ function cause(binary, result) {
  return `${binary} exited with status ${result?.code ?? 'unknown'}. Unlock macOS Keychain, or install and unlock Linux Secret Service (secret-tool), then try again`;
 }
 const unavailable = (operation, binary, result) => {
- const error = new Error(`OS credential storage could not ${operation} a credential: ${cause(binary, result)}. No credential was written to a file.`);
+ const why = cause(binary, result);
+ const error = new Error(`OS credential storage could not ${operation} a credential: ${why}.`);
  error.sandboxRefused = refusedBySandbox(result); error.osStatus = result?.code ?? null;
+ // The short cause, without its remedy, for the one line that names the fallback.
+ error.storageUnavailable = why.split(/[;.] /)[0];
  return error;
 };
 
@@ -57,15 +61,84 @@ function checkedSecret(secret) {
  return secret;
 }
 
-/** OS secrets cross only stdin/stdout pipes, never arguments or exceptions.
- * The explicit directory switch is resolved before any OS process can start.
- * run remains a process-edge seam for tests.
+/** Where the device credential is kept:
+ * - RER_BUSINESS_CREDENTIAL_DIR set: an owner-only file there (a sealed launcher).
+ * - RER_BUSINESS_STATE_DIR set: an owner-only file in its credentials folder.
+ *   An agent's sandbox sets this, and the Keychain is never written. Only a
+ *   pairing an older rer kept in the Keychain, with no file, is read from it.
+ * - Neither: macOS Keychain or Linux Secret Service. Where that refuses or is
+ *   unreachable (a sandbox, a headless session, no secret-tool), the owner-only
+ *   file in ~/.rer/business/credentials instead, said in one line on stderr.
+ * Every read takes the file first, so an existing Keychain pairing still reads
+ * and a file pairing never starts an OS tool. The explicit directory switches
+ * are resolved before any OS process can start. run remains a process-edge seam
+ * for tests; say receives the fallback line.
  */
-export function createCredentialStore({ platform = process.platform, env = process.env, run } = {}) {
+export function createCredentialStore({ platform = process.platform, env = process.env, run, say = line => process.stderr.write(line + '\n') } = {}) {
  const directory = credentialDirectory(env);
  if (directory !== null) return fileCredentialStore(directory);
+ const file = fileCredentialStore(stateCredentialDirectory(env));
+ let os;
+ try { os = osCredentialStore({ platform, env, run }); }
+ catch (error) { os = { failure: Object.assign(error, { storageUnavailable: `${osStorage} is available only on macOS and Linux` }) }; }
+ return layeredStore(os, file, say, { fileFirst: Boolean(env.RER_BUSINESS_STATE_DIR) });
+}
+
+function layeredStore(os, file, say, { fileFirst }) {
+ let where = fileFirst ? file.location : osStorage, told = false;
+ const osUnavailable = error => error?.storageUnavailable !== undefined;
+ // With no OS store at all (another platform) nothing can be read from or removed in it.
+ const viaOs = async (operation, ...args) => {
+  if (!os.failure) return os[operation](...args);
+  if (operation === 'get') return null;
+  if (operation !== 'delete') throw os.failure;
+ };
+ const fallBack = error => {
+  where = file.location;
+  if (!told) say(`Business keeps this computer's credential in an owner-only file in ${file.location}, because ${osStorage} is not available here: ${error.storageUnavailable}.`);
+  told = true;
+ };
+ // Reads never create the folder: a computer paired in the Keychain has none.
+ const folder = async () => { try { await lstat(file.location); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } };
+ const fromFile = async handle => await folder() ? file.get(handle) : null;
+ return {
+  get location() { return where; },
+  async get(handle) {
+   const saved = await fromFile(handle);
+   if (saved !== null) { where = file.location; return saved; }
+   if (!fileFirst) return viaOs('get', handle);
+   // An older rer kept this pairing in the Keychain; one the sandbox cannot read is missing.
+   try { const kept = await viaOs('get', handle); if (kept !== null) where = osStorage; return kept; }
+   catch (error) { if (osUnavailable(error)) return null; throw error; }
+  },
+  async check() {
+   if (fileFirst) return file.check();
+   try { await viaOs('check'); where = osStorage; }
+   catch (error) { if (!osUnavailable(error)) throw error; fallBack(error); await file.check(); }
+  },
+  async set(handle, secret) {
+   if (where === osStorage && !fileFirst) {
+    try {
+     await viaOs('set', handle, secret);
+     // A file left from an earlier fallback would be read first; remove it.
+     if (await folder()) await file.delete(handle);
+     return handle;
+    } catch (error) { if (!osUnavailable(error)) throw error; fallBack(error); }
+   }
+   return file.set(handle, secret);
+  },
+  async delete(handle) {
+   // A credential kept in the file is removed there and the OS store is left alone.
+   if (await fromFile(handle) !== null) return file.delete(handle);
+   await viaOs('delete', handle);
+  },
+ };
+}
+
+/** OS secrets cross only stdin/stdout pipes, never arguments or exceptions. */
+function osCredentialStore({ platform, env, run }) {
  const command = run ?? ((binary, args, input) => execute(binary, args, input, env));
- if (!['darwin', 'linux'].includes(platform)) throw new Error('OS credential storage is available only on macOS (Keychain) and Linux (Secret Service). No credential was written to a file.');
+ if (!['darwin', 'linux'].includes(platform)) throw new Error('OS credential storage is available only on macOS (Keychain) and Linux (Secret Service).');
  const binary = platform === 'darwin' ? 'security' : 'secret-tool';
  const call = async (operation, ...args) => {
   let result;

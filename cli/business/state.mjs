@@ -105,6 +105,8 @@ export async function removeStateDirectory() {
  let entries;
  try { entries = await readdir(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
  for (const name of entries) if (owned.test(name)) await rm(join(directory, name), { recursive: true, force: true });
+ // The credentials folder goes only once its credentials have been removed.
+ await rmdir(join(directory, 'credentials')).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
  await rmdir(directory).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
 }
 

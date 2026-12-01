@@ -1,7 +1,8 @@
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { localCause, redact } from './errors.mjs';
 import { rememberDeviceCredential } from './run-mask.mjs';
 
@@ -12,7 +13,19 @@ export function credentialDirectory(env = process.env) {
  return resolve(value);
 }
 
-export const credentialLocation = (env = process.env) => credentialDirectory(env) ?? 'OS credential storage';
+export const osStorage = 'OS credential storage';
+
+// The owner-only credentials folder inside the Business state folder. It holds
+// the device credential whenever RER_BUSINESS_STATE_DIR is set (an agent's
+// sandbox), and otherwise only where OS credential storage is not available.
+export function stateCredentialDirectory(env = process.env) {
+ const chosen = env.RER_BUSINESS_STATE_DIR;
+ if (chosen?.includes('\0')) throw Error('RER_BUSINESS_STATE_DIR must name a folder.');
+ return join(chosen ? resolve(chosen) : join(env.HOME || homedir(), '.rer', 'business'), 'credentials');
+}
+
+export const credentialLocation = (env = process.env) => credentialDirectory(env)
+ ?? (env.RER_BUSINESS_STATE_DIR ? stateCredentialDirectory(env) : `${osStorage} (or ${stateCredentialDirectory(env)} where it is not available)`);
 
 /** Explicit private storage for a sealed launcher. Never consult OS storage,
  * including when the file is absent or the selected directory is refused. */
@@ -26,7 +39,7 @@ export function fileCredentialStore(directory) {
   try { info = await lstat(directory); }
   catch (error) {
    if (error.code !== 'ENOENT') throw failed('be checked', error);
-   try { await mkdir(directory, { recursive: true, mode: 0o700 }); info = await lstat(directory); }
+   try { await mkdir(directory, { recursive: true, mode: 0o700 }); await chmod(directory, 0o700); info = await lstat(directory); }
    catch (error) { throw failed('be created', error); }
   }
   if (info.isSymbolicLink()) throw refused('is a symbolic link', 'Set RER_BUSINESS_CREDENTIAL_DIR to a real directory owned by your user with mode 0700');
@@ -50,11 +63,17 @@ export function fileCredentialStore(directory) {
   try { await folder.sync(); } finally { await folder.close(); }
  }
  return {
+  location: directory,
   validate,
+  /** Prove a private write and removal before anything is sent. Folders made
+   * only for the check are removed again, so a refused connect leaves nothing. */
   async check() {
-   const handle = `probe:${randomUUID()}`;
-   await this.set(handle, randomUUID());
-   await this.delete(handle);
+   const handle = `probe:${randomUUID()}`, created = [];
+   for (let path = directory; path !== dirname(path); path = dirname(path)) {
+    try { await lstat(path); break; } catch (error) { if (error.code !== 'ENOENT') break; created.push(path); }
+   }
+   try { await this.set(handle, randomUUID()); await this.delete(handle); }
+   finally { for (const path of created) await rmdir(path).catch(() => {}); }
   },
   async get(handle) {
    await validate();

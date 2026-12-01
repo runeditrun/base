@@ -6,6 +6,11 @@
 
 - `rer signin --mail` asks a deployed tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's status and its own words; it exits 1 when the tool refuses. It reads the tool's address from the checkout's deployment record and the owner's address as the deploy does, needs no Cloudflare credentials, and sends the JSON request with the `Origin` and `Sec-Fetch-Site` headers the tool's page sends. Seeds on Base's `/auth/magic-link` need nothing; a seed with another door names it with the adapter option `signInMailPath` (HappyToHelp: `/api/identity/magic-link`).
 
+### Business connect in an agent sandbox
+
+- `rer business connect`, `call`, `next`, `run`, `status` and `disconnect` no longer need the macOS Keychain. With `RER_BUSINESS_STATE_DIR` set (the Connect prompt sets it), the device credential is an atomic 0600 file in that folder's 0700 `credentials/` folder and the Keychain is never touched. Before, Codex's sandbox refused the Keychain and connect exited 1 before issuing a code. With no folder named and a Keychain or Secret Service that refuses or is unreachable, the credential goes to `~/.rer/business/credentials` with one line on stderr; a credential already in the Keychain still reads.
+- When the Business server cannot be reached (no DNS, connection refused, a sandbox blocking the network), every `rer business` command exits 69 with one line naming the origin, the usual cause (an agent's sandbox blocking the network) and what to allow.
+
 ## 0.2.153
 
 Signed: Run Edit Run fleet, 2026-12-01.

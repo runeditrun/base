@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createCredentialStore } from './business/keychain.mjs';
+import { credentialHandle } from './business/state.mjs';
+
+const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
+const mode = async path => (await stat(path)).mode & 0o777;
+
+function rerBusiness(args, { cwd, env }) {
+ return new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '';
+  child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
+  child.on('error', reject);
+  child.on('close', code => resolve({ code, stdout, stderr }));
+ });
+}
+
+// The platform is the network edge: pairing, the device's own routes and the MCP door, as app.runeditrun.com answers them.
+async function platform(t) {
+ const credential = 'bz_device_' + 'd'.repeat(43), seen = [];
+ const server = createServer(async (request, response) => {
+  let body = '';
+  for await (const chunk of request) body += chunk;
+  const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
+  const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
+  seen.push({ method, url, bearer });
+  if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
+  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
+  if (method === 'GET' && url === '/api/business/executors/self') return json(404, { error: 'not here' });
+  if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
+  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
+  if (url === '/api/business/mcp') {
+   const rpc = JSON.parse(body);
+   if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
+   if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
+   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent: { hand_off: 'connect Cloudflare next' } } });
+  }
+  json(404, { error: 'not here' });
+ });
+ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+ t.after(() => new Promise(resolve => server.close(resolve)));
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen };
+}
+
+test('an agent sandbox connects, calls and disconnects with the credential in an owner-only file and no Keychain; a refusing Keychain falls back in one line; no network exits 69 with one line', async t => {
+ const root = await mkdtemp(join(tmpdir(), 'rer-business-connect-'));
+ t.after(() => rm(root, { recursive: true, force: true }));
+ const { origin, credential, seen } = await platform(t);
+ // As the Connect prompt runs it: state in the working folder, HOME elsewhere.
+ const env = { PATH: process.env.PATH, HOME: join(root, 'home'), RER_BUSINESS_STATE_DIR: join(root, 'work', '.rer-business') };
+ const stateDir = env.RER_BUSINESS_STATE_DIR, credentials = join(stateDir, 'credentials'), cwd = root;
+
+ const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env });
+ assert.equal(connected.code, 0, connected.stderr);
+ assert.match(connected.stdout, /^Code: WDJB-MJHT$/m);
+ assert.ok(connected.stdout.includes(`Approved. Device credential stored in ${credentials}.`), connected.stdout);
+ // The security property: one 0600 file in a 0700 folder inside a 0700 state folder, holding exactly the credential.
+ const files = await readdir(credentials);
+ assert.equal(files.length, 1);
+ assert.equal(await mode(join(credentials, files[0])), 0o600);
+ assert.equal(await mode(credentials), 0o700);
+ assert.equal(await mode(stateDir), 0o700);
+ assert.equal(await readFile(join(credentials, files[0]), 'utf8'), credential);
+ // The same store the CLI uses reads it without ever starting an OS credential tool.
+ const noKeychain = () => assert.fail('the OS credential store was used');
+ assert.equal(await createCredentialStore({ platform: 'darwin', env, run: noKeychain }).get(credentialHandle(origin, 'biz_1')), credential);
+ const sandbox = createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'other') }, run: noKeychain }), probe = credentialHandle(origin, 'biz_3');
+ await sandbox.check(); await sandbox.set(probe, credential); assert.equal(await sandbox.get(probe), credential); await sandbox.delete(probe);
+ assert.equal(await sandbox.get(probe), null);
+ // A pairing an older rer kept in the Keychain with a state folder still reads there.
+ const legacy = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'l'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
+ assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'legacy') }, run: legacy }).get(probe), 'bz_device_' + 'l'.repeat(43));
+
+ const status = await rerBusiness(['status', '--json'], { cwd, env });
+ assert.equal(status.code, 0, status.stderr);
+ assert.deepEqual([JSON.parse(status.stdout).paired, JSON.parse(status.stdout).credential_storage], [true, credentials]);
+ const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
+ assert.equal(call.code, 0, call.stderr);
+ assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+
+ const disconnected = await rerBusiness(['disconnect'], { cwd, env });
+ assert.equal(disconnected.code, 0, disconnected.stderr);
+ assert.ok(seen.some(request => request.method === 'DELETE' && request.bearer === `Bearer ${credential}`));
+ await assert.rejects(stat(stateDir), { code: 'ENOENT' });
+
+ // No network: one plain line naming the origin, the sandbox and what to allow, and its own exit code.
+ const closed = createServer(); await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+ const nowhere = `http://127.0.0.1:${closed.address().port}`; await new Promise(resolve => closed.close(resolve));
+ const offline = await rerBusiness(['connect', '--business', 'biz_1', '--origin', nowhere, '--timeout', '30'], { cwd, env });
+ assert.equal(offline.code, 69);
+ assert.equal(offline.stdout, '');
+ assert.equal(offline.stderr, `Could not reach ${nowhere}: the connection was refused (ECONNREFUSED). An agent's sandbox blocking the network is the usual cause: allow this command network access to ${nowhere.slice(7)} (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.\n`);
+ await assert.rejects(stat(stateDir), { code: 'ENOENT' });
+
+ // No folder named and a Keychain that refuses (Codex's sandbox answers 161): the owner-only file in ~/.rer/business, said once.
+ const home = { HOME: join(root, 'fallback') }, said = [], handle = credentialHandle(origin, 'biz_2');
+ const refusing = async (binary, args) => args[0] === 'find-generic-password' ? { code: 44, stdout: '', stderr: '' } : { code: 161, stdout: '', stderr: 'security: SecKeychainItemCreateFromContent: Operation not permitted' };
+ const store = createCredentialStore({ platform: 'darwin', env: home, run: refusing, say: line => said.push(line) });
+ await store.check();
+ await store.set(handle, credential);
+ const kept = join(home.HOME, '.rer', 'business', 'credentials');
+ assert.equal(said.length, 1);
+ assert.match(said[0], /^Business keeps this computer's credential in an owner-only file in .*, because OS credential storage is not available here: macOS Keychain refused the write \(Operation not permitted\)\.$/);
+ assert.ok(said[0].includes(kept));
+ assert.deepEqual([store.location, await mode(kept), await mode(join(kept, (await readdir(kept))[0]))], [kept, 0o700, 0o600]);
+ assert.equal(await createCredentialStore({ platform: 'darwin', env: home, run: refusing }).get(handle), credential);
+ await createCredentialStore({ platform: 'darwin', env: home, run: refusing }).delete(handle);
+ assert.deepEqual(await readdir(kept), []);
+
+ // Someone already paired in the Keychain still reads, and no folder is created for it.
+ const paired = { HOME: join(root, 'paired') };
+ const keychain = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'k'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
+ assert.equal(await createCredentialStore({ platform: 'darwin', env: paired, run: keychain }).get(handle), 'bz_device_' + 'k'.repeat(43));
+ await assert.rejects(stat(paired.HOME), { code: 'ENOENT' });
+});
