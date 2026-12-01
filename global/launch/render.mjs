@@ -2,11 +2,11 @@ import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 import { humanError } from '../../cli/human-error.mjs';
 // What `rer dev` prints while it launches: a progress line at least every 20
 // seconds (a `progress` event with --json), then the dispatcher's ready lines.
-import { readySummary } from '../../cli/ready-summary.mjs';
+import { readyLine, readySummary } from '../../cli/ready-summary.mjs';
 import { launchSummary } from '../../cli/run-transfers.mjs';
 import { contained } from '../../cli/project.mjs';
 import { shared } from '../../cli/shared.mjs';
-import { personaOpenUrl, requireDevKey } from '../../cli/dev-identity.mjs';
+import { openUrl as keyOpenUrl, personaOpenUrl, requireDevKey } from '../../cli/dev-identity.mjs';
 import { statSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { join } from 'node:path';
@@ -93,6 +93,11 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
     }, Number(fragment.get('expires')));
     ready = { ...ready, openUrl };
    }
+   else if (root && fragment.get('rer-dev') === '[REDACTED]' && fragment.get('as') && fragment.get('as') !== 'owner') {
+    // `--as` on a seed whose dev layer predates person-bound links: the key
+    // link for that person, never the owner link saved in .rer/local.
+    ready = { ...ready, openUrl: keyOpenUrl(link.origin, await requireDevKey(root), { path: link.pathname, as: fragment.get('as') }) };
+   }
    else if (root && fragment.get('rer-dev') === '[REDACTED]') {
     // The journal never transports the credential. Only the caller's final
     // handoff reads the private link the dispatcher saved inside .rer/local.
@@ -103,7 +108,7 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
    if (json) { event('server', { pid, log }); process.stdout.write(JSON.stringify(ready) + '\n'); return; }
    const out = root
     ? [...readySummary(ready), ...await launchSummary(root), '', 'Details for tools and troubleshooting:', `RER_READY ${ready.url}`]
-    : [`Your app is ready, open it: ${ready.openUrl ?? ready.url}`, `RER_READY ${ready.url}`];
+    : [readyLine(ready), `RER_READY ${ready.url}`];
    if (ready.openUrl) {
     if (ready.signedInAs) out.push(`RER_SIGNED_IN ${ready.signedInAs}`);
     out.push(`RER_OPEN ${ready.openUrl}`);

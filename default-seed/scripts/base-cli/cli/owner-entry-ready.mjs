@@ -53,6 +53,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
   ? `after ${stoppedAt} ms (readiness budget ${timeout} ms)`
   : `within ${timeout} ms`;
  const message = `Owner entry ${entryName} did not become ready ${when}. Destination ${last}${diagnostics} No ready link was announced. ${log}Check startup output, then run the command again.`;
+ // The entry page reads account-bound links, but the server did not redeem one.
  const hint = "The seed's dev owner-entry route may lack the persona redeemer. See “Local dev identity and the key gate” in Base's operator-auth adoption guide (https://github.com/runeditrun/base/blob/main/modules/operator-auth/README.md#local-dev-identity-and-the-key-gate).";
  throw new RerError('owner_entry_not_ready', message, 1, persona && !result?.stopped && result?.exchanged === false ? { humanMessage: `${message} ${hint}` } : {});
 }

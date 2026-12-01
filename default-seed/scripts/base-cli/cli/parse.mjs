@@ -5,7 +5,7 @@ import { invalid, refuse } from './errors.mjs';
 import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { appSignInHelp } from './app-address.mjs';
-const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--login', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail']);
+const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail']);
 export const mailbox = value => typeof value === 'string' && value.length <= 254 && /^[a-zA-Z0-9.!+_%\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+$/.test(value);
 // Match the hosted bootstrap's display name limit before any upload.
 export const validOwnerName = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 120 && !/[\p{Cc}\p{Cf}]/u.test(value);
@@ -62,7 +62,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if (deferTail) { options.cwd=resolve(cwd,options.cwd);return options; }
  if (verb === 'refresh-base' && !independent && !options.ref) throw invalid(`Provide --ref with the full immutable Base commit. Run ${rerInvocation()} refresh-base --help.`);
  if (options.detach && options.foreground) throw invalid('Choose one of --detach and --foreground.');
- if(options.stop && ['--port','--host','--idle-timeout','--detach','--foreground','--no-queue','--as','--login','--models','--models-service','--door','--direct'].some(flag=>options.supplied.has(flag)))throw invalid('--stop cannot be combined with start-only flags.');
+ if(options.stop && ['--port','--host','--idle-timeout','--detach','--foreground','--no-queue','--as','--models','--models-service','--door','--direct'].some(flag=>options.supplied.has(flag)))throw invalid('--stop cannot be combined with start-only flags.');
  // --port and --host always mean direct mode; --door and --direct pick a mode.
  if(options.door&&options.direct)throw invalid('Choose one of --door and --direct.');
  if(options.door&&['--port','--host'].some(flag=>options.supplied.has(flag)))throw invalid('--door cannot be combined with --port or --host, which always serve directly.');

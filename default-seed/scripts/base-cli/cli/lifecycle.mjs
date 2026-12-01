@@ -39,7 +39,7 @@ export async function runCommand(project, options, out) {
 
 async function runLifecycle(project, options, out, deployRedaction) {
  if (project.profile === 'first-party' && ['build','deploy'].includes(options.verb) && !options.demo && !options.site && process.env.RER_DEMO) throw refuse('Production build and deploy refuse the local-only RER_DEMO environment binding. Unset it before retrying.');
- if(project.profile==='first-party'&&options.verb==='outbox')throw refuse(`Captured mail has been retired. Run ${rerInvocation()} dev and open its RER_OPEN link.`);
+ if(project.profile==='first-party'&&options.verb==='outbox')throw refuse(`Captured mail has been retired: local sign-in needs no mail. Run ${rerInvocation()} dev and open its RER_OPEN link; to sign in as an invited member, run ${rerInvocation()} dev --as THEIR_EMAIL.`);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
  let termination, operation, store, temporary, proxy, failed = false, installingFrozen = false;

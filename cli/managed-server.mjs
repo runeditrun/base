@@ -1,6 +1,6 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { launchSummary } from './run-transfers.mjs';
-import { readySummary } from './ready-summary.mjs';
+import { MEMBER_KEY_NOTE,memberKeyLink,readyLine,readySummary } from './ready-summary.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
 import { nativeOwnerEntry } from './native-owner-entry.mjs';
 import { prepareLiveModels } from './ai-local.mjs';
@@ -20,7 +20,7 @@ import { invalid,missing,refuse,RerError,lifecycleError } from './errors.mjs';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { declaredCrons,runScheduled } from './scheduled.mjs';
 import { demoGuarded,demoPreflight } from './demo.mjs';
-import { readDevKey,requireDevKey,refuseManagedInstallation,resolvePersona,openUrl,personaOpenUrl } from './dev-identity.mjs';
+import { readDevKey,requireDevKey,refuseManagedInstallation,resolvePersona,openUrl,personaOpenUrl,entryRedeemsPersona } from './dev-identity.mjs';
 import { announceDoorRoute,claimSavedName,moveCheckout,routeRunning,verifyDoorFor } from './door-mode.mjs';
 import { warmDocumentRender } from './render-warmup.mjs';
 import { contained } from './project.mjs';
@@ -42,15 +42,17 @@ export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUr
   for (const line of readySummary({ url, ...dev, siteUrl })) out.human(line);
   for (const line of await launchSummary(root)) out.human(line);
   out.human('Details for tools and troubleshooting:');
- } else out.human(`Your app is ready, open it: ${dev?.openUrl ?? url}`);
+ } else out.human(readyLine({ url, openUrl: dev?.openUrl }));
  out.human(`RER_READY ${url}`);
  if(dev){
   if(dev.signedInAs)out.human(`RER_SIGNED_IN ${dev.signedInAs}`);
   else if(dev.ownerLeft)out.human(`No active owner remains in this app. Use ${rerInvocation()} dev --as PERSONA with an active operator, or ${rerInvocation()} reset --yes and ${rerInvocation()} setup for a new owner.`);
   out.human(`RER_OPEN ${dev.openUrl}`);
-  if (!root && !dev.native) out.human("Open that link on this computer. Its fragment holds this checkout's dev key, which the page keeps only as a cookie; never share the link.");
+  if (!root && !dev.native) out.human(new URL(dev.openUrl).hash.includes('rer-persona=') ? 'Open that link on this computer within 15 minutes; it signs in only that account. Never share it.' : "Open that link on this computer. Its fragment holds this checkout's dev key, which the page keeps only as a cookie; never share the link.");
+  if (!root && memberKeyLink(dev.openUrl)) out.human(MEMBER_KEY_NOTE);
  }
- if(ownerOpenUrl){out.human(`RER_OWNER_OPEN ${ownerOpenUrl}`);out.human('Native owner entry: open on this computer once within 15 minutes. The link is not saved.');}
+ // A native owner link of its own (demo) gets its own line; one that is the RER_OPEN link is not printed again.
+ if(ownerOpenUrl){if(ownerOpenUrl!==dev?.openUrl)out.human(`RER_OWNER_OPEN ${ownerOpenUrl}`);out.human(ownerOpenUrl===dev?.openUrl?'The RER_OPEN link is single-use native owner entry: open it on this computer within 15 minutes. It is not saved.':'Native owner entry: open on this computer once within 15 minutes. The link is not saved.');}
  if(siteUrl){if(!root)out.human(`Site: ${siteUrl}`);out.human(`RER_SITE ${siteUrl}`);}
  if(demo){out.human(`RER_DEMO_ENDS_ON_STOP ${demo.state}`);out.human(`This demo runs on its own data in that folder, which is deleted when it stops: ${rerInvocation()} demo --stop, Ctrl-C, or at its end (${demo.ends.slice(11,16)}). Public reads and checks run for real. This checkout's own data is untouched.`);}
 }
@@ -247,10 +249,14 @@ async function devReady(root,url,key,options,signal,store,startupLog){
  const as=options.as??'owner',persona=await resolvePersona(url,key,as,signal);
  // The owner persona names the owner the session will actually have (the
  // remaining owner once the setup owner has left), or none when none is left.
- const scoped=options.as!==undefined;
- const link=scoped?await personaOpenUrl(url,key,persona):openUrl(url,key,{path:'/__dev/key',as:persona.as});
- await ownerEntryReady(root,link,signal,store,{persona:scoped,startupLog});
- return {identity:true,signedInAs:persona.email??null,ownerLeft:as==='owner'&&!persona.email,openUrl:scoped?await personaOpenUrl(url,key,persona):link};
+ // --as gives a link bound to that one person when the app's entry page can
+ // redeem one; a seed whose dev layer predates those links takes the key link
+ // with `as`, the only entry its page opens.
+ const scoped=options.as!==undefined&&await entryRedeemsPersona(url,signal);
+ const link=()=>scoped?personaOpenUrl(url,key,persona):openUrl(url,key,{path:'/__dev/key',as:persona.as});
+ await ownerEntryReady(root,await link(),signal,store,{persona:scoped,startupLog});
+ // A fresh persona link after the probe, so its 15 minutes start now.
+ return {identity:true,signedInAs:persona.email??null,ownerLeft:as==='owner'&&!persona.email,openUrl:await link()};
 }
 async function checkedNativeEntry(root,issue,signal,store,startupLog){
  const link=await issue();

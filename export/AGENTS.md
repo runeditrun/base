@@ -76,8 +76,9 @@ project pins and the pnpm store its dependencies link from.
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. With dev identity, `dev` prints `RER_OPEN`: open it on this computer
-and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` and
-`dev --login` keeps automatic entry; treat the line as a credential). Mail is
+and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` or
+`dev --as THEIR_EMAIL` on the running checkout signs in a persona or an invited
+member instead; treat the line as a credential). Mail is
 silently suppressed in local dev and demo.
 An invited person chooses **Sign in as <name>** in operator access or at
 `/signin` to open `/app` with their role. In a fresh local browser profile, open
