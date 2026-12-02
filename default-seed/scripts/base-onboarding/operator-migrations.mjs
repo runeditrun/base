@@ -27,7 +27,8 @@ export async function migrateOperator(context, database) {
  try {
   await context.run(labels.migrate, 'node', [worker, path, state, inventory], {
    step: 'setup',
-   env: { ...process.env, WRANGLER_LOG: 'warn', WRANGLER_SEND_METRICS: 'false',
+   // D1 SQL needs no request metadata or application environment files.
+   env: { ...process.env, WRANGLER_LOG: 'warn', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false',
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false' },
    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
    onChild: child => child.on('message', message => { if (Number.isSafeInteger(message?.applied)) count = message.applied; }),
