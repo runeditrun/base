@@ -67,12 +67,14 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const secret = randomBytes(16).toString('hex');
  const token = 'ghp_' + randomBytes(18).toString('hex');
  const resolvedAdapter = join(await realpath(root), 'adapter.mjs');
+ // Diagnostics abbreviate the home directory when TMPDIR lives inside it.
+ const displayedAdapter = resolvedAdapter.replace(homedir() + '/', '~/');
  const install = () => spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'install', '--cwd', root], { cwd: dirname(root), encoding: 'utf8', timeout: 10000,
   env: { ...process.env, PWD: dirname(resolvedAdapter), RER_TEST_SECRET: secret } });
  await save(descriptor, undefined, `import './unavailable-adapter-input.mjs';\n`);
  const unresolved = install();
  assert.equal(unresolved.status, 2, unresolved.stderr);
- for (const messagePart of ['"adapter.mjs"', resolvedAdapter, 'unavailable-adapter-input.mjs']) assert.ok(unresolved.stderr.includes(messagePart));
+ for (const messagePart of ['"adapter.mjs"', displayedAdapter, 'unavailable-adapter-input.mjs']) assert.ok(unresolved.stderr.includes(messagePart));
  await save(descriptor, undefined, `throw new Error(${JSON.stringify(`Adapter input ${homedir()}/private.mjs rejected ${secret} ${token}\nPrivate detail below the first line`)});\n`);
  const redacted = install();
  assert.equal(redacted.status, 2, redacted.stderr);
@@ -81,7 +83,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  await rm(join(root, 'adapter.mjs'));
  const absent = install();
  assert.equal(absent.status, 3, absent.stderr);
- assert.ok(absent.stderr.includes(resolvedAdapter));
+ assert.ok(absent.stderr.includes(displayedAdapter));
  await save();
  // Missing actual exported implementation is a supply-chain failure, not a
  // declaration pin: keep the real refusal even when the declaration is valid.
