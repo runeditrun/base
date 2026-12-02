@@ -6,7 +6,9 @@ import { contact, sharedKeys } from './company.mjs';
 // rer setup commits them after it succeeds (setup-commit.mjs), so rer deploy
 // publishes them.
 // - src/branding.json (every foundation seed): the shared keys beside the name and
-//   colour setup already saves: timeZone, locale, currency and contact.
+//   colour setup already saves: timeZone, locale, currency and contact, plus name
+//   from company.name when the seed declares no name field and the file has none
+//   or still holds the seed's own name.
 // - src/first-run.json (a seed with a first-run hook commits it): what the seed
 //   takes, with its defaults, and what it opens:
 //     { "opens": "online booking at /book",
@@ -35,16 +37,23 @@ const describe = (value, label) => Array.isArray(value) ? `${plural(value.length
  : value && typeof value === 'object' ? `${label} ${Object.entries(value).map(([key, item]) => `${key} ${typeof item === 'object' && !Array.isArray(item) ? JSON.stringify(item) : ranges(item)}`).join(', ')}`
  : `${label} ${JSON.stringify(value)}`;
 
+const plain = value => String(value ?? '').trim().toLowerCase();
+const canSetBrandingName = (current, seedNames) => {
+ const existing = plain(current);
+ return !existing || seedNames.some(name => plain(name) === existing);
+};
+
 // Writes the company into the checkout and returns what an agent tells the owner.
-export async function writeCompany(root, company, assumed, { seedName, brandingName }) {
+export async function writeCompany(root, company, assumed, { seedName, seedNames = seedName ? [seedName] : [], brandingName } = {}) {
  const summary = { files: [], applied: [], assumed: [...assumed], notTaken: [] };
  const branding = await readJson(join(root, brandingPath));
  if (branding?.value && typeof branding.value === 'object' && !Array.isArray(branding.value)) {
   const people = contact(company);
-  const next = { ...branding.value, ...(brandingName ? { name: brandingName } : {}), timeZone: company.timeZone, locale: company.locale, currency: company.currency, ...(Object.keys(people).length ? { contact: people } : {}) };
+  const nextName = brandingName && canSetBrandingName(branding.value.name, seedNames) ? brandingName : undefined;
+  const next = { ...branding.value, ...(nextName ? { name: nextName } : {}), timeZone: company.timeZone, locale: company.locale, currency: company.currency, ...(Object.keys(people).length ? { contact: people } : {}) };
   await writeJson(join(root, brandingPath), branding, next);
   summary.files.push(brandingPath);
-  if (brandingName) summary.applied.push(`name ${JSON.stringify(brandingName)}`);
+  if (nextName) summary.applied.push(`name ${JSON.stringify(nextName)}`);
   summary.applied.push(`time zone ${company.timeZone}, locale ${company.locale}, currency ${company.currency}${Object.keys(people).length ? `, contact (${Object.keys(people).join(', ')})` : ''}`);
  }
  const firstRun = await readJson(join(root, firstRunPath));
