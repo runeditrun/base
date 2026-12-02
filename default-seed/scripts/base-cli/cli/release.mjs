@@ -66,7 +66,7 @@ export function releasePaths(args) {
  const cwd = args[index + 1];
  if (!cwd?.trim() || cwd.startsWith('--')) throw invalid('A directory is required for --cwd.');
  const before = args[index - 1];
- if (before?.startsWith('--') && !['--dry-run', '--clean-history', '--no-queue', '--local-verify', '--allow-placeholder-mark', '--key-stdin', '--tag'].includes(before)) throw invalid(`A value is required for ${before}.`);
+ if (before?.startsWith('--') && !['--help', '--dry-run', '--clean-history', '--no-queue', '--local-verify', '--allow-placeholder-mark', '--key-stdin', '--tag'].includes(before)) throw invalid(`A value is required for ${before}.`);
  const rest = [...args.slice(0, index), ...args.slice(index + 2)];
  const paths = new Set(['--repo', '--output', '--env-file', '--artifact', '--key-file', '--anchors', '--anchor-out']);
  return rest.map((arg, i) => arg && !arg.startsWith('--') && paths.has(rest[i - 1]) ? resolve(cwd, arg) : arg);

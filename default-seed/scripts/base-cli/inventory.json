@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g0e7f5ea0",
+  "cliVersion": "0.2.176-dev.g795aec59",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1167,7 +1167,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "dc62fbf819281641031ed8f1fddeff94a5e10b533b15de4c9009e7c1b6aa1da2"
+      "sha256": "f9f4bfa2ee0fcb4839941b10a49af25a462332c409a1cecbc368b0df7b4f5752"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
@@ -1371,7 +1371,7 @@
     },
     "cli/release.mjs": {
       "source": "cli/release.mjs",
-      "sha256": "d88c65bd67c111bd0b8a79329496d811ebf443c5198dc58de12c6d47f408d3c7"
+      "sha256": "a904a9453c421bbb6a44d2959f6b99d38e0812994e7499d94b96d545ae6a273d"
     },
     "cli/render-warmup.mjs": {
       "source": "cli/render-warmup.mjs",
