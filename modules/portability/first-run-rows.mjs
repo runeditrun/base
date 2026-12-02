@@ -1,5 +1,5 @@
-import { sha256 } from '../portability/hash.mjs';
-import { all, quote } from '../portability/storage.mjs';
+import { sha256 } from './hash.mjs';
+import { all, quote } from './storage.mjs';
 
 export const firstRunRows = 'rer_first_run_rows';
 export const createFirstRunRows = `CREATE TABLE IF NOT EXISTS ${firstRunRows} (
