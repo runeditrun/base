@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g0a91b03d",
+  "cliVersion": "0.2.176-dev.gb9689df9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -233,7 +233,7 @@
     },
     "private-files.mjs": {
       "source": "onboarding/private-files.mjs",
-      "sha256": "dc63b717a80d071d90390886bcd6a147e46dbfaa7c09d6e4fc4a6459a50bfee4"
+      "sha256": "84147044975dae0b9dfda0ebe9e5ca83aa8f2c6e63bfc0fdd005941788581831"
     },
     "private.mjs": {
       "source": "onboarding/private.mjs",
