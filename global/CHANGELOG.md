@@ -26,6 +26,11 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - The launcher now starts the pin's own dev server, then signs the person in with this rer's link, and proves the session the same way before it prints one RER_OPEN. A failed wait names the exchange it waited for and what it saw instead.
 - rer dev's owner-entry, server-ready, health and persona waits take the allowance the launch prints ("Allow up to 10 minutes", longer on a busy computer) instead of a fixed 60 s or 180 s.
 
+### A deploy to a custom domain waits out the edge roll after setup-token retirement
+
+- After rer retires the setup token (a secret change, so a new Worker version), and after a custom deploy hook's upload, /health on a custom domain can name the previous version for 1 to 2 minutes. Lamp on lamp.chargedesk.com exited 1 on three good rolls. rer now waits up to 3 minutes for a custom-domain origin. workers.dev keeps its 90 seconds.
+- A seed gets this when its rer pin moves to 0.2.177 or later.
+
 ### A restore keeps the seed's own data when it holds restored staff
 
 - A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
