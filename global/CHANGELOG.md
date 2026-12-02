@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.181
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A targeted Base refresh records exactly what it delivered
+
+- `rer refresh-base --copy` now records the Base bytes it delivered into the seed, with their file mode and the Base pin, so the seed's inventory matches its files. A seed whose inventory had gone stale was refused at publication (scratch Lodge); a refresh reconciles it and the scan passes. A seed's own Verify runs the offline inventory check in warning mode, because released seeds already carry drift.
+
 ## 0.2.180
 
 Signed: Run Edit Run fleet, 2026-12-02.
