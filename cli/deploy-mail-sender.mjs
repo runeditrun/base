@@ -43,7 +43,7 @@ export async function deployMailSender(input) {
 async function businessSender({ root, declaration, declarationPath, env, options, name, brandName, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const relay = relayDeclarations(declaration);
- if (options.dryRun || relay.some(item => !item)) return;
+ if (options.dryRun || declaration.send_email !== undefined || relay.some(item => !item)) return;
  if (secrets.some(item => CHOSEN.includes(item?.binding) && present(env[item.environment])) || CHOSEN.some(key => present(env[key]))) return;
  // Without Cloudflare access nothing is deployed: the deploy's own checks name what is missing.
  if (cloudflareCredentials.some(key => !present(env[key]))) return;
