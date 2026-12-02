@@ -216,8 +216,10 @@ Human dev output also prints one line `RER_SCHEDULED TIME "CRON" ok MSms` (or `f
 
 **Why `RER_OPEN` may carry the key.** `RER_DEV_KEY` admits only this checkout's loopback runtime and is never a deploy binding, so the line hands the person at this terminal the same authority as reading `.rer/local/`. The key travels only in the URL fragment: browsers never send a fragment to a server, proxy or log, and the page removes it from the address bar before trading it, through a same-origin POST to `/__dev/key`, for a host-only `HttpOnly; SameSite=Strict; Path=/` cookie. It never appears in a query string, captured log (rer redacts it), JSON progress event or file outside `.rer/local/`. Treat the line as a credential: do not paste it into chats, tickets or another machine.
 
-Setup prints `RER_SETUP_READY URL`, explains that `rer dev` opens the app signed
-in, and exits with no server left running. Build/install/verify/reset/deploy/export/import
+Setup prints `RER_SETUP_READY URL`, says what it proved (it built, its database is
+migrated, it started and answered its health check, its first owner was claimed)
+and that unchanged code needs nothing more run locally before `rer deploy`, explains
+that `rer dev` opens the app signed in, and exits with no server left running. Build/install/verify/reset/deploy/export/import
 print their verb, outcome and relevant safe path or URL. Dry-run deployment
 explicitly says no deployment occurred.
 
