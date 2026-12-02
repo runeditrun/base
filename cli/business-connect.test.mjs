@@ -71,7 +71,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
- const guard = await mkdtemp(join(tmpdir(), 'rer-grant-child-'));
+ const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
  const { origin, credential, seen, tasks } = await platform(t);

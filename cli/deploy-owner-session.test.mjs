@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { linkDependencies } from './dependencies.mjs';
@@ -66,7 +66,7 @@ test('deploy claims leave no live session, normal sign-in works, and browser cla
 });
 
 async function hostedRelink(t) {
- const root = await mkdtemp(join(tmpdir(), 'rer-hosted-link-'));
+ const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-hosted-link-')));
  t.after(() => rm(root, { recursive:true, force:true }));
  execFileSync('git', ['init', '-q'], { cwd:root });
  const origin = 'https://app.example.test', issuer = 'https://provider.example.test';
