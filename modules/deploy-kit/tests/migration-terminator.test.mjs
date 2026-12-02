@@ -125,7 +125,14 @@ test('a claimed migration whose effects are partly present, or cannot be checked
   assert.deepEqual((await migrate(api, id, [first, second])).applied, ['0002_lookup.sql'], 'with its effects undone it runs again');
   const third = named('0003_backfill.sql', "UPDATE source SET looked = 'yes' WHERE value = (SELECT value FROM missing);");
   await assert.rejects(migrate(api, id, [first, second, third]), /d1-import-failed/);
-  await assert.rejects(migrate(api, id, [first, second, third]), error => error.message === 'uncertain-migration-claim' && error.migrationClaim.present.length === 0);
+  await assert.rejects(migrate(api, id, [first, second, third]), error => {
+    assert.equal(error.message, 'uncertain-migration-claim');
+    assert.deepEqual(error.migrationClaim.present, []);
+    const message = migrationFailure(error);
+    assert.match(message, /compare the affected records with a verified backup/);
+    assert.doesNotMatch(message, /ask its owner/);
+    return true;
+  });
 });
 
 test('a seed-declared reviewed rewrite lets upgrades past a released migration proceed; undeclared changes stay refused', async t => {
