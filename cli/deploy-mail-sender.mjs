@@ -3,7 +3,6 @@ import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { hookState } from './deploy-hook-record.mjs';
 import { mailBusiness, rememberMailBusiness } from './deploy-mail-record.mjs';
 import { cloudflareCredentials } from './deploy-needs.mjs';
-import { switchableDefaults } from './deploy-settings.mjs';
 import { ApiError } from './business/api.mjs';
 import { toolRefusal } from './business/refusal.mjs';
 import { businessCommand } from './business/invocation.mjs';
@@ -27,18 +26,13 @@ export const relayDeclarations = declaration => RELAY.map(binding => (Array.isAr
  * settings}` for a fresh sender (values by environment name; `replace` names the relay settings the Worker already holds,
  * such as MAIL_PROVIDER=none from a deploy with mail off, which the upload would keep), or `{off: reason}` when no sender
  * could be had. `credentialNames` is a function returning the seed's declared mail credential secrets. With `firstDeployOnly`
- * (a routed pin older than the sender request) a Worker that already exists is not rer's to decide, and neither is a first
- * deploy that gets no sender from a seed that ships its own MAIL_PROVIDER default (Blotter's `none`): that default binds
- * on every deploy, as it did before rer asked. With no such default the first deploy is refused before anything is built:
- * rer's own MAIL_PROVIDER=none would be dropped by the pin's later plain deploys, which never ask again and refuse a
- * Worker left with mail off. Mail off on purpose is still MAIL_PROVIDER=none, as before. */
+ * (a routed pin older than the sender request), an existing Worker keeps its mail. A first deploy that gets no sender
+ * also returns undefined so the sign-in preflight evaluates the seed's mail settings and any selected Auth SSO install. */
 export async function deployMailSender(input) {
  const sender = await businessSender(input);
  if (!input.firstDeployOnly || !sender?.off) return sender;
- const reason = sender.off.replace(/[.\s]+$/, '').replace(/,? (?:and|then) deploy again$/, '');
- const shipped = (await switchableDefaults(input.declaration)).MAIL_PROVIDER;
- if (!present(shipped)) throw refuse(`No mail sender from Run Edit Run: ${reason}. To deploy, fix that and deploy again, supply this seed's own mail settings, or set MAIL_PROVIDER=none for mail off. Nothing was built or uploaded.`);
- input.report(`No mail sender from Run Edit Run: ${reason}. This seed's own default applies (MAIL_PROVIDER=${shipped}); rer asks for one only on the first deploy of a release this old.`);
+ const reason = sender.off.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[.\s]+$/, '').replace(/,? (?:and|then) deploy again$/, '');
+ input.report(`No mail sender from Run Edit Run: ${reason}. Continuing with this seed's own mail settings. This release asks for a sender only on its first deploy.`);
 }
 
 async function businessSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {

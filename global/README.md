@@ -298,9 +298,9 @@ connected to a Business it asks for day-one relay mail, or deploys with mail off
 when the seed signs its owner in without it. From pin 0.2.138 on, which first
 requested a Business sender, it does so on every deploy, as the pin did. Below
 0.2.138 it asks only on the first deploy, before the Worker exists: every
-released seed pinned there already sends through the relay. A first deploy that
-gets no sender there goes on with the seed’s own `MAIL_PROVIDER` default when its
-`deploy.json` ships one, and is otherwise refused before anything is built. A
+released seed pinned there already sends through the relay. If the first request
+returns no sender, rer reports why. The usual production sign-in checks then
+run with the seed’s own mail settings and any approved Auth SSO install. A
 Worker such a pin already deployed keeps the mail it holds, and no mail secret
 the owner did not supply is written; to move it to the relay, pass its answer in
 an owned 0600 file with `--env-file FILE`. For pins
