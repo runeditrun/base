@@ -10,6 +10,10 @@
 - A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, or when the account could not be closed, and `--json` gives the result as data.
 - The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone) and sends its "You were added" mail to no reserved example or test domain. Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
 
+### A held restored teammate gets no operator alerts, and seed guards cannot abort a restore
+
+- A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. A seed trigger that can refuse (Envelope's firm-work handover, Pegboard's goal-owner guard) stays down during the hold, so it cannot abort the restore. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
+
 ## 0.2.179
 
 Signed: Run Edit Run fleet, 2026-12-02.

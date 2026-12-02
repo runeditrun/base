@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g8b719f03",
+  "cliVersion": "0.2.179-dev.g63c838a9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5191,7 +5191,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "dec9a3ca25831657058a3eb9d3a8b42cf2c50dc5c64ac4d09e56cd2aed7fa18b"
+      "sha256": "1e188b628d2ba0d3fb078248df7648f244e9fa5c2aab4f9b77374f419cfd3f56"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5291,7 +5291,7 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "a11b456794b66bf68190e6449e342e2197d6d9a1978d9169611f0019dc0d3aa9"
+      "sha256": "9256469b2d46e4b89072adf981e7d510843a55572e85df0d8ca51b5f56bff5a7"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
@@ -5387,7 +5387,7 @@
     },
     "modules/portability/restored-staff.mjs": {
       "source": "modules/portability/restored-staff.mjs",
-      "sha256": "bd775abeedc603386265510fe29705d8fa9dc94be94e2b1fa566cd3c43f3b2e6"
+      "sha256": "56b375f6164e1e710ffb65ee0d81babd3fa5e2272d2bb82acf5cf1ff1bb13c68"
     },
     "modules/portability/schema-identity.mjs": {
       "source": "modules/portability/schema-identity.mjs",
