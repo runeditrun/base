@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.175
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer refresh-base --copy refreshes one Base copy, such as the agent door
+
+- `rer refresh-base --ref <Base commit of the rer pin> --copy src/modules/agent-door` refreshes only that recorded Base copy in a seed.
+- It names any other copy the refreshed one needs (for example `--copy src/modules/business-settings` for Blotter), and stops on any schema the seed owes, through edition-migrations consent.
+- It never writes a frozen copy through the workflow helpers.
+- The seed AGENTS.md describes the step beside the rer pin update. It reproduces Satchel's and Blotter's hand refreshes byte for byte. On Blotter it took agent-door conformance from 1266/1267 (BASE-AGENT-004.8.unbound failing) to 1267/1267.
+
 ## 0.2.174
 
 Signed: Run Edit Run fleet, 2026-12-02.
