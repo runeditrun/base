@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g68db07e6",
+  "cliVersion": "0.2.176-dev.gfded8b77",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -543,11 +543,11 @@
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
-      "sha256": "f07fc5149dcf41f700cabbad393c591d37e3419da7745dc7d1b571f7efe32e32"
+      "sha256": "b779aaa9cefaa1d8ea4d136ba44c8a6afdf958c3ac25cdac13777a7e6dd92e46"
     },
     "cli/business/agent-output.mjs": {
       "source": "cli/business/agent-output.mjs",
-      "sha256": "565935ef4df77e634668c6b5e7c4200b0d250853a571334db1ade5027a502661"
+      "sha256": "205dc88a9107095339aa3774fabe6a30dd7cdbc013daddff42cedf2a7511bcb8"
     },
     "cli/business/agent-table.mjs": {
       "source": "cli/business/agent-table.mjs",

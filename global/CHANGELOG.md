@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A verb the owner has not granted prints Business's own reason first
+
+- `rer business` printed every `action_not_granted` refusal as "The owner grants it in Business, under Computers: <page>" and put Business's own reason after it, so a move-in refusal sent the owner to Computers when the platform's message named Setup's Move data in tick and the seed's importer. Business's message is now the whole line; the Computers line is printed only when Business gave no reason.
+
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 
 - rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.
