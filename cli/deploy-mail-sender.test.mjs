@@ -23,7 +23,7 @@ function businessDoor(origin, keyFor) {
   calls.push(body.params);
   if (body.params.name === 'read_handover') return rpc(body.id, { isError: false, structuredContent: { owner_email: 'owner@clinic.test', ...(senders.listed && { mail_senders: senders }) } });
   return rpc(body.id, { isError: false, structuredContent: { tool: body.params.arguments.tool, address: body.params.arguments.address, recipient: 'owner@clinic.test', replaced: false,
-   settings: { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send` }, secret: { MAIL_API_KEY: keyFor(calls.filter(call => call.name === 'mail.sender').length) } } });
+   settings: { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, TEXT_RELAY_URL: `${origin}/api/managed-mail/text`, MAIL_SUBSCRIBE_SITE_KEY: '0x4AAAAAAAsubscribeFixture' }, secret: { MAIL_API_KEY: keyFor(calls.filter(call => call.name === 'mail.sender').length) } } });
  };
  return { calls, fetch, senders };
 }
@@ -66,10 +66,10 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const home = await mkdtemp(join(tmpdir(), 'rer-business-'));
  t.after(() => rm(home, { recursive: true, force: true }));
  await mkdir(join(home, 'credentials'), { mode: 0o700 });
- const names = ['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR', 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'PUBLIC_ORIGIN'], before = names.map(name => [name, process.env[name]]);
+ const names = ['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR', 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY', 'PUBLIC_ORIGIN'], before = names.map(name => [name, process.env[name]]);
  t.after(() => { for (const [name, value] of before) value === undefined ? delete process.env[name] : process.env[name] = value; });
  Object.assign(process.env, { RER_BUSINESS_STATE_DIR: join(home, 'state'), RER_BUSINESS_CREDENTIAL_DIR: join(home, 'credentials') });
- for (const name of ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'PUBLIC_ORIGIN']) delete process.env[name];
+ for (const name of ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY', 'PUBLIC_ORIGIN']) delete process.env[name];
  const origin = 'https://business.example.test', keyFor = count => String(count).padStart(43, 'k'), key = keyFor(1), door = businessDoor(origin, keyFor);
  let discardScheduleWrite = false;
  globalThis.fetch.mock.mockImplementation((input, init = {}) => {
@@ -107,7 +107,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(asked.length, 1);
  assert.equal(asked[0].arguments.tool, 'fixture');
  assert.match(asked[0].arguments.address, /^https:\/\/[a-z0-9-]+\.fixture-account\.workers\.dev$/);
- assert.deepEqual(held(), { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, MAIL_API_KEY: key });
+ // The rest of the answer (text relay, subscribe sitekey) reaches the Worker too, so its visitors can be confirmed.
+ assert.deepEqual(held(), { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, MAIL_API_KEY: key,
+  TEXT_RELAY_URL: `${origin}/api/managed-mail/text`, MAIL_SUBSCRIBE_SITE_KEY: '0x4AAAAAAAsubscribeFixture' });
  assert.deepEqual(schedules(), crons.toSorted());
  // The key reaches only the Worker's secret: never the output, the deploy records or the Business state.
  assert.ok(!on.text.includes(key));
