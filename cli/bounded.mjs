@@ -15,7 +15,7 @@ export async function boundedCommand(project,options,argv,out){
  if(!['install','setup','build','verify','deploy','export','import','size'].includes(options.verb))return null;
  const {commandPolicy,queuedCommand,queueLabel,maxWaitSeconds}=await shared('queue.mjs');
  const {localOperationMessage}=await shared('local/operation.mjs');
- const childArgs=checkoutArgs(argv,options);
+ const childArgs=checkoutArgs(argv,options,project.root);
  const directory=await mkdtemp(join(tmpdir(),'rer-bounded-'));
  let policy,store,result,finalEvent,errorEvent,buffer='';const unclosed=[];
  const cancellation=new AbortController();

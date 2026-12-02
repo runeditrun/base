@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
+import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
@@ -82,7 +83,7 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
 
 test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv for verify and dev', async t => {
  const p = await project(t);
- const args = ['two words', '; touch injected', '$(printf injected)', '--unknown-option', '--json'];
+ const args = ['two words', '; touch injected', '$(printf injected)', '--unknown-option', '--cwd', 'project-owned', '--json'];
  const result = p.run(['verify', '--json', '--', ...args]);
  assert.equal(result.status, 0, result.stderr);
  const output = events(result); assert.equal(output.length, 1); assert.equal(output[0].event, 'result');
@@ -112,7 +113,78 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  const size = run(join(p.root, '..'), ['size', '--migrations', 'migrations', '--cwd', p.root, '--statements', 'statements.json', '--json'], cli, p.env);
  assert.equal(size.status, 0, size.stdout + size.stderr);
  assert.deepEqual(events(size).at(-1).statements.map(({ name, ok }) => ({ name, ok })), [{ name: 'readings', ok: true }]);
+ await childCheckoutLink(t);
 });
+
+async function childCheckoutLink(t) {
+ const caller = await mkdtemp(join(tmpdir(), 'rer-queued-checkout-'));
+ t.after(() => rm(caller, { recursive: true, force: true }));
+ const env = await isolatedQueue(t, { ...environment(), RER_JOBS_SLOTS: '1', RER_JOBS_POLL_MS: '50' });
+ const { createQueue } = await import('../modules/job-queue/index.mjs');
+ const queue = await createQueue({ env });
+ const stop = new AbortController();
+ const first = join(caller, 'first'), second = join(caller, 'second'), selected = join(caller, 'selected');
+ for (const [root, status] of [[first, 0], [second, 17]]) {
+  await mkdir(root);
+  await writeFile(join(root, 'task.mjs'), `process.exit(${status});`);
+  await writeFile(join(root, 'OPERATIONS.json'), JSON.stringify({
+   version: 2, project: 'example/seed', runtime: { requirements: [] }, requiredEnvironment: [],
+   commands: { verify: { argv: ['node', 'task.mjs'], inputs: ['task.mjs'], effects: 'Check the selected checkout.' } },
+  }));
+ }
+ await symlink(first, selected, 'dir');
+ const { promise: admitted, resolve: admit } = Promise.withResolvers();
+ const blockedUntil = AbortSignal.any([stop.signal, AbortSignal.timeout(20000)]);
+ const blocker = queue.run([process.execPath, '-e', 'setInterval(() => {}, 1000)'], { cwd: caller, env, signal: blockedUntil, onStarted: admit });
+ try {
+  const result = await Promise.race([admitted, blocker]);
+  assert.equal(result?.repository, await realpath(caller));
+  const child = spawn(process.execPath, [cli, 'verify', '--cwd', 'selected', '--json'], {
+   cwd: caller, env, stdio: ['ignore', 'pipe', 'pipe'], signal: AbortSignal.timeout(20000),
+  });
+  const closed = once(child, 'close');
+  void closed.catch(() => {});
+  let stderr = '', swapped = false;
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  for await (const line of createInterface({ input: child.stdout })) {
+   if (JSON.parse(line).event === 'waiting' && !swapped) {
+    await rm(selected);
+    await symlink(second, selected, 'dir');
+    swapped = true;
+    stop.abort('SIGTERM');
+   }
+  }
+  assert.equal(swapped, true, stderr);
+  assert.equal((await closed)[0], 0, stderr);
+ } finally {
+  stop.abort('SIGTERM');
+  try { await blocker; } finally { await queue.close(); }
+ }
+ await rm(selected);
+ await symlink(first, selected, 'dir');
+ await writeFile(join(first, '.node-version'), process.versions.node + '\n');
+ const restart = join(caller, 'restart.mjs');
+ await writeFile(restart, `
+  import { unlinkSync, symlinkSync } from 'node:fs';
+  import { main } from ${JSON.stringify(new URL('./main.mjs', import.meta.url).href)};
+  import { parse } from ${JSON.stringify(new URL('./parse.mjs', import.meta.url).href)};
+  import { selectNodeRuntime } from ${JSON.stringify(new URL('./node-runtime.mjs', import.meta.url).href)};
+
+  const argv = process.argv.slice(2);
+  if (process.env.RER_NODE_BINARY) process.exitCode = await main();
+  else {
+   Object.defineProperty(process.versions, 'node', { value: '20.0.0' });
+   const result = await selectNodeRuntime(parse(argv), argv, { event() {
+    unlinkSync(${JSON.stringify(selected)});
+    symlinkSync(${JSON.stringify(second)}, ${JSON.stringify(selected)}, 'dir');
+   } });
+   process.exitCode = result.exitCode;
+  }
+ `);
+ const restarted = run(caller, ['verify', '--cwd', 'selected', '--json'], restart, { ...env, CI: 'true', PATH: `${dirname(process.execPath)}:${env.PATH}` });
+ assert.ifError(restarted.error);
+ assert.equal(restarted.status, 0, restarted.stdout + restarted.stderr);
+}
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
  const p = await project(t);

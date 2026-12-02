@@ -13,16 +13,16 @@ import { waitingLine } from '../modules/job-queue/waiting.mjs';
 // The actual dispatcher owns the server, registry and shutdown. Only its
 // lifetime changes: its parent follows private JSON events until readiness,
 // then leaves that process serving. A failed/interrupted start stops its child.
-export async function detachedServer(options, argv, out) {
+export async function detachedServer(project, options, argv, out) {
  const {privateDirectory} = await shared('private-files.mjs');
- const directory = await privateDirectory(options.cwd,['.rer','local']);
+ const directory = await privateDirectory(project.root,['.rer','local']);
  const log = join(directory,`${options.verb}-launch-${randomUUID()}.log`), handle = await open(log,'wx',0o600);
- const args = checkoutArgs(argv, options).filter(arg => !['--detach','--foreground','--json'].includes(arg));
+ const args = checkoutArgs(argv, options, project.root).filter(arg => !['--detach','--foreground','--json'].includes(arg));
  let child, exit, spawnError, keep = false;
  const stop = () => child?.kill('SIGTERM');
  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,stop);
  try {
-  child = spawn(process.execPath,['--',fileURLToPath(new URL('../bin/rer.mjs',import.meta.url)),...args,'--foreground','--json'], {cwd:options.cwd, env:process.env, detached:true, stdio:['ignore',handle.fd,handle.fd]});
+  child = spawn(process.execPath,['--',fileURLToPath(new URL('../bin/rer.mjs',import.meta.url)),...args,'--foreground','--json'], {cwd:project.root, env:process.env, detached:true, stdio:['ignore',handle.fd,handle.fd]});
   child.once('error',error => {spawnError=error;exit=1;});
   child.once('exit',(code,signal) => {exit=code ?? (signal ? 128 : 1);});
   await handle.close();
