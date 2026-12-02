@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.177
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer dev --as signs in on seeds pinned to older rer, and names who can open the app
+
+- A checkout pinned to rer 0.2.123 through 0.2.168 now starts `rer dev --as` with the launcher's own dispatcher when the launcher is newer. Those pins always opened a `#rer-persona=` link that a seed's older copied dev layer never reads, so the fragment stayed and nobody was signed in. The pin still runs install, setup and every other verb.
+- `rer dev --as owner` on such a seed now prints the dev-key link for the owner, instead of crashing after ready.
+- When the app signs a persona in and then answers 401 or 403 on three pages in a row, rer stops at once with `persona_refused` and names the personas that do open the app. Before, it waited 60 to 180 s and gave an opaque error.
+
 ## 0.2.176
 
 Signed: Run Edit Run fleet, 2026-12-02.
