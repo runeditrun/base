@@ -454,6 +454,15 @@ the deploy says why in one line: a seed with `mailOffSignIn` then deploys with
 `MAIL_PROVIDER=none`, and any other seed keeps the refusal above. A later deploy
 from a connected computer switches a held `MAIL_PROVIDER=none` to the relay.
 
+**Mail to a company's customers through Cloudflare.** After `mail.domain`
+answers `ready`, merge its `binding.wrangler.send_email` into the top level of
+the seed's `deploy.json` and its `settings` into `vars`. Deploy that committed
+configuration with `rer deploy`. The same Worker upload binds `EMAIL`, keeps
+the answer's sender and recipient restrictions, and sets `MAIL_PROVIDER=cloudflare`
+and `MAIL_FROM`. The seed must send through `env.EMAIL`. The binding needs no
+mail API key. For unverified recipients the company needs Workers Paid, its own
+active Cloudflare zone, and Email Sending scope on its Cloudflare connection.
+
 A seed can opt into a switchable public selector with one `deploy.json` edit:
 
 ```json

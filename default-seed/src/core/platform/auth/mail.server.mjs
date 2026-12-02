@@ -55,7 +55,7 @@ export function operatorMail(env) {
         mode: 'production',
         apiKey: env.MAIL_API_KEY,
         ...(env.MAIL_PROVIDER === 'cloudflare' ? { accountId: env.MAIL_ACCOUNT_ID } : {}),
-      }).send(message)
+      }, env.MAIL_PROVIDER === 'cloudflare' ? { EMAIL: env.EMAIL } : {}).send(message)
     },
   })
 }
