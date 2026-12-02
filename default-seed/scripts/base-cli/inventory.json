@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g674b0ec4",
+  "cliVersion": "0.2.178-dev.g6e10579f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1071,7 +1071,7 @@
     },
     "cli/export-summary.mjs": {
       "source": "cli/export-summary.mjs",
-      "sha256": "df41710ba0b78d629237500a7b222c8afd851fedcf1bc3861c7d2a7a735fc31d"
+      "sha256": "323005b135f290f737c98f1460df3395c529b761de2ee33403d40e280d26972e"
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
