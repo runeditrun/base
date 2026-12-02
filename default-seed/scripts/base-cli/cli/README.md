@@ -664,9 +664,10 @@ For seeds using the standard owner deploy controller, pass an owned 0600 JSON
 file with `rer deploy --answers FILE --env-file deploy.env`. The file uses the
 same installer field names and optional `company` object as `rer setup --answers`.
 An absolute path can point outside the checkout. A relative path starts at the
-checkout root. Use `--env-file` for hosting settings such as Cloudflare credentials
-and mail. If both inputs set the owner email, they must agree. Explicit deployment
-settings from `--env-file` take priority over other overlapping answer bindings.
+checkout root. The answers file accepts owner identity and public installer
+fields. Use `--env-file` for hosting settings such as Cloudflare credentials
+and mail, and leave generated credentials to rer. If the caller environment or
+`--env-file` also sets an answer's deploy binding, the values must agree.
 
 Add `--dry-run` for an offline build and a list of accepted field names.
 The production checks and build use the mapped branding and first-run content.
