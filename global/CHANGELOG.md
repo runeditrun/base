@@ -20,6 +20,12 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - Install hints and other follow-up commands print the running rer version (`@runeditrun/rer@0.2.177 run SCRIPT`), not `@latest`. A seed pinned to 0.2.161 printed `@latest`, and so did the dispatcher when it started without `RER_LAUNCHER_VERSION`.
 - For first-party package pins older than 0.2.163, the launcher runs `install` with its own dispatcher.
 
+### rer dev --as signs the person in on seeds pinned to 0.2.123-0.2.168
+
+- On a seed pinned to rer 0.2.123-0.2.168 whose dev layer reads only `#rer-dev` links (Vane v0.1.3 on 0.2.158), `rer dev --detach --as NAME` waited out the owner-entry probe and signed nobody in. The pin always sent a `#rer-persona` link, which that page never redeems.
+- The launcher now starts the pin's own dev server, then signs the person in with this rer's link, and proves the session the same way before it prints one RER_OPEN. A failed wait names the exchange it waited for and what it saw instead.
+- rer dev's owner-entry, server-ready, health and persona waits take the allowance the launch prints ("Allow up to 10 minutes", longer on a busy computer) instead of a fixed 60 s or 180 s.
+
 ### A restore keeps the seed's own data when it holds restored staff
 
 - A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
