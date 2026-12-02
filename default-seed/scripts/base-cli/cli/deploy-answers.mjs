@@ -6,14 +6,24 @@ import { firstRunTakes, heldAnswers } from './seed-defaults.mjs';
 import { contained } from './project.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { mailbox, validOwnerName } from './parse.mjs';
+import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
 
-export async function readDeployAnswers(project, options) {
+export const deploymentOnlyAnswer = name => /^(?:CLOUDFLARE_|CF_|MAIL_|TEXT_RELAY_URL$)/i.test(name) || MAIL_INPUTS.includes(name);
+
+export function checkAnswerConflict(key, answer, explicit, normalize = value => value) {
+ if (explicit !== undefined && normalize(explicit) !== normalize(answer))
+  throw invalid(`Answer field ${key} conflicts with the deployment environment or --env-file. Supply one consistent value before deploy.`);
+}
+
+export async function readDeployAnswers(project, options, callerEnv) {
  const seed = project.setupSeed;
  if (!seed) throw refuse('--answers requires a first-party app with a setup manifest.');
  await contained(project.root, firstRunPath, { optional: true });
  const { takes } = await firstRunTakes(project.root);
  const { answers, company, inside, accepted, unknown } = await readSetupAnswerFile(project, seed, options.answers, { takes });
  if (unknown.length) throw invalid(`Unknown answer fields: ${unknown.join(', ')}. Use rer-setup.json field names or --env-file for deployment settings.`);
+ const deploymentOnly = Object.keys(answers).filter(key => deploymentOnlyAnswer(key) || seed.model.fields[key]?.type === 'password');
+ if (deploymentOnly.length) throw invalid(`Deployment settings in answers file: ${deploymentOnly.join(', ')}. Supply deployment settings through --env-file and let rer manage generated secrets.`);
  const { email, name } = setupAnswerNames(project);
  if (Object.hasOwn(answers, email)) {
   if (!mailbox(answers[email])) throw invalid('Provide a valid plain owner mailbox.');
@@ -36,7 +46,7 @@ export async function readDeployAnswers(project, options) {
    ...companyFileInputs(project, company?.given, effective), brandingName: brandName, primaryColor: answers.PRIMARY_COLOR,
   }));
  }
- return { answers, email, inside, accepted, files, brandName, company: company?.given };
+ return { answers, email, name, callerEnv, inside, accepted, files, brandName, company: company?.given };
 }
 
 export function answerValues(input) {

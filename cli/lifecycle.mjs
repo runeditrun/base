@@ -33,17 +33,17 @@ export async function runCommand(project, options, out) {
   const { validateDeployOptions } = await import('./deploy-command.mjs');
   validateDeployOptions(options);
   const { withDeployEnvironment } = await import('./deploy-inputs.mjs');
-  return withDeployEnvironment(project, options, out, async redaction => {
+  return withDeployEnvironment(project, options, out, async (redaction, callerEnv) => {
    const { readDeployBrand } = await import('./deploy-brand.mjs');
    const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
    const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
-   return runLifecycle(project, options, out, redaction, brand);
+   return runLifecycle(project, options, out, redaction, brand, callerEnv);
   });
  }
  return runLifecycle(project, options, out);
 }
 
-async function runLifecycle(project, options, out, deployRedaction, brand) {
+async function runLifecycle(project, options, out, deployRedaction, brand, callerEnv) {
  if (project.profile === 'first-party' && ['build','deploy'].includes(options.verb) && !options.demo && !options.site && process.env.RER_DEMO) throw refuse('Production build and deploy refuse the local-only RER_DEMO environment binding. Unset it before retrying.');
  if(project.profile==='first-party'&&options.verb==='outbox')throw refuse(`Captured mail has been retired: local sign-in needs no mail. Run ${rerInvocation()} dev and open its RER_OPEN link; to sign in as an invited member, run ${rerInvocation()} dev --as THEIR_EMAIL.`);
  // rer dev is the real install unless --demo: a RER_DEMO the checkout's settings files hand Wrangler would lift the owner's fences.
@@ -117,7 +117,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
   }
   if (options.answers && options.verb === 'deploy') {
    const { readDeployAnswers, answerValues } = await import('./deploy-answers.mjs');
-   answerInput = await readDeployAnswers(project, options);
+   answerInput = await readDeployAnswers(project, options, callerEnv);
    store.addSecrets(answerValues(answerInput));
    if (options.dryRun) {
     if (options.json) out.event('deploy-answers', { names: answerInput.accepted });
