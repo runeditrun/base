@@ -99,7 +99,7 @@ export function deploymentWorker(declaration, options) {
 }
 
 async function deployScoped(context) {
- const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [] } = context;
+ const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [], answerInput } = context;
  validateDeployOptions(options);
  try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
  const { path, value: declaration } = context.dryRunTarget ?? await declarationFor(root, adapter);
@@ -110,6 +110,11 @@ async function deployScoped(context) {
    throw error;
   }
  }
+ const routed = await pinnedOwnerController(root, adapter.deploy);
+ if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
+  throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
+ if (answerInput && !routed && !adapter.deploy.acceptsDeployAnswers)
+  throw refuse('This deploy hook does not accept --answers. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  // Check the selected environment's custody before policy, builds or hooks run.
  if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
  const local = localOnlyBinding(declaration, localOnlyKeys);
@@ -119,7 +124,7 @@ async function deployScoped(context) {
  await enforceDeployPolicy({ ...context, declaration, declarationPath: path, settings });
  // Required secrets have been checked; retain the production sign-in guidance.
  const dryRun = async (result, ownerInput, { planned = true } = {}) => {
-  const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+  const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
   const plan = result?.plan ?? (!planned ? undefined : (await owner(['local-plan', '--declaration', path, '--environment', options.environment ?? 'production', ...await deployProductArguments(root, deployProductDirectory(declaration))], production.env, { cwd: root, localOnlyKeys })).plan);
   result = { ...result, dryRun: true, deployed: false, providerChecked: false, plan };
   // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
@@ -140,9 +145,6 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(uncommitted?.paths.length ? { uncommitted: uncommitted.paths } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
- const routed = await pinnedOwnerController(root, adapter.deploy);
- if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
-  throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  const deploy = routed
   ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
   : adapter.deploy.bind(adapter);
@@ -164,17 +166,17 @@ async function deployScoped(context) {
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
  if (adapter.deploy.managesHostedOwner) {
   if (!options.dryRun) return runHook(context);
-  const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+  const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
   const ownerInput = await deployOwnerInput({ ...context, declaration, env });
   const result = await runHook({ ...context, input: ownerInput.input });
   return dryRun(result, ownerInput);
  }
  const productDirectory = deployProductDirectory(declaration);
- const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+ const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
  const { mailOff } = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
  const sourceSha = options.dryRun ? undefined : committedSource(root, options);
  const ownerInput = await deployOwnerInput({ ...context, declaration, env: production.env });
- const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+ const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
  if (ownerInput.displayName !== undefined) env[adapter.input?.names?.name ?? 'displayName'] = ownerInput.displayName;
  const { createRedaction } = await shared('redaction.mjs');
  const redaction = createRedaction();

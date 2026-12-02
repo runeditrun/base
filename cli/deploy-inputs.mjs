@@ -6,7 +6,10 @@ import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDepl
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
-import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
+import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
+import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs';
+import { postalAddressLine } from './setup-postal-address.mjs';
+import { savedSetupAnswers } from './setup-answers.mjs';
 
 // The values a Workers deploy reads for its declared secrets: this process's
 // environment, then the --env-file (which wins), then what rer supplies itself:
@@ -14,10 +17,10 @@ import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
 // the value kept for this environment (deploy-secrets.mjs), else a fresh one
 // (`generated`; always fresh for the one-time setup token and --rotate-secret).
 // The owner kit sends a value only to a Worker that lacks that secret.
-export async function deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys = [] }) {
+export async function deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys = [], answerInput }) {
  const env = { ...process.env }, supplied = [];
+ let values = {};
  if (options.envFile) {
-  let values;
   try { values = await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
   catch (error) {
    if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
@@ -27,6 +30,33 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   Object.assign(env, values);
  }
  await applyPublicAssignments(env, options, declaration, setupManifest);
+ if (answerInput) {
+  const { answers, email, name, callerEnv, postalAddress } = answerInput;
+  const checkExplicit = (key, setting, value, normalize) => {
+   checkAnswerConflict(key, value, callerEnv[setting], normalize);
+   checkAnswerConflict(key, value, values[setting], normalize);
+  };
+  if (Object.hasOwn(answers, name)) checkExplicit(name, name, answers[name], value => value.trim());
+  const postal = new Set(postalAddress ? postalAddressInputs(declaration, setupManifest)
+   .filter(({ binding }) => !Object.hasOwn(answers, binding)).map(({ binding }) => binding) : []);
+  const savedPostal = postal.size ? await savedSetupAnswers({ root }, { safeKeys: [...postal] }) : undefined;
+  for (const item of declaration.secrets ?? []) {
+   if (typeof item?.environment !== 'string') continue;
+   const { binding, environment } = item, fromPostal = postal.has(binding);
+   if (!fromPostal && !Object.hasOwn(answers, binding)) continue;
+   // Only a manifest-declared postal address may fill the newsletter address
+   // binding. An answer cannot set mail routing or provider credentials.
+   if (deploymentOnlyAnswer(environment) && !(fromPostal && environment === 'MAIL_PHYSICAL_ADDRESS'))
+    throw invalid(`Answer field ${binding} maps to a deployment setting. Use --env-file for deployment settings.`);
+   const key = fromPostal ? `company.address (${environment})` : binding;
+   const value = fromPostal ? postalAddress : answers[binding];
+   const normalize = fromPostal ? postalAddressLine : binding === email ? value => value.trim().toLowerCase() : undefined;
+   checkExplicit(key, environment, value, normalize);
+   checkAnswerConflict(key, value, savedPostal?.[binding], normalize, 'the saved setup address');
+   env[environment] = value;
+   supplied.push(binding);
+  }
+ }
  const originSetting = declaration.publicOriginSetting;
  if (originSetting !== undefined && env[originSetting] === undefined && settings) {
   const { readSettings } = await shared('adapter-settings.mjs');
@@ -99,7 +129,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
   if (options.json) out.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out.progress(`${message}\n`);
  }
  Object.assign(process.env, env);
- try { return await run(redaction); }
+ try { return await run(redaction, saved); }
  catch (error) { if (typeof error?.message === 'string') error.message = redaction.redact(error.message); throw error; }
  finally {
   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
@@ -109,7 +139,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

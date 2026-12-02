@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { firstRunPath } from './company-files.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { invalid, RerError } from './errors.mjs';
 
@@ -35,8 +36,8 @@ async function legacyGroups(root, takes) {
  return seed?.id === 'errors-workbench' ? [names] : [];
 }
 
-export const firstRunTakes = async root => {
- const firstRun = await readJson(join(root, 'src/first-run.json'));
+export const firstRunTakes = async (root, staged) => {
+ const firstRun = staged === undefined ? await readJson(join(root, firstRunPath)) : JSON.parse(staged);
  const takes = firstRun?.takes && typeof firstRun.takes === 'object' && !Array.isArray(firstRun.takes) ? firstRun.takes : {};
  const requiresAny = firstRun?.requiresAny === undefined ? await legacyGroups(root, takes) : firstRun.requiresAny;
  if (!Array.isArray(requiresAny) || requiresAny.some(group => !Array.isArray(group) || group.length < 2 ||
@@ -60,7 +61,7 @@ const plain = value => String(value ?? '').trim().toLowerCase();
 // Each company requirement that setup has yet to satisfy, with the
 // answers-file line that sets it. `answers` are the setup answers this checkout
 // holds (declared defaults, then its committed brand, then saved setup answers).
-export async function seedDefaults(root, manifest, answers, active = () => true) {
+export async function seedDefaults(root, manifest, answers, active = () => true, staged) {
  const own = await seedName(root), found = [], company = await companyFields(manifest?.fields ?? []);
  for (const { field, role } of company) {
   if (!active(field.name)) continue;
@@ -68,9 +69,9 @@ export async function seedDefaults(root, manifest, answers, active = () => true)
   const label = `${field.name} (${field.label ?? role})`;
   if (empty(value)) found.push({ name: field.name, line: `${label} is empty`, set: `{"${field.name}": "<the company's ${role}>"}` });
   else if (role === 'name' && [own, field.default].some(name => name && plain(name) === plain(value)))
-   found.push({ name: field.name, line: `${label} is ${JSON.stringify(value)}, the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
+   found.push({ name: field.name, line: `${label} is the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
  }
- const { takes, required, requiresAny, content, nameAssumed } = await firstRunTakes(root);
+ const { takes, required, requiresAny, content, nameAssumed } = await firstRunTakes(root, staged);
  const seedNames = [own, manifest?.title].filter(Boolean).map(plain);
  // Older setup runs did not record whether the saved name was assumed.
  const seedNameUsed = (key, value) => key === 'name' && (nameAssumed ?? seedNames.includes(plain(value)));
@@ -102,18 +103,18 @@ function seedDefaultsMessage(found, again, warning) {
   ...found.map(item => item.input ? `- ${item.line}: set a company name in ${item.input}`
    : `- ${item.line}: set it with ${setup}, FILE holding ${item.set}`),
   ...(warning ? ['Add --allow-seed-defaults to suppress this notice.'] : [
-   `Answer them in one owner-only JSON file (chmod 600 FILE), run that setup, then deploy again: ${again}`,
+   `Answer them in an owner-only JSON file (chmod 600 FILE) and run ${again}.`,
    `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`])].join('\n');
 }
 
-export async function refuseSeedDefaults(project, options, out, brand) {
+export async function refuseSeedDefaults(project, options, out, brand, answerInput) {
  if ((options.environment ?? 'production') !== 'production' || options.allowSeedDefaults || !project.setupSeed) return;
  const { deployAgain } = await import('./deploy-inputs.mjs');
- const answers = await heldAnswers(project, project.setupSeed);
+ const answers = { ...await heldAnswers(project, project.setupSeed), ...answerInput?.answers };
  const input = `${options.envFile}.brand.json`;
  const display = brand ? (await companyFields(project.setupSeed.manifest.fields)).filter(({ role }) => role === 'name').map(({ field }) => field.name) : [];
  for (const name of display) answers[name] = brand.name;
- const found = await seedDefaults(project.root, project.setupSeed.manifest, answers, name => project.setupSeed.model.fieldVisible(name, answers));
+ const found = await seedDefaults(project.root, project.setupSeed.manifest, answers, name => project.setupSeed.model.fieldVisible(name, answers), answerInput?.files[firstRunPath]);
  if (brand) {
   const own = await seedName(project.root) ?? project.setupSeed.manifest.title;
   for (const answer of found) if (!answer.firstRunKeys && display.includes(answer.name)) answer.input = input;
@@ -122,7 +123,7 @@ export async function refuseSeedDefaults(project, options, out, brand) {
  }
  if (!found.length) return;
  const warning = !found.some(item => item.firstRunKeys);
- const message = seedDefaultsMessage(found, deployAgain(options), warning);
+ const message = seedDefaultsMessage(found, deployAgain({ ...options, answers: options.answers ?? 'FILE' }), warning);
  const names = found.flatMap(item => item.firstRunKeys ?? item.name);
  if (!warning) throw new RerError('seed_defaults', message, 4, { seedDefaults: names });
  if (options.json) out.event('warning', { code: 'seed_defaults', names, message }); else out.progress(`${message}\n`);

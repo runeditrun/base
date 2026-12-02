@@ -1,7 +1,7 @@
 import { productionSender } from './fixtures/production-sender.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, readFile, access, mkdir, rm } from 'node:fs/promises';
+import { writeFile, readFile, access, chmod, mkdir, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
@@ -323,6 +323,66 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify({...declaration,vars:{...declaration.vars,RER_DEMO:'1'}}));
  for(const flags of [[],['--dry-run']])assert.match(error(await seed.run(['deploy','--env-file','production.env',...flags],4)).message,/local-only key RER_DEMO/);
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
+ const postalManifest = JSON.parse(manifest);
+ postalManifest.fields.push({ name: 'MAIL_PHYSICAL_ADDRESS', kind: 'text', label: 'Newsletter address', prefill: 'company-address' });
+ await writeFile(manifestPath, JSON.stringify(postalManifest));
+ await writeFile(declarationPath, JSON.stringify({
+  ...declaration, secrets: [...declaration.secrets, { binding: 'MAIL_PHYSICAL_ADDRESS', environment: 'MAIL_PHYSICAL_ADDRESS' }],
+ }));
+ const legacyFirstRun = await readFile(firstRunPath, 'utf8');
+ await firstRun({name:title,website:'https://example.test'});
+ const originalFirstRun = await readFile(firstRunPath, 'utf8');
+ const brandingPath = join(seed.root, 'src/branding.json');
+ const originalBranding = await readFile(brandingPath, 'utf8');
+ const answersFile = join(seed.root, 'answers.json');
+ const answers = {
+  OWNER_EMAIL: 'roster-owner@fernwharf.example',
+  displayName: 'Quinn Harbourside',
+  company: { name: 'Fernwharf Clinic', website: 'https://fernwharf.example', address: '311 Fernwharf Road', offers: [{ name: 'Intake visit' }] },
+ };
+ const args = ['deploy', '--dry-run', '--answers', 'answers.json'];
+ await writeFile(answersFile, JSON.stringify({ ...answers, typo: 'never printed' }), { mode: 0o600 });
+ assert.match(error(await seed.run(args, 2)).message, /Unknown answer fields: typo/);
+ const forbidden = { SETUP_TOKEN: 'never-echo-this-token', MAIL_PHYSICAL_ADDRESS: 'Never echo this address' };
+ await writeFile(answersFile, JSON.stringify({ ...answers, ...forbidden }));
+ const rejectedSettings = error(await seed.run(args, 2));
+ for (const [name, value] of Object.entries(forbidden)) {
+  assert.ok(rejectedSettings.message.includes(name));
+  assert.ok(!rejectedSettings.message.includes(value));
+ }
+ await writeFile(answersFile, JSON.stringify(answers));
+ await chmod(answersFile, 0o644);
+ assert.match(error(await seed.run(args, 4)).message, /owned regular private file/);
+ await chmod(answersFile, 0o600);
+ const envPath = join(seed.root, 'answers-deploy.env');
+ const deployArgs = [...args, '--env-file', 'answers-deploy.env'];
+ const mailInput = 'MAIL_API_KEY=test-only-answers-mail-credential\n';
+ const differentOwner = 'other-roster-owner@fernwharf.example';
+ await writeFile(envPath, `${mailInput}OWNER_EMAIL=${differentOwner}\n`, { mode: 0o600 });
+ const conflict = error(await seed.run(deployArgs, 2));
+ assert.ok(conflict.message.includes('OWNER_EMAIL'));
+ assert.ok(!conflict.message.includes(differentOwner) && !conflict.message.includes(answers.OWNER_EMAIL));
+ const otherAddress = 'Other postal address';
+ await writeFile(envPath, `${mailInput}MAIL_PHYSICAL_ADDRESS=${otherAddress}\n`);
+ const postalConflict = error(await seed.run(deployArgs, 2));
+ assert.ok(postalConflict.message.includes('company.address') && postalConflict.message.includes('MAIL_PHYSICAL_ADDRESS'));
+ assert.ok(!postalConflict.message.includes(otherAddress) && !postalConflict.message.includes(answers.company.address));
+ await writeFile(envPath, mailInput);
+ const deployment = await seed.run(deployArgs);
+ const accepted = deployment.find(event => event.event === 'deploy-answers');
+ assert.deepEqual(accepted.names, ['OWNER_EMAIL', 'displayName', 'company.name', 'company.website', 'company.address', 'company.offers']);
+ const dryPlan = deployment.find(event => event.event === 'result');
+ assert.equal(dryPlan.providerChecked, false);
+ assert.ok(!dryPlan.neededForRealDeploy.some(item => /OWNER_EMAIL|MAIL_PHYSICAL_ADDRESS/.test(item)));
+ for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.address, answers.company.offers[0].name])
+  assert.ok(!JSON.stringify(deployment).includes(value));
+ assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);
+ assert.equal(await readFile(brandingPath, 'utf8'), originalBranding);
+ await assert.rejects(access(join(seed.root, '.dev.vars')), { code: 'ENOENT' });
+ await assert.rejects(access(join(seed.root, '.seed/installer/setup-answers.json')), { code: 'ENOENT' });
+ await writeFile(firstRunPath, legacyFirstRun);
+ await writeFile(manifestPath, manifest);
+ await writeFile(declarationPath, JSON.stringify(declaration));
  // With the owner identified, local validation needs no credentials and leaves target checks for deploy.
  const result=await seed.text(['deploy','--dry-run','--owner-name','Maya Chen']);const dry=result.stdout+result.stderr;
  assert.doesNotMatch(dry, /--allow-seed-defaults/, 'website alone satisfies Spool’s first-project requirement');
