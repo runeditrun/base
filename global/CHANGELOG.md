@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.174
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer setup takes the company an agent knows, and a seed applies it on first start
+
+- `rer setup --answers FILE` takes a `company` object: name, timeZone, locale, currency, email, phone, address, website, about, offers, people and hours.
+- Shared keys fill the set-up fields a seed declares for them through Base's Business-field table (APP_NAME, WORKSPACE_TIMEZONE, WORKSPACE_CURRENCY and the like). They are also saved in `src/branding.json` (timeZone, locale, currency, contact) beside the name, colour and wording already there.
+- A seed that commits `src/first-run.json` (what it takes, its defaults, and what it opens) gets the company's content written there. It applies that content once through the new export `@runeditrun/rer/modules/first-run` (`withFirstRun`), and the owner's later edits win.
+- Setup prints "Company applied", "Company assumed (tell the owner in one line)" and "not taken" lines, and `--json` carries them on `setup-ready`.
+
+### rer deploy asks once for what only the owner can answer
+
+- An owner answer is a public set-up field that deploy.json binds as required. rer deploy takes it from rer setup's saved settings, and lists it by label and help in dry runs and at the end of setup.
+- A real deploy without it, where the Worker does not already hold it, stops before building with one request an agent passes to the owner.
+
+### rer deploy makes a form's Turnstile widget
+
+- A seed declares `"turnstile": {"siteKey", "secret"}` in deploy.json. After a healthy deploy, rer makes the Cloudflare Turnstile widget for the Worker's own address.
+- Under `rer business run --grant`, the Business's `turnstile.widget` tool makes it. Otherwise the deploy's own token does, which needs Turnstile: Edit.
+- A Worker that already holds both keys keeps them. When the widget cannot be made, the deploy still succeeds and one line names the one thing missing: the permission, or the Business's own words with its reconnect link.
+- Dry runs and setup's summary name the need.
+
+### rer release reads committed files in one batch
+
+- rer release reads a seed's committed files through one `git cat-file --batch`, in chunks of at most 64 MiB, instead of one git process per file per read. On Mango, 2,363 files take 3.9 s; before, it was about 0.1 s per file, three times over.
+
 ## 0.2.173
 
 Signed: Run Edit Run fleet, 2026-12-02.
