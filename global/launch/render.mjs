@@ -55,7 +55,7 @@ export function waitLine({ current, stepMs, totalMs, overdue, promised, director
 
 // `keyless` (a start by the front door, whose log this is): the ready lines
 // leave out the dev-key link, so the door's files never hold a key.
-export function printer({ json, stopHint, keyless = false, root, directory }) {
+export function printer({ json, stopHint, keyless = false, root, directory, persona }) {
  const started = Date.now();
  // The wait the person sees starts with this command (or, attached, with the launch).
  let launchStarted = Math.min(started, performance.timeOrigin);
@@ -93,9 +93,10 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
     }, Number(fragment.get('expires')));
     ready = { ...ready, openUrl };
    }
-   else if (root && fragment.get('rer-dev') === '[REDACTED]' && fragment.get('as') && fragment.get('as') !== 'owner') {
+   else if (root && fragment.get('rer-dev') === '[REDACTED]' && fragment.get('as') && (fragment.get('as') !== 'owner' || persona !== undefined)) {
     // `--as` on a seed whose dev layer predates person-bound links: the key
-    // link for that person, never the owner link saved in .rer/local.
+    // link for that person, never the owner link saved in .rer/local (which
+    // `--as`, `--as owner` included, never writes).
     ready = { ...ready, openUrl: keyOpenUrl(link.origin, await requireDevKey(root), { path: link.pathname, as: fragment.get('as') }) };
    }
    else if (root && fragment.get('rer-dev') === '[REDACTED]') {

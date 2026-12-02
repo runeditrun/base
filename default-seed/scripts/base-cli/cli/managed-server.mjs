@@ -20,7 +20,7 @@ import { invalid,missing,refuse,RerError,lifecycleError } from './errors.mjs';
 import { processInfo } from '../modules/job-queue/processes.mjs';
 import { declaredCrons,runScheduled } from './scheduled.mjs';
 import { demoGuarded,demoPreflight } from './demo.mjs';
-import { readDevKey,requireDevKey,refuseManagedInstallation,resolvePersona,openUrl,personaOpenUrl,entryRedeemsPersona } from './dev-identity.mjs';
+import { readDevKey,requireDevKey,refuseManagedInstallation,resolvePersona,refusedPersona,openUrl,personaOpenUrl,entryRedeemsPersona } from './dev-identity.mjs';
 import { announceDoorRoute,claimSavedName,moveCheckout,routeRunning,verifyDoorFor } from './door-mode.mjs';
 import { warmDocumentRender, WARMUP_PATH } from './render-warmup.mjs';
 import { contained } from './project.mjs';
@@ -304,7 +304,8 @@ async function devReady(root,url,key,options,signal,store,startupLog){
  // with `as`, the only entry its page opens.
  const scoped=options.as!==undefined&&await entryRedeemsPersona(url,signal);
  const link=()=>scoped?personaOpenUrl(url,key,persona):openUrl(url,key,{path:'/__dev/key',as:persona.as});
- await ownerEntryReady(root,await link(),signal,store,{persona:scoped,startupLog});
+ try{await ownerEntryReady(root,await link(),signal,store,{persona:scoped,startupLog});}
+ catch(error){if(options.as!==undefined&&error.code==='owner_entry_refused')throw await refusedPersona(url,key,persona,error,signal);throw error;}
  // A fresh persona link after the probe, so its 15 minutes start now.
  return {identity:true,signedInAs:persona.email??null,ownerLeft:as==='owner'&&!persona.email,openUrl:await link()};
 }

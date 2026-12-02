@@ -419,7 +419,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "a7c3c18f5b2d1caa2850fd8718f153742b6c8822a4a5343be090b4d911b05748"
+      "sha256": "289e5fe4091c8abdcfe4f41c57aaf1f32cba6d35ba30b2e30df3c4a0c2e1c01a"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -1027,7 +1027,7 @@
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
-      "sha256": "610aa68db153d87c1908b4dc9d4a58615d517f7917c5350856fab199d41ccbfd"
+      "sha256": "8ba20cd406b926cf3eb328af2933ce9295849005991c96e1fdfc3aa2dab67c8d"
     },
     "cli/door-clauses.mjs": {
       "source": "cli/door-clauses.mjs",
@@ -1183,7 +1183,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "441afdd33dc79077fae69866ce5f15a2f88ce07a798a08d13fba6c62f9805c17"
+      "sha256": "db2c0b5ce66b4da07b8fb15e208868628513c0d6eaeaca26002a1391f3230424"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1219,11 +1219,11 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "29d72dbda191ce238b0b55d5d9b960716fc5d4262578eda3803a47e51a65054d"
+      "sha256": "496d74125640656b9f734dd52975b5522fdbd8811e6fec415b2860b01d211034"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
-      "sha256": "cf2ed556b3c06cf3f7225a3530ca176340ddf3ac53dc549c94ed03391ab31354"
+      "sha256": "c6a699fc0f2f29e6de63daa4cd73263434c5437814647a2f796df574199b95d0"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",

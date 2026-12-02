@@ -12,7 +12,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dispatcher } from '../checkout.mjs';
+import { dispatcher, personaDevEntry } from '../checkout.mjs';
 import { delegate } from '../delegate.mjs';
 import { ownRoot } from '../package-info.mjs';
 import { LaunchFailure } from './failure.mjs';
@@ -56,7 +56,7 @@ export async function launchDev(target) {
  const paths = layout();
  if (!process.env.RER_INSTALLER_PATH_STEP && await access(paths.launcher).then(() => true, () => false) && await pathAdvice(paths)) process.env.RER_LAUNCH_PATH_STEP = `Next step, after opening your app: a bare \`rer\` in a new terminal will not be found yet. Run ${rerInvocation()} cli path to see the one line that fixes it; it changes no shell file itself.`;
  const here = await realpath(process.cwd()).catch(() => undefined);
- const out = printer({ root: checkout, json: devArgs.includes('--json'), stopHint: `${rerInvocation()} dev --stop${here === checkout ? '' : ` --cwd ${JSON.stringify(checkout)}`}`, keyless: doorStart, directory });
+ const out = printer({ root: checkout, json: devArgs.includes('--json'), stopHint: `${rerInvocation()} dev --stop${here === checkout ? '' : ` --cwd ${JSON.stringify(checkout)}`}`, keyless: doorStart, directory, persona: flagValue(devArgs, '--as') });
  const detach = args.includes('--detach') || (!args.includes('--foreground') && !process.stdout.isTTY);
  return detach ? detached(target, devArgs, directory, out, doorStart) : foreground(target, devArgs, directory, out, doorStart);
 }
@@ -94,7 +94,7 @@ async function foreground(target, devArgs, directory, out, doorStart) {
  catch (failure) { if (!(failure instanceof LaunchFailure)) throw failure; out.failure(failure); return failure.exitCode; }
  finally { clearInterval(heartbeat); await log.close(); }
  Object.assign(process.env, prepared.added);
- const { entry, launcher } = dispatcher(target.root);
+ const own = personaDevEntry(target.root, devArgs), { entry, launcher } = own ? { entry: own } : dispatcher(target.root);
  return runLauncher(launcher ?? entry, launcher ? target.args : target.args.filter(arg => arg !== '--door-start'), target);
 }
 
