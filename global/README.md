@@ -335,9 +335,9 @@ one job slot in the checkout's private `.seed/jobs` directory. Each checkout
 inherits the caller's load and memory limits.
 
 With a folder home, preview can reuse a completed Chromium installation in the
-account's Playwright cache. Rer checks the checkout's expected platform path,
-revision, browser kind and executable version, then copies that revision into
-the private cache. An explicit `PLAYWRIGHT_BROWSERS_PATH` selects the owner's
+account's Playwright cache. Rer selects the checkout's expected platform path,
+revision and browser kind, then checks the copied executable's version before
+publishing it in the private cache. An explicit `PLAYWRIGHT_BROWSERS_PATH` selects the owner's
 cache as usual.
 
 Every dependency install, `rer release`'s included, receives an allowlisted

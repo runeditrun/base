@@ -48,6 +48,10 @@ try {
  await chmod(aboveHome, 0o777);
  await stillCold();
 } finally { await chmod(aboveHome, originalMode); }
+await writeFile(source, '#!/bin/sh\nrm -f -- "$0"\necho "Chromium ' + version + '"\n');
+await stillCold();
+await assert.rejects(access(browser.directory), { code: 'ENOENT' }, 'a missing executable must not publish an installed revision');
+await executable(version);
 await Promise.all([reusePreviewChromium(root), reusePreviewChromium(root)]);
 assert.ok((await browserDoctor(root)).executables.every(item => item.ok));
 assert.deepEqual(await readFile(binary), await readFile(source));
