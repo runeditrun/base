@@ -74,7 +74,9 @@ export async function hostedDeployNeeds(project) {
  const auth = values => requireProductionAuth({ root, declaration, env: values, setupManifest, setupSeed, adapter, declarationPath: path, options });
  const providerName = (declaration.secrets ?? []).find?.(item => item?.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';
  const signInCommand = mailOffSignInCommand(adapter), none = signInCommand && !env.MAIL_PROVIDER?.trim() && !env[providerName]?.trim();
- const selfOff = none && relayDeclarations(declaration).every(Boolean);
+ // A routed pin older than the Business sender request does not make mail off itself: its first deploy asks for a sender
+ // or is refused, so setup lists MAIL_PROVIDER=none beside the mail inputs.
+ const selfOff = none && relayDeclarations(declaration).every(Boolean) && (pinnedSenderAcquisition(root) === true || !await pinnedOwnerController(root, adapter.deploy));
  let { signIn } = (selfOff ? await auth({ ...env, MAIL_PROVIDER: 'none', [providerName]: 'none' }).catch(() => undefined) : undefined) ?? await auth(env) ?? {};
  if (none && !selfOff && signIn) signIn = `${providerName}=none to deploy with mail off (sign in with ${signInCommand}), or ${signIn}`;
  return neededForRealDeploy({ declaration, env, signIn, setupManifest });

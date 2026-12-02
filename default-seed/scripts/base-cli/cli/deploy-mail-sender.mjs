@@ -26,8 +26,19 @@ export const relayDeclarations = declaration => RELAY.map(binding => (Array.isAr
  * settings}` for a fresh sender (values by environment name; `replace` names the relay settings the Worker already holds,
  * such as MAIL_PROVIDER=none from a deploy with mail off, which the upload would keep), or `{off: reason}` when no sender
  * could be had. `credentialNames` is a function returning the seed's declared mail credential secrets. With `firstDeployOnly`
- * (a routed pin older than the sender request) a Worker that already exists is not rer's to decide. */
-export async function deployMailSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
+ * (a routed pin older than the sender request) a Worker that already exists is not rer's to decide, and a first deploy that
+ * gets no sender is refused before anything is built: such a pin's later plain deploys never ask again and refuse a Worker
+ * left with mail off, so going out mail-off would strand it. Mail off on purpose is still MAIL_PROVIDER=none, as before. */
+export async function deployMailSender(input) {
+ const sender = await businessSender(input);
+ if (input.firstDeployOnly && sender?.off) {
+  const reason = sender.off.replace(/[.\s]+$/, '').replace(/,? (?:and|then) deploy again$/, '');
+  throw refuse(`No mail sender from Run Edit Run: ${reason}. To deploy, fix that and deploy again, supply this seed's own mail settings, or set MAIL_PROVIDER=none for mail off. Nothing was built or uploaded.`);
+ }
+ return sender;
+}
+
+async function businessSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const relay = relayDeclarations(declaration);
  if (options.dryRun || relay.some(item => !item)) return;
