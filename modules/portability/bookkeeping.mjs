@@ -14,7 +14,7 @@ export const platformTables=Object.freeze([
   // modules/first-run's applied marker: this installation's own record that it applied
   // the company's first content. A restored copy keeps the restored rows, and its hook
   // leaves what they already hold.
-  'rer_first_run',
+  'rer_first_run','rer_first_run_rows',
 ]);
 export const identifier=value=>value.replace(/[A-Z]/g,letter=>letter.toLowerCase());
 export const matches=(table,pattern)=>pattern.endsWith('%') ? identifier(table).startsWith(identifier(pattern.slice(0,-1))) : identifier(table)===identifier(pattern);
