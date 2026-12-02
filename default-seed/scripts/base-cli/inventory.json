@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g301776ca",
+  "cliVersion": "0.2.179-dev.g90ea7e94",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5391,7 +5391,7 @@
     },
     "modules/portability/restore-empty.mjs": {
       "source": "modules/portability/restore-empty.mjs",
-      "sha256": "f75d93b361747737e9858664ec1ecacc5557814f1ac5a1c0254110726702c302"
+      "sha256": "6b67260ea22dae7f20f7369c72236b24505b2a9135ce847d24fe25a048e2d492"
     },
     "modules/portability/restore-safety.mjs": {
       "source": "modules/portability/restore-safety.mjs",
