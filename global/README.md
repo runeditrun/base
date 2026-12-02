@@ -320,6 +320,19 @@ before 0.2.153 the launcher also handles a secret change with literal
 Use the current launcher as the deploy child of `rer business run --grant … --`.
 The checkout’s `node_modules/.bin/rer` runs its installed pin.
 
+For `business run --grant G -- npx -y --cache CACHE @runeditrun/rer@VERSION …`,
+rer checks the local install and the selected npm exec cache for that exact
+launcher. A match runs its verified entry directly with Node, even when npm has
+pruned its registry metadata. Dependency installers keep their own network settings. A Cloudflare grant's local setup, dry-run and preview share
+one job slot in the checkout's private `.seed/jobs` directory. Each checkout
+inherits the caller's load and memory limits.
+
+With a folder home, preview can reuse a completed Chromium installation in the
+account's Playwright cache. Rer checks the checkout's expected platform path,
+revision, browser kind and executable version, then copies that revision into
+the private cache. An explicit `PLAYWRIGHT_BROWSERS_PATH` selects the owner's
+cache as usual.
+
 Every dependency install, `rer release`'s included, receives an allowlisted
 environment: the shell, locale, terminal and temporary-folder variables, `CI`,
 `TZ`, `SSH_AUTH_SOCK`, `NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`, `XDG_*`, proxy

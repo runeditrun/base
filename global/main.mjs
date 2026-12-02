@@ -113,6 +113,7 @@ export async function main(argv) {
  const target = locate(argv);
  if (target.profile === 'unsupported') { process.stderr.write(unsupportedMessage(target.root, target.version) + '\n'); return 2; }
  const first = target.profile === 'first-party', mode = first ? dispatcher(target.root).mode : undefined;
+ let previewOptions;
  if (first) {
   // Carry the effective directories to older dispatchers that used account HOME.
   const { serversDirectory } = await import('./registry.mjs');
@@ -133,7 +134,10 @@ export async function main(argv) {
    // calling the checkout's public dispatcher. Validate the same public args
    // here, before provisioning the checkout's package manager.
    const publicArgs = verb === 'dev' ? target.args.filter(arg => arg !== '--door-start') : target.args;
-   try { parse(publicArgs, target.root); }
+   try {
+    const options = parse(publicArgs, target.root);
+    if (verb === 'preview') previewOptions = options;
+   }
    catch (error) { process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n'); return error.exitCode ?? 2; }
    const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
    const { RerError } = await import('../cli/errors.mjs');
@@ -171,6 +175,10 @@ export async function main(argv) {
   }
  }
  if (mode === 'package' && installsFirst) await (await import('./launch/install-pinned.mjs')).settledPin(target.root);
+ // Prepare the checkout's pinned browser before handing preview to an older launcher.
+ if (previewOptions && !previewOptions.help && previewOptions.platform !== 'container') {
+  await (await import('../cli/preview-chromium.mjs')).reusePreviewChromium(target.root);
+ }
  if (verb === 'describe' && !argv.includes('--help')) return (await import('./cli/describe.mjs')).describeCommand(target);
  if (first && dispatcher(target.root).mode !== 'bundled' && verb === 'verify' && !argv.includes('--help') && !argv.includes('--site')) {
   const code = await (await import('./browser-runtime.mjs')).browserPreflight(target.root, target.args);

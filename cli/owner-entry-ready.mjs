@@ -25,6 +25,7 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  if (store) {
   const setupTimeout = AbortSignal.timeout(browserSetupTimeout);
   try {
+   await (await import('./preview-chromium.mjs')).reusePreviewChromium(root);
    await ensureChromium(root, store, AbortSignal.any([signal, setupTimeout].filter(Boolean)));
   } catch (error) {
    signal?.throwIfAborted();

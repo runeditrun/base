@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fixture, hostStatus } from './fixtures/reference.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
@@ -23,6 +24,11 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const installed = f.launch(['scripts/rer.mjs', 'install', '--json'], process.execPath, { PLAYWRIGHT_BROWSERS_PATH: browsers });
  assert.equal(await installed.done, 0, installed.stderrText.slice(-2000));
  assert.deepEqual(await readdir(browsers), [], 'install downloads no browser');
+ const browserHome = join(f.root, '..', 'browser-home');
+ execFileSync(process.execPath, [join(import.meta.dirname, './fixtures/preview-browser-cache.mjs'), f.root], {
+  env: { PATH: process.env.PATH, HOME: browserHome, XDG_CACHE_HOME: join(browserHome, 'cache'),
+   RER_HOME: join(browserHome, '.rer'), PLAYWRIGHT_BROWSERS_PATH: join(browserHome, '.rer', 'playwright') },
+ });
  // A long source history must not redraw Wrangler's migration table for each
  // file; the final durable ledger still supplies every applied migration name.
  const history = Array.from({ length: 80 }, (_, i) => `${String(8000 + i)}_history.sql`);

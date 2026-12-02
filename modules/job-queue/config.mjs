@@ -12,6 +12,13 @@ const names = { slots: 'SLOTS', loadThreshold: 'LOAD_THRESHOLD',
 
 export const jobsDirectory = (env = process.env) => resolve(env.RER_JOBS_DIR ?? join(rerHome(env), 'jobs'));
 
+// Give older child CLIs the effective policy when their queue lives elsewhere.
+export function queueEnvironment(config) {
+  const env = { RER_JOBS_DIR: config.directory };
+  for (const [key, suffix] of Object.entries(names)) env[`RER_JOBS_${suffix}`] = String(config[key]);
+  return env;
+}
+
 export async function configuration({ env = process.env, ...overrides } = {}) {
   const directory = resolve(overrides.directory ?? jobsDirectory(env));
   let disk = {};
