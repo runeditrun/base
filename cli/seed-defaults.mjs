@@ -95,13 +95,14 @@ export async function heldAnswers(project, seed) {
  return { ...defaults, ...await project.adapter.input?.defaults?.(project.root) ?? {}, ...await savedSetupAnswers(project, seed.model) ?? {} };
 }
 
-export function seedDefaultsMessage(found, again, warning = false) {
+function seedDefaultsMessage(found, again, warning) {
  const setup = `${rerInvocation()} setup --answers FILE --non-interactive`;
- const heading = warning ? 'Without --dry-run this production deploy is refused. Production needs' : 'Production needs';
- return [`${heading} these company set-up answers:`,
+ const heading = warning ? 'These company setup fields still use the seed defaults:' : 'Production needs these company set-up answers:';
+ return [heading,
   ...found.map(item => `- ${item.line}: set it with ${setup}, FILE holding ${item.set}`),
-  `Answer them in one owner-only JSON file (chmod 600 FILE), run that setup, then deploy again: ${again}`,
-  `To deploy the seed's defaults on purpose, add --allow-seed-defaults.${warning ? '' : ' Nothing was built or uploaded.'}`].join('\n');
+  ...(warning ? [`To change these settings, run ${setup} before ${again}. Add --allow-seed-defaults to suppress this notice.`] : [
+   `Answer them in one owner-only JSON file (chmod 600 FILE), run that setup, then deploy again: ${again}`,
+   `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`])].join('\n');
 }
 
 export async function refuseSeedDefaults(project, options, out) {
@@ -110,7 +111,7 @@ export async function refuseSeedDefaults(project, options, out) {
  const answers = await heldAnswers(project, project.setupSeed);
  const found = await seedDefaults(project.root, project.setupSeed.manifest, answers, name => project.setupSeed.model.fieldVisible(name, answers));
  if (!found.length) return;
- const warning = options.dryRun && !found.some(item => item.firstRunKeys);
+ const warning = !found.some(item => item.firstRunKeys);
  const message = seedDefaultsMessage(found, deployAgain(warning ? { ...options, dryRun: false } : options), warning);
  const names = found.flatMap(item => item.firstRunKeys ?? item.name);
  if (!warning) throw new RerError('seed_defaults', message, 4, { seedDefaults: names });

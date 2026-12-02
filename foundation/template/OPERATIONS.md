@@ -36,8 +36,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Use the setup prompt instead of the owner-email flag when entering the real
-mailbox. Open the printed `RER_OPEN` link to sign in as the owner. Development
+Supply the designated mailbox from company records through a private answers file or `--owner-email`. Open the printed `RER_OPEN` link to sign in as the owner. Development
 and demo mail is silently suppressed. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
@@ -67,7 +66,7 @@ rer import --input exports/installation.rer --yes
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 Use `rer describe` to inspect the checkout's actual

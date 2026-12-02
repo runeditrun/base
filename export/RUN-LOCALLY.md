@@ -63,8 +63,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -106,7 +105,7 @@ with exit 3 and a message naming the field.
   after the ready lines: its static marketing homepage, `/run` and docs, built
   from edition identity and served on the first free port above the app's. The
   app itself (`RER_READY`) is the installed instance: its `/` is the Lobby, with
-  Sign in, or Finish setup until the owner confirms first-run setup.
+  Sign in once setup has claimed the owner. Companies can request a first-run review before setup with `RER_REVIEW_FIRST_RUN=1`.
   `rer build --site` writes the same site to its declared folder and names it;
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
@@ -150,11 +149,9 @@ packages from its store.
 
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
-as the owner, at `/setup` until first-run is finished. Treat `RER_OPEN` as a
+as the owner. Treat `RER_OPEN` as a
 credential; do not share it.
-Until first-run completion is stored durably, app routes send the signed-in owner
-to `/setup`; signed-out visitors sign in and return there. Once complete,
-`/setup` opens the app or settings.
+Base records first-run completion on claim. If the edition has a setup page of its own, complete it using the company's records before handover.
 
 Invite another person from the app's operator access screen, then choose
 **Sign in as <name>** beside that person. The same action appears at `/signin`;
@@ -202,8 +199,8 @@ preview server never waits in the gate, and a new one starts unless available
 memory is below its own floor, described below.
 
 Before installing, check `seed.json` → `regionalSetup` for supported address
-countries, workspace currencies, tax profiles and limits. Confirm the country,
-address region, currency and tax profile separately. `rer describe --json`
+countries, workspace currencies, tax profiles and limits. Use the company records for its country,
+address region, currency and tax profile. `rer describe --json`
 also shows the declaration. Follow its `path` when the app collects these
 choices itself.
 
@@ -226,8 +223,7 @@ its live queue position. Package mode has no queue status verb; vendored mode
 can inspect the live queue from the runnable project root with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-For the real owner mailbox, `rer setup` can prompt instead of receiving
-`--owner-email` on the command line. Setup builds the app, applies local
+Supply the company's owner mailbox in the private setup answers or use `--owner-email`. Setup builds the app, applies local
 migrations, prepares the first owner, requests an ordinary sign-in message and
 stops its temporary app before it exits. Existing owner data and private
 settings are preserved on a repeated setup.
@@ -300,8 +296,7 @@ keep before resetting. Archive export saves under
 `./exports/x.rer`, and absolute paths inside this checkout's `exports/`, are
 accepted. An absolute path outside the checkout is also accepted. Export
 refuses other paths in the checkout, `..` segments, unsafe symlinks and any
-path served by the app. Archive restore requires an empty destination and `--yes`
-confirms the restore.
+path served by the app. Archive restore requires an empty destination.
 
 To back up and restore this installation locally, run these in order from the same checkout:
 
@@ -309,7 +304,7 @@ To back up and restore this installation locally, run these in order from the sa
 rer dev --stop
 rer export --output exports/x.rer
 rer reset --yes
-rer import --input exports/x.rer --yes
+rer import --input exports/x.rer
 rer setup --owner-email you@example.com
 rer dev
 ```
@@ -477,7 +472,7 @@ token that differs from the deployed token), then rerun the same deploy. Leave
 a stale supplied setup token unset so rer can issue a fresh token. A completed
 claim retires the one-time token; deploying again keeps an existing owner.
 
-`rer deploy --environment NAME --remove --yes` deletes the hosted install's
+`rer deploy --environment NAME --remove` deletes the hosted install's
 Worker and its databases and files. Save the hosted data first: `rer export`
 saves only the local copy on this computer, and refuses `--origin` or
 `--target remote` (exit 2), saving nothing. Its refusal names the command that

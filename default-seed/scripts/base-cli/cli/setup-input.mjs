@@ -1,20 +1,16 @@
 import { rerInvocation, shared } from './shared.mjs';
 import {randomBytes} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
-import {createInterface} from 'node:readline/promises';
-import {Writable} from 'node:stream';
 import {readAnswersFile} from './answers-file.mjs';
 import {localSettingKeys} from './settings.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';
 import {savedSetupAnswers} from './setup-answers.mjs';
 
-// RER_SETUP_LOCAL_DEFAULTS=1 is set only by the zero-setup `rer dev` launch for
-// its own setup run: it fills each empty active field that declares a
-// localDefault. Explicit setup and deploy never read it.
+// The launcher marks a review setup so it can omit hosted-deployment guidance.
 export const localDefaultsVariable = 'RER_SETUP_LOCAL_DEFAULTS';
 
-export async function setupInput(project, options, vars, signal, { origin, movedFrom, out } = {}) {
+export async function setupInput(project, options, vars, { origin, movedFrom, out } = {}) {
  let answers = {};
  const { loadInstallerSeed } = await shared('setup-manifest.mjs');
  let seed;
@@ -63,8 +59,12 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const installerAnswers = await savedSetupAnswers(project, seed.model);
  const supplied = answers;
  answers = { ...defaults, ...adapterDefaults, ...(installerAnswers ?? savedAnswers), ...answers };
+ const {assertLocalOwner,zeroSetupOwner}=await shared('local/owner.mjs');
  const savedEmail = vars[names.email];
- if (!answers[names.email] && savedEmail) answers[names.email] = savedEmail;
+ if (!answers[names.email] && !Object.hasOwn(supplied,names.email)) {
+  answers[names.email] = savedEmail || process.env[names.email];
+  if (!answers[names.email] && !project.adapter.hooks?.localOwner) answers[names.email] = zeroSetupOwner(await realpath(project.root));
+ }
  if (hasOwnerName) answers[names.name] ??= seed.model.fields[names.name].default ?? 'Owner';
  // The zero-setup `rer dev` run reads nothing from the Business; explicit setup does.
  if (process.env[localDefaultsVariable] !== '1') {
@@ -76,7 +76,6 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  // Saved secrets satisfy readiness and must also reach the seed's owner hook
  // when setup resumes. Keep them in private input, never the saved safe answers.
  for(const field of seed.manifest.fields)if(field.kind==='secret'&&!answers[field.name]&&typeof vars[field.name]==='string')answers[field.name]=vars[field.name];
- if(process.env[localDefaultsVariable]==='1')applyLocalDefaults(seed,answers,vars,origin);
  // A checkout moving to another origin takes along each setting that was its
  // origin (localDefault from: origin); one the owner set elsewhere stays.
  if(movedFrom)for(const field of seed.manifest.fields)if(field.localDefault?.from==='origin'&&answers[field.name]===movedFrom)answers[field.name]=origin;
@@ -84,21 +83,8 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  if(origin)for(const field of seed.manifest.fields)if(field.localDefault?.from==='origin'&&vars[field.name]===origin&&answers[field.name]!==origin&&!Object.hasOwn(supplied,field.name))answers[field.name]=origin;
  const entered=seed.manifest.fields.filter(field=>field.kind==='secret'&&field.input==='entered');
  for(const field of entered)if(!answers[field.name]&&!vars[field.name]&&process.env[field.name])answers[field.name]=process.env[field.name];
+ applyLocalDefaults(seed,answers,vars,origin,supplied);
  const known={secretReadiness:Object.fromEntries(seed.manifest.fields.filter(field=>field.kind==='secret').map(field=>[field.name,Boolean(vars[field.name])]))};
- if(!options.nonInteractive&&!options.json&&process.stdin.isTTY){
-  const asked=new Set();
-  for(;;){
-   const required=seed.model.setupModel(answers,known).missing;
-   const key=required.find(key=>!asked.has(key)&&seed.model.fieldVisible(key,answers));
-   if(!key)break;
-   asked.add(key);
-   const field=seed.model.fieldDefinition(key,answers);
-   if(field.kind==='secret'&&field.input!=='entered')continue;
-   const choices=field.options?.map(([value])=>value).join(' | ');
-   const label=`${field.label??key} (${key})${choices?` [${choices}]`:''}: `;
-   answers[key]=await question(label,field.type==='password',signal);
-  }
- }
  const invalidKeys=Object.entries(answers).filter(([key,value])=>!seed.model.fields[key]||(value!==''&&value!==undefined&&!seed.model.fields[key].valid(value))).map(([key])=>key);
  const missingKeys=seed.model.setupModel(answers,known).missing;
  const keys=[...new Set([...missingKeys,...invalidKeys])];
@@ -133,7 +119,6 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  }
  if(!mailbox(answers[names.email]))throw invalid('Provide a valid plain owner mailbox.');
  answers[names.email]=answers[names.email].toLowerCase();
- const {assertLocalOwner,zeroSetupOwner}=await shared('local/owner.mjs');
  const {owners,placeholder}=await assertLocalOwner(project.root,answers[names.email],message=>refuse(message),project.adapter.hooks?.localOwner,`${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'}`);
  // The zero-setup owner gives way to the real one; lifecycle renames it in place.
  if(placeholder&&placeholder.toLowerCase()!==answers[names.email])project.ownerReplacement={from:placeholder,to:answers[names.email]};
@@ -146,21 +131,12 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  try{return seed.model.validateInput(answers,known);}catch{throw missing(`Installer answers are incomplete. Supply the active manifest fields using ${rerInvocation()} setup --answers answers.json --non-interactive.`);}
 }
 
-async function question(label,privateValue,signal){
- let muted=false;
- const output=new Writable({write(chunk,_encoding,done){if(!muted)process.stderr.write(chunk);done();}});
- const prompt=createInterface({input:process.stdin,output,terminal:true});
- prompt.on('SIGINT',()=>process.kill(process.pid,'SIGINT'));
- const closed=new Promise((_,reject)=>prompt.once('close',()=>reject(missing(`Terminal input closed before setup answers were complete. Use ${rerInvocation()} setup --answers answers.json --non-interactive.`))));
- try{const pending=prompt.question(label+'\n',{signal});muted=privateValue;return await Promise.race([pending,closed]);}finally{prompt.close();muted=false;output.end();if(privateValue)process.stderr.write('\n');}
-}
-
 // A generated value goes only into the answers, which setup writes to the
 // checkout's 0600 private settings and registers for redaction.
-function applyLocalDefaults(seed,answers,vars,origin){
+function applyLocalDefaults(seed,answers,vars,origin,supplied){
  for(const field of seed.manifest.fields){
   const value=field.localDefault;
-  if(value===undefined||answers[field.name]||vars[field.name]||!seed.model.fieldVisible(field.name,answers))continue;
+  if(value===undefined||Object.hasOwn(supplied,field.name)||answers[field.name]||vars[field.name]||!seed.model.fieldVisible(field.name,answers))continue;
   answers[field.name]=typeof value==='string'?value:value.generate?randomBytes(32).toString(value.generate):origin;
  }
 }

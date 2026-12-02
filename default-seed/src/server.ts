@@ -1,7 +1,7 @@
 import { expireReplayCalls } from '../../modules/agent-door/index.ts'
 import { withDemo } from '../../modules/demo/index.mjs'
 import { dependenciesResponse } from './core/platform/auth/dependencies.server'
-import { firstRunResponse } from '../../foundation/runtime/setup'
+import { finishOwnerClaim, firstRunResponse } from '../../foundation/runtime/setup'
 import { operatorAuth } from './core/platform/auth/session.server'
 import { z } from 'zod'
 import { authResponse, signInResponse } from './core/app/auth-http.server'
@@ -51,10 +51,10 @@ export default withDemo({
     if (keyExchange) return keyExchange
     if (new URL(request.url).pathname.startsWith('/.well-known/rer-') || new URL(request.url).pathname.startsWith('/auth/dependencies/') || new URL(request.url).pathname === '/auth/owner-claim') {
       const linked = await dependenciesResponse(request, bindings)
-      if (linked) return linked
+      if (linked) return finishOwnerClaim(request, bindings, linked)
     }
     const waitUntil = (promise: Promise<unknown>) => execution.waitUntil(promise)
-    if (new URL(request.url).pathname.startsWith('/auth/')) return authResponse(request, requireBindings(bindings), waitUntil)
+    if (new URL(request.url).pathname.startsWith('/auth/')) return finishOwnerClaim(request, bindings, await authResponse(request, requireBindings(bindings), waitUntil))
     const path = new URL(request.url).pathname
     // The installed variant: the Lobby at / and the public claim state it reads.
     const state = await setupStateResponse(request, bindings)

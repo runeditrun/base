@@ -5,7 +5,7 @@ import type { Bindings } from '../../platform/bindings.server'
 import { sessionForRequest } from '../../platform/auth/session.server'
 import { peopleMapping, parsePeople, personTargets } from './imports.server'
 import { importOwnerPredicate, PEOPLE_DOOR_KEY, PEOPLE_PRINCIPAL } from './import-owner.server'
-import { importOwnerResponse, initializeImportSettings } from './import-settings.server'
+import { importOwnerResponse } from './import-settings.server'
 
 const refused = (error: string, status: number) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
@@ -25,7 +25,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
   }
   if (path.startsWith('/api/rer/import/')) {
     if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS) return refused('not_found', 404)
-    return createImportDoorHandler({ ...runtime, source: importSource, installationId: PEOPLE_DOOR_KEY,
+    return createImportDoorHandler({ ...runtime, source: importSource, enabledByDefault: true, installationId: PEOPLE_DOOR_KEY,
       claim: { issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
         appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) },
     })(request)
@@ -42,10 +42,6 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
   if (!session || session.operator.role !== 'owner') return refused('owner_required', 401)
   return createImportOperatorHandler({ ...runtime, ...source, installationId: PEOPLE_DOOR_KEY,
     appOrigin: env.AUTH_ORIGIN, ownerEmail: session.operator.email, namespace: 'people',
-    authorize: async (request) => {
-      const owner = await importOwnerPredicate(request, env)
-      if (owner) await initializeImportSettings(runtime.database, owner)
-      return owner
-    },
+    authorize: request => importOwnerPredicate(request, env),
   })(request)
 }

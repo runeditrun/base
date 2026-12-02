@@ -38,7 +38,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
     if (error.message === 'archive_json') throw new RerError('invalid_archive', `Restore refused: the archive is damaged or incomplete. ${reExport}`, 2);
     if (!(error instanceof PortabilityError)) throw error;
     const message = error.code === 'legacy_archive_unverifiable'
-     ? `Restore refused (legacy_archive_unverifiable): version 1 metadata cannot be authenticated. Upgrade the original installation and re-export, or use ${rerInvocation()} import --legacy-v1 --input FILE --yes --acknowledge-unverified-metadata --output exports/recovered-v2.rer in an empty installation. See modules/portability/README.md#backup-only-v1-recovery.`
+     ? `Restore refused (legacy_archive_unverifiable): version 1 metadata cannot be authenticated. Upgrade the original installation and re-export, or use ${rerInvocation()} import --legacy-v1 --input FILE --output exports/recovered-v2.rer in an empty installation. See modules/portability/README.md#backup-only-v1-recovery.`
      : `Restore refused (${error.code}): archive verification failed. ${reExport}`;
     const refused = error.status === 409;
     throw new RerError(refused ? 'restore_refused' : 'transfer_failed', message, refused ? 4 : 1);

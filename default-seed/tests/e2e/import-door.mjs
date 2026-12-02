@@ -3,8 +3,33 @@ import assert from 'node:assert/strict'
 import { checkDoor } from './import-door-conformance.mjs'
 import { finishDoor, planPeople } from '../local-journey/import-door.mjs'
 
+// Exercise the default and an explicit disable using the same signed-grant entry as Business.
+export async function businessImportSigner() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const kid = 'local-business', issuer = 'https://business.example.test', installationId = 'reference-import'
+  const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey)
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+  return {
+    bindings: { RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
+      RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: publicKey }) },
+    async upload(baseUrl, email) {
+      const now = Math.floor(Date.now() / 1000)
+      const payload = { v: 1, iss: issuer, aud: baseUrl, installationId, email, jti: crypto.randomUUID(),
+        iat: now, exp: now + 60, action: 'uploads', namespace: 'people', maxBytes: 2048, maxChunks: 1, maxRecords: 1 }
+      const data = encode({ typ: 'rer-import-grant+jwt', alg: 'ES256', kid }) + '.' + encode(payload)
+      const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, Buffer.from(data))
+      const bytes = Buffer.from('[]')
+      const hash = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex')
+      return fetch(baseUrl + '/api/rer/import/uploads', { method: 'POST', headers: {
+        authorization: 'Bearer ' + data + '.' + Buffer.from(signature).toString('base64url'), 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'people.json', bundleSha256: hash, totalBytes: bytes.length,
+          totalChunks: 1, index: 0, chunkSha256: hash, base64: bytes.toString('base64') }) })
+    },
+  }
+}
+
 /** One core flow on the real migrated, newly claimed default Worker. */
-export async function freshSeedImportDoor({ baseUrl, cookie }) {
+export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   const call = (path, body, headers = {}) => fetch(baseUrl + path, {
     ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
     headers: { cookie, origin: baseUrl, 'content-type': 'application/json', ...headers },
@@ -19,6 +44,10 @@ export async function freshSeedImportDoor({ baseUrl, cookie }) {
     assert.equal(response.status, 200)
     return response.json()
   }
+  assert.equal((await signedUpload()).status, 200, 'standing Business grant admitted before the first settings read')
+  assert.equal((await (await call('/api/operator/import-settings')).json()).enabled, true, 'a fresh installation accepts signed Business grants')
+  assert.equal((await call('/api/operator/import-settings', { enabled: false })).status, 200)
+  assert.equal((await signedUpload()).status, 404, 'a new valid grant respects an explicit disable')
   const before = await nativeSnapshot()
   assert.deepEqual(before, [], 'the default seed begins with no people')
   const records = [

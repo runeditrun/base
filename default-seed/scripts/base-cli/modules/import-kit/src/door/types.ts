@@ -59,6 +59,9 @@ interface ImportDoorMountOptions extends Omit<ImportDoorRuntimeOptions, 'parse' 
    * `claim.installationId`. Set it to the operator mount's `installationId`
    * when RER assigns a different claim installation id later. */
   installationId?: string;
+  /** A company can enable valid signed grants as its installation default.
+   * A stored setting always takes precedence, including an explicit disable. */
+  enabledByDefault?: boolean;
 }
 /** A grant mount takes one source's `parse`/`mapping`, or a `source` resolver
  * for a seed with several sources. */

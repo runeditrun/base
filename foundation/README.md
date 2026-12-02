@@ -46,12 +46,9 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open the private link on this computer to enter as the designated owner. Base has already recorded first-run completion on claim.
 `dev --as PERSONA` starts as a persona or signed out;
-`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Development and demo mail is silently suppressed.
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. A company that wants to review first run sets `RER_REVIEW_FIRST_RUN=1` before setup. Development and demo mail is silently suppressed.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
@@ -75,8 +72,7 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-Use the setup prompt instead of `--owner-email` to enter the real owner
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Supply the designated mailbox from company records through a private answers file or `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout. No external
 email is sent in development or demo mode. Run the same
 commands from a composed foundation edition's root.
@@ -101,7 +97,7 @@ node scripts/rer.mjs import --input exports/installation.rer --yes
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 Reset removes declared local state and settings. Archive restore requires an empty

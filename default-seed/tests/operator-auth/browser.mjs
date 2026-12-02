@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { emittedRuntime, setupToken, owner, root } from './emitted-runtime.mjs'
 
+import { signedClaimBrowser } from './signed-claim-browser.mjs'
+
 export async function browserProof() {
   const captureDir = process.env.OPERATOR_AUTH_CAPTURE_DIR
   let sha = null
@@ -14,9 +16,10 @@ export async function browserProof() {
   const manifest = { ...source, capturedAt: new Date().toISOString(), captures: [], browsers: [] }
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   try {
+    for (const review of [false, true]) await signedClaimBrowser(browser, review)
     if (captureDir) await mkdir(captureDir, { recursive: true })
     for (const width of [1440, 390]) {
-      const runtime = await emittedRuntime({ oidc: true })
+      const runtime = await emittedRuntime({ oidc: true, bindings: { RER_REVIEW_FIRST_RUN: '1' } })
       assert.equal((await runtime.call('/auth/dependencies/setup', { method: 'POST', input: { issuer: runtime.provider.issuer, token: setupToken } })).status, 200)
       const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true })
       const page = await context.newPage()

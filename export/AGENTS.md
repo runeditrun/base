@@ -42,8 +42,7 @@ To set this seed up for a company (its name, brand and data, a deploy to its own
 Cloudflare account, or a connection to the company's own agent), do not use the
 review launch above. Follow
 [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
-its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
-company's name and details is right.
+its `README.md`, then `skills/bring-it-up`. Use the company's records, supplied answers and declared defaults to finish setup.
 
 ## Run it locally
 
@@ -94,18 +93,14 @@ migration, list any new table wherever the seed classifies its tables (erasure
 or portability inventory), and repeat with the printed `--edition-migration`
 consent. Then re-lock (below) and run `rer verify`.
 
-Use the setup prompt instead of `--owner-email` when entering the real owner
-mailbox. With dev identity, `dev` prints `RER_OPEN`: open it on this computer
-and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` or
+Use the owner's mailbox from the company records in a private answers file or with `--owner-email`. With dev identity, `dev` prints `RER_OPEN`: open it on this computer
+and the app opens signed in as the owner (`dev --as PERSONA` or
 `dev --as THEIR_EMAIL` on the running checkout signs in a persona or an invited
 member instead; treat the line as a credential). Mail is
 silently suppressed in local dev and demo.
 An invited person chooses **Sign in as <name>** in operator access or at
 `/signin` to open `/app` with their role. In a fresh local browser profile, open
-`RER_OPEN` first to receive the checkout's key cookie. Until
-first-run completion is stored durably, app routes return the signed-in owner
-to `/setup`; a signed-out owner returns there after signing in. Once complete,
-`/setup` opens the app or its settings. Stop `dev` with `rer dev --stop` or Ctrl-C, and stop `preview` with
+`RER_OPEN` first to receive the checkout's key cookie. Base records first-run completion on owner claim. Complete an edition's own setup with the company answers. Stop `dev` with `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
 Queue waits report immediately with a reason and numeric one-based position,
@@ -123,18 +118,18 @@ rer describe
 To see a deployed install's signed-in pages without the owner, run
 `rer signin --as operator --environment NAME` from the checkout that deployed it:
 `RER_OPEN` carries a one-time link for a member account rer keeps for agents,
-never the owner, so it opens past the owner's first run and leaves `/setup` to the owner.
+never the owner, so it opens past the owner's first run and preserves the owner’s session.
 
 To back up and restore this installation, use:
 
 ```sh
 rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer import --input exports/installation.rer
 ```
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 Reset is destructive local cleanup. Archive restore needs an empty destination and
@@ -149,8 +144,7 @@ One way in is the app's import screen: sign in as the owner and open this path o
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters. An agent may also bring data in another way the product

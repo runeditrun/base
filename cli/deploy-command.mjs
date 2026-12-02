@@ -40,7 +40,6 @@ const deferDryRunSummary = Symbol('defer dry-run summary');
 export function validateDeployOptions(options) {
  const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
  if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
- if (options.remove && !options.yes) throw invalid(`${deployAgain(options)} --remove deletes this environment's Worker and every D1, R2, KV and queue rer created for it, with their data. Add --yes to confirm.`);
 }
 
 // An explicit adapter declaration wins. Older hooks use a conventional root
@@ -126,8 +125,8 @@ async function deployScoped(context) {
   // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
   const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
   const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
-  const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
-  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
+  const { ownerNameSource } = ownerInput;
+  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? [])])];
   // This build was of the working tree; a real deploy publishes the last commit only.
   const uncommitted = uncommittedNotice(root);
   if (!context[deferDryRunSummary]) {

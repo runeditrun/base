@@ -7,8 +7,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -192,7 +191,7 @@ Base default-seed and exported foundation typechecks in `verify` use checkout-lo
 Declare a fresh checkout's default with `commandAdapter(lifecycle, { host: 'localhost' })`, for example when passkeys require that RP ID.
 An explicit `--host` wins over the saved origin, which wins over this declaration; dev leaves saved settings untouched.
 
-First setup requires an owner email explicitly, through the manifest answers file, or through an interactive prompt showing any proposed git-email default. Non-interactive mode never silently claims the git identity. Email must be a valid plain mailbox, normalized consistently with mail/auth; never put it or secrets into a shell command. Owner name defaults to `Owner` unless supplied or declared by the manifest. `--answers` is a regular private JSON answer file using manifest names, not an environment file; conflicting flag/file values fail. Conditional required fields and seed-specific workspace answers come from `rer-setup.json`, never new seed-specific CLI flags. A manifest field may declare `localDefault` (a literal for a public field, `{"generate":"hex"|"base64"}` for an entered secret, or `{"from":"origin"}` for a url or text field, which takes the checkout's chosen local origin). Only the zero-setup launch, `rer dev` on a checkout that is not set up, fills an empty active field from it; explicit `rer setup` and `deploy` never do. Generated values go only into the checkout's 0600 private settings and are never printed or logged. Secrets are read privately from declared files/environment or asked privately, never accepted as CLI values or printed. `--non-interactive` means no stdin prompt/browser launch; missing answers exit 3. JSON also suppresses automatic browser opening and prompts.
+Local setup reads the designated owner mailbox from the flags, private answers, saved installation or environment, then uses the checkout’s local trial identity when it has no mailbox. Pass the company's actual address when provisioning for that company. Setup resolves active fields from the supplied answers, saved settings and declared defaults, including `localDefault`. Use a literal for a public field, `{"generate":"hex"}` or `{"generate":"base64"}` for an entered secret, or `{"from":"origin"}` for the local URL. Generated values stay in the checkout's private mode-0600 settings. Pass other secrets through private files or declared environment variables. Flag and file conflicts fail. Native owner adapters without a replaceable trial account require the designated mailbox. Missing required values with no usable default are reported together. Supply them through a private `--answers` file. Setup never reads the terminal.
 
 Seeds can declare `regionalSetup` in `seed.json` for pre-install inspection.
 `rer describe --json` includes this optional metadata. Address country, address
@@ -297,7 +296,7 @@ plugins so a direct `vite build` drops the file as well.
 
 ## First-run setup at /setup
 
-Every first-party seed serves its owner's first-run setup at `/setup`: while setup is unfinished the signed-in owner completes it there (and any app route sends the owner to it); once finished, `/setup` takes the owner into the app (or to settings for later changes). Signed-out visitors are sent to sign-in and back. `rer setup`, dev identity return the owner to `/setup` until first-run is complete, and the README/AGENTS name it (owner, 10 Oct 2026).
+The Base first run finishes with the durable owner claim. The signed-in owner opens the app immediately. A company that wants a separate owner review can set the Worker binding `RER_REVIEW_FIRST_RUN=1`. The shared `/setup` form then records that review once. Editions with product-specific first-run steps should accept their company answers through an authenticated installer or product form. The provisioning agent completes those steps and verifies the owner’s next sign-in.
 
 First-run completion is stored durably; a setup rerun does not clear it.
 
@@ -610,19 +609,16 @@ production-auth preflight. Full deployments still run that shared preflight.
 No seed-specific mail policy is inferred. Low-level kit/controller callers remain
 responsible for their own policy; this hook belongs to the public CLI adapter.
 
-A seed's own deploy hook (the `commandAdapter` option `deploy`) returns `{deployed: true, origin}` once its upload is live (an https origin; rer refuses an http one off loopback before sending it anything), plus `setupToken`, the setup token its Worker holds, when that is not the `SETUP_TOKEN` rer passed it in the environment. `rer deploy` then waits until the origin's `/health` names the checkout's commit and claims the owner with that token, needing no deployment record from the hook. A hook that deploys with the kit under its own state file also returns that file as `state` (the kit's `deploy` result names it); rer then reads that record for every later step, so it issues, claims with and retires the setup token, and `--set-secret`, `--unset-secret` and `rer deploy --remove --yes` act on what the hook deployed.
+A seed's own deploy hook (the `commandAdapter` option `deploy`) returns `{deployed: true, origin}` once its upload is live (an https origin; rer refuses an http one off loopback before sending it anything), plus `setupToken`, the setup token its Worker holds, when that is not the `SETUP_TOKEN` rer passed it in the environment. `rer deploy` then waits until the origin's `/health` names the checkout's commit and claims the owner with that token, needing no deployment record from the hook. A hook that deploys with the kit under its own state file also returns that file as `state` (the kit's `deploy` result names it); rer then reads that record for every later step, so it issues, claims with and retires the setup token, and `--set-secret`, `--unset-secret` and `rer deploy --remove` act on what the hook deployed.
 
 For a hosted owner claim, deploy reuses the name saved by `rer setup` in the
 checkout's `.seed/installer/setup-answers.json`, under the adapter's
-`input.names.name` field (default `displayName`). If no name is known,
-interactive deploy asks once and saves it there. For unattended deployment,
-`rer deploy --non-interactive --owner-name 'Maya Chen'` supplies the name;
-without a saved or supplied name, it refuses before upload. Names use the same
+`input.names.name` field (default `displayName`). When no name is supplied, deploy checks the connected Business, declared defaults and the owner email, then uses `Owner`. Names use the same
 validation as `setup --owner-name`: nonblank, at most 200 characters and no
 Unicode Cc or Cf control characters. Nameless installers retain their existing
 deployment behavior.
 
-**Secrets rer generates are kept.** A secret field the setup manifest generates (`generate`, such as a session or subscriber-link secret; not the one-time setup token) that neither the environment nor `--env-file` supplies gets a value rer keeps in `.rer/deploy/<environment>.secrets.env` (an owned 0600 file that Git ignores), beside the environment's deployment record. Every later `rer deploy` of that environment reuses it and says so. Cloudflare reads back only a secret's name, never its value: when a seed's own deploy hook would get a newly generated value for a secret the live Worker (`<project>-<environment>`) already holds, rer refuses before the hook runs, names the secrets, and says how to restore the file (copy it from the checkout that deployed, or set the values in `--env-file`). `rer deploy --rotate-secret NAME[,NAME]` replaces them on purpose: a fresh value is kept and handed to the hook, or, for the owner kit and a hook that deploys through it, set on the Worker as a recorded secret change. The owner kit never replaces a secret its Worker holds, so it keeps a generated value only once it has uploaded it. `rer deploy --remove --yes` deletes the kept file with the environment. The values rer puts in a deploy hook's environment are the ones the Worker must hold, a rotation included: a hook uploads each declared secret as given, rather than keeping what the Worker holds.
+**Secrets rer generates are kept.** A secret field the setup manifest generates (`generate`, such as a session or subscriber-link secret; not the one-time setup token) that neither the environment nor `--env-file` supplies gets a value rer keeps in `.rer/deploy/<environment>.secrets.env` (an owned 0600 file that Git ignores), beside the environment's deployment record. Every later `rer deploy` of that environment reuses it and says so. Cloudflare reads back only a secret's name, never its value: when a seed's own deploy hook would get a newly generated value for a secret the live Worker (`<project>-<environment>`) already holds, rer refuses before the hook runs, names the secrets, and says how to restore the file (copy it from the checkout that deployed, or set the values in `--env-file`). `rer deploy --rotate-secret NAME[,NAME]` replaces them on purpose: a fresh value is kept and handed to the hook, or, for the owner kit and a hook that deploys through it, set on the Worker as a recorded secret change. The owner kit never replaces a secret its Worker holds, so it keeps a generated value only once it has uploaded it. `rer deploy --remove` deletes the kept file with the environment. The values rer puts in a deploy hook's environment are the ones the Worker must hold, a rotation included: a hook uploads each declared secret as given, rather than keeping what the Worker holds.
 
 **`rer deploy` redacts by what a value is.** A declared secret (a `secrets` entry's binding and environment name, a setup field of kind `secret`), a generated secret, a token, a key or any credential-named setting is redacted in every line `rer deploy` prints, its JSON events and its logs. A declared non-secret setting prints in full, so the closing `Sign in by email at <url>` names the address: a `vars` entry, `originVar`, `publicOriginSetting`, a setup field that is not a secret, or a name in the deploy declaration's `"publicSettings": ["LAMP_APP_HOST", ...]` (upper-case names of `--env-file` or environment settings a hook reads that are not bindings: hosts, origins, names, regions). A `secrets` entry can transport a public setting: a setup `select` field or an explicit `publicSettings` declaration keeps that binding and its environment alias readable. Credential-named bindings or aliases and setup fields of kind `secret` remain private even when listed public. A public setting whose value carries credentials (a provider key, JWT, private key, credential URL or authorization value) stays redacted. An `--env-file` value the declaration does not name stays redacted, and `rer deploy` says which names and how to declare them (the `undeclared_env_setting` warning event with `--json`).
 
@@ -1270,7 +1266,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Explain how to enter the real owner mailbox through the setup prompt or an
+Explain how to supply the real owner mailbox through a private answers file or an
 approved flag, then open the app: a `devIdentity` seed's `dev` prints
 `RER_OPEN`, which opens it signed in as the owner (`--as` selects another persona
 or an invited member by email). State whether external mail is sent
@@ -1293,7 +1289,7 @@ archive commands under a "Back up and restore this installation" heading:
 
 ```sh
 rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer import --input exports/installation.rer
 ```
 
 Explain their empty-destination requirement and the absence of a door plan and

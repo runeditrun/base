@@ -4,6 +4,19 @@ import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
 
 test('a Business token is refused before a policy envelope binds the Business, and a missing settings row stops Business authority', async t => {
+ const local = await runtime({ paired: false })
+ t.after(() => local.close())
+ const token = { token: local.localToken }
+ const read = () => local.tool('records.list', {}, token)
+ const first = (await read()).result
+ assert.equal(first.isError, false, first._meta?.['com.runeditrun/error']?.code)
+ assert.equal((await read()).result.isError, false, 'no repeat approval')
+ const policy = (await local.person('/agents/api/policy')).body.document
+ const blocked = { ...policy, rules: [{ id: 'company-block', class: '*', do: 'blocked' }], spend: { none: true } }
+ const updated = await local.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: local.c.person.cookie, origin: local.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: blocked }) })
+ assert.equal(updated.status, 200)
+ assert.equal((await read()).result.isError, true, 'the company policy overrides the local default')
+
  const r = await runtime()
  t.after(() => r.close())
  const listed = () => r.mcp('tools/list')

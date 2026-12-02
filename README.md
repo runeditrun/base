@@ -7,8 +7,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -162,16 +161,14 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open the private link on this computer to enter the app as the designated owner.
+Base records first-run completion when it claims the owner. Set `RER_REVIEW_FIRST_RUN=1` before setup if the company wants to review the owner profile. Complete any edition-specific setup with the company's answers before handover.
 `dev --as PERSONA` prints a link valid for 15 minutes on this checkout. It
 signs in only as the selected account, or opens signed out with `--as signed-out`.
 A seed whose dev layer predates such links gets the checkout-key link with `as=`
 instead, and `dev` says so: that link can sign in as anyone, so keep it local.
 To sign in as an invited member, run `dev --as THEIR_EMAIL` on the running
-checkout: it prints that member's `RER_OPEN` link. Until first-run completion is stored durably,
-app routes return the signed-in owner to `/setup`; a signed-out owner returns
-there after signing in. Once setup is complete, `/setup` opens the app or settings.
+checkout: it prints that member's `RER_OPEN` link.
 
 In dev and demo, invited people choose **Sign in as <name>** in operator access
 or at `/signin` to open `/app` with their assigned role. A fresh local browser
@@ -199,7 +196,7 @@ The public runner also exposes these operations:
 | Verify | `rer verify` |
 | Reset local state | `rer reset --yes --non-interactive` |
 | Back up this installation | `rer export --output exports/installation.rer` |
-| Restore this installation into an empty destination | `rer import --input exports/installation.rer --yes --non-interactive` |
+| Restore this installation into an empty destination | `rer import --input exports/installation.rer --non-interactive` |
 | Build and validate a local deploy plan | `rer deploy --dry-run` |
 | Inspect supported commands and effects | `rer describe` |
 

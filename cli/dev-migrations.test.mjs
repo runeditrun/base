@@ -65,6 +65,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
  manifest.fields.push({name:'MAIL_PROVIDER',label:'Mail provider',kind:'select',default:'development',options:[{value:'development',label:'Local'},{value:'none',label:'Off'},{value:'sendgrid',label:'SendGrid'}]});
  // A seed's own time zone field and first-run hook take the company an agent gives setup.
+ manifest.fields.push({name:'ONBOARDING_REGION',label:'Region',kind:'text',required:true,localDefault:'local'});
  manifest.fields.push({name:'WORKSPACE_TIMEZONE',label:'Time zone',kind:'text',default:'UTC'});
  await writeFile(join(f.root,'src/first-run.json'),JSON.stringify({opens:'online booking',takes:{offers:{label:'services'},hours:{label:'weekly hours',default:{mon:'09:00-17:00'}}}}));
  await writeFile(manifestPath,JSON.stringify(manifest));
@@ -86,6 +87,9 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const companyAnswers=join(f.root,'..','company-answers.json');
  await writeFile(companyAnswers,JSON.stringify({company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]}}),{mode:0o600});
  const setupReady = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
+ const receipt=await f.sql('SELECT o.email FROM oa_first_run f JOIN oa_operators o ON o.id=f.completed_by WHERE f.singleton=1');
+ assert.deepEqual(receipt[0].results,[{email:'migration-owner@example.test'}], 'first run persisted before any owner sign-in');
+ assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).ONBOARDING_REGION,'local');
  // The company reached the seed's declared field and its first-run file; what was not given is named as assumed.
  assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).WORKSPACE_TIMEZONE,'America/Denver');
  const firstRun=JSON.parse(await readFile(join(f.root,'src/first-run.json'),'utf8'));

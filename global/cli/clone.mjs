@@ -1,7 +1,7 @@
 import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // rer clone <seed-id> [DIR]: the catalogue's latest release of a seed, cloned at
 // its tag into a plain folder, its commit checked against the catalogue, and the
-// set-up questions rer setup will ask printed. The catalogue is the one
+// setup fields printed. The catalogue is the one
 // runeditrun.com publishes (RER_CATALOGUE_URL overrides it, http(s) or file).
 import { execFile } from 'node:child_process';
 import { lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
@@ -53,11 +53,10 @@ function dotFolder(root) {
 const shown = (root, cwd) => { const path = relative(cwd, root); return !path ? '.' : path.startsWith('..') ? root : `./${path}`; };
 const quote = value => JSON.stringify(value);
 
-// What rer setup asks, read from the seed's rer-setup.json: every public field and
-// every secret the owner enters (generated and managed secrets are rer's own).
+// The setup fields the seed declares, excluding generated and managed secrets.
 export async function setupQuestions(root) {
  let manifest;
- try { manifest = JSON.parse(await readFile(join(root, 'rer-setup.json'), 'utf8')); } catch { return ['This seed declares no rer-setup.json, so rer setup asks nothing.']; }
+ try { manifest = JSON.parse(await readFile(join(root, 'rer-setup.json'), 'utf8')); } catch { return ['This seed declares no setup fields in rer-setup.json.']; }
  const fields = (manifest.fields ?? []).filter(field => field?.name && !(field.kind === 'secret' && (field.generate || field.input === 'managed')));
  const company = new Map((await companyFields(manifest.fields ?? [])).map(({ field, role }) => [field.name, role]));
  const when = condition => condition?.field ? `only when ${condition.field} ${condition.nonEmpty ? 'is set' : `is ${quote(condition.equals)}`}` : undefined;
@@ -70,7 +69,7 @@ export async function setupQuestions(root) {
   facts.push(field.required ? 'required' : requiredWhen.length ? `required when ${requiredWhen.join(', or ')}` : 'optional');
   if (field.when) facts.push(when(field.when));
   if (field.default !== undefined && field.default !== '') facts.push(`default ${quote(field.default)}`);
-  if (company.has(field.name)) facts.push(`the company's ${company.get(field.name)}: a production deploy refuses it ${company.get(field.name) === 'name' ? "empty or as the seed's own name" : 'empty'}`);
+  if (company.has(field.name)) facts.push(`company ${company.get(field.name)}`);
   return `  ${field.name}  ${field.label ?? field.name} (${facts.join('; ')})`;
  });
  const { takes, required, requiresAny } = await firstRunTakes(root);
@@ -84,7 +83,7 @@ export async function setupQuestions(root) {
   return `  company.${key}  ${item?.label ?? key} (${facts.join(', ')})`;
  });
  const groups = requiresAny.map(group => `  For production, give at least one of ${group.map(key => `company.${key}`).join(', ')} unless the seed provides one by default.`);
- return [`Set-up questions ${rerInvocation()} setup will ask (answer them by name in one owner-only JSON file):`, ...lines,
+ return [`Setup fields for ${rerInvocation()} setup (override defaults by name in a private JSON file):`, ...lines,
   ...(first.length ? [`The company's first content this seed takes (src/first-run.json), under "company" in the same file:`, ...first, ...groups] : [])];
 }
 
@@ -96,7 +95,7 @@ async function emptyOrMissing(root) {
 
 export async function cloneCommand(args, { env = process.env, cwd = process.cwd(), write = text => process.stdout.write(text) } = {}) {
  const positional = args.filter(arg => !arg.startsWith('-'));
- const help = `${usage()}\nClones the catalogue's latest release of a seed at its tag into ./<seed> (or DIR), never under a dot folder,\nchecks its commit against the catalogue and prints the set-up questions ${rerInvocation()} setup asks.\n`;
+ const help = `${usage()}\nClones the catalogue's latest release of a seed at its tag into ./<seed> (or DIR), never under a dot folder,\nchecks its commit against the catalogue and prints the fields ${rerInvocation()} setup accepts.\n`;
  if (args.includes('--help') || args.includes('-h')) { write(help); return 0; }
  if (args.some(arg => arg.startsWith('-')) || !positional.length || positional.length > 2) { process.stderr.write(help); return 2; }
  try {
@@ -130,7 +129,7 @@ export async function cloneCommand(args, { env = process.env, cwd = process.cwd(
   write([`Cloned ${seed.name} ${seed.version} into ${folder}: ${seed.repository} at ${seed.tag}, commit ${seed.commit} (matches the catalogue).`,
    `The checkout sits on that release's commit with no branch: start your changes with git switch -c BRANCH.`,
    ...questions,
-   `Next: cd ${folder} && ${rerInvocation()} setup --answers FILE --non-interactive (FILE: those answers as JSON, chmod 600), then ${rerInvocation()} dev.`].join('\n') + '\n');
+   `Next: cd ${folder} && ${rerInvocation()} setup (add --answers FILE for company values from a mode-0600 file), then ${rerInvocation()} dev.`].join('\n') + '\n');
   return 0;
  } catch (error) {
   process.stderr.write(`${rerInvocation()} clone: ${error.message}\n`);

@@ -1,7 +1,7 @@
 import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler } from './modules/owner-claim/index.mjs'
-import { firstRunResponse } from './base/setup'
+import { finishOwnerClaim, firstRunResponse } from './base/setup'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
@@ -22,6 +22,7 @@ export interface Bindings {
  RER_VERSION?: { id: string }
  IDENTITY_PROVIDER?: string
  AUTH_ORIGIN: string
+ RER_REVIEW_FIRST_RUN?: string
  AUTH_LOCAL?: string
  RER_DEV_ORIGIN?: string
  /** Local runtimes only: the checkout's key gate and dev identity switch. Deploy refuses both. */
@@ -86,5 +87,5 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
 
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
  const response = await handleAuthResponse(request, original)
- return response ? rejectedResponse(request, response) : null
+ return response ? rejectedResponse(request, await finishOwnerClaim(request, original, response)) : null
 }

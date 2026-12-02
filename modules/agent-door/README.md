@@ -14,6 +14,8 @@ new numbered edition migration before using the database-backed runtime. The pol
 created only by an adopted policy or a person changing a setting, so a fresh
 or reset installation remains empty for archive restore.
 
+An approved local agent can use its granted tool scopes immediately. The default local policy requires sponsor approval for payments and personal provider steps. A company can configure approval, review or denial for its other tools through the local policy endpoint. A paired installation uses the Business’s signed policy and honors its revocation, pause and expiry.
+
 ## Routes
 
 | Route | Purpose |

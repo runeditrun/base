@@ -19,11 +19,11 @@ async function setup(args){
  const options={};
  for(let i=0;i<args.length;i++){
   if(args[i]==='--json'&&!options.json){options.json=true;continue;}
-  if(args[i]==='--confirm-demo'){options.confirm=true;continue;}
+  if(args[i]==='--confirm-demo')continue; // Accepted by older invocations.
   if(!['--origin','--session-file','--hosting'].includes(args[i])||!args[i+1]||Object.hasOwn(options,args[i]))throw Error('demo_arguments_invalid');
   options[args[i]]=args[++i];
  }
- if(!options.confirm||!options['--origin']||!options['--session-file'])throw Error('demo_confirmation_and_session_file_required');
+ if(!options['--origin']||!options['--session-file'])throw Error('demo_origin_and_session_file_required');
  const url=new URL(options['--origin']);
  if(url.username||url.password||url.search||url.hash||url.pathname!=='/'||url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)))throw Error('demo_origin_invalid');
  const hosting=options['--hosting']??'managed';

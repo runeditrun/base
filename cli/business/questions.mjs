@@ -63,27 +63,26 @@ export async function nextQuestions(api, state, signal) {
  if (!Array.isArray(result.tasks)) throw Error('Business server returned invalid task summaries.');
  return result.tasks;
 }
-const ownerKinds = new Set(['signup.checkout','connect.cloudflare','connect.github','consent.grant','confirm.inventory','plan.review']);
 export const ownerLink = state => `${state.origin}/business/${encodeURIComponent(identifier(state.businessId))}`;
 
 // What this computer is waiting for, in the owner's terms. Until its own
 // folder scan has finished, that is the owner's scan permission for the folder
 // connect ran in; afterwards it is the owner's next step in the browser.
 export function waitingFor(state) {
- if (state.localScan?.state === 'failed') return `This computer's scan failed. The owner can press Retry on Your tools: ${ownerLink(state)}/tools`;
- if (state.localScan?.state === 'done') return `Waiting for the next task. Nothing needs this computer until the owner moves the plan forward: ${ownerLink(state)}`;
+ if (state.localScan?.state === 'failed') return `This computer's scan failed. Retry the scan on Your tools: ${ownerLink(state)}/tools`;
+ if (state.localScan?.state === 'done') return `Waiting for the next task. Check the current Business plan: ${ownerLink(state)}`;
  if (!state.discovered) {
   if (state.localScan?.allowed) return `Waiting for this computer's allowed scan to run. Check its progress on Your tools: ${ownerLink(state)}/tools`;
   const folder = state.workingFolder ?? process.cwd();
-  return `Waiting for the owner to allow scanning ${folder} (names only). They allow it on Your tools: ${ownerLink(state)}/tools`;
+  return `This pairing has no scan permission for ${folder} (names only). Check its Business settings: ${ownerLink(state)}/tools`;
  }
- return `Waiting for the next task. Nothing needs this computer until the owner moves the plan forward: ${ownerLink(state)}`;
+ return `Waiting for the next task. Check the current Business plan: ${ownerLink(state)}`;
 }
 const runWork = { 'discover.local': "this computer's names-only scan of the folders the owner allowed" };
 // A Move in step: the seed's own Move in page does the import; this computer's agent only brings the old tool's export to it.
 const moveInStep = task => task.kind === 'move.in' && task.runner === 'executor' && ['ready', 'leased'].includes(task.state);
 const agentQuestion = task => task.kind === 'classify.row' && task.runner === 'executor' && ['ready', 'leased'].includes(task.state);
-const known = new Set(['discover.local', 'classify.row', 'move.in', ...ownerKinds]);
+const known = new Set(['discover.local', 'classify.row', 'move.in']);
 // A step this rer does not handle is reported by its kind, never failed.
 const unhandledStep = task => task.runner === 'executor' && ['ready', 'leased'].includes(task.state) && !known.has(task.kind);
 
@@ -124,8 +123,8 @@ export function moveInLines(task) {
  const lines = [`Step: Move ${tool ?? 'the old tool'} into ${app ?? 'its seed'} with the seed's own Move in page. The seed shows the dry run's counts, imports and undoes; Business imports nothing itself.`];
  const format = formatLink(move.format);
  const page = move.state === 'declared' ? address(move.address) : null, path = move.state === 'declared' ? movePath(move.path) : null;
- if (page) lines.push(`Move in page (sign in as the owner): ${page}`);
- else if (path) lines.push(`Move in page (sign in as the owner): ${path} on the seed${home ? ` at ${home}` : ', once it has an address'}`);
+ if (page) lines.push(`Move in page (use the authorized import session): ${page}`);
+ else if (path) lines.push(`Move in page (use the authorized import session): ${path} on the seed${home ? ` at ${home}` : ', once it has an address'}`);
  else {
   lines.push(`This seed declares no Move in page for the tool.${home ? ` Its address: ${home}` : ''}`);
   if (move.state === 'format' && format) lines.push(`Export what the old tool offers, convert it to the seed's own import format and upload it in the seed. The format: ${format}`);
@@ -172,7 +171,7 @@ export async function next() {
   throw Error(`Business pairing expired or was revoked. This computer was ${revokedText(await revokedByServer(state))}${serverSaid(error.reason)}`);
  }
  // This computer's agent hears its own steps first, then the owner's.
- const item = tasks.find(task => task.kind === 'classify.row' || moveInStep(task)) ?? tasks.find(task => task.runner === 'owner' || ownerKinds.has(task.kind));
+ const item = tasks.find(task => agentQuestion(task) || moveInStep(task)) ?? tasks.find(task => task.runner === 'owner');
  if (!item) {
   // Nothing to answer here; say whether run has work, or what it waits for.
   const work = tasks.find(task => Object.hasOwn(runWork, task.kind) && task.state === 'ready');
@@ -182,15 +181,15 @@ export async function next() {
  }
  const id = identifier(item.task_id);
  if (sensitive(id)) throw Error('Business task identifier was refused by the outbound detector.');
- if (item.runner === 'owner' || ownerKinds.has(item.kind)) {
-  process.stdout.write(`Owner: ${id}\nAnswer in your browser: ${ownerLink(state)}\n`); return;
+ if (item.runner === 'owner') {
+  process.stdout.write(`Business assigned ${kindName(item.kind)} (${id}) to the owner. Open the assigned task: ${ownerLink(state)}\n`); return;
  }
  if (moveInStep(item)) {
-  process.stdout.write(`Agent: ${id}\n${moveInLines(item).join('\n')}\nWhen the owner has the data in the seed, finish this step: ${businessCommand(`done ${id} --note "what moved, from the dry run's counts"`)}\n`);
+  process.stdout.write(`Agent: ${id}\n${moveInLines(item).join('\n')}\nWhen you have reconciled the imported data in the seed, finish this step: ${businessCommand(`done ${id} --note "what moved, from the dry run's counts"`)}\n`);
   return;
  }
  const { toolId, vendorId, vendors } = classification(item);
- process.stdout.write(`Agent: ${id}\nTool: ${toolId}\nSuggested vendor: ${vendorId}\nVendors: ${vendors.join(' | ')}\nSuggest how this tool is used. The owner confirms in the browser.\nUsage: ${classifications.join(' | ')}\nRun: ${businessCommand(`answer ${id} <vendor_id|none> <usage> [confidence]`)}\n`);
+ process.stdout.write(`Agent: ${id}\nTool: ${toolId}\nSuggested vendor: ${vendorId}\nVendors: ${vendors.join(' | ')}\nClassify this tool using the company’s records.\nUsage: ${classifications.join(' | ')}\nRun: ${businessCommand(`answer ${id} <vendor_id|none> <usage> [confidence]`)}\n`);
 }
 
 export async function answer(id, vendorId, choice, rawConfidence = '1') {
@@ -202,7 +201,7 @@ export async function answer(id, vendorId, choice, rawConfidence = '1') {
  const confidence = Number(rawConfidence);
  const { state, credential } = await paired(), api = new Api(state.origin, credential), signal = AbortSignal.timeout(55_000);
  const summary = await (await mcpClient(api, state, { signal }))('explain_task', { task_id: id });
- if (summary.runner === 'owner' || ownerKinds.has(summary.kind)) throw Error(`This item requires the owner in the browser: ${ownerLink(state)}`);
+ if (summary.runner === 'owner') throw Error(`This item requires the owner in the browser: ${ownerLink(state)}`);
  if (summary.kind !== 'classify.row' || summary.runner !== 'executor') throw Error('This item does not accept a CLI classification answer.');
  const { vendors } = classification(summary);
  if (!vendors.includes(vendorId)) throw Error('Choose a catalog vendor id from this question, or none.');

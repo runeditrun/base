@@ -269,9 +269,7 @@ for that seed id: its repository at its release tag, into `./SEED` or `DIR`. It
 checks that the tag is the commit the catalogue records, and removes the clone if
 it is not. It refuses a folder under a dot folder such as `.rer/`, because a seed's
 dev server can refuse to load its own source there, and names a plain folder
-instead. It prints the set-up questions `rer setup` asks, from the seed's
-`rer-setup.json`, and marks the company answers a production deploy refuses while
-they hold the seed's defaults. The checkout is on the release commit with no branch.
+instead. It lists the seed's setup fields and defaults from `rer-setup.json`. A production deploy reports company settings that still use seed defaults. The checkout is on the release commit with no branch.
 
 ## Find what to launch
 
@@ -529,7 +527,7 @@ formats and syntax may yield no signals.
 ## Run your business demo
 
 ```sh
-rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session --confirm-demo
+rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session
 ```
 
 This creates the Business for the synthetic Juniper Harbor Software company in
@@ -540,7 +538,7 @@ no seeds. The session file must be an owned regular file with mode `0600`,
 containing only `rer_session=VALUE` or `__Host-rer_session=VALUE`. Symbolic links
 are refused. The session is read in process, sent only as the platform Cookie
 header, and never printed or placed in argv, local Business state or a receipt.
-`--confirm-demo` is required.
+`--confirm-demo` is accepted for compatibility.
 
 Hosting defaults to `managed`; `--hosting assisted` and `--hosting self_host`
 are also supported. There is no `hosted` alias. Both normal output and `--json`
@@ -681,7 +679,7 @@ submits a task-scoped classification through MCP. Choose a vendor ID from the
 question's displayed answer schema, or `none`; the suggested vendor can be
 corrected. Confidence is a number from 0 to 1, defaulting to 1. The completion
 sends exactly `{vendor_id, usage, confidence}`. Free text is refused locally.
-The owner confirms the inventory in the browser.
+Business currently assigns inventory confirmation to its browser wizard. The CLI follows the runner reported by Business.
 `rer business token` emits an MCP Authorization header object for direct use as
 a headers helper. That output is a short-lived credential: connect it directly
 to the MCP client and do not paste it into an agent transcript.

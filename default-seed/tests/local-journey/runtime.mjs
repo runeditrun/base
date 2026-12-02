@@ -125,6 +125,11 @@ export async function freshLocalProject(owner) {
     const ignored = await execute('git', ['check-ignore', '--no-index', ...ignores], { cwd: directory, env })
     assert.deepEqual(ignored.stdout.trim().split('\n'), ignores, 'credentials, backup, persistence and dist are ignored in a fresh checkout')
     await command(documented.install)
+    // Exercise a company's opt-in review from its first claim onward.
+    const workerConfig = join(root, 'wrangler.jsonc')
+    const configured = JSON.parse(await readFile(workerConfig, 'utf8'))
+    configured.vars = { ...configured.vars, RER_REVIEW_FIRST_RUN: '1' }
+    await writeFile(workerConfig, JSON.stringify(configured))
     await command(documented.setup)
     const vars = Object.fromEntries((await readFile(join(root, '.dev.vars'), 'utf8')).trim().split('\n').map((line) => {
       const at = line.indexOf('='); return [line.slice(0, at), line.slice(at + 1)]

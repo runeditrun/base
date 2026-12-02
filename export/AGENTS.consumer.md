@@ -42,8 +42,7 @@ To set this seed up for a company (its name, brand and data, a deploy to its own
 Cloudflare account, or a connection to the company's own agent), do not use the
 review launch above. Follow
 [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
-its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
-company's name and details is right.
+its `README.md`, then `skills/bring-it-up`. Use the company's records, supplied answers and declared defaults to finish setup.
 
 ## Run it locally
 
@@ -53,7 +52,7 @@ checkout pins.
 
 Before installing for a company, check `regionalSetup` in `seed.json` for the
 supported address countries, workspace currencies, tax profiles and limits.
-Confirm the country, address region, currency and tax profile individually.
+Set the country, address region, currency and tax profile from the company records and report the defaults you use.
 Follow its `path` for in-app settings or supply the declared `rer-setup.json`
 fields with `rer setup --answers`. Seek an adaptation when the required
 configuration falls outside the declaration. Check with the seed when its
@@ -79,13 +78,10 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open the private link on this computer to enter the app as the designated owner.
+Base records first-run completion when it claims the owner. Set `RER_REVIEW_FIRST_RUN=1` before setup if the company wants to review the owner profile. Complete any edition-specific setup with the company's answers before handover.
 `dev --as PERSONA` starts as a persona or signed out, and
-`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run
-completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Local dev and demo silently suppress mail.
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Local dev and demo silently suppress mail.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
@@ -109,8 +105,7 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-Use the setup prompt instead of `--owner-email` when entering the real owner
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Supply the designated owner mailbox in the private answers file or with `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout.
 Local dev and demo silently suppress mail. Stop `dev`
 with `rer dev --stop` or Ctrl-C, and stop `preview` with
@@ -119,7 +114,7 @@ with `rer dev --stop` or Ctrl-C, and stop `preview` with
 Choose the following optional operations as needed. Export any data you want
 to keep before running reset. Reset is destructive local cleanup; `--yes`
 confirms removal of declared local data and settings. Archive restore requires an empty
-destination and `--yes` confirms the restore. Deploy is a separate, deliberate
+destination. Deploy is a separate, deliberate
 deployment operation; run it only when you intend to deploy.
 
 ```sh
@@ -133,12 +128,12 @@ To back up and restore this installation, use:
 
 ```sh
 rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer import --input exports/installation.rer
 ```
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 Run `rer describe` to inspect the supported flags and effects before using

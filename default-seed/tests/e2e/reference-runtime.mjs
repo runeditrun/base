@@ -5,7 +5,7 @@ const queuedExit=await queuedEntrypoint(import.meta.url,'verify:browser');
 if(queuedExit!==null)process.exit(queuedExit);
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ import { spawnOwnedProcess, stopOwnedProcess } from '../owned-process.mjs'
 import { advertisedOrigin, listenerConfig } from '../worker-listener.mjs'
 import { fieldsThrough, readableActivity, refreshSafeCreate } from './people-page.mjs'
 import { agentDoorPages } from './agent-pages.mjs'
-import { freshSeedImportDoor } from './import-door.mjs'
+import { businessImportSigner, freshSeedImportDoor } from './import-door.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -112,7 +112,18 @@ async function browserNavigationCheck(baseUrl, cookie) {
     assert.deepEqual(documents, [`${baseUrl}/records`])
     assert.deepEqual(pageErrors, [], 'hydration must not raise page errors')
     assert.deepEqual(consoleErrors, [], 'hydration must not emit console errors')
-    return { documentRequests: documents.length, sameTimeOrigin: before === afterApp, pageErrors: pageErrors.length, consoleErrors: consoleErrors.length }
+    const documentRequests = documents.length
+    await page.goto(`${baseUrl}/app/import`)
+    await page.getByLabel('People export (JSON)').setInputFiles({ name: 'people.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify([{ ref: 'quick-import', name: 'Harper', email: 'harper@example.test', details: {} }])) })
+    await page.getByRole('button', { name: 'Import people', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: 'Reconciled: 1 present' }).waitFor()
+    const people = await (await context.request.get(`${baseUrl}/api/operator/import-export`)).json()
+    assert.equal(people.find(person => person.ref === 'quick-import')?.name, 'Harper')
+    await page.getByRole('button', { name: 'Undo import' }).click()
+    await page.getByRole('status').filter({ hasText: 'Import undone.' }).waitFor()
+    assert.deepEqual(pageErrors, [])
+    return { documentRequests, sameTimeOrigin: before === afterApp, pageErrors: pageErrors.length, consoleErrors: consoleErrors.length }
   } finally {
     await browser.close()
   }
@@ -142,6 +153,10 @@ async function main() {
       '--file', join(root, 'tests/e2e/fixtures.sql'),
     ])
     const servingConfig = await listenerConfig(config, persistPath)
+    const signer = await businessImportSigner()
+    const cfg = JSON.parse(await readFile(servingConfig, 'utf8'))
+    cfg.vars = { ...cfg.vars, ...signer.bindings }
+    await writeFile(servingConfig, JSON.stringify(cfg), { mode: 0o600 })
     worker = spawnOwnedProcess('pnpm', [
       'exec', 'wrangler', 'dev', '--inspector-port', '0', '--config', servingConfig, '--local', '--persist-to', persistPath,
       '--show-interactive-dev-session=false', '--ip', '127.0.0.1', '--port', '0',
@@ -224,9 +239,12 @@ async function main() {
     })
     assert.equal(signIn.status, 303)
     const cookie = sessionCookie(signIn, port)
+    const firstRun = await fetch(`${baseUrl}/setup`, { headers: { cookie }, redirect: 'manual' })
+    assert.equal(firstRun.status, 303)
+    assert.equal(firstRun.headers.get('location'), '/app')
     await completeFirstRun(baseUrl, cookie)
 
-    const importDoor = await freshSeedImportDoor({ baseUrl, cookie })
+    const importDoor = await freshSeedImportDoor({ baseUrl, cookie, signedUpload: () => signer.upload(baseUrl, email) })
 
     const authenticatedPrivate = await fetch(`${baseUrl}/app`, { headers: { cookie } })
     assert.equal(authenticatedPrivate.status, 200)

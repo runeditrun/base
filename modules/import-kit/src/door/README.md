@@ -166,6 +166,8 @@ Keep the ordinary
 seed history and undo flow, using the configured owner principal and its current
 owner-session predicate. Existing operator job binding remains unchanged.
 
+A seed that adopts signed Business grants by default can pass `enabledByDefault: true` on the grant mount. A saved installation setting takes precedence on every request and write. Key revocations, the trusted signer and action-bound grants still apply. Base's people import uses this option.
+
 ## Grants
 
 Each request carries `Authorization: Bearer <compact JWS>`. The exact protected

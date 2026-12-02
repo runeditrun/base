@@ -17,9 +17,8 @@ export function canRestartPreparation(active) {
 
 // This is an explicit operator attestation, never an inference during startup.
 // The CLI holds runner.lock while checking and saving this legacy-state upgrade.
-export async function confirmUnstarted(root,state,jobId,confirmed) {
+export async function confirmUnstarted(root,state,jobId) {
   const active=state.active;
-  if(!confirmed)throw new Error('Supply --confirm-no-executor-started only after verifying the preparation failure occurred before provider startup.');
   if(!/^[a-zA-Z0-9_-]{1,100}$/.test(jobId||'') || active?.job?.id!==jobId || active.status!=='needs_reconciliation'
     || active.identity || active.workspace || active.phase || active.executorStarted!==undefined || state.pendingControl)
     throw new Error('Only an exact legacy preparation failure without executor or pending-control state can be attested.');
@@ -42,9 +41,8 @@ export async function confirmUnstarted(root,state,jobId,confirmed) {
 
 // The operator must separately verify all provider/setup children have exited.
 // A missing identity alone is never evidence that no turn was started.
-export async function confirmNoTurnStarted(root,state,jobId,confirmed) {
+export async function confirmNoTurnStarted(root,state,jobId) {
   const active=state.active;
-  if(!confirmed)throw new Error('Supply --confirm-no-provider-turn-started only after verifying setup failed before session.open and all provider/setup children exited.');
   if(!/^[a-zA-Z0-9_-]{1,100}$/.test(jobId||'') || active?.job?.id!==jobId || active.status!=='needs_reconciliation'
     || !['executor_starting','setup_failed'].includes(active.phase) || active.executorStarted!==true
     || active.identity || state.pendingControl)

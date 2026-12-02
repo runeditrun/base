@@ -7,11 +7,7 @@ To move people between installations, open the signed-in owner's import door fir
 ```
 
 Choose **Export people** on the source, then upload that unchanged JSON file in
-**Move your people in** on the destination. Review the counts, differences and
-rejections, check the approval box, and choose **Apply reviewed import**.
-Reconcile checks the native records; the same history offers Undo. Business
-imports are disabled until the owner enables them, and owner imports work while
-Business is off. See [IMPORTING.md](IMPORTING.md) for the complete local journey.
+**Move your people in** on the destination. Choose **Import people** to apply and reconcile the plan, or **Upload and review** to inspect it first. Set `RER_REVIEW_IMPORTS=1` to require the review step in the owner screen. The history offers Undo. A paired Business can use signed action-bound grants by default. The company can disable Business imports and revoke signing keys in this screen. See [IMPORTING.md](IMPORTING.md) for the complete local journey.
 
 `pnpm typecheck` (also run by `pnpm run verify`) uses incremental build mode
 with checkout-local, gitignored `.cache/typecheck.tsbuildinfo`; deleting it
@@ -51,12 +47,9 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
-`dev --as PERSONA` starts as a persona or signed out. Until first-run
-completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Development and demo silently suppress application mail.
+Open the private link on this computer to enter the app as the designated owner.
+Base records first-run completion when it claims the owner. Set `RER_REVIEW_FIRST_RUN=1` before setup if the company wants to review the owner profile. Complete any edition-specific setup with the company's answers before handover.
+`dev --as PERSONA` starts as a persona or signed out. Development and demo silently suppress application mail.
 
 In dev and demo, invite a person and choose **Sign in as <name>** in operator
 access or at `/signin`. The same one-click entry opens `/app` with their assigned

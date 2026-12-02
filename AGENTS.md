@@ -7,8 +7,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -60,8 +59,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Use the setup prompt instead of `--owner-email` when entering the real owner
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Use the owner's mailbox from the company records in a private answers file or with `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner. To sign in as an invited member, run `rer dev --as THEIR_EMAIL`
 on the running checkout and open the `RER_OPEN` URL it prints. For a composed
 foundation, run the same commands from the runnable edition checkout root.
@@ -79,12 +77,12 @@ To back up and restore this installation, use:
 
 ```sh
 rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer import --input exports/installation.rer
 ```
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 Restored team members need a new invite (the members page shows **Re-invite**);
 `RUN-LOCALLY.md` says why.
@@ -104,7 +102,7 @@ Stop `dev` with `rer dev --stop` or Ctrl-C before running
 before those operations too.
 
 Reset destructively removes the declared local owner, data and generated
-settings. Archive restore requires an empty destination and `--yes` confirms the restore.
+settings. Archive restore requires an empty destination.
 `describe` is read-only and lists the actual verbs, flags and effects. Managed
 `dev` and `preview` servers support `--stop` and `--idle-timeout`; in a
 terminal the first invocation stays active while serving (without one,

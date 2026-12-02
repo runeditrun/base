@@ -365,16 +365,15 @@ request a sign-in message. `dev --as EMAIL` on the running checkout prints an
 or `.env` (Wrangler would hand it to the Worker and lift the owner's fences).
 `dev --demo` is the seed's demo, and says that its owner fences are lifted.
 
-A production deploy (`rer deploy`, or `--environment production`) checks the
-public setup fields that Base maps to the company's name or time zone. An empty
-value or a company name equal to the seed's own name stops deployment and
-produces a warning on dry run.
+A production deploy (`rer deploy`, or `--environment production`) and its dry run
+report an empty public company name or time zone, or a company name equal to the
+seed's own name, and continue. The notice names the setup answers that change them.
 
 Production also checks the requirements in `src/first-run.json`. A seed can
 accept alternatives, require individual answers, mark inputs optional and
 supply defaults. Both production deploy and its dry run stop before building
-and name the missing inputs. `--allow-seed-defaults` accepts these settings on
-purpose. Other environments bypass this check. See [First run](../modules/first-run/README.md).
+and name the missing inputs. `--allow-seed-defaults` bypasses this preflight and
+suppresses the notice. Other environments bypass these checks. See [First run](../modules/first-run/README.md).
 
 Production deployment requires outbound email configured in the actual declared
 bindings (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`, and `MAIL_ACCOUNT_ID` for
