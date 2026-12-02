@@ -41,40 +41,58 @@ async function checkDevelopment(root, declaredEntry) {
   return !isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep);
  };
  for (const [name, options] of Object.entries(config.environments)) {
-  const environment = new vite.DevEnvironment(name, config, { hot: false, disableDepsOptimizer: true });
+  const environment = new vite.DevEnvironment(name, config, { hot: false });
   const devEntry = options.consumer === 'server' && declaredEntry ? resolve(root, declaredEntry) : undefined;
   const entries = new Set([...inputNames(options.input), ...inputNames(options.optimizeDeps.entries), ...inputNames(options.build.rollupOptions.input),
    ...(devEntry ? [devEntry] : [])]);
-  const pending = [], visited = new Set();
-  const visit = (file, importer) => {
+  const pending = [], visited = new Set(), analyzed = new Map();
+  let initialized;
+  const visit = async (file, importer) => {
    if (!isAbsolute(file) || file.split(sep).includes('node_modules')) return;
    const normalized = vite.normalizePath(file);
    // Vite marks resolved /@fs/ imports safe, while root-relative URLs are
-   // checked against the allow list using their actual on-disk paths.
+   // subject to the checkout's own Vite import-analysis rules.
    const denied = config.server.fs.strict && config.fsDenyGlob(normalized);
-   if (importer && (denied || inProject(file) && !vite.isFileLoadingAllowed(config, normalized))) {
-    const reason = denied ? 'matches Vite server.fs.deny' : 'is outside of Vite serving allow list';
-    failures.add(`${display(file)} ${reason} (imported by ${display(importer)}).`);
+   if (importer && denied) {
+    failures.add(`${display(file)} matches Vite server.fs.deny (imported by ${display(importer)}).`);
     return;
+   }
+   if (importer && inProject(file) && !vite.isFileLoadingAllowed(config, normalized)) {
+    // A Vite version may authorize a resolved path while transforming its
+    // importer. Use that transform without starting a server or module runner.
+    if (!analyzed.has(importer)) {
+     const url = inProject(importer) ? `/${vite.normalizePath(relative(config.root, importer))}` : `/@fs${vite.normalizePath(importer)}`;
+     initialized ??= environment.init();
+     analyzed.set(importer, initialized.then(() => environment.transformRequest(url)));
+    }
+    await analyzed.get(importer);
+    if (!vite.isFileLoadingAllowed(config, normalized)) {
+     failures.add(`${display(file)} is outside of Vite serving allow list (imported by ${display(importer)}).`);
+     return;
+    }
    }
    if (!visited.has(file) && sourceFile.test(file)) { visited.add(file); pending.push(file); }
   };
-  for (const entry of entries) {
-   if (!sourceFile.test(entry) || /[*?[\]{}]/.test(entry)) continue;
-   const file = await resolveId(environment, resolve(config.root, entry));
-   if (file) visit(pathname(file));
-   else if (entry === devEntry) failures.add(`Vite could not resolve the declared development entry ${display(devEntry)}.`);
-  }
-  while (pending.length) {
-   const batch = pending.splice(0, 32);
-   await Promise.all(batch.map(async importer => {
-    for (const { literal } of await scan(importer)) {
-     if (isBuiltin(literal) || literal.startsWith('cloudflare:')) continue;
-     const id = await resolveId(environment, literal.startsWith('file:') ? fileURLToPath(literal) : literal, importer);
-     if (id) visit(pathname(id), importer);
-     else if (localImport.test(literal)) failures.add(`Vite could not resolve ${JSON.stringify(literal)} imported by ${display(importer)}.`);
-    }
-   }));
+  try {
+   for (const entry of entries) {
+    if (!sourceFile.test(entry) || /[*?[\]{}]/.test(entry)) continue;
+    const file = await resolveId(environment, resolve(config.root, entry));
+    if (file) await visit(pathname(file));
+    else if (entry === devEntry) failures.add(`Vite could not resolve the declared development entry ${display(devEntry)}.`);
+   }
+   while (pending.length) {
+    const batch = pending.splice(0, 32);
+    await Promise.all(batch.map(async importer => {
+     for (const { literal } of await scan(importer)) {
+      if (isBuiltin(literal) || literal.startsWith('cloudflare:')) continue;
+      const id = await resolveId(environment, literal.startsWith('file:') ? fileURLToPath(literal) : literal, importer);
+      if (id) await visit(pathname(id), importer);
+      else if (localImport.test(literal)) failures.add(`Vite could not resolve ${JSON.stringify(literal)} imported by ${display(importer)}.`);
+     }
+    }));
+   }
+  } finally {
+   if (initialized) await environment.close();
   }
  }
  return [...failures].sort();
