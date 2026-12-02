@@ -1,12 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { saveState, credentialHandle } from './business/state.mjs';
+import { createCredentialStore } from './business/keychain.mjs';
 import { fixture, hostStatus } from './fixtures/reference.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
+// The platform is the network edge: a connected Business whose read_handover gives the website the owner gave at Start.
+async function connectedBusiness(t, website) {
+ const rpc = (res, id, result) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', id, result })); };
+ const server = createHttpServer((req, res) => { let text = ''; req.on('data', chunk => text += chunk); req.on('end', () => {
+  const body = JSON.parse(text || '{}');
+  if (req.url === '/api/business/executors/token') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ access_token: 'bz_task_' + 'a'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() })); }
+  if (body.method === 'initialize') return rpc(res, body.id, { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } });
+  if (body.method === 'notifications/initialized') { res.writeHead(202); return res.end(); }
+  rpc(res, body.id, body.params?.name === 'read_handover' ? { isError: false, structuredContent: { owner_email: 'migration-owner@example.test', website: { address: website, read_by_start: { answered: true, at: '2026-12-02T00:00:00Z' } } } } : { isError: true, content: [{ type: 'text', text: 'unexpected tool' }] });
+ }); });
+ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+ const origin = `http://127.0.0.1:${server.address().port}`, home = await mkdtemp(join(tmpdir(), 'rer-business-'));
+ t.after(async () => { server.close(); await rm(home, { recursive: true, force: true }); });
+ await mkdir(join(home, 'credentials'), { mode: 0o700 });
+ const env = { RER_BUSINESS_STATE_DIR: join(home, 'state'), RER_BUSINESS_CREDENTIAL_DIR: join(home, 'credentials') }, before = Object.keys(env).map(name => [name, process.env[name]]);
+ Object.assign(process.env, env);
+ try {
+  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
+  await createCredentialStore().set(credentialHandle(origin, 'biz_1'), 'bz_device_' + 'd'.repeat(43));
+ } finally { for (const [name, value] of before) value === undefined ? delete process.env[name] : process.env[name] = value; }
+ return env;
+}
 async function awaitReady(child) {
  const deadline=performance.now()+180000;
  while(!child.stdoutText.includes('"event":"ready"')&&child.exitCode===null&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
@@ -49,6 +75,8 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(refusedMail,/MAIL_PROVIDER[^]*none[^]*development/);
  assert.doesNotMatch(refusedMail,/undeclared|TEXT_RELAY_URL/);
  assert.deepEqual(refusedEvents.find(event=>event.code==='undeclared_setup_answer')?.names,['TEXT_RELAY_URL','MAIL_SUBSCRIBE_SITE_KEY']);
+ // A field for the company's own site (Uptime's site to watch) declares prefill company-website.
+ await writeFile(manifestPath,JSON.stringify({...manifest,fields:[...manifest.fields,{name:'START_URL',label:'Your website',kind:'url',prefill:'company-website'}]}));
  const companyAnswers=join(f.root,'..','company-answers.json');
  await writeFile(companyAnswers,JSON.stringify({company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]}}),{mode:0o600});
  const setupReady = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
@@ -61,6 +89,16 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.ok(setupReady.company.applied.some(line=>line.includes('WORKSPACE_TIMEZONE')),JSON.stringify(setupReady.company));
  for(const key of ['locale','currency','hours'])assert.ok(setupReady.company.assumed.some(line=>line.includes(key)),JSON.stringify(setupReady.company));
  assert.deepEqual(setupReady.company.notTaken,['people']);
+ assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).START_URL,'https://thistlewood-physical-therapy.example');
+ // Connected to a Business and not given the site, setup fills it from the website the owner gave at Start.
+ const answersPath=join(f.root,'.seed/installer/setup-answers.json');
+ const {START_URL:_companySite,...withoutSite}=JSON.parse(await readFile(answersPath,'utf8'));
+ await writeFile(answersPath,JSON.stringify(withoutSite),{mode:0o600});
+ const connected=f.launch(['scripts/rer.mjs','setup','--owner-email','migration-owner@example.test','--non-interactive','--json'],process.execPath,await connectedBusiness(t,'thistlewood.example'));
+ assert.equal(await connected.done,0,connected.stdoutText.slice(-2000)+connected.stderrText.slice(-2000));
+ const prefill=events(connected).find(event=>event.event==='prefill');
+ assert.deepEqual([prefill?.name,prefill?.source,prefill?.value],['START_URL','business','https://thistlewood.example']);
+ assert.equal(JSON.parse(await readFile(answersPath,'utf8')).START_URL,'https://thistlewood.example');
  assert.ok(setupReady?.neededForDeploy?.some(item => item.includes('CLOUDFLARE_API_TOKEN')), JSON.stringify(setupReady));
  assert.ok(setupReady.neededForDeploy.some(item => item.includes('MAIL_API_KEY (or RESEND_API_KEY)')), JSON.stringify(setupReady));
  const credentials = setupReady.neededForDeploy.find(item => item.includes('CLOUDFLARE_API_TOKEN'));
