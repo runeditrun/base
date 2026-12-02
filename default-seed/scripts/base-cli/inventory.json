@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.gf75aad59",
+  "cliVersion": "0.2.179-dev.gcccc60f1",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -907,7 +907,7 @@
     },
     "cli/deploy-answers.mjs": {
       "source": "cli/deploy-answers.mjs",
-      "sha256": "61e5ecae3b3f072c73b1977ee83d85cf04c6b60f0ad333fffd92a8b402214f16"
+      "sha256": "0c96c210671ab09ef6f60b6edc628e4bf4af75e31b1f4100a54c33d90c22dffc"
     },
     "cli/deploy-brand.mjs": {
       "source": "cli/deploy-brand.mjs",

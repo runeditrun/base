@@ -7,6 +7,7 @@ import { contained } from './project.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { mailbox, validOwnerName } from './parse.mjs';
 import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
+import { preparePostalAddresses } from './setup-postal-address.mjs';
 
 export const deploymentOnlyAnswer = name => /^(?:CLOUDFLARE_|CF_|MAIL_|TEXT_RELAY_URL$)/i.test(name) || MAIL_INPUTS.includes(name);
 
@@ -33,6 +34,7 @@ export async function readDeployAnswers(project, options, callerEnv) {
   if (!validOwnerName(answers[name])) throw invalid('Provide a valid owner name.');
   if (options.ownerName !== undefined && options.ownerName !== answers[name]) throw invalid('--owner-name conflicts with the answers file. Choose one consistent answer before deploy.');
  }
+ if (company?.given.address) await preparePostalAddresses({ ...project, company }, { answers, supplied: { ...answers }, vars: {} });
  const effective = { ...await heldAnswers(project, seed), ...answers };
  const missing = seed.model.setupModel(effective).missing.filter(key => Object.hasOwn(answers, key));
  const invalidKeys = [...new Set([...invalidAnswerNames(seed.model, answers), ...missing])];
