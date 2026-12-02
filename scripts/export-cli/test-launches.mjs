@@ -32,8 +32,8 @@ export function rewriteTestLaunches(text, file, scripts = {}) {
  });
  if (text !== before) text = text.replace(/exec node ([^\n]+?) "\$@"/g, (whole, path, offset) =>
   (!path.includes(binding) && !path.includes('@runeditrun/rer/internal/global/rer.mjs')) || text.slice(Math.max(0, offset - 120), offset).includes('--foreground') ? whole : `if [ "$1" = dev ]; then case " $* " in *" --foreground "*|*" --detach "*|*" --stop "*|*" --help "*) ;; *) set -- "$@" --foreground ;; esac; fi\\nexec node ${path} "$@"`);
- // Wrap only argv whose first element is the rer entry, including helper
- // launches such as [entry, ...args]. Vite/Wrangler dev argv and lists of
+ // Wrap only argv starting with the rer entry or a Node option separator
+ // followed by the entry. Vite/Wrangler dev argv and lists of
  // modes must keep their own arguments. Resolve aliases from their assignment,
  // rather than relying on a particular name for the journey's entry variable.
  const launchers = new Set([binding]);
@@ -42,14 +42,17 @@ export function rewriteTestLaunches(text, file, scripts = {}) {
  }
  const needsEntry = pnpm || new RegExp(`\\b${binding}\\b`).test(text);
  let wrapped = false;
- const first = new RegExp(`^\\s*(?:${[...launchers].join('|')})\\s*(?:,|$)`);
+ const first = new RegExp(`^\\s*(?:(?:'--'|"--")\\s*,\\s*)?(?:${[...launchers].join('|')})\\s*(?:,|$)`);
  text = text.replace(/\[([^\[\]]*)\]/g, (whole, content) => {
   if (!first.test(content)) return whole;
   wrapped = true; return `${binding}Args(${whole})`;
  });
  if (needsEntry || wrapped) {
   const declaration = (needsEntry ? `import { fileURLToPath as ${binding}Path } from 'node:url';\nconst ${binding} = ${binding}Path(import.meta.resolve('@runeditrun/rer/internal/global/rer.mjs'));\n` : '') +
-   (wrapped || pnpm ? `const ${binding}Args = args => args[1] === 'dev' && !args.some(arg => ['--foreground', '--detach', '--stop', '--help'].includes(arg)) ? [...args, '--foreground'] : args;\n` : '') +
+   (wrapped || pnpm ? `const ${binding}Args = args => {
+ const launch = args[0] === '--' ? args : ['--', ...args];
+ return launch[2] === 'dev' && !launch.some(arg => ['--foreground', '--detach', '--stop', '--help'].includes(arg)) ? [...launch, '--foreground'] : launch;
+};\n` : '') +
    (pnpm ? `const ${binding}Pnpm = (program, args) => {\n const at = program === 'nice' ? args.indexOf('pnpm') : -1;\n if (program === 'nice' && at < 0) return [program, args];\n const command = at < 0 ? args : args.slice(at + 1), offset = command[0] === 'run' ? 1 : 0;\n const aliases = ${JSON.stringify(aliases)}, alias = command[offset];\n if (!Object.hasOwn(aliases, alias)) return [program, args];\n const forwarded = command.slice(offset + 1); if (forwarded[0] === '--') forwarded.shift();\n const launch = ${binding}Args([${binding}, ...(aliases[alias] ? [aliases[alias]] : []), ...forwarded]);\n return at < 0 ? [process.execPath, launch] : [program, [...args.slice(0, at), process.execPath, ...launch]];\n};\n` : '');
   const shebang = text.startsWith('#!') ? text.indexOf('\n') + 1 : 0;
   text = text.slice(0, shebang) + declaration + text.slice(shebang);
