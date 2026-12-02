@@ -80,8 +80,13 @@ export async function shutSmokeAccount({ rows, clock }) {
  await rows(`UPDATE oa_sessions SET revoked_at=${now} WHERE operator_id=${literal(person.id)} AND revoked_at IS NULL`);
  await rows(`UPDATE oa_tokens SET revoked_at=${now} WHERE operator_id=${literal(person.id)} AND consumed_at IS NULL AND revoked_at IS NULL`);
  const after = await find(rows);
- if (changed && after?.status === 'inactive') await record(rows, 'closed', after, now);
- return after?.status === 'inactive' ? { closed: true, note: 'the account is inactive again, its sessions and unused links revoked' } : { closed: false, note: `the account is ${after?.status ?? 'gone'}` };
+ if (after?.status !== 'inactive') return { closed: false, note: `the account is ${after?.status ?? 'gone'}` };
+ if (changed) {
+  // The account is closed either way; a refused audit line only means rer cannot reopen it later.
+  try { await record(rows, 'closed', after, now); }
+  catch { return { closed: true, note: 'the account is inactive again, its sessions and unused links revoked; rer could not record that in the audit, so an owner reactivates it before smoke can reopen it' }; }
+ }
+ return { closed: true, note: 'the account is inactive again, its sessions and unused links revoked' };
 }
 
 /** After a smoke, on its own: rer's smoke account goes inactive (shutSmokeAccount). */

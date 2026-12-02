@@ -20,14 +20,15 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
   if (step.record && result.created === 'yes') { created.push(fill(step.record, values)); records.push({ text: fill(step.record, values), names: Object.keys(step.save) }); }
   else if (step.record && result.created === 'maybe') left.push(`possibly created: ${fill(step.record, values).replace(/\s*\{[a-zA-Z0-9]+\}/g, '')} (the answer named no id to remove it by)`);
  }
- const cleanup = [], removals = [], failedRemovals = new Set();
+ const cleanup = [], removals = [], failedRemovals = new Set(), unconfirmed = new Set(), skippedRemovals = [];
  for (const [index, step] of (smoke.cleanup ?? []).entries()) {
   const names = placeholders([step.path, step.body]).filter(name => !['origin', 'run', 'test', 'email'].includes(name));
   const missing = names.filter(name => !(name in values));
   if (missing.length) {
-   // A removal that also names a record this run did create cannot run without the missing one: that record stays.
-   const stays = step.removes && names.some(name => name in values);
-   cleanup.push({ name: step.name, ok: !stays, ran: false, detail: `not run: {${missing.join('}, {')}} was never created${stays ? ', so the record it would also remove stays' : ''}` });
+   const skipped = { name: step.name, ok: true, ran: false, detail: `not run: {${missing.join('}, {')}} was never created` };
+   cleanup.push(skipped);
+   // A removal that also names a record this run did create: whether that record stays is decided at the end.
+   if (step.removes && names.some(name => name in values)) skippedRemovals.push({ result: skipped, names });
    continue;
   }
   // A read-back of a removal that already failed has nothing to confirm; that record is already in left.
@@ -43,13 +44,19 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
    // do for it may stop once rer's account closes; the owner can finish it on the record itself.
    for (const removal of removals.filter(item => item.names.some(name => names.includes(name)) && removed.includes(item.text))) {
     removed.splice(removed.indexOf(removal.text), 1);
+    for (const name of removal.names) unconfirmed.add(name);
     left.push(`${removal.text} (its removal was not confirmed by "${step.name}"; anything the seed still had to do for it may stop when rer's smoke account closes, and an owner can finish it on that record)`);
    }
   }
  }
- // Every record this run created is either removed (by a removal that still stands) or in left.
+ // Every record this run created is either removed (by a removal that still stands) or in left,
+ // decided by its saved names: a failed or unconfirmed removal already put its own line in left.
  const covered = new Set(removals.filter(item => removed.includes(item.text)).flatMap(item => item.names));
- for (const record of records) if (record.names.some(name => !covered.has(name)) && !left.some(text => text.startsWith(record.text))) left.push(`${record.text} (no cleanup step removed it)`);
+ for (const record of records) {
+  if (record.names.every(name => covered.has(name)) || record.names.some(name => failedRemovals.has(name) || unconfirmed.has(name))) continue;
+  left.push(`${record.text} (no cleanup step removed it)`);
+  for (const skipped of skippedRemovals.filter(item => item.names.some(name => record.names.includes(name)))) Object.assign(skipped.result, { ok: false, detail: `${skipped.result.detail}, so ${record.text} it would also remove stays` });
+ }
  return { ok: !stopped && !interrupted && cleanup.every(step => step.ok) && !left.length, steps, cleanup, created, removed, left, ...(interrupted ? { interrupted } : {}), test: values.test, email: values.email };
 }
 

@@ -13,9 +13,16 @@ import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
 export async function smokeSession(project, options, origin, { fetch = globalThis.fetch } = {}) {
  const quiet = { human() {} };
  const browser = { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
+ // Another rer command can hold this checkout's deployment record for a while (a deploy, a sign-in):
+ // the close waits up to 120 s for it before it gives up.
  const shut = async () => {
-  try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })); }
-  catch (error) { return { closed: false, note: `the account could NOT be set inactive (${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 200)})` }; }
+  for (const deadline = Date.now() + 120000; ;) {
+   try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })); }
+   catch (error) {
+    if (/owner-state-locked|locked/i.test(String(error?.message)) && Date.now() < deadline) { await new Promise(resolve => setTimeout(resolve, 5000)); continue; }
+    return { closed: false, note: `the account could NOT be set inactive (${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 200)})` };
+   }
+  }
  };
  const minted = await mintSignin(project, { ...options, as: SMOKE_AS, json: true }, quiet, { fetch, origin });
  let cookie;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.gb8b8900f",
+  "cliVersion": "0.2.176-dev.gde516722",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1659,11 +1659,11 @@
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
-      "sha256": "72c84267795f544dea3ec5e2e27499db37e4bd1ddb2db3f6dcc2e5110e2a37ac"
+      "sha256": "4e6f00bd920e743cf616f909182d89ab5d8fec57a00632ef50add19b17b5947e"
     },
     "cli/smoke-steps.mjs": {
       "source": "cli/smoke-steps.mjs",
-      "sha256": "ef6c5739cb75ac3b7c7b6bcb931dd710c4bbb3f8513eb2fcaec22b17a5c7d438"
+      "sha256": "2a08daaa5dcae3e9ce83adc3bc2d9bc6a150566aaf080067dbbe84bf02842e60"
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
@@ -3247,7 +3247,7 @@
     },
     "modules/deploy-kit/smoke-account.mjs": {
       "source": "modules/deploy-kit/smoke-account.mjs",
-      "sha256": "907e0bcf240b46caed23b02a1675c7e6d322fca060a330f5d13be6e34187566e"
+      "sha256": "268ed9f953938668c135fa6a9b13e5f9acbdbbb1b4958ffeea0fd2ff36dc2048"
     },
     "modules/deploy-kit/sql-safety.mjs": {
       "source": "modules/deploy-kit/sql-safety.mjs",
