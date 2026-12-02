@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g68db07e6",
+  "cliVersion": "0.2.176-dev.g77db353e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5119,7 +5119,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "4a0b8816549b21d58b97f309e8d9c91e6fcc266f00428767acce48a81a0ecd5b"
+      "sha256": "dfb675aa0c56b1ea838b7dc9421698b1fd3b4065cdadf9079cd4a1fdf06f2cce"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5139,7 +5139,7 @@
     },
     "modules/portability/catalogue.mjs": {
       "source": "modules/portability/catalogue.mjs",
-      "sha256": "171304e9f409f9c43b74af69d635ba89c9ba489ad7560db2e822dd41a7069b9f"
+      "sha256": "e3bb4e682a77c2078b939afb0db04205a0638d021f78ed27eb9417f037f14654"
     },
     "modules/portability/checkout-history.mjs": {
       "source": "modules/portability/checkout-history.mjs",
@@ -5215,11 +5215,11 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "016794dc7ce7e4e706e7c92eaac8a0f3c176245da0f1d64e350f961b662c9cf1"
+      "sha256": "a11b456794b66bf68190e6449e342e2197d6d9a1978d9169611f0019dc0d3aa9"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
-      "sha256": "fb1eca1f848ebf215ccb0fc01f8aaacfe80e98d81ae0e316352d39751fc04ee5"
+      "sha256": "a6013871e42bfa557ab3d4ef31a45f8093a181b4279bccde050dcaa00d3006f9"
     },
     "modules/portability/index.mjs": {
       "source": "modules/portability/index.mjs",
@@ -5311,7 +5311,7 @@
     },
     "modules/portability/restored-staff.mjs": {
       "source": "modules/portability/restored-staff.mjs",
-      "sha256": "e52e484afa9ee0cc371d6155fe0180bc6aaba8e8dc89f315d94624cafffe1027"
+      "sha256": "bd775abeedc603386265510fe29705d8fa9dc94be94e2b1fa566cd3c43f3b2e6"
     },
     "modules/portability/schema-identity.mjs": {
       "source": "modules/portability/schema-identity.mjs",
