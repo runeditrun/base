@@ -178,6 +178,8 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
         bindings.push(item.type === 'inherit' ? structuredClone(held) : item.type === 'secret_text' ? {name:item.name,type:'secret_text'} : item);
       }
       const values = new Map(state.secrets.map(row => [row.name,row.value]));
+      const changed = new Set(meta.bindings.filter(x => x.type !== 'inherit').map(x => x.name));
+      state.secrets = state.secrets.filter(row => !changed.has(row.name));
       for (const item of meta.bindings.filter(x => x.type === 'secret_text')) values.set(item.name,item.text);
       state.secrets = bindings.filter(row => row.type === 'secret_text').map(row => ({name:row.name,value:values.get(row.name)}));
       const files = await Promise.all([...body].filter(([path]) => path !== 'metadata').map(async ([path,file]) => ({path,type:file.type,bytes:Buffer.from(await file.arrayBuffer())})));
@@ -211,6 +213,8 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
       if (workersSettings?.free_tier === true && meta.limits?.cpu_ms !== undefined) {
         return Response.json({success:false,errors:[{code:10021,message:'Custom CPU limits require Workers Paid'}]},{status:400});
       }
+      const changed = new Set(meta.bindings.filter(x => x.type !== 'inherit').map(x => x.name));
+      state.secrets = state.secrets.filter(row => !changed.has(row.name));
       for (const item of meta.bindings.filter(x => x.type === 'secret_text')) state.secrets.push({name:item.name,value:item.text});
       const bindings = [...meta.bindings.filter(x => !['inherit','secret_text'].includes(x.type)), ...state.secrets.map(({name}) => ({name,type:'secret_text'}))];
       state.settings = {...meta,bindings,migration_tag:meta.migrations?.new_tag ?? state.settings?.migration_tag};

@@ -113,6 +113,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       r2:plan.r2,kv:plan.kv ?? [],queues:plan.queues,durableObjects:plan.durableObjects,services:plan.services ?? [],
       secrets:plan.secrets.map(({binding,optional}) => ({binding,optional:optional ?? false})),
       vars:Object.keys(plan.vars),crons:plan.crons,
+      ...(plan.send_email ? {send_email:plan.send_email.map(({name}) => name)} : {}),
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),
     }};
   }

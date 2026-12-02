@@ -1,3 +1,4 @@
+import { domainMailIssue } from './domain-mail.mjs';
 import { createHash } from 'node:crypto';
 export const hash = value => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : stable(value)).digest('hex');
 export function stable(value) {
@@ -10,7 +11,7 @@ export function assert(value, code) { if (!value) throw new Error(code); }
 const shown = value => typeof value === 'string' ? (value.length <= 64 && !/[\x00-\x1f\x7f]/.test(value) ? value : JSON.stringify(value.slice(0, 64))) : `(${value === null ? 'null' : typeof value})`;
 export function refuseEntry(code, kind, name, detail) { return Object.assign(new Error(code), { resource: `${kind}:${shown(name)}`, ...(detail ? { detail } : {}) }); }
 function check(value, code, kind, name, detail) { if (!value) throw refuseEntry(code, kind, name, detail); }
-const BINDING_KINDS = { d1: 'D1 database', r2: 'R2 bucket', kv: 'KV namespace', queues: 'queue', durableObjects: 'Durable Object', secrets: 'secret', services: 'service' };
+const BINDING_KINDS = { d1: 'D1 database', r2: 'R2 bucket', kv: 'KV namespace', queues: 'queue', durableObjects: 'Durable Object', secrets: 'secret', services: 'service', send_email: 'Email Sending' };
 const IDENTIFIER_RULE = 'is not an identifier (letters, digits and underscores, not starting with a digit)';
 /** Why a public variable cannot be bound: the rule it broke, naming the binding it collides with; undefined when it can. */
 export function publicVariableRule(key, value, bindings) {
@@ -41,7 +42,9 @@ export function validatePlan(plan) {
   // Service bindings and the workers.dev opt-out are optional so earlier plans keep their exact shape.
   assert(plan.services === undefined || Array.isArray(plan.services) && plan.services.length, 'invalid-plan-resources');
   assert(plan.workersDev === undefined || plan.workersDev === false, 'invalid-plan');
-  const kinds = {d1:plan.d1,r2:plan.r2,kv,queues:plan.queues,durableObjects:plan.durableObjects,secrets:plan.secrets,services:plan.services ?? []};
+  const mailIssue = domainMailIssue(plan.send_email, plan.vars);
+  if (mailIssue) throw refuseEntry('invalid-email-binding', 'send_email', 'EMAIL', mailIssue);
+  const kinds = {send_email:(plan.send_email ?? []).map(({name}) => ({binding:name})),d1:plan.d1,r2:plan.r2,kv,queues:plan.queues,durableObjects:plan.durableObjects,secrets:plan.secrets,services:plan.services ?? []};
   for (const [kind,list] of Object.entries(kinds)) for (const entry of list) {
     check(identifier(entry.binding), 'duplicate-or-invalid-binding', kind, entry.binding, `The ${BINDING_KINDS[kind]} binding ${shown(entry.binding)} ${IDENTIFIER_RULE}.`);
     check(!bindings.has(entry.binding), 'duplicate-or-invalid-binding', kind, entry.binding, `The ${BINDING_KINDS[kind]} binding ${entry.binding} is also ${bindings.get(entry.binding) === 'rer' ? 'a name rer binds itself' : `a ${bindings.get(entry.binding)} binding`}, and a Worker binding name is used once.`);

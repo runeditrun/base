@@ -1,3 +1,4 @@
+import type { CloudflareEmailBinding } from '../../../../modules/mail/index.mjs'
 import { env } from 'cloudflare:workers'
 
 export interface Bindings {
@@ -44,6 +45,7 @@ export interface Bindings {
   AUTH_EMAIL_LIMIT?: string
   AUTH_REVIEW_ENABLED?: string
   AUTH_REVIEW_EMAIL?: string
+  EMAIL?: CloudflareEmailBinding
   MAIL_FROM?: string
   MAIL_PROVIDER?: 'resend' | 'sendgrid' | 'cloudflare' | 'development' | 'rer'
   MAIL_API_KEY?: string

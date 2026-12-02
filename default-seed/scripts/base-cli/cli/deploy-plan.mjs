@@ -10,6 +10,7 @@ export function deployPlanLines(plan, declaration) {
  for (const [kind, label] of [['r2', 'R2 storage'], ['kv', 'KV storage'], ['queues', 'Queue'], ['services', 'Worker service']]) {
   for (const item of plan[kind]) lines.push(`  ${label}: ${item.name ?? item.service}`);
  }
+ for (const name of plan.send_email ?? []) lines.push(`  Email Sending binding: ${name}`);
  if (plan.durableObjects.length) lines.push(`  Durable Objects: ${plan.durableObjects.length}`);
  lines.push(`  Secret inputs: ${plan.secrets.filter(item => !item.optional).length} required, ${plan.secrets.filter(item => item.optional).length} optional`);
  lines.push(`  Public settings: ${plan.vars.length}; scheduled triggers: ${plan.crons.length}`);
