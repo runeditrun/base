@@ -47,7 +47,7 @@ function drainAfterExit(child) {
 // the parent, so even a pin that calls process.exit has a startup diagnostic.
 export async function runLauncher(entry, args, { root, env = process.env }) {
  const stderr = await captureStderr(root, env, text => process.stderr.write(text));
- const child = spawn(process.execPath, [entry, ...args], { cwd: root, env, stdio: ['inherit', 'inherit', 'pipe'] });
+ const child = spawn(process.execPath, ['--', entry, ...args], { cwd: root, env, stdio: ['inherit', 'inherit', 'pipe'] });
  drainAfterExit(child);
  const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => child.kill(signal)]));
  for (const [signal, handler] of handlers) process.once(signal, handler);
@@ -91,7 +91,7 @@ function oncePerWait(note) {
 export async function runVerb(entry, args, { root, env, note, log, children, signal }) {
  signal?.throwIfAborted();
  const stderr = await captureStderr(root, env);
- const child = spawn(process.execPath, [entry, ...args, '--json', '--non-interactive'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+ const child = spawn(process.execPath, ['--', entry, ...args, '--json', '--non-interactive'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
  drainAfterExit(child);
  own(children, child, signal);
  let error, phase = args[0] === 'install' ? 'install' : undefined;
@@ -122,7 +122,7 @@ export async function startServer(entry, args, { root, env, logPath, children, s
  const stderr = await captureStderr(root, env);
  const capture = await captureFile(root, logPath);
  let child;
- try { child = spawn(process.execPath, [entry, 'dev', ...args, '--json'], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+ try { child = spawn(process.execPath, ['--', entry, 'dev', ...args, '--json'], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
  catch (error) { await capture.close(); throw error; }
  drainAfterExit(child);
  own(children, child, signal);

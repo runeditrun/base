@@ -29,6 +29,11 @@ import { agentSurfaceClauses } from './agent-surface.mjs';
 import { sizeCheckClauses } from './size/clauses.mjs';
 import { checkoutProjectHashProblems } from '../edition-authoring/project-hashes.mjs';
 
+function matchesAlias(pkg, alias, verb) {
+ const packaged = declaredPackage(pkg) !== undefined, actual = pkg.scripts?.[alias];
+ return actual === commandLine(verb, packaged) || actual === commandLine(verb, packaged, { legacyVendored: true });
+}
+
 // cliVersion: the rer version of the code answering (absent for a vendored copy
 // too old to record one). defaults: what a server start applies when the person
 // sets nothing.
@@ -59,7 +64,7 @@ export async function describe(project) {
    .concat(capabilities.deploy ? [['smoke', { flags: smokeVerb.flags, effects: smokeVerb.effects }]] : [])
    // So is rer size: it reads migrations, whatever the seed declares.
    .concat([['size', { flags: sizeVerb.flags, effects: sizeVerb.effects }]])),
-  aliases: Object.fromEntries(Object.entries(aliases).filter(([alias, verb]) => pkg.scripts?.[alias] === commandLine(verb, declaredPackage(pkg) !== undefined))),
+  aliases: Object.fromEntries(Object.entries(aliases).filter(([alias, verb]) => matchesAlias(pkg, alias, verb))),
   local: { state: project.adapter?.state, settings: project.adapter?.settings ?? [], installerState: '.seed/installer', ...await localState(project), origin: await savedOrigin(project), ...(project.adapter?.devIdentity ? { devIdentity: true, devKey: '.rer/local/dev-key.env' } : {}) },
   // This pin serves a checkout through the machine's front door (rer door).
   door: { protocol: doorProtocol },
@@ -116,9 +121,11 @@ export async function check(project, explicitProfile) {
    add('SC-01.verb.' + verb, declaration && adapter?.verbs?.[verb], `Missing ${verb}; declare it in OPERATIONS and expose its shared implementation.`);
    for (const flag of definition.flags) add('SC-01.flag.' + verb + '.' + flag.slice(2), adapter?.verbs?.[verb]?.flags?.includes(flag), `Missing ${verb} ${flag}; restore the shared implementation supporting this flag.`);
    const argv = commandArgv(verb, packaged);
-   add('SC-02.target.' + verb, declaration?.argv?.join('\0') === argv.join('\0'), `Declare ${verb} argv as ${argv.join(' ')}.`);
+   const actual = declaration?.argv?.join('\0');
+   const legacy = commandArgv(verb, packaged, { legacyVendored: true }).join('\0');
+   add('SC-02.target.' + verb, actual === argv.join('\0') || actual === legacy, `Declare ${verb} argv as ${argv.join(' ')}.`);
   }
-  for (const [alias, verb] of Object.entries(aliases)) add('SC-02.alias.' + alias, pkg.scripts?.[alias] === commandLine(verb, packaged), `Set package script ${alias} to ${commandLine(verb, packaged)}.`);
+  for (const [alias, verb] of Object.entries(aliases)) add('SC-02.alias.' + alias, matchesAlias(pkg, alias, verb), `Set package script ${alias} to ${commandLine(verb, packaged)}.`);
   add('SC-02.install-lifecycle', !pkg.scripts?.install, 'Remove the install lifecycle alias; use deps or frozen pnpm install.');
   let nodeFile; try { nodeFile = (await readFile(resolve(project.root, '.node-version'), 'utf8')).trim(); } catch {}
   add('SC-02.node-file', nodeFile === pins.node, `Set .node-version to ${pins.node}.`);

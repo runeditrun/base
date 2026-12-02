@@ -125,6 +125,15 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  return options;
 }
 
+// Children start inside the selected checkout. Only rewrite a parsed wrapper
+// option: an independent program owns every argument after its separator.
+export function checkoutArgs(argv, options, root) {
+ if (!options.supplied.has('--cwd')) return argv;
+ const args = [...argv];
+ args[args.indexOf('--cwd') + 1] = root;
+ return args;
+}
+
 export function help(verb) {
  if (!verb) return `Usage: ${rerInvocation()} VERB [FLAGS]\nCommands: ${Object.keys({...verbs, ...authoringVerbs}).join(', ')}, signin, smoke, size, release, listing, rehearse\nRun ${rerInvocation()} VERB --help for flags.\n${appSignInHelp}\n`;
  const known = verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : undefined);

@@ -13,7 +13,7 @@ const absoluteSetting = value => value && !/[\u0000-\u001f\u007f]/u.test(value) 
 // was given, and name the released launcher that is running, pinned, even
 // inside an older seed pin. A dispatcher started directly has no launcher version.
 const npmCache = absoluteSetting(process.env.npm_config_cache);
-const npx = version => `npx -y${npmCache ? ` --cache ${word(relative(initialDirectory, npmCache) || '.')}` : ''} @runeditrun/rer@${version}`;
+const npx = version => `npx -y${npmCache ? ` --cache ${word(relative(initialDirectory, npmCache) || '.')}` : ''} -- @runeditrun/rer@${version}`;
 
 function executable(path) {
  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); }
@@ -60,6 +60,6 @@ export function rerInvocation({ forExec = false, installedBin } = {}) {
   ['RER_BUSINESS_STATE_DIR', home && state === join(home, 'business') ? undefined : state],
   ['RER_BUSINESS_CREDENTIAL_DIR', absoluteSetting(env.RER_BUSINESS_CREDENTIAL_DIR)],
  ].filter(([, value]) => value).map(([name, value]) => `${name}=${word(value)}`);
- const command = version ? npx(version) : !path ? 'rer' : executable(path) ? word(path) : `node ${word(path)}`;
+ const command = version ? npx(version) : !path ? 'rer' : executable(path) ? word(path) : `node -- ${word(path)}`;
  return [...(forExec && settings.length ? ['env'] : []), ...settings, command].join(' ');
 }
