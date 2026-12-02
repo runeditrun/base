@@ -5,6 +5,8 @@ import { literal } from './migration-ledger.mjs';
 import { withScopeHints, withSettledLists, withStateLock } from './owner.mjs';
 import { deployedAuth } from './owner-signin.mjs';
 import { hashToken } from '../operator-auth/crypto.mjs';
+import { SMOKE_AS, SMOKE_EMAIL, openSmokeAccount, shutSmokeAccount } from './smoke-account.mjs';
+export { SMOKE_AS, SMOKE_EMAIL, closeSmokeAccount } from './smoke-account.mjs';
 
 // `rer signin --as`: a one-time sign-in link for a member (never the owner) of a hosted
 // install whose auth is Base operator-auth. rer writes an ordinary email-link token
@@ -19,28 +21,31 @@ export const OPERATOR_EMAIL = 'operator@rer.invalid';
 export const MEMBER_SIGNIN_SECONDS = 900;
 const fail = (code, details) => Object.assign(new Error(code), details);
 
-export async function memberSignin({ api: provider, target, statePath, as, sessionSecret, fetch = globalThis.fetch, clock = Date.now, settle = {}, notice }) {
+// `origin` (rer smoke) names the public origin the deployment serves its sign-in on, when it is not the recorded one.
+export async function memberSignin({ api: provider, target, statePath, as, sessionSecret, origin: publicOrigin, fetch = globalThis.fetch, clock = Date.now, settle = {}, notice }) {
   const api = withSettledLists(withScopeHints(provider), settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   assert(typeof sessionSecret === 'string' && sessionSecret.length > 0, 'member-signin-secret-missing');
-  return withStateLock(statePath, () => signinLocked({ api, target, statePath, as, sessionSecret, fetch, clock, notice }));
+  return withStateLock(statePath, () => signinLocked({ api, target, statePath, as, sessionSecret, publicOrigin, fetch, clock, notice }));
 }
 
 // Every write below also requires an active owner: a member added before the owner's
 // claim would make operator-auth's empty-store bootstrap refuse that claim for good.
 const OWNED = "EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active')";
 
-async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, clock, notice }) {
+async function signinLocked({ api, target, statePath, as, sessionSecret, publicOrigin, fetch, clock, notice }) {
   const { origin, database } = await deployedAuth({ api, target, statePath, notice, table: 'oa_tokens', unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
   const rows = async sql => (await query(api, database, sql))[0].results;
   const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
   if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
   if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
-  const keeper = as === OPERATOR_AS, email = keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
+  const smoke = as === SMOKE_AS, keeper = as === OPERATOR_AS, email = smoke ? SMOKE_EMAIL : keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
   // A domain rule sends that domain's members through its identity provider; an email link would be refused at the POST.
   if (tables.oa_domain_rules !== undefined && (await rows(`SELECT 1 AS ruled FROM oa_domain_rules WHERE domain=${literal(email.slice(email.lastIndexOf('@') + 1))}`)).length) throw fail('member-provider-required', { email });
   const find = async () => (await rows(`SELECT id,email,role,status,version FROM oa_operators WHERE email=${literal(email)}`))[0];
-  let person = await find(), created = null;
+  let person, created = null, opened = null;
+  if (smoke) { opened = await openSmokeAccount({ rows, owned: OWNED, clock }); person = opened.person; }
+  else person = await find();
   if (!person && keeper) {
     const id = randomUUID(), now = clock();
     const [row] = await rows(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at) SELECT ${literal(id)},${literal(email)},'rer operator','member','active',${now} WHERE ${OWNED}
@@ -58,12 +63,26 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, 
   const withdraw = async () => {
     await rows(created ? `DELETE FROM oa_tokens WHERE id=${literal(id)}` : `UPDATE oa_tokens SET revoked_at=${clock()} WHERE id=${literal(id)}`);
     if (created) await rows(`DELETE FROM oa_operators WHERE id=${literal(created)} AND NOT EXISTS(SELECT 1 FROM oa_sessions WHERE operator_id=${literal(created)}) AND NOT EXISTS(SELECT 1 FROM oa_tokens WHERE operator_id=${literal(created)})`);
+    // The smoke account opened for this link does not stay open because the link failed.
+    if (opened) closed = await shutSmokeAccount({ rows, clock }).then(result => result.closed, () => false);
   };
+  // Whatever fails once the smoke account is open (a refused page, a provider error) closes it
+  // again, and the error says whether that close was confirmed.
+  let closed;
+  try { return await issue(); }
+  catch (error) {
+    if (opened) {
+      if (closed === undefined) closed = await shutSmokeAccount({ rows, clock }).then(result => result.closed, () => false);
+      error.smokeClosed = closed;
+    }
+    throw error;
+  }
+  async function issue() {
   await rows(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at)
     SELECT ${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},'magic',o.id,o.version,'/app',${now},${expiresAt}
     FROM oa_operators o WHERE o.id=${literal(person.id)} AND o.version=${Number(person.version)} AND o.status='active' AND o.role!='owner' AND ${OWNED}`);
-  if ((await rows(`SELECT id FROM oa_tokens WHERE id=${literal(id)}`)).length !== 1) { await withdraw(); throw fail('member-changed', { email }); }
-  const link = new URL('/auth/confirm', origin);
+  if ((await rows(`SELECT id FROM oa_tokens WHERE id=${literal(id)}`)).length !== 1) { await withdraw(); throw fail('member-changed', { email, withdrawn: true }); }
+  const link = new URL('/auth/confirm', publicOrigin ?? origin);
   link.searchParams.set('token', token);
   // Read the Worker's own confirmation page (a GET never consumes the link): it says
   // whether this deployment redeems the token, for example with the secret rer kept.
@@ -73,7 +92,8 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, 
   catch (error) { status = error?.cause?.code ?? error?.name ?? 'fetch-failed'; }
   if (status !== 200) {
     await withdraw();
-    throw fail('member-link-refused', { origin, status: String(status).slice(0, 40) });
+    throw fail('member-link-refused', { origin, status: String(status).slice(0, 40), withdrawn: true });
   }
-  return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created) };
+  return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created || opened?.created), ...(opened ? { reopened: opened.reopened, wasActive: opened.wasActive } : {}) };
+  }
 }

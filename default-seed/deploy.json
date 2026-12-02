@@ -10,6 +10,11 @@
       "binding": "DB"
     }
   ],
+  "r2": [
+    {
+      "binding": "FILES"
+    }
+  ],
   "originVar": "AUTH_ORIGIN",
   "publicOriginSetting": "PUBLIC_ORIGIN",
   "vars": {

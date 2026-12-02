@@ -96,6 +96,7 @@ export async function main(argv) {
   }
   // The owner link is printed once to this terminal: never through the logged lifecycle.
   if (options.verb === 'signin') { out.result(true, 0, await (await import('./signin.mjs')).signinCommand(project, options, out)); return 0; }
+ if (options.verb === 'smoke') { const { ok, result } = await (await import('./smoke.mjs')).smokeCommand(project, options, out); out.result(ok, ok ? 0 : 1, result); return ok ? 0 : 1; }
   // A checkout without a declared run site refuses --site before any effect.
   if (options.site) {
    const { checkoutPlaceholderMarks, warnPlaceholderMarks } = await import('./placeholder-mark.mjs');

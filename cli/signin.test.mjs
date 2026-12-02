@@ -208,7 +208,8 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  assert.match(await unclaimed.app.bootstrap(), /operator_session=/);
 });
 
-test('rer signin directs native-auth owners to their declared page or setup recovery without issuing a link', async t => {
+test('rer signin directs native-auth owners to their own sign-in without a link, and selects only the held app identity, refusing mismatched or replaced targets', async t => {
+ {
  const saved = { ...process.env };
  t.after(() => { for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key]; Object.assign(process.env, saved); });
  for (const signInPath of ['/login', undefined]) {
@@ -235,9 +236,7 @@ test('rer signin directs native-auth owners to their declared page or setup reco
   assert.equal(events.at(-1).ok, false);
   t.diagnostic(failure.message);
  }
-});
-
-test('rer signin selects only the held app identity and refuses mismatched or replaced targets through the public CLI', async t => {
+ }
  const h = await hosted(t);
  await writeFile(join(h.root, '.node-version'), process.versions.node);
  await writeFile(join(h.root, 'adapter.mjs'), "export const commandAdapter = {deploy: Object.assign(async()=>{}, {declaration:'deploy.json'})};");
@@ -353,4 +352,103 @@ test('rer signin selects only the held app identity and refuses mismatched or re
  h.provider.state.settings = settings;
  h.provider.foreign.replaceWorker();
  await refuses([], undefined, /owned-resource-replaced/);
+});
+
+test('rer smoke proves a deployed copy: health and entry, then the declared core job as rer smoke\'s account on a TEST record it removes, whatever fails', async t => {
+ const h = await hosted(t);
+ const record = JSON.parse(await readFile(join(h.root, '.rer/deploy/production.json'), 'utf8')), origin = record.receipt.origin;
+ const smoke = {
+  job: 'Add a TEST item, read it back, remove it.', as: 'signed-in',
+  steps: [
+   { name: 'add a TEST item', method: 'POST', path: '/api/items', body: { name: '{test}', email: '{email}' }, expect: { status: 201 }, save: { item: '/id' }, record: 'TEST item {item}' },
+   { name: 'read it back', method: 'GET', path: '/api/items/{item}', expect: { status: 200, text: '{test}' } },
+  ],
+  cleanup: [
+   { name: 'remove it', method: 'DELETE', path: '/api/items/{item}', expect: { status: 204 }, removes: 'TEST item {item}' },
+   { name: 'read back that it is gone', method: 'GET', path: '/api/items/{item}', expect: { status: 404 } },
+  ],
+ };
+ const declare = value => writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ version: 2, project: 'tests/fixture', runtime: { requirements: [] }, requiredEnvironment: [], seedContract: { version: 1, profile: 'first-party', adapter: 'adapter.mjs' }, commands: { deploy: { argv: ['node', 'adapter.mjs'], inputs: ['adapter.mjs', 'deploy.json'], effects: 'Manage the test deployment.' } }, smoke: value }));
+ await writeFile(join(h.root, '.node-version'), process.versions.node);
+ await writeFile(join(h.root, 'adapter.mjs'), "export const commandAdapter = {deploy: Object.assign(async()=>{}, {declaration:'deploy.json'}), signInPath: '/signin'};");
+ await declare(smoke);
+ // The seed's own Worker at the network edge: Base operator-auth for /auth, its /health and
+ // sign-in page, and a small item store that admits only a live admin session.
+ const items = new Map(), seen = [];
+ let broken = false;
+ const fetch = async (input, init = {}) => {
+  const url = new URL(input);
+  if (url.origin !== origin) return h.fetch(input, init);
+  const method = init.method ?? 'GET', cookie = new Headers(init.headers).get('cookie') ?? undefined;
+  seen.push(`${method} ${url.pathname}`);
+  if (url.pathname.startsWith('/auth/')) return h.app.call(url.pathname + url.search, { method, cookie, ...(init.body ? { input: JSON.parse(init.body) } : {}) });
+  if (url.pathname === '/health') return Response.json({ ok: true, deployment: { sourceSha: record.receipt.source.sha, fingerprint: record.receipt.fingerprint } });
+  if (url.pathname === '/signin') return new Response('<html><body><h1>Fixture Co</h1></body></html>', { headers: { 'content-type': 'text/html' } });
+  const session = cookie && await (await h.app.call('/auth/session', { cookie })).json().catch(() => null);
+  if (!['owner', 'admin'].includes(session?.operator?.role)) return Response.json({ error: 'operator role required' }, { status: 403 });
+  const id = url.pathname.split('/')[3];
+  if (method === 'POST') { const item = { id: `i${items.size + 1}`, ...JSON.parse(init.body), by: session.operator.email }; items.set(item.id, item); return Response.json(item, { status: 201 }); }
+  if (method === 'DELETE') return items.delete(id) ? new Response(null, { status: 204 }) : Response.json({ error: 'not found' }, { status: 404 });
+  if (broken && items.has(id)) return Response.json({ error: 'boom' }, { status: 500 });
+  return items.has(id) ? Response.json(items.get(id)) : Response.json({ error: 'not found' }, { status: 404 });
+ };
+ const run = async (...args) => {
+  const saved = { ...process.env }, lines = [];
+  Object.assign(process.env, h.credentials);
+  const network = t.mock.method(globalThis, 'fetch', fetch);
+  const stdout = t.mock.method(process.stdout, 'write', text => { lines.push(String(text)); return true; });
+  let exit;
+  try { exit = await main(['smoke', '--cwd', h.root, '--json', ...args]); }
+  finally {
+   stdout.mock.restore(); network.mock.restore();
+   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
+   Object.assign(process.env, saved);
+  }
+  const events = lines.join('').trim().split('\n').map(line => JSON.parse(line));
+  return { exit, result: events.at(-1), error: events.find(event => event.event === 'error') };
+ };
+ const account = () => h.db.prepare("SELECT o.role, o.status, (SELECT count(*) FROM oa_sessions s WHERE s.operator_id=o.id AND s.revoked_at IS NULL) AS live FROM oa_operators o WHERE o.email='smoke@rer.invalid'").first();
+
+ // A passing run: the generic checks, then the core job as rer smoke's admin account, never the owner.
+ const passed = await run('--company-name', 'Fixture Co');
+ assert.equal(passed.exit, 0, passed.error?.message ?? JSON.stringify(passed.result));
+ assert.deepEqual(passed.result.checks.map(check => [check.name, check.ok]), [['health', true], ['signed-out entry', true], ['company name', true]]);
+ const job = passed.result.coreJob;
+ assert.equal(job.session.member, 'smoke@rer.invalid');
+ assert.deepEqual([job.created, job.removed, job.left], [['TEST item i1'], ['TEST item i1'], []]);
+ assert.equal(items.size, 0, 'the TEST record is gone');
+ assert.deepEqual({ ...await account() }, { role: 'admin', status: 'inactive', live: 0 }, 'the smoke account holds no access between runs');
+ // A broken route is caught and said plainly, and cleanup still removes what was created.
+ broken = true;
+ const failed = await run();
+ assert.equal(failed.exit, 1);
+ const step = failed.result.coreJob.steps.find(item => !item.ok);
+ assert.deepEqual([step.name, step.status], ['read it back', 500]);
+ assert.match(step.detail, /HTTP 500.*boom/);
+ assert.deepEqual([failed.result.coreJob.removed.length, items.size], [1, 0]);
+ assert.equal((await account()).status, 'inactive');
+ // An owner who changes rer's smoke account keeps that choice: the next run signs nothing in.
+ await h.db.prepare("UPDATE oa_operators SET version=version+1 WHERE email='smoke@rer.invalid'").run();
+ const kept = await run();
+ assert.equal(kept.exit, 1);
+ assert.match(kept.result.coreJob.session.detail, /not as rer smoke last left it/);
+ assert.deepEqual([(await account()).status, items.size], ['inactive', 0]);
+ // Declarations that would leave a record behind, or write to one this run did not create, are refused before any request.
+ seen.length = 0;
+ for (const [declaration, refusal] of [
+  [{ ...smoke, cleanup: [] }, /no cleanup step removes it/],
+  [{ ...smoke, steps: [...smoke.steps, { name: 'write elsewhere', method: 'POST', path: '/api/items', body: { name: 'Jane Real' } }] }, /writes without creating a TEST record/],
+  [{ ...smoke, cleanup: [...smoke.cleanup, { name: 'remove another', method: 'DELETE', path: '/api/items/42', removes: 'item 42' }] }, /writes without naming a TEST record/],
+  [{ ...smoke, cleanup: [...smoke.cleanup, { name: 'remove another by query', method: 'DELETE', path: '/api/items/42?ref={item}', removes: 'item 42' }] }, /writes without naming a TEST record/],
+ ]) {
+  await declare(declaration);
+  const refused = await run();
+  assert.equal(refused.exit, 1);
+  assert.match(refused.error.message, refusal);
+ }
+ assert.deepEqual(seen, []);
+ // A seed with no declaration gets the generic checks and says so.
+ await writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ ...JSON.parse(await readFile(join(h.root, 'OPERATIONS.json'), 'utf8')), smoke: undefined }));
+ const plain = await run();
+ assert.deepEqual([plain.exit, plain.result.coreJob.declared], [0, false]);
 });

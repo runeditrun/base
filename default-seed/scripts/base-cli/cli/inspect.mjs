@@ -6,7 +6,7 @@ import { inventory } from './export.mjs';
 import { lstat, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { delimiter, dirname, resolve } from 'node:path';
-import { authoringVerbs, aliases, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, verbs, releaseFlags } from './contract.mjs';
+import { authoringVerbs, aliases, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs, releaseFlags } from './contract.mjs';
 import { runningVersion } from './version.mjs';
 import { contained, readPackage } from './project.mjs';
 import { missing } from './errors.mjs';
@@ -56,6 +56,7 @@ export async function describe(project) {
    // rer signin is rer's own: any seed it can deploy, it can sign the owner in to.
    .concat(Object.entries(authoringVerbs))
    .concat(capabilities.deploy ? [['signin', { flags: signinVerb.flags, effects: signinVerb.effects }]] : [])
+   .concat(capabilities.deploy ? [['smoke', { flags: smokeVerb.flags, effects: smokeVerb.effects }]] : [])
    // So is rer size: it reads migrations, whatever the seed declares.
    .concat([['size', { flags: sizeVerb.flags, effects: sizeVerb.effects }]])),
   aliases: Object.fromEntries(Object.entries(aliases).filter(([alias, verb]) => pkg.scripts?.[alias] === commandLine(verb, declaredPackage(pkg) !== undefined))),

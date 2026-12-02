@@ -18,7 +18,7 @@ import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
 import { ownerSignin } from './owner-signin.mjs';
-import { memberSignin } from './member-signin.mjs';
+import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateMigrations } from './migrations.mjs';
@@ -194,6 +194,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   });
   // The link is a credential: returned to the caller once, never written to the state file.
   // signinAs {as, sessionSecret}: the same link for a member instead (member-signin.mjs).
+  // signinAs {close: true}: rer smoke's account goes inactive again after its run.
+  if (command === 'signin' && signinAs?.close) return {ok:true,...await closeSmokeAccount({api,target,statePath,settle,notice}).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,settle,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');

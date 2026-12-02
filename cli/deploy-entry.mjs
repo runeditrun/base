@@ -22,9 +22,9 @@ export async function deployEntryPaths({ root, declaration, adapter, setupManife
  return [...new Set(paths.length ? paths : ['/'])];
 }
 
-export async function checkHostedEntry({ origin, paths, options, signal, redact = String }) {
+export async function checkHostedEntry({ origin, paths, options, signal, redact = String, pages, verb = 'deploy' }) {
  if (!origin) return; // Service-binding-only Workers have no browser destination.
- const fail = message => new RerError('command_failed', redact(`Deploy smoke failed: ${message}. The Worker remains deployed. Fix the cause and run ${deployAgain(options)} again.`), 1);
+ const fail = message => new RerError('command_failed', redact(verb === 'deploy' ? `Deploy smoke failed: ${message}. The Worker remains deployed. Fix the cause and run ${deployAgain(options)} again.` : `${message}.`), 1);
  for (const path of paths) {
   let url = typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? URL.parse(path, origin) : null;
   if (url?.origin !== origin || url.username || url.password) throw fail('the declared entry path must be a same-origin browser path');
@@ -43,15 +43,32 @@ export async function checkHostedEntry({ origin, paths, options, signal, redact 
     throw fail(`GET ${address} did not answer`);
    }
    const { status, headers } = response;
-   // The body is never needed. Its cancellation cannot mask an HTTP failure.
-   await response.body?.cancel().catch(() => {});
-   if (status >= 500 && status < 600) throw fail(`GET ${address} returned HTTP ${status}`);
    const location = headers.get('location');
-   if (![301, 302, 303, 307, 308].includes(status) || !location) break;
-   const next = URL.parse(location, url);
-   if (next?.origin !== origin || next.username || next.password) break;
+   const next = [301, 302, 303, 307, 308].includes(status) && location ? URL.parse(location, url) : null;
+   const local = next?.origin === origin && !next.username && !next.password;
+   // The check never needs the body; `pages` (rer smoke) keeps the page each path ends on.
+   // A body read or cancellation cannot mask an HTTP failure.
+   if (pages && !local && status < 500) pages.set(path, { url: address, status, text: await pageText(response) });
+   else await response.body?.cancel().catch(() => {});
+   if (status >= 500 && status < 600) throw fail(`GET ${address} returned HTTP ${status}`);
+   if (!local) break;
    if (redirects === 5) throw fail(`GET ${address} returned HTTP ${status} after too many same-origin redirects`);
    url = next;
   }
  }
+}
+
+// At most 512 KiB of a page's text; what arrived before a broken body still counts.
+async function pageText(response) {
+ const reader = response.body?.getReader(), chunks = [];
+ let size = 0;
+ try {
+  while (reader && size < 512 * 1024) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   chunks.push(value); size += value.byteLength;
+  }
+ } catch { /* keep what arrived */ }
+ finally { reader?.cancel().catch(() => {}); }
+ return new TextDecoder().decode(Buffer.concat(chunks));
 }

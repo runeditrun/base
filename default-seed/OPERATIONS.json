@@ -195,6 +195,18 @@
       "effects": "Serve fixed production output, preserve local owner and durable state, stop after idle timeout or explicit stop."
     }
   },
+  "smoke": {
+    "job": "A signed-in admin adds a TEST person to the people records, reads the record back, then erases it and reads back that it is gone.",
+    "as": "signed-in",
+    "steps": [
+      { "name": "add a TEST person", "method": "POST", "path": "/api/people", "body": { "name": "{test}", "email": "{email}" }, "expect": { "status": 201, "json": { "/id": "*" } }, "save": { "person": "/id" }, "record": "TEST person {person}" },
+      { "name": "read the person back", "method": "GET", "path": "/api/people/{person}/export", "expect": { "status": 200, "text": "{test}" } }
+    ],
+    "cleanup": [
+      { "name": "erase the TEST person", "method": "POST", "path": "/api/people/{person}/erasure", "body": { "confirmation": "erase {person}" }, "expect": { "status": [200, 202] }, "removes": "TEST person {person}" },
+      { "name": "read back that the person is gone", "method": "GET", "path": "/api/people/{person}/export", "expect": { "status": 404 }, "retry": { "seconds": 300 } }
+    ]
+  },
   "health": {
     "path": "/health",
     "meaning": "The actual local Worker is serving."
