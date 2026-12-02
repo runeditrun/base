@@ -239,6 +239,27 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(finished.code, 0, finished.text);
  assert.equal(held().MAIL_PROVIDER, 'rer');
  assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // The installation's own name (src/branding.json, written by rer setup) is the sender's, so the owner's inbox reads it,
+ // not the seed's. The Worker's sender under the seed's name is replaced and named for revoking. A second seed of the same
+ // company holding that name gets "<name> (<seed>)" rather than stopping the other's mail.
+ await mkdir(join(f.root, 'src'), { recursive: true });
+ await writeFile(join(f.root, 'src/branding.json'), JSON.stringify({ name: 'Ardnagree Garden Design', primaryColor: '#2F6B3A' }));
+ execFileSync('git', ['add', 'src/branding.json'], { cwd: f.root });
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'installation name'], { cwd: f.root });
+ door.senders.length = 0;
+ door.senders.push({ tool: 'fixture', address });
+ const named = await deploy();
+ assert.equal(named.code, 0, named.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design');
+ assert.match(named.text, /earlier sender "fixture" is still listed[\s\S]*mail\.sender\.revoke --tool "fixture"/);
+ door.senders.length = 0;
+ door.senders.push({ tool: 'Ardnagree Garden Design', address: 'https://other.example' });
+ const second = await deploy();
+ assert.equal(second.code, 0, second.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design (fixture)');
+ door.senders.length = 0;
+ execFileSync('git', ['rm', '-q', 'src/branding.json'], { cwd: f.root });
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'seed name again'], { cwd: f.root });
  // The same failure with the relay URL retired earlier: the key alone lands, so the way on removes it before deploying.
  output.length = 0;
  assert.equal(await f.run('--unset-secret', 'MAIL_RELAY_URL'), 0, output.join(''));
