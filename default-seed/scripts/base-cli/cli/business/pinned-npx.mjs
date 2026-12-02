@@ -10,19 +10,17 @@ import { readRegularJson } from './files.mjs';
 
 const unavailable = error => ['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes(error.code);
 
-async function usesNpmNpx(env, cwd) {
- // A PATH wrapper can enforce its own launch policy. Only elide npm's own entry.
+async function executableOnPath(command, env, cwd) {
  for (const directory of (env.PATH ?? '/usr/bin:/bin').split(delimiter)) {
-  const candidate = resolve(cwd, directory, 'npx');
+  const candidate = resolve(cwd, directory, command);
   try {
    if (!(await stat(candidate)).isFile()) continue;
    await access(candidate, constants.X_OK);
-   return (await realpath(candidate)).endsWith(sep + join('npm', 'bin', 'npx-cli.js'));
+   return await realpath(candidate);
   } catch (error) {
    if (!unavailable(error)) throw error;
   }
  }
- return false;
 }
 
 export async function pinnedNpx(command, env, cwd = process.cwd()) {
@@ -43,7 +41,12 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
  // npm keys its single-package exec cache by the first 16 hex digits of
  // SHA-512(spec). Check only the tree this invocation will actually use.
  const args = command.slice(index + 1);
- if (offline || !await usesNpmNpx(env, cwd)) return { command, args };
+ if (offline) return { command, args };
+ // PATH wrappers can enforce their own launch policy. Elide only npm's own
+ // entry, and only when its env-based shebang would use this same Node.
+ const npx = await executableOnPath('npx', env, cwd);
+ if (!npx?.endsWith(sep + join('npm', 'bin', 'npx-cli.js')) ||
+     await executableOnPath('node', env, cwd) !== process.execPath) return { command, args };
  const hash = createHash('sha512').update(spec).digest('hex').slice(0, 16);
  const locations = [cwd, resolve(cwd, cache, '_npx', hash)];
  // --cwd is an argument to rer, not an npm installation source.
