@@ -3,7 +3,8 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { exactVersion } from '../cli/package-mode.mjs';
-import { ownRoot, packageName } from './package-info.mjs';
+import { ownManifest, ownRoot, packageName } from './package-info.mjs';
+import { compareVersions } from './update/registry.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
 function cwdFlag(args) {
@@ -83,4 +84,18 @@ export function dispatcher(root) {
  }
  if (root && existsSync(join(root, 'scripts/rer.mjs'))) return { mode: 'vendored', entry: join(root, 'scripts/rer.mjs') };
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
+}
+
+// `rer dev --as` from rer 0.2.123 to 0.2.168 always opens a link bound to one
+// person (#rer-persona=…), which a seed's dev layer copied before those links
+// never reads: its entry page keeps the fragment and nobody is signed in. From
+// 0.2.169 dev gives such a page the key link with `as`, which every dev layer
+// reads. A checkout pinned in that range starts `dev --as` with this package's
+// dispatcher; its install, setup and the rest of its verbs stay the pin's.
+export function personaDevEntry(root, args) {
+ if (!args.includes('--as')) return undefined;
+ const pin = pinnedPackage(root);
+ if (!pin?.ready || !exactVersion.test(pin.installed)) return undefined;
+ if (compareVersions(pin.installed, '0.2.123') < 0 || compareVersions(pin.installed, '0.2.169') >= 0 || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
+ return join(ownRoot, 'bin/rer.mjs');
 }
