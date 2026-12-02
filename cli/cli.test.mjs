@@ -388,6 +388,7 @@ test('portable CLI source inventory is deterministic and independent execution w
 });
 
 test('cancellation drains descendant groups before the result and leaves zero owned descendants', async t => {
+ if (process.platform === 'linux') await (await import('./fixtures/zombie-probe.mjs')).assertZombieCleanup(t);
  const p = await project(t);
  await writeFile(join(p.root, 'task.mjs'), `import {spawn} from 'node:child_process';import{writeFileSync}from'node:fs';const c=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});process.send('ready');setInterval(()=>{},1000)"],{stdio:['inherit','inherit','inherit','ipc']});writeFileSync('owned.json',JSON.stringify([process.pid,c.pid]));c.once('message',()=>console.log('STARTED'));setInterval(()=>{},1000);`);
  const child = spawn(process.execPath, [cli, 'verify', '--json'], { cwd: p.root, env: p.env, stdio: ['ignore', 'pipe', 'pipe'] });

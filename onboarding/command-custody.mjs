@@ -8,9 +8,13 @@ export function commandCustody(child) {
  const pgid = child.pid;
  if (!Number.isSafeInteger(pgid) || pgid < 2 || !['darwin', 'linux'].includes(process.platform)
   || child.exitCode != null || child.signalCode != null) return;
- let retired = false, stopping;
- child.once('exit', () => { if (groupState(pgid) === 'gone') retired = true; });
+ let retired = false, stopping, inspectionError;
+ child.once('exit', () => {
+  try { if (groupState(pgid) === 'gone') retired = true; }
+  catch (error) { inspectionError = error; }
+ });
  return { stop() {
+  if (inspectionError) return Promise.reject(inspectionError);
   stopping ??= retired ? Promise.resolve() : stopGroup(pgid).finally(() => { retired = true; });
   return stopping;
  } };

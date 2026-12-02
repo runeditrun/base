@@ -1,3 +1,4 @@
+import { pidExists } from '../../modules/job-queue/processes.mjs';
 import { rerInvocation } from '../shared.mjs';
 import { mkdir, readFile, readdir, writeFile, rename, chmod, open, unlink, rm, rmdir, lstat, utimes } from 'node:fs/promises';
 import { readFileSync, unlinkSync } from 'node:fs';
@@ -124,8 +125,7 @@ export async function liveSupervisor(path = lockPath()) {
  if (!text) return Date.now() - info.mtimeMs < 5_000 ? 'starting' : null;
  const pid = Number(text);
  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
- try { process.kill(pid, 0); }
- catch (error) { if (error.code === 'ESRCH') return null; if (error.code !== 'EPERM') throw error; }
+ if (!pidExists(pid)) return null;
  return Date.now() - info.mtimeMs > lockFresh ? null : pid;
 }
 

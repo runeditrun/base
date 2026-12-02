@@ -1,12 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { inspectionMs, readProcessIdentity, readProcessTable, sameBirth, untilAnswered, validPid } from './process-table.mjs'
+import { exitedMember as isZombie, inspectionMs, readProcessIdentity, readProcessTable, sameBirth, untilAnswered, validPid } from './process-table.mjs'
 import { readOwnedTree } from './process-tree.mjs'
 
 const graceMs = 1000
 const cleanupMs = 30000
 // macOS ps already spaces observations by tens of milliseconds.
 const pollMs = process.platform === 'darwin' ? 5 : 25
-const isZombie = (member) => member.state.startsWith('Z')
 const isStopped = (member) => /^[Tt]/.test(member.state)
 const key = (member) => `${member.pid}:${member.birth}`
 const isLeaf = (member, group) => !group.some((other) => other.ppid === member.pid)

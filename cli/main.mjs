@@ -47,6 +47,11 @@ export async function main(argv) {
   const independent = await parsingProfile(options.cwd)==='independent'&&!['describe','check','doctor'].includes(options.verb);
   options=parse(argv,process.cwd(),{independent});out=output(options);
   if (options.help) return showHelp(options,out);
+  if (executable && process.platform === 'linux' && !options.stop && !options.detach &&
+      ['setup', 'dev', 'preview', 'verify'].includes(options.verb)) {
+   const result = await (await import('./linux-reaper.mjs')).reapDescendants(argv);
+   if (result) return result.exitCode;
+  }
   if (!independent && options.forwarded.length) throw invalid('First-party commands accept only the documented flags, without forwarded arguments.');
   let project;
   if (!independent && options.verb === 'import' && options.origin !== undefined && options.target !== 'remote') {
