@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.170-dev.g776a34ad",
+  "cliVersion": "0.2.170-dev.gb36daa4d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -29,7 +29,7 @@
     },
     "adapter.mjs": {
       "source": "onboarding/adapter.mjs",
-      "sha256": "b247c9bf81f7a70d7ce94b2a5563660618f01470bb6fa6d6f69eaa8d0928635e"
+      "sha256": "c47c1d84b0d4b5150a6642e80f497eff9b33914b4d3261d32998a3fdb57a39f7"
     },
     "agent-handoff.mjs": {
       "source": "onboarding/agent-handoff.mjs",
@@ -93,7 +93,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "12943ba15f943b6d4e69833853062b5271f387d495706654d153fceff98f6bfa"
+      "sha256": "37178fc8992497941267bacde1f54911a3aff206322f58ab1fc6d1d5fce552a8"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
@@ -309,7 +309,7 @@
     },
     "redaction.mjs": {
       "source": "onboarding/redaction.mjs",
-      "sha256": "b83a248a17abf546d2a75b0d6f0aceb27f46e65afadaa8191b53e8651c238bf7"
+      "sha256": "5e59d6858bb2457fadbb798a23bab4a2a4ec7408d67e9d20aed52fa40bc7a99a"
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
@@ -1003,7 +1003,7 @@
     },
     "cli/detached-server.mjs": {
       "source": "cli/detached-server.mjs",
-      "sha256": "579d6e731c6f551cf0b90ad2615a5918a8b9f1a997873e468bd26904c56ce20f"
+      "sha256": "2cf70771932614ee40a4420c80f0d8dbc4d20dea5f6f0fb39391f2da89514ccc"
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
@@ -1123,7 +1123,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "6118fe4b4e15cb794867a372bdcef14655a332d46e38a354faaabd3ca0e91d40"
+      "sha256": "4287ae69c69ba4ae384a9a199438f2a4741fc9f54d4985e30f86eb3f23baad9b"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1163,7 +1163,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "7df71eadbf8086564f112a8886d301f83b1462140726cc1453134e18a3989611"
+      "sha256": "8e25f5e33cec29feed11b63f53848d7040b0cab5366719d9c4a8d4b329600840"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1355,7 +1355,7 @@
     },
     "cli/render-warmup.mjs": {
       "source": "cli/render-warmup.mjs",
-      "sha256": "f599c68279350be830cacbcc8d979e527cd27967462b3389e5a41ff52a8aba4e"
+      "sha256": "91ed4072d655c6c0d08ab9026ee4f86fc3ae81aa7336ab702fbd4cba6f7767f7"
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
