@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g8261b734",
+  "cliVersion": "0.2.179-dev.gd103f672",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3359,7 +3359,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "a1c096e12d4d6c35b1cf1cbfc882b880a3f8151c7b029adfe70514395a70a3d0"
+      "sha256": "8f3d669b99bfabaccb36cb9413ca436cb1c5ccac97bfab1fae9d97acfaed62ac"
     },
     "modules/deploy-kit/write-readback.mjs": {
       "source": "modules/deploy-kit/write-readback.mjs",
