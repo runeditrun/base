@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g94ea0640",
+  "cliVersion": "0.2.177-dev.gcdafd2c4",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "bb19fa5c4e3445a0df8fac68c8e606bf089a1ffede48485def9e258e0edaef55"
+      "sha256": "a1fbf0ee7b2de47d8fd0b240e6aae951cf1be7b33b493a92e80c4491e3450af0"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -4347,7 +4347,7 @@
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
-      "sha256": "af876cd58d35a400df81d5fddb2a02cfd1025189c9d40bcea97169fa39a380b9"
+      "sha256": "18c0400913911c7039eb41f8e0a30dfa6ea525488a3f7f173ea5aa3f5fd87e97"
     },
     "modules/job-queue/resources.mjs": {
       "source": "modules/job-queue/resources.mjs",
