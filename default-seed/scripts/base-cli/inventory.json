@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.ga48d566d",
+  "cliVersion": "0.2.179-dev.g7cec183c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1507,7 +1507,7 @@
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "cd7146d20ee5aba517461c493f64a42706aeacf6d354f136f169e47d9eb75515"
+      "sha256": "dfdcc991213cf025beb2c11dead8dfc2cc2166a4349f55f2da3c28416463212a"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",
