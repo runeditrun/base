@@ -155,6 +155,30 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 
 // Public commands on the real exported seed. Deliberately dirty source stops a
 // configured deployment before its build or any provider request.
+test('production dry run names the Worker before refusing a missing first-run answer', async t => {
+ const seed = await portabilityFixture(t, { generated: false });
+ await writeFile(join(seed.root, 'src/first-run.json'), JSON.stringify({ takes: { website: {} } }));
+ const result = await seed.text(['deploy', '--dry-run'], 4);
+ const output = result.stderr;
+ assert.match(output, /Missing company\.website/);
+ assert.match(output.trimStart(), /^Worker: /);
+ await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
+});
+
+test('a first-run group needs content even when an alternative declares a default', async t => {
+ const seed = await portabilityFixture(t, { generated: false });
+ const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
+ const firstRunPath = join(seed.root, 'src/first-run.json');
+ for (const content of [undefined, {}]) {
+  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content }));
+  const result = await seed.run(['deploy'], 4);
+  assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
+ }
+ await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
+ const result = await seed.run(['deploy'], 4);
+ assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
+});
+
 test('rer deploy refuses missing production sign-in before building and accepts declared outbound settings', async t => {
  const seed = await portabilityFixture(t, { generated: false });
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false',...args], {cwd:seed.root,stdio:'pipe'});
@@ -191,7 +215,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.doesNotMatch(missingOffers.message,/projectName|website|weekly hours|practitioners/);
  await firstRun({name:title,website:'https://example.test',offers:[{name:'First visit'}]});
  assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
- await firstRun({name:'Example company',projectName:'Example project',offers:[{name:'First visit'}]},[['website','hours']]);
+ await firstRun({name:'Example company',projectName:'Example project',offers:[{name:'First visit'}],hours:takes.hours.default},[['website','hours']]);
  assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
  await firstRun({name:title,website:'https://example.test'},[['website','typo']]);
  assert.match(error(await seed.run(['deploy','--dry-run'],2)).message,/requiresAny.*distinct keys declared in takes/);

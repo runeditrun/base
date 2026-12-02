@@ -53,8 +53,8 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  }, requiresAny: [['website', 'name']] }));
  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
  const commit = git('rev-parse', 'HEAD').stdout.trim();
- const catalogue = async revision => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version: '1.0.0',
-  releasePin: { repository: pathToFileURL(source).href, tag: 'v1.0.0' }, releaseProvenance: { tag: 'v1.0.0', revision } }] })); };
+ const catalogue = async (revision, version = '1.0.0') => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version,
+  releasePin: { repository: pathToFileURL(source).href, tag: `v${version}` }, releaseProvenance: { tag: `v${version}`, revision } }] })); };
  const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
   env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href } });
  await catalogue(commit);
@@ -70,6 +70,17 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  await catalogue('0'.repeat(40));
  const wrong = clone('shop', 'other');
  assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), ['shop']);
+ await writeFile(join(source, 'src/first-run.json'), JSON.stringify({ takes: { website: {} }, requiresAny: [['website', 'typo']] }));
+ git('add', '.'); assert.equal(git('commit', '-qm', 'invalid declaration [skip ci]').status, 0);
+ assert.equal(git('tag', '-a', 'v1.0.1', '-m', 'v1.0.1').status, 0);
+ await catalogue(git('rev-parse', 'HEAD').stdout.trim(), '1.0.1');
+ const invalid = clone('shop', 'other');
+ assert.equal(invalid.status, 2, invalid.stderr);
+ assert.match(invalid.stderr, /requiresAny.*distinct keys declared in takes/);
+ assert.deepEqual(await readdir(work), ['shop'], 'a refused clone leaves no new checkout');
+ await mkdir(join(work, 'other'));
+ assert.equal(clone('shop', 'other').status, 2);
+ assert.deepEqual(await readdir(join(work, 'other')), [], 'an existing empty destination is restored');
 });
 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
