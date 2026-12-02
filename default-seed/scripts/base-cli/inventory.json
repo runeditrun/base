@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.171-dev.ge0a6d097",
+  "cliVersion": "0.2.171",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -933,9 +933,13 @@
       "source": "cli/deploy-mail-record.mjs",
       "sha256": "8c1fd747d2ac11844d4b8ae340fedc4e6442b76ac1d725a731e08827e484df48"
     },
+    "cli/deploy-mail-sender-name.mjs": {
+      "source": "cli/deploy-mail-sender-name.mjs",
+      "sha256": "0298569d850873b71919b93801eb095b99f6732d1bf5c81ba796ad359e3a91f7"
+    },
     "cli/deploy-mail-sender.mjs": {
       "source": "cli/deploy-mail-sender.mjs",
-      "sha256": "a1dd000994f515110e4e238f00f54f708fc31047856c45240403b28efacb896c"
+      "sha256": "ec6aaa34f8fe7278f3aaadab45d9f827ae2c7c26d2336a057d9cdd745ad2458a"
     },
     "cli/deploy-needs.mjs": {
       "source": "cli/deploy-needs.mjs",

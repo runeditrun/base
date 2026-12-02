@@ -7,6 +7,7 @@ import { ApiError } from './business/api.mjs';
 import { toolRefusal } from './business/refusal.mjs';
 import { businessCommand } from './business/invocation.mjs';
 import { refuse } from './errors.mjs';
+import { installationName, senderNames } from './deploy-mail-sender-name.mjs';
 
 // Day-one mail for a deploy on the person's own Cloudflare: a seed that can send through Run Edit Run's relay (it
 // declares MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY as deploy secrets), deployed from a computer
@@ -60,7 +61,7 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  if (!credential) return { off: `this computer's Business credential is missing` };
  const address = publicOrigin(declaration, env) ?? origin;
  if (!address) return holdsKey ? undefined : { off: 'this deploy has no https address yet; set its public origin and deploy again' };
- const tool = (environment === 'production' ? name : `${name} (${environment})`).slice(0, 80);
+ const tools = senderNames(name, await installationName(root, env), environment), legacy = senderNames(name, undefined, environment)[0];
  let door, handover;
  try {
   ({ door, result: handover } = await businessConnection.readHandover());
@@ -74,9 +75,15 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  const verified = handover?.structuredContent?.owner_email;
  // The platform keys a sender by tool alone and a new one replaces the old: never replace a live sender that belongs to another address.
  const norm = value => String(value ?? '').trim().replace(/\s+/g, ' ');
- const live = Array.isArray(handover?.structuredContent?.mail_senders) ? handover.structuredContent.mail_senders.find(item => norm(item?.tool) === norm(tool)) : undefined;
+ const listed = Array.isArray(handover?.structuredContent?.mail_senders) ? handover.structuredContent.mail_senders : [];
+ const liveFor = name => listed.find(item => norm(item?.tool) === norm(name));
  // The Worker's own sender may be at its workers.dev origin or at the public origin it moved to: the relay does not check the address.
  const mine = new Set([address, origin].filter(Boolean).map(value => new URL(value).origin));
+ // This Worker's sender under one of its names, else the first name no other Worker holds, else the first (refused below).
+ const tool = tools.find(name => liveFor(name) && mine.has(liveFor(name).address)) ?? tools.find(name => !liveFor(name)) ?? tools[0];
+ const live = liveFor(tool);
+ // A Worker deployed before senders took the installation's name holds one under the seed's name: it is renamed below.
+ const renamed = !tools.includes(legacy) && liveFor(legacy) && mine.has(liveFor(legacy).address);
  const elsewhere = live && !mine.has(live.address);
  if (holdsKey) {
   // The Worker's key works while the Business lists a live sender for this tool at this address. Otherwise it is dead
@@ -99,6 +106,7 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  addSecret(given.MAIL_API_KEY);
  await rememberMailBusiness(root, environment, business.businessId);
  report(`Mail: ${tool} sends through Run Edit Run's relay, to the Business owner's verified address only. Its key goes to this Worker's MAIL_API_KEY secret and nowhere else.`);
+ if (renamed) report(`Mail: this Worker's earlier sender "${legacy}" is still listed on the Business and no longer used. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${legacy}"`)}.`);
  return { values: Object.fromEntries(relay.map(item => [item.environment, given[item.binding]])), replace: RELAY.filter(binding => liveSecrets.includes(binding)), tool, settings: sender.settings };
 }
 
