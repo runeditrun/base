@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### What setup writes reaches the deploy, committed
+
+- `rer setup` commits the tracked files it changes (a seed's `src/branding.json` with the company's name and colour) with a plain message, on the checkout's own branch, or on a new `company` branch when the checkout is on a tag or an upstream branch, and prints the branch and commit. Nothing is pushed. A file that already had uncommitted changes is left alone, and CI (`CI=true`) gets no commit. This replaces 0.2.156's setup-writes record, which let deploy publish setup's uncommitted bytes under the last commit's name.
+- `rer deploy --dry-run` builds the working tree but a real deploy publishes the last commit only, so the dry run now names, in one line, each tracked file with uncommitted changes that a real deploy would stop on and how to include it (`uncommitted` in `--json`).
+
 ## 0.2.172
 
 Signed: Run Edit Run fleet, 2026-12-02.

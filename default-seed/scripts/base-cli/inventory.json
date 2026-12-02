@@ -891,7 +891,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "6753668cd716c48062a281730e5bb5855d73cbd2b33a96815c30bb8ffe792391"
+      "sha256": "992d5a939b261c0e63ba041f3666a9bc8819c396511297716bcb8458e4e9df50"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -987,7 +987,7 @@
     },
     "cli/deploy-source.mjs": {
       "source": "cli/deploy-source.mjs",
-      "sha256": "a361f45223ff49876a97e06730ed195f61523ae564690d9b260ea25a99585457"
+      "sha256": "ea774b4279c98c0d5f03d25d5580d5dfee824b0cd8ffe1148e18618277d744b8"
     },
     "cli/deploy-variables.mjs": {
       "source": "cli/deploy-variables.mjs",
@@ -1123,7 +1123,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "4287ae69c69ba4ae384a9a199438f2a4741fc9f54d4985e30f86eb3f23baad9b"
+      "sha256": "e6e2038ee05a32a28b8b4540b5799d640a3ebe1b48151b8e791f1f192fbb13b2"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1409,13 +1409,13 @@
       "source": "cli/setup-answers.mjs",
       "sha256": "2091986635b36bcb8d68b363710c1c4fc669df7a32da164aff56aa603e68add0"
     },
+    "cli/setup-commit.mjs": {
+      "source": "cli/setup-commit.mjs",
+      "sha256": "2985fdb87907b486a1a95c4f3311132f6e8dbc3ddb29257166580b4d0c32c12b"
+    },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
       "sha256": "50799764068489e93ea44384ce59570ac257d0cf684ed54fbe8866a86cd296c6"
-    },
-    "cli/setup-writes.mjs": {
-      "source": "cli/setup-writes.mjs",
-      "sha256": "72744d19798a3a59911f258dc16685cf5d56cf7f344f10387a55956e61e8c7bd"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",
