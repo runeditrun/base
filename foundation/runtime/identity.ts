@@ -51,7 +51,7 @@ export function checkIdentity(identity: EditionIdentity): EditionIdentity {
   if (!/^https:\/\/[a-z0-9.-]+$/.test(identity.runSite)) throw new Error('Edition identity runSite is an https origin.')
   if (identity.logoUrl !== undefined) {
     const url = new URL(identity.logoUrl)
-    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Edition identity logoUrl is a public HTTPS URL.')
+    if (url.protocol !== 'https:' || !/^[a-z0-9.-]+$/.test(url.hostname) || url.username || url.password) throw new Error('Edition identity logoUrl is a public HTTPS URL.')
   }
   if (identity.accentColor !== undefined && !/^#[0-9a-f]{6}$/i.test(identity.accentColor)) throw new Error('An accent color is #rrggbb.')
   if (identity.wording !== undefined) {
