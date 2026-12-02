@@ -20,6 +20,11 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 - With the Business's one approval, the owner's agent can finish a seed's first-run setup and its move-in (the owner-claim page and the import door's admission) without a second ask to the owner. A company name stays optional.
 
+### rer deploy takes the set-up answers file
+
+- For seeds on the standard owner deploy controller, `rer deploy --answers FILE --env-file deploy.env` takes an owned 0600 JSON file with the same installer field names and optional `company` object as `rer setup --answers`. A relative path starts at the checkout root; an absolute one may sit outside it. The production checks and build use the mapped branding and first-run content, and rer restores the checkout files after the build. Hosting settings stay in `--env-file`, and an answer that the environment also sets must agree.
+- A declared postal address deploy input is prefilled from the company address, and a saved setup address for that binding must agree.
+
 ### rer verify checks the Vite development import graph
 
 - Before the seed's verification target, `rer verify` resolves the Vite configuration in development mode and checks the reachable source imports. It names the importer and any path that Vite's serving rules block, before the production build runs.
