@@ -25,8 +25,9 @@ export const relayDeclarations = declaration => RELAY.map(binding => (Array.isAr
  * the person's own mail: the sign-in preflight counts it through the same live secret names), `{values, replace, tool,
  * settings}` for a fresh sender (values by environment name; `replace` names the relay settings the Worker already holds,
  * such as MAIL_PROVIDER=none from a deploy with mail off, which the upload would keep), or `{off: reason}` when no sender
- * could be had. `credentialNames` is a function returning the seed's declared mail credential secrets. */
-export async function deployMailSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection }) {
+ * could be had. `credentialNames` is a function returning the seed's declared mail credential secrets. With `firstDeployOnly`
+ * (a routed pin older than the sender request) a Worker that already exists is not rer's to decide. */
+export async function deployMailSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const relay = relayDeclarations(declaration);
  if (options.dryRun || relay.some(item => !item)) return;
@@ -34,7 +35,8 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  // Without Cloudflare access nothing is deployed: the deploy's own checks name what is missing.
  if (cloudflareCredentials.some(key => !present(env[key]))) return;
  const environment = options.environment ?? 'production', state = await hookState(root, environment);
- const { origin, liveSecrets } = await owner(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys });
+ const { origin, exists, liveSecrets } = await owner(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys });
+ if (firstDeployOnly && exists) return;
  // Mail the person set up in their own provider (held native credentials, declared or not) is theirs: rer leaves it.
  const own = [...CHOSEN, ...await credentialNames?.() ?? []].filter(key => !RELAY.includes(key));
  if (own.some(key => liveSecrets.includes(key))) return;
