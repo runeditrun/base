@@ -13,6 +13,8 @@ import { parse } from './parse.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { applyRerHome } from './rer-home.mjs';
+import { createCommands } from '../onboarding/commands.mjs';
+import { pidExists } from '../modules/job-queue/processes.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
 const environment = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC' });
 const run = (root, args, entry = cli, env = environment(), timeout = 20000) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout });
@@ -406,6 +408,7 @@ test('portable CLI source inventory is deterministic and independent execution w
 });
 
 test('a shared queue keeps a running job when ps is refused, and cancellation drains its descendants', async t => {
+ if (process.platform === 'linux') await (await import('./fixtures/zombie-probe.mjs')).assertZombieCleanup(t);
  const p = await project(t);
  const env = { ...p.env, RER_JOBS_SLOTS: '1', RER_JOBS_MAX_WAIT_SECONDS: '0' };
  await writeFile(join(p.root, 'task.mjs'), `
@@ -466,6 +469,30 @@ test('independent absolute executable preserves literal argv and child status; r
 for (const code of [0, 17]) test(`independent leader exit ${code} and closed pipes still drain a quiet owned descendant`, async t => {
  const p = await project(t);
  await writeFile(join(p.root, 'task.mjs'), `import {spawn} from 'node:child_process';import{writeFileSync}from'node:fs';const c=spawn(process.execPath,['-e',"setInterval(()=>{},1000)"],{stdio:'ignore'});writeFileSync('owned.json',JSON.stringify([process.pid,c.pid]));c.unref();process.exit(${code});`);
+ if (process.platform === 'linux' && code === 0) {
+  const commands = await createCommands(p.root, {}, {terminal: () => {}});
+  const stubborn = [process.execPath, ['-e', "process.on('SIGTERM',()=>{});process.send('ready');setInterval(()=>{},1000)"], {stdio:['ignore','pipe','pipe','ipc']}];
+  const refused = commands.spawn('refused', ...stubborn);
+  const other = commands.spawn('other', ...stubborn);
+  const children = [refused, other];
+  const exits = children.map(child => once(child, 'close'));
+  t.after(async () => {
+   for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+   await Promise.all(exits);
+  });
+  await Promise.all(children.map(child => once(child, 'message')));
+  const kill = process.kill;
+  const denied = t.mock.method(process, 'kill', (pid, signal) => {
+   if (pid === -refused.pid && signal === 'SIGTERM') throw Object.assign(Error('Permission denied'), {code:'EPERM'});
+   return kill(pid, signal);
+  });
+  try {
+   await assert.rejects(commands.closeCommands(), error => error.livePids?.includes(refused.pid));
+   assert.equal(pidExists(other.pid), false, 'close waits for other owned groups before reporting a failure');
+  } finally {
+   denied.mock.restore();
+  }
+ }
  let owned = [];
  t.after(() => { for (const pid of owned) { try { process.kill(pid, 'SIGKILL'); } catch {} } });
  const result = p.run(['verify', '--json']);

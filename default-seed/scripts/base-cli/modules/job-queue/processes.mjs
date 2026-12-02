@@ -1,4 +1,5 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,8 +22,29 @@ export function noteRefusal() {
   process.env.RER_PROCESS_TABLE_REFUSED = '1';
   process.stderr.write('rer: this computer does not let rer list processes (ps is unavailable). Rer checks its own processes using their recorded identities and kernel liveness.\n');
 }
+// comm is parenthesized and can itself contain spaces, newlines and ')'.
+function linuxFields(stat) {
+  const end = stat.lastIndexOf(') ');
+  const fields = stat.slice(end + 2).trim().split(/\s+/);
+  if (end < 0 || !/^[A-Za-z]$/.test(fields[0]) || !/^\d+$/.test(fields[19]) || !/^[1-9]\d*$/.test(fields[17])) throw Error('Invalid Linux process stat');
+  return fields;
+}
+// A zombie thread-group leader may still have executing sibling threads.
+const exited = fields => (fields[0] === 'Z' || fields[0] === 'X') && fields[17] === '1';
+
 export function pidExists(pid) {
   if (!Number.isInteger(pid) || pid < 1 || pid > 0x7fffffff) throw Error('Invalid process PID');
+  if (process.platform === 'linux') {
+    try { return !exited(linuxFields(readFileSync(`/proc/${pid}/stat`, 'utf8'))); }
+    catch (error) {
+      if (!['ENOENT', 'ESRCH', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      // Restricted procfs: keep an existing holder until exit can be proved.
+    }
+  }
+  return pidAllocated(pid);
+}
+
+function pidAllocated(pid) {
   try { process.kill(pid, 0); }
   catch (error) { if (error.code === 'ESRCH') return false; if (error.code !== 'EPERM') throw error; }
   return true;
@@ -43,10 +65,15 @@ export async function processInfo(pid, { quiet = false } = {}) {
     try {
       const [stat, boot, command] = await Promise.all([readFile(`/proc/${pid}/stat`, 'utf8'),
         readFile('/proc/sys/kernel/random/boot_id', 'utf8'), readFile(`/proc/${pid}/cmdline`, 'utf8')]);
-      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-      return { pid, start: `${boot.trim()}:${fields[19]}`, zombie: fields[0] === 'Z',
+      const fields = linuxFields(stat);
+      return { pid, start: `${boot.trim()}:${fields[19]}`, zombie: exited(fields),
         title: command.replace(/\0/g, ' ').trim() };
-    } catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') return null; throw unread(error); }
+    } catch (error) {
+      // ENOENT can mean hidden procfs, including boot_id, rather than a freed PID.
+      // A zombie still reserves its group ID, so use the kernel allocation probe.
+      if (['ENOENT', 'ESRCH'].includes(error.code) && !pidAllocated(pid)) return null;
+      throw unread(error);
+    }
   }
   if (process.platform !== 'darwin') throw Error('Job queue supports macOS and Linux');
   try {
@@ -69,6 +96,57 @@ export function signalGroup(pgid, signal) {
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
 }
 
+// An empty listing is meaningful only in our PID namespace on an unfiltered
+// procfs. hidepid can hide live members of a group even when killpg finds it.
+function completeProcfs() {
+  if (readlinkSync('/proc/self') !== String(process.pid)) return false;
+  const mounts = readFileSync('/proc/self/mountinfo', 'utf8').split('\n')
+    .filter(line => line.split(' ')[4] === '/proc');
+  if (mounts.length !== 1) return false;
+  const [mount, filesystem] = mounts[0].split(' - ');
+  const [type, , options] = filesystem.split(' ');
+  return mount.split(' ')[3] === '/' && type === 'proc' && options.split(',').every(option =>
+    !option.startsWith('hidepid=') || ['hidepid=0', 'hidepid=off'].includes(option));
+}
+
+// Return observed live PIDs, [] for confirmed exit, or undefined if a
+// still-existing group could have a member outside this snapshot.
+export function linuxGroupPids(pgid) {
+  const exists = () => {
+    try { return signalGroup(pgid, 0); }
+    catch (error) { if (error.code === 'EPERM') return true; throw error; }
+  };
+  if (!exists()) return [];
+  const pids = [];
+  let sawExited = false, unreadable = false;
+  const listed = readdirSync('/proc');
+  for (const name of listed) {
+    if (!/^\d+$/.test(name)) continue;
+    let stat;
+    try { stat = readFileSync(`/proc/${name}/stat`, 'utf8'); }
+    catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ESRCH') continue;
+      if (error.code === 'EACCES' || error.code === 'EPERM') {
+        unreadable = true;
+        continue;
+      }
+      throw error;
+    }
+    const fields = linuxFields(stat);
+    if (Number(fields[2]) !== pgid) continue;
+    if (exited(fields)) sawExited = true;
+    else pids.push(Number(name));
+  }
+  if (pids.length) return pids;
+  if (sawExited && !unreadable && completeProcfs()) {
+    // A member can fork after the listing and appear exited by the time its
+    // stat is read. Leave custody active if a new PID could be that child.
+    const inspected = new Set(listed);
+    if (readdirSync('/proc').every(name => !/^\d+$/.test(name) || inspected.has(name))) return [];
+  }
+  return exists() ? undefined : [];
+}
+
 export async function groupLive(pgid) {
   if (process.platform === 'darwin') {
     let stdout;
@@ -82,17 +160,13 @@ export async function groupLive(pgid) {
       return Number(group) === pgid && !state.startsWith('Z') && !state.includes('E');
     });
   }
-  for (const name of (await readdir('/proc')).filter(name => /^\d+$/.test(name))) {
-    try {
-      const stat = await readFile(`/proc/${name}/stat`, 'utf8');
-      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-      if (Number(fields[2]) === pgid && fields[0] !== 'Z') return true;
-    } catch (error) { if (!['ENOENT', 'ESRCH'].includes(error.code)) throw error; }
-  }
-  return false;
+  const pids = linuxGroupPids(pgid);
+  // A filtered snapshot of a group the kernel still sees stays occupied.
+  return pids?.length !== 0;
 }
 
 export async function deliverGroupSignal(pgid, signal, { send = signalGroup, live = groupLive } = {}) {
+  if (signal === 0 && process.platform === 'linux') return live(pgid);
   try { return send(pgid, signal); }
   catch (error) {
     // Darwin excludes zombies in killpg and can return EPERM for a stopped group.
@@ -112,7 +186,9 @@ export async function stopGroup(owner, graceMs, ownsChild = () => false) {
   if (!Number.isInteger(owner.pgid) || owner.pgid < 2 || owner.pgid !== owner.pid)
     throw Error('Invalid lease process group');
   const maySignal = async () => {
-    if (ownsChild() || !pidExists(owner.pid)) return true;
+    // A waitable replacement leader is dead, but its group can still contain
+    // live processes. Check its birth before granting group signal authority.
+    if (ownsChild() || process.platform !== 'linux' && !pidExists(owner.pid)) return true;
     const current = await processInfo(owner.pid).catch(error => {
       if (!error.processUnread) throw error;
       return undefined;

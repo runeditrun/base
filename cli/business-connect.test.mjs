@@ -6,6 +6,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { grantChildChecks } from './fixtures/grant-child.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { credentialHandle } from './business/state.mjs';
 
@@ -70,6 +71,9 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
+ const guard = await mkdtemp(join(tmpdir(), 'rer-grant-child-'));
+ t.after(() => rm(guard, { recursive: true, force: true }));
+ await grantChildChecks(guard);
  const { origin, credential, seen } = await platform(t);
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
@@ -230,4 +234,30 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.doesNotMatch(again.stdout + again.stderr, /pairing_used|Code:/);
  assert.match(again.stdout, /This computer is connected to Business at /);
  assert.equal(late.polls(), 1, 'the next run did not poll a used pairing');
+
+ // Codex with Full access (no CODEX_SANDBOX) runs the steps door's own line: npx makes .rer-home/npm here and names it
+ // in npm_config_cache, so connect keeps the pairing in that folder home and a later call here or below reads it.
+ const full = await platform(t), company = join(root, 'company');
+ const fullEnv = { PATH: process.env.PATH, HOME: join(root, 'full-home'), npm_config_cache: join(company, '.rer-home', 'npm') };
+ await mkdir(join(company, '.rer-home', 'npm'), { recursive: true }); await mkdir(join(company, 'seed'));
+ const steps = await rerBusiness(['connect', '--business', 'biz_1', '--origin', full.origin, '--timeout', '30'], { cwd: company, env: fullEnv });
+ assert.equal(steps.code, 0, steps.stderr);
+ assert.ok(steps.stdout.includes(`Approved. Device credential stored in ${join(company, '.rer-home', 'business', 'credentials')}.`), steps.stdout);
+ const below = await rerBusiness(['call', 'read_handover', '--json'], { cwd: join(company, 'seed'), env: fullEnv });
+ assert.equal(below.code, 0, below.stderr);
+ await assert.rejects(stat(fullEnv.HOME), { code: 'ENOENT' });
+ // 0.2.176 kept a first connect made here or below in ~/.rer/business beside the .rer-home. Such a pairing is read where
+ // it is, named in one line: no second arrival for the owner, and no credential copied into the folder.
+ const split = await platform(t), splitFolder = join(root, 'split');
+ const splitEnv = { PATH: process.env.PATH, HOME: join(root, 'split-home'), npm_config_cache: join(splitFolder, '.rer-home', 'npm') };
+ const kept176 = join(splitEnv.HOME, '.rer', 'business');
+ await mkdir(join(splitFolder, 'seed'), { recursive: true });
+ const first = await rerBusiness(['connect', '--business', 'biz_1', '--origin', split.origin, '--timeout', '30'], { cwd: join(splitFolder, 'seed'), env: { ...splitEnv, RER_BUSINESS_STATE_DIR: kept176 } });
+ assert.equal(first.code, 0, first.stderr);
+ await mkdir(join(splitFolder, '.rer-home', 'npm'), { recursive: true });
+ const later = await rerBusiness(['call', 'read_handover', '--json'], { cwd: splitFolder, env: splitEnv });
+ assert.equal(later.code, 0, later.stderr);
+ assert.ok(later.stderr.includes(kept176), later.stderr);
+ assert.equal(split.seen.filter(request => request.url === '/api/business/executors/device-pairings').length, 1);
+ await assert.rejects(stat(join(splitFolder, '.rer-home', 'business', 'credentials')), { code: 'ENOENT' });
 });

@@ -10,6 +10,34 @@
 - A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, or when the account could not be closed, and `--json` gives the result as data.
 - The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone) and sends its "You were added" mail to no reserved example or test domain. Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
 
+## 0.2.178
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### One rer home per folder for the whole session, sandbox or not
+
+- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in the `.rer-home` that `--cache` names, from the first command on. npx passes that path on as `npm_config_cache`, and the folder holding it must be the current folder or one above it. Before, the first command, `business connect` included, used `~/.rer`. A later command with `RER_HOME` set then marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
+- A `.rer-home` this command's `--cache` did not name is never taken, and a home rer already made at or above the current folder still comes first. A named `.rer-home` holding anything besides `npm/` is refused in plain words, as inside the sandbox.
+- A pairing 0.2.176 or earlier left in `~/.rer/business`, made in that folder or below it, is read where it is when the folder's `.rer-home` holds none, and rer says so on stderr. The credential is never copied into the folder, and no one approves the computer twice. A pairing made from another folder stays with that folder.
+
+### An archive from an installation whose first run applied restores again
+
+- `rer_first_run`, the first-run door's marker table (rer 0.2.174 on), is now installation bookkeeping beside `rer_demo`. Before, `rer export` carried it, and `rer import` into an empty installation refused with `schema_mismatch` (Pane 0.1.2's proof install). Old archives restore too.
+
+### A checkout under a dot folder runs, and a stale pin there is refused up front
+
+- A checkout in a private dot folder (such as `.rer/`) may import a file from elsewhere in the same container, so Base's own default seed under `.rer/base` sets up.
+- `rer setup`, `rer dev` and `rer demo` stop at once (exit 4) with the exact `mv` to run when a seed under a dot folder pins rer older than 0.2.167, whose own runtime cannot serve it (Balm 0.2.1 on 0.2.140 failed with "Failed to load url /src/server.dev.ts").
+
+### Exited processes count as exited in containers and CI without an init
+
+- On Linux, a child that has exited but not been reaped (a zombie) now counts as gone throughout rer's job queue, cancellation and process custody, including restricted process-table reads and racing procfs snapshots. Before, a container or CI runner without an init kept rer waiting on processes that had already exited.
+
+### Guarded set-up runs faster
+
+- A guarded `npx` run starts the seed's pinned rer directly, with one job slot per checkout, and reuses a staged Chromium only after checking it. Three seeds' setup, dry run and preview took 269.5 s instead of 675.6 s.
+- npx's chosen Node interpreter is respected, and grant preparation refuses blocked private metadata.
+
 ## 0.2.177
 
 Signed: Run Edit Run fleet, 2026-12-02.

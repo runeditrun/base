@@ -25,7 +25,7 @@ export async function processStart(pid) {
       throw error
     }
     const fields = text.slice(text.lastIndexOf(')') + 2).trim().split(/\s+/)
-    if (fields[0] === 'Z' || fields[0] === 'X') return processExited
+    if ((fields[0] === 'Z' || fields[0] === 'X') && fields[17] === '1') return processExited
     if (!/^\d+$/.test(fields[19] ?? '')) throw new Error('Invalid process identity.')
     return `linux:${fields[19]}`
   }

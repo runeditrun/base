@@ -84,13 +84,15 @@ export function parseLinuxProcess(pid, pgid, text) {
   if (!Number.isSafeInteger(ppid) || ppid < 0 || !/^\d+$/.test(fields[19])) {
     throw new Error('Invalid process identity.')
   }
+  // An unreaped Linux task retains its PID and group, but can no longer run.
+  if ((fields[0] === 'Z' || fields[0] === 'X') && fields[17] === '1') return
   return { pid, ppid, pgid, state: fields[0], birth: fields[19], command: text.slice(text.indexOf('(') + 1, text.lastIndexOf(')')) }
 }
 
 async function processGroup(pgid, signal) {
   if (process.platform === 'linux') {
     // Minimal Linux containers need not install ps. Procfs provides exact
-    // start ticks and includes zombies until their actual parent reaps them.
+    // start ticks. Exited tasks are excluded even when PID 1 never reaps them.
     const pids = (await readdir('/proc')).filter((name) => /^\d+$/.test(name)).map(Number).filter(validPid)
     const group = []
     for (let offset = 0; offset < pids.length; offset += 16) {
@@ -165,6 +167,9 @@ export async function readProcessTable(timeout = inspectionMs, pgid, read = proc
     } finally { clearTimeout(timer) }
   }, extension)
 }
+
+// Linux reads omit exited processes. Darwin's ps rows still include zombies.
+export const exitedMember = member => process.platform !== 'linux' && member.state?.startsWith('Z')
 
 // Custody follows a process lifetime: exec changes its executable name without
 // changing its PID or start time. Names are metadata, never lifetime identity.

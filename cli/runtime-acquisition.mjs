@@ -1,3 +1,4 @@
+import { pidExists } from '../modules/job-queue/processes.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,10 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 // download instead of each racing its own time limit: the limit starts only
 // once a command holds the lock, and a waiter is never cut while the holder's
 // heartbeat is fresh. A holder that died (its PID gone, or no heartbeat for
-// 30 s) leaves the lock to the next waiter. No process table is read, so this
-// also works inside an agent sandbox that refuses ps.
+// 30 s) leaves the lock to the next waiter. Only the recorded PID is probed, including
+// on hosts that refuse ps.
 const beatMs = 2000, staleMs = 30000, pollMs = 500;
-const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
 export async function withAcquisitionLock(cache, name, { signal, waiting = () => {} } = {}, body) {
  const lock = join(cache, `.acquire-${name}`), owner = join(lock, 'owner.json'), mine = randomUUID();
@@ -37,7 +37,7 @@ export async function withAcquisitionLock(cache, name, { signal, waiting = () =>
   let holder, beat;
   try { holder = JSON.parse(await readFile(owner, 'utf8')); } catch {}
   try { beat = (await stat(lock)).mtimeMs; } catch { continue; }
-  if ((holder && !alive(holder.pid)) || Date.now() - beat > staleMs) {
+  if (Date.now() - beat > staleMs || (Number.isInteger(holder?.pid) && holder.pid > 0 && !pidExists(holder.pid))) {
    // Steal by moving the stale lock aside (one waiter wins the rename), then remove the moved copy.
    const aside = `${lock}.stale-${randomUUID()}`;
    try { await rename(lock, aside); } catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; continue; }

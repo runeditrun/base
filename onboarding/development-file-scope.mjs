@@ -28,14 +28,20 @@ export function developmentFileScope(root) {
    if (!scopedDirectories.size) return;
    // Vite matches absolute file IDs. A private directory above the checkout
    // is its container, while a private directory inside it is still denied.
-   // Keep Vite's original matcher for every other rule and its normal allow list.
+   // A file the checkout imports from outside it (a shared modules folder) is
+   // judged below the folders it shares with the checkout, so the container
+   // does not deny it either. Keep Vite's original matcher for every other
+   // rule and its normal allow list.
    const deny = config.fsDenyGlob;
    config.server.fs.deny = originalPatterns;
    config.fsDenyGlob = file => {
     if (deny(file)) return true;
     const suffix = relative(root, file);
     const inCheckout = isAbsolute(file) && !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith('..' + sep);
-    return segments(inCheckout ? suffix : file).some(name => scopedDirectories.has(name));
+    const own = segments(root), names = segments(inCheckout ? suffix : file);
+    let shared = 0;
+    if (!inCheckout) while (shared < own.length && names[shared] === own[shared]) shared++;
+    return names.slice(shared).some(name => scopedDirectories.has(name));
    };
   },
  };
