@@ -48,7 +48,8 @@ export const firstRunTakes = async root => {
   return field?.default === undefined && field?.optional !== true && field?.required !== false &&
    (!alternatives.has(key) || field?.required === true);
  });
- return { takes, required, requiresAny, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
+ const nameAssumed = typeof firstRun?.contentNameAssumed === 'boolean' ? firstRun.contentNameAssumed : undefined;
+ return { takes, required, requiresAny, nameAssumed, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
 };
 export const seedName = async root => (await readJson(join(root, 'seed.json')))?.name;
 
@@ -69,9 +70,10 @@ export async function seedDefaults(root, manifest, answers, active = () => true)
   else if (role === 'name' && [own, field.default].some(name => name && plain(name) === plain(value)))
    found.push({ name: field.name, line: `${label} is ${JSON.stringify(value)}, the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
  }
- const { takes, required, requiresAny, content } = await firstRunTakes(root);
+ const { takes, required, requiresAny, content, nameAssumed } = await firstRunTakes(root);
  const seedNames = [own, manifest?.title].filter(Boolean).map(plain);
- const seedNameUsed = (key, value) => key === 'name' && seedNames.includes(plain(value));
+ // Older setup runs did not record whether the saved name was assumed.
+ const seedNameUsed = (key, value) => key === 'name' && (nameAssumed ?? seedNames.includes(plain(value)));
  for (const keys of [...required.map(key => [key]), ...requiresAny]) {
   if (keys.some(key => {
    const value = Object.hasOwn(content, key) ? content[key] : undefined;

@@ -6,9 +6,8 @@ import { companyLines, writeCompany } from './company-files.mjs';
 export async function applyCompany(project, input, store) {
  const { given, fieldApplied } = project.company;
  const seedName = [input?.APP_NAME, project.setupManifest?.title].find(value => typeof value === 'string' && value.trim());
- const { company, assumed } = withDefaults({ ...given, ...(given.name ? {} : seedName ? { name: seedName } : {}) });
- if (!given.name && seedName) assumed.unshift(`name ${JSON.stringify(seedName)} (the seed's own; no company name given)`);
+ const { company, assumed } = withDefaults(given);
  await store.step('Saving the company\'s details');
- const summary = await writeCompany(project.root, company, assumed);
+ const summary = await writeCompany(project.root, company, assumed, seedName);
  return { ...summary, lines: { text: companyLines(summary, fieldApplied), applied: [...fieldApplied, ...summary.applied] } };
 }
