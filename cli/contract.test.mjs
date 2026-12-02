@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, cp, readFile, realpath, writeFile, rm, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { exportCLI } from './export.mjs';
 import { verbs, aliases, pins } from './contract.mjs';
+import { isolatedQueue } from './fixtures/queue.mjs';
 const base = resolve(import.meta.dirname, '..');
 const common = [...Object.keys(verbs), 'release'];
 
 // A first-party seed with every declaration check reads and no runnable app.
 async function structuralSeed(t) {
- const root = await mkdtemp(join(tmpdir(), 'rer-structural-')); t.after(() => rm(root, { recursive: true, force: true }));
+ const parent = await mkdtemp(join(tmpdir(), 'rer-structural-')), root = join(parent, 'seed with spaces');
+ t.after(() => rm(parent, { recursive: true, force: true }));
  await exportCLI(base, root); await cp(join(base, 'onboarding'), join(root, 'scripts/base-onboarding'), { recursive: true });
  await writeFile(join(root, '.node-version'), pins.node + '\n');
  const pkg = { engines: { node: pins.node }, packageManager: `pnpm@${pins.pnpm}`, scripts: Object.fromEntries(Object.entries(aliases).map(([alias, verb]) => [alias, `node scripts/rer.mjs${verb ? ' ' + verb : ''}`])) };
@@ -26,11 +28,11 @@ async function structuralSeed(t) {
   const report = JSON.parse(result.stdout.trim()); return { ...result, report };
  };
  await save();
- return { root, descriptor, save, check };
+ return { parent, root, descriptor, save, check };
 }
 
 test('check diagnoses command and deployment declarations, accepts corrections and refuses missing runtime code without effects', async t => {
- const { root, descriptor, save, check } = await structuralSeed(t);
+ const { parent, root, descriptor, save, check } = await structuralSeed(t);
  const accepted = check();
  assert.equal(accepted.status, 0, accepted.stderr);
  for (const [path, wrap] of [
@@ -55,6 +57,27 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   }
   await rm(join(root, path));
  }
+ // The installed-style launcher and the vendored dispatcher both pass --env-file to rer.
+ const envFile = '.rer/local/deploy.env';
+ await mkdir(join(root, dirname(envFile)), { recursive: true });
+ await writeFile(join(root, envFile), '# private deploy settings\ninvalid checkout line\n', { mode: 0o600 });
+ const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR });
+ const dryRun = (program, prefix) => {
+  const result = spawnSync(program, [...prefix, 'deploy', '--env-file', envFile, '--cwd', basename(root), '--dry-run', '--json'], { cwd: parent, env, encoding: 'utf8', timeout: 15000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 2, result.stderr);
+  return result.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error').message;
+ };
+ const launcher = join(base, 'global/rer.mjs');
+ const vendored = ['--', join(root, 'scripts/rer.mjs')];
+ assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);
+ await rm(join(root, envFile));
+ await mkdir(join(parent, dirname(envFile)), { recursive: true });
+ await writeFile(join(parent, envFile), 'RER_DEMO=1\n', { mode: 0o600 });
+ const missing = dryRun(process.execPath, vendored);
+ assert.match(missing, /--env-file .*no such file/);
+ assert.ok(missing.includes(join(await realpath(root), envFile)), missing);
+
  const broken = structuredClone(descriptor);
  delete broken.commands.dev;
  await save(broken);

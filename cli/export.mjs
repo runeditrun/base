@@ -59,5 +59,5 @@ export async function exportCLI(base, destination) {
   version = stampedVersion(base, source.version, revision);
  } else version = cliVersion(base);
  await writeFile(resolve(target, 'inventory.json'), JSON.stringify({ version: 1, ...(version ? { cliVersion: version } : {}), onboarding: '../base-onboarding', onboardingFiles, files: record }, null, 2) + '\n');
- await writeFile(resolve(destination, 'scripts/rer.mjs'), "#!/usr/bin/env node\nimport { main } from './base-cli/cli/main.mjs';\nprocess.exitCode = await main();\n");
+ await writeFile(resolve(destination, 'scripts/rer.mjs'), "#!/usr/bin/env -S node --\nimport { main } from './base-cli/cli/main.mjs';\nprocess.exitCode = await main();\n");
 }

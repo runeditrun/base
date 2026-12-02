@@ -600,6 +600,10 @@ release version; a build from a commit not tagged `rer-v<version>` is stamped
 its vendored `scripts/rer.mjs` in process, else its own bundled `bin/rer.mjs`. A
 pinned package that `node_modules` does not hold yet is installed by `rer install`
 and `rer dev` first (the frozen `pnpm install`).
+When a verb takes `--cwd DIR`, its relative file and directory options resolve from
+`DIR`. Each input still follows that verb's file requirements. To call the
+vendored script directly, use `node -- scripts/rer.mjs VERB [FLAGS]` so Node
+passes `--env-file` through to rer.
 Global verbs: `rer cli status|install|uninstall`, `rer list [DIR]`, `rer update`,
 and the zero-setup `rer dev`, which composes the pinned dispatcher's public verbs so it
 works on every pin. `global/README.md` is the package's own README; the package
