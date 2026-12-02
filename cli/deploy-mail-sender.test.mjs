@@ -252,6 +252,16 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(named.code, 0, named.text);
  assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design');
  assert.match(named.text, /earlier sender "fixture" is still listed[\s\S]*mail\.sender\.revoke --tool "fixture"/);
+ // Both of its names held by other Workers: the rename is optional, so the Worker keeps the sender it holds.
+ door.senders.length = 0;
+ door.senders.push({ tool: 'fixture', address }, { tool: 'Ardnagree Garden Design', address: 'https://other.example' }, { tool: 'Ardnagree Garden Design (fixture)', address: 'https://third.example' });
+ const heldKey = held().MAIL_API_KEY, asks = door.calls.filter(call => call.name === 'mail.sender').length;
+ const kept = await deploy();
+ assert.equal(kept.code, 0, kept.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').length, asks);
+ assert.equal(held().MAIL_API_KEY, heldKey);
+ assert.match(kept.text, /keeps its sender "fixture"; rer could not rename it to "Ardnagree Garden Design"/);
+ assert.doesNotMatch(kept.text, /Mail is off/);
  door.senders.length = 0;
  door.senders.push({ tool: 'Ardnagree Garden Design', address: 'https://other.example' });
  const second = await deploy();

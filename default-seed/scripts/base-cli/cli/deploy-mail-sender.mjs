@@ -61,7 +61,7 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  if (!credential) return { off: `this computer's Business credential is missing` };
  const address = publicOrigin(declaration, env) ?? origin;
  if (!address) return holdsKey ? undefined : { off: 'this deploy has no https address yet; set its public origin and deploy again' };
- const tools = senderNames(name, await installationName(root, env), environment), legacy = senderNames(name, undefined, environment)[0];
+ const tools = senderNames(name, await installationName(root), environment);
  let door, handover;
  try {
   ({ door, result: handover } = await businessConnection.readHandover());
@@ -82,31 +82,39 @@ export async function deployMailSender({ root, declaration, declarationPath, env
  // This Worker's sender under one of its names, else the first name no other Worker holds, else the first (refused below).
  const tool = tools.find(name => liveFor(name) && mine.has(liveFor(name).address)) ?? tools.find(name => !liveFor(name)) ?? tools[0];
  const live = liveFor(tool);
- // A Worker deployed before senders took the installation's name holds one under the seed's name: it is renamed below.
- const renamed = !tools.includes(legacy) && liveFor(legacy) && mine.has(liveFor(legacy).address);
  const elsewhere = live && !mine.has(live.address);
+ // This Worker's live senders under other names: the seed's name from before senders took the installation's, or an
+ // earlier installation name. With one of them the held key works, so renaming it is optional: anything that stops the
+ // new sender keeps the held one, says why, and the deploy goes on.
+ const earlier = live && !elsewhere ? [] : listed.filter(item => mine.has(item?.address) && norm(item?.tool) !== norm(tool)).map(item => norm(item.tool));
+ const keep = holdsKey && earlier.length > 0;
+ const off = reason => {
+  if (!keep) return { off: reason };
+  report(`Mail: this Worker keeps its sender "${earlier[0]}"; rer could not rename it to "${tool}": ${reason.replace(/[.\s]+$/, '')}.`);
+  return undefined;
+ };
  if (holdsKey) {
   // The Worker's key works while the Business lists a live sender for this tool at this address. Otherwise it is dead
   // (the computer was disconnected or the sender revoked) and gets a new one, unless that would stop another Worker's.
   if (handover?.isError || !Array.isArray(handover?.structuredContent?.mail_senders) || live && !elsewhere) return;
-  if (elsewhere) return { off: `this Worker's relay key is no longer live and ${tool} has a live sender for ${live.address}, which a new one would stop. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${tool}"`)} or deploy this copy under another --environment, then deploy again` };
+  if (elsewhere) return off(`this Worker's relay key is no longer live and ${tool} has a live sender for ${live.address}, which a new one would stop. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${tool}"`)} or deploy this copy under another --environment, then deploy again`);
  }
  if (handover?.isError || typeof verified !== 'string') return { off: refused(handover, 'the Business owner has no verified email address') };
- if (ownerEmail !== undefined && (!present(ownerEmail) || ownerEmail.trim().toLowerCase() !== verified.trim().toLowerCase())) return { off: `this app's owner email is not the Business owner's verified address, the only one Run Edit Run's relay mails. Set OWNER_EMAIL to that address and deploy again` };
- if (elsewhere) return { off: `${tool} already has a live sender for ${live.address}; a new one would stop that Worker's mail. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${tool}"`)} or deploy this copy under another --environment` };
+ if (ownerEmail !== undefined && (!present(ownerEmail) || ownerEmail.trim().toLowerCase() !== verified.trim().toLowerCase())) return off(`this app's owner email is not the Business owner's verified address, the only one Run Edit Run's relay mails. Set OWNER_EMAIL to that address and deploy again`);
+ if (elsewhere) return off(`${tool} already has a live sender for ${live.address}; a new one would stop that Worker's mail. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${tool}"`)} or deploy this copy under another --environment`);
  let answer;
  try { answer = await door.call('mail.sender', { tool, address }); }
  catch (error) {
-  if (error instanceof ApiError) return { off: error.message };
+  if (error instanceof ApiError || keep) return off(error.message);
   throw refuse(`${error.message} Nothing was built or uploaded. Deploy again when it answers, or supply this seed's own mail settings.`);
  }
  const sender = answer?.structuredContent;
- if (answer?.isError || sender?.settings?.MAIL_PROVIDER !== 'rer' || !present(sender.secret?.MAIL_API_KEY)) return { off: refused(answer, 'the Business gave no sender') };
+ if (answer?.isError || sender?.settings?.MAIL_PROVIDER !== 'rer' || !present(sender.secret?.MAIL_API_KEY)) return off(refused(answer, 'the Business gave no sender'));
  const given = { ...sender.settings, MAIL_API_KEY: sender.secret.MAIL_API_KEY };
  addSecret(given.MAIL_API_KEY);
  await rememberMailBusiness(root, environment, business.businessId);
  report(`Mail: ${tool} sends through Run Edit Run's relay, to the Business owner's verified address only. Its key goes to this Worker's MAIL_API_KEY secret and nowhere else.`);
- if (renamed) report(`Mail: this Worker's earlier sender "${legacy}" is still listed on the Business and no longer used. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${legacy}"`)}.`);
+ for (const old of earlier) report(`Mail: this Worker's earlier sender "${old}" is still listed on the Business and no longer used. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${old}"`)}.`);
  return { values: Object.fromEntries(relay.map(item => [item.environment, given[item.binding]])), replace: RELAY.filter(binding => liveSecrets.includes(binding)), tool, settings: sender.settings };
 }
 
