@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.gb54754a7",
+  "cliVersion": "0.2.177-dev.g6e38964a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1347,7 +1347,7 @@
     },
     "cli/preview-chromium.mjs": {
       "source": "cli/preview-chromium.mjs",
-      "sha256": "36c60a188b9542346d2ba324a499728867e606ba30452a3e31b1e05a4f5e38a0"
+      "sha256": "9d8f9a75f12277f2f253a7eb283962962ba183253be2d6b191056480077f4afe"
     },
     "cli/production-auth.mjs": {
       "source": "cli/production-auth.mjs",
