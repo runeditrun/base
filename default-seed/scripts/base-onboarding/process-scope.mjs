@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
-import { expired, extensionMs, inspectionMs, readProcessIdentity, refusal, sameBirth } from './process-table.mjs'
+import { exitedMember, expired, extensionMs, inspectionMs, readProcessIdentity, refusal, sameBirth } from './process-table.mjs'
 
 const execute = promisify(execFile)
 const scopes = new WeakMap()
@@ -41,7 +41,7 @@ export async function scopedProcesses(scope, table, timeout = inspectionMs, prev
   // A stable unmarked foreign process cannot inherit a new launch token without
   // a fork. Known owners (including exec transitions) are always reinspected;
   // their descendants are independently discovered by ancestry as well.
-  const candidates = table.filter(member => (!unmarked.has(birthKey(member)) || previous.some(saved => sameBirth(saved, member))) && !member.state?.startsWith('Z')
+  const candidates = table.filter(member => (!unmarked.has(birthKey(member)) || previous.some(saved => sameBirth(saved, member))) && !exitedMember(member)
     && (member.uid === undefined || member.uid === process.getuid())
 )
   if (!candidates.length) return []
@@ -63,7 +63,7 @@ export async function scopedProcesses(scope, table, timeout = inspectionMs, prev
         // Reconcile the same birth inside this bounded inspection; never treat
         // a transient read error as foreign ownership or completed cleanup.
         const current = await readProcessIdentity(member.pid, Math.max(1, inspectionEnd - Date.now()))
-        if (!sameBirth(current, member) || current.state.startsWith('Z')) continue inspectCandidate
+        if (!sameBirth(current, member) || exitedMember(current)) continue inspectCandidate
         if (Date.now() < inspectionEnd && (process.platform !== 'linux' || ['ENOENT', 'ESRCH'].includes(error.code))) {
           // The same live birth is still between images (fork/exec) or being
           // reaped. Wait for its environment to become readable, up to the
