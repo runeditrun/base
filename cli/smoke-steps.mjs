@@ -24,12 +24,12 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
  for (const [index, step] of (smoke.cleanup ?? []).entries()) {
   const names = placeholders([step.path, step.body]).filter(name => !BUILT_IN.includes(name));
 
-  const missing = names.filter(name => !(name in values));
+  const missing = names.filter(name => !Object.hasOwn(values, name));
   if (missing.length) {
    const skipped = { name: step.name, ok: true, ran: false, detail: `not run: {${missing.join('}, {')}} was never created` };
    cleanup.push(skipped);
    // A removal that also names a record this run did create: whether that record stays is decided at the end.
-   if (step.removes && names.some(name => name in values)) skippedRemovals.push({ result: skipped, names });
+   if (step.removes && names.some(name => Object.hasOwn(values, name))) skippedRemovals.push({ result: skipped, names });
    continue;
   }
   // A read-back of a removal that already failed has nothing to confirm; that record is already in left.
@@ -39,7 +39,7 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
   if (step.removes) {
    // A removal is credited only with the one record its words name (the validator checked it is the
    // request's own record, not one with records under it in the same request).
-   const text = fill(step.removes, values), credited = [removalTarget(step, item => item in values && !BUILT_IN.includes(item))].filter(Boolean);
+   const text = fill(step.removes, values), credited = [removalTarget(step, item => Object.hasOwn(values, item) && !BUILT_IN.includes(item))].filter(Boolean);
    if (result.ok) { removed.push(text); removals.push({ text, names: credited }); }
    else { left.push(text); for (const name of credited) failedRemovals.add(name); }
   } else if (!result.ok) {
@@ -84,7 +84,7 @@ async function runStep(step, { smoke, values, origin, session, fetch, clock, sle
  if (savedIds.length) {
   // A create that may have acted (any answer but a refusal, or none) is cleaned up by the id it named.
   const acted = outcome.ok || outcome.status === null || outcome.status < 400 || outcome.status >= 500;
-  const ids = savedIds.every(name => name in outcome.saved) ? outcome.saved : null;
+  const ids = savedIds.every(name => Object.hasOwn(outcome.saved, name)) ? outcome.saved : null;
   if (ids && acted) for (const name of savedIds) values[name] = ids[name];
   created = ids && acted ? 'yes' : acted ? 'maybe' : 'no';
  }
@@ -135,12 +135,12 @@ const final = status => status >= 400 && status < 500 && ![404, 408, 409, 423, 4
 const usableId = value => (typeof value === 'string' || typeof value === 'number') && String(value).length > 0 && String(value).length <= 512 && !['.', '..'].includes(String(value));
 // A string that is exactly one saved placeholder keeps the saved value's type (a numeric id stays a number).
 function fillValue(value, values) {
- if (typeof value === 'string') { const whole = /^\{([a-zA-Z0-9]+)\}$/.exec(value); return whole && whole[1] in values ? values[whole[1]] : fill(value, values); }
+ if (typeof value === 'string') { const whole = /^\{([a-zA-Z0-9]+)\}$/.exec(value); return whole && Object.hasOwn(values, whole[1]) ? values[whole[1]] : fill(value, values); }
  if (Array.isArray(value)) return value.map(item => fillValue(item, values));
  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillValue(item, values)]));
  return value;
 }
-const fill = (text, values, encode = String) => text.replace(/\{([a-zA-Z0-9]+)\}/g, (match, name) => name in values ? (name === 'origin' ? values.origin : encode(String(values[name]))) : match);
+const fill = (text, values, encode = String) => text.replace(/\{([a-zA-Z0-9]+)\}/g, (match, name) => Object.hasOwn(values, name) ? (name === 'origin' ? values.origin : encode(String(values[name]))) : match);
 function read(json, pointer) {
  let value = json;
  for (const part of pointer.slice(1).split('/').map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'))) {

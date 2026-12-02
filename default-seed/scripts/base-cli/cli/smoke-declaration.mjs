@@ -15,8 +15,8 @@ import { RerError } from './errors.mjs';
 //   whole path segment under the path that created it, and every cleanup write does too;
 //   a removal is a write. These check a declaration's shape, not what a route means;
 // - every saved name is removed by its own cleanup step: one whose removes words name exactly
-//   that id, whose request carries it, and which carries no record created under it (a later
-//   cleanup step may read the removal back);
+//   that id, whose request carries it, and which carries no other saved id but the records it
+//   was created under (a later cleanup step may read the removal back);
 // - nothing writes under /auth/: the smoke account never manages people or sign-in;
 // - only reads are asked again (retry): a repeated write could create a second record;
 // - no literal email address: {email} is the only address a step can write.
@@ -25,12 +25,14 @@ const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const BUILT_IN = ['origin', 'run', 'test', 'email'];
 const STEP_KEYS = ['name', 'method', 'path', 'body', 'as', 'expect', 'save', 'record', 'removes', 'retry'];
 const NAME = /^[a-z][a-zA-Z0-9]{0,31}$/;
+const usableName = name => NAME.test(name) && !(name in Object.prototype);
 
 const invalid = message => new RerError('invalid_smoke_declaration', `OPERATIONS.json smoke: ${message}`, 1);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 // The one record a removal is credited with: the single saved id its removes words name.
-// The declaration is refused unless that id is in the request and no other saved id the
-// request carries was created under it (removing a task never counts as removing its project).
+// The declaration is refused unless that id is in the request and every other saved id the
+// request carries is a record it was created under (removing a task never counts as removing
+// its project, and undoing a link never counts as removing either record).
 export const removalTarget = (step, isSaved) => placeholders(step.removes).filter(isSaved)[0];
 // The saved ids a record was created under: those its create step's path and body carry, transitively.
 const under = (name, steps, seen = new Set()) => {
@@ -86,8 +88,10 @@ export function validateSmoke(smoke) {
   const named = [...new Set(placeholders(step.removes).filter(name => saved.has(name)))], carried = placeholders([step.path, step.body]).filter(name => saved.has(name));
   if (named.length !== 1) throw invalid(`cleanup[${index}] removes names ${named.length ? named.map(name => `{${name}}`).join(' and ') : 'no saved id'}; a removal names exactly the one TEST record it removes, such as "TEST item {item}".`);
   if (!carried.includes(named[0])) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request does not carry {${named[0]}}.`);
-  const below = carried.filter(name => name !== named[0] && under(name, steps).has(named[0]));
-  if (below.length) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request also carries {${below[0]}}, created under it: a removal of a record under another one removes only that record.`);
+  // A removal carries only the record it removes and the records that one was created under:
+  // an untag or unlink (DELETE /api/items/{item}/tags/{tag}) is never the item's removal.
+  const above = under(named[0], steps), other = carried.filter(name => name !== named[0] && !above.has(name));
+  if (other.length) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request also carries {${other[0]}}, which {${named[0]}} was not created under: a removal carries only the record it removes and the records that one was created under. A request that undoes a link between records is a cleanup step without removes.`);
  }
  for (const name of saved) if (!cleanup.some(step => step.removes && removalTarget(step, item => saved.has(item)) === name)) throw invalid(`{${name}} is saved by a step but no cleanup step removes it: add a cleanup step whose request removes that record and whose removes names it, such as "TEST item {${name}}".`);
  return smoke;
@@ -115,6 +119,6 @@ function checkStep(step, where, saved) {
   if (json !== undefined && (!isObject(json) || Object.keys(json).some(pointer => !pointer.startsWith('/')))) throw invalid(`${where} expect.json maps JSON pointers (/a/0/b) to the value expected there, or "*" for any value.`);
   if (text !== undefined && (typeof text !== 'string' || !text)) throw invalid(`${where} expect.text is text the answer must contain.`);
  }
- if (step.save !== undefined && (!isObject(step.save) || !Object.keys(step.save).length || Object.entries(step.save).some(([name, pointer]) => !NAME.test(name) || BUILT_IN.includes(name) || saved.has(name) || typeof pointer !== 'string' || !pointer.startsWith('/')))) throw invalid(`${where} save maps new names (letters and digits) to JSON pointers in the answer.`);
+ if (step.save !== undefined && (!isObject(step.save) || !Object.keys(step.save).length || Object.entries(step.save).some(([name, pointer]) => !usableName(name) || BUILT_IN.includes(name) || saved.has(name) || typeof pointer !== 'string' || !pointer.startsWith('/')))) throw invalid(`${where} save maps new names (letters and digits) to JSON pointers in the answer.`);
  if (step.retry !== undefined && (!isObject(step.retry) || Object.keys(step.retry).join() !== 'seconds' || !Number.isInteger(step.retry.seconds) || step.retry.seconds < 1 || step.retry.seconds > 300)) throw invalid(`${where} retry is { "seconds": 1 to 300 }: the read is asked again until it passes or the time is up.`);
 }
