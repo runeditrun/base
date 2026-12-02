@@ -304,8 +304,9 @@ async function devReady(root,url,key,options,signal,store,startupLog){
  // with `as`, the only entry its page opens.
  const scoped=options.as!==undefined&&await entryRedeemsPersona(url,signal);
  const link=()=>scoped?personaOpenUrl(url,key,persona):openUrl(url,key,{path:'/__dev/key',as:persona.as});
- // Only --as stops early when the app refuses the account it signed in.
- try{await ownerEntryReady(root,await link(),signal,store,{persona:scoped,refusal:options.as!==undefined,startupLog});}
+ // Only --as PERSONA stops early when the app refuses the account it signed
+ // in: signed-out signs nobody in, and the owner has nobody above to ask.
+ try{await ownerEntryReady(root,await link(),signal,store,{persona:scoped,refusal:options.as!==undefined&&!!persona.email&&persona.as!=='owner',startupLog});}
  catch(error){if(error.code==='owner_entry_refused')throw refusedPersona(persona,personas,error);throw error;}
  // A fresh persona link after the probe, so its 15 minutes start now.
  return {identity:true,signedInAs:persona.email??null,ownerLeft:as==='owner'&&!persona.email,openUrl:await link()};

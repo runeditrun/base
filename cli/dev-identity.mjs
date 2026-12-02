@@ -90,20 +90,15 @@ export async function resolvePersona(url, key, as, signal) {
 
 // A persona the app signs in and then turns away (401 or 403 on its own pages:
 // an account its records do not let in yet). Only the app's own records can say
-// who it lets in, so this signs nobody else in to find out: it names the owner,
-// who can give access in the app, and the other personas the app declared in
-// the list rer read before signing in. People invited by email are left out;
-// signing one in accepts their invitation.
+// who it lets in, so this signs nobody else in to find out: it names the owner
+// from the list rer read before signing in (an active owner, never an invited
+// person), who can give access in the app.
 export function refusedPersona(persona, personas, refusal) {
  const label = entry => entry.email && entry.email !== entry.as ? `${entry.as} (${entry.email})` : entry.as;
- const declared = personas.filter(entry => entry.email && !entry.as.includes('@') && entry.as !== persona.as);
- const owner = declared.find(entry => entry.as === 'owner'), others = declared.filter(entry => entry !== owner);
- const next = [
-  owner
-   ? `Run ${rerInvocation()} dev --as owner to sign in as ${label(owner)} and give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`
-   : `Have an owner give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`,
-  ...(others.length ? [`Other personas this app declares: ${others.map(label).join(', ')}.`] : []),
- ].join(' ');
+ const owner = personas.find(entry => entry.as === 'owner' && entry.email);
+ const next = owner
+  ? `Run ${rerInvocation()} dev --as owner to sign in as ${label(owner)} and give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`
+  : `Have an owner give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`;
  return new RerError('persona_refused', `The app signed in ${label(persona)}, then ${refusal.destination} answered HTTP ${refusal.status} on every load: the app's own records do not let this account in. No ready link was announced. ${next}`, 1);
 }
 
