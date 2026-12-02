@@ -20,5 +20,13 @@ export function deployBusiness(signal) {
   const door = await mcpClient(new Api(business.origin, key), business, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   return { door, result: await door.call('read_handover') };
  })();
- return { pairing, deviceCredential, readHandover };
+ // The Business's tool door alone, for a deploy step that calls one tool (deploy-turnstile.mjs).
+ let client;
+ const door = () => client ??= (async () => {
+  const business = await pairing(), key = await deviceCredential();
+  if (!key) throw Object.assign(Error('this computer is not connected to a Business'), { plain: true });
+  const timeout = AbortSignal.timeout(55_000);
+  return mcpClient(new Api(business.origin, key), business, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+ })();
+ return { pairing, deviceCredential, readHandover, door };
 }

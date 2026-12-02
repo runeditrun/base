@@ -23,10 +23,14 @@ import { uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
  * A removed declared secret is retired: later plans omit it until it is set again. */
 export async function ownerSecret({api: provider, target, statePath, changes, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
-  const bindings = changes.map(change => change.binding), present = changes[0]?.value !== undefined;
+  // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
+  // writing a Turnstile widget's secret: rer records it as pending first and adopts the immediate successor as its own.
+  const delegated = changes[0]?.write;
+  const bindings = changes.map(change => change.binding), present = changes[0]?.value !== undefined || Boolean(delegated);
   assert(bindings.length && bindings.every(identifier) && validSecretNames(bindings), 'invalid-secret-name');
-  assert(changes.every(change => (change.value !== undefined) === present), 'mixed-secret-change');
-  for (const {binding, value} of changes) assert(value === undefined || typeof value === 'string' && value.trim(), `missing-secret-${binding}`);
+  assert(!delegated || changes.length === 1 && typeof delegated === 'function' && changes[0].value === undefined, 'invalid-delegated-secret');
+  assert(changes.every(change => (change.value !== undefined || Boolean(change.write)) === present), 'mixed-secret-change');
+  for (const {binding, value} of changes) assert(delegated || value === undefined || typeof value === 'string' && value.trim(), `missing-secret-${binding}`);
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
@@ -46,7 +50,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
     state.pendingSecret = {bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false;
-    const put = () => api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
+    const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
     try {
       if (copy) {
         const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy});
@@ -59,7 +63,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
       // A refused upload changed nothing, and neither did a copy that does not run what the
       // live version runs: it is never deployed. A copy uploaded but refused deployment stays
       // pending: the same command deploys it next time, as this change and no other.
-      if (!uploaded && (definiteProviderRefusal(error) || error.message === 'secret-copy-settings-changed')) { delete state.pendingSecret; await writeOwnerState(statePath, state); throw error; }
+      if (!uploaded && (definiteProviderRefusal(error) || error.definiteRefusal === true || error.message === 'secret-copy-settings-changed')) { delete state.pendingSecret; await writeOwnerState(statePath, state); throw error; }
       if (definiteProviderRefusal(error)) { await writeOwnerState(statePath, state); throw error; }
       signal?.throwIfAborted();
       failure = error;
@@ -73,7 +77,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
             observe: current => { unchanged = sameDeployment(current, state.receipt.provider); },
             // A copy whose upload or deployment answer was lost is deployed here once it is found.
             ...(copy ? {deployCopy} : {}),
-            ...(failure && present && existed && !copy ? {confirm: async current => {
+            ...(failure && present && existed && !copy && !delegated ? {confirm: async current => {
               confirming = true;
               state.pendingSecret.repeatVersionId = current.versionId;
               await writeOwnerState(statePath, state);

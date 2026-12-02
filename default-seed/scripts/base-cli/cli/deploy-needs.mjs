@@ -1,3 +1,4 @@
+import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
 import { ownerAnswerFields, ownerAnswerNeeds } from './deploy-owner-answers.mjs';
 
@@ -10,6 +11,8 @@ const permissions = [
  ['Workers R2 Storage: Edit', declaration => declaration.r2?.length],
  ['Workers KV Storage: Edit', declaration => declaration.kv?.length],
  ['Queues: Edit', declaration => declaration.queues?.length],
+ // rer makes the widget a seed's form declares (deploy-turnstile.mjs).
+ ['Turnstile: Edit', declaration => declaration.turnstile],
 ];
 
 // A project may name its own deploy guide in deploy.json: an https page a stranger can open.
@@ -68,6 +71,7 @@ export function neededForRealDeploy({ declaration, env, signIn, secretsChecked =
   ...secrets.filter(name => !answers.some(item => item.environment === name)),
   ...ownerAnswerNeeds(answers),
   ...(mail ? [`production sign-in mail: ${mail}${deployGuide(declaration) ? ` (see ${deployGuide(declaration)})` : ''}`] : []),
+  ...(!secretsChecked && turnstileNeedLine(declaration, env) ? [turnstileNeedLine(declaration, env)] : []),
  ];
 }
 
