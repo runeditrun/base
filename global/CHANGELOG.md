@@ -20,6 +20,10 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 - With the Business's one approval, the owner's agent can finish a seed's first-run setup and its move-in (the owner-claim page and the import door's admission) without a second ask to the owner. A company name stays optional.
 
+### rer verify checks the Vite development import graph
+
+- Before the seed's verification target, `rer verify` resolves the Vite configuration in development mode and checks the reachable source imports. It names the importer and any path that Vite's serving rules block, before the production build runs.
+
 ### Deploy env files and setup answers resolve against the checkout
 
 - Relative file options (`--env-file`, `--answers` and the like) resolve against the checkout `--cwd` names, not the shell's folder, and an absolute private answers file is accepted by `rer setup` on pins older than 0.2.169 through this launcher's own reader. A pinned dispatcher that re-executes Node no longer lets Node read the deploy env file as its own `--env-file`.
