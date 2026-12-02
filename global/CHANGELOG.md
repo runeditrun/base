@@ -10,6 +10,16 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - A Worker such a pin already deployed keeps the mail it holds; a redeploy asks for nothing.
 - When the first request returns no sender, rer says why in one line, and the usual production sign-in checks then run with the seed's own mail settings and any approved Auth SSO install.
 
+### Relay mail comes from the company's name, not the seed's
+
+- rer deploy now names the Business relay mail sender after the installation: the `name` in src/branding.json, or `<name> (<seed>)` when another Worker of the Business already holds that name, else the seed's name. Sign-in mail and every other relay mail then come From the company, not "Nectar".
+- A Worker that already holds a working sender under the seed's name gets one under the installation name, and rer prints a revoke command for each earlier sender of this Worker. If the new sender cannot be had, the Worker keeps its held key and rer says why; mail is never turned off for it.
+
+### Follow-up commands name the rer that is running
+
+- Install hints and other follow-up commands print the running rer version (`@runeditrun/rer@0.2.177 run SCRIPT`), not `@latest`. A seed pinned to 0.2.161 printed `@latest`, and so did the dispatcher when it started without `RER_LAUNCHER_VERSION`.
+- For first-party package pins older than 0.2.163, the launcher runs `install` with its own dispatcher.
+
 ### A restore keeps the seed's own data when it holds restored staff
 
 - A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
