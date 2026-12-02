@@ -47,6 +47,10 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  await writeFile(join(source, 'rer-setup.json'), JSON.stringify({ fields: [
   { name: 'APP_NAME', label: 'Application name', kind: 'text', required: true, default: 'Shop' },
   { name: 'SESSION_SECRET', label: 'Session secret', kind: 'secret', required: true, generate: 'hex' }] }));
+ await mkdir(join(source, 'src'));
+ await writeFile(join(source, 'src/first-run.json'), JSON.stringify({ takes: {
+  website: {}, name: {}, note: { required: false }, open: { default: false },
+ }, requiresAny: [['website', 'name']] }));
  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
  const commit = git('rev-parse', 'HEAD').stdout.trim();
  const catalogue = async revision => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version: '1.0.0',
@@ -60,6 +64,9 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  assert.equal(done.status, 0, done.stderr);
  assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, 'shop'), encoding: 'utf8' }).stdout.trim(), commit);
  assert.match(done.stdout, /APP_NAME/); assert.doesNotMatch(done.stdout, /SESSION_SECRET/);
+ assert.match(done.stdout, /For production, give at least one of company\.website, company\.name/);
+ assert.match(done.stdout, /company\.note .*optional/);
+ assert.match(done.stdout, /company\.open .*the seed has a default/);
  await catalogue('0'.repeat(40));
  const wrong = clone('shop', 'other');
  assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), ['shop']);

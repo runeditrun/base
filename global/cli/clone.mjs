@@ -72,10 +72,19 @@ export async function setupQuestions(root) {
   if (company.has(field.name)) facts.push(`the company's ${company.get(field.name)}: a production deploy refuses it ${company.get(field.name) === 'name' ? "empty or as the seed's own name" : 'empty'}`);
   return `  ${field.name}  ${field.label ?? field.name} (${facts.join('; ')})`;
  });
- const { takes } = await firstRunTakes(root);
- const first = Object.entries(takes).map(([key, item]) => `  company.${key}  ${item?.label ?? key}${item?.default !== undefined ? ' (the seed has a default; a production deploy refuses it left at that default)' : ' (a production deploy refuses it empty)'}`);
+ const { takes, required, requiresAny } = await firstRunTakes(root);
+ const alternatives = new Set(requiresAny.flat());
+ const first = Object.entries(takes).map(([key, item]) => {
+  const facts = [];
+  if (item?.default !== undefined) facts.push('the seed has a default');
+  if (alternatives.has(key)) facts.push('one of the alternatives below');
+  if (required.includes(key)) facts.push('required for production');
+  if (!facts.length) facts.push('optional');
+  return `  company.${key}  ${item?.label ?? key} (${facts.join(', ')})`;
+ });
+ const groups = requiresAny.map(group => `  For production, give at least one of ${group.map(key => `company.${key}`).join(', ')} unless the seed provides one by default.`);
  return [`Set-up questions ${rerInvocation()} setup will ask (answer them by name in one owner-only JSON file):`, ...lines,
-  ...(first.length ? [`The company's first content this seed takes (src/first-run.json), under "company" in the same file:`, ...first] : [])];
+  ...(first.length ? [`The company's first content this seed takes (src/first-run.json), under "company" in the same file:`, ...first, ...groups] : [])];
 }
 
 async function emptyOrMissing(root) {
