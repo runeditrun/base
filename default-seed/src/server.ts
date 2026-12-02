@@ -77,7 +77,7 @@ export default withDemo({
       const policies = await (await import('./core/features/policies/page.server')).policyPageResponse(request, bindings)
       if (policies) return policies
     }
-    if (path === '/app/people') {
+    if (path === '/app/fields' || path === '/app/people' || path.startsWith('/app/people/') || path === '/app/people.csv' || path === '/app/people.json') {
       const people = await (await import('./core/features/people/page.server')).peoplePageResponse(request, bindings)
       if (people) return people
     }

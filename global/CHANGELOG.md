@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.172
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Owner-defined fields on a seed's records
+
+- Base's `modules/custom-fields` is one door a seed adopts by declaring its record types. The owner adds a text, choice, date or number field on a Fields page. The field then appears on the create and edit forms, where it is saved in the record's own batch. It also appears on list rows, in search and per-field filters, in the CSV and JSON downloads that follow the list, and in the `rer export` / `rer import` archive.
+- Archiving a field never deletes its values, and scope keeps customers apart.
+- The default seed adopts it on People with **migration 0045** (`0045_custom_fields.sql`: two new tables, an index and a delete trigger; no existing row is touched). Erasing a person removes only that person's values.
+- `modules/custom-fields/ADOPTING.md` is the recipe, and the consumer AGENTS.md "Make it fit" section points to it.
+
+### An owner gets the invite link when the invite email cannot reach the invitee
+
+- When an owner's invite cannot be mailed (no provider, a refusal, or the Business relay that mails only the owner), the owner alone is handed the same single-use, 7-day invite link, with a Copy button and a plain sentence. The link is never logged.
+- Admins, the roster push and the agent door still revoke the invite and answer that mail is unavailable.
+- An owner's Re-invite of a restored member on the relay also hands the link.
+
+## 0.2.171
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### One branding source reaches sign-in, mail and the Lobby
+
+- `src/branding.json` (name, primaryColor and a new `wording` block with `lobby`, `signIn` and `mail`) is the one source that Base's shell, sign-in, mail and Lobby read.
+- The Lobby's wordmark, title and lines show the installation's name, not the seed's. The seed's name stays only in "Powered by". `wording.lobby` replaces the Lobby's signed-out line.
+- The installation's colour (setup's, `primaryColor`) sets `--rer-accent` and the buttons on sign-in, the frames and the Lobby, above a theme's own `--rer-accent`.
+- `wording.signIn` sits under the sign-in heading, and `wording.mail` closes sign-in and invitation mail. Each is one line of at most 280 characters.
+- `edition-authoring/brand-literals.mjs` lists, for each seed, the name and default-colour literals it still hard-codes, each theme that sets the accent or colours Base's buttons, and a missing wording block. Lock, refresh-base and `rer refresh-base` print it as a report, and it never fails seed CI.
+
+### rer dev says why a dev start failed
+
+- When the checkout's dev launcher exits, rer names the exit code or signal and prints the launcher's last 40 lines of stderr, with secrets redacted.
+- A managed dev start reports the startup phase it reached and the last readiness probe status when it fails. Its calls get the same 60 s child timeout as the verify helper.
+
 ## 0.2.170
 
 Signed: Run Edit Run fleet, 2026-12-02.

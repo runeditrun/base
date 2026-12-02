@@ -63,7 +63,7 @@ Add one `EditionIdentity` value next to the seed's config (most seeds:
 
 | Field | From | Example (Cradle) |
 | --- | --- | --- |
-| `product` | the seed's name | `Cradle` |
+| `product` | the seed's name; the Lobby shows it only in its "Powered by" credit | `Cradle` |
 | `deployment` | this installation's own name, from the owner's config (Slate `ownerIdentity.name`, Cradle `workspaceName`, Vector `ownerName`, Orbit `publicProductConfig.name`) | `Northwind` |
 | `purpose` | one line about this installation, `{deployment}` for its name | `{deployment}’s records, views and business applications, in one private workspace.` |
 | `tagline` | the seed's one line (the run site's meta description) | from the approved hero |
@@ -73,9 +73,12 @@ Add one `EditionIdentity` value next to the seed's config (most seeds:
 | `manualSetupTokenClaim` | `true` only when a person must claim the owner with the setup token | `false` or omitted when RER claims the owner automatically |
 | `theme`, `mark`, `band` | served paths | `/rer-theme.css`, `/brand/mark.svg`, `/brand/band.svg` |
 | `fonts` | the served stylesheet with your `@font-face` rules; omit it when `theme` declares them | `/fonts/fonts.css` |
+| `accentColor` | setup's colour, `src/branding.json` `primaryColor`; the Lobby's and the frames' buttons use it over the theme's `--rer-accent` | `branding.primaryColor` |
+| `wording` | the installation's customer-facing lines, `src/branding.json` `wording`; `lobby` replaces the Lobby's signed-out line | `branding.wording` |
 
-The Lobby says the owner is set up and offers Sign in; before the claim it
-reads "This <Seed> is waiting for its owner." It shows "You’ll need the setup
+The Lobby's wordmark and title are the installation's name (`deployment`).
+It says the owner is set up (or `wording.lobby`) and offers Sign in; before the
+claim it reads "<Name> is waiting for its owner." It shows "You’ll need the setup
 token from your install." only when `manualSetupTokenClaim` is true. Leave it
 false or omit it when RER claims the owner automatically; the token is handled
 by RER and the visitor does not need it. A signed-in owner sees the same Lobby

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createOperatorAuth } from '../../index.mjs';
 import { runtime } from '../../identity/oidc/tests/fake-runtime.mjs';
+import { linkMessage } from '../../identity/email-link/message.mjs';
 
-test('sign-in serves the installation mark beside its name and refuses unsafe mark paths', async t => {
+test('sign-in serves the installation mark, colour and wording beside its name and refuses unsafe mark paths and wording', async t => {
   const branding = { productName: 'Harbour <Teams> & Co', mark: '/brand/mark.svg' };
   const marked = await runtime(t, { providers: [], fakes: [], core: { branding } });
   const response = await marked.call('/signin');
@@ -26,4 +27,23 @@ test('sign-in serves the installation mark beside its name and refuses unsafe ma
   assert.equal(unmarked.status, 200);
   assert.doesNotMatch(await unmarked.text(), /<img/);
   assert.equal(Object.hasOwn(create(undefined).presentation, 'mark'), false);
+
+  // Setup's colour and the installation's wording reach sign-in and mail over the theme.
+  const wording = { signIn: 'Harbour staff & clients sign in here.', mail: 'Harbour Teams, Pier 4', lobby: 'Read by the Lobby only.' };
+  const branded = await runtime(t, { providers: [], fakes: [], core: { branding: { productName: 'Harbour', accentColor: '#c2410c', theme: '/rer-theme.css', wording } } });
+  const signIn = await (await branded.call('/signin')).text();
+  assert.match(signIn, /<p data-rer-wording="signIn">Harbour staff &amp; clients sign in here\.<\/p>/);
+  assert.match(signIn, /\.rer-themed button,\.rer-themed \.action\{[^}]*background:#c2410c;color:#ffffff\}/);
+  const themeOnly = await runtime(t, { providers: [], fakes: [], core: { branding: { productName: 'Harbour', theme: '/rer-theme.css' } } });
+  assert.match(await (await themeOnly.call('/signin')).text(), /background:var\(--rer-accent,#334155\)/);
+  const presented = create(undefined);
+  const chosen = createOperatorAuth({ db: {}, clientIp: () => '192.0.2.1', config: { ...config, branding: { productName: 'Harbour', accentColor: '#c2410c', wording } } }).presentation;
+  assert.deepEqual({ ...chosen.wording }, { signIn: wording.signIn, mail: wording.mail });
+  assert.equal(Object.hasOwn(presented, 'wording'), false);
+  const message = linkMessage({ branding: chosen, linkSeconds: 900, invitationSeconds: 604800 }, { kind: 'magic' }, 'https://app.example/auth/confirm#t');
+  assert.ok(message.text.endsWith('\n\nHarbour Teams, Pier 4'));
+  assert.match(message.html, /<p>Harbour Teams, Pier 4<\/p><\/main>/);
+  for (const bad of ['line', [], { signIn: '' }, { mail: 'two\nlines' }, { signIn: 'x'.repeat(281) }, { mail: 7 }]) {
+    assert.throws(() => createOperatorAuth({ db: {}, clientIp: () => '192.0.2.1', config: { ...config, branding: { productName: 'Harbour', wording: bad } } }), { code: 'invalid_configuration', status: 503 });
+  }
 });
