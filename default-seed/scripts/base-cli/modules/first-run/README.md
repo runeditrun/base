@@ -46,3 +46,11 @@ export default withFirstRun(worker, { content: firstRun.content, apply: applyFir
 
 `apply(env, content)` writes the seed's rows as the installer, idempotently, and leaves anything the
 owner already changed. It runs once per distinct content per database, never in a demo.
+
+Portability can replace installer drafts when their destination tables still contain exactly the
+first-run rows. Use direct `INSERT INTO` or `INSERT OR IGNORE INTO` statements through the
+marker's D1 binding with `.run()` or `.batch()`. Base records SHA-256 fingerprints from the
+inserted rows, including IDs and revisions, alongside the applied marker. Updates and indirect
+trigger writes do not establish installer ownership. A legacy marker that predates fingerprints
+does not establish it either. The restore rechecks every certified row in the same batch as
+publication.
