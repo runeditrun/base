@@ -15,7 +15,9 @@ import { checkManifest, checkPart, ContentVerifier, ArchiveVerifier } from './fo
 import { checkEpoch, fence, mergeJournal, tombstone } from './journal.mjs';
 import { writeObject } from './payloads.mjs';
 import { createCopy,sidecar,readCopy,restoreCopy } from './copies.mjs';
-import { excludedDependentGuards, migrationSeeded, seededCondition } from './restore-safety.mjs';
+import { excludedDependentGuards, seededCondition } from './restore-safety.mjs';
+import { emptyDestination } from './restore-empty.mjs';
+import { firstRunCondition } from './first-run-safety.mjs';
 import { additiveBridge, sameSchemaMigrations, verifiedLegacySchema } from './bridge.mjs';
 import { replayStatements } from './backfills.mjs';
 import { checkArchivedLedgers, archivedHistory, archivedLedgerTables, ledgerReader, matchMigrationLedger, readLedger } from './ledgers.mjs';
@@ -159,20 +161,11 @@ async function bucketsEmpty(context,row) {
     }while(cursor);
   }
 }
-function emptyGuards(context,row,seeded) {
-  return row.metadata.targets.filter(t=>!context.config.replaceableTables.includes(t.name) && !seeded.some(s=>s.name===t.name)).map(t=>guard(context.db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`));
-}
-// A fresh installation already holds the rows its own migrations insert (settings and
-// other seeded rows). A table holding exactly those, as a node runner's replay of the
-// applied migrations shows, does not make it non-empty: the archive's rows replace
-// them, or they stay when the archive predates the table. Any other row refuses.
 async function destinationState(context,row) {
-  const {db,config}=context,filled=[];
-  for(const table of row.metadata.targets) if(!config.replaceableTables.includes(table.name) && await statement(db,`SELECT 1 FROM ${quote(table.name)} LIMIT 1`).first())filled.push(table.name);
-  const seeded=await migrationSeeded(db,filled,context.migrations);
-  for(const name of filled)insist(seeded.some(s=>s.name===name),'target_not_empty:'+name,409);
-  const archived=seeded.filter(s=>row.metadata.manifest.tables.some(t=>t.name===s.name)).map(s=>s.name);
-  return {seeded,replaced:[...config.replaceableTables,...archived]};
+  const state=await emptyDestination(context,row.metadata.targets);
+  const archived=state.seeded.filter(s=>row.metadata.manifest.tables.some(t=>t.name===s.name)).map(s=>s.name);
+  const retire=state.retire(state.seeded.filter(s=>s.firstRun && archived.includes(s.name)).map(s=>s.name));
+  return {...state,replaced:[...state.replaceable,...archived],retire};
 }
 async function removeOwned(context,id) {
   const owned=await all(context.db,'SELECT bucket,key FROM rer_portability_owned WHERE job=?',id);
@@ -207,7 +200,8 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   insist(archiveHash===archive.digest(),'archive_checksum',409);
   const checked=await fence(db,row.metadata.restoreManifest??manifest,row.metadata.copies,laterJournal);
   if(row.metadata.legacyRecovery)await requireLegacyEmpty(context,row.metadata.legacyRecovery);
-  const {seeded,replaced}=await destinationState(context,row);
+  const {seeded,replaceable,replaced,retire}=await destinationState(context,row);
+  const empty=row.metadata.targets.filter(t=>!replaceable.includes(t.name) && !seeded.some(s=>s.name===t.name));
   const dependentGuards=await excludedDependentGuards(db,row.metadata.targets,replaced);
   await bucketsEmpty(context,row);
   await refuseDevData(db,row.metadata.copies,row.metadata.targets);
@@ -245,11 +239,11 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     const staff=config.restoredStaffAdmission==='seed'?null:await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
     row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;
     if(row.metadata.schemaUnverified)row.metadata.schemaUnverified.archiveHash=archiveHash;
-    await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'),...emptyGuards(context,row,seeded),...seeded.map(t=>guard(db,...seededCondition(t))),...dependentGuards,...legacyEmptyGuards(db,row),
+    await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'),...empty.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`)),...seeded.map(t=>guard(db,...(t.firstRun?firstRunCondition(t):seededCondition(t)))),...dependentGuards,...legacyEmptyGuards(db,row),
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
-      ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),
+      ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...retire,
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
       // Publication and removal of this import's scratch commit together. A lost
@@ -260,7 +254,11 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     // D1 may have committed even when its acknowledgement failed.
     if((await job(db,id)).phase==='complete')return importStatus(context,id);
     if(!await context.importLease.owned())throw new (await import('./storage.mjs')).PortabilityError('import_lease_expired',409);
-    await removeOwned(context,id);row.phase='staging';await db.batch([save(db,row),statement(db,'UPDATE rer_portability_state SET applying=? WHERE id=1',row.metadata.schemaUnverified?1:0)]);throw e;
+    await removeOwned(context,id);row.phase='staging';await db.batch([save(db,row),statement(db,'UPDATE rer_portability_state SET applying=? WHERE id=1',row.metadata.schemaUnverified?1:0)]);
+    // An owner write between the read and the commit rolls back the batch.
+    // Recheck to report the same named refusal as the ordinary empty check.
+    if(seeded.some(t=>t.firstRun))await destinationState(context,row);
+    throw e;
   }
   return importStatus(context,id);
 }
