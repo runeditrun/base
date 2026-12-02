@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.170-dev.gb36daa4d",
+  "cliVersion": "0.2.170-dev.g0c452059",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -991,7 +991,7 @@
     },
     "cli/deploy-turnstile.mjs": {
       "source": "cli/deploy-turnstile.mjs",
-      "sha256": "c710e78ce53289d3e5c05bd300e1174d07392af2719ef686582433120c346366"
+      "sha256": "91088eb2a2f769bc2481aecb998eae07ee912b783cbbf1bc74d57a7a7ba51124"
     },
     "cli/deploy-variables.mjs": {
       "source": "cli/deploy-variables.mjs",
