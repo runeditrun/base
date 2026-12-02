@@ -8,7 +8,6 @@ import { resolveProject, parsingProfile } from './project.mjs';
 import { check, describe, doctorSummary } from './inspect.mjs';
 import { selectNodeRuntime } from './node-runtime.mjs';
 import { applyRerHome } from './rer-home.mjs';
-import { resolve } from 'node:path';
 
 export async function main(argv) {
  rememberRerInvocation();
@@ -34,12 +33,11 @@ export async function main(argv) {
   if (options.verb === 'release') return (await import('./release.mjs')).dispatchRelease(options.releaseArgs);
   // rer's own, like release: it reads migrations and statement files, whatever the checkout's profile.
   if (options.verb === 'size') {
+   options = parse(argv); out = output(options);
    // Building fixtures serves installs: that is heavy work, so it takes verify's job-queue slot.
    if ((await import('./size/grow.mjs')).growthRequested(options)) {
     if (options.noQueue) {const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
-    // The queued child runs in the checkout: a relative --declaration means the caller's folder, so hand it over absolute.
-    const named = ['--declaration', '--write-statements'].map(flag => argv.indexOf(flag) + 1).filter(Boolean), queuedArgv = argv.map((argument, index) => named.includes(index) ? resolve(process.cwd(), argument) : argument);
-    const bounded = await (await import('./bounded.mjs')).boundedCommand({ root: options.cwd, profile: 'independent' }, options, queuedArgv, out);
+    const bounded = await (await import('./bounded.mjs')).boundedCommand({ root: options.cwd, profile: 'independent' }, options, argv, out);
     if (bounded) return bounded.exitCode;
    }
    return await (await import('./size/command.mjs')).sizeCommand(options, out);

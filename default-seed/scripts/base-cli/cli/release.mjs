@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { invalid } from './errors.mjs';
 import { rerInvocation } from './shared.mjs';
 import { releaseVerb } from './contract.mjs';
 import { parseTimeoutSeconds, timeoutBounds } from '../scripts/publish-check/timeout.mjs';
@@ -9,6 +11,7 @@ Produce local artifacts using the exact source commit's green GitHub Verify,
 frozen installation, local build and publication checks.
 Without --tag, write a preview. This command never pushes, uploads or deploys.
 
+  --cwd DIR              Resolve file and directory arguments from DIR.
   --repo DIR             Source Git repository.
   --project OWNER/NAME   Project identity recorded by the edition.
   --repository GITHUB_URL
@@ -54,7 +57,24 @@ Signing publisher defaults to the project prefix; use --publisher for a differen
 Key generation requires non-terminal stdout; --key-stdin requires non-terminal stdin.
 `;
 
+// Release has its own compatibility parser, including signing subcommands.
+// Pass the resolved paths to older producers too, which do not parse --cwd.
+export function releasePaths(args) {
+ const index = args.indexOf('--cwd');
+ if (index < 0 || args[0] === 'candidate') return args;
+ if (args.lastIndexOf('--cwd') !== index) throw invalid('Use --cwd only once.');
+ const cwd = args[index + 1];
+ if (!cwd?.trim() || cwd.startsWith('--')) throw invalid('A directory is required for --cwd.');
+ const before = args[index - 1];
+ if (before?.startsWith('--') && !['--dry-run', '--clean-history', '--no-queue', '--local-verify', '--allow-placeholder-mark', '--key-stdin', '--tag'].includes(before)) throw invalid(`A value is required for ${before}.`);
+ const rest = [...args.slice(0, index), ...args.slice(index + 2)];
+ const paths = new Set(['--repo', '--output', '--env-file', '--artifact', '--key-file', '--anchors', '--anchor-out']);
+ return rest.map((arg, i) => arg && !arg.startsWith('--') && paths.has(rest[i - 1]) ? resolve(cwd, arg) : arg);
+}
+
 export async function dispatchRelease(args) {
+ try { args = releasePaths(args); }
+ catch (error) { console.error(error.message); return error.exitCode; }
  if (args.length === 1 && args[0] === '--help') { console.log(releaseHelp); return 0; }
  if (args[0] === 'candidate') return (await import('./release-candidate.mjs')).candidateCommand(args.slice(1));
  if (Object.hasOwn(releaseVerb.subcommands, args[0])) return (await import('../modules/release/signing-cli.mjs')).dispatchSigning(args[0], args.slice(1));
