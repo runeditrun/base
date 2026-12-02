@@ -324,10 +324,10 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  for(const flags of [[],['--dry-run']])assert.match(error(await seed.run(['deploy','--env-file','production.env',...flags],4)).message,/local-only key RER_DEMO/);
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
  const postalManifest = JSON.parse(manifest);
- postalManifest.fields.push({ name: 'NEWSLETTER_ADDRESS', kind: 'text', label: 'Newsletter address', prefill: 'company-address' });
+ postalManifest.fields.push({ name: 'MAIL_PHYSICAL_ADDRESS', kind: 'text', label: 'Newsletter address', prefill: 'company-address' });
  await writeFile(manifestPath, JSON.stringify(postalManifest));
  await writeFile(declarationPath, JSON.stringify({
-  ...declaration, secrets: [...declaration.secrets, { binding: 'NEWSLETTER_ADDRESS', environment: 'PUBLICATION_POSTAL_ADDRESS' }],
+  ...declaration, secrets: [...declaration.secrets, { binding: 'MAIL_PHYSICAL_ADDRESS', environment: 'MAIL_PHYSICAL_ADDRESS' }],
  }));
  const legacyFirstRun = await readFile(firstRunPath, 'utf8');
  await firstRun({name:title,website:'https://example.test'});
@@ -343,7 +343,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const args = ['deploy', '--dry-run', '--answers', 'answers.json'];
  await writeFile(answersFile, JSON.stringify({ ...answers, typo: 'never printed' }), { mode: 0o600 });
  assert.match(error(await seed.run(args, 2)).message, /Unknown answer fields: typo/);
- const forbidden = { SETUP_TOKEN: 'never-echo-this-token' };
+ const forbidden = { SETUP_TOKEN: 'never-echo-this-token', MAIL_PHYSICAL_ADDRESS: 'Never echo this address' };
  await writeFile(answersFile, JSON.stringify({ ...answers, ...forbidden }));
  const rejectedSettings = error(await seed.run(args, 2));
  for (const [name, value] of Object.entries(forbidden)) {
@@ -362,13 +362,18 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const conflict = error(await seed.run(deployArgs, 2));
  assert.ok(conflict.message.includes('OWNER_EMAIL'));
  assert.ok(!conflict.message.includes(differentOwner) && !conflict.message.includes(answers.OWNER_EMAIL));
+ const otherAddress = 'Other postal address';
+ await writeFile(envPath, `${mailInput}MAIL_PHYSICAL_ADDRESS=${otherAddress}\n`);
+ const postalConflict = error(await seed.run(deployArgs, 2));
+ assert.ok(postalConflict.message.includes('company.address') && postalConflict.message.includes('MAIL_PHYSICAL_ADDRESS'));
+ assert.ok(!postalConflict.message.includes(otherAddress) && !postalConflict.message.includes(answers.company.address));
  await writeFile(envPath, mailInput);
  const deployment = await seed.run(deployArgs);
  const accepted = deployment.find(event => event.event === 'deploy-answers');
  assert.deepEqual(accepted.names, ['OWNER_EMAIL', 'displayName', 'company.name', 'company.website', 'company.address', 'company.offers']);
  const dryPlan = deployment.find(event => event.event === 'result');
  assert.equal(dryPlan.providerChecked, false);
- assert.ok(!dryPlan.neededForRealDeploy.some(item => /OWNER_EMAIL|PUBLICATION_POSTAL_ADDRESS/.test(item)));
+ assert.ok(!dryPlan.neededForRealDeploy.some(item => /OWNER_EMAIL|MAIL_PHYSICAL_ADDRESS/.test(item)));
  for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.address, answers.company.offers[0].name])
   assert.ok(!JSON.stringify(deployment).includes(value));
  assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);

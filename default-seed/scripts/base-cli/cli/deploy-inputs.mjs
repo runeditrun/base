@@ -6,8 +6,10 @@ import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDepl
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
-import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
+import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
 import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs';
+import { postalAddressLine } from './setup-postal-address.mjs';
+import { savedSetupAnswers } from './setup-answers.mjs';
 
 // The values a Workers deploy reads for its declared secrets: this process's
 // environment, then the --env-file (which wins), then what rer supplies itself:
@@ -29,18 +31,30 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  }
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
-  const { answers, email, name, callerEnv } = answerInput;
-  const checkExplicit = (binding, setting, normalize) => {
-   checkAnswerConflict(binding, answers[binding], callerEnv[setting], normalize);
-   checkAnswerConflict(binding, answers[binding], values[setting], normalize);
+  const { answers, email, name, callerEnv, postalAddress } = answerInput;
+  const checkExplicit = (key, setting, value, normalize) => {
+   checkAnswerConflict(key, value, callerEnv[setting], normalize);
+   checkAnswerConflict(key, value, values[setting], normalize);
   };
-  if (Object.hasOwn(answers, name)) checkExplicit(name, name, value => value.trim());
+  if (Object.hasOwn(answers, name)) checkExplicit(name, name, answers[name], value => value.trim());
+  const postal = new Set(postalAddress ? postalAddressInputs(declaration, setupManifest)
+   .filter(({ binding }) => !Object.hasOwn(answers, binding)).map(({ binding }) => binding) : []);
+  const savedPostal = postal.size ? await savedSetupAnswers({ root }, { safeKeys: [...postal] }) : undefined;
   for (const item of declaration.secrets ?? []) {
-   if (typeof item?.environment !== 'string' || !Object.hasOwn(answers, item.binding)) continue;
-   if (deploymentOnlyAnswer(item.environment)) throw invalid(`Answer field ${item.binding} maps to a deployment setting. Use --env-file for deployment settings.`);
-   checkExplicit(item.binding, item.environment, item.binding === email ? value => value.trim().toLowerCase() : undefined);
-   env[item.environment] = answers[item.binding];
-   supplied.push(item.binding);
+   if (typeof item?.environment !== 'string') continue;
+   const { binding, environment } = item, fromPostal = postal.has(binding);
+   if (!fromPostal && !Object.hasOwn(answers, binding)) continue;
+   // Only a manifest-declared postal address may fill the newsletter address
+   // binding. An answer cannot set mail routing or provider credentials.
+   if (deploymentOnlyAnswer(environment) && !(fromPostal && environment === 'MAIL_PHYSICAL_ADDRESS'))
+    throw invalid(`Answer field ${binding} maps to a deployment setting. Use --env-file for deployment settings.`);
+   const key = fromPostal ? `company.address (${environment})` : binding;
+   const value = fromPostal ? postalAddress : answers[binding];
+   const normalize = fromPostal ? postalAddressLine : binding === email ? value => value.trim().toLowerCase() : undefined;
+   checkExplicit(key, environment, value, normalize);
+   checkAnswerConflict(key, value, savedPostal?.[binding], normalize, 'the saved setup address');
+   env[environment] = value;
+   supplied.push(binding);
   }
  }
  const originSetting = declaration.publicOriginSetting;

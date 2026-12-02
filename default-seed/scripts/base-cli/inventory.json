@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.gcccc60f1",
+  "cliVersion": "0.2.179-dev.g9ea84b00",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "f2d915d773e1e3a2cdccae623ef6d721d8fa7788f38af2817819a01617fbd571"
+      "sha256": "7bc148e6f3438feffaec9379c2059838835d429cd2c1f41e9948d73e57c5b723"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -907,7 +907,7 @@
     },
     "cli/deploy-answers.mjs": {
       "source": "cli/deploy-answers.mjs",
-      "sha256": "0c96c210671ab09ef6f60b6edc628e4bf4af75e31b1f4100a54c33d90c22dffc"
+      "sha256": "9e07af8db67d50040151dc285ef7ca624d81ce896a25006dbb541e46ca63c329"
     },
     "cli/deploy-brand.mjs": {
       "source": "cli/deploy-brand.mjs",
@@ -955,7 +955,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "54f3438731648fd5a3199edef70b33d575a4681087b562bff5b4c7a37648cd6b"
+      "sha256": "3d21e09123dfff46dd4b9edb4670046c70166682950882d8b2d3a22d4d3b8045"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1503,7 +1503,7 @@
     },
     "cli/setup-postal-address.mjs": {
       "source": "cli/setup-postal-address.mjs",
-      "sha256": "39256289786f99d5316cb9b1a8df2c2e249a16b2430623b2fa6c9f9bfbddf137"
+      "sha256": "62aa3736f3f39639df8aa80bfef237feb0b8809f2edcf1853c19f99842bb1671"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",

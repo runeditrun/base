@@ -7,13 +7,13 @@ import { contained } from './project.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { mailbox, validOwnerName } from './parse.mjs';
 import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
-import { preparePostalAddresses } from './setup-postal-address.mjs';
+import { postalAddressLine } from './setup-postal-address.mjs';
 
 export const deploymentOnlyAnswer = name => /^(?:CLOUDFLARE_|CF_|MAIL_|TEXT_RELAY_URL$)/i.test(name) || MAIL_INPUTS.includes(name);
 
-export function checkAnswerConflict(key, answer, explicit, normalize = value => value) {
+export function checkAnswerConflict(key, answer, explicit, normalize = value => value, source = 'the caller environment or --env-file') {
  if (explicit !== undefined && normalize(explicit) !== normalize(answer))
-  throw invalid(`Answer field ${key} conflicts with the deployment environment or --env-file. Supply one consistent value before deploy.`);
+  throw invalid(`Answer field ${key} conflicts with ${source}. Supply one consistent value before deploy.`);
 }
 
 export async function readDeployAnswers(project, options, callerEnv) {
@@ -34,7 +34,7 @@ export async function readDeployAnswers(project, options, callerEnv) {
   if (!validOwnerName(answers[name])) throw invalid('Provide a valid owner name.');
   if (options.ownerName !== undefined && options.ownerName !== answers[name]) throw invalid('--owner-name conflicts with the answers file. Choose one consistent answer before deploy.');
  }
- if (company?.given.address) await preparePostalAddresses({ ...project, company }, { answers, supplied: { ...answers }, vars: {} });
+ const postalAddress = company?.given.address && postalAddressLine(company.given.address);
  const effective = { ...await heldAnswers(project, seed), ...answers };
  const missing = seed.model.setupModel(effective).missing.filter(key => Object.hasOwn(answers, key));
  const invalidKeys = [...new Set([...invalidAnswerNames(seed.model, answers), ...missing])];
@@ -48,10 +48,10 @@ export async function readDeployAnswers(project, options, callerEnv) {
    ...companyFileInputs(project, company?.given, effective), brandingName: brandName, primaryColor: answers.PRIMARY_COLOR,
   }));
  }
- return { answers, email, name, callerEnv, inside, accepted, files, brandName, company: company?.given };
+ return { answers, email, name, callerEnv, inside, accepted, files, brandName, postalAddress, company: company?.given };
 }
 
 export function answerValues(input) {
  const collect = value => value && typeof value === 'object' ? Object.values(value).flatMap(collect) : typeof value === 'string' && value ? [value] : [];
- return collect([input.answers, input.company]);
+ return collect([input.answers, input.company, input.postalAddress]);
 }

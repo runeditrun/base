@@ -668,6 +668,8 @@ checkout root. The answers file accepts owner identity and public installer
 fields. Use `--env-file` for hosting settings such as Cloudflare credentials
 and mail, and leave generated credentials to rer. If the caller environment or
 `--env-file` also sets an answer's deploy binding, the values must agree.
+When a seed declares a postal address input for `company.address`, any saved
+setup address for that binding must also agree.
 
 Add `--dry-run` for an offline build and a list of accepted field names.
 The production checks and build use the mapped branding and first-run content.
