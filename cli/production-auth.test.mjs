@@ -164,6 +164,55 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const demoBuild=spawnSync(process.execPath,['scripts/rer.mjs','build','--json'],{cwd:seed.root,env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_NODE_AUTO:'0',RER_DEMO:'1'},encoding:'utf8',timeout:15000});
  assert.equal(demoBuild.status,4);
  assert.match(demoBuild.stdout,/local-only RER_DEMO/);
+ const firstRunPath=join(seed.root,'src/first-run.json');
+ const {title}=JSON.parse(await readFile(join(seed.root,'rer-setup.json'),'utf8'));
+ const takes={
+  projectName:{label:'first project product name'},
+  website:{label:'first project website'},
+  name:{label:'company name'},
+  people:{label:'practitioners',optional:true},
+  open:{default:false},
+  note:{required:false},
+  hours:{label:'weekly hours',default:{mon:'09:00-17:00'}},
+  offers:{label:'services'},
+ };
+ const requiresAny=[['projectName','website','name']];
+ const firstRun=(content,groups=requiresAny)=>writeFile(firstRunPath,JSON.stringify({takes,requiresAny:groups,content}));
+ await firstRun({name:title,website:'  '});
+ const missingFirstRun=error(await seed.run(['deploy'],4));
+ assert.equal(missingFirstRun.code,'seed_defaults');
+ assert.match(missingFirstRun.message,/requires at least one of company\.projectName .*company\.website .*company\.name/);
+ assert.match(missingFirstRun.message,/Missing company\.offers \(services\) in src\/first-run\.json/);
+ assert.doesNotMatch(missingFirstRun.message,/practitioners|weekly hours|company\.(open|note)/);
+ await firstRun({name:title,website:'https://example.test'});
+ const missingOffers=error(await seed.run(['deploy','--dry-run'],4));
+ assert.equal(missingOffers.code,'seed_defaults');
+ assert.match(missingOffers.message,/Missing company\.offers/);
+ assert.doesNotMatch(missingOffers.message,/projectName|website|weekly hours|practitioners/);
+ await firstRun({name:title,website:'https://example.test',offers:[{name:'First visit'}]});
+ assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
+ await firstRun({name:'Example company',projectName:'Example project',offers:[{name:'First visit'}]},[['website','hours']]);
+ assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
+ await firstRun({name:title,website:'https://example.test'},[['website','typo']]);
+ assert.match(error(await seed.run(['deploy','--dry-run'],2)).message,/requiresAny.*distinct keys declared in takes/);
+ const names = { projectName: takes.projectName, website: takes.website, name: takes.name };
+ const legacy = content => writeFile(firstRunPath, JSON.stringify({ takes: names, content }));
+ await legacy({ website: 'https://example.test' });
+ // The same bare keys on a different seed remain independent requirements.
+ const standalone = error(await seed.run(['deploy', '--dry-run'], 4));
+ assert.match(standalone.message, /Missing company\.projectName/);
+ assert.match(standalone.message, /Missing company\.name/);
+ assert.doesNotMatch(standalone.message, /company\.website/);
+ const seedPath = join(seed.root, 'seed.json');
+ await writeFile(seedPath, JSON.stringify({ name: title, id: 'errors-workbench' }));
+ await legacy({ name: title });
+ for (const flags of [[], ['--dry-run']]) {
+  const refused = error(await seed.run(['deploy', ...flags], 4));
+  assert.equal(refused.code, 'seed_defaults');
+  assert.match(refused.message, /requires at least one of company\.projectName .*company\.website .*company\.name/);
+  assert.match(refused.message, /setup --answers/);
+ }
+ await legacy({ name: title, website: 'https://example.test' });
  const unconfigured=error(await seed.run(['deploy'],4)).message;
  assert.match(unconfigured,/Production sign-in is not configured/);
  assert.match(unconfigured,/MAIL_API_KEY/);
@@ -226,6 +275,9 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
  // With the owner identified, local validation needs no credentials and leaves target checks for deploy.
  const result=await seed.text(['deploy','--dry-run','--owner-name','Maya Chen']);const dry=result.stdout+result.stderr;
+ assert.doesNotMatch(dry, /--allow-seed-defaults/, 'website alone satisfies Spool’s first-project requirement');
+ await rm(seedPath);
+ await rm(firstRunPath);
  assert.match(dry,/no credentials were needed/);assert.match(dry,/remote readiness were not checked/);
  // The dry run builds the working tree; it names the uncommitted file a real deploy stops on.
  assert.match(dry,/^.*committed code only.*$/m);assert.ok(dry.match(/^.*committed code only.*$/m)[0].includes('package.json'),dry);
