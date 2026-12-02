@@ -239,36 +239,6 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.equal(missingOffers.code,'seed_defaults');
  assert.match(missingOffers.message,/Missing company\.offers/);
  assert.doesNotMatch(missingOffers.message,/projectName|website|weekly hours|practitioners/);
- const originalFirstRun = await readFile(firstRunPath, 'utf8');
- const brandingPath = join(seed.root, 'src/branding.json');
- const originalBranding = await readFile(brandingPath, 'utf8');
- const answersFile = join(seed.root, 'answers.json');
- const answers = {
-  OWNER_EMAIL: 'roster-owner@fernwharf.example',
-  displayName: 'Quinn Harbourside',
-  company: { name: 'Fernwharf Clinic', website: 'https://fernwharf.example', offers: [{ name: 'Intake visit' }] },
- };
- const args = ['deploy', '--dry-run', '--answers', 'answers.json'];
- await writeFile(answersFile, JSON.stringify({ ...answers, typo: 'never printed' }), { mode: 0o600 });
- assert.match(error(await seed.run(args, 2)).message, /Unknown answer fields: typo/);
- await writeFile(answersFile, JSON.stringify(answers));
- await chmod(answersFile, 0o644);
- assert.match(error(await seed.run(args, 4)).message, /owned regular private file/);
- await chmod(answersFile, 0o600);
- await writeFile(join(seed.root, 'answers-deploy.env'), 'MAIL_API_KEY=test-only-answers-mail-credential\n', { mode: 0o600 });
- const deployment = await seed.run([...args, '--env-file', 'answers-deploy.env']);
- const accepted = deployment.find(event => event.event === 'deploy-answers');
- assert.deepEqual(accepted.names, ['OWNER_EMAIL', 'displayName', 'company.name', 'company.website', 'company.offers']);
- const dryPlan = deployment.find(event => event.event === 'result');
- assert.equal(dryPlan.providerChecked, false);
- assert.ok(!dryPlan.neededForRealDeploy.some(item => item.startsWith('OWNER_EMAIL')));
- for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.offers[0].name])
-  assert.ok(!JSON.stringify(deployment).includes(value));
- assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);
- assert.equal(await readFile(brandingPath, 'utf8'), originalBranding);
- await assert.rejects(access(join(seed.root, '.dev.vars')), { code: 'ENOENT' });
- await assert.rejects(access(join(seed.root, '.seed/installer/setup-answers.json')), { code: 'ENOENT' });
-
  await firstRun({name:title,website:'https://example.test',offers:[{name:'First visit'}]});
  assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
  await firstRun({name:'Example company',projectName:'Example project',offers:[{name:'First visit'}],hours:takes.hours.default},[['website','hours']]);
@@ -353,6 +323,38 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify({...declaration,vars:{...declaration.vars,RER_DEMO:'1'}}));
  for(const flags of [[],['--dry-run']])assert.match(error(await seed.run(['deploy','--env-file','production.env',...flags],4)).message,/local-only key RER_DEMO/);
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
+ const legacyFirstRun = await readFile(firstRunPath, 'utf8');
+ await firstRun({name:title,website:'https://example.test'});
+ const originalFirstRun = await readFile(firstRunPath, 'utf8');
+ const brandingPath = join(seed.root, 'src/branding.json');
+ const originalBranding = await readFile(brandingPath, 'utf8');
+ const answersFile = join(seed.root, 'answers.json');
+ const answers = {
+  OWNER_EMAIL: 'roster-owner@fernwharf.example',
+  displayName: 'Quinn Harbourside',
+  company: { name: 'Fernwharf Clinic', website: 'https://fernwharf.example', offers: [{ name: 'Intake visit' }] },
+ };
+ const args = ['deploy', '--dry-run', '--answers', 'answers.json'];
+ await writeFile(answersFile, JSON.stringify({ ...answers, typo: 'never printed' }), { mode: 0o600 });
+ assert.match(error(await seed.run(args, 2)).message, /Unknown answer fields: typo/);
+ await writeFile(answersFile, JSON.stringify(answers));
+ await chmod(answersFile, 0o644);
+ assert.match(error(await seed.run(args, 4)).message, /owned regular private file/);
+ await chmod(answersFile, 0o600);
+ await writeFile(join(seed.root, 'answers-deploy.env'), 'MAIL_API_KEY=test-only-answers-mail-credential\n', { mode: 0o600 });
+ const deployment = await seed.run([...args, '--env-file', 'answers-deploy.env']);
+ const accepted = deployment.find(event => event.event === 'deploy-answers');
+ assert.deepEqual(accepted.names, ['OWNER_EMAIL', 'displayName', 'company.name', 'company.website', 'company.offers']);
+ const dryPlan = deployment.find(event => event.event === 'result');
+ assert.equal(dryPlan.providerChecked, false);
+ assert.ok(!dryPlan.neededForRealDeploy.some(item => item.startsWith('OWNER_EMAIL')));
+ for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.offers[0].name])
+  assert.ok(!JSON.stringify(deployment).includes(value));
+ assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);
+ assert.equal(await readFile(brandingPath, 'utf8'), originalBranding);
+ await assert.rejects(access(join(seed.root, '.dev.vars')), { code: 'ENOENT' });
+ await assert.rejects(access(join(seed.root, '.seed/installer/setup-answers.json')), { code: 'ENOENT' });
+ await writeFile(firstRunPath, legacyFirstRun);
  // With the owner identified, local validation needs no credentials and leaves target checks for deploy.
  const result=await seed.text(['deploy','--dry-run','--owner-name','Maya Chen']);const dry=result.stdout+result.stderr;
  assert.doesNotMatch(dry, /--allow-seed-defaults/, 'website alone satisfies Spool’s first-project requirement');
