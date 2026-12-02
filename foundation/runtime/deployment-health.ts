@@ -1,6 +1,6 @@
 // rer deploy compares this body with what it just deployed
 // (modules/deploy-kit/health-request.mjs). The deploy kit sets the bindings:
-// RER_DEPLOY_VERSION is the released version (the product's package.json
+// RER_DEPLOY_VERSION is the released version (the checkout's package.json
 // version) the deployed build was made from.
 type DeploymentBindings = { RER_DEPLOY_SOURCE?: string, RER_DEPLOY_FINGERPRINT?: string, RER_DEPLOY_VERSION?: string, RER_VERSION?: { id: string } }
 
