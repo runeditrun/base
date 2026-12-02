@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.169-dev.g883f5448",
+  "cliVersion": "0.2.169-dev.geb9f75a1",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -523,7 +523,7 @@
     },
     "cli/authoring.mjs": {
       "source": "cli/authoring.mjs",
-      "sha256": "8d0443f2e31668974f75f844616c33a4d4c256c908e542fb1d6bccd18ea148c7"
+      "sha256": "9c0519ce9c2947ae8bfe8691dbc0daffff69250c921d11e3793b2fe5e9de8424"
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
@@ -1031,7 +1031,7 @@
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
-      "sha256": "d49e8a30f620158c0c0b6dfcff6f44377ddfcc5d931ad2eaf39facd3b72bc602"
+      "sha256": "f25dc2012d567ed7aaaa9fe50791cabd0ac98a72ed45b7ec310024c0d9d1637d"
     },
     "cli/font-cache.mjs": {
       "source": "cli/font-cache.mjs",
@@ -1705,9 +1705,13 @@
       "source": "edition-authoring/base-copies.mjs",
       "sha256": "8568c95f6adf07d8d6d1b136fa140223ffe0a544ba292ce05b5532d5efb807cf"
     },
+    "edition-authoring/brand-literals.mjs": {
+      "source": "edition-authoring/brand-literals.mjs",
+      "sha256": "e3f61da1e1c9d77ad6912682e47149c4760c95f0a99d3ccdf1892991952d7c35"
+    },
     "edition-authoring/cli.mjs": {
       "source": "edition-authoring/cli.mjs",
-      "sha256": "88831e12c3f07412a5fd21255b9d6b079190591d3bce3b1b36d538549b24fd9a"
+      "sha256": "f944ab9cab746ba513e5fa7e5759cba4560f730d15108c5eaf9a704c976e3367"
     },
     "edition-authoring/copy-checkout.mjs": {
       "source": "edition-authoring/copy-checkout.mjs",
@@ -4563,7 +4567,7 @@
     },
     "modules/operator-auth/README.md": {
       "source": "modules/operator-auth/README.md",
-      "sha256": "cf00c54bc12835bce9a2659bec8b91d5a610b8772facb38fd059fa652040f7d5"
+      "sha256": "077786092cbe9788fa2e3ac553a3431ca287339bcaf2dcdba152db85f7e95823"
     },
     "modules/operator-auth/SCHEDULED-POLICY.md": {
       "source": "modules/operator-auth/SCHEDULED-POLICY.md",
@@ -4711,7 +4715,7 @@
     },
     "modules/operator-auth/branding.mjs": {
       "source": "modules/operator-auth/branding.mjs",
-      "sha256": "a5d229f160df1fa4e7a7caba123856e649866b22f536ec23b7bc69746ace96ba"
+      "sha256": "dab12973ea745f3a947800b63484a41bce6d020394aec3dec5b0d7a484b01682"
     },
     "modules/operator-auth/business-settings.mjs": {
       "source": "modules/operator-auth/business-settings.mjs",
@@ -4859,7 +4863,7 @@
     },
     "modules/operator-auth/identity/email-link/message.mjs": {
       "source": "modules/operator-auth/identity/email-link/message.mjs",
-      "sha256": "d076de1231d45890683595cc2889b32cc1fa15958c1d55a313cbb811821a0f65"
+      "sha256": "054b0be3a648a23038d943ed606a72eb4ae536f0ad364bd6f98be7a2c405857e"
     },
     "modules/operator-auth/identity/index.d.mts": {
       "source": "modules/operator-auth/identity/index.d.mts",
@@ -4931,7 +4935,7 @@
     },
     "modules/operator-auth/index.d.mts": {
       "source": "modules/operator-auth/index.d.mts",
-      "sha256": "1ac4f115fa64cc3e445437155f2ba1e65dfffa7fe525c414ec620e24cf928e02"
+      "sha256": "782afde43e33fe630647471ed07111ded9cc49643cf74d5b93a5f6398a62890a"
     },
     "modules/operator-auth/index.mjs": {
       "source": "modules/operator-auth/index.mjs",
@@ -4955,7 +4959,7 @@
     },
     "modules/operator-auth/page.mjs": {
       "source": "modules/operator-auth/page.mjs",
-      "sha256": "103546befe2134edf6709d68159cadf9dee22d949aaa4f9cb7c5397f4282cf9a"
+      "sha256": "4a60aa49e96a6b9bec0266243a1853dd6d571dadae99e4385ee6a27ec9eb7dd3"
     },
     "modules/operator-auth/policy.d.mts": {
       "source": "modules/operator-auth/policy.d.mts",
@@ -5015,11 +5019,11 @@
     },
     "modules/operator-auth/signin/index.mjs": {
       "source": "modules/operator-auth/signin/index.mjs",
-      "sha256": "7f0a70441adeb386ca7f847515d27fb6099d08f0cd64afda182b955072e008a5"
+      "sha256": "ccb41b1c598b10b699d2b433686a58b3d1b170f92319c94e29d37c1db20d7598"
     },
     "modules/operator-auth/signin/one-click.mjs": {
       "source": "modules/operator-auth/signin/one-click.mjs",
-      "sha256": "afb305c3055eb395e0d575f72c8c332dc56b2247848ba9940886dc1615eead40"
+      "sha256": "6082bf5da18b31f591b67a655d9d5105344a3133a2c513b97dd5dfef30edbe3e"
     },
     "modules/operator-auth/terminal-guidance.mjs": {
       "source": "modules/operator-auth/terminal-guidance.mjs",

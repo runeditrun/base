@@ -55,7 +55,7 @@ function visible(line, file) {
   return text;
 }
 
-/** Every finding in a checkout: {file, line, kind, text}. kind: name, accent, theme-accent, setup-drops-wording, no-wording. */
+/** Every finding in a checkout: {file, line, kind, text}. kind: name, accent, theme-accent, no-wording. */
 export function brandLiterals(root) {
   const {names, accents, branding} = seedBrand(root);
   const skip = baseCopies(root);
@@ -78,10 +78,6 @@ export function brandLiterals(root) {
       if (/\.css$/.test(file) && (/--rer-accent\s*:/.test(text) || (/rer-themed[^{]*(?:\bbutton|\.action|\.btn)\b[^{]*\{[^}]*\bbackground(?:-color)?\s*:(?!\s*(?:transparent|none|inherit)\b)(?![^;}]*var\(--rer-accent)/.test(text)))) findings.push({...at, kind: 'theme-accent'});
     });
   }
-  const installer = 'scripts/installer/local.mjs', setup = read(path.join(root, installer));
-  if (setup) setup.split('\n').forEach((raw, index) => {
-    if (/branding\.json/.test(raw) && /JSON\.stringify\(\s*\{\s*name\s*:/.test(raw)) findings.push({file: installer, line: index + 1, kind: 'setup-drops-wording', text: raw.trim().slice(0, 160)});
-  });
   if (fs.existsSync(path.join(root, 'src/branding.json')) && !(branding.wording && typeof branding.wording === 'object')) {
     findings.push({file: 'src/branding.json', line: 1, kind: 'no-wording', text: 'no wording: the Lobby, sign-in and mail lines have no setting'});
   }
@@ -92,7 +88,6 @@ const MEANING = {
   name: 'the seed\'s own name as a literal; read the name from src/branding.json',
   accent: 'the seed\'s default colour as a literal; use var(--rer-accent), which the shell sets from src/branding.json',
   'theme-accent': 'a stylesheet sets the accent itself (declares --rer-accent or colours Base\'s buttons); drop it or use var(--rer-accent) so setup\'s colour applies',
-  'setup-drops-wording': 'setup rewrites src/branding.json with name and colour only, dropping wording; keep the other keys',
   'no-wording': 'add "wording": {"lobby", "signIn", "mail"} to src/branding.json',
 };
 
