@@ -89,7 +89,7 @@
     },
     "development-file-scope.mjs": {
       "source": "onboarding/development-file-scope.mjs",
-      "sha256": "06fe1961563c0f663d7f103332b354e7ad5fb16ab431de1eecb2ccb9cc3355dd"
+      "sha256": "b2532bcde3747c04c88afd1a3506b94acd80bbbd89ab4120fe21594fac57f1c3"
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
@@ -1021,6 +1021,10 @@
       "source": "cli/door.mjs",
       "sha256": "8701bb7c5317f24bb90cd064c1f83707cceb695ea3569eacabaf7e3133e715e1"
     },
+    "cli/dot-folder-pin.mjs": {
+      "source": "cli/dot-folder-pin.mjs",
+      "sha256": "bb01033d93b5492f671e5e1d6dafb82a42a28bcec06a971f16d87b0a68b882f6"
+    },
     "cli/errors.mjs": {
       "source": "cli/errors.mjs",
       "sha256": "85c5efba7257ad740442019fcbd695b15506980ead94ed762cae9f16ebeb6e09"
@@ -1147,7 +1151,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "5b3ea0f83ef56033e1b891a517e1533b62629215b51190c48dacd2458c0e24c5"
+      "sha256": "fa4a45fe3132b56eff808a3b49131e2fedf3eeac2c75857fb481dcc6380b3e4d"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
