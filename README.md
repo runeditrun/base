@@ -166,8 +166,10 @@ Open that URL on this computer: the app opens signed in as the owner and
 finishes first-run setup at `/setup`. Treat the line as a credential.
 `dev --as PERSONA` prints a link valid for 15 minutes on this checkout. It
 signs in only as the selected account, or opens signed out with `--as signed-out`.
-Legacy `dev --login`
-uses the same automatic sign-in. Until first-run completion is stored durably,
+A seed whose dev layer predates such links gets the checkout-key link with `as=`
+instead, and `dev` says so: that link can sign in as anyone, so keep it local.
+To sign in as an invited member, run `dev --as THEIR_EMAIL` on the running
+checkout: it prints that member's `RER_OPEN` link. Until first-run completion is stored durably,
 app routes return the signed-in owner to `/setup`; a signed-out owner returns
 there after signing in. Once setup is complete, `/setup` opens the app or settings.
 

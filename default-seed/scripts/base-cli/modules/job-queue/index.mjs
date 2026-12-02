@@ -85,8 +85,9 @@ export async function createQueue(options = {}) {
             reasonCodes.push('queue_order');
           }
           if (admission) { blockers.push(admission.reason); reasonCodes.push(admission.code); }
-          const ahead = [...state.running.map(item => ({ state: 'running', label: item.label, repository: item.repository })),
-            ...waiting.slice(0, Math.max(0, position - 1)).map(item => ({ state: 'queued', label: item.label, repository: item.repository }))];
+          const now = Date.now(), age = since => Number.isFinite(since) ? Math.max(0, Math.floor((now - since) / 1000)) : undefined;
+          const ahead = [...state.running.map(item => ({ state: 'running', label: item.label, repository: item.repository, seconds: age(item.startedAt) })),
+            ...waiting.slice(0, Math.max(0, position - 1)).map(item => ({ state: 'queued', label: item.label, repository: item.repository, seconds: age(item.enqueuedAt) }))];
           if (blockers.length) return { reason: blockers.join('; '), blockers, reasonCodes, position, ahead,
             queued: waiting.length, running: state.running.length, resources,
             limits: { slots: config.slots, loadThreshold: config.loadThreshold, minFreeMemoryBytes: config.minFreeMemoryBytes } };

@@ -150,8 +150,8 @@ packages from its store.
 
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
-as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`
-uses the same automatic sign-in. Treat `RER_OPEN` as a credential; do not share it.
+as the owner, at `/setup` until first-run is finished. Treat `RER_OPEN` as a
+credential; do not share it.
 Until first-run completion is stored durably, app routes send the signed-in owner
 to `/setup`; signed-out visitors sign in and return there. Once complete,
 `/setup` opens the app or settings.
@@ -184,16 +184,22 @@ there. A refusal for a busy port names the process or checkout that holds it
 and gives that exact command with a free port. A first start whose port another
 process took during setup moves to a free port by itself.
 
-Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+Heavy work (install, setup, build, verify, and the setup, migrations and
+build that `rer dev` and `rer preview` run before they serve) waits in a
+machine-wide gate in `~/.rer/jobs` while every job slot is in use or available
+memory is at or below 2 GiB. The number of slots depends on the computer:
+one per 4 CPUs and per 8 GiB of memory, at most 3 and at least 1, unless
+`slots` in `~/.rer/jobs/config.json` (or `RER_JOBS_SLOTS`) sets it. A small
+container often has one, so a first `rer dev` can wait behind another
+checkout's `rer verify`. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
-message gives the queue position, the jobs ahead with their checkout paths and
-the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+command says so in one line naming the job it waits behind (its seed and verb),
+that job's checkout and how long it has run; the full message adds the queue
+position and the available memory against the floor. Change the floor with
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). A running dev or
+preview server never waits in the gate, and a new one starts unless available
+memory is below its own floor, described below.
 
 Before installing, check `seed.json` → `regionalSetup` for supported address
 countries, workspace currencies, tax profiles and limits. Confirm the country,
@@ -234,9 +240,12 @@ real dev session, and the key is removed from the address bar and kept only as a
 host-only cookie. Treat that line as a credential and open it only on this
 computer. The app name and browser title identify Dev mode.
 `rer dev --as PERSONA` issues a link for that persona on this checkout. Open it
-within 15 minutes to start a normal dev session for that account. Use
-`--as signed-out` to open without a session. Only plain `rer dev` (including
-the legacy `--login` form) saves the checkout-wide owner link in `.rer/local/open-url`.
+within 15 minutes to start a normal dev session for that account. (A seed
+whose dev layer predates such links gets the checkout-key link with `as=`, and
+`rer dev` says so: it can sign in as anyone, so keep it on this computer.) Use
+`--as signed-out` to open without a session. To sign in as an invited member,
+run `rer dev --as THEIR_EMAIL` on the running checkout; no second server starts.
+Only plain `rer dev` saves the checkout-wide owner link in `.rer/local/open-url`.
 Captured email and its browser UI have been retired.
 
 Dev and preview are managed servers. In a terminal the first invocation stays
@@ -310,6 +319,13 @@ its domain data before reset removes the local installation. Reset makes the
 destination empty, as import requires. Import restores the saved domain data;
 setup then establishes the owner and private local configuration excluded from
 the archive. Start development to use the restored installation.
+
+Sign-in never travels with an archive. A product whose archive carries its
+operators restores each team member except one owner as **needs a new invite**
+on the members page: they cannot sign in, Reactivate refuses, and **Re-invite**
+sends the normal invitation; accepting it signs them in with the same role and
+records. When the archive carries no operators, `rer import` says so: invite
+each team member again from the members page.
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 

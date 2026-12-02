@@ -587,8 +587,11 @@ If a seed implements its own dev owner-entry route, pass a `redeemPersona`
 callback to `gate.exchange(request, branding, { redeemPersona })` for
 `/__dev/key`, as Base's [dev wrapper](dev/index.mjs) does. The callback must
 validate the grant and issue the selected account's local session through the
-seed's own auth. A route that only exchanges the checkout key cannot redeem an
-explicit persona link.
+seed's own auth. `rer dev --as` reads the keyless `/__dev/key` page first: when
+its exchange script does not read a `rer-persona` fragment (a dev layer copied
+before these links), rer prints the checkout-key link with `as=` instead, which
+that page redeems through `/auth/dev/enter`. Refresh the copy to get the
+account-bound link.
 
 `dev/` is the dev layer: **server-only and local-only**. Import it only from a
 local-only Worker entry (a Vite-serve or local `wrangler dev` entry), never

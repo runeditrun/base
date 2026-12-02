@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { shared } from './shared.mjs';
 import { portMoved, ready } from './managed-server.mjs';
 import { RerError } from './errors.mjs';
+import { waitingLine } from '../modules/job-queue/waiting.mjs';
 
 // The actual dispatcher owns the server, registry and shutdown. Only its
 // lifetime changes: its parent follows private JSON events until readiness,
@@ -39,8 +40,11 @@ export async function detachedServer(options, argv, out) {
      return 0;
     }
     if (event.event==='port') portMoved(out,options.json,event);
+    else if (!options.json && event.event==='startup') out.progress(`Dev startup (${event.phase}): ${event.message}\n`);
     else if (!options.json && (event.event==='migration-retry'||event.event==='waiting'&&['server-load','local-operation'].includes(event.phase))) out.progress(event.message+'\n');
-    else if (event.event==='waiting' || event.event==='warning' || event.event==='migration-retry') out.event(event.event,event);
+    // Dev's preparation waits in the job queue: say behind which job.
+    else if (!options.json && event.event==='waiting' && !event.phase) out.progress(`${options.verb}: ${waitingLine(event)}\n`);
+    else if (['startup','waiting','warning','migration-retry'].includes(event.event)) out.event(event.event,event);
    }
    if (exit!==undefined) throw new RerError(failure?.code ?? 'command_failed',failure?.message ?? `The ${options.verb} server stopped before readiness (${spawnError?.code ?? exit}); inspect ${log}.`,failure?.exitCode ?? (exit || 1));
    await delay(200);

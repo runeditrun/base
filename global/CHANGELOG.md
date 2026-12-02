@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.2.170
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Restored staff need a new invite
+
+- After `rer import`, every restored operator except one owner (the active claim holder, else the first active owner) is held as needing a new invite. No sign-in link is mailed to them, Reactivate refuses, and the members page offers Re-invite. Re-invite sends the normal invite, and accepting it re-links the same operator id and role. Before, a member restored from another installation stayed active and could sign in without an invite.
+- `rer import` says how many people need a new invite, or that the archive holds no sign-in identities.
+
+### Seed guides tell an outside agent the true path
+
+- The seed README template leads with install, setup and dev in a checkout. Every command is `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, with PIN taken from package.json, and prose names no rer, Node or pnpm versions.
+- `node foundation/seed-agents.mjs [--write] SEED` regenerates Base's sections of a seed's AGENTS.md under the seed's own name, repository and domain, and keeps the seed's own sections.
+- The first run names the Playwright Chromium install, and rer takes Playwright only from the checkout's own node_modules (before, `NODE_PATH` or a folder above could win with another Chromium build).
+- The `.gitignore` templates ignore `exports/`, `*.rer` and `.rer-home/`.
+
+## 0.2.169
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### rer dev --as signs an invited member in, and the sign-in link prints once
+
+- `rer dev --as EMAIL` on a running checkout signs that invited member in and prints one `RER_OPEN` line, also on released seeds whose vendored dev layer predates links bound to one account: rer reads the entry page and gives those the key link with `as=`, and says so. Before, those seeds waited 60 s and failed.
+- `--login` is gone from rer and every guide and template; `rer outbox`'s refusal and Base's guides name `rer dev --as`.
+- The sign-in link prints only on the `RER_OPEN` line in dev, launcher, preview, demo and detached output, and the summary says to open the `RER_OPEN` link below.
+
+### rer dev --stop always answers, and a waiting launch says what it waits for
+
+- `rer dev --stop` no longer prints `Local lifecycle failed (SyntaxError)`. A zombie container process made the server's cleanup throw and skip the lock release, registry removal and stop reply; every step now runs, and the stop answers with one plain line and exits 0. A zombie lock holder counts as gone, and a command that takes over a dead holder's lock says so in one line.
+- A launch waiting for a job slot prints one line naming the job it waits behind (seed and verb, checkout, age). RUN-LOCALLY and SEED-COMMAND-CONTRACT no longer say dev never queues or promise three slots.
+
+### rer setup takes a private answers file anywhere and leaves branding alone when nothing changed
+
+- `rer setup --answers` takes an absolute file you own with mode 0600 from anywhere. A wider mode is refused with the exact `chmod 600`, a symlink is still refused, and a relative path with `..` is told the absolute path to pass. `rer setup --help` states the rule. Headless setup names each missing key with a usable value, and says `--owner-email` sets `OWNER_EMAIL`.
+- Setup leaves `src/branding.json` byte-identical when no value changed, keeps keys it does not own and the file's layout, and a rerun no longer brings back a cached name over a committed one.
+- The run-site build's refusal names the `{deployment}` placeholder, the purpose field in `src/identity.ts`, an example and the purpose it read.
+
+## 0.2.168
+
+Signed: Run Edit Run fleet, 2026-12-01.
+
+### One re-lock takes new files and refreshes every digest
+
+- `node scripts/edition-authoring/cli.mjs lock` (a seed's `pnpm run source:lock`) now takes new files Git does not ignore without a `git add` first, rewrites every stale `path` + `sha256`/`digest` in `rer-project.json` (a setup-manifest edit included), writes `sources.lock.json`, and prints what it changed and what to commit. An agent that added a file or edited `rer-setup.json` used to pass locally and fail CI's source check (cloud walk row 13).
+- `check` names the files that differ and the re-lock command. The seed AGENTS templates and the seed command contract name the one command.
+
 ## 0.2.167
 
 Signed: Run Edit Run fleet, 2026-12-01.

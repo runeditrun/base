@@ -67,7 +67,10 @@ export function localInstaller(hooks = {}) {
   // Overrides are runtime bindings only; never republish the saved settings.
   if (['dev','preview'].includes(verb) && hooks.secrets?.originKey) context.vars[hooks.secrets.originKey] = context.origin;
   store.addSecrets?.(Object.entries(context.vars).filter(([key]) => /secret|token|password/i.test(key)).map(([, value]) => value));
-  if (['installer', 'setup', 'build'].includes(verb) && hooks.build) await build(context, hooks);
+  if (['installer', 'setup', 'build'].includes(verb) && hooks.build) {
+   await build(context, hooks);
+   context.onStartupPhase?.('setup', 'Continuing local setup.');
+  }
   // Every dev start applies pending local migrations before starting the app.
   // A demo uses only options.demo.state, then claims the owner there.
   const demo = verb === 'dev' && Boolean(options.demo);
@@ -184,6 +187,7 @@ async function phase(context, hooks, name, hook) {
 // local runner inherits this operation through RER_LOCAL_OPERATION.
 async function build(context, hooks) {
  const { root, store } = context;
+ context.onStartupPhase?.('build', 'Building the application.');
  await store.step(labels.build);
  let restoreFailure;
  await withoutLocalVariables(root, async ({ operation, restore }) => {
@@ -203,40 +207,49 @@ export async function defaultHealth(url, signal) {
  const response = await appFetch(url, { signal });
  if (!response.ok) {
   await response.body?.cancel();
-  return { ready: false, message: `HTTP ${response.status}` };
+  return { ready: false, status: response.status, message: `HTTP ${response.status}` };
  }
  let status;
  try { status = (await response.json())?.status; } catch {
-  return { ready: false, message: `HTTP ${response.status}; invalid health JSON` };
+  return { ready: false, status: response.status, message: `HTTP ${response.status}; invalid health JSON` };
  }
- return { ready: status === 'ok', message: `HTTP ${response.status}; health status ${status === 'ok' ? 'ok' : 'not ok'}` };
+ return { ready: status === 'ok', status: response.status, message: `HTTP ${response.status}; health status ${status === 'ok' ? 'ok' : 'not ok'}` };
 }
 
 async function start(context, hooks) {
  const { store, onApp, signal } = context;
+ const urlPort=Number(new URL(context.origin).port||80);
+ let expectedPort=context.runtimePort??urlPort;
+ const reportBind=port=>context.onStartupPhase?.('bind',port===0?'Waiting for the application listener to bind to an OS-assigned port (port 0).':`Starting the application listener on port ${port}.`);
+ reportBind(expectedPort);
  await store.step(labels.start);
  const [[command, args = [], options = {}]] = await commandsFor(context, hooks.start);
  const { health = '/health', ready, timeoutMs, softAfterMs, intervalMs, runtimePortHandshake, ...spawnOptions } = options;
+ const url = new URL(health, context.origin), probeUrl = store.redact(url.origin + url.pathname);
+ const reportProbe=()=>context.onStartupPhase?.('ready probe',`Checking GET ${probeUrl}.`);
+ if(runtimePortHandshake)reportBind(0);
  if (hooks.guard) await hooks.guard(context);
  let child;
  try { child = store.spawn(labels.start, command, args, { cwd: context.root, signal, ...spawnOptions }); } catch (error) {
   if (signal?.aborted) throw error;
   throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
  }
- let announcement,detectedMismatch;
+ let announcement,detectedMismatch,lastStatus;
  // Keep context after the number: conservative redaction treats a trailing
  // credential prefix as private even when it happens to be an ordinary port.
  const mismatch=port=>({fatal:detectedMismatch=`the application listened on port ${port} but the CLI expected ${expectedPort} for the runtime listener`});
- const announced=message=>{if(message?.type==='rer-listening')announcement=message;};
+ const announced=message=>{
+  if(message?.type==='rer-listening')announcement=message;
+  if(message?.type==='rer-startup-phase'&&message.phase==='build')context.onStartupPhase?.('build','Preparing the Vite configuration and application modules.');
+  if(message?.type==='rer-startup-phase'&&message.phase==='bind')reportBind(runtimePortHandshake?0:expectedPort);
+ };
  child.on('message',announced);
  // Only explicit application bindings are candidates for a port mismatch. A
  // descendant's open socket alone says nothing about its protocol or purpose.
  const declaredPorts=new Set([spawnOptions.env?.RER_RUNTIME_PORT,...args.flatMap((arg,index)=>arg==='--port'?[args[index+1]]:arg.startsWith('--port=')?[arg.slice(7)]:[])].filter(value=>/^\d+$/.test(String(value))).map(Number).filter(port=>port>0&&port<=65535));
  context.app = child;
  await onApp(child);
- const url = new URL(health, context.origin).href;
- let expectedPort=context.runtimePort??Number(new URL(context.origin).port||80);
- const readinessLabel=runtimePortHandshake?`${labels.start} (waiting for the bound internal listener)`:`${labels.start} (expected internal port ${expectedPort})`;
+ const readinessLabel=runtimePortHandshake?`${labels.start} (waiting for the bound internal listener or GET ${probeUrl})`:`${labels.start} (expected internal port ${expectedPort}; GET ${probeUrl})`;
  const ownedPorts=async()=>{
   try{return await listenerPorts(child.pid);}
   catch(error){throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
@@ -259,9 +272,15 @@ async function start(context, hooks) {
      context.setRuntimePort(port);context.runtimePort=port;expectedPort=port;
     }
    }
+   reportProbe();
    let result;
-   try { result=await (ready??hooks.health??defaultHealth)(url,probeSignal,context); }
-   catch(error){if(probeSignal.aborted)throw error;result={ready:false,message:'Health probe failed'};}
+   try { result=await (ready??hooks.health??defaultHealth)(url.href,probeSignal,context); }
+   catch(error){
+    if(probeSignal.aborted)throw error;
+    const code=error.cause?.code??error.code;
+    result={ready:false,message:`Health request failed${/^(?:E[A-Z0-9_]+|UND_ERR_[A-Z0-9_]+)$/.test(code??'')?` (${code})`:''}`};
+   }
+   if(!probeSignal.aborted&&Number.isInteger(result?.status)&&result.status>=100&&result.status<=599)lastStatus=result.status;
    if(result===true||result?.ready===true)return result;
    // Diagnose an explicit misbinding through socket custody, never HTTP. In
    // particular, workerd's auxiliary RPC sockets must not receive /health while
@@ -283,18 +302,25 @@ async function start(context, hooks) {
   }, { signal, timeoutMs: readinessTimeoutMs, ...(softAfterMs ? { softAfterMs } : {}), ...(intervalMs ? { intervalMs } : {}) });
  } catch (error) {
   if (signal?.aborted) throw error;
-  if(detectedMismatch)throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});
+  if(detectedMismatch){reportBind(expectedPort);throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
   if(runtimePortHandshake&&!announcement){
    const prior=approvedFailure(error);
    const message=`No managed listener was announced after ${Math.round(performance.now()-readinessStarted)} ms (allowed ${readinessTimeoutMs} ms). Check the runtime startup output in the log below, correct the startup error, then run ${rerInvocation()} ${context.verb??'setup'} again.`;
    throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:commandFailure(`${message}\n${prior?.message??readinessLabel}`,prior??{})}),{cause:error});
   }
-  const ports=await ownedPorts();
-  if(ports.length){
+  const ports=await ownedPorts().catch(inspectionError=>{
+   if(signal?.aborted||!context.onStartupPhase)throw inspectionError;
+   return [];
+  });
+  if(context.onStartupPhase||ports.length){
    let diagnosis;
    try { diagnosis=await startOriginDiagnostic(context,hooks,child,health,ready); }
    catch (diagnosticError) { if(signal?.aborted)throw diagnosticError; }
-   const message=store.redact(diagnosis??`Application listened on port ${ports.join(', ')}; readiness failed for GET ${url} through expected internal port ${expectedPort}. Check application health and the runtime target's port binding.`);
+   const bound=runtimePortHandshake||ports.includes(expectedPort)||lastStatus!==undefined&&lastStatus!==503;
+   if(!bound)reportBind(expectedPort);
+   const listener=ports.length?`Application listened on port ${ports.join(', ')}.`:bound?'':`No owned listener was found on port ${expectedPort}.`;
+   const status=lastStatus===undefined?'no HTTP response':`HTTP ${lastStatus}`;
+   const message=store.redact(diagnosis??`${listener?listener+' ':''}Readiness failed for GET ${probeUrl} through expected internal port ${expectedPort}. Last status: ${status}.`);
    store.report(message);const prior=approvedFailure(error);error=Object.assign(commandFailure(`${prior?.message??readinessLabel}\n${message}`,prior??{}),{cause:error});
   }
   throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
@@ -303,12 +329,13 @@ async function start(context, hooks) {
  // its /health would pass. Claim and sign in only against the process this
  // setup started.
  let ownership;
- try { ownership=await listenerOwnership(child.pid,expectedPort,context.runtimePort?'127.0.0.1':new URL(url).hostname,inspectionContext({port:expectedPort,verb:context.verb??'setup',signal})); }
+ try { ownership=await listenerOwnership(child.pid,expectedPort,context.runtimePort?'127.0.0.1':url.hostname,inspectionContext({port:expectedPort,verb:context.verb??'setup',signal})); }
  catch(error){
   if (signal?.aborted) throw error;
   throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});
  }
  if (ownership.status !== 'owned') {
+  reportBind(expectedPort);
   const message = (store.redact??(value=>value))(ownership.status==='other'
    ? `Another process answered on port ${expectedPort}; the application did not bind it. Listener PID ${ownership.pid}. Nothing was sent. Stop that process or choose another port, then run setup again.`
    : `Could not confirm the application on port ${expectedPort}: repeated inspection found no listener on the health address. Nothing was sent. Check the application binding, then run ${rerInvocation()} ${context.verb??'setup'} again.`);

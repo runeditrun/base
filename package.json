@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck:modules": "./default-seed/node_modules/.bin/tsc --project default-seed/tsconfig.seed-copies.json && ./default-seed/node_modules/.bin/tsc --project modules/egress-service/tsconfig.json --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch && ./default-seed/node_modules/.bin/tsc --project modules/catalogue-ordering/tsconfig.json && node scripts/ci/check-module-js.mjs",
     "verify": "node onboarding/queued-entry.mjs verify -- node scripts/verify.mjs",
-    "verify:tests": "node onboarding/queued-entry.mjs verify:tests -- sh -c 'node --max-old-space-size=4096 --test --test-concurrency=2 cli/*.test.mjs modules/*/tests/*.test.mjs modules/*/tests/*.test.ts modules/import-kit/tests/zendesk/native.test.ts modules/operator-auth/signin/tests/*.test.mjs modules/release/*.test.mjs'",
+    "verify:tests": "node onboarding/queued-entry.mjs verify:tests -- sh -c 'node foundation/seed-agents.mjs --check-base && node --max-old-space-size=4096 --test --test-concurrency=2 cli/*.test.mjs modules/*/tests/*.test.mjs modules/*/tests/*.test.ts modules/import-kit/tests/zendesk/native.test.ts modules/operator-auth/signin/tests/*.test.mjs modules/release/*.test.mjs'",
     "verify:reference": "node onboarding/queued-entry.mjs verify:reference -- sh -c \"pnpm --dir default-seed verify\"",
     "verify:publish-check": "node onboarding/queued-entry.mjs verify:publish-check -- sh -c 'python3 -B scripts/publish-check/tests.py && python3 -B scripts/publish-check/coverage_tests.py'",
     "edition": "node composition/cli.mjs",

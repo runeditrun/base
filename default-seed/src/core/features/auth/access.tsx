@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { Operator, Session } from '../../../../../modules/operator-auth/index.mjs'
+import type { OperatorListing, Session } from '../../../../../modules/operator-auth/index.mjs'
 import { isLocalRun } from './local-run'
 import { InviteLink, type InviteLinkValue } from './invite-link'
 
 type SessionRow = { id: string; kind: string; createdAt: number; expiresAt: number; active: boolean }
-type OperatorRow = Operator & { signInUrl?: string }
+type OperatorRow = OperatorListing & { signInUrl?: string }
 export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { timezone?: string; ownerOnlyMail?: boolean }) {
   const [session, setSession] = useState<Session>()
   const [operators, setOperators] = useState<OperatorRow[]>([])
@@ -44,10 +44,14 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
   }
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget), email = String(form.get('email'))
+    const form = new FormData(event.currentTarget)
+    await sendInvite(String(form.get('email')), form.get('displayName'), form.get('role'))
+  }
+  // The normal invitation, also behind Re-invite: the same email, name and role.
+  async function sendInvite(email: string, displayName: unknown, role: unknown) {
     setLocalInvite(undefined); setInviteLink(undefined)
     try {
-      const result = await request('invite', { email, displayName: form.get('displayName'), role: form.get('role'), returnTo: '/app' }) as { delivery?: 'none' | 'failed'; signInUrl?: string; inviteUrl?: string; expiresAt?: number }
+      const result = await request('invite', { email, displayName, role, returnTo: '/app' }) as { delivery?: 'none' | 'failed'; signInUrl?: string; inviteUrl?: string; expiresAt?: number }
       // The mail could not reach them: the owner who invited them is handed the one-time link to pass on.
       if (result.inviteUrl && result.expiresAt) { setInviteLink({ email, url: result.inviteUrl, expiresAt: result.expiresAt }); setMessage('Saved. No email was sent.') }
       // A development mail provider sends nothing: say so rather than claim an invitation went out.
@@ -106,10 +110,12 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
       </form>}
       <h3>Operators</h3>
       <ul>{operators.map((operator) => <li key={operator.id}>
-        <p>{operator.email} · {operator.role} · {operator.status}</p>
+        <p>{operator.email} · {operator.role} · {operator.needsInvite ? 'needs a new invite' : operator.status}</p>
+        {operator.needsInvite ? <p>{operator.displayName} cannot sign in until they accept a new invitation{ownerOnlyMail && session.operator.role !== 'owner' ? '. Invitations are off for this tool.' : '.'}</p> : null}
+        {operator.needsInvite && (!ownerOnlyMail || session.operator.role === 'owner') ? <><button onClick={() => void sendInvite(operator.email, operator.displayName, operator.role)}>Re-invite</button>{' '}</> : null}
         {operator.signInUrl ? <a href={operator.signInUrl}>Sign in as {operator.displayName}</a> : null}{' '}
         <button onClick={() => { setSelected(operator.id); void refresh(operator.id).catch((error: Error) => setMessage(error.message)) }}>Show sessions</button>{' '}
-        {operator.status !== 'invited' ? <button onClick={() => void mutate('operator/status', { operatorId: operator.id, status: operator.status === 'active' ? 'inactive' : 'active' })}>{operator.status === 'active' ? 'Deactivate' : 'Reactivate'}</button> : null}
+        {operator.status !== 'invited' && !operator.needsInvite ? <button onClick={() => void mutate('operator/status', { operatorId: operator.id, status: operator.status === 'active' ? 'inactive' : 'active' })}>{operator.status === 'active' ? 'Deactivate' : 'Reactivate'}</button> : null}
         {session.operator.role === 'owner' ? <label> Role <select aria-label={`Role for ${operator.email}`} value={operator.role} onChange={(event) => void mutate('operator/role', { operatorId: operator.id, role: event.target.value })}><option value="member">Member</option><option value="admin">Admin</option><option value="owner">Owner</option></select></label> : null}
       </li>)}</ul>
     </> : null}

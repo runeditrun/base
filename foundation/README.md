@@ -48,8 +48,8 @@ Help, check, describe, doctor and stop do not select or acquire Node.
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
 Open that URL on this computer: the app opens signed in as the owner and
 finishes first-run setup at `/setup`. Treat the line as a credential.
-`dev --as PERSONA` starts as a persona or signed out. Legacy `dev --login`
-uses the same automatic sign-in. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
+`dev --as PERSONA` starts as a persona or signed out;
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
 app or settings. Development and demo mail is silently suppressed.
 
@@ -77,7 +77,7 @@ root, inspect the live queue with
 
 Use the setup prompt instead of `--owner-email` to enter the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
-signed in as the owner, including with legacy `dev --login`. No external
+signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout. No external
 email is sent in development or demo mode. Run the same
 commands from a composed foundation edition's root.
 

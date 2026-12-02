@@ -81,8 +81,8 @@ Help, check, describe, doctor and stop do not select or acquire Node.
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
 Open that URL on this computer: the app opens signed in as the owner and
 finishes first-run setup at `/setup`. Treat the line as a credential.
-`dev --as PERSONA` starts as a persona or signed out; legacy `dev --login`
-uses the same automatic entry. Until first-run
+`dev --as PERSONA` starts as a persona or signed out, and
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
 app or settings. Local dev and demo silently suppress mail.
@@ -111,7 +111,7 @@ root, inspect the live queue with
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
-signed in as the owner. Legacy `dev --login` uses the same automatic entry.
+signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout.
 Local dev and demo silently suppress mail. Stop `dev`
 with `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
@@ -195,6 +195,14 @@ that tool and lock:
 Lander-Regenerate: node src/base/contract-docs.mjs write
 Lander-Regenerate: node scripts/edition-authoring/cli.mjs lock
 ```
+
+After any change, run the one re-lock command last, after every regenerate
+command: `node scripts/edition-authoring/cli.mjs lock` (`pnpm run source:lock`
+where the edition declares it). It takes new files without `git add`, refreshes
+the digests in `rer-project.json` (a setup-manifest edit needs nothing else),
+rewrites `sources.lock.json` and prints what it changed. Then run the source
+check (`pnpm run source:check`) and commit the lock with the files it lists. Never
+edit a digest or the lock by hand.
 
 Do not infer provisioning from a command named `setup`, deployment from a push,
 or previews from a pull request. Those behaviours require actual scripts or

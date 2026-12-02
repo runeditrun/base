@@ -6,13 +6,14 @@ import {operatorPrerequisites} from './operator-prerequisites.mjs';
 import { localOperatorMailProvider, localOperatorSettings, prepareOperatorMail, repairOperatorMail } from './operator-settings.mjs';
 import { migrateOperator } from './operator-migrations.mjs';
 import { installOperator } from './operator-install.mjs';
+import { keepBranding } from './branding-file.mjs';
 import { join, delimiter } from 'node:path';
 
 export function operatorInstaller({ database, features, prepare, prepareData }) {
  const lifecycle=localInstaller({
   features, node: '22.20.0',
   failure: (error,{store})=>error instanceof LocalStateSafetyError ? store.redact(error.message) : undefined,
-  async prepare(context) { await prepareOperatorMail(context); context.localState = await selectLocalState(context.root); await privateDirectory(context.root, ['.wrangler', 'state']); await prepare?.(context); },
+  async prepare(context) { await prepareOperatorMail(context); context.localState = await selectLocalState(context.root); await privateDirectory(context.root, ['.wrangler', 'state']); await keepBranding(context.root, () => prepare?.(context)); },
   prepareData,
   guard: async ({ root }) => { await selectLocalState(root); },
   secrets: {

@@ -76,8 +76,9 @@ project pins and the pnpm store its dependencies link from.
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. With dev identity, `dev` prints `RER_OPEN`: open it on this computer
-and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` and
-`dev --login` keeps automatic entry; treat the line as a credential). Mail is
+and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` or
+`dev --as THEIR_EMAIL` on the running checkout signs in a persona or an invited
+member instead; treat the line as a credential). Mail is
 silently suppressed in local dev and demo.
 An invited person chooses **Sign in as <name>** in operator access or at
 `/signin` to open `/app` with their role. In a fresh local browser profile, open
@@ -184,6 +185,14 @@ line applies when the edition carries that tool and lock:
 Lander-Regenerate: node src/base/contract-docs.mjs write
 Lander-Regenerate: node scripts/edition-authoring/cli.mjs lock
 ```
+
+After any change, run the one re-lock command last, after every regenerate
+command: `node scripts/edition-authoring/cli.mjs lock` (`pnpm run source:lock`
+where the edition declares it). It takes new files without `git add`, refreshes
+the digests in `rer-project.json` (a setup-manifest edit needs nothing else),
+rewrites `sources.lock.json` and prints what it changed. Then run the source
+check (`pnpm run source:check`) and commit the lock with the files it lists. Never
+edit a digest or the lock by hand.
 
 Optimise total work, cost, elapsed time and owner attention to reach and keep the
 accepted product as capable agent development approaches zero cost. Trust the

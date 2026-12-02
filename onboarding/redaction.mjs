@@ -13,7 +13,7 @@ const CREDENTIAL_NAME = new RegExp(`(?:^|[_.-])(?:${CREDENTIAL_WORD})s?(?:$|[_.-
 // Keep camelCase matching separate: inline flag modifiers are unavailable in
 // Base's maintained Node 22 runtime. These names require a real case boundary.
 const CAMEL_CREDENTIAL_NAME = /[A-Za-z0-9](?:Token|Secret|Credential|Key|Pat|Dsn|Auth|Pass|Passwd|Password|Pwd|Signature|Sig|Cookie)s?(?:$|[_.-]|[A-Z0-9])/;
-const FIELD_NAME = '(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|secret|signature|sig|key|pat|dsn|auth|pass)';
+const FIELD_NAME = '(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|cookie|credential|secret|signature|sig|key|pat|dsn|auth|pass)';
 const DEV_FIELD = '(?<![A-Za-z0-9])rer-(?:dev|persona)';
 // A field name may follow `_` or `-` (DB_PASSWORD, client_secret, x-api-key),
 // but not a letter or digit inside an ordinary word.
@@ -22,7 +22,7 @@ const FIELD = '(?<![A-Za-z0-9])' + FIELD_NAME;
 // privateKey, dbPassword, AccountKey) match case-sensitively after a letter
 // or digit, including an acronym prefix (APIToken, AWSSecretKey).
 // Case-sensitive credential words still exclude ordinary "Tokens"/"keyboard".
-const CAMEL_SUFFIX = '(?:Token|Secret|Password|Passwd|Key|Pat|Dsn|Auth|Pass|Signature|Sig)';
+const CAMEL_SUFFIX = '(?:Token|Secret|Password|Passwd|Cookie|Credential|Key|Pat|Dsn|Auth|Pass|Signature|Sig)';
 const CAMEL_FIELD = '(?<=[A-Za-z0-9])' + CAMEL_SUFFIX;
 // Stream holds retain the preceding character. Flushing it would turn an
 // ambiguous camel suffix into a standalone field with different value rules.
@@ -52,7 +52,7 @@ const BARE_AUTH = '\\b(?:Bearer|Basic)\\s+(?=' + AUTH_CHAR + '*[0-9+=]|[A-Za-z0-
 // the rest of a Cookie or Set-Cookie header are private.
 const AUTH_PARAMS = '(?:[A-Za-z0-9_-]+=(?:"[^"\\r\\n]*"|[^\\s",<>]+)\\s*(?:,\\s*)?)+';
 const AUTH_HEADER = '\\b(?:Proxy-)?Authorization["\']?\\s*[=:]\\s*["\']?[A-Za-z][A-Za-z0-9_-]*\\s+(?:' + AUTH_PARAMS + '|[^\\s"\'<>]+)';
-const COOKIE_HEADER = '(?<![A-Za-z0-9_-])(?:Set-)?Cookie["\']?\\s*:\\s*(?:[^\\s=;,"\'<>]+=[^\\s;,"\'<>]*\\s*(?:;\\s*)?)+';
+const COOKIE_HEADER = '(?<![A-Za-z0-9_-])(?:Set-)?Cookie["\']?[^\\S\\r\\n]*:[^\\S\\r\\n]*[^\\r\\n]+';
 // Userinfo ends at the last @ before the path, query or fragment, so a password
 // may contain @. A password containing / is recognised when the text after the
 // first : is not a port; that password is bounded and never backtracked, so
@@ -68,7 +68,7 @@ const KNOWN_TOKEN = '(?<![A-Za-z0-9_])' + TOKEN_PREFIX + '[A-Za-z0-9_./+=-]+';
 const PATTERNS = new RegExp('(?:' + [
  AUTH_HEADER, BARE_AUTH,
  KNOWN_TOKEN,
- FIELD + FIELD_VALUE, COOKIE_HEADER,
+ COOKIE_HEADER, FIELD + FIELD_VALUE,
  USERINFO, SLASHED_USERINFO,
 ].join('|') + ')', 'gi');
 const CAMEL_PATTERN = new RegExp('(' + CAMEL_FIELD + ')["\']?\\s*[=:]\\s*' + NOT_FLAG + '(' + PRIVATE_VALUE + ')', 'g');

@@ -37,11 +37,21 @@ async function request(record, action, {timeoutMs=35000,signal}={}) {
   socket.once('close',()=>clearTimeout(timer));
   socket.on('connect',()=>socket.end(JSON.stringify({token:record.token,checkout:record.checkout,generation:record.generation,action})));
   socket.on('data',chunk=>{text+=chunk;if(text.length>16384)socket.destroy(Error('Invalid managed server reply.'));});
-  socket.on('end',()=>{try{const value=JSON.parse(text);if(value.token!==record.token||value.checkout!==record.checkout||value.generation!==record.generation)throw Error('Unverified checkout server');resolveRequest(value);}catch(error){reject(error);}});
+  // A server that closes without a reply has exited or failed mid-request: say so, never parse nothing.
+  socket.on('end',()=>{if(!text){reject(Object.assign(Error('The managed server closed the connection without a reply.'),{code:'NO_REPLY'}));return;}try{const value=JSON.parse(text);if(value.token!==record.token||value.checkout!==record.checkout||value.generation!==record.generation)throw Error('Unverified checkout server');resolveRequest(value);}catch(error){reject(error);}});
   socket.on('error',reject);
  });
 }
 export const serverStatus = record => request(record,'status');
+// A server that closed a stop without answering is given ten seconds to exit.
+async function stillRunning(owner){
+ for(const deadline=performance.now()+10000;;){
+  let live=true;try{live=await alive(owner);}catch{}
+  if(!live)return false;
+  if(performance.now()>=deadline)return true;
+  await delay(250);
+ }
+}
 
 // A new server starts only while this much memory is available. An idle dev
 // server holds 0.5-1.3 GiB (preview 0.4-0.8 GiB), so 1.5 GiB leaves room for the
@@ -163,7 +173,15 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
     await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
     process.stderr.write(`Dropped foreign or unverified ${mode} server entry for ${checkout}; no stop request was sent.\n`);continue;
    }
-   await request(record,'stop');
+   let reply;
+   try{reply=await request(record,'stop');}
+   catch(error){
+    // No answer: the server ended mid-stop (an older rer whose cleanup failed
+    // exits without replying) or is still cleaning up. Only its process says which.
+    if(await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) did not confirm the stop and is still running (${error.message}). Run ${stopInstruction(record)} again.`);
+    process.stderr.write(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) exited without confirming the stop; it is no longer running.\n`);
+   }
+   if(reply?.unclosed?.length)process.stderr.write(`The ${mode} server for ${checkout} stopped; its cleanup could not confirm that every helper process exited (${reply.unclosed.join('; ')}). Its lock and registry entry are released.\n`);
    await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
   }
  }

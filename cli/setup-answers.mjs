@@ -20,8 +20,13 @@ export async function savedSetupAnswers(project, model) {
  return Object.fromEntries(model.safeKeys.filter(key => Object.hasOwn(saved, key)).map(key => [key, saved[key]]));
 }
 
+// An answer the checkout's tracked files already hold is not saved (the adapter's
+// input defaults read them: a foundation seed's name and colour in src/branding.json).
+// The next setup reads it from those files, so a brand committed after this setup
+// wins over this setup's answer, and an answer given then wins over both.
 export async function rememberSetupAnswers(project, input) {
- const answers = Object.fromEntries(project.setupSeed.model.safeKeys.filter(key => typeof input[key] === 'string').map(key => [key, input[key]]));
+ const held = await project.adapter.input?.defaults?.(project.root) ?? {};
+ const answers = Object.fromEntries(project.setupSeed.model.safeKeys.filter(key => typeof input[key] === 'string' && input[key] !== held[key]).map(key => [key, input[key]]));
  const { privateDirectory, writePrivateFile } = await shared('private-files.mjs');
  await privateDirectory(project.root, ['.seed', 'installer']);
  await contained(project.root, path, { optional: true, privateFile: true });

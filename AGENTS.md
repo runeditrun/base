@@ -62,7 +62,8 @@ rer dev
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
-signed in as the owner, including with the legacy `dev --login` flag. For a composed
+signed in as the owner. To sign in as an invited member, run `rer dev --as THEIR_EMAIL`
+on the running checkout and open the `RER_OPEN` URL it prints. For a composed
 foundation, run the same commands from the runnable edition checkout root.
 
 The other supported operations are:
@@ -85,6 +86,8 @@ These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
 Archive restore requires an empty destination and explicit confirmation. Use
 the signed-in import door when bringing records in.
+Restored team members need a new invite (the members page shows **Re-invite**);
+`RUN-LOCALLY.md` says why.
 
 To prove a deployed tool's mail once, run `rer signin --mail` from the checkout that
 deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in
