@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g68db07e6",
+  "cliVersion": "0.2.176-dev.gd6fd9a56",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -61,7 +61,7 @@
     },
     "command-custody.mjs": {
       "source": "onboarding/command-custody.mjs",
-      "sha256": "9773b57f0061cf7093691ac3236d125fcbb314ea04df420222fdd575ee4aa462"
+      "sha256": "860255e6c6692f12d384dc740c5400acc1cf6eccae6203e09e21bda47f6f4082"
     },
     "command-diagnostics-view.mjs": {
       "source": "onboarding/command-diagnostics-view.mjs",
@@ -153,7 +153,7 @@
     },
     "local/operation.mjs": {
       "source": "onboarding/local/operation.mjs",
-      "sha256": "35c2049cb172e65e02740d4f27a65ceb56784d87daabbc1645e074cf09d9a45f"
+      "sha256": "a88bbf1cefd8501a538ad2eb118eba380163fefc34f0cfa2571b1596ea345dcd"
     },
     "local/owner.mjs": {
       "source": "onboarding/local/owner.mjs",
@@ -161,7 +161,7 @@
     },
     "local/process-table.mjs": {
       "source": "onboarding/local/process-table.mjs",
-      "sha256": "e72f5883257e54043fe9dd893b3f4c86bf6248e8485802f5aac1d8bf069a0828"
+      "sha256": "7998d9da3a3f7b38e663032941d0f5f0c9cbb79983a3a772fdc7043b93e1c0a4"
     },
     "local/recovery.mjs": {
       "source": "onboarding/local/recovery.mjs",
@@ -213,7 +213,7 @@
     },
     "owned-group.mjs": {
       "source": "onboarding/owned-group.mjs",
-      "sha256": "6af2fe618666eef1b4dcc9e066310f0c38cd03da4dcb7ebc7be6bcd656e41d87"
+      "sha256": "0de3859936917da14d6066df2b52f175dbf9dc059697a9444dae5620f482dcd8"
     },
     "package-manager-death.mjs": {
       "source": "onboarding/package-manager-death.mjs",
@@ -241,7 +241,7 @@
     },
     "process-cleanup.mjs": {
       "source": "onboarding/process-cleanup.mjs",
-      "sha256": "c412303d483ed39bacbb96450af936364b0e8cd8c3ec04b64f9a60f56bc237cf"
+      "sha256": "a6c0b81ead97db077314e5b616a422a2ae6670010d7387f2300c8859513647ae"
     },
     "process-diagnostics.mjs": {
       "source": "onboarding/process-diagnostics.mjs",
@@ -249,11 +249,11 @@
     },
     "process-scope.mjs": {
       "source": "onboarding/process-scope.mjs",
-      "sha256": "9e82ad978bc5f4969372938e00ba8a2fc8ba3c897df31ccfe43999ab80c7b34d"
+      "sha256": "9049460c94d905e8ad2882403c7b32e7c8de3502d848f6b2224a6d3f62cbd9c4"
     },
     "process-table.mjs": {
       "source": "onboarding/process-table.mjs",
-      "sha256": "0052ff76ac690681613b62d7ed7b5b9ad88b86d542e2567dead1477e6055fd21"
+      "sha256": "e4c4395532124a622565c29299ac3bd630d6e7590772ee37a480aa83f1e83937"
     },
     "process-tree.mjs": {
       "source": "onboarding/process-tree.mjs",
@@ -289,7 +289,7 @@
     },
     "queue.mjs": {
       "source": "onboarding/queue.mjs",
-      "sha256": "18b7a1001edaf195f7dac28674293c37d7cb9d1963286e958288bd78e5914d18"
+      "sha256": "29e51f8eb90daca1c4eadeba7f7f009fdb3831850afd5dcf234573e0cc520234"
     },
     "queued-entry.mjs": {
       "source": "onboarding/queued-entry.mjs",
@@ -671,7 +671,7 @@
     },
     "cli/business/permissions.mjs": {
       "source": "cli/business/permissions.mjs",
-      "sha256": "cff198274fc3270c7c7f5995a1b07e1805c7dd17c98268819d1b3150631a42aa"
+      "sha256": "fe4c5e8c0fe0d73ed07024f0b12e0640ec5f41721e6cbcd8ef068413c11446f0"
     },
     "cli/business/policy.mjs": {
       "source": "cli/business/policy.mjs",
@@ -727,7 +727,7 @@
     },
     "cli/business/state.mjs": {
       "source": "cli/business/state.mjs",
-      "sha256": "64ee87ace71966f2f2ab1980abd3b3cfe63041853f7504612dba2b2c80f94f04"
+      "sha256": "5235d01a3ada33b13a0571bfbe738c1aa15f372dd7dfb3d78cc7e6190c386fe7"
     },
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
@@ -1145,6 +1145,14 @@
       "source": "cli/lifecycle.mjs",
       "sha256": "16d3dfc9c921f596a3c5c1392503c3dd8ca6814124692f5e6176a58a425d6cae"
     },
+    "cli/linux-reaper.mjs": {
+      "source": "cli/linux-reaper.mjs",
+      "sha256": "64b966cf0f1247c44ae387dfcc73d6fd9f6a076e560150ab14e5486241f991bf"
+    },
+    "cli/linux-reaper.py": {
+      "source": "cli/linux-reaper.py",
+      "sha256": "597d1520f917987eb72aa76d16e8df4e6487b9244226163b271e5277e1db5938"
+    },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
       "sha256": "15876bdfad42f336c92f7b82a753ca09cb81c140694d099fc59ab421966b6b19"
@@ -1167,7 +1175,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "5b3ea0f83ef56033e1b891a517e1533b62629215b51190c48dacd2458c0e24c5"
+      "sha256": "6d84c40595e78a7b2ffa5266564211610c50aa5199b3f454dc0b9f48841538e8"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
@@ -1183,7 +1191,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "441afdd33dc79077fae69866ce5f15a2f88ce07a798a08d13fba6c62f9805c17"
+      "sha256": "ce7a12b6ca725d58f2213f9c982a4ca76117915529e766c876c84e19afdcf87c"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1387,7 +1395,7 @@
     },
     "cli/runtime-acquisition.mjs": {
       "source": "cli/runtime-acquisition.mjs",
-      "sha256": "ad77a0c28bfee935f2784a5f6b52fe35ba00c009c116947d454815ce2d6cb990"
+      "sha256": "7f5c1811e8bdb9024e78d404362db35a372985ce9aedbfbc335d0331903b55b1"
     },
     "cli/runtime-download.mjs": {
       "source": "cli/runtime-download.mjs",
@@ -1419,7 +1427,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "a6750908910db13fb8a5abf6fd26acd6d5de5ba0fa0c0c9927782c2aa6c54abd"
+      "sha256": "db04a5a847431f5dcfb15accdf4e3590970eefb3e11e5bec35ed85da47fed0e8"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
@@ -4315,7 +4323,7 @@
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
-      "sha256": "a89883e3bdf0d78de4f5a269c4bc50aff5038770f2312953dbaab60bf5f83cf2"
+      "sha256": "af876cd58d35a400df81d5fddb2a02cfd1025189c9d40bcea97169fa39a380b9"
     },
     "modules/job-queue/resources.mjs": {
       "source": "modules/job-queue/resources.mjs",

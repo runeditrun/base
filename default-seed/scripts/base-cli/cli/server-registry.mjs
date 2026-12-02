@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { processInfo } from '../modules/job-queue/processes.mjs';
+import { processInfo, replaced, unverifiedStart } from '../modules/job-queue/processes.mjs';
 import { identity, alive } from '../modules/job-queue/identity.mjs';
 import { socketPath } from '../modules/job-queue/socket-path.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
@@ -38,7 +38,13 @@ async function request(record, action, {timeoutMs=35000,signal}={}) {
   socket.on('connect',()=>socket.end(JSON.stringify({token:record.token,checkout:record.checkout,generation:record.generation,action})));
   socket.on('data',chunk=>{text+=chunk;if(text.length>16384)socket.destroy(Error('Invalid managed server reply.'));});
   // A server that closes without a reply has exited or failed mid-request: say so, never parse nothing.
-  socket.on('end',()=>{if(!text){reject(Object.assign(Error('The managed server closed the connection without a reply.'),{code:'NO_REPLY'}));return;}try{const value=JSON.parse(text);if(value.token!==record.token||value.checkout!==record.checkout||value.generation!==record.generation)throw Error('Unverified checkout server');resolveRequest(value);}catch(error){reject(error);}});
+  socket.on('end',()=>{
+   if(!text){reject(Object.assign(Error('The managed server closed the connection without a reply.'),{code:'NO_REPLY'}));return;}
+   let value;
+   try{value=JSON.parse(text);}catch{reject(Error('The managed server returned an incomplete or invalid reply.'));return;}
+   if(value?.token!==record.token||value?.checkout!==record.checkout||value?.generation!==record.generation){reject(Error('Unverified checkout server'));return;}
+   resolveRequest(value);
+  });
   socket.on('error',reject);
  });
 }
@@ -46,9 +52,21 @@ export const serverStatus = record => request(record,'status');
 // A server that closed a stop without answering is given ten seconds to exit.
 async function stillRunning(owner){
  for(const deadline=performance.now()+10000;;){
-  let live=true;try{live=await alive(owner);}catch{}
-  if(!live)return false;
-  if(performance.now()>=deadline)return true;
+  let live;
+  if(process.platform==='linux'){
+   // A closed control socket can precede process exit. Compare the recorded
+   // birth, so a replacement at the same PID never blocks this stop.
+   const current=await processInfo(owner.pid).catch(error=>{if(!error.processUnread)throw error;});
+   if(current===null||current?.zombie||current&&replaced(owner,current))return false;
+   if(current&&current.start===owner.start&&owner.start!==unverifiedStart)live=true;
+  }else{
+   try{live=await alive(owner);}catch{live=true;}
+   if(!live)return false;
+  }
+  if(performance.now()>=deadline){
+   if(live===undefined)throw refuse(`Could not verify whether the recorded server (PID ${owner.pid}) has exited. Inspect its process state and retry the stop.`);
+   return live;
+  }
   await delay(250);
  }
 }
@@ -141,7 +159,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
     // Fleet inspection is passive. In particular --stop never recovers an
     // abandoned runtime, nor grants custody to a replacement at a recycled PID.
     // Only a new start in the owning checkout may recover its dead owner's scope.
-    if(recover&&record.checkout===checkout&&record.owner?.checkout===checkout&&current===null&&record.runtime) {
+    if(recover&&record.checkout===checkout&&record.owner?.checkout===checkout&&(current===null||process.platform==='linux'&&current?.zombie)&&record.runtime) {
      const { shared }=await import('./shared.mjs');
      const { recoverCommand }=await shared('command-recovery.mjs');
      await recoverCommand(record.runtime);
@@ -169,7 +187,8 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    if(record.mode!==mode)throw refuse(`This checkout already owns ${description(record)}.`);
    // A status reply proves this root and generation before a stop request.
    try{await serverStatus(record);}
-   catch{
+   catch(error){
+    if(process.platform==='linux'&&await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) is still running. Its control socket did not confirm its identity (${error.message}). Run ${stopInstruction(record)} again.`);
     await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
     process.stderr.write(`Dropped foreign or unverified ${mode} server entry for ${checkout}; no stop request was sent.\n`);continue;
    }
@@ -181,8 +200,9 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
     if(await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) did not confirm the stop and is still running (${error.message}). Run ${stopInstruction(record)} again.`);
     process.stderr.write(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) exited without confirming the stop; it is no longer running.\n`);
    }
-   if(reply?.unclosed?.length)process.stderr.write(`The ${mode} server for ${checkout} stopped; its cleanup could not confirm that every helper process exited (${reply.unclosed.join('; ')}). Its lock and registry entry are released.\n`);
    await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
+   if(reply?.livePids?.length)throw refuse(`The ${mode} server for ${checkout} could not stop its helper processes (PID ${reply.livePids.join(', ')}). ${reply.unclosed.join('; ')}.`);
+   if(reply?.unclosed?.length)process.stderr.write(`The ${mode} server for ${checkout} stopped; its cleanup could not confirm that every helper process exited (${reply.unclosed.join('; ')}). Its lock and registry entry are released.\n`);
   }
  }
  async function reserve(mode,options) {

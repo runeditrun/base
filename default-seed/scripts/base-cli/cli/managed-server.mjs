@@ -79,14 +79,18 @@ export async function managedServer(project,options,out,{clock={}}={}){
  // with no init, an exited child nothing reaps stays in its group) must not keep
  // the checkout's operation lock, the registry entry or the stop reply: a stop
  // that never answered made the stopping rer parse an empty reply (SyntaxError).
- const unclosed=[];
+ const unclosed=[],livePids=new Set();
  const cleanup=()=>cleanupPromise??=(async()=>{
   scheduling.abort();clearTimeout(demoEnd);activity?.close();
   for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
-   try{await close();}catch(error){const text=String(error?.message??error);unclosed.push((store?store.redact(text):text).split('\n')[0].replace(/\.$/,''));}
+   try{await close();}catch(error){
+    for(const pid of error?.livePids??[])livePids.add(pid);
+    const text=String(error?.message??error);
+    unclosed.push((store?store.redact(text):text).split('\n')[0].replace(/\.$/,''));
+   }
   }
  })();
- const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return unclosed.length?{unclosed}:{};};
+ const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return unclosed.length?{unclosed,...(livePids.size?{livePids:[...livePids]}:{})}:{};};
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>{termination=name;void stop(name);} ]));
  for(const [name,handler]of handlers)process.on(name,handler);
  try{
