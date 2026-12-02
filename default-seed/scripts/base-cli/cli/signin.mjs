@@ -8,6 +8,8 @@ import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
 import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { secretChangeMessage } from './deploy-secret-error.mjs';
+import { savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
+import { OPERATOR_AS } from '../modules/deploy-kit/member-signin.mjs';
 
 // rer signin: the owner's way into a hosted install without mail. With the same
 // Cloudflare credentials that deployed it, rer writes a one-time grant (only its
@@ -15,6 +17,8 @@ import { secretChangeMessage } from './deploy-secret-error.mjs';
 // It never reaches a log, receipt or the deploy record; the Worker admits it only
 // for the recorded owner, once, within 15 minutes, and logs its use.
 export async function signinCommand(project, options, out, { fetch } = {}) {
+ if (options.as !== undefined && options.mail) throw invalid(`--as and --mail do not combine: --mail asks the tool to mail its owner. Run ${rerInvocation()} signin --as ${OPERATOR_AS} for a member's link.`);
+ if (options.as !== undefined && options.as !== OPERATOR_AS && !/^[^\s@<>'"\x00-\x1f]{1,128}@[^\s@<>'"\x00-\x1f]{1,120}\.[^\s@<>'"\x00-\x1f]{1,60}$/.test(options.as.trim())) throw invalid(`--as takes ${OPERATOR_AS} or the email of an active member of the deployment.`);
  if (options.mail) return (await import('./signin-mail.mjs')).signinMailCommand(project, options, out, { ...(fetch ? { fetch } : {}) });
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin needs a seed with an owner-account deploy declaration.`);
  const root = project.root, environment = options.environment ?? 'production';
@@ -27,11 +31,27 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
  const redaction = createRedaction();
  redaction.addSecrets([...(await settingKinds({ declaration, setupManifest: project.setupManifest })).privateValues(env), env.CLOUDFLARE_ACCOUNT_ID]);
  let result;
- try { result = await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
+ const signinAs = options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }) };
+ try { result = await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
  catch (error) { throw failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }); }
  const minutes = Math.round((result.expiresAt - Date.now()) / 60000);
+ if (signinAs) {
+  if (!options.json) out.human(`One-time sign-in link for ${result.email}, a ${result.role}, never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
+  return { member: result.email, role: result.role, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
+ }
  if (!options.json) out.human(`One-time sign-in link for the owner ${result.email}. It works once, only for that owner, and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
  return { owner: result.email, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
+}
+
+// The session secret the deployed Worker keys its email links with: the deploy's own
+// precedence (environment or --env-file, then the value rer kept for this environment).
+async function sessionSecret({ root, environment, declaration, adapter, env, again }) {
+ const binding = adapter?.hooks?.sessionSecretKey ?? 'SESSION_SECRET';
+ const item = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(entry => entry?.binding === binding);
+ if (!item) throw refuse(`This seed's deployment declares no ${binding}, so ${rerInvocation()} signin --as cannot issue a member's link for it.`);
+ const value = env[item.environment]?.trim() || (await savedSecrets(root, environment))[binding];
+ if (!value) throw missing(`${rerInvocation()} signin --as needs the ${binding} this checkout kept when it deployed ${environment} (${savedSecretsFile(environment)}). Run it from the checkout that deployed it, or set ${item.environment} in an --env-file, then run ${again} again.`);
+ return value;
 }
 
 function failure(error, { environment, deploy, again, adapter, redact }) {
@@ -48,6 +68,14 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
   return refuse(redact(`The ${environment} deployment signs owners in through the seed's own sign-in flow. ${path ? `Open ${destination} to sign in.` : `Open ${destination} for the seed's owner recovery.`} ${rerInvocation()} signin cannot issue a link for this seed.`));
  }
  if (code === 'owner-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds an owner sign-in table, so rer cannot tell which one signs in the owner. Nothing was written.`);
+ if (code === 'member-signin-unsupported') return refuse(redact(`The ${environment} deployment signs people in through the seed's own accounts, not Base operator-auth's email links, so ${rerInvocation()} signin --as cannot issue a member's link for this seed. Nothing was written.`));
+ if (code === 'member-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds a sign-in link table, so rer cannot tell which one signs people in. Nothing was written.`);
+ if (code === 'member-not-found') return refuse(redact(`No one with the email ${error.email} is a member of the ${environment} deployment. Use ${rerInvocation()} signin --as operator, or have an owner add them in the app first. Nothing was written.`));
+ if (code === 'member-is-owner') return refuse(redact(`${error.email} is an owner of the ${environment} deployment; --as signs in members only. ${rerInvocation()} signin without --as gives the owner's link. Nothing was written.`));
+ if (code === 'member-not-active') return refuse(redact(error.status === 'invited'
+  ? `${error.email} has not accepted their invitation to the ${environment} deployment, so rer issues no link for them. Nothing was written.`
+  : `${error.email} is ${error.status} on the ${environment} deployment, so rer issues no link for them; only an owner can reactivate them. Nothing was written.`));
+ if (code === 'member-link-refused') return refuse(redact(`The ${environment} deployment's own confirmation page refused the member link rer wrote (${error.status}), most likely because ${savedSecretsFile(environment)} no longer holds the session secret the live Worker uses. rer withdrew the link; nothing else changed.`));
  if (code === 'owner-not-claimed') return refuse(`No owner has claimed the ${environment} deployment yet. Run ${rerInvocation()} deploy --environment ${environment}: it claims the owner. Nothing was written.`);
  const shown = /^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed';
  const cause = providerFailure(error, redact) ?? localFailure(error, redact, shown);

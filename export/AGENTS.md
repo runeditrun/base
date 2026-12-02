@@ -100,6 +100,11 @@ rer deploy
 rer describe
 ```
 
+To see a deployed install's signed-in pages without the owner, run
+`rer signin --as operator --environment NAME` from the checkout that deployed it:
+`RER_OPEN` carries a one-time link for a member account rer keeps for agents,
+never the owner, so it opens past the owner's first run and leaves `/setup` to the owner.
+
 To back up and restore this installation, use:
 
 ```sh
