@@ -562,6 +562,10 @@ Heavy verbs alone accept `--no-queue`, only with `CI=true`. Synthesized install
 child CI does not change the original decision. Inspection/help,
 stop and reset inventory/removal do not start a heavy job or application.
 
+Before the seed's verification target, `verify` resolves the Vite configuration
+in development mode and checks reachable source imports. It names the importer
+and any path blocked by Vite's serving rules before the production build runs.
+
 After the seed's verification target, `verify` runs two checks on the production
 build served as `rer deploy` hosts it: `hosted-output.mjs` (built files and the deploy
 identity) and `hydration/` (page sections hydrate as separate units; split into
