@@ -43,7 +43,7 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
  const pages = new Map();
  await check('signed-out entry', async () => {
-  await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages });
+  await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages, verb: 'smoke' });
   return { paths, detail: `${paths.map(path => `${path} ${pages.get(path)?.status ?? 'answered'}`).join(', ')}, no server error` };
  });
  if (options.companyName === undefined) await check('company name', async () => ({ ran: false, detail: `not checked: pass --company-name NAME to check that the signed-out entry shows it` }));
@@ -69,7 +69,7 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
  const run = randomBytes(4).toString('hex');
  say(`Core job (${smoke.as}): ${smoke.job}`);
  const signedIn = [smoke.as, ...[...smoke.steps, ...(smoke.cleanup ?? [])].map(step => step.as)].includes('signed-in');
- let session, sessionNote;
+ let session, closing;
  if (signedIn) {
   try { session = await smokeSession(project, { ...options, environment }, origin, { fetch }); }
   catch (error) {
@@ -78,13 +78,26 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
    return { ok: false, as: smoke.as, run, session: { ok: false, detail }, steps: [], cleanup: [], created: [], removed: [], left: [] };
   }
   say(`PASS sign-in: ${session.member} (role ${session.role}), rer's smoke account${session.created ? ', added on this first run; it stays in the team list, inactive between runs' : session.reopened ? ', reopened for this run' : ''}`);
+  if (session.wasActive) say(`NOTE: rer's smoke account was already active (left so by a run that did not finish, or reactivated by an owner); this run closes it.`);
  }
+ // Ctrl-C or a stop signal ends the steps; cleanup and the account's close still run. A second one stops at once.
+ const interrupt = new AbortController(), stop = () => interrupt.abort();
+ process.once('SIGINT', stop); process.once('SIGTERM', stop);
  let outcome;
- try { outcome = await runSmokeSteps({ smoke, origin, run, session, fetch }); }
- finally { if (session) sessionNote = await session.close(); }
+ try { outcome = await runSmokeSteps({ smoke, origin, run, session, fetch, signal: interrupt.signal }); }
+ finally {
+  if (session) closing = await session.close();
+  process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
+ }
  for (const step of [...outcome.steps, ...outcome.cleanup]) say(`${step.ok ? (step.ran ? 'PASS' : 'NOT RUN') : (step.ran === false ? 'NOT RUN' : 'FAIL')} ${step.name}${step.request ? ` (${step.request}${step.ran ? `, ${step.seconds} s` : ''})` : ''}: ${step.detail}`);
- if (session) say(`Smoke account: ${sessionNote}.`);
- return { as: smoke.as, run, ...(session ? { session: { member: session.member, role: session.role, created: session.created, ended: sessionNote } } : {}), ...outcome };
+ const left = [...outcome.left];
+ if (session) {
+  say(`${closing.closed ? 'PASS' : 'FAIL'} smoke account: ${closing.note}.`);
+  if (!closing.closed) left.push(`rer's smoke account ${session.member} may still be ACTIVE`);
+ }
+ if (interrupt.signal.aborted) say('INTERRUPTED: the remaining steps were not run; cleanup ran.');
+ return { as: smoke.as, run, ...(session ? { session: { member: session.member, role: session.role, created: session.created, reopened: session.reopened, wasActive: session.wasActive, closed: closing.closed, ended: closing.note } } : {}),
+  ...outcome, ok: outcome.ok && (!session || closing.closed) && !interrupt.signal.aborted, left, ...(interrupt.signal.aborted ? { interrupted: true } : {}) };
 }
 
 const seconds = from => Math.round((performance.now() - from) / 10) / 100;

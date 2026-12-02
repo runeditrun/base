@@ -389,7 +389,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
   const id = url.pathname.split('/')[3];
   if (method === 'POST') { const item = { id: `i${items.size + 1}`, ...JSON.parse(init.body), by: session.operator.email }; items.set(item.id, item); return Response.json(item, { status: 201 }); }
   if (method === 'DELETE') return items.delete(id) ? new Response(null, { status: 204 }) : Response.json({ error: 'not found' }, { status: 404 });
-  if (broken) return Response.json({ error: 'boom' }, { status: 500 });
+  if (broken && items.has(id)) return Response.json({ error: 'boom' }, { status: 500 });
   return items.has(id) ? Response.json(items.get(id)) : Response.json({ error: 'not found' }, { status: 404 });
  };
  const run = async (...args) => {
@@ -427,12 +427,24 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.match(step.detail, /HTTP 500.*boom/);
  assert.deepEqual([failed.result.coreJob.removed.length, items.size], [1, 0]);
  assert.equal((await account()).status, 'inactive');
- // A declaration that would leave a record behind is refused before any request.
+ // An owner who changes rer's smoke account keeps that choice: the next run signs nothing in.
+ await h.db.prepare("UPDATE oa_operators SET version=version+1 WHERE email='smoke@rer.invalid'").run();
+ const kept = await run();
+ assert.equal(kept.exit, 1);
+ assert.match(kept.result.coreJob.session.detail, /not as rer smoke last left it/);
+ assert.deepEqual([(await account()).status, items.size], ['inactive', 0]);
+ // Declarations that would leave a record behind, or write to one this run did not create, are refused before any request.
  seen.length = 0;
- await declare({ ...smoke, cleanup: [] });
- const refused = await run();
- assert.equal(refused.exit, 1);
- assert.match(refused.error.message, /no cleanup step removes it/);
+ for (const [declaration, refusal] of [
+  [{ ...smoke, cleanup: [] }, /no cleanup step removes it/],
+  [{ ...smoke, steps: [...smoke.steps, { name: 'write elsewhere', method: 'POST', path: '/api/items', body: { name: 'Jane Real' } }] }, /writes without creating a TEST record/],
+  [{ ...smoke, cleanup: [...smoke.cleanup, { name: 'remove another', method: 'DELETE', path: '/api/items/42', removes: 'item 42' }] }, /writes without naming a TEST record/],
+ ]) {
+  await declare(declaration);
+  const refused = await run();
+  assert.equal(refused.exit, 1);
+  assert.match(refused.error.message, refusal);
+ }
  assert.deepEqual(seen, []);
  // A seed with no declaration gets the generic checks and says so.
  await writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ ...JSON.parse(await readFile(join(h.root, 'OPERATIONS.json'), 'utf8')), smoke: undefined }));

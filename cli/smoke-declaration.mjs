@@ -10,9 +10,13 @@ import { RerError } from './errors.mjs';
 // Strings may carry {origin}, {run}, {test} (the TEST mark), {email} (a reserved
 // address no one receives) and every name a step saves.
 // The data rules are checked here, before any request:
-// - a step that saves a record's id names the record (record) and writes the TEST mark;
+// - every write acts only on this run's TEST records: a step that writes either creates
+//   one (save + record + the TEST mark {test}) or names a saved id in its path, and every
+//   cleanup write names a saved id in its path;
 // - every saved name is used by a cleanup step that says what it removes (a later
 //   cleanup step may read the removal back);
+// - nothing writes under /auth/: the smoke account never manages people or sign-in;
+// - only reads are asked again (retry): a repeated write could create a second record;
 // - no literal email address: {email} is the only address a step can write.
 export const SMOKE_AS = ['signed-in', 'signed-out'];
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -37,8 +41,11 @@ export function validateSmoke(smoke) {
  const steps = smoke.steps ?? [], cleanup = smoke.cleanup ?? [];
  if (!steps.length) throw invalid('steps lists at least one request.');
  const saved = new Set();
+ const write = step => !['GET', 'HEAD'].includes(step.method);
+ const ownRecord = step => placeholders(step.path).some(name => saved.has(name));
  for (const [index, step] of steps.entries()) {
   checkStep(step, `steps[${index}]`, saved);
+  if (write(step) && !step.save && !ownRecord(step)) throw invalid(`steps[${index}] writes without creating a TEST record (save, record, {test}) or naming one this run saved in its path.`);
   if (step.removes !== undefined) throw invalid(`steps[${index}] cannot remove records; removals belong in cleanup.`);
   if (step.save) {
    if (typeof step.record !== 'string' || !step.record.trim()) throw invalid(`steps[${index}] saves ${Object.keys(step.save).join(', ')}, so it names the record it creates (record).`);
@@ -49,6 +56,7 @@ export function validateSmoke(smoke) {
  for (const [index, step] of cleanup.entries()) {
   checkStep(step, `cleanup[${index}]`, saved);
   if (step.save !== undefined || step.record !== undefined) throw invalid(`cleanup[${index}] removes records; it creates none.`);
+  if (write(step) && !ownRecord(step)) throw invalid(`cleanup[${index}] writes without naming a TEST record this run saved in its path.`);
   if (step.removes !== undefined && (typeof step.removes !== 'string' || !step.removes.trim())) throw invalid(`cleanup[${index}] removes says in plain words what it removes.`);
  }
  for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step using {${name}} with removes).`);
@@ -59,8 +67,10 @@ function checkStep(step, where, saved) {
  if (!isObject(step) || Object.keys(step).some(key => !STEP_KEYS.includes(key))) throw invalid(`${where} takes only ${STEP_KEYS.join(', ')}.`);
  if (typeof step.name !== 'string' || !step.name.trim() || step.name.length > 120) throw invalid(`${where} has a name of at most 120 characters.`);
  if (!METHODS.includes(step.method)) throw invalid(`${where} method is one of ${METHODS.join(', ')}.`);
- if (typeof step.path !== 'string' || !step.path.startsWith('/') || step.path.startsWith('//') || step.path.length > 2048 || /[\\\s#]/.test(step.path)) throw invalid(`${where} path is a same-origin path such as /api/items.`);
+ if (typeof step.path !== 'string' || !step.path.startsWith('/') || step.path.startsWith('//') || step.path.length > 2048 || /[\\\s#]/.test(step.path) || /(?:^|\/)\.{1,2}(?:[/?]|$)|%2e/i.test(step.path)) throw invalid(`${where} path is a plain same-origin path such as /api/items, without dot segments.`);
  if (step.as !== undefined && !SMOKE_AS.includes(step.as)) throw invalid(`${where} as is ${SMOKE_AS.join(' or ')}.`);
+ if (!['GET', 'HEAD'].includes(step.method) && /^\/auth(?:\/|$)/i.test(step.path)) throw invalid(`${where} writes under /auth/; the smoke account never manages people or sign-in.`);
+ if (step.retry !== undefined && !['GET', 'HEAD'].includes(step.method)) throw invalid(`${where} retries a write; only reads are asked again, since a repeated write could create a second record.`);
  if (step.body !== undefined && (['GET', 'HEAD'].includes(step.method) || !isObject(step.body) && !Array.isArray(step.body))) throw invalid(`${where} body is a JSON object or list, and only on a request that writes.`);
  if (step.body !== undefined && JSON.stringify(step.body).length > 16384) throw invalid(`${where} body is at most 16 KiB.`);
  if (strings([step.path, step.body]).some(value => /[^\s"'<>{}@]+@[^\s"'<>{}@]+\.[a-z]{2,}/i.test(value))) throw invalid(`${where} writes a literal email address; use {email}, a reserved address no one receives.`);

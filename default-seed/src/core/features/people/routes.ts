@@ -22,6 +22,7 @@ const personInput = z.object({ name: z.string().trim().min(1).max(200), email: z
 const noteInput = z.object({ body: z.string().trim().min(1).max(10_000) }).strict()
 const erasureInput = z.object({ confirmation: z.string().max(200) }).strict()
 const MAX_FILE_BYTES = 10 * 1024 * 1024
+const reservedDomain = (email: string) => /\.(?:invalid|test|example|localhost)$|@example\.(?:com|net|org)$/i.test(email.trim())
 // A queued continuation picks up whatever one request could not finish.
 const REQUEST_BUDGET_MS = 20_000
 
@@ -186,7 +187,8 @@ export function peopleRoutes() {
     const create = async () => {
       const id = await createPerson(context.env.DB, actor, person, undefined, id => fields.saveStatements(PERSON_FIELDS, id, values.values))
       await personRecordEvent(context.env, context.get('session').operator, 'person.created', id)
-      const mail = context.env.MAIL_FROM ? operatorMail(context.env) : undefined
+      // Reserved example and test domains (RFC 2606, such as rer smoke's TEST people) receive no mail.
+      const mail = context.env.MAIL_FROM && !reservedDomain(parsed.data.email) ? operatorMail(context.env) : undefined
       if (mail) await mail.send({ deliveryId: newUlid(), from: context.env.MAIL_FROM!, to: [parsed.data.email], subject: 'You were added',
         text: `Hello ${parsed.data.name}, an operator added you to this workspace.`, html: '', headers: {} })
       return { result: { id } }

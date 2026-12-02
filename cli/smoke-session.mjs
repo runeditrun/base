@@ -1,39 +1,41 @@
 import { mintSignin } from './signin.mjs';
-import { SMOKE_AS } from '../modules/deploy-kit/member-signin.mjs';
+import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
 
 // The session a smoke's signed-in steps run as: rer smoke's own account
-// (smoke@rer.invalid, an admin, never the owner), which rer opens for the run with
-// the Cloudflare credentials that deployed the environment and closes after it.
-// The one-time link is redeemed at once through the tool's own /auth/confirm and is
-// never printed or saved. close() signs out through /auth/signout, then sets the
-// account inactive with its sessions and unused links revoked.
+// (smoke@rer.invalid, an admin, never the owner; modules/deploy-kit/smoke-account.mjs),
+// which rer opens for the run with the Cloudflare credentials that deployed the
+// environment and closes after it. The one-time link is redeemed at once at the
+// deployment's own /auth/confirm on the origin the smoke checks, and is never printed or
+// saved. A failed mint closes the account itself; a failed redemption closes it here.
+// close() signs out through /auth/signout, then sets the account inactive with its
+// sessions and unused links revoked, and returns { closed, note }.
 export async function smokeSession(project, options, origin, { fetch = globalThis.fetch } = {}) {
  const quiet = { human() {} };
  const browser = { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
  const shut = async () => {
-  try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })).closed ? 'the account is inactive again' : 'no active smoke account was found to close'; }
-  catch (error) { return `the account could NOT be set inactive (${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 200)})`; }
+  try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })); }
+  catch (error) { return { closed: false, note: `the account could NOT be set inactive (${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 200)})` }; }
  };
- const minted = await mintSignin(project, { ...options, as: SMOKE_AS, json: true }, quiet, { fetch });
+ const minted = await mintSignin(project, { ...options, as: SMOKE_AS, json: true }, quiet, { fetch, origin });
  let cookie;
  try {
   const link = new URL(minted.link);
-  if (link.origin !== origin) throw new Error(`the sign-in link names ${link.origin}, not the deployed origin ${origin}`);
+  if (link.origin !== origin || link.pathname !== '/auth/confirm') throw new Error(`the sign-in link names ${link.origin}${link.pathname}, not ${origin}/auth/confirm`);
   let response;
   try {
-   response = await fetch(new URL(link.pathname, origin), { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15000),
+   response = await fetch(new URL('/auth/confirm', origin), { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15000),
     headers: { 'content-type': 'application/json', accept: 'application/json', ...browser }, body: JSON.stringify({ token: link.searchParams.get('token') }) });
-  } catch { throw new Error(`${origin}${link.pathname} did not answer the sign-in`); }
+  } catch { throw new Error(`${origin}/auth/confirm did not answer the sign-in`); }
   await response.body?.cancel().catch(() => {});
   cookie = response.headers.getSetCookie().map(value => value.split(';', 1)[0]).filter(pair => /=./.test(pair)).join('; ');
-  if (response.status !== 303 || !cookie) throw new Error(`${link.pathname} answered HTTP ${response.status} without a session`);
+  if (response.status !== 303 || !cookie) throw new Error(`/auth/confirm answered HTTP ${response.status} without a session`);
  } catch (error) {
   // The account was opened for this run: it does not stay open because the sign-in failed.
-  error.message = `${error.message}; ${await shut()}`;
+  error.message = `${error.message}; ${(await shut()).note}`;
   throw error;
  }
  return {
-  cookie, member: minted.email, role: minted.role, created: minted.created, reopened: minted.reopened,
+  cookie, member: minted.email, role: minted.role, created: minted.created, reopened: minted.reopened, wasActive: minted.wasActive,
   async close() {
    let out;
    try {
@@ -42,7 +44,8 @@ export async function smokeSession(project, options, origin, { fetch = globalThi
     await answer.body?.cancel().catch(() => {});
     out = answer.status >= 200 && answer.status < 300 ? 'signed out' : `sign-out answered HTTP ${answer.status}`;
    } catch { out = 'sign-out did not answer'; }
-   return `${out}; ${await shut()}`;
+   const { closed, note } = await shut();
+   return { closed, note: `${out}; ${note}` };
   },
  };
 }

@@ -1,86 +1,114 @@
 import { placeholders } from './smoke-declaration.mjs';
 
-// Runs a validated deploy.smoke against one origin. Each step is one request
-// through the seed's own routes, as its pages (or a customer's browser, for
-// signed-out steps) would send it. When a step fails the rest are not run, and
-// every cleanup step whose records were created runs whatever happened.
-export async function runSmokeSteps({ smoke, origin, run, session, fetch = globalThis.fetch, clock = () => performance.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+// Runs a validated OPERATIONS.json smoke against one origin. Each step is one request
+// through the seed's own routes, as its pages (or a customer's browser, for signed-out
+// steps) would send it; a write carries an Idempotency-Key unique to the run and step.
+// When a step fails, or `signal` aborts (an interrupted run), the rest are not run, and
+// every cleanup step whose records exist runs whatever happened. A create that failed
+// after the server may have acted is cleaned up by the id in its answer, or reported
+// as possibly created.
+export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch = globalThis.fetch, clock = () => performance.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
  const values = { origin, run, test: `TEST rer smoke ${run}`, email: `smoke-${run}@rer.invalid` };
  const steps = [], created = [], removed = [], left = [];
- let failed = false;
- for (const step of smoke.steps) {
-  if (failed) { steps.push({ name: step.name, ok: false, ran: false, detail: 'not run: an earlier step failed' }); continue; }
-  const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep });
+ let stopped = false;
+ for (const [index, step] of smoke.steps.entries()) {
+  if (stopped || signal?.aborted) { steps.push({ name: step.name, ok: false, ran: false, detail: signal?.aborted ? 'not run: the run was interrupted' : 'not run: an earlier step failed' }); stopped = true; continue; }
+  const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, signal, key: `rer-smoke-${run}-${index}` });
   steps.push(result);
-  if (!result.ok) { failed = true; continue; }
-  if (step.record) created.push(fill(step.record, values));
+  if (!result.ok) stopped = true;
+  if (step.record && result.created === 'yes') created.push(fill(step.record, values));
+  else if (step.record && result.created === 'maybe') left.push(`possibly created: ${fill(step.record, values)} (the answer named no id to remove it by)`);
  }
- const cleanup = [];
- for (const step of smoke.cleanup ?? []) {
-  const missing = placeholders([step.path, step.body]).filter(name => !(name in values));
+ const cleanup = [], removals = [];
+ for (const [index, step] of (smoke.cleanup ?? []).entries()) {
+  const names = placeholders([step.path, step.body]).filter(name => !['origin', 'run', 'test', 'email'].includes(name));
+  const missing = names.filter(name => !(name in values));
   if (missing.length) { cleanup.push({ name: step.name, ok: true, ran: false, detail: `not run: nothing to remove ({${missing.join('}, {')}} was never created)` }); continue; }
-  const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep });
+  const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, key: `rer-smoke-${run}-cleanup-${index}` });
   cleanup.push(result);
-  if (step.removes) (result.ok ? removed : left).push(fill(step.removes, values));
-  else if (!result.ok) left.push(`unconfirmed: ${step.name}`);
+  if (step.removes) {
+   const text = fill(step.removes, values);
+   if (result.ok) { removed.push(text); removals.push({ text, names }); } else left.push(text);
+  } else if (!result.ok) {
+   // A read-back that fails leaves the removal it checks unconfirmed.
+   for (const removal of removals.filter(item => item.names.some(name => names.includes(name)) && removed.includes(item.text))) {
+    removed.splice(removed.indexOf(removal.text), 1);
+    left.push(`${removal.text} (its removal was not confirmed: ${step.name})`);
+   }
+  }
  }
- return { ok: !failed && cleanup.every(step => step.ok), steps, cleanup, created, removed, left, test: values.test, email: values.email };
+ return { ok: !stopped && !signal?.aborted && cleanup.every(step => step.ok) && !left.length, steps, cleanup, created, removed, left, test: values.test, email: values.email };
 }
 
-async function runStep(step, { smoke, values, origin, session, fetch, clock, sleep }) {
+async function runStep(step, { smoke, values, origin, session, fetch, clock, sleep, signal, key }) {
  const started = clock(), deadline = started + (step.retry?.seconds ?? 0) * 1000;
  const as = step.as ?? smoke.as, path = fill(step.path, values, encodeURIComponent);
  const url = new URL(path, origin);
  const base = { name: step.name, request: `${step.method} ${url.pathname}`, as };
- if (url.origin !== origin) return { ...base, ok: false, ran: false, seconds: 0, detail: 'the path left the deployed origin' };
+ // The request goes exactly where the declaration says: no other origin, no dot segments resolved away.
+ if (url.origin !== origin || url.pathname + url.search !== path) return { ...base, ok: false, ran: false, seconds: 0, detail: `the filled path ${JSON.stringify(path.slice(0, 120))} is not a plain path on the deployed origin` };
  if (as === 'signed-in' && !session?.cookie) return { ...base, ok: false, ran: false, seconds: 0, detail: 'no signed-in session to send it with' };
  let attempts = 0, outcome;
  while (true) {
   attempts++;
-  outcome = await attempt(step, { url, origin, as, session, values, fetch });
+  outcome = await attempt(step, { url, origin, as, session, values, fetch, signal, key });
   // A refusal that asking again cannot change (a 4xx other than not-yet-there or busy) ends the step at once.
-  if (outcome.ok || clock() + 2000 > deadline || final(outcome.status)) break;
+  if (outcome.ok || clock() + 2000 > deadline || final(outcome.status) || signal?.aborted) break;
   await sleep(2000);
  }
- if (outcome.ok) for (const [name, pointer] of Object.entries(step.save ?? {})) values[name] = outcome.saved[name];
- return { ...base, ok: outcome.ok, ran: true, status: outcome.status, seconds: round((clock() - started) / 1000), ...(attempts > 1 ? { attempts } : {}), detail: outcome.detail };
+ const savedIds = Object.keys(step.save ?? {});
+ let created;
+ if (savedIds.length) {
+  // A create that may have acted (any answer but a refusal, or none) is cleaned up by the id it named.
+  const acted = outcome.ok || outcome.status === null || outcome.status < 400 || outcome.status >= 500;
+  const ids = savedIds.every(name => name in outcome.saved) ? outcome.saved : null;
+  if (ids && acted) for (const name of savedIds) values[name] = ids[name];
+  created = ids && acted ? 'yes' : acted ? 'maybe' : 'no';
+ }
+ return { ...base, ok: outcome.ok, ran: true, status: outcome.status, seconds: round((clock() - started) / 1000), ...(attempts > 1 ? { attempts } : {}), ...(created ? { created } : {}), detail: outcome.detail };
 }
 
-async function attempt(step, { url, origin, as, session, values, fetch }) {
+async function attempt(step, { url, origin, as, session, values, fetch, signal, key }) {
  const headers = { accept: 'application/json, text/html;q=0.9', 'cache-control': 'no-cache' };
- // A write carries the headers the app's own page sends from its origin.
- if (!['GET', 'HEAD'].includes(step.method)) Object.assign(headers, { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' });
+ // A write carries the headers the app's own page sends from its origin, and a key that makes a repeat harmless.
+ if (!['GET', 'HEAD'].includes(step.method)) Object.assign(headers, { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'idempotency-key': key });
  if (step.body !== undefined) headers['content-type'] = 'application/json';
  if (as === 'signed-in') headers.cookie = session.cookie;
+ const timeout = AbortSignal.timeout(60000);
  let response;
  try {
-  response = await fetch(url, { method: step.method, redirect: 'manual', headers, signal: AbortSignal.timeout(15000),
+  response = await fetch(url, { method: step.method, redirect: 'manual', headers, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
    ...(step.body === undefined ? {} : { body: JSON.stringify(fillValue(step.body, values)) }) });
  } catch (error) {
-  return { ok: false, status: null, detail: `no answer (${error?.name === 'TimeoutError' ? 'timed out after 15 s' : 'network failure'})` };
+  return { ok: false, status: null, saved: {}, detail: `no answer (${signal?.aborted ? 'the run was interrupted' : error?.name === 'TimeoutError' ? 'timed out after 60 s' : 'network failure'})` };
  }
  const text = await capped(response);
  let json;
  try { json = JSON.parse(text); } catch { json = undefined; }
- const expected = step.expect?.status === undefined ? null : [step.expect.status].flat();
- const said = words(json, text);
- if (expected ? !expected.includes(response.status) : response.status < 200 || response.status > 299) return { ok: false, status: response.status, detail: `answered HTTP ${response.status}, expected ${expected ? expected.join(' or ') : 'a 2xx'}${said ? `: ${said}` : ''}` };
- for (const [pointer, want] of Object.entries(step.expect?.json ?? {})) {
-  const got = read(json, pointer), target = fillValue(want, values);
-  if (got === undefined || (target !== '*' && JSON.stringify(got) !== JSON.stringify(target))) return { ok: false, status: response.status, detail: `${pointer} is ${got === undefined ? 'missing' : JSON.stringify(got).slice(0, 120)}, expected ${target === '*' ? 'a value' : JSON.stringify(target).slice(0, 120)}` };
- }
- if (step.expect?.text !== undefined && !text.includes(fill(step.expect.text, values))) return { ok: false, status: response.status, detail: `the answer does not contain "${fill(step.expect.text, values).slice(0, 120)}"` };
  const saved = {};
+ let unsaved;
  for (const [name, pointer] of Object.entries(step.save ?? {})) {
   const value = read(json, pointer);
-  if (typeof value !== 'string' && typeof value !== 'number' || String(value).length > 512) return { ok: false, status: response.status, detail: `the answer has no id at ${pointer} to save as {${name}}` };
+  if (!usableId(value)) { unsaved ??= `the answer has no usable id at ${pointer} to save as {${name}}`; continue; }
   saved[name] = value;
  }
+ const expected = step.expect?.status === undefined ? null : [step.expect.status].flat();
+ const said = words(json, text);
+ const failed = detail => ({ ok: false, status: response.status, saved, detail });
+ if (expected ? !expected.includes(response.status) : response.status < 200 || response.status > 299) return failed(`answered HTTP ${response.status}, expected ${expected ? expected.join(' or ') : 'a 2xx'}${said ? `: ${said}` : ''}`);
+ for (const [pointer, want] of Object.entries(step.expect?.json ?? {})) {
+  const got = read(json, pointer), target = fillValue(want, values);
+  if (got === undefined || (target !== '*' && JSON.stringify(got) !== JSON.stringify(target))) return failed(`${pointer} is ${got === undefined ? 'missing' : JSON.stringify(got).slice(0, 120)}, expected ${target === '*' ? 'a value' : JSON.stringify(target).slice(0, 120)}`);
+ }
+ if (step.expect?.text !== undefined && !text.includes(fill(step.expect.text, values))) return failed(`the answer does not contain "${fill(step.expect.text, values).slice(0, 120)}"`);
+ if (unsaved) return failed(unsaved);
  return { ok: true, status: response.status, saved, detail: `HTTP ${response.status}${Object.keys(saved).length ? `, saved ${Object.entries(saved).map(([name, value]) => `${name}=${String(value).slice(0, 80)}`).join(', ')}` : ''}` };
 }
 
 const round = value => Math.round(value * 100) / 100;
 const final = status => status >= 400 && status < 500 && ![404, 408, 409, 423, 425, 429].includes(status);
+// An id goes into a path: never empty, never a dot segment that would resolve to another path.
+const usableId = value => (typeof value === 'string' || typeof value === 'number') && String(value).length > 0 && String(value).length <= 512 && !['.', '..'].includes(String(value));
 // A string that is exactly one saved placeholder keeps the saved value's type (a numeric id stays a number).
 function fillValue(value, values) {
  if (typeof value === 'string') { const whole = /^\{([a-zA-Z0-9]+)\}$/.exec(value); return whole && whole[1] in values ? values[whole[1]] : fill(value, values); }
