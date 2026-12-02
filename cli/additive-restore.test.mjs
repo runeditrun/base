@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { portabilityFixture } from './fixtures/portability.mjs';
+import { D1 } from '../modules/container/adapters/d1.mjs';
+import { createPortability } from '../modules/portability/index.mjs';
+import { exportArchive, importArchive } from '../modules/portability/files.mjs';
+import { migrationReplay } from '../modules/portability/migration-history.mjs';
 
 const additive = `CREATE TABLE later_notes (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 ALTER TABLE computed_entries ADD COLUMN priority INTEGER NOT NULL DEFAULT 5;
@@ -12,6 +17,7 @@ CREATE INDEX computed_entries_priority ON computed_entries(priority);`;
 // add tables, defaulted columns or indexes must not strand it. Any other schema
 // difference is still refused before anything is written.
 test('an archive made before later additive migrations restores into the upgraded installation, over rows the migrations seed; other differences are refused', { timeout: 15 * 60_000 }, async t => {
+ await checkColumnCopyRestores(t);
  const seed = await portabilityFixture(t);
  const migration = name => join(seed.root, 'migrations/core', name);
  await seed.run(['export', '--output', 'exports/empty.rer']);
@@ -100,3 +106,55 @@ test('an archive made before later additive migrations restores into the upgrade
  assert.doesNotMatch(refusal,/app_settings/);
  assert.deepEqual((await seed.data(settings))[0].results, [{ key: 'currency', value: 'USD' }, { key: 'locale', value: 'en-AU' }, defaults[1]]);
 });
+
+async function checkColumnCopyRestores(t) {
+ const root=await mkdtemp(join(tmpdir(),'rer-column-copy-'));
+ const databases=[];
+ t.after(async()=>{
+  await Promise.all(databases.map(db=>db.close()));
+  await rm(root,{recursive:true,force:true});
+ });
+ const schema=await readFile(new URL('../modules/portability/schema/portability.sql',import.meta.url),'utf8');
+ const policy={product:'column-copy'};
+ const initial={name:'0001_quotes.sql',statements:[
+  "CREATE TABLE quotes(id INTEGER PRIMARY KEY, currency TEXT NOT NULL DEFAULT 'AUD' CHECK(currency IN ('AUD','USD')), note TEXT)",
+  'CREATE TABLE lines(quote_id INTEGER REFERENCES quotes(id) ON DELETE CASCADE, amount INTEGER)',
+ ]};
+ const connect=async (name,plan)=>{
+  const db=new D1(join(root,name+'.sqlite'));
+  databases.push(db);
+  await db.exec(schema);
+  await db.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+  for(const migration of plan) {
+   for(const sql of migration.statements)await db.exec(sql);
+   await db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(migration.name).run();
+  }
+  return {db,service:await createPortability({db,policy,migrations:async()=>migrationReplay(plan,policy)})};
+ };
+ const source=await connect('source',[initial]),path=join(root,'old.rer');
+ await source.db.exec("INSERT INTO quotes VALUES(1,'USD','design'),(2,'AUD','prints'); INSERT INTO lines VALUES(1,4200)");
+ await exportArchive(source.service,path);
+ const copy=declaration=>({name:'0002_widen.sql',statements:[
+  "ALTER TABLE quotes ADD COLUMN priority INTEGER NOT NULL DEFAULT 5",
+  `ALTER TABLE quotes ADD COLUMN currency_next ${declaration} CHECK(currency_next IN ('AUD','USD','EUR'))`,
+  'UPDATE quotes SET currency_next=currency',
+  'ALTER TABLE quotes DROP COLUMN currency',
+  'ALTER TABLE quotes RENAME COLUMN currency_next TO currency',
+ ]});
+ const restored=await connect('widened',[initial,copy("TEXT NOT NULL DEFAULT 'AUD'")]);
+ await importArchive(restored.service,path);
+ assert.deepEqual((await restored.db.prepare('SELECT id,currency,note,priority FROM quotes ORDER BY id').all()).results,[
+  {id:1,currency:'USD',note:'design',priority:5},{id:2,currency:'AUD',note:'prints',priority:5},
+ ]);
+ assert.deepEqual((await restored.db.prepare('SELECT quote_id,amount FROM lines').all()).results,[{quote_id:1,amount:4200}]);
+ await restored.db.exec("INSERT INTO quotes(id,currency) VALUES(3,'EUR')");
+ for(const [name,declaration] of [
+  ['type',"BLOB NOT NULL DEFAULT 'AUD'"],
+  ['nullability',"TEXT DEFAULT 'AUD'"],
+  ['default',"TEXT NOT NULL DEFAULT 'USD'"],
+ ]) {
+  const refused=await connect(name,[initial,copy(declaration)]);
+  await assert.rejects(importArchive(refused.service,path),/schema_mismatch:migration_data:0002_widen\.sql/);
+  assert.equal(await refused.db.prepare('SELECT count(*) AS count FROM quotes').first('count'),0);
+ }
+}
