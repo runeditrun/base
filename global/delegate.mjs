@@ -8,9 +8,12 @@ import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { dispatcher, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
+import { miniflareReuseEnv } from '../onboarding/miniflare-reuse.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
+ // A checkout's pinned rer, whatever its version, starts Wrangler with one workerd per local D1 run; this launcher's preload keeps one.
+ process.env.NODE_OPTIONS = miniflareReuseEnv(process.env).NODE_OPTIONS;
  const { entry, launcher } = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
   ? { entry: join(ownRoot, 'bin/rer.mjs') }
   : dispatcher(target.root);

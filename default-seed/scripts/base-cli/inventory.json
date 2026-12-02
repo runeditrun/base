@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g4c4417d8",
+  "cliVersion": "0.2.177-dev.g86d4aeb8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "d550dcd19a1236a563ae62ce0c502d9928c30be20611404b7391bae82e4ed888"
+      "sha256": "bb19fa5c4e3445a0df8fac68c8e606bf089a1ffede48485def9e258e0edaef55"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -193,7 +193,11 @@
     },
     "miniflare-reuse.cjs": {
       "source": "onboarding/miniflare-reuse.cjs",
-      "sha256": "b2ed22683073677bbe7f32ab94dcf31f56c6e0609496acc36528e635ee69c58e"
+      "sha256": "cd92b57a4fe0a58305f7d6222829df9fbf217d04f5e9b887097ef4ccba8b3273"
+    },
+    "miniflare-reuse.mjs": {
+      "source": "onboarding/miniflare-reuse.mjs",
+      "sha256": "cc6340b50bac5d500b2760810d6f6d815068f4bbbf7dc8e1540c97fda8333a12"
     },
     "operator-install.mjs": {
       "source": "onboarding/operator-install.mjs",
@@ -5151,7 +5155,7 @@
     },
     "modules/portability/catalogue.mjs": {
       "source": "modules/portability/catalogue.mjs",
-      "sha256": "e3bb4e682a77c2078b939afb0db04205a0638d021f78ed27eb9417f037f14654"
+      "sha256": "5c1252b2786db238ee06754d7b17342fded587a8c4b1b7c32fbe9b90559ed63e"
     },
     "modules/portability/checkout-history.mjs": {
       "source": "modules/portability/checkout-history.mjs",
