@@ -12,7 +12,7 @@
     "edition": "node composition/cli.mjs",
     "foundation": "node foundation/cli.mjs",
     "publish-check": "node scripts/publish-check.mjs",
-    "rer": "node bin/rer.mjs",
+    "rer": "node -- bin/rer.mjs",
     "delivery:package": "node modules/delivery-producer/cli.mjs package"
   },
   "bin": {

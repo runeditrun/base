@@ -6,16 +6,32 @@
 // The dispatcher sets process.exitCode itself.
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { dispatcher, pinnedPackage } from './checkout.mjs';
+import { dispatcher, pinnedPackage, fileDispatcher } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
- const { entry, launcher } = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
-  ? { entry: join(ownRoot, 'bin/rer.mjs') }
-  : dispatcher(target.root);
- process.argv = [process.argv[0], launcher ?? entry, ...args];
- await import(pathToFileURL(launcher ?? entry).href);
+ const selected = target.profile === 'first-party' ? fileDispatcher(target.root, args) : dispatcher(target.root);
+ const useLauncher = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args);
+ const entry = useLauncher ? join(ownRoot, 'bin/rer.mjs') : selected.launcher ?? selected.entry;
+ if (!useLauncher && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
+ process.argv = [process.argv[0], entry, ...args];
+ await import(pathToFileURL(entry).href);
+}
+
+// A pinned dispatcher can re-exec Node without its option terminator. Node
+// 22.20 scans even script arguments for --env-file. These first-party verbs
+// accept wrapper flags after a pnpm-style separator, so it also protects the
+// pin's child invocations. Independent commands own everything after --.
+function protectPinnedEnvFile(args) {
+ const file = args.indexOf('--env-file');
+ if (!['deploy', 'signin'].includes(args[0]) || file < 0 || !args[file + 1] || args[file + 1].startsWith('--')) return args;
+ const separator = args.indexOf('--');
+ if (separator >= 0 && separator < file) return args;
+ const protectedArgs = [...args];
+ if (separator >= 0) protectedArgs.splice(separator, 1);
+ protectedArgs.splice(file, 0, '--');
+ return protectedArgs;
 }
 
 // Older package pins hard-code @latest in the install hints. The outer

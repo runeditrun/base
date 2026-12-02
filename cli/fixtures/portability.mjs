@@ -87,11 +87,11 @@ commandAdapter.portability.export=async context=>{
   assert.equal(code,expected,`Fixture command ${args[0]} exited ${code}: ${stdout}\n${stderr}`);
   return {stdout,stderr};
  }
- const run=async(args,expected=0,{slow=false}={})=>(await command([...(slow?['--import',join(base,'cli/fixtures/slow-state-inspection.mjs')]:[]),entry,...args,'--json'],expected)).stdout.trim().split('\n').map(JSON.parse);
+ const run=async(args,expected=0,{slow=false}={})=>(await command([...(slow?['--import',join(base,'cli/fixtures/slow-state-inspection.mjs')]:[]),'--',entry,...args,'--json'],expected)).stdout.trim().split('\n').map(JSON.parse);
  // A command as a person runs it, without --json: its terminal output.
  // `fault` names a transfer-fault.mjs failure for the transfer worker.
  const text=(args,expected=0,{env={},fault,preload}={})=>command(
-  [...(preload?['--import',join(base,'cli/fixtures',preload)]:[]),entry,...args],expected,
+  [...(preload?['--import',join(base,'cli/fixtures',preload)]:[]),'--',entry,...args],expected,
   fault?{...env,NODE_OPTIONS:`--import=${join(base,'cli/fixtures/transfer-fault.mjs')}`,RER_TEST_TRANSFER_FAULT:fault}:env,
  );
  const data=async sql=>JSON.parse((await command(['node_modules/wrangler/bin/wrangler.js','d1','execute','default-seed-reference','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc','--command',sql,'--json'])).stdout);
