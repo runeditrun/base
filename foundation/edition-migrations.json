@@ -21,7 +21,7 @@
     },
     {
       "id": "agent-door-replay-custody",
-      "introduced": "fe0d568da107151e10ba2db7bed4cc4cb419873d",
+      "introduced": "85d8054783a92e5a8286980d081769f0d910c62e",
       "origin": "modules/agent-door/index.ts",
       "guide": "modules/agent-door/ADOPTING.md",
       "edit": "Add the older-schema SQL (agent_door_agents.tombstone, agent_door_calls.expires_at with its index, agent_door_replay_aliases). Write only the deltas your applied schema lacks, in one new numbered migration (never edit an applied one); see ADOPTING.md \"Refreshing a copy older than 0.2.96\".",
