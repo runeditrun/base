@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.173
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer signin --as gives a member a one-time link on a deployed seed
+
+- `rer signin --as operator|EMAIL --environment NAME` prints one `RER_OPEN` link that signs a member in, never the owner. The member lands on `/app` past the first run, and the owner's `/setup` stays unpressed.
+- The link is the Worker's own single-use, 15-minute email-link token, keyed with the kept `SESSION_SECRET`, so already-released operator-auth seeds redeem it unchanged. rer reads `/auth/confirm` first and withdraws the link if it is refused.
+- `--as operator` adds `operator@rer.invalid` as a member. It shows in the team list, and an audit line names rer.
+- It refuses, with one line, an unclaimed deploy, an owner, an unknown, invited or inactive person, and seeds with their own accounts.
+
+### rer clone, and production deploy refuses untouched seed defaults
+
+- `rer clone <seed-id> [DIR]` reads the seed catalogue (runeditrun.com/data/seeds.json; `RER_CATALOGUE_URL` overrides) and clones the seed's released repository at its tag into `./<slug>`. It refuses, and removes the clone, unless the tag is the release's recorded revision. It refuses a target under a dot folder, naming the plain folder to use. It then prints the seed's set-up questions and marks the company answers.
+- A production deploy refuses, before any build, while a company set-up answer still holds the seed's default. That is a name field (APP_NAME, BUSINESS_NAME and the like) left empty or equal to the seed's name, an empty time-zone field, or a `src/first-run.json` take left empty or at its default. It names each one with the `rer setup --answers` line that sets it. `--allow-seed-defaults` deploys them on purpose, and `--dry-run` reports them and goes on. Staging, `--demo`, `--site` and change commands are not refused.
+- `rer dev` refuses `RER_DEMO` in `.dev.vars` or `.env`. `--demo` prints one line saying the owner fences are lifted.
+- Each takes effect for a seed when its rer pin moves to this version.
+
 ## 0.2.172
 
 Signed: Run Edit Run fleet, 2026-12-02.
