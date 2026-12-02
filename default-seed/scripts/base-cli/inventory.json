@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g9ea84b00",
+  "cliVersion": "0.2.179-dev.gdd9681bb",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "7bc148e6f3438feffaec9379c2059838835d429cd2c1f41e9948d73e57c5b723"
+      "sha256": "b0317e42b5ad2656c4e405b35fe87e137b51c3340e340f369733568cc5d77c50"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -859,7 +859,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "89bb7fa7cc3567f193c4fd7dccb3dd9eb3a4f3659a98be83e42530404d0c422e"
+      "sha256": "f2256fc5dbbd26c8b025b5e2e274b2bf5e6ac8353047331d58f3fc82a2634a5c"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1455,7 +1455,7 @@
     },
     "cli/seed-defaults.mjs": {
       "source": "cli/seed-defaults.mjs",
-      "sha256": "720b051c57cad49e855e8b41062eaf0d19436107323970f06ddcb908eb0f1ca6"
+      "sha256": "0fe438bdf2edaeae6ebf90c4a8ff696e4c673fb2bf46f4d3885fbb30c1074603"
     },
     "cli/server-activity.mjs": {
       "source": "cli/server-activity.mjs",
@@ -3447,7 +3447,7 @@
     },
     "modules/first-run/README.md": {
       "source": "modules/first-run/README.md",
-      "sha256": "2e5a1017103883132c0c22e0516f8cf84cd268b8a1e42ff085b3f86a4316f8c2"
+      "sha256": "4b2f67f34ae002bee7d81649d41f0f03b06c3dde01f719819572c1a8d53c9ee8"
     },
     "modules/first-run/index.d.mts": {
       "source": "modules/first-run/index.d.mts",

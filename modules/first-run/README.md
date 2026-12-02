@@ -20,12 +20,15 @@ same way: the setup fields a seed declares for them (Base's Business-field table
 }
 ```
 
-Production preflight requires each key in `takes` unless it has `optional: true` or `required: false`, declares a
-`default`, or belongs to a `requiresAny` group. A group member with `required: true` still needs its own
+When company content has been supplied (`content` is present in `src/first-run.json`, or passed through
+`--answers`), production preflight requires each key in `takes` unless it has `optional: true` or `required: false`,
+declares a `default`, or belongs to a `requiresAny` group. A group member with `required: true` still needs its own
 answer unless it is optional or has a default. Each group lists at least two distinct keys from `takes`
 and needs one non-empty value in `content`. A non-empty default meets that requirement once setup writes it
 to `content`. The seed's own name that setup supplies when the company name is missing does not satisfy `name`.
-Both production deploy and its dry run stop before building and name each missing requirement.
+With no `content`, production preflight does not refuse and the deploy proceeds with the seed's own defaults.
+When `content` is supplied and a requirement is missing, both production deploy and its dry run stop before
+building and name each missing requirement.
 For compatibility with Spool's original label-only manifest, its `projectName`, `website`
 and `name` form one group. An explicit `requiresAny` declaration takes precedence.
 

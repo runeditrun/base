@@ -161,29 +161,33 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 // Public commands on the real exported seed. Deliberately dirty source stops a
 // configured deployment before its build or any provider request.
 test('rer deploy refuses missing production sign-in before building and accepts declared outbound settings', async t => {
- // production dry run names the Worker before refusing a missing first-run answer
+ // production dry run names the Worker before refusing a missing take once content is supplied, and proceeds with no first-run content
  {
   const seed = await portabilityFixture(t, { generated: false });
-  await writeFile(join(seed.root, 'src/first-run.json'), JSON.stringify({ takes: { website: {} } }));
+  const firstRunPath = join(seed.root, 'src/first-run.json');
+  await writeFile(firstRunPath, JSON.stringify({ takes: { website: {} }, content: { name: 'Example company' } }));
   const result = await seed.text(['deploy', '--dry-run'], 4);
   const output = result.stderr;
   assert.match(output, /Missing company\.website/);
   assert.match(output.trimStart(), /^Worker: /);
   await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
+  await writeFile(firstRunPath, JSON.stringify({ takes: { website: {} } }));
+  const withoutContent = await seed.text(['deploy', '--dry-run']);
+  assert.doesNotMatch(withoutContent.stdout + withoutContent.stderr, /Missing company\.website/);
  }
- // a first-run group needs content even when an alternative declares a default
+ // without content a first-run group is not refused; with content it needs a value even when an alternative declares a default
  {
   const seed = await portabilityFixture(t, { generated: false });
   const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
   const firstRunPath = join(seed.root, 'src/first-run.json');
-  for (const content of [undefined, {}]) {
-   await writeFile(firstRunPath, JSON.stringify({ ...manifest, content }));
-   const result = await seed.run(['deploy'], 4);
-   assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
-  }
-  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
+  await writeFile(firstRunPath, JSON.stringify(manifest));
+  assert.match((await seed.run(['deploy'], 4)).find(event => event.event === 'error').message, /Production sign-in is not configured/);
+  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: {} }));
   const result = await seed.run(['deploy'], 4);
-  assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
+  assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
+  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
+  const withDefault = await seed.run(['deploy'], 4);
+  assert.match(withDefault.find(event => event.event === 'error').message, /Production sign-in is not configured/);
  }
  // first-run preflight distinguishes a company name from the setup placeholder
  {
