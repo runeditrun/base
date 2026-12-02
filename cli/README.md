@@ -108,6 +108,17 @@ for cold client builds and one minute when reattaching. Set
 Failure exits 1 with `owner_entry_not_ready` and gives the startup log, last
 destination, exchange status, client render progress, and any observed Chromium
 exit status. The diagnostics omit entry credentials.
+For `rer dev --as PERSONA`, when the app signs the account in and then answers
+401 or 403 on every one of its pages (at least three loads over ten seconds;
+the dev layer's own sign-in refusal does not count), the check stops early and
+exits 1 with `persona_refused`: the app's own records do not let that account
+in. The message names the owner, who can give access in the app, and the other
+personas the app declares, from the list rer read before signing in; it signs
+no one else in. Plain `rer dev` and preview wait out their budget.
+A checkout pinned to rer 0.2.123 through 0.2.168 starts `rer dev --as` with the
+launcher's own dispatcher when the launcher is newer: those pins always sent a
+link only Base's dev layer from 18 Nov 2026 reads, so a seed's older copy kept
+the link's fragment and signed nobody in.
 An available persona API or health endpoint alone cannot establish that the
 owner's page is ready. Inline recovery-script text is not mistaken for a visible
 busy page.

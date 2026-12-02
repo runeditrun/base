@@ -9,12 +9,12 @@ parentPort.once('message', () => cancellation.abort());
 try { parentPort.postMessage(await probe(workerData, cancellation.signal)); }
 finally { parentPort.close(); }
 
-async function probe({ root, link, timeout, browserHome }, signal) {
+async function probe({ root, link, timeout, browserHome, refusal }, signal) {
  const { playwright } = checkoutPlaywright(root);
  const entry = new URL(link), deadline = performance.now() + timeout;
  const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
  let browser, page, lastState, destination = entry, last = 'browser did not open the entry', documents = 0, status, exchanged = !entry.hash, lastReload = 0;
- let phase = 'launch', stopped, observedAt, exchangeStatus, pageErrors = 0, failedAssets = 0, httpAssetErrors = 0;
+ let phase = 'launch', stopped, observedAt, exchangeStatus, pageErrors = 0, failedAssets = 0, httpAssetErrors = 0, refusedDocuments = 0, refusedSince;
  const elapsed = () => Math.round(performance.now() - (deadline - timeout));
  const remaining = () => Math.max(1, Math.ceil(deadline - performance.now()));
  const name = url => url.origin + url.pathname; // Fragments and query values may be credentials.
@@ -50,6 +50,13 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    }
    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
     documents++; status = response.status(); destination = new URL(response.url());
+    // After the exchange, 401 or 403 on every fresh app document for ten
+    // seconds is the app turning this account away, not an interstitial that a
+    // reload outlasts. The dev layer's own refusal (an old layer's
+    // /auth/dev/enter, the entry page itself) signed nobody in, so it never counts.
+    const app = ![entry.pathname, '/auth/dev/enter'].includes(destination.pathname);
+    refusedDocuments = refusal && exchanged && documents > 1 && app && [401, 403].includes(status) ? refusedDocuments + 1 : 0;
+    refusedSince = refusedDocuments === 1 ? performance.now() : refusedDocuments ? refusedSince : undefined;
    }
   });
   phase = 'loading the entry';
@@ -90,6 +97,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    last = `HTTP ${status ?? 'unknown'} (${failed.join('; ')}). Readiness: exchanged=${exchanged}, documents=${documents}, usable=${observed?.usable ?? 'unknown'}, busy=${observed?.busy ?? 'unknown'}, refresh=${observed?.refresh ?? 'unknown'}, fragment=${!!destination.hash}, sameOrigin=${destination.origin === entry.origin}`;
    if (observed) last += `. Last seen: HTTP ${observed.status ?? 'unknown'} (${conditions.join('; ') || 'rendered owner content'})`;
    if (!failed.length && !stopped && !bounded.aborted && browser.isConnected()) return { ready: true };
+   if (refusedDocuments >= 3 && performance.now() - refusedSince >= 10000) return { refused: status, refusedFor: performance.now() - refusedSince, destination: name(destination) };
    // A server interstitial needs another GET. Client navigation/loading gets
    // time to finish on its own rather than being restarted on every poll.
    if (status && (status >= 400 || state?.retry || state?.refresh) && performance.now() - lastReload > 1000) {

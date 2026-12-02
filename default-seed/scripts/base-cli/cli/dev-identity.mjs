@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { contained } from './project.mjs';
-import { invalid, missing, refuse } from './errors.mjs';
+import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { loopback } from './parse.mjs';
 import { PERSONA_LINK_SECONDS, signPersonaGrant } from '../modules/operator-auth/dev/persona-grant.mjs';
 
@@ -73,18 +73,38 @@ export async function entryRedeemsPersona(url, signal) {
  return (await response.text()).includes('rer-persona');
 }
 
-// The persona list the running app declares, read with the key header.
+// The persona list the running app declares, read with the key header (a
+// read: /__dev/personas signs nobody in), and the persona `as` names in it.
 export async function resolvePersona(url, key, as, signal) {
  const { appFetch } = await shared('app-fetch.mjs');
  const response = await appFetch(url + '/__dev/personas', { headers: { [DEV_KEY_HEADER]: key }, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)].filter(Boolean)) });
  if (!response.ok) { await response.body?.cancel(); throw refuse(`The application did not serve dev identity (HTTP ${response.status}). Check its local-only entry.`); }
  const personas = await response.json(), email = as.toLowerCase(), persona = personas.find(entry => entry.as === as || (as.includes('@') && entry.email?.toLowerCase() === email));
- if (persona) return persona;
+ if (persona) return { persona, personas };
  // The people rer can sign in as: each persona with its email, then every
  // invited or active person in this checkout's local database by email.
  const valid = personas.map(entry => entry.as === entry.email || !entry.email ? entry.as : `${entry.as} (${entry.email})`).join(', ');
  if (!as.includes('@')) throw invalid(`Dev persona ${as} is unavailable for sign-in. Run ${rerInvocation()} dev --as with one of: ${valid}. If this account is inactive, ask an owner or administrator to reactivate it first.`);
  throw invalid(`No one with the email ${as} can sign in to this app locally. ${rerInvocation()} dev --as takes one of: ${valid}. If this account is inactive, ask an owner or administrator to reactivate it. Someone added only to the app's own records can sign in once the app invites them (its Invite action, which sends no mail locally); then run ${rerInvocation()} dev --as ${as} again.`);
+}
+
+// A persona the app signs in and then turns away (401 or 403 on its own pages:
+// an account its records do not let in yet). Only the app's own records can say
+// who it lets in, so this signs nobody else in to find out: it names the owner,
+// who can give access in the app, and the other personas the app declared in
+// the list rer read before signing in. People invited by email are left out;
+// signing one in accepts their invitation.
+export function refusedPersona(persona, personas, refusal) {
+ const label = entry => entry.email && entry.email !== entry.as ? `${entry.as} (${entry.email})` : entry.as;
+ const declared = personas.filter(entry => entry.email && !entry.as.includes('@') && entry.as !== persona.as);
+ const owner = declared.find(entry => entry.as === 'owner'), others = declared.filter(entry => entry !== owner);
+ const next = [
+  owner
+   ? `Run ${rerInvocation()} dev --as owner to sign in as ${label(owner)} and give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`
+   : `Have an owner give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`,
+  ...(others.length ? [`Other personas this app declares: ${others.map(label).join(', ')}.`] : []),
+ ].join(' ');
+ return new RerError('persona_refused', `The app signed in ${label(persona)}, then ${refusal.destination} answered HTTP ${refusal.status} on every load: the app's own records do not let this account in. No ready link was announced. ${next}`, 1);
 }
 
 // rer build refuses output that bundles the dev layer, naming the file.

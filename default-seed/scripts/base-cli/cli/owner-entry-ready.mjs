@@ -11,7 +11,9 @@ const browserSetupTimeout = 300000;
 
 // Use the browser protocol itself: fragment exchange, cookies, server and
 // client redirects, and rendered content. No application destination is fixed.
-export async function ownerEntryReady(root, link, signal, store, { persona = false, startupLog = store?.logPath } = {}) {
+// `refusal`: stop as soon as the app signs the account in and then keeps
+// refusing it (rer dev --as); plain dev and preview wait out the whole budget.
+export async function ownerEntryReady(root, link, signal, store, { persona = false, refusal = false, startupLog = store?.logPath } = {}) {
  // A freshly started dev server can still be compiling its first client
  // module graph. A reattach only checks an already running application.
  const timeout = Number(process.env.RER_OWNER_READY_TIMEOUT_MS ?? (store ? 180000 : 60000));
@@ -39,10 +41,13 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  // project lookup take place in the worker with the installer's original HOME.
  const browserHome = homeOverride ?? (process.platform === 'darwin' ? userInfo().homedir : undefined);
  const entry = new URL(link), began = performance.now();
- const { result, browserExit } = await runProbe({ root, link, timeout, browserHome }, signal);
+ const { result, browserExit } = await runProbe({ root, link, timeout, browserHome, refusal }, signal);
  signal?.throwIfAborted();
  if (result?.ready) return;
  const entryName = entry.origin + entry.pathname;
+ if (result?.refused) {
+  throw new RerError('owner_entry_refused', `Owner entry ${entryName} signed in, then ${result.destination} answered HTTP ${result.refused} on every load for ${Math.round(result.refusedFor / 1000)} seconds: the app does not let this account in. No ready link was announced.`, 1, { status: result.refused, destination: result.destination });
+ }
  const last = result ? `${result.destination}: ${result.last}. ${result.client}.` : `${entryName}: browser did not open the entry.`;
  const diagnostics = result?.stopped || !result
   ? ` ${result?.stopped ?? 'Owner-entry browser probe stopped'}${browserExit ? ` (${browserExit})` : ''}.`
