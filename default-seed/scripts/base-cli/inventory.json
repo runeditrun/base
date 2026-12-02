@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.ga768b79c",
+  "cliVersion": "0.2.178-dev.g1fffa7d0",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3107,7 +3107,7 @@
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
-      "sha256": "2d035345b9c38aff9edc60dd7c8f4d663a3a112d6f5ae455b4a3d1c5c7f4171c"
+      "sha256": "ae207d63d6a17e608c13915d5fd0d471da02ff49728780a471f1ba8ff5b6c76b"
     },
     "modules/deploy-kit/env-file.mjs": {
       "source": "modules/deploy-kit/env-file.mjs",
