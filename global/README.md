@@ -257,6 +257,22 @@ serves directly. `rer door start`, `stop`, `restart`, `disable` and `remove
 NAME` do what they say; after a reboot or logout the door needs `rer door
 start`. `rer door --help` has the details.
 
+## Start from a seed
+
+```sh
+rer clone SEED [DIR]
+```
+
+clones the latest release the Run Edit Run catalogue
+(`https://runeditrun.com/data/seeds.json`; `RER_CATALOGUE_URL` overrides it) lists
+for that seed id: its repository at its release tag, into `./SEED` or `DIR`. It
+checks that the tag is the commit the catalogue records, and removes the clone if
+it is not. It refuses a folder under a dot folder such as `.rer/`, because a seed's
+dev server can refuse to load its own source there, and names a plain folder
+instead. It prints the set-up questions `rer setup` asks, from the seed's
+`rer-setup.json`, and marks the company answers a production deploy refuses while
+they hold the seed's defaults. The checkout is on the release commit with no branch.
+
 ## Find what to launch
 
 ```sh
@@ -448,7 +464,7 @@ without a seedContract runs it from the declaration's `build.wrangler` and
 persona needs an owner claim in `rer-setup.json` or `verification.owner` in
 `agent-surface.json`.
 
-Anywhere: `rer list [DIR]`, `rer cli status|install|uninstall`, `rer update`,
+Anywhere: `rer clone SEED [DIR]`, `rer list [DIR]`, `rer cli status|install|uninstall`, `rer update`,
 `rer queue NAME -- COMMAND`, `rer --version` and `rer --help`.
 
 Licence: MIT.

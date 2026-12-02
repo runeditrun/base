@@ -32,6 +32,9 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const manifestPath=join(f.root,'rer-setup.json');
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
  manifest.fields.push({name:'MAIL_PROVIDER',label:'Mail provider',kind:'select',default:'development',options:[{value:'development',label:'Local'},{value:'none',label:'Off'},{value:'sendgrid',label:'SendGrid'}]});
+ // A seed's own time zone field and first-run hook take the company an agent gives setup.
+ manifest.fields.push({name:'WORKSPACE_TIMEZONE',label:'Time zone',kind:'text',default:'UTC'});
+ await writeFile(join(f.root,'src/first-run.json'),JSON.stringify({opens:'online booking',takes:{offers:{label:'services'},hours:{label:'weekly hours',default:{mon:'09:00-17:00'}}}}));
  await writeFile(manifestPath,JSON.stringify(manifest));
  const declarationPath = join(f.root, 'deploy.json');
  const declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
@@ -46,7 +49,18 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(refusedMail,/MAIL_PROVIDER[^]*none[^]*development/);
  assert.doesNotMatch(refusedMail,/undeclared|TEXT_RELAY_URL/);
  assert.deepEqual(refusedEvents.find(event=>event.code==='undeclared_setup_answer')?.names,['TEXT_RELAY_URL','MAIL_SUBSCRIBE_SITE_KEY']);
- const setupReady = events(await f.run(['setup', '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
+ const companyAnswers=join(f.root,'..','company-answers.json');
+ await writeFile(companyAnswers,JSON.stringify({company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]}}),{mode:0o600});
+ const setupReady = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
+ // The company reached the seed's declared field and its first-run file; what was not given is named as assumed.
+ assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).WORKSPACE_TIMEZONE,'America/Denver');
+ const firstRun=JSON.parse(await readFile(join(f.root,'src/first-run.json'),'utf8'));
+ assert.deepEqual(firstRun.content.offers,[{name:'First visit',minutes:60}]);
+ assert.deepEqual(firstRun.content.hours,{mon:'09:00-17:00'});
+ assert.equal(firstRun.content.website,'https://thistlewood-physical-therapy.example');
+ assert.ok(setupReady.company.applied.some(line=>line.includes('WORKSPACE_TIMEZONE')),JSON.stringify(setupReady.company));
+ for(const key of ['locale','currency','hours'])assert.ok(setupReady.company.assumed.some(line=>line.includes(key)),JSON.stringify(setupReady.company));
+ assert.deepEqual(setupReady.company.notTaken,['people']);
  assert.ok(setupReady?.neededForDeploy?.some(item => item.includes('CLOUDFLARE_API_TOKEN')), JSON.stringify(setupReady));
  assert.ok(setupReady.neededForDeploy.some(item => item.includes('MAIL_API_KEY (or RESEND_API_KEY)')), JSON.stringify(setupReady));
  const credentials = setupReady.neededForDeploy.find(item => item.includes('CLOUDFLARE_API_TOKEN'));

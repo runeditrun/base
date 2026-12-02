@@ -1,4 +1,6 @@
+import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
+import { ownerAnswerFields, ownerAnswerNeeds } from './deploy-owner-answers.mjs';
 
 export const cloudflareCredentials = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'];
 const tokenPage = 'https://dash.cloudflare.com/profile/api-tokens';
@@ -9,6 +11,8 @@ const permissions = [
  ['Workers R2 Storage: Edit', declaration => declaration.r2?.length],
  ['Workers KV Storage: Edit', declaration => declaration.kv?.length],
  ['Queues: Edit', declaration => declaration.queues?.length],
+ // rer makes the widget a seed's form declares (deploy-turnstile.mjs).
+ ['Turnstile: Edit', declaration => declaration.turnstile],
 ];
 
 // A project may name its own deploy guide in deploy.json: an https page a stranger can open.
@@ -53,17 +57,21 @@ function onceEach(text) {
 
 // Setup guidance and failed dry-run inputs. After target resolution, held
 // secrets no longer count as missing local inputs.
-export function neededForRealDeploy({ declaration, env, signIn, secretsChecked = false }) {
+export function neededForRealDeploy({ declaration, env, signIn, secretsChecked = false, setupManifest }) {
  const declared = (Array.isArray(declaration.secrets) ? declaration.secrets : []).filter(item => item?.environment);
  // Sign-in names its inputs by binding; a person sets the environment name the declaration maps to it.
  const mail = signIn && onceEach(declared.reduce((text, item) => item.binding === item.environment ? text : text.replace(new RegExp(`\\b${item.binding}\\b`, 'g'), item.environment), signIn));
  const listed = name => cloudflareCredentials.includes(name) || mail && new RegExp(`\\b${name}\\b`).test(mail);
  const secrets = secretsChecked ? [] : [...new Set(declared.filter(item => !item.optional && !env[item.environment]?.trim()).map(item => item.environment))].filter(name => !listed(name));
  const credentials = secretsChecked ? [] : cloudflareCredentials.filter(name => !env[name]?.trim());
+ // A public setup field the declaration requires is the owner's answer: say what it is, not only its name.
+ const answers = ownerAnswerFields(declaration, setupManifest).filter(item => secrets.includes(item.environment));
  return [
   ...(credentials.length ? [`${credentials.join(' and ')} (${credentialHelp(declaration).join(' ')})`] : []),
-  ...secrets,
+  ...secrets.filter(name => !answers.some(item => item.environment === name)),
+  ...ownerAnswerNeeds(answers),
   ...(mail ? [`production sign-in mail: ${mail}${deployGuide(declaration) ? ` (see ${deployGuide(declaration)})` : ''}`] : []),
+  ...(!secretsChecked && turnstileNeedLine(declaration, env) ? [turnstileNeedLine(declaration, env)] : []),
  ];
 }
 

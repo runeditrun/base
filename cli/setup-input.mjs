@@ -28,6 +28,15 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   if (Object.keys(answers).some(key=>/LINK.*TOKEN|IDENTITY_PRIVATE_KEY/i.test(key))) throw invalid('Link credentials are not setup answers. Use RER_LINK_TOKEN_FILE.');
   // A file inside the checkout is hidden from builds; one outside it never reaches them.
   if (inside) project.privateInputs=[inside];
+  // What the agent knows about the company (cli/company.mjs): shared keys fill the
+  // fields this seed declares for them; setup writes the rest for the app.
+  if (Object.hasOwn(answers, 'company')) {
+   const { readCompany, companyFieldAnswers } = await import('./company.mjs');
+   const given = readCompany(answers.company); delete answers.company;
+   const filled = await companyFieldAnswers(given, seed.manifest.fields, answers);
+   answers = { ...filled.answers, ...answers };
+   project.company = { given, fieldApplied: filled.applied };
+  }
  }
  const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
  // An answers file may carry settings this installer's setup does not declare, such as the relay sender's

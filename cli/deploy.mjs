@@ -18,6 +18,7 @@ import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
+import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
@@ -32,6 +33,7 @@ import { deployProductDirectory, deployProductArguments } from './deploy-product
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
+import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
 
 export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
@@ -56,9 +58,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
-  let production, ownerInput, signIn, mailOff, sender, relayMail = {};
+  let production, ownerInput, signIn, mailOff, sender, businessConnection, relayMail = {};
   if (!change.length) {
-   const businessConnection = deployBusiness(signal);
+   businessConnection = deployBusiness(signal);
    production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
@@ -78,16 +80,25 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    const notices = [];
    ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
-   let heldMail = [];
-   if (!options.dryRun && !Object.keys(relayMail).length && cloudflareCredentials.every(name => production.env[name]?.trim())) {
+   let heldMail = [], live;
+   const liveSecrets = async () => {
     const state = await hookState(root, environment);
-    try { heldMail = (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
-    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which mail settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+    try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
+    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+   };
+   const reachable = !options.dryRun && cloudflareCredentials.every(name => production.env[name]?.trim());
+   if (reachable && !Object.keys(relayMail).length) {
+    heldMail = await liveSecrets();
     const kept = heldMailChange(declaration, production.env, heldMail, again);
     if (kept) store.report(kept);
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
    if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
+   // An answer only the owner can give, that neither this run nor the Worker holds, is asked for now: one request, before the build.
+   const asked = reachable ? absentOwnerAnswers(declaration, setupManifest, production.env) : [];
+   const held = asked.length ? await liveSecrets() : [];
+   const unheld = asked.filter(item => !held.includes(item.binding));
+   if (unheld.length) throw ownerAnswersMissing(unheld, { product: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), again, envFile: options.envFile });
    if (!options.dryRun) committedSource(root, options);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, env: production.env });
    await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
@@ -211,6 +222,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
     catch (error) { throw replaceFailure(error, { sender, environment, again }); }
     store.report(`Mail is on: set ${sender.replace.join(', ')} on this environment's Worker to the relay sender's settings as one new version.`, { names: sender.replace });
    }
+   // A form's declared bot-check widget: made under this deploy's access, or one line naming what is missing.
+   step = 'form bot check';
+   const turnstile = await deployTurnstile({ declaration, owner, state, env, store, again, businessConnection, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); } });
    if (deployed.origin) {
     step = 'check browser entry pages';
     const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
@@ -222,7 +236,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    const named = !email ? '' : deployed.sentSecrets.includes(email.binding) && env[email.environment] ? ` (${env[email.environment]})` : ` (the ${email.binding} already set on the Worker)`;
    if (claimed) store.report(`${claimed === 'claimed' ? 'Claimed the hosted owner' : 'The hosted owner was already claimed and was kept'}${named}; the one-time setup token was removed. ${mailOff ? mailOffNotice(mailOff, environment, liveSecrets) : `Sign in by email at ${deployed.origin}.`}`, { names: mailOff?.credentialNames });
    else if (mailOff) store.report(mailOffNotice(mailOff, environment, liveSecrets), { names: mailOff.credentialNames });
-   return { deployed: true, origin: deployed.origin, ...(claimed ? { owner: claimed } : {}), dependenciesLinked: true };
+   return { deployed: true, origin: deployed.origin, ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
   } catch (error) {
    if (error instanceof RerError) throw error;
    const { commandFailure } = await shared('failures.mjs');

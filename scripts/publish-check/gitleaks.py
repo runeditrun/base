@@ -14,7 +14,9 @@ CONFIG = Path(__file__).with_name('gitleaks.toml')
 def executable():
     binary = shutil.which('gitleaks') or str(Path.home() / '.local/bin/gitleaks')
     try:
-        version = subprocess.run([binary, 'version'], capture_output=True, timeout=10)
+        # No per-probe limit: publish-check.mjs's total deadline stops the whole scan group, and at load
+        # ~390 this 0.3 s CPU probe took 22-28 s, past the old 10 s, crashing the worker (sd-release-stall-4).
+        version = subprocess.run([binary, 'version'], capture_output=True)
         if version.returncode or version.stdout.decode().strip() != VERSION:
             raise InspectionError('scan.gitleaks-version')
     except OSError:

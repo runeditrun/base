@@ -75,14 +75,14 @@ function open(record, base, root, offline = false, baseArchive = null, revision 
 }
 
 export function options(args, count) {
-  const result = {positional: [], record: RECORD, base: null, baseArchive: null, offline: false, editionMigration: []};
+  const result = {positional: [], record: RECORD, base: null, baseArchive: null, offline: false, editionMigration: [], copy: []};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--offline') result.offline = true;
     else if (arg === '--from-api') result.fromApi = true;
-    else if (arg === '--edition-migration') {
+    else if (arg === '--edition-migration' || arg === '--copy') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error(`${arg} requires a value`);
-      result.editionMigration.push(args[++i]);
+      result[arg === '--copy' ? 'copy' : 'editionMigration'].push(args[++i]);
     }
     else if (['--record', '--base', '--base-archive', '--ref'].includes(arg)) {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error(`${arg} requires a value`);
@@ -97,8 +97,10 @@ export function options(args, count) {
     result.positional.push(result.ref);
   }
   if (result.base && result.baseArchive) throw Error('Choose either --base or --base-archive');
-  if (result.positional.length !== count) throw Error('Usage: verify-base [--record <file>] [--base <checkout>] [--offline] | record-base <path> <origin-path> <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api|--offline --base <checkout>] | adapt-base <file> [--record <file>] | refresh-base <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api]');
+  if (result.positional.length !== count) throw Error('Usage: verify-base [--record <file>] [--base <checkout>] [--offline] | record-base <path> <origin-path> <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api|--offline --base <checkout>] | adapt-base <file> [--record <file>] | refresh-base <revision>|--ref <revision> [--copy <recorded-path>]... [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api]');
   if (result.fromApi && ![1, 3].includes(count)) throw Error('--from-api is supported by record-base and refresh-base');
+  if (result.copy.length && count !== 1) throw Error('--copy is supported by refresh-base');
+  result.copy.forEach(safe);
   if (result.fromApi && (result.base || result.baseArchive || result.offline)) throw Error('--from-api cannot be combined with --base, --base-archive or --offline');
   safe(result.record);
   return result;
@@ -205,7 +207,7 @@ function containsHistory(origin, source, revision, introduced) {
     });
     return git(temporary, 'merge-base', revision, introduced) === introduced;
   } catch {
-    const {revision: target, recordPath, editionMigration} = origin.refresh;
+    const {revision: target, recordPath, editionMigration, copy} = origin.refresh;
     const refs = [...new Set([revision, introduced, target])];
     const cli = fileURLToPath(new URL('../bin/rer.mjs', import.meta.url));
     const repair = 'history=$(mktemp -d) && git init --bare --quiet --template= --object-format=' + format +
@@ -213,7 +215,8 @@ function containsHistory(origin, source, revision, introduced) {
       [remote, ...refs].map(quote).join(' ') + ' && ' +
       [process.execPath, cli, 'refresh-base', '--ref', target, '--base'].map(quote).join(' ') +
       ' "$history" --record ' + quote(recordPath) +
-      editionMigration.map(id => ' --edition-migration ' + quote(id)).join('');
+      editionMigration.map(id => ' --edition-migration ' + quote(id)).join('') +
+      copy.map(name => ' --copy ' + quote(name)).join('');
     throw Error(`Cannot compare Base history for ${revision} and ${introduced} from remote ${remote}${origin.offline ? ' while offline' : '; fetching the required revisions failed or their ancestry is unavailable'}. No files were refreshed. When online, run exactly:\n${repair}`);
   } finally {
     fs.rmSync(temporary, {recursive: true, force: true});
@@ -428,30 +431,35 @@ export function adaptCopy(root, {positional: [name], record: recordPath, baseArc
 // entirely, just as absent files are dropped from directory copies. Local edits
 // are refused, never overwritten, as is any change to an existing file under a
 // migrations folder.
-export function refreshCopies(root, {positional: [revision], record: recordPath, base, baseArchive, offline, fromApi, editionMigration = []}) {
+export function refreshCopies(root, {positional: [revision], record: recordPath, base, baseArchive, offline, fromApi, editionMigration = [], copy: selection = []}) {
   if (!commit.test(revision)) throw Error('Refresh requires an immutable full 40-character Base commit. Resolve the release tag with git -C <base-checkout> rev-parse <tag>^{commit}, then repeat with --ref <commit> --base <base-checkout>.');
   if (fromApi && (base || baseArchive || offline)) throw Error('--from-api cannot be combined with --base, --base-archive or --offline');
   if (offline && !base && !baseArchive) throw Error('Offline refresh needs a Base checkout or archive. Repeat rer refresh-base --ref <commit> --offline --base <checkout> containing that commit, or use --base-archive <directory>.');
   const filename = recordFile(root, recordPath);
   if (!filename) throw Error(`No ${recordPath} found; run record-base <path> <origin-path> <commit> first`);
   const record = validate(JSON.parse(fs.readFileSync(filename, 'utf8')));
+  // --copy narrows the refresh to the named recorded copies (one module, such
+  // as src/modules/agent-door). Every other copy keeps its revision and bytes.
+  const unknown = selection.filter(name => !record.copies.some(copy => copy.path === name));
+  if (unknown.length) throw Error(`No recorded Base copy at ${unknown.join(', ')}. --copy takes a copy path recorded in ${recordPath}, such as ${record.copies.find(copy => copy.path.includes('/modules/'))?.path ?? record.copies[0]?.path ?? 'src/modules/agent-door'}.`);
+  const frozen = copy => selection.length > 0 && !selection.includes(copy.path);
   const files = seedFiles(root);
   requireMaterializedCopies(root, record, files);
   const origin = fromApi ? apiSource(record, root, revision) : open(record, base, root, offline, baseArchive, revision);
-  origin.refresh = {revision, recordPath, editionMigration};
+  origin.refresh = {revision, recordPath, editionMigration, copy: selection};
   let writing = false, notices = [];
   try {
     const read = reader(origin);
     const next = read.tree(revision);
-    const migrations = editionMigrations(record, {tree: next, read, revision, base: base ? origin.repository : null, recordPath, offline, fromApi, consent: editionMigration});
+    const migrations = editionMigrations({...record, copies: record.copies.filter(copy => !frozen(copy))}, {tree: next, read, revision, base: base ? origin.repository : null, recordPath, offline, fromApi, consent: editionMigration, copy: selection});
     const index = new Set(raw(root, 'ls-files', '-z').toString('utf8').split('\0').filter(Boolean));
-    for (const name of record.copies.flatMap(copy => Object.keys(copy.files))) requirePhysical(root, name);
+    for (const name of record.copies.filter(copy => !frozen(copy)).flatMap(copy => Object.keys(copy.files))) requirePhysical(root, name);
     const upstream = read.digests([...next.values()].map(({object}) => object));
     const local = name => files.get(name)?.regular ? hash(files.get(name).read()) : null;
     const edited = [], unacknowledged = [];
     // Check every recorded path before planning removals too. A path absent
     // upstream still belongs to the owner when its local bytes have changed.
-    for (const copy of record.copies) for (const [name, digest] of Object.entries(copy.files)) {
+    for (const copy of record.copies.filter(copy => !frozen(copy))) for (const [name, digest] of Object.entries(copy.files)) {
       if (Object.hasOwn(copy.adapted || {}, name)) {
         noLinks(root, name);
         if (!files.get(name)?.regular) throw Error(`Adaptation must be a regular file: ${name}`);
@@ -463,7 +471,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     }
     if (unacknowledged.length) throw Error(`Adapted files need acknowledgement: ${[...new Set(unacknowledged.map(item => item.path))].join(', ')}. Review local bytes and mode, then run:\n${[...new Set(unacknowledged.map(item => item.acknowledge))].join('\n')}`);
     if (edited.length) throw Error(`Recorded copies have local edits; move adapted source out of the record first: ${edited.join(', ')}. To keep each intentional adaptation, run adapt-base <file> first.`);
-    const adapted = record.copies.flatMap(copy => Object.entries(copy.adapted || {}).map(([name, baseline]) => {
+    const adapted = record.copies.filter(copy => !frozen(copy)).flatMap(copy => Object.entries(copy.adapted || {}).map(([name, baseline]) => {
       const originPath = mapped(name, copy.path, copy.originPath);
       const source = next.get(originPath);
       const conflict = !source || upstream.get(source.object) !== copy.files[name] || Boolean(copy.modes?.[name] && source.mode !== copy.modes[name]);
@@ -473,6 +481,9 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     }));
     const ownerSources = new Map();
     const plans = record.copies.map(copy => {
+      // A copy outside --copy stays in the plan so module closure sees its
+      // ownership, but it brings no Base source and removes nothing.
+      if (frozen(copy)) return {copy, sources: [], retired: false, removed: [], frozen: true};
       // Absence is the existing directory-copy removal signal; there is no
       // separate deletion-intent marker. Only an absent, unadapted singleton
       // may retire its whole copy. Non-files and declared adaptations are not
@@ -504,9 +515,9 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
       if (!sources.length && !Object.keys(copy.adapted || {}).length) throw Error(`No Base source at ${copy.originPath} in ${revision}`);
       return {copy, sources, retired, removed: Object.keys(copy.files).filter(name => !Object.hasOwn(copy.adapted || {}, name) && !sources.some(([source]) => mapped(source, copy.originPath, copy.path) === name))};
     });
-    const templates = adoptWorkflowTemplates(root, plans, {tree: next, read, revision, files});
+    const templates = selection.length ? {templateAdoptions: [], notices: []} : adoptWorkflowTemplates(root, plans, {tree: next, read, revision, files});
     notices = templates.notices;
-    completeWorkflowHelpers(root, plans, {tree: next, read, revision});
+    completeWorkflowHelpers(root, plans, {tree: next, read, revision, selected: selection.length > 0});
     const relocations = new Map();
     const {withheld, packageDependencies} = completeModuleCopies(root, plans, {tree: next, read, revision, base: origin.repository, baseArchive, recordPath, ownerSources, relocations,
       deliveries: migrations.flatMap(step => step.deliver.map(source => ({source, origin: step.origin, importers: step.copies})))});
@@ -531,7 +542,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     })));
     const byName = new Map(writes.map(entry => [entry.name, entry]));
     const changes = [];
-    for (const {copy, sources, removed} of plans) {
+    for (const {copy, sources, removed} of plans.filter(plan => !plan.frozen)) {
       const recorded = {}, modes = {}, added = [];
       for (const name of Object.keys(copy.adapted || {})) {
         recorded[name] = copy.files[name];
@@ -563,7 +574,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     validate(record);
     preflightRefresh(root, plans, recordPath, files);
     writing = true;
-    for (const {copy, sources, removed} of plans) {
+    for (const {copy, sources, removed} of plans.filter(plan => !plan.frozen)) {
       for (const name of removed) { noLinks(root, name); fs.rmSync(path.join(root, name), {force: true}); }
       for (const [source] of sources) {
         const name = safe(mapped(source, copy.originPath, copy.path));

@@ -27,7 +27,7 @@ async function project(t) {
 }
 const events = result => result.stdout.trim().split('\n').map(line => JSON.parse(line));
 
-test('every command help is effect-free outside a checkout, before adapters and tools', async t => {
+test('outside a checkout every command help is effect-free, and rer clone takes a seed\'s catalogue release at its tag', async t => {
  const root = await mkdtemp(join(tmpdir(), 'rer-help-')); t.after(() => rm(root, { recursive: true, force: true }));
  for (const verb of Object.keys({...verbs, ...authoringVerbs})) {
   const result = run(root, [verb, '--help']);
@@ -39,6 +39,30 @@ test('every command help is effect-free outside a checkout, before adapters and 
  await writeFile(join(root,'OPERATIONS.json'),'{invalid configuration');
  for(const verb of Object.keys({...verbs, ...authoringVerbs}))assert.equal(run(root,[verb,'--','--help','--json']).status,0,'package-forwarded help precedes configuration validation');
  assert.deepEqual(await readdir(root),['OPERATIONS.json']);
+ // rer clone, also outside a checkout: the catalogue's release at its tag, its commit checked, never under a dot folder.
+ const cloned = await mkdtemp(join(tmpdir(), 'rer-clone-')); t.after(() => rm(cloned, { recursive: true, force: true }));
+ const source = join(cloned, 'source'), work = join(cloned, 'company'), git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8' });
+ await mkdir(source); await mkdir(work);
+ await writeFile(join(source, 'seed.json'), JSON.stringify({ id: 'shop', name: 'Shop' }));
+ await writeFile(join(source, 'rer-setup.json'), JSON.stringify({ fields: [
+  { name: 'APP_NAME', label: 'Application name', kind: 'text', required: true, default: 'Shop' },
+  { name: 'SESSION_SECRET', label: 'Session secret', kind: 'secret', required: true, generate: 'hex' }] }));
+ git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
+ const commit = git('rev-parse', 'HEAD').stdout.trim();
+ const catalogue = async revision => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version: '1.0.0',
+  releasePin: { repository: pathToFileURL(source).href, tag: 'v1.0.0' }, releaseProvenance: { tag: 'v1.0.0', revision } }] })); };
+ const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
+  env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href } });
+ await catalogue(commit);
+ const dot = clone('shop', '.rer/shop');
+ assert.equal(dot.status, 2, dot.stderr); assert.match(dot.stderr, /\.rer/); assert.deepEqual(await readdir(work), []);
+ const done = clone('shop');
+ assert.equal(done.status, 0, done.stderr);
+ assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, 'shop'), encoding: 'utf8' }).stdout.trim(), commit);
+ assert.match(done.stdout, /APP_NAME/); assert.doesNotMatch(done.stdout, /SESSION_SECRET/);
+ await catalogue('0'.repeat(40));
+ const wrong = clone('shop', 'other');
+ assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), ['shop']);
 });
 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {

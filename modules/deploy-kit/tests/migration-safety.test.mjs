@@ -316,7 +316,7 @@ test('CASE END distinguishes keyword identifiers (a column, a result alias) from
   assert.equal(aliasDb.prepare('SELECT CASE WHEN 1 THEN 2 END END').get().END, 2);
 });
 
-test('END after OVER names a window: it cannot close an unfinished CASE, and with its own CASE terminator it executes', t => {
+test('END after OVER names a window: it cannot close an unfinished CASE, and with its own CASE terminator it executes; OVER stays an operand as a column or named window', t => {
   const unfinished = `CREATE TABLE source(value);
     CREATE TRIGGER tr AFTER INSERT ON source
       BEGIN SELECT CASE WHEN 1 THEN count(*) OVER end; END;`;
@@ -331,20 +331,17 @@ test('END after OVER names a window: it cannot close an unfinished CASE, and wit
   db.exec(sql);
   assert.deepEqual(Object.values(db.prepare(query).get()), [1]);
   assert.equal(db.prepare('SELECT value FROM source').get().value, 1);
-});
-
-test('OVER remains an operand when used as a column or named window', t => {
-  const db = database(t);
-  const sql = `CREATE TABLE source(over); INSERT INTO source VALUES (7);`;
-  validate(sql);
-  db.exec(sql);
+  const operand = database(t);
+  const column = `CREATE TABLE source(over); INSERT INTO source VALUES (7);`;
+  validate(column);
+  operand.exec(column);
   for (const [query, expected] of [
     ['SELECT CASE WHEN 1 THEN over END FROM source', 7],
     ['SELECT CASE WHEN 1 THEN source.over END FROM source', 7],
     ['SELECT CASE WHEN 1 THEN count(*) OVER over END WINDOW over AS ()', 1],
   ]) {
     validate(query);
-    assert.deepEqual(Object.values(db.prepare(query).get()), [expected]);
+    assert.deepEqual(Object.values(operand.prepare(query).get()), [expected]);
   }
 });
 

@@ -25,8 +25,8 @@ export async function callerPolicy(env=process.env) {
  const value=env.RER_JOB_POLICY, policy=await inherited(value);
  if(policy)return {ci:policy.ci,environment:{RER_JOB_POLICY:value},close:async()=>{}};
  const lifetime=await identity(),token=randomUUID();
- // In rer's own jobs folder (inside the working folder with a folder home), else the temp folder where that path would
- // pass the socket path limit (socket-path.mjs). Removed on close and when the process exits.
+ // In rer's own jobs folder (inside the working folder with a folder home), else rer's private socket folder where that
+ // path would pass the socket path limit (socket-path.mjs). Removed on close and when the process exits.
  const jobs=jobsDirectory(env),path=socketPath(`rer-policy-${token}`,jobs);
  if(dirname(path)===jobs)await mkdir(jobs,{recursive:true,mode:0o700});
  const gone=()=>{try{unlinkSync(path);}catch{}};

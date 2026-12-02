@@ -10,6 +10,83 @@
 - A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, and `--json` gives the result as data.
 - The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone). Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
 
+### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
+
+- rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.
+- Pins 0.2.156 to 0.2.159 put the policy socket in `TMPDIR` without checking its length, so a `TMPDIR` of 51 bytes or more (with a jobs folder path too long to use) failed every queued command, `rer install` on a cold checkout included, with `ENOENT: ... chmod '<TMPDIR>/rer-policy-<id>.sock'` (Node 22 binds the overlong path cut short). Pointing `TMPDIR` at a workspace folder made it worse. Seeds on those pins get the fix by moving the pin.
+- When no candidate folder fits or is this user's own, rer stops before binding and names each path it tried, its length and the limit, and the next step.
+
+## 0.2.176
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Publication scans finish on a slow machine
+
+- The publication scan no longer stops as `scan.worker-incomplete` at high load. At load about 390, `gitleaks version` took 22 to 28 s against a 10 s limit, and the worker exited 1 with no report.
+- The 10 to 15 s limits on that probe, the lockfile parser, the project validator and the local git calls are gone. The scan's total deadline still applies.
+
+## 0.2.175
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer refresh-base --copy refreshes one Base copy, such as the agent door
+
+- `rer refresh-base --ref <Base commit of the rer pin> --copy src/modules/agent-door` refreshes only that recorded Base copy in a seed.
+- It names any other copy the refreshed one needs (for example `--copy src/modules/business-settings` for Blotter), and stops on any schema the seed owes, through edition-migrations consent.
+- It never writes a frozen copy through the workflow helpers.
+- The seed AGENTS.md describes the step beside the rer pin update. It reproduces Satchel's and Blotter's hand refreshes byte for byte. On Blotter it took agent-door conformance from 1266/1267 (BASE-AGENT-004.8.unbound failing) to 1267/1267.
+
+## 0.2.174
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer setup takes the company an agent knows, and a seed applies it on first start
+
+- `rer setup --answers FILE` takes a `company` object: name, timeZone, locale, currency, email, phone, address, website, about, offers, people and hours.
+- Shared keys fill the set-up fields a seed declares for them through Base's Business-field table (APP_NAME, WORKSPACE_TIMEZONE, WORKSPACE_CURRENCY and the like). They are also saved in `src/branding.json` (timeZone, locale, currency, contact) beside the name, colour and wording already there.
+- A seed that commits `src/first-run.json` (what it takes, its defaults, and what it opens) gets the company's content written there. It applies that content once through the new export `@runeditrun/rer/modules/first-run` (`withFirstRun`), and the owner's later edits win.
+- Setup prints "Company applied", "Company assumed (tell the owner in one line)" and "not taken" lines, and `--json` carries them on `setup-ready`.
+
+### What setup writes reaches the deploy, committed
+
+- `rer setup` commits the tracked files it changes (a seed's `src/branding.json`, and `src/first-run.json` when the seed takes company content) with a plain message. It commits on the checkout's own branch, or on a new `company` branch when the checkout is on a tag or an upstream branch, and prints the branch and commit. Nothing is pushed.
+- A file that already had uncommitted changes is left alone, and CI (`CI=true`) gets no commit. This replaces 0.2.156's setup-writes record, which let deploy publish setup's uncommitted bytes under the last commit's name.
+- `rer deploy --dry-run` builds the working tree, but a real deploy publishes the last commit only. The dry run now names, in one line, each tracked file with uncommitted changes that a real deploy would stop on, and how to include it (`uncommitted` in `--json`).
+
+### rer deploy asks once for what only the owner can answer
+
+- An owner answer is a public set-up field that deploy.json binds as required. rer deploy takes it from rer setup's saved settings, and lists it by label and help in dry runs and at the end of setup.
+- A real deploy without it, where the Worker does not already hold it, stops before building with one request an agent passes to the owner.
+
+### rer deploy makes a form's Turnstile widget
+
+- A seed declares `"turnstile": {"siteKey", "secret"}` in deploy.json. After a healthy deploy, rer makes the Cloudflare Turnstile widget for the Worker's own address.
+- Under `rer business run --grant`, the Business's `turnstile.widget` tool makes it. Otherwise the deploy's own token does, which needs Turnstile: Edit.
+- A Worker that already holds both keys keeps them. When the widget cannot be made, the deploy still succeeds and one line names the one thing missing: the permission, or the Business's own words with its reconnect link.
+- Dry runs and setup's summary name the need.
+
+### rer release reads committed files in one batch
+
+- rer release reads a seed's committed files through one `git cat-file --batch`, in chunks of at most 64 MiB, instead of one git process per file per read. On Mango, 2,363 files take 3.9 s; before, it was about 0.1 s per file, three times over.
+
+## 0.2.173
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### rer signin --as gives a member a one-time link on a deployed seed
+
+- `rer signin --as operator|EMAIL --environment NAME` prints one `RER_OPEN` link that signs a member in, never the owner. The member lands on `/app` past the first run, and the owner's `/setup` stays unpressed.
+- The link is the Worker's own single-use, 15-minute email-link token, keyed with the kept `SESSION_SECRET`, so already-released operator-auth seeds redeem it unchanged. rer reads `/auth/confirm` first and withdraws the link if it is refused.
+- `--as operator` adds `operator@rer.invalid` as a member. It shows in the team list, and an audit line names rer.
+- It refuses, with one line, an unclaimed deploy, an owner, an unknown, invited or inactive person, and seeds with their own accounts.
+
+### rer clone, and production deploy refuses untouched seed defaults
+
+- `rer clone <seed-id> [DIR]` reads the seed catalogue (runeditrun.com/data/seeds.json; `RER_CATALOGUE_URL` overrides) and clones the seed's released repository at its tag into `./<slug>`. It refuses, and removes the clone, unless the tag is the release's recorded revision. It refuses a target under a dot folder, naming the plain folder to use. It then prints the seed's set-up questions and marks the company answers.
+- A production deploy refuses, before any build, while a company set-up answer still holds the seed's default. That is a name field (APP_NAME, BUSINESS_NAME and the like) left empty or equal to the seed's name, an empty time-zone field, or a `src/first-run.json` take left empty or at its default. It names each one with the `rer setup --answers` line that sets it. `--allow-seed-defaults` deploys them on purpose, and `--dry-run` reports them and goes on. Staging, `--demo`, `--site` and change commands are not refused.
+- `rer dev` refuses `RER_DEMO` in `.dev.vars` or `.env`. `--demo` prints one line saying the owner fences are lifted.
+- Each takes effect for a seed when its rer pin moves to this version.
+
 ## 0.2.172
 
 Signed: Run Edit Run fleet, 2026-12-02.

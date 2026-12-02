@@ -16,7 +16,8 @@ import { runtimeFrontDoor } from './runtime-front-door.mjs';
 import { helperPorts } from './helper-port.mjs';
 import { localCliSessionProof, localSettingKeys } from './settings.mjs';
 import { rememberSetupAnswers } from './setup-answers.mjs';
-import { trackedChanges, rememberSetupWrites } from './setup-writes.mjs';
+import { trackedChanges } from './deploy-source.mjs';
+import { commitSetupWrites, setupCommitLine } from './setup-commit.mjs';
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
@@ -40,6 +41,8 @@ export async function runCommand(project, options, out) {
 async function runLifecycle(project, options, out, deployRedaction) {
  if (project.profile === 'first-party' && ['build','deploy'].includes(options.verb) && !options.demo && !options.site && process.env.RER_DEMO) throw refuse('Production build and deploy refuse the local-only RER_DEMO environment binding. Unset it before retrying.');
  if(project.profile==='first-party'&&options.verb==='outbox')throw refuse(`Captured mail has been retired: local sign-in needs no mail. Run ${rerInvocation()} dev and open its RER_OPEN link; to sign in as an invited member, run ${rerInvocation()} dev --as THEIR_EMAIL.`);
+ // rer dev is the real install unless --demo: a RER_DEMO the checkout's settings files hand Wrangler would lift the owner's fences.
+ if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
  let termination, operation, store, temporary, proxy, failed = false, installingFrozen = false;
@@ -54,6 +57,9 @@ async function runLifecycle(project, options, out, deployRedaction) {
     catch (error) { throw new RerError('invalid_setup_manifest', `The declared setup manifest or presentation is invalid. ${String(error.message).replace(/\.?$/, '.')} Correct or restore its sources before retrying.`, 2); }
     project.setupManifest = project.setupSeed.manifest;
    }
+   // A production deploy of a seed whose company answers still hold its defaults is refused here, before any build.
+   if (options.verb === 'deploy' && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
   }
   if (project.profile === 'first-party' && options.verb !== 'doctor') {
    if (!project.adapter?.run) throw refuse('The first-party command adapter is unavailable. Restore the shared lifecycle adapter.');
@@ -146,8 +152,10 @@ async function runLifecycle(project, options, out, deployRedaction) {
   const { appFetch } = await shared('app-fetch.mjs');
   const emailKey = localSettingKeys(project).email;
   const privateSettings = [...adapter.settings, '.rer/local/models.json', ...(project.privateInputs??[])];
-  // What the tracked files held before setup, so deploy can tell setup's own writes from other edits.
+  // The tracked files already changed before setup, so setup commits only its own writes.
   const untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
+  // The company's details go into the tracked files the app reads before it builds.
+  if (options.verb === 'setup' && project.company) project.company.summary = await (await import('./company-setup.mjs')).applyCompany(project, input, store);
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
    { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), helperPort: options.verb === 'setup' ? helperPorts(selected) : undefined, operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined,
@@ -171,14 +179,17 @@ async function runLifecycle(project, options, out, deployRedaction) {
    }
    await store.stop(app);
    await rememberSetupAnswers(project, input);
-   await rememberSetupWrites(project, untouched);
+   const committed = commitSetupWrites(project.root, untouched);
    const deployNeeds = await hostedNeeds(project);
-   if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}) });
+   const company = project.company?.summary;
+   if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(committed ? { committed } : {}), ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}), ...(company ? { company: { applied: company.lines.applied, assumed: company.assumed, notTaken: company.notTaken, ...(company.opens ? { opens: company.opens } : {}) } } : {}) });
    else {
     const { checkoutPath } = await shared('step-failure.mjs');
     // One write, so the command-not-found guidance closes it once.
     out.human([`Setup complete: ${state.migrationsApplied ? `${state.migrationsApplied} migration${state.migrationsApplied === 1 ? '' : 's'} applied` : 'database already up to date'}, owner set up. Full output: ${store.redact(checkoutPath(project.root, store.logPath))}`,
      `RER_SETUP_READY ${url}`,
+     ...(company ? company.lines.text : []),
+     ...(committed ? [setupCommitLine(committed, rerInvocation())] : []),
      `Next: ${rerInvocation()} dev opens ${url} signed in as the owner; first-run setup finishes at ${url}/setup. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
      ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
    }

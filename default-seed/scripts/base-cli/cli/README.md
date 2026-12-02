@@ -257,6 +257,15 @@ secret generation. `--owner-email` maps to its owner-claim email field; private
 `--answers FILE` uses declared field names; FILE is relative to the checkout or an
 absolute path anywhere, a regular file you own with mode 0600, never a symlink.
 Existing owner, settings and data are kept.
+The answers file may also carry `company`, what an agent already knows about the
+company (`cli/company.mjs`). Its shared keys reach every seed the same way: the
+setup fields the seed declares for them by Base's Business-field table (name to
+APP_NAME, timeZone to WORKSPACE_TIMEZONE, ...) and `src/branding.json` (timeZone,
+locale, currency, contact). A seed with a first-run hook commits
+`src/first-run.json` naming what it takes and its defaults; setup writes the
+company's content there and the Worker applies it once
+(`modules/first-run/README.md`). Setup prints what it applied and each default it
+assumed, for the agent to tell the owner in one line.
 The owner name is prompted or defaulted only when the installer model declares
 the adapter's name field (normally `displayName`). Nameless installers proceed
 without it and refuse `--owner-name`. A custom `input.names.name` uses its declared
@@ -351,6 +360,20 @@ front door and `--host` take precedence.
 `RER_OPEN` to open automatically as that owner. It does not capture email or
 request a sign-in message. `dev --as EMAIL` on the running checkout prints an
 `RER_OPEN` link that signs in that invited or active member.
+
+`dev` is the checkout's real install: it refuses a `RER_DEMO` line in `.dev.vars`
+or `.env` (Wrangler would hand it to the Worker and lift the owner's fences).
+`dev --demo` is the seed's demo, and says that its owner fences are lifted.
+
+A production deploy (`rer deploy`, or `--environment production`) refuses while a
+company set-up answer the seed declares still holds the seed's default
+(`cli/seed-defaults.mjs`): a public setup field Base's Business-field table maps
+to the company's name (APP_NAME, BUSINESS_NAME, ...) left empty or equal to the
+seed's own name, one mapped to its time zone left empty, or a key
+`src/first-run.json` takes (offers, people, hours, open, ...) whose content is
+empty or the seed's declared default. It names each one with the `rer setup
+--answers` line that sets it. `--allow-seed-defaults` deploys them on purpose; a
+dry run reports them and goes on; other environments are not refused.
 
 Production deployment requires outbound email configured in the actual declared
 bindings (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`, and `MAIL_ACCOUNT_ID` for

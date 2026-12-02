@@ -14,13 +14,13 @@ def without_package_contacts(data, filename):
         return data
     try:
         data.decode('utf-8')
-        result = subprocess.run(['node', str(PARSER), filename], input=data, capture_output=True, timeout=10)
+        result = subprocess.run(['node', str(PARSER), filename], input=data, capture_output=True)
         if result.returncode:
             return data
         spans = json.loads(result.stdout)
         if any(not isinstance(a, int) or not isinstance(b, int) or not 0 <= a <= b <= len(data) for a, b in spans):
             return data
-    except (OSError, ValueError, UnicodeError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, UnicodeError):
         return data
     output, offset = [], 0
     for start, end in sorted(spans):
