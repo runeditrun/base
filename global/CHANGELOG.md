@@ -48,6 +48,14 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - Wrangler starts a new Miniflare (a workerd process) for every local SQL run, so `wrangler d1 migrations apply --local` started one per migration: about a second each on a quiet computer and over ten seconds at load 150. Under this rer, a `wrangler d1` command keeps one workerd for all its migrations: the launcher hands the preload to the checkout's pinned rer, whatever its version, and the command runner to the commands it runs, so a seed's own migrate script gets it too. Wrangler still lists, splits and applies each migration in its own transaction and writes its ledger row as before, and the database comes out identical. HappyToHelp's 213 migrations took 456 s instead of 2,378 s back to back at load 200. Seeds get this from the rer they are launched with, with no pin change; nothing else Wrangler or any other tool does is touched.
 - From a seed's rer pin that carries this release, a finished `rer setup` says what it proved on this computer (it built, its database is migrated, it started and answered its health check, its first owner was claimed) and that, if the code is unchanged, nothing more needs to run here before `rer deploy`, which builds again, applies the migrations there and checks health live. Before, its next line named only `rer dev`, and an agent setting up a tool started it a second time before deploying: 3.6 minutes for Uptime and 7.7 for HappyToHelp at load 60.
 
+### rer setup fills a company-website field from the connected Business
+
+- A url setup field that declares `prefill: "company-website"` (Uptime's UPTIME_START_URL) is filled by `rer setup` from the company answers' `website`, else from the connected Business's website address (a bare address gets `https://`), and one line says so. With neither, it is asked as before. A setup field's `prefill` now takes `account-email` or `company-website`.
+
+### A restore drops a trigger whatever case its ON names the table in
+
+- SQLite keeps a trigger's table name as written (`ON OA_Operators`) and matches it to the table regardless of case. Such a trigger was never dropped during a restore and could fire on the staff hold. It is now dropped and restored with the rest.
+
 ## 0.2.176
 
 Signed: Run Edit Run fleet, 2026-12-02.
