@@ -8,34 +8,38 @@ import { signinCommand } from './signin.mjs';
 import { main } from './main.mjs';
 import { ownerProvider } from '../modules/deploy-kit/tests/owner-provider.mjs';
 import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
-import { runtime } from '../modules/operator-auth/tests/runtime.mjs';
+import { runtime, SECRET } from '../modules/operator-auth/tests/runtime.mjs';
 import { ownerSigninDigest } from '../modules/operator-auth/owner-signin-grant.mjs';
 
 // rer signin against the fake Cloudflare account (the only fake, at the network
 // edge) whose D1 query API reads and writes the hosted Worker's real D1 in workerd.
 
-async function hosted(t) {
+async function hosted(t, { claimed = true } = {}) {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-signin-'))); t.after(() => rm(root, { recursive: true, force: true }));
  for (const path of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, path), { recursive: true });
  await writeFile(join(root, 'dist/server/wrangler.json'), JSON.stringify({ main: 'index.js', no_bundle: true, rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }] }));
  await writeFile(join(root, 'dist/server/index.js'), 'export default {fetch(){}}');
  await writeFile(join(root, 'dist/client/index.html'), 'app');
  await writeFile(join(root, 'migrations/core/0001_app.sql'), 'CREATE TABLE app(id TEXT PRIMARY KEY);');
- await writeFile(join(root, 'deploy.json'), JSON.stringify({ version: 1, project: 'tests/fixture', compatibilityDate: '2026-09-08', d1: [{ binding: 'DB' }] }));
+ await writeFile(join(root, 'deploy.json'), JSON.stringify({ version: 1, project: 'tests/fixture', compatibilityDate: '2026-09-08', d1: [{ binding: 'DB' }], secrets: [{ binding: 'SESSION_SECRET', environment: 'SESSION_SECRET' }] }));
  await writeFile(join(root, '.gitignore'), 'dist/\n.rer/\n');
  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' });
  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'first');
  const provider = ownerProvider();
  t.after(() => provider.close());
  const credentials = { CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token };
- await ownerKit(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], credentials, { cwd: root, fetch: provider.fetch });
+ await ownerKit(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], { ...credentials, SESSION_SECRET: SECRET }, { cwd: root, fetch: provider.fetch });
+ // The session secret rer kept for this environment, as rer deploy keeps a generated one.
+ await mkdir(join(root, '.rer/deploy'), { recursive: true });
+ const keep = value => writeFile(join(root, '.rer/deploy/production.secrets.env'), `SESSION_SECRET=${value}\n`, { mode: 0o600 });
+ await keep(SECRET);
  // The hosted Worker: Base operator-auth over its own D1, with the owner claimed.
  const app = await runtime();
  t.after(() => app.close());
  const db = await app.db;
  await db.prepare(await readFile(new URL('../modules/operator-auth/accounts/schema/owner-signin.sql', import.meta.url), 'utf8')).run();
- const ownerCookie = await app.bootstrap();
- await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('member-1','member@example.com','Member','member','active',1)").run();
+ const ownerCookie = claimed ? await app.bootstrap() : null;
+ if (claimed) await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('member-1','member@example.com','Member','member','active',1)").run();
  const uuid = provider.state.databases[0].uuid, calls = [], requests = [];
  let liveWorker = 'fixture-production';
  // D1 query API calls for the deployment's database run on the Worker's D1.
@@ -44,6 +48,8 @@ async function hosted(t) {
   requests.push({ path, method: init.method ?? 'GET' });
   const worker = /\/workers\/scripts\/([^/]+)/.exec(path)?.[1];
   if (worker && worker !== liveWorker) return Response.json({ success: false, errors: [] }, { status: 404 });
+  // The deployed Worker itself (rer reads its /auth/confirm page).
+  if (new URL(input).hostname.endsWith('.workers.dev')) return app.call(new URL(input).pathname + new URL(input).search, { method: init.method ?? 'GET' });
   if (path.endsWith(`/d1/database/${uuid}/query`)) {
    calls.push(JSON.parse(init.body).sql);
    const result = await db.prepare(JSON.parse(init.body).sql).all();
@@ -62,7 +68,7 @@ async function hosted(t) {
  };
  const token = lines => new URL(lines.join('\n').match(/https:\/\/\S+/)[0]).searchParams.get('token');
  const use = value => app.call('/auth/owner-signin', { method: 'POST', input: { token: value } });
- return { root, app, db, calls, requests, provider, signin, token, use, ownerCookie, fetch, credentials, setLiveWorker: worker => { liveWorker = worker; } };
+ return { root, app, db, calls, requests, provider, signin, token, use, keep, ownerCookie, fetch, credentials, setLiveWorker: worker => { liveWorker = worker; } };
 }
 
 async function files(directory) {
@@ -146,7 +152,7 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  assert.equal((await tool.mails()).length, 1);
 });
 
-test('an owner link is refused when expired, minted for a non-owner, or without the deploy credentials', async t => {
+test('an owner link is refused when expired, minted for a non-owner, or without the deploy credentials; --as gives only a member a link', async t => {
  const h = await hosted(t);
  const realNow = Date.now;
  const at = async offset => { t.mock.method(Date, 'now', () => realNow() + offset); try { return await h.signin(); } finally { Date.now.mock.restore(); } };
@@ -168,6 +174,38 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  await assert.rejects(h.signin({ CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32), CLOUDFLARE_API_TOKEN: 'another-account' }), error => error.exitCode !== 0);
  assert.equal(h.calls.length, before);
  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM oa_owner_signins').first()).n, 3);
+ // --as operator: a member account rer adds for agents, signed in once through the Worker's own email-link door.
+ const operator = await h.signin(h.credentials, { as: 'operator' });
+ assert.deepEqual([operator.member, operator.role, operator.link], ['operator@rer.invalid', 'member', undefined]);
+ const text = operator.lines.join('\n'), link = h.token(operator.lines);
+ assert.equal(text.split(link).length, 2, 'the link is printed exactly once');
+ assert.match(text, /\nRER_OPEN https:\/\/fixture-production\.[a-z0-9-]+\.workers\.dev\/auth\/confirm\?token=\S+$/);
+ assert.equal(h.calls.some(sql => sql.includes(link)), false, 'only the digest reaches the database');
+ const confirm = value => h.app.call('/auth/confirm', { method: 'POST', input: { token: value } });
+ const entered = await confirm(link);
+ assert.deepEqual([entered.status, entered.headers.get('location')], [303, '/app']);
+ const session = await (await h.app.call('/auth/session', { cookie: entered.headers.get('set-cookie').split(';')[0] })).json();
+ assert.deepEqual([session.operator.email, session.operator.role], ['operator@rer.invalid', 'member']);
+ assert.equal((await h.db.prepare("SELECT count(*) AS n FROM oa_auth_audit WHERE action='operator:rer-added'").first()).n, 1, 'the owner\'s audit says rer added it');
+ assert.equal((await confirm(link)).status, 400, 'single use');
+ // The next one reuses that account; --as EMAIL takes an active member; never an owner or an unknown address.
+ assert.equal((await h.signin(h.credentials, { as: 'operator' })).member, 'operator@rer.invalid');
+ assert.equal((await h.db.prepare("SELECT count(*) AS n FROM oa_operators WHERE email='operator@rer.invalid'").first()).n, 1);
+ assert.equal((await h.signin(h.credentials, { as: 'Member@Example.com' })).member, 'member@example.com');
+ const live = async () => (await h.db.prepare('SELECT count(*) AS n FROM oa_tokens WHERE revoked_at IS NULL AND consumed_at IS NULL').first()).n;
+ const issued = await live();
+ await assert.rejects(h.signin(h.credentials, { as: 'owner@example.com' }), error => error.exitCode !== 0 && /signs in members only/.test(error.message));
+ await assert.rejects(h.signin(h.credentials, { as: 'nobody@example.com' }), error => error.exitCode !== 0 && /No one with the email/.test(error.message));
+ await assert.rejects(h.signin(h.credentials, { as: 'operator', mail: true }), error => /--as and --mail do not combine/.test(error.message));
+ // A kept secret the live Worker no longer uses: its own page refuses the link, and rer withdraws it.
+ await h.keep('a-different-session-secret-than-the-worker-holds');
+ await assert.rejects(h.signin(h.credentials, { as: 'operator' }), error => error.exitCode !== 0 && /confirmation page refused/.test(error.message));
+ assert.equal(await live(), issued);
+ // Before the owner's claim --as writes nothing, so the claim still succeeds.
+ const unclaimed = await hosted(t, { claimed: false });
+ await assert.rejects(unclaimed.signin(unclaimed.credentials, { as: 'operator' }), error => /No owner has claimed/.test(error.message));
+ assert.equal((await unclaimed.db.prepare('SELECT count(*) AS n FROM oa_operators').first()).n, 0);
+ assert.match(await unclaimed.app.bootstrap(), /operator_session=/);
 });
 
 test('rer signin directs native-auth owners to their declared page or setup recovery without issuing a link', async t => {

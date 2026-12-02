@@ -12,12 +12,13 @@ import { journalRoutes } from './journal-routes'
 import { retireD1ImportCustody } from '../../../../../modules/import-kit/src/d1/index.ts'
 import type { D1CustodyRetirement, D1ImportContext } from '../../../../../modules/import-kit/src/d1/index.ts'
 import { peopleImportContext, PERSON, personSet } from './imports.server'
+import { PERSON as PERSON_FIELDS, peopleFields } from './fields.server'
 import { personRedaction } from './person-redaction.server'
 import { CommandKeyError, commandKey, runOnce } from '../../../../../foundation/runtime/command-receipts'
 import { addNote, attachFile, createPerson, erasureRequestedStatement, exportPerson, personExists } from './repository.server'
 
 type Environment = { Bindings: Bindings; Variables: { session: Session; files: R2Bucket } }
-const personInput = z.object({ name: z.string().trim().min(1).max(200), email: z.string().email().max(320), details: z.record(z.string(), z.unknown()).default({}) }).strict()
+const personInput = z.object({ name: z.string().trim().min(1).max(200), email: z.string().email().max(320), details: z.record(z.string(), z.unknown()).default({}), fields: z.record(z.string(), z.unknown()).optional() }).strict()
 const noteInput = z.object({ body: z.string().trim().min(1).max(10_000) }).strict()
 const erasureInput = z.object({ confirmation: z.string().max(200) }).strict()
 const MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -179,8 +180,11 @@ export function peopleRoutes() {
     const parsed = personInput.safeParse(await context.req.json().catch(() => null))
     if (!parsed.success) return context.json({ error: 'invalid_person' }, 400)
     const actor = context.get('session').operatorId
+    const { fields: fieldInput, ...person } = parsed.data
+    const fields = peopleFields(context.env.DB), values = await fields.parse(PERSON_FIELDS, fieldInput ?? {}, 'create')
+    if (!values.ok) return context.json({ error: 'invalid_fields', fields: values.errors }, 400)
     const create = async () => {
-      const id = await createPerson(context.env.DB, actor, parsed.data)
+      const id = await createPerson(context.env.DB, actor, person, undefined, id => fields.saveStatements(PERSON_FIELDS, id, values.values))
       await personRecordEvent(context.env, context.get('session').operator, 'person.created', id)
       const mail = context.env.MAIL_FROM ? operatorMail(context.env) : undefined
       if (mail) await mail.send({ deliveryId: newUlid(), from: context.env.MAIL_FROM!, to: [parsed.data.email], subject: 'You were added',

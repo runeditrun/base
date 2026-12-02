@@ -1,0 +1,79 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { assert } from './validation.mjs';
+import { query } from './migrations.mjs';
+import { literal } from './migration-ledger.mjs';
+import { withScopeHints, withSettledLists, withStateLock } from './owner.mjs';
+import { deployedAuth } from './owner-signin.mjs';
+import { hashToken } from '../operator-auth/crypto.mjs';
+
+// `rer signin --as`: a one-time sign-in link for a member (never the owner) of a hosted
+// install whose auth is Base operator-auth. rer writes an ordinary email-link token
+// (oa_tokens, kind 'magic') for that member straight into the deployment's auth D1, keyed
+// with the session secret rer kept for this environment, so a Worker released before this
+// door redeems it through its own /auth/confirm: single use, 15 minutes, a member session.
+// A member never meets the owner's first run, so the owner's /setup stays as it was.
+// `--as operator` names one member account rer keeps for agents; it is created on first use
+// at a reserved address that never receives mail, and shows in the owner's team list.
+export const OPERATOR_AS = 'operator';
+export const OPERATOR_EMAIL = 'operator@rer.invalid';
+export const MEMBER_SIGNIN_SECONDS = 900;
+const fail = (code, details) => Object.assign(new Error(code), details);
+
+export async function memberSignin({ api: provider, target, statePath, as, sessionSecret, fetch = globalThis.fetch, clock = Date.now, settle = {}, notice }) {
+  const api = withSettledLists(withScopeHints(provider), settle);
+  assert(target?.accountId === api.accountId, 'owner-account-mismatch');
+  assert(typeof sessionSecret === 'string' && sessionSecret.length > 0, 'member-signin-secret-missing');
+  return withStateLock(statePath, () => signinLocked({ api, target, statePath, as, sessionSecret, fetch, clock, notice }));
+}
+
+// Every write below also requires an active owner: a member added before the owner's
+// claim would make operator-auth's empty-store bootstrap refuse that claim for good.
+const OWNED = "EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active')";
+
+async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, clock, notice }) {
+  const { origin, database } = await deployedAuth({ api, target, statePath, notice, table: 'oa_tokens', unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
+  const rows = async sql => (await query(api, database, sql))[0].results;
+  const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
+  if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
+  if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
+  const keeper = as === OPERATOR_AS, email = keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
+  // A domain rule sends that domain's members through its identity provider; an email link would be refused at the POST.
+  if (tables.oa_domain_rules !== undefined && (await rows(`SELECT 1 AS ruled FROM oa_domain_rules WHERE domain=${literal(email.slice(email.lastIndexOf('@') + 1))}`)).length) throw fail('member-provider-required', { email });
+  const find = async () => (await rows(`SELECT id,email,role,status,version FROM oa_operators WHERE email=${literal(email)}`))[0];
+  let person = await find(), created = null;
+  if (!person && keeper) {
+    const id = randomUUID(), now = clock();
+    const [row] = await rows(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at) SELECT ${literal(id)},${literal(email)},'rer operator','member','active',${now} WHERE ${OWNED}
+      ON CONFLICT(email) DO NOTHING RETURNING id`);
+    // The owner's audit names rer, not the owner, as who added it.
+    if (row?.id === id && tables.oa_auth_audit !== undefined) await rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},'rer signin --as operator','operator:rer-added',${literal(id)},${now})`);
+    if (row?.id === id) created = id;
+    person = await find();
+  }
+  if (!person) throw fail('member-not-found', { email });
+  if (person.role === 'owner') throw fail('member-is-owner', { email });
+  if (person.status !== 'active') throw fail('member-not-active', { email, status: person.status });
+  // The Worker's own email-link token: 32 random bytes, stored only as its keyed digest.
+  const token = randomBytes(32).toString('base64url'), id = randomUUID(), now = clock(), expiresAt = now + MEMBER_SIGNIN_SECONDS * 1000;
+  const withdraw = async () => {
+    await rows(created ? `DELETE FROM oa_tokens WHERE id=${literal(id)}` : `UPDATE oa_tokens SET revoked_at=${clock()} WHERE id=${literal(id)}`);
+    if (created) await rows(`DELETE FROM oa_operators WHERE id=${literal(created)} AND NOT EXISTS(SELECT 1 FROM oa_sessions WHERE operator_id=${literal(created)}) AND NOT EXISTS(SELECT 1 FROM oa_tokens WHERE operator_id=${literal(created)})`);
+  };
+  await rows(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at)
+    SELECT ${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},'magic',o.id,o.version,'/app',${now},${expiresAt}
+    FROM oa_operators o WHERE o.id=${literal(person.id)} AND o.version=${Number(person.version)} AND o.status='active' AND o.role!='owner' AND ${OWNED}`);
+  if ((await rows(`SELECT id FROM oa_tokens WHERE id=${literal(id)}`)).length !== 1) { await withdraw(); throw fail('member-changed', { email }); }
+  const link = new URL('/auth/confirm', origin);
+  link.searchParams.set('token', token);
+  // Read the Worker's own confirmation page (a GET never consumes the link): it says
+  // whether this deployment redeems the token, for example with the secret rer kept.
+  // Bounded: the deployment record stays locked until this answers.
+  let status;
+  try { const page = await fetch(link.href, { redirect: 'manual', headers: { accept: 'text/html' }, signal: AbortSignal.timeout(15000) }); status = page.status; await page.body?.cancel(); }
+  catch (error) { status = error?.cause?.code ?? error?.name ?? 'fetch-failed'; }
+  if (status !== 200) {
+    await withdraw();
+    throw fail('member-link-refused', { origin, status: String(status).slice(0, 40) });
+  }
+  return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created) };
+}
