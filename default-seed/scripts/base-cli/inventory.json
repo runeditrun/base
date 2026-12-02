@@ -313,7 +313,7 @@
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
-      "sha256": "bc1ad9931a928965f6b0e6916af8441a81c0aa009134edc287b8d6863388eb3c"
+      "sha256": "d503395d24701264203556439119e2e405c869f2abba49320c85a97edc7b7929"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
