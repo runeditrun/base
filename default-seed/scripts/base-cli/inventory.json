@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g1fffa7d0",
+  "cliVersion": "0.2.178-dev.gd696065f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1167,7 +1167,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "880ce89f1b76f2191aeb34ca08b33f367fd55f916c7b838a8aade5ce9533e530"
+      "sha256": "247d8a0f93f10b6a308aeb0175ffd1ee7bd15dda60f510f128e4d66f690a33ef"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1483,7 +1483,7 @@
     },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
-      "sha256": "c7e1c701284559a5891c2728fc70f1956a94a3db636e0fd823410b9ede6f0e50"
+      "sha256": "6675b8355708277a230cef13b6cc9c3c3a137ded9ffd55e328763a46dea5b6ac"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",

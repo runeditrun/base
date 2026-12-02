@@ -10,7 +10,7 @@ import {savedSetupAnswers} from './setup-answers.mjs';
 // The launcher marks a review setup so it can omit hosted-deployment guidance.
 export const localDefaultsVariable = 'RER_SETUP_LOCAL_DEFAULTS';
 
-export async function setupInput(project, options, vars, { origin, movedFrom, out } = {}) {
+export async function setupInput(project, options, vars, signal, { origin, movedFrom, out } = {}) {
  let answers = {};
  const { loadInstallerSeed } = await shared('setup-manifest.mjs');
  let seed;

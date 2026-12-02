@@ -78,7 +78,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
    }
    if (options.verb === 'setup') {
     selected = await selectedOrigin(project, options, { setup: options.verb === 'setup' });
-    if (options.verb === 'setup') {input = await setupInput(project, options, selected.vars, { origin: selected.url, movedFrom: selected.moved?.from, out });await dependencyInputs({project,input,origin:selected.url});}
+    if (options.verb === 'setup') {input = await setupInput(project, options, selected.vars, signal, { origin: selected.url, movedFrom: selected.moved?.from, out });await dependencyInputs({project,input,origin:selected.url});}
     if (!selected.door) await availablePort(selected.host, selected.port, { root: project.root, saved: !selected.explicitPort && selected.savedOrigin !== undefined, verb:options.verb });
     if (options.verb === 'setup') announcePort(out, options, selected);
    }
