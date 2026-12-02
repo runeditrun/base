@@ -9,6 +9,7 @@ import { validateRerConfig } from '../modules/mail/src/adapters/rer/contract.mjs
 import { validateMailSenders } from '../modules/delivery-producer/mail.mjs';
 import { sourceMailSenders } from './deploy-variables.mjs';
 import { switchableDefaults } from './deploy-settings.mjs';
+import { domainMailIssue } from '../modules/deploy-kit/domain-mail.mjs';
 import { secretBinding } from '../modules/deploy-kit/worker.mjs';
 
 const providers = ['resend', 'sendgrid', 'cloudflare', 'rer'];
@@ -61,8 +62,11 @@ export function mailOffSignInCommand(adapter) {
 // `ownerUpload`: rer's own deploy uploads the Worker from the deploy declaration, so a Wrangler file's sender is one more
 // shipped default there. A seed's native uploader binds its Wrangler vars itself: a given sender never overrides those.
 export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}, ownerUpload = adapter?.deploy?.managesHostedOwner === true, again = `${rerInvocation()} deploy --dry-run`) {
+ const mailIssue = domainMailIssue(declaration.send_email, declaration.vars);
+ if (mailIssue) throw refuse(`${declarationPath}: ${mailIssue} Nothing was built or uploaded.`);
+ const domainMail = declaration.send_email !== undefined;
  const bindings = { ...declaration.vars }, secrets = new Set(), publicInputs = new Set(), declaredProviders = new Set(), credentialDeclarations = [];
- const senders = [{ source: `${declarationPath} vars.MAIL_FROM`, value: declaration.vars?.MAIL_FROM }];
+ const senders = [{ source: `${declarationPath} vars.MAIL_FROM`, value: declaration.vars?.MAIL_FROM, given: domainMail }];
  senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: !ownerUpload })));
  let senderFix = `Edit vars.MAIL_FROM in ${declarationPath}`, senderSource = senders[0].source;
  const environmentFix = name => `Set ${name} in your environment or owned 0600 --env-file`;
@@ -93,7 +97,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
   for (const name of [...(spec.secretNames ?? []), ...(spec.optionalSecretNames ?? [])]) {
    secrets.add(name);
    // A root secret's explicit environment-to-binding mapping wins.
-   if (!declaration.secrets?.some(secret => secret.binding === name) && present(env[name])) {
+   if (!(domainMail && ['MAIL_PROVIDER', 'MAIL_FROM'].includes(name)) && !declaration.secrets?.some(secret => secret.binding === name) && present(env[name])) {
     bindings[name] = env[name];
     if (name === 'MAIL_FROM') senders.push({ source: `${path} secret MAIL_FROM (environment or --env-file)`, value: env[name], given: true });
     if (name === 'MAIL_FROM') { senderFix = environmentFix(name); senderSource = `${name} in your environment or --env-file`; }
@@ -107,6 +111,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  for (const { name, path } of credentialDeclarations) if (!secrets.has(name)) throw refuse(`${path} mail.credentialSecretNames names ${name}, which the deployment does not declare as a secret. Declare it in ${declarationPath} secrets or in the secret names of ${path}, or remove it from the list. Nothing was built or uploaded.`);
  const credentialNames = [...new Set(credentialDeclarations.map(item => item.name))];
  for (const name of publicInputs) if (present(env[name])) {
+  if (domainMail && ['MAIL_PROVIDER', 'MAIL_FROM'].includes(name)) continue;
   if (name === 'MAIL_FROM') senders.push({ source: 'public MAIL_FROM (environment or --env-file)', value: env[name], given: true });
   bindings[name] = env[name];
   if (name === 'MAIL_FROM') { senderFix = environmentFix(name); senderSource = `${name} in your environment or --env-file`; }
@@ -115,7 +120,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  // declares a mail-less sign-in command and a MAIL_PROVIDER setting, with an
  // explicit `none` for it. A missing or deferred value ('later', 'direct') never
  // turns mail off.
- if (mailOffSignIn && present(env.MAIL_PROVIDER) && env.MAIL_PROVIDER.trim() === 'none' && 'MAIL_PROVIDER' in bindings) bindings.MAIL_PROVIDER = 'none';
+ if (!domainMail && mailOffSignIn && present(env.MAIL_PROVIDER) && env.MAIL_PROVIDER.trim() === 'none' && 'MAIL_PROVIDER' in bindings) bindings.MAIL_PROVIDER = 'none';
  const off = bindings.MAIL_PROVIDER === 'none';
  // The sender the owner gives (environment or --env-file, or the Business relay's) is the one bound: it wins over the
  // defaults the release ships (deploy.json, the packaging, and Wrangler vars when rer uploads; a company's earlier
@@ -160,12 +165,13 @@ export async function productionMail(root, declaration, env, declarationPath = '
     : declaredCredentials.join(' or ') || credentialKeys.join(' or ');
   return live => {
    const has = key => present(bindings[key]) || secrets.has(key) && live.includes(key);
+   const workerBinding = domainMail && provider === 'cloudflare';
    let relaySelected = true;
    if (provider === 'rer') try { validateRerConfig({ relayUrl: bindings.MAIL_RELAY_URL }); } catch { relaySelected = !present(bindings.MAIL_RELAY_URL) && has('MAIL_RELAY_URL'); }
    return [
     ...(senderIssue || !sender(bindings.MAIL_FROM) && !(senderBoundLive && live.includes('MAIL_FROM')) ? [senderIssue ?? SENDER] : []),
-    ...(!credentialKeys.some(has) ? [credentialText] : []),
-    ...(provider === 'cloudflare' && !has('MAIL_ACCOUNT_ID') ? ['MAIL_ACCOUNT_ID'] : []),
+    ...(!workerBinding && !credentialKeys.some(has) ? [credentialText] : []),
+    ...(provider === 'cloudflare' && !workerBinding && !has('MAIL_ACCOUNT_ID') ? ['MAIL_ACCOUNT_ID (REST) or the EMAIL send_email binding from mail.domain'] : []),
     ...(!relaySelected ? ['MAIL_RELAY_URL (assigned HTTPS relay URL)'] : []),
    ];
   };
