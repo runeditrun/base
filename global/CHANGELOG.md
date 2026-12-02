@@ -10,6 +10,12 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - A Worker such a pin already deployed keeps the mail it holds; a redeploy asks for nothing.
 - When the first request returns no sender, rer says why in one line, and the usual production sign-in checks then run with the seed's own mail settings and any approved Auth SSO install.
 
+### A restore keeps the seed's own data when it holds restored staff
+
+- A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
+- The hold now lands before the restored tables' triggers are re-enabled. It advances the authority version of the operators it makes inactive without running member lifecycle effects. Vector now keeps 1 of 1.
+- A seed that keeps its own destination-only staff approval can declare `restoredStaffAdmission: 'seed'` in its local portability policy to keep the archived operator rows intact. Its restore commit must then hold restored staff before they can get credentials.
+
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 
 - rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.
