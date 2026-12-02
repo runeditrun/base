@@ -126,10 +126,10 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
 
 // Children start inside the selected checkout. Only rewrite a parsed wrapper
 // option: an independent program owns every argument after its separator.
-export function checkoutArgs(argv, options) {
+export function checkoutArgs(argv, options, root) {
  if (!options.supplied.has('--cwd')) return argv;
  const args = [...argv];
- args[args.indexOf('--cwd') + 1] = options.cwd;
+ args[args.indexOf('--cwd') + 1] = root;
  return args;
 }
 

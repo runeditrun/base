@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises';
 import { rememberRerInvocation } from './shared.mjs';
 import './sqlite-notice.mjs';
 import {authoringVerbs} from './contract.mjs';
@@ -36,7 +37,7 @@ export async function main(argv) {
    // Building fixtures serves installs: that is heavy work, so it takes verify's job-queue slot.
    if ((await import('./size/grow.mjs')).growthRequested(options)) {
     if (options.noQueue) {const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
-    const bounded = await (await import('./bounded.mjs')).boundedCommand({ root: options.cwd, profile: 'independent' }, options, argv, out);
+    const bounded = await (await import('./bounded.mjs')).boundedCommand({ root: await realpath(options.cwd), profile: 'independent' }, options, argv, out);
     if (bounded) return bounded.exitCode;
    }
    return await (await import('./size/command.mjs')).sizeCommand(options, out);
@@ -72,7 +73,7 @@ export async function main(argv) {
   if (project.profile === 'independent' && !['describe', 'check', 'doctor'].includes(options.verb)) options = parse(argv, process.cwd(), { independent: true });
   else if (options.forwarded.length) throw invalid('First-party commands accept only the documented flags, without forwarded arguments.');
   out = output(options);
-  if (project.profile === 'first-party' && options.detach && ['dev','preview'].includes(options.verb)) return await (await import('./detached-server.mjs')).detachedServer(options, argv, out);
+  if (project.profile === 'first-party' && options.detach && ['dev','preview'].includes(options.verb)) return await (await import('./detached-server.mjs')).detachedServer(project, options, argv, out);
   if (options.verb === 'describe') { const result = await describe(project); out.human(options.json ? JSON.stringify(result) : JSON.stringify(result, null, 2)); return 0; }
   if (options.verb === 'check') {
    const result = await check(project, options.profile);
