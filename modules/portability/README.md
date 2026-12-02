@@ -786,6 +786,15 @@ destination definition, so a row rejected by its CHECK fails the whole atomic
 restore; no row is skipped or coerced. Other statements still face the usual
 data classifier, and a proven preserving block is not a competing backfill writer.
 
+With local migration replay, a single migration can also replace a carried
+column with `ADD COLUMN temporary`, `UPDATE table SET temporary=original`,
+`DROP COLUMN original`, and `RENAME COLUMN temporary TO original` in that order.
+The archived and pre-copy declarations must match. The replacement may change
+the column's CHECK and move it to the end. Its type, nullability, default and
+other constraints must match. The copy cannot fire an active trigger, and any
+other writes still face the normal migration checks. Restore inserts the archived
+cells by name into the final schema, where the new CHECK applies.
+
 A backfill of a catalogue table is **replayed** instead of refused when it is
 an eligible `INSERT ... SELECT` (or `INSERT ... VALUES`) or `REPLACE`. A table
 the archive carries keeps its archived rows, including when it carries none:
@@ -843,8 +852,8 @@ refused with `schema_mismatch:migrations`, since those migrations cannot be read
 an archive with no migration record cannot be placed there and restores as before.
 
 Then each archived table must still exist with the same leading columns, types,
-keys and constraints; its definition may differ only by added column definitions,
-as `ALTER TABLE ADD COLUMN` writes them. Anything else, including a dropped,
+keys and constraints, apart from the proven CHECK changes above. Its definition
+may also include columns added by `ALTER TABLE ADD COLUMN`. Anything else, including a dropped,
 renamed or retyped table or column and a migration the archive has but this
 installation lacks, is refused with `schema_mismatch` (local `rer import` exit 4)
 before any staging or audit write. Without a replayer (the HTTP handler, direct
