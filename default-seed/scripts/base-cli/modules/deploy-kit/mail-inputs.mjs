@@ -17,6 +17,20 @@ const present = value => typeof value === 'string' && Boolean(value.trim());
 export function withMailInputs(declaration, env) {
  if (!declaration || typeof declaration !== 'object' || declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return declaration;
  const secrets = declaration.secrets ?? [], vars = declaration.vars && typeof declaration.vars === 'object' ? declaration.vars : {};
+ // A mail.domain answer declares its public settings with the binding. Upload these as variables in
+ // the same version as EMAIL, replacing any previously held settings with the same names.
+ if (declaration.send_email !== undefined) {
+  const domainSettings = ['MAIL_PROVIDER', 'MAIL_FROM'];
+  return {
+   ...declaration,
+   secrets: secrets.filter(item => !domainSettings.includes(item?.binding)).map(item => {
+    if (item?.binding !== 'MAIL_API_KEY') return item;
+    const { default: _default, ...key } = item;
+    return { ...key, optional: true };
+   }),
+   ...(Array.isArray(declaration.publicSettings) ? { publicSettings: declaration.publicSettings.filter(name => !domainSettings.includes(name)) } : {}),
+  };
+ }
  const listed = name => secrets.some(item => item?.binding === name);
  if (!listed('MAIL_PROVIDER') && !Object.hasOwn(vars, 'MAIL_PROVIDER')) return declaration;
  const added = MAIL_INPUTS.filter(name => !listed(name) && !(PRIVATE.includes(name) && Object.hasOwn(vars, name)));

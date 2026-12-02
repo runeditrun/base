@@ -16,7 +16,27 @@ export interface MailConfig {
   signingKey?: string;
 }
 
+type CloudflareEmailAddress = string | { email: string; name: string };
+
+export interface CloudflareEmailMessage {
+  from: CloudflareEmailAddress;
+  to: CloudflareEmailAddress[];
+  cc?: CloudflareEmailAddress[];
+  bcc?: CloudflareEmailAddress[];
+  replyTo?: CloudflareEmailAddress;
+  subject: string;
+  text?: string;
+  html?: string;
+  headers?: Record<string, string>;
+  attachments?: { filename: string; type: string; content: string; disposition: 'attachment' | 'inline'; contentId?: string }[];
+}
+
+export interface CloudflareEmailBinding {
+  send(message: CloudflareEmailMessage): Promise<{ messageId: string }>;
+}
+
 export interface MailDependencies {
+  EMAIL?: CloudflareEmailBinding;
   fetch?: typeof fetch;
   clock?: () => number;
   timeoutMilliseconds?: number;
