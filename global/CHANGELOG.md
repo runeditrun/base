@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.172
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Owner-defined fields on a seed's records
+
+- Base's `modules/custom-fields` is one door a seed adopts by declaring its record types. The owner adds a text, choice, date or number field on a Fields page. The field then appears on the create and edit forms, where it is saved in the record's own batch. It also appears on list rows, in search and per-field filters, in the CSV and JSON downloads that follow the list, and in the `rer export` / `rer import` archive.
+- Archiving a field never deletes its values, and scope keeps customers apart.
+- The default seed adopts it on People with **migration 0045** (`0045_custom_fields.sql`: two new tables, an index and a delete trigger; no existing row is touched). Erasing a person removes only that person's values.
+- `modules/custom-fields/ADOPTING.md` is the recipe, and the consumer AGENTS.md "Make it fit" section points to it.
+
+### An owner gets the invite link when the invite email cannot reach the invitee
+
+- When an owner's invite cannot be mailed (no provider, a refusal, or the Business relay that mails only the owner), the owner alone is handed the same single-use, 7-day invite link, with a Copy button and a plain sentence. The link is never logged.
+- Admins, the roster push and the agent door still revoke the invite and answer that mail is unavailable.
+- An owner's Re-invite of a restored member on the relay also hands the link.
+
 ## 0.2.171
 
 Signed: Run Edit Run fleet, 2026-12-02.
