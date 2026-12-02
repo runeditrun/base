@@ -313,11 +313,13 @@ The routed controller reconciles the seed’s Cron Triggers. On a computer
 connected to a Business it asks for day-one relay mail, or deploys with mail off
 when the seed signs its owner in without it. From pin 0.2.138 on, which first
 requested a Business sender, it does so on every deploy, as the pin did. Below
-0.2.138 it does so only on the first deploy, before the Worker exists: every
-released seed pinned there already sends through the relay. A Worker such a pin
-already deployed keeps the mail it holds, and no mail secret the owner did not
-supply is written; to move it to the relay, pass its answer in an owned 0600 file
-with `--env-file FILE`. For pins
+0.2.138 it asks only on the first deploy, before the Worker exists: every
+released seed pinned there already sends through the relay. A first deploy that
+gets no sender there goes on with the seed’s own `MAIL_PROVIDER` default when its
+`deploy.json` ships one, and is otherwise refused before anything is built. A
+Worker such a pin already deployed keeps the mail it holds, and no mail secret
+the owner did not supply is written; to move it to the relay, pass its answer in
+an owned 0600 file with `--env-file FILE`. For pins
 before 0.2.153 the launcher also handles a secret change with literal
 `MAIL_PROVIDER=rer` or one naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL`.
 Use the current launcher as the deploy child of `rer business run --grant … --`.
