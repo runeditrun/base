@@ -88,15 +88,17 @@ export function dispatcher(root) {
 }
 
 // When a checkout pins an older rer package, some invocations run with this
-// package's own dispatcher instead of the pin's; the checkout's install, setup
-// and every other invocation stay the pin's. undefined: the pin runs it.
-// 1. A verb or a supplied flag that this rer's contract has and the pin's lacks
-//    (rer signin --as from 0.2.173, signin --mail from 0.2.155, ...): the pin
-//    would refuse it ("Unsupported flag"), so the newer rer runs it.
+// package's own dispatcher instead of the pin's; the checkout's install, setup,
+// deploy and every other invocation stay the pin's. undefined: the pin runs it.
+// 1. rer's own verbs that never run the seed's build, deploy or data controller
+//    (`newerVerbs`), when the pin's contract lacks the verb or a flag given
+//    (rer signin --as from 0.2.173, signin --mail from 0.2.155): the pin would
+//    refuse it ("Unsupported flag"), so the newer rer runs it.
 // 2. `rer dev --as` on a pin from 0.2.123 to 0.2.168: those always open a link
 //    bound to one person (#rer-persona=…), which a seed's dev layer copied before
 //    those links never reads, so nobody is signed in. From 0.2.169 dev gives such
 //    a page the key link with `as`, which every dev layer reads.
+const newerVerbs = new Set(['signin', 'size', 'refresh-base']);
 export async function ownEntry(root, args) {
  const pin = root ? pinnedPackage(root) : undefined;
  if (!pin?.ready || !exactVersion.test(pin.installed) || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
@@ -104,21 +106,20 @@ export async function ownEntry(root, args) {
  if (location === ownRoot) return undefined;
  const own = join(ownRoot, 'bin/rer.mjs');
  if (args[0] === 'dev' && args.includes('--as') && compareVersions(pin.installed, '0.2.123') >= 0 && compareVersions(pin.installed, '0.2.169') < 0) return own;
- return await postdatesPin(location, args) ? own : undefined;
+ return newerVerbs.has(args[0]) && await postdatesPin(location, args) ? own : undefined;
 }
 
 // Whether the invocation names a verb or flag this rer accepts and the pinned
-// package's own contract does not (flags only before a -- separator).
+// package's own contract does not. Every argument counts, after a -- too: the
+// parser reads a known flag there as a wrapper flag.
 async function postdatesPin(location, [verb, ...args]) {
  const { checkoutVerbs } = await import('../cli/contract.mjs');
  const mine = checkoutVerbs[verb]?.flags;
  if (!mine) return false;
  let theirs;
- try {
-  const contract = await import(pathToFileURL(join(location, 'cli/contract.mjs')).href);
-  theirs = (contract.checkoutVerbs ?? contract.verbs)?.[verb]?.flags;
- } catch { return false; }
- if (!theirs) return true;
- const end = args.indexOf('--');
- return (end < 0 ? args : args.slice(0, end)).some(arg => mine.includes(arg) && !theirs.includes(arg));
+ try { theirs = (await import(pathToFileURL(join(location, 'cli/contract.mjs')).href)).checkoutVerbs; }
+ catch { return false; }
+ if (!theirs) return false;
+ if (!theirs[verb]) return true;
+ return args.some(arg => mine.includes(arg) && !theirs[verb].flags.includes(arg));
 }
