@@ -39,9 +39,9 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 ### One rer home per folder for the whole session, sandbox or not
 
-- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in that `.rer-home` from the first command. Before, the first command, `business connect` included, used `~/.rer`. Any later command with `RER_HOME` set marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
-- A pairing 0.2.176 or earlier left in `~/.rer/business` for a folder whose `.rer-home` has none is read where it is, and rer says which folder it read on stderr. The credential is never copied into the folder, and no one approves the computer twice.
-- A `.rer-home` that npx made in a folder below is never chosen over a home rer already made at or above the current folder.
+- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in the `.rer-home` that `--cache` names, from the first command on. npx passes that path on as `npm_config_cache`, and the folder holding it must be the current folder or one above it. Before, the first command, `business connect` included, used `~/.rer`. A later command with `RER_HOME` set then marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
+- A `.rer-home` this command's `--cache` did not name is never taken, and a home rer already made at or above the current folder still comes first. A named `.rer-home` holding anything besides `npm/` is refused in plain words, as inside the sandbox.
+- A pairing 0.2.176 or earlier left in `~/.rer/business`, made in that folder or below it, is read where it is when the folder's `.rer-home` holds none, and rer says so on stderr. The credential is never copied into the folder, and no one approves the computer twice. A pairing made from another folder stays with that folder.
 
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 

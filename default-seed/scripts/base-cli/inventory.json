@@ -1395,7 +1395,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "fba2f00f3ed88458effe26482b19a667ec55d2a70b45f366153d6deb987c9349"
+      "sha256": "564d84233f9995ffe53eb5c49b6c76c80ad6d49eb5cf9ccbfdaeadade5595749"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
