@@ -2,6 +2,14 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { dirname, join, parse } from 'node:path';
 
+// Metadata used before the grant child starts must not open a blocking stream.
+export async function readRegularJson(path) {
+ const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+ try {
+  if ((await file.stat()).isFile()) return JSON.parse(await file.readFile('utf8'));
+ } finally { await file.close(); }
+}
+
 // Caller-named roots are canonicalized once; below them, refuse symlink
 // ancestors as well as symlink entries before reading any file content.
 async function plainAncestors(path) {

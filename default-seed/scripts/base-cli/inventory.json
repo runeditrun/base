@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g5c87c4a3",
+  "cliVersion": "0.2.177-dev.g019903c6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -583,7 +583,7 @@
     },
     "cli/business/checkout-jobs.mjs": {
       "source": "cli/business/checkout-jobs.mjs",
-      "sha256": "ec84fe710be98b9458126f3731a2cec5938539161ceec2102547d59a299e1a60"
+      "sha256": "c5f4bf720313e0a5dfb6b48d89363525b63289c15e703c6b0c3080d4d7e27e7c"
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
@@ -623,7 +623,7 @@
     },
     "cli/business/files.mjs": {
       "source": "cli/business/files.mjs",
-      "sha256": "6baeb92fe718208680b1b0360c416b7badd11626aaaa6f66cede63f58a420838"
+      "sha256": "7056d910b78149f726f9782906ba30b4594f32c96272bce3b23b1a3f0ea0d1bf"
     },
     "cli/business/invocation.mjs": {
       "source": "cli/business/invocation.mjs",
@@ -687,7 +687,7 @@
     },
     "cli/business/pinned-npx.mjs": {
       "source": "cli/business/pinned-npx.mjs",
-      "sha256": "746b763ff6126d128faa05a7286c859d1b3a5f0285c172b64edf06f85e474bb7"
+      "sha256": "fc05292256534ce8604d4061d4691227eb30ca13acdcad043b90415a9e87b900"
     },
     "cli/business/policy.mjs": {
       "source": "cli/business/policy.mjs",
@@ -1347,7 +1347,7 @@
     },
     "cli/preview-chromium.mjs": {
       "source": "cli/preview-chromium.mjs",
-      "sha256": "7e7c65f43c8cbfdcb0cbaea4d4b2c4cd4b5b1186c330dde547b1e26d03419851"
+      "sha256": "36c60a188b9542346d2ba324a499728867e606ba30452a3e31b1e05a4f5e38a0"
     },
     "cli/production-auth.mjs": {
       "source": "cli/production-auth.mjs",
@@ -4331,7 +4331,7 @@
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
-      "sha256": "6fb7f1b72e517ab5ec1a7e2e618f810e2a46d70b16bbd21ef01d0e89dda134a4"
+      "sha256": "fcafcbcc5edd1dea125e4cc3c36effb2f254cca33fb9ca6dde31e6de545bc9e4"
     },
     "modules/job-queue/identity.mjs": {
       "source": "modules/job-queue/identity.mjs",

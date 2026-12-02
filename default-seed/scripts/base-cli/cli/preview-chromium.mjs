@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, cp, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
+import { access, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -9,17 +9,32 @@ import { checkoutPlaywright } from './browser-runtime.mjs';
 const run = promisify(execFile);
 const present = path => access(path, constants.X_OK).then(() => true, () => false);
 
-const owned = info => info.uid === 0 || info.uid === process.getuid();
+const owned = info => info.uid === 0 || info.uid === process.getuid?.();
+
+async function unmappedUid() {
+ if (process.platform !== 'linux') return;
+ const [mapping, overflow] = await Promise.all([
+  readFile('/proc/self/uid_map', 'utf8'), readFile('/proc/sys/kernel/overflowuid', 'utf8'),
+ ]).catch(() => []);
+ if (mapping && !/^\s*0\s+0\s+4294967295\s*$/.test(mapping) && /^\d+$/.test(overflow.trim())) return Number(overflow);
+}
 
 // Check the path leading to the revision. A sticky ancestor protects the
-// owned entry below it. In a user namespace the account home itself may be
-// the highest ancestor whose uid is mapped.
+// owned entry below it. Keep checking permissions above the account home
+// even when the host's system directories are unmapped in a user namespace.
 async function trustedParent(directory, userHome) {
  const home = resolve(userHome);
+ let aboveHome = false, overflow;
  for (let path = directory; ; path = dirname(path)) {
   const info = await lstat(path);
-  if (!info.isDirectory() || !owned(info) || ((info.mode & 0o022) && !(info.mode & 0o1000))) return false;
-  if (path === home || path === dirname(path)) return true;
+  if (!info.isDirectory() || ((info.mode & 0o022) && !(info.mode & 0o1000))) return false;
+  if (!owned(info)) {
+   if (!aboveHome) return false;
+   overflow ??= await unmappedUid();
+   if (info.uid !== overflow || info.mode & 0o022) return false;
+  }
+  if (path === dirname(path)) return true;
+  if (path === home) aboveHome = true;
  }
 }
 
