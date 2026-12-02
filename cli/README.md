@@ -660,6 +660,22 @@ environment's `.rer/deploy/<environment>.secrets.env` before provider calls.
 line and key. Standalone owners can supply Cloudflare credentials in an owned
 0600 `--env-file` when both inputs are absent from the caller environment.
 
+For seeds using the standard owner deploy controller, pass an owned 0600 JSON
+file with `rer deploy --answers FILE --env-file deploy.env`. The file uses the
+same installer field names and optional `company` object as `rer setup --answers`.
+An absolute path can point outside the checkout. A relative path starts at the
+checkout root. The answers file accepts owner identity and public installer
+fields. Use `--env-file` for hosting settings such as Cloudflare credentials
+and mail, and leave generated credentials to rer. If the caller environment or
+`--env-file` also sets an answer's deploy binding, the values must agree.
+When a seed declares a postal address input for `company.address`, any saved
+setup address for that binding must also agree.
+
+Add `--dry-run` for an offline build and a list of accepted field names.
+The production checks and build use the mapped branding and first-run content.
+Rer restores the checkout files after the build. A real deploy uses the existing
+hosted owner flow and needs no local setup.
+
 To brand an installation at deploy time, put `deploy.env.brand.json` beside the
 `deploy.env` passed to `rer deploy --env-file deploy.env`. Rer appends
 `.brand.json` to the exact env-file name so each environment can have its own

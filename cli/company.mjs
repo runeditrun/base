@@ -17,16 +17,16 @@ const text = (value, key, limit) => {
 
 function zone(value) {
  try { return new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone; }
- catch { throw invalid(`company.timeZone ${JSON.stringify(value)} is not an IANA time zone such as America/Denver.`); }
+ catch { throw invalid(`company.timeZone is not an IANA time zone such as America/Denver.`); }
 }
 function locale(value) {
  try { const [canonical] = Intl.getCanonicalLocales(value); if (canonical) return canonical; } catch { /* refused below */ }
- throw invalid(`company.locale ${JSON.stringify(value)} is not a language tag such as en-US.`);
+ throw invalid(`company.locale is not a language tag such as en-US.`);
 }
 function currency(value) {
  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
  try { if (/^[A-Z]{3}$/.test(code)) { new Intl.NumberFormat('en', { style: 'currency', currency: code }); return code; } } catch { /* refused below */ }
- throw invalid(`company.currency ${JSON.stringify(value)} is not an ISO 4217 code such as USD.`);
+ throw invalid(`company.currency is not an ISO 4217 code such as USD.`);
 }
 // acme.example -> https://acme.example; undefined when it is not a web address.
 export function webAddress(value) {
@@ -48,7 +48,7 @@ function hours(value, key = 'hours') {
   const list = ranges === 'closed' || ranges === null ? [] : Array.isArray(ranges) ? ranges : [ranges];
   result[day] = list.map(range => {
    const match = typeof range === 'string' && /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]|24):([0-5]\d)$/.exec(range.replace(/\s/g, ''));
-   if (!match || match[1] + match[2] >= match[3] + match[4]) throw invalid(`company.${key}.${day} ${JSON.stringify(range)} is not a range such as "09:00-17:00".`);
+   if (!match || match[1] + match[2] >= match[3] + match[4]) throw invalid(`company.${key}.${day} is not a range such as "09:00-17:00".`);
    return `${match[1]}:${match[2]}-${match[3]}:${match[4]}`;
   });
  }
@@ -72,10 +72,11 @@ const person = (entry, key) => {
 };
 
 // Checks the agent's company object; keeps first-content keys a seed may take.
-export function readCompany(value) {
+export function readCompany(value, takes) {
  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid('company is one JSON object: name, timeZone, locale, currency, email, phone, address, website, and what the company offers (offers, people, hours, about).');
  const company = {};
  for (const [key, given] of Object.entries(value)) {
+  if (takes && !sharedKeys.includes(key) && !['about', 'offers', 'people', 'hours'].includes(key) && !Object.hasOwn(takes, key)) throw invalid(`Unknown answer field company.${key}.`);
   if (given === undefined || given === null || given === '') continue;
   if (key === 'name') company.name = text(given, key, 120);
   else if (key === 'timeZone') company.timeZone = zone(given);
