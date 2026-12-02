@@ -65,11 +65,11 @@ def tree_identity(history, root_entries):
     try:
         if recipe['identityKind'] != 'project':
             raise ValueError('unknown identity kind')
-        result = subprocess.run(['node', str(VALIDATOR)], input=data, capture_output=True, timeout=15)
+        result = subprocess.run(['node', str(VALIDATOR)], input=data, capture_output=True)
         canonical = result.stdout.decode('ascii')
         if result.returncode or not re.fullmatch(r'[0-9a-f]{64}', canonical):
             raise ValueError('invalid recipe')
-    except (OSError, ValueError, UnicodeError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, UnicodeError):
         return None, frozenset({'edition.json'})
     invalid = set()
     for name in ('sources.lock.json', 'rer-project.json'):

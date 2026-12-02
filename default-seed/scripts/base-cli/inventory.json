@@ -5607,7 +5607,7 @@
     },
     "scripts/publish-check/gitleaks.py": {
       "source": "scripts/publish-check/gitleaks.py",
-      "sha256": "e0132616953c8a7380b186f2665fbf6f84837698be17f9dbf370251018dd526e"
+      "sha256": "168d83bec763908a6a0e0b5c239ebb3c554b4b4b6cc4b8f97842613d4070ff54"
     },
     "scripts/publish-check/gitleaks.toml": {
       "source": "scripts/publish-check/gitleaks.toml",
@@ -5655,7 +5655,7 @@
     },
     "scripts/publish-check/lockfile_metadata.py": {
       "source": "scripts/publish-check/lockfile_metadata.py",
-      "sha256": "f2093b2deda5739d00775f2e0990d3699d1ef3e625cff25e98e8b4a268fc109e"
+      "sha256": "b02356a0be97cb5acaa8265387b0878e2b769ddf9964d6e4673520fa616bb2d5"
     },
     "scripts/publish-check/media.py": {
       "source": "scripts/publish-check/media.py",
@@ -5671,7 +5671,7 @@
     },
     "scripts/publish-check/project_identity.py": {
       "source": "scripts/publish-check/project_identity.py",
-      "sha256": "69c66600a94565a8956459c425cf185e4fcf0d48ecddac1a7d7443521f9a2b8e"
+      "sha256": "84e3f69d63eb1123737d00f633490bee64dfa6590f912b134989cc455bc32128"
     },
     "scripts/publish-check/provenance.py": {
       "source": "scripts/publish-check/provenance.py",
@@ -5683,7 +5683,7 @@
     },
     "scripts/publish-check/public_base.py": {
       "source": "scripts/publish-check/public_base.py",
-      "sha256": "534c76c74393677c095afc201e431831d8344cc322534ee4327b3fec50847c94"
+      "sha256": "ec5cdd77d22453f96066d8792005b42ac6289ea3adb7116aacb40a772bda64f9"
     },
     "scripts/publish-check/public_history.py": {
       "source": "scripts/publish-check/public_history.py",
