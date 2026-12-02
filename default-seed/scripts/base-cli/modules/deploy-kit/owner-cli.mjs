@@ -191,7 +191,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   });
   // The link is a credential: returned to the caller once, never written to the state file.
   // signinAs {as, sessionSecret}: the same link for a member instead (member-signin.mjs).
-  if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
+  if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,settle,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');
     assertSettledReceipt(state);
