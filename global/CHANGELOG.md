@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.180
+
+Signed: Run Edit Run fleet, 2026-12-02.
 
 ### `rer smoke`: seconds of proof on a deployed copy
 
@@ -14,13 +16,24 @@
 
 - A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. A seed trigger that can refuse (Envelope's firm-work handover, Pegboard's goal-owner guard) stays down during the hold, so it cannot abort the restore. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
 
+### An agent the owner approved finishes setup and move-in
+
+- With the Business's one approval, the owner's agent can finish a seed's first-run setup and its move-in (the owner-claim page and the import door's admission) without a second ask to the owner. A company name stays optional.
+
+### rer verify checks the Vite development import graph
+
+- Before the seed's verification target, `rer verify` resolves the Vite configuration in development mode and checks the reachable source imports. It names the importer and any path that Vite's serving rules block, before the production build runs.
+
+### rer release finds the commit's Verify run while GitHub's run filter is empty
+
+- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
+
 ## 0.2.179
 
 Signed: Run Edit Run fleet, 2026-12-02.
 
 ### A deploy takes the installation's brand from beside its env file
 
-- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
 
 ### A restore crosses a migration that copied a column only to add a CHECK
