@@ -16,17 +16,20 @@ export async function ownerSignin({ api: provider, target, statePath, clock = Da
 }
 
 /** Under the deployment record's lock, once the live Worker is the one this record deployed:
- * the deployment's origin and the one D1 database that holds `table`. */
+ * the deployment's origin and the one D1 database that holds `table` (a list: the first
+ * name any database holds wins, returned as `table`). */
 export async function deployedAuth({api,target,statePath,notice,table,unsupported,ambiguous}) {
   const state = await readOwnerState(statePath, target);
   assertSettledReceipt(state);
   await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath,state), {adoptSettings:true,notice});
   const ids = Object.values(state.owned.d1).filter(entry => entry.status === 'created' && entry.id).map(entry => entry.id);
-  const holding = [], origin = state.receipt.origin ?? target.origin;
-  for (const id of ids) if ((await query(api, id, `SELECT name FROM sqlite_master WHERE type='table' AND name=${literal(table)}`))[0].results.length) holding.push(id);
-  if (!holding.length) throw Object.assign(new Error(unsupported), { origin });
+  const names = [table].flat(), held = new Map(), origin = state.receipt.origin ?? target.origin;
+  for (const id of ids) held.set(id, new Set((await query(api, id, `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${names.map(literal).join(',')})`))[0].results.map(row => row.name)));
+  const name = names.find(candidate => [...held.values()].some(set => set.has(candidate)));
+  if (!name) throw Object.assign(new Error(unsupported), { origin });
+  const holding = ids.filter(id => held.get(id).has(name));
   assert(holding.length === 1, ambiguous);
-  return { origin, database: holding[0] };
+  return { origin, database: holding[0], table: name };
 }
 
 async function signinLocked({api,target,statePath,clock,notice}) {

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { assert } from './validation.mjs';
 import { query } from './migrations.mjs';
 import { literal } from './migration-ledger.mjs';
@@ -17,6 +17,10 @@ import { hashToken } from '../operator-auth/crypto.mjs';
 export const OPERATOR_AS = 'operator';
 export const OPERATOR_EMAIL = 'operator@rer.invalid';
 export const MEMBER_SIGNIN_SECONDS = 900;
+// The member door a seed with its own accounts offers rer (see doorSignin).
+export const MEMBER_DOOR_TABLE = 'oa_member_signins';
+export const MEMBER_DOOR_PATH = '/auth/member-signin';
+export const memberDoorDigest = token => createHash('sha256').update(`member-signin\0${token}`).digest('hex');
 const fail = (code, details) => Object.assign(new Error(code), details);
 
 export async function memberSignin({ api: provider, target, statePath, as, sessionSecret, fetch = globalThis.fetch, clock = Date.now, settle = {}, notice }) {
@@ -31,8 +35,9 @@ export async function memberSignin({ api: provider, target, statePath, as, sessi
 const OWNED = "EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active')";
 
 async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, clock, notice }) {
-  const { origin, database } = await deployedAuth({ api, target, statePath, notice, table: 'oa_tokens', unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
+  const { origin, database, table } = await deployedAuth({ api, target, statePath, notice, table: ['oa_tokens', MEMBER_DOOR_TABLE], unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
   const rows = async sql => (await query(api, database, sql))[0].results;
+  if (table === MEMBER_DOOR_TABLE) return doorSignin({ rows, origin, as, fetch, clock });
   const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
   if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
   if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
@@ -65,15 +70,48 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, 
   if ((await rows(`SELECT id FROM oa_tokens WHERE id=${literal(id)}`)).length !== 1) { await withdraw(); throw fail('member-changed', { email }); }
   const link = new URL('/auth/confirm', origin);
   link.searchParams.set('token', token);
-  // Read the Worker's own confirmation page (a GET never consumes the link): it says
-  // whether this deployment redeems the token, for example with the secret rer kept.
-  // Bounded: the deployment record stays locked until this answers.
-  let status;
-  try { const page = await fetch(link.href, { redirect: 'manual', headers: { accept: 'text/html' }, signal: AbortSignal.timeout(15000) }); status = page.status; await page.body?.cancel(); }
-  catch (error) { status = error?.cause?.code ?? error?.name ?? 'fetch-failed'; }
+  // The Worker's own confirmation page says whether this deployment redeems the token,
+  // for example with the secret rer kept.
+  const status = await confirmationStatus(fetch, link);
   if (status !== 200) {
     await withdraw();
     throw fail('member-link-refused', { origin, status: String(status).slice(0, 40) });
   }
   return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created) };
+}
+
+// Read a deployment's own confirmation page for a link (a GET never consumes it).
+// Bounded: the deployment record stays locked until this answers.
+async function confirmationStatus(fetch, link) {
+  try { const page = await fetch(link.href, { redirect: 'manual', headers: { accept: 'text/html' }, signal: AbortSignal.timeout(15000) }); await page.body?.cancel(); return page.status; }
+  catch (error) { return error?.cause?.code ?? error?.name ?? 'fetch-failed'; }
+}
+
+// A seed with its own accounts composes operator-auth over its own people and proofs,
+// keyed its own way, so it cannot redeem a token rer keys. It offers rer a door instead:
+// rer writes a single-use grant naming the email (only the token's SHA-256) into
+// oa_member_signins, and the seed's own /auth/member-signin confirms it and signs that
+// active member, never an owner, in to /app; for operator@rer.invalid it adds the member
+// account first. When the seed also projects its people as oa_operators, rer refuses an
+// unclaimed deployment, an owner, an unknown or inactive person before writing anything.
+async function doorSignin({ rows, origin, as, fetch, clock }) {
+  const keeper = as === OPERATOR_AS, email = keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
+  let person;
+  if ((await rows("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name='oa_operators'")).length) {
+    if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
+    person = (await rows(`SELECT email,role,status FROM oa_operators WHERE lower(email)=${literal(email)}`))[0];
+    if (!person && !keeper) throw fail('member-not-found', { email });
+    if (person?.role === 'owner') throw fail('member-is-owner', { email });
+    if (person && person.status !== 'active') throw fail('member-not-active', { email, status: person.status });
+  }
+  const token = randomBytes(32).toString('base64url'), id = randomUUID(), now = clock(), expiresAt = now + MEMBER_SIGNIN_SECONDS * 1000;
+  await rows(`INSERT INTO ${MEMBER_DOOR_TABLE}(id,token_hash,email,created_at,expires_at) VALUES(${literal(id)},${literal(memberDoorDigest(token))},${literal(email)},${now},${expiresAt})`);
+  const link = new URL(MEMBER_DOOR_PATH, origin);
+  link.searchParams.set('token', token);
+  const status = await confirmationStatus(fetch, link);
+  if (status !== 200) {
+    await rows(`DELETE FROM ${MEMBER_DOOR_TABLE} WHERE id=${literal(id)}`);
+    throw fail('member-link-refused', { origin, status: String(status).slice(0, 40), door: true });
+  }
+  return { link: link.href, email: person?.email ?? email, role: person?.role ?? 'member', expiresAt, created: false, addedOnConfirm: keeper && !person };
 }
