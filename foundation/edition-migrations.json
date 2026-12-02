@@ -15,7 +15,49 @@
       "origin": "foundation/runtime/run-site.ts",
       "guide": "export/SEED-COMMAND-CONTRACT.md",
       "edit": "Add pricing from runPricing to edition RunData, importing runPricing or combining JSON run data as { ...run, pricing: runPricing } in pages.ts.",
-      "deliver": ["foundation/runtime/run-pricing.ts"]
+      "deliver": [
+        "foundation/runtime/run-pricing.ts"
+      ]
+    },
+    {
+      "id": "agent-door-replay-custody",
+      "introduced": "fe0d568da107151e10ba2db7bed4cc4cb419873d",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Add the older-schema SQL (agent_door_agents.tombstone, agent_door_calls.expires_at with its index, agent_door_replay_aliases). Write only the deltas your applied schema lacks, in one new numbered migration (never edit an applied one); see ADOPTING.md \"Refreshing a copy older than 0.2.96\".",
+      "deliver": []
+    },
+    {
+      "id": "agent-door-relay",
+      "introduced": "9fe1c2e0164bd200e3f83ab221860bf2a9382ffc",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Add default-seed/migrations/core/0040_agent_door_relay.sql and classify agent_door_relay where the seed lists its tables. Write only the deltas your applied schema lacks, in one new numbered migration (never edit an applied one); see ADOPTING.md \"Refreshing a copy older than 0.2.96\".",
+      "deliver": []
+    },
+    {
+      "id": "agent-door-retired-refs",
+      "introduced": "b18b8ffeb9b6302c82c24e429625a69e936a0602",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Add default-seed/migrations/core/0041_agent_retired_refs.sql (agent_door_retired_refs) and classify the table where the seed lists its tables. Write only the deltas your applied schema lacks, in one new numbered migration (never edit an applied one); see ADOPTING.md \"Refreshing a copy older than 0.2.96\".",
+      "deliver": []
+    },
+    {
+      "id": "agent-door-relay-privacy",
+      "introduced": "32fa54a9d6c0668709c704d2bd7b74918a266a82",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Add default-seed/migrations/core/0043_agent_door_relay_privacy.sql after the earlier agent-door SQL. Write only the deltas your applied schema lacks, in one new numbered migration (never edit an applied one); see ADOPTING.md \"Refreshing a copy older than 0.2.96\".",
+      "deliver": []
+    },
+    {
+      "id": "business-retired",
+      "introduced": "79ec24ac5ee7361641f0729d5a61c3add511faa7",
+      "origin": "modules/business-settings/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Add default-seed/migrations/core/0044_business_retired.sql (bs_retired) as a new numbered migration and classify bs_retired where the seed lists its tables.",
+      "deliver": []
     }
   ]
 }

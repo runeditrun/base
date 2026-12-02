@@ -47,6 +47,16 @@ rer refresh-base --ref FULL_40_HEX_BASE_COMMIT --base ../base
 node ../base/edition-authoring/cli.mjs refresh-base FULL_40_HEX_BASE_COMMIT --base ../base
 ```
 
+Refresh one module, such as the agent door after a pin update, with
+`--copy PATH` (repeatable). Only the named recorded copies move; the rest keep
+their revision and bytes, and workflow templates are not adopted. If the
+selected copies need a file that belongs to another copy, refresh refuses and
+names the `--copy` to add, because one copy never mixes revisions:
+
+```sh
+rer refresh-base --ref FULL_40_HEX_BASE_COMMIT --base ../base --copy src/modules/agent-door
+```
+
 Without `--base`, the helper clones the declared Base source as a temporary bare
 Git repository and reads committed blobs. The default publisher identity
 `runeditrun/base` resolves to `https://github.com/runeditrun/base.git`. A legacy
