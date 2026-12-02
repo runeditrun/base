@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g2287f9a9",
+  "cliVersion": "0.2.177-dev.g66efbe3f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1191,7 +1191,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "990841977196809a81dfb069da4c680a1ca76fcf31fdcc84d535d4cd25941395"
+      "sha256": "21434bab121232bc0f10e2ec0fbee6c4a9804aeefb1c60f10dba642a85f5bc15"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1227,7 +1227,7 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "b8c0909e383fc5f1924b424d2a3b717df470d5d582a6aeddb96dc6c262bda0f7"
+      "sha256": "4d3276f9901f2e2d8c625222522e34fe47c01ac5d3d3c37374dd53f2a7295ea1"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
