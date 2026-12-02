@@ -23,8 +23,10 @@ function businessDelegate(businessConnection) {
   try { answer = await (await businessConnection.door()).call(tool, { worker, secret_binding: binding }); }
   catch (error) { throw Object.assign(new Error(`rer could not ask the Business for ${tool}: ${String(error.message).replace(/[.\s]+$/, '')}`), { definiteRefusal: error instanceof ApiError || error.plain === true, plain: true }); }
   if (answer?.isError || typeof answer?.structuredContent?.sitekey !== 'string') {
-   const said = toolRefusal(answer).message;
-   throw Object.assign(new Error(said ? `the Business refused ${tool}: ${said}` : `the Business made no Turnstile widget (${tool} gave no site key)`), { definiteRefusal: true, plain: true });
+   // The platform's own words, and the link its refusal gives when the owner must act (a Cloudflare reconnect).
+   const { message: said, reconnect_url: link } = toolRefusal(answer);
+   const words = said ? `the Business refused ${tool}: ${said.replace(/[.\s]+$/, '')}` : `the Business made no Turnstile widget (${tool} gave no site key)`;
+   throw Object.assign(new Error(typeof link === 'string' && /^https:\/\//.test(link) ? `${words} (${link})` : words), { definiteRefusal: true, plain: true });
   }
   return answer.structuredContent;
  };

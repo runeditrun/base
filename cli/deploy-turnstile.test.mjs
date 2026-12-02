@@ -36,7 +36,7 @@ function businessDoor({ provider, refuse }) {
   if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
   calls.push(body.params);
   if (body.params.name !== 'turnstile.widget') return rpc(body.id, { isError: true, structuredContent: { message: 'unexpected tool' } });
-  if (refuse.now) return rpc(body.id, { isError: true, structuredContent: { code: 'turnstile_unavailable', message: 'Turnstile needs the owner to reconnect Cloudflare' } });
+  if (refuse.now) return rpc(body.id, { isError: true, structuredContent: { status: 'refused', code: 'business_turnstile_scope_missing', message: 'Turnstile needs the owner to reconnect Cloudflare.', reconnect_url: `${url.origin}/api/auth/cloudflare/start` } });
   const { worker, secret_binding } = body.params.arguments;
   await provider.fetch(`https://api.cloudflare.com/client/v4/accounts/${provider.accountId}/workers/scripts/${worker}/secrets`, { method: 'PUT', headers: { Authorization: `Bearer ${provider.token}` }, body: JSON.stringify({ name: secret_binding, text: 'platform-written-' + 'p'.repeat(24), type: 'secret_text' }) });
   return rpc(body.id, { isError: false, structuredContent: { sitekey: '0x4AAAAAAAbusiness', domains: [`${worker}.fixture-account.workers.dev`] } });
@@ -70,7 +70,7 @@ test('rer deploy makes the Turnstile widget a seed declares for its form, throug
  process.env.RER_BUSINESS_GRANT = 'grant-1';
  const refused = await deploy();
  assert.equal(refused.code, 0, refused.text);
- assert.match(refused.text, /Not done: the form bot check\. The Business refused turnstile\.widget: Turnstile needs the owner to reconnect Cloudflare/);
+ assert.match(refused.text, /Not done: the form bot check\. The Business refused turnstile\.widget: Turnstile needs the owner to reconnect Cloudflare \(https:\/\/business\.example\.test\/api\/auth\/cloudflare\/start\)/);
  assert.ok(!keys.some(name => name in held()));
  // Once it answers, the Worker holds the secret the Business wrote and the site key it answered, and rer owns that version.
  refuse.now = false;
