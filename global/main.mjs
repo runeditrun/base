@@ -9,6 +9,7 @@ import { repositoryCommands, repositoryHelp } from './cli/repository-contract.mj
 import { repoArguments } from './cli/repository.mjs';
 import { appSignInHelp } from '../cli/app-address.mjs';
 import { applyRerHome } from '../cli/rer-home.mjs';
+import { miniflareReuseEnv } from '../onboarding/miniflare-reuse.mjs';
 
 const help = () => `Usage: ${rerInvocation()} VERB [FLAGS]
 
@@ -73,6 +74,8 @@ export async function main(argv) {
  // Before anything computes a folder: RER_HOME moves all of rer's state, and
  // the folders of every tool it starts, into the one folder it names.
  try { applyRerHome(); } catch (error) { process.stderr.write(`${error.message}\n`); return error.exitCode ?? 1; }
+ // Whatever rer a checkout pins runs Wrangler under this launcher: each `wrangler d1` command it starts keeps one workerd (miniflare-reuse.cjs).
+ process.env.NODE_OPTIONS = miniflareReuseEnv(process.env).NODE_OPTIONS;
  const [verb] = argv;
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));
