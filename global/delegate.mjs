@@ -11,23 +11,11 @@ import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
- const { entry, launcher } = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
+ const { entry, launcher } = await usesLauncherDeploy(target, args)
   ? { entry: join(ownRoot, 'bin/rer.mjs') }
   : dispatcher(target.root);
  process.argv = [process.argv[0], launcher ?? entry, ...args];
  await import(pathToFileURL(launcher ?? entry).href);
-}
-
-// Older package pins hard-code @latest in the install hints. The outer
-// launcher can do the same frozen install with the seed's pinned pnpm.
-async function usesLauncherInstall(target, args) {
- if (args[0] !== 'install' || target.profile !== 'first-party') return false;
- const pin = pinnedPackage(target.root);
- if (!pin?.ready) return false;
- const { exactVersion } = await import('../cli/package-mode.mjs');
- if (!exactVersion.test(pin.installed)) return false;
- const { compareVersions } = await import('./update/registry.mjs');
- return compareVersions(pin.installed, '0.2.163') < 0;
 }
 
 // A normal hosted deploy can use a newer controller from the launcher with
