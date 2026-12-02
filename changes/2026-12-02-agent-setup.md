@@ -52,6 +52,24 @@ From a clean Uptime checkout at `fc3b8a7445ccbba478dba6bf2417414049017ff4`, inst
 
 Run `rer dev --detach --json` into a private mode-0600 file and pass its path to the [Uptime browser proof](2026-12-02-uptime-proof.mjs) from the Uptime checkout. The agent submits Uptime’s own setup form and creates a paused heartbeat through its native monitor API (HTTP 201). Run `rer dev --stop`, start again and run the proof with the fresh ready file and `--readback`. A new owner sign-in opens `/app/monitors`. The proof reads the owner, company and monitor back from the product. Stop the local server after readback. Uptime tracks branding in its source lock. After checking that `src/branding.json` is the only intentional source change, regenerate and check the lock with Uptime’s documented `node scripts/edition-authoring/cli.mjs lock` and `check` before running Uptime’s broader verification.
 
+### Verification commands
+
+Run these from Base with the pinned toolchain. The fleet used its child-process reaper for commands that launch Workers or browsers.
+
+| Command or exercise | Result on the consolidated change |
+| --- | --- |
+| `node --max-old-space-size=4096 --test --test-concurrency=1 cli/*.test.mjs modules/*/tests/*.test.mjs modules/*/tests/*.test.ts modules/import-kit/tests/zendesk/native.test.ts modules/operator-auth/signin/tests/*.test.mjs modules/release/*.test.mjs` | 179 of 180 passed with the Cloud proxy disabled, including all 37 CLI tests. The release-producer case needed anonymous public Git for its tag lookup. The release group passed all 15 cases with the normal anonymous Git proxy on rerun using `node --max-old-space-size=4096 --test --test-concurrency=1 modules/release/*.test.mjs`. No tests were skipped. The earlier CLI-only run timed out in archive restore. Removing geolocation lookups from local archive commands reduced that case to 12m 47s under its original 15-minute limit. |
+| `pnpm typecheck:modules` and `pnpm --dir default-seed typecheck` | Passed, including syntax and unused-declaration checks on 530 module JavaScript files. |
+| `node scripts/ci/count-tests.mjs`, `node foundation/seed-agents.mjs --check-base`, `pnpm --dir default-seed source:check`, `pnpm --dir default-seed verify:base-source`, `git diff --check` | Passed. The test budget is 200 of 200. Running `node scripts/export-cli.mjs default-seed` twice after stamping the source left the tracked tree clean. |
+| `pnpm --dir default-seed verify` | Passed within 20 minutes, including seven incremental typecheck tests, the production build, the reference runtime and its local browser and data journeys. |
+| `node --test --test-concurrency=1 cli/business-connect.test.mjs cli/deploy-owner-session.test.mjs` | 4 passed, including delegated Business setup and origin-bound dependency relinking. |
+| `node --max-old-space-size=4096 --test --test-concurrency=1 modules/agent-door/tests/*.test.ts modules/deploy-kit/tests/*.test.mjs modules/import-kit/tests/zendesk/native.test.ts modules/operator-auth/signin/tests/*.test.mjs` | 99 passed. |
+| `node --test --test-concurrency=1 modules/dependencies/tests/*.test.mjs modules/operator-auth/tests/*.test.mjs modules/portability/tests/*.test.mjs` | 23 passed. |
+| `browserProof()` in `default-seed/tests/operator-auth/browser.mjs` | The file-based Node runner passed both signed-claim paths and the owner browser journeys at 1440 and 390 pixels. An earlier inline Node diagnostic stalled during Worker startup. |
+| Uptime commands above, `pnpm typecheck`, edition-authoring `lock` and `check`, then `rer verify` | First run, restart, typecheck, source integrity and the browser integration passed. Uptime’s full verifier stopped at its archive fixture. Details appear below. |
+
+On the unchanged attempt heads, `node --max-old-space-size=4096 --test --test-concurrency=1 cli/*.test.mjs modules/agent-door/tests/*.test.ts` passed 38 of 42 on A and 39 of 42 on B with a cold package cache. After installing the verified pins and exported seed dependencies, `node --test cli/cli.test.mjs` passed 12 of 12 in each. Both original archive tests then hit the existing 15-minute limit. A’s `cli/contract.test.mjs` also expects an absolute pathname where the CLI displays a home-relative path. B and the candidate assert the full displayed pathname. Both original module and reference typechecks passed. An initial concurrent retry of `cli/dev-migrations.test.mjs` on A met B’s listener on port 8790. The migration test passed on B and on a subsequent isolated A run. The remaining reproduced failures were the archive timeout on both branches and the diagnostic pathname on A.
+
 ## Findings in other repositories
 
 | Repository and source | Remaining stop |
