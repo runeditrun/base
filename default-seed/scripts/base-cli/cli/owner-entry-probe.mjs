@@ -19,11 +19,13 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
  const remaining = () => Math.max(1, Math.ceil(deadline - performance.now()));
  const name = url => url.origin + url.pathname; // Fragments and query values may be credentials.
  // The exchange waited for, by the fragment's field name (never its value), and what came instead.
- const field = [...new URLSearchParams(entry.hash.slice(1)).keys()].find(key => key.startsWith('rer-')) ?? 'fragment';
- const exchangeMissed = () => `entry exchange not observed: waited for the page to POST the #${field} link to ${entry.pathname} and get 2xx; ${
+ const field = [...new URLSearchParams(entry.hash.slice(1)).keys()].find(key => key.startsWith('rer-'));
+ const sent = field ? `#${field} link` : "link's fragment";
+ const exchangeMissed = () => `entry exchange not observed: waited for the page to POST the ${sent} to ${entry.pathname} and get 2xx; ${
   exchangeStatus !== undefined ? `that POST answered HTTP ${exchangeStatus}`
-  : destination.hash && documents <= 1 && lastState?.readyState === 'complete' ? `the page loaded, kept the link's fragment and posted nothing, so its script does not read #${field}`
-  : 'no POST was seen'}`;
+  : destination.hash && documents <= 1 && lastState?.readyState === 'complete'
+   ? `the page loaded, kept the link's fragment and posted nothing, so ${pageErrors ? `its script failed (pageErrors=${pageErrors}) or` : 'its script'} does not read ${field ? `#${field}` : 'it'}`
+   : 'no POST was seen'}`;
  const close = () => { void browser?.close().catch(() => {}); };
  bounded.addEventListener('abort', close, { once: true });
  try {
