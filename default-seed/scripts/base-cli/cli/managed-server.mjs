@@ -22,7 +22,7 @@ import { declaredCrons,runScheduled } from './scheduled.mjs';
 import { demoGuarded,demoPreflight } from './demo.mjs';
 import { readDevKey,requireDevKey,refuseManagedInstallation,resolvePersona,openUrl,personaOpenUrl,entryRedeemsPersona } from './dev-identity.mjs';
 import { announceDoorRoute,claimSavedName,moveCheckout,routeRunning,verifyDoorFor } from './door-mode.mjs';
-import { warmDocumentRender } from './render-warmup.mjs';
+import { warmDocumentRender, WARMUP_PATH } from './render-warmup.mjs';
 import { contained } from './project.mjs';
 import { origin } from './parse.mjs';
 
@@ -60,7 +60,13 @@ export async function managedServer(project,options,out,{clock={}}={}){
  const registry=await serverRegistry(project.root),controller=new AbortController();
  // A demo registers as its own mode: `rer dev --stop` never stops it by accident.
  const mode=options.demo?'demo':options.verb;
- let store,operation,proxy,activity,app,termination,reason,cleanupPromise,finished,selected,cleaned,site,demo,demoEnd,ownerEntry,forwarding=false;
+ let store,operation,proxy,activity,appExit,termination,reason,cleanupPromise,finished,selected,cleaned,site,demo,demoEnd,ownerEntry,forwarding=false,startup;
+ const onStartupPhase=(phase,message)=>{
+  if(options.verb!=='dev'||startup?.phase===phase&&startup?.message===message)return;
+  startup={phase,message};
+  if(options.json)out.event('startup',startup);
+  else out.progress(`Dev startup (${phase}): ${message}\n`);
+ };
  const scheduling=new AbortController();
  let activityWrites=Promise.resolve(),pendingActivity,activityWriting=false,infrastructureFailure;
  function recordActivity(fields){
@@ -134,6 +140,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   const keys=localSettingKeys(project);
   selected=await selectedOrigin(project,options);
   if(!selected.door){
+   onStartupPhase('bind',`Checking port ${selected.port} on ${selected.host}.`);
    // Without --port, a busy port moves this run only; the saved origin stays.
    const port=await availablePort(selected.host,selected.port,{root:project.root,saved:!selected.explicitPort&&selected.savedOrigin!==undefined,verb:options.verb,move:!selected.explicitPort});
    if(port!==selected.port){
@@ -141,6 +148,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
     portMoved(out,options.json,{port,busyPort:selected.port,url});
     selected={...selected,port,url};
    }
+   startup=undefined;
   }
   if(!selected.vars[keys.email])throw missing(`Local prerequisite ${keys.email}: found unset; expected set; run ${rerInvocation()} setup.`);
   if(devIdentity&&!devKey)devKey=await requireDevKey(project.root);
@@ -165,15 +173,25 @@ export async function managedServer(project,options,out,{clock={}}={}){
    queue:{verb:options.verb,originalCI:process.env.CI==='true'}});
   store.state=state;store.step=async label=>store.report(label);store.phase=async phase=>{state.phase=phase;};store.setCommandSignal(controller.signal);
   store.setupManifest=seed?.manifest;if(devKey)store.addSecrets([devKey]);
+  onStartupPhase('install','Checking the tools needed to start the app.');
   await tools(project.root,store,controller.signal);
+  startup=undefined;
   activity=activityClock({...clock,seconds:options.idleTimeout,onIdle:()=>void stop('idle timeout'),onChange:recordActivity});
   if(demo)demoEnd=setTimeout(()=>void stop('demo ended'),Math.min(Date.parse(demo.ends)-Date.now(),2**31-1));
   const crons=project.adapter.scheduled!==false?await declaredCrons(project.root,project.adapter).catch(error=>{throw refuse(`The declared scheduled triggers cannot run locally: ${error.message}`);}):[];
   if(devIdentity&&(options.verb==='preview'||demo))ownerEntry=nativeOwnerEntry({origin:selected.url,state:demo?.state??join(project.root,'.wrangler','state'),store,demo:!!demo,devKey});
-  proxy=await runtimeFrontDoor({host:selected.host,port:selected.port,activity,door:selected.door,devKey:devKey??undefined,origin:selected.url,ownerEntry:(req,res)=>ownerEntry?.handle(req,res)});const internal=proxy.runtimePort;
+  onStartupPhase('bind',`Opening the public listener on ${selected.host} port ${selected.port}.`);
+  try {
+   proxy=await runtimeFrontDoor({host:selected.host,port:selected.port,activity,door:selected.door,devKey:devKey??undefined,origin:selected.url,ownerEntry:(req,res)=>ownerEntry?.handle(req,res)});
+  } catch(error) {
+   if(options.verb!=='dev'||error instanceof RerError)throw error;
+   throw new RerError('command_failed',store.redact(error.message),1,{cause:error});
+  }
+  const internal=proxy.runtimePort;
   if(selected.door)await announceDoorRoute(selected,proxy,registry);
+  startup=undefined;
   const modelsLive = options.verb==='dev' ? await prepareLiveModels(project.root,options,store,controller.signal) : undefined;
-  const adapterOptions={modelsLive,demo,selectedOrigin:selected.url,operationToken:operation.token,privateSettings:project.adapter.settings,runtimePort:internal,setRuntimePort:port=>proxy.setRuntimePort(port),helperPort:helperPorts(selected),devKey:devKey??undefined,devLogin:false,scheduled:crons.length>0,beforeStart:options.verb==='dev'?prerequisites:undefined};
+  const adapterOptions={modelsLive,demo,selectedOrigin:selected.url,operationToken:operation.token,privateSettings:project.adapter.settings,runtimePort:internal,setRuntimePort:port=>proxy.setRuntimePort(port),helperPort:helperPorts(selected),devKey:devKey??undefined,devLogin:false,scheduled:crons.length>0,beforeStart:options.verb==='dev'?prerequisites:undefined,onStartupPhase:options.verb==='dev'?onStartupPhase:undefined};
   const input={[keys.email]:selected.vars[keys.email]};
   if(options.verb==='preview')await productionBuild(project,()=>store.run('Building fixed production output',process.execPath,[fileURLToPath(new URL('../bin/rer.mjs',import.meta.url)),'build','--cwd',project.root,'--json'],{cwd:project.root,phase:'build',signal:controller.signal,env:{...process.env,RER_LOCAL_OPERATION:operation.token},afterCommand:()=>recoverInterrupted(project.root,operation)}),text=>store.report(text));
   // A saved owner link also proves a successful dev start by an older CLI.
@@ -185,24 +203,36 @@ export async function managedServer(project,options,out,{clock={}}={}){
   await serverResources(project.root,{signal:controller.signal,onLoadWaiting});
   controller.signal.throwIfAborted();
   await project.adapter.run(project.root,input,store,async child=>{
-   app=child;
-   child.once('exit',code=>{if(!reason){reason='unexpected application exit';void cleanup().then(()=>finished({code:code||1}));}});
-   const identity=await processInfo(child.pid);
+   if(!startup)onStartupPhase('bind',`Starting the application on port ${internal}.`);
+   child.once('exit',(code,signal)=>{
+    appExit=new RerError('app_exited',`The application stopped unexpectedly (${signal?`signal ${signal}`:`exit ${code}`}).`,code||1);
+    if(forwarding&&!reason){reason='unexpected application exit';controller.abort(appExit);finished({code:appExit.exitCode});}
+   });
+   const identity=child.pid&&await processInfo(child.pid);
+   // The command store can report the exit and captured output if the
+   // runtime failed before its process identity could be registered.
+   if(!identity&&(!child.pid||child.exitCode!=null||child.signalCode!=null))return;
    if(!identity)throw Error('Runtime exited before custody registration.');
    await registry.update({runtimeProcess:{pid:identity.pid,start:identity.start}});
   },controller.signal,{...adapterOptions,verb:options.verb,dev:project.adapter.dev,preview:project.adapter.preview});
   // The runtime can receive public requests now. Keep announcement/registry
   // readiness false until the browser has verified that same public door.
+  if(appExit)throw appExit;
   forwarding=true;
   // Dev loads modules on demand: render one document now, so the owner's first signed-in page after setup does not pay for the whole graph.
-  if(options.verb==='dev')await warmDocumentRender(selected.url,proxy.probe,controller.signal,store);
+  if(options.verb==='dev'){
+   onStartupPhase('ready probe',`Checking the first page render at ${new URL(WARMUP_PATH,selected.url)}.`);
+   await warmDocumentRender(selected.url,proxy.probe,controller.signal,store);
+  }
   // A key is sent (or printed) for a door origin only once the door proves it is ours.
   if(devKey)await verifyDoorFor(selected.url);
   if(demo)await demoGuarded(selected.url,demo.state,controller.signal);
   // Demo's dev-key exchange is authorized only after a native entry exists.
   // Verify that entry first, then leave a fresh single-use link for the owner.
   const ownerOpenUrl=await checkedNativeEntry(project.root,()=>ownerEntry?.issue(),controller.signal,store);
+  if(devIdentity&&options.verb==='dev')onStartupPhase('ready probe',`Checking the owner entry at ${new URL('/__dev/key',selected.url)}.`);
   const dev=devIdentity&&options.verb==='dev'&&await devReady(project.root,selected.url,devKey,options,controller.signal,store);
+  startup=undefined;
   if(options.verb==='dev'&&project.adapter.site){
    const {devSite}=await import('./site.mjs');
    try {
@@ -228,9 +258,19 @@ export async function managedServer(project,options,out,{clock={}}={}){
   const result=await stopped;
   if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);
   if(infrastructureFailure)throw new RerError('server_bookkeeping_failed','Server bookkeeping failed; owned serving was stopped.',1);
-  if(result?.code)throw new RerError('app_exited','The application stopped unexpectedly.',result.code);
+  if(result?.code)throw appExit;
   out.progress(`Server stopped: ${reason}.\n`);return {};
- }catch(error){if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};throw await lifecycleError(error,store);}finally{await cleanup();cleaned();if(unclosed.length)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The server's lock and registry entry are released.\n`);while(activityWriting)await activityWrites;await registry.close();for(const [name,handler]of handlers)process.off(name,handler);}
+ }catch(error){
+  if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);
+  if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};
+  const failure=await lifecycleError(reason==='unexpected application exit'?appExit:error,store);
+  if(startup){
+   const prefix=`Dev startup failed during ${startup.phase}. ${startup.message}\n`;
+   failure.message=prefix+failure.message;
+   if(failure.humanMessage)failure.humanMessage=prefix+failure.humanMessage;
+  }
+  throw failure;
+ }finally{await cleanup();cleaned();if(unclosed.length)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The server's lock and registry entry are released.\n`);while(activityWriting)await activityWrites;await registry.close();for(const [name,handler]of handlers)process.off(name,handler);}
 }
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;
