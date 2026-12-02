@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
-
 ### `rer smoke`: seconds of proof on a deployed copy
 
 - `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
@@ -11,6 +9,22 @@
 - Before any request, rer checks a declaration's shape. A create (POST or PUT) must write the TEST mark (`TEST rer smoke RUN`) and save its id. Every later write and every cleanup write must name a saved id as a whole path segment under the path that created it. Each saved id needs a removal step of its own: its `removes` words name exactly that record, its request carries it, and it carries no other saved id but the records in the path that created it. Nothing may write under `/auth/` or retry a write, and reads retry for at most 480 s in all; and `{email}` (`smoke-RUN@rer.invalid`, which no one receives) is the only address a step can write. Writes carry an Idempotency-Key. Cleanup runs whatever failed or was interrupted (Ctrl-C). The result lists what was created, removed or left in place, including a create that may have acted without naming an id; every record a run created is either removed or listed as left.
 - A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, or when the account could not be closed, and `--json` gives the result as data.
 - The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone) and sends its "You were added" mail to no reserved example or test domain. Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
+
+## 0.2.179
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A deploy takes the installation's brand from beside its env file
+
+- `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
+
+### A restore crosses a migration that copied a column only to add a CHECK
+
+- An archive made before a migration that rebuilds a table only to add a CHECK constraint to a column (a direct, contiguous single-migration copy) now restores into the upgraded installation. Every other difference is still refused. Platter's first-release import restores 70 of 70 archived cells with no foreign-key failures, where pin 0.2.161 refuses at 0069.
+
+### A connected deploy gives the Worker the rest of the relay's answer
+
+- A connected `rer deploy` now forwards `TEXT_RELAY_URL` and `MAIL_SUBSCRIBE_SITE_KEY` from the Business's mail sender beside the four relay settings, when the platform gives them. Before, they were dropped, so a Business-tool Worker could mail only its owner and Mango could confirm no visitor. A seed that does not read them is unaffected.
 
 ## 0.2.178
 
