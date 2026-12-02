@@ -278,8 +278,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.ok(!collided.text.includes(note), collided.text);
  assert.equal(f.provider.state.writes.length, writes);
 
- // A routed pin keeps the mail behavior its own rer had. The Business sender request first shipped in 0.2.138: a pin
- // below it (Oncall's 0.2.131) never asked for one; a pin from it on (Spool's 0.2.152) did, or went out with mail off.
+ // A routed pin from 0.2.138 on (Spool's 0.2.152) asks for a sender as its own rer did, or goes out with mail off. A pin
+ // below it (Oncall's 0.2.131) never asked: the routed deploy asks on its first deploy only, and a Worker it already
+ // deployed keeps the mail it holds.
  const g = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  globalThis.fetch.mock.mockImplementation((input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -305,7 +306,10 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
  const old = await routed('0.2.131');
  assert.equal(old.code, 0, old.text);
- assert.deepEqual([old.asked, old.mail], [0, []]);
+ assert.deepEqual([old.asked, old.provider], [1, 'rer']);
+ const redeployed = await routed('0.2.131');
+ assert.equal(redeployed.code, 0, redeployed.text);
+ assert.deepEqual([redeployed.asked, redeployed.mail], [0, []]);
  const connected = await routed('0.2.152');
  assert.equal(connected.code, 0, connected.text);
  assert.deepEqual([connected.asked, connected.provider], [1, 'rer']);

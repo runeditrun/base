@@ -144,7 +144,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
-    // Worker) and the secret names its Worker holds (none before the first upload). Reads only.
+    // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
     const target = await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath});
     const exists = await workerSettings(api,target.worker) !== null;
     const rows = exists ? await api.request(`/workers/scripts/${target.worker}/secrets`) : [];
@@ -155,7 +155,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       assert(typeof subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain),'invalid-account-subdomain');
       origin = `https://${target.worker}.${subdomain}.workers.dev`;
     }
-    return {ok:true,origin,liveSecrets:rows.map(row => row.name)};
+    return {ok:true,origin,exists,liveSecrets:rows.map(row => row.name)};
   }
   // Every follow-up uses the app record's resolved name, including native
   // uploaders' prefixes. Removal needs no routable origin or completed receipt.
