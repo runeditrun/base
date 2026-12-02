@@ -54,7 +54,7 @@ export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUr
  // A native owner link of its own (demo) gets its own line; one that is the RER_OPEN link is not printed again.
  if(ownerOpenUrl){if(ownerOpenUrl!==dev?.openUrl)out.human(`RER_OWNER_OPEN ${ownerOpenUrl}`);out.human(ownerOpenUrl===dev?.openUrl?'The RER_OPEN link is single-use native owner entry: open it on this computer within 15 minutes. It is not saved.':'Native owner entry: open on this computer once within 15 minutes. The link is not saved.');}
  if(siteUrl){if(!root)out.human(`Site: ${siteUrl}`);out.human(`RER_SITE ${siteUrl}`);}
- if(demo){out.human(`RER_DEMO_ENDS_ON_STOP ${demo.state}`);out.human(`This demo runs on its own data in that folder, which is deleted when it stops: ${rerInvocation()} demo --stop, Ctrl-C, or at its end (${demo.ends.slice(11,16)}). Public reads and checks run for real. This checkout's own data is untouched.`);}
+ if(demo){out.human(`RER_DEMO_ENDS_ON_STOP ${demo.state}`);out.human(`This demo runs on its own data in that folder, which is deleted when it stops: ${rerInvocation()} demo --stop, Ctrl-C, or at its end (${demo.ends.slice(11,16)}). Public reads and checks run for real. This checkout's own data is untouched.`);out.human(`Owner fences are lifted in this demo: what a real install refuses until its owner acts (the seed's own fences, payments, mail, sign-in proof) passes here, so prove a company's path on ${rerInvocation()} dev without --demo.`);}
 }
 export async function managedServer(project,options,out,{clock={}}={}){
  const registry=await serverRegistry(project.root),controller=new AbortController();

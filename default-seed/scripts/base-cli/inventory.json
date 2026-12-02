@@ -419,7 +419,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "858c38154cef3655d28ab13600d863bfe952617ea7483625b633d97ca470d0d7"
+      "sha256": "98eef05670df208d6024bdfc7fc9b29c1cf917c270106605fa788dd7833acc6f"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -831,7 +831,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "9c040d7ff078a26edc2623f19b62bd7d4638e15bbf6cd7f11311323231e38415"
+      "sha256": "013612c18af833f94a0e59aa0d5898f5ff013e2b53a7dc3c50889b702b9516c9"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1123,7 +1123,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "4287ae69c69ba4ae384a9a199438f2a4741fc9f54d4985e30f86eb3f23baad9b"
+      "sha256": "02afe96c53f602ea4cfe7a809fae9e7a50c34b3f1fcaae445d7457240d27de41"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1163,7 +1163,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "8e25f5e33cec29feed11b63f53848d7040b0cab5366719d9c4a8d4b329600840"
+      "sha256": "441afdd33dc79077fae69866ce5f15a2f88ce07a798a08d13fba6c62f9805c17"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1215,7 +1215,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "802e8593abbdcdabf1eb0acf270b7759f6316acae7a6ee49f5cc14fcde399eda"
+      "sha256": "fc217a6a84f58f9e271ffa761d6963f618bf7a2bd30a7b60306d94053c4c1b4f"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1380,6 +1380,10 @@
     "cli/scheduled.mjs": {
       "source": "cli/scheduled.mjs",
       "sha256": "10eb589fbaff28be122bd6dea98d5f7d7bf2992d320c4aa3bc8a5ad6d9830867"
+    },
+    "cli/seed-defaults.mjs": {
+      "source": "cli/seed-defaults.mjs",
+      "sha256": "48db39ed29f004909725ba202a1b0bd38bf580fa24bd7a399e720a9d288e99f9"
     },
     "cli/server-activity.mjs": {
       "source": "cli/server-activity.mjs",

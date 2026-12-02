@@ -39,6 +39,9 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
   ${rerInvocation()} run --script FILE [ARGS]
                        Run a downloaded JavaScript file with rer's Node, including its private runtime.
                        Works outside a checkout; FILE is relative to here (or --cwd DIR).
+  ${rerInvocation()} clone SEED [DIR]  Clone the catalogue's latest release of a seed (its id, as runeditrun.com lists it)
+                       at its tag into ./SEED or DIR (a plain folder, never under a dot folder such as .rer/),
+                       check its commit against the catalogue and print the set-up questions ${rerInvocation()} setup asks.
   ${rerInvocation()} list [DIR]       The checkouts in DIR (default: here), newest first, with whether ${rerInvocation()} dev can
                        launch them, whether they are set up, and their running URL. --json for data.
   ${rerInvocation()} business ...     Set up your business once and share its name, logo and brand colour
@@ -91,6 +94,7 @@ export async function main(argv) {
  if (!verb || verb === '--help' || verb === '-h' || verb === 'help') { process.stdout.write(help()); return 0; }
  if (verb === 'cli') return (await import('./cli/command.mjs')).cliCommand(argv.slice(1));
  if (verb === 'list') return (await import('./list.mjs')).listCommand(argv.slice(1));
+ if (verb === 'clone') return (await import('./cli/clone.mjs')).cloneCommand(argv.slice(1));
  if (verb === 'door' && argv[1] !== 'clauses') return (await import('./door/command.mjs')).doorCommand(argv.slice(1));
  if (verb === 'run') return (await import('./run.mjs')).runScript(argv.slice(1));
  if (verb === 'pnpm') return (await import('./run.mjs')).runPnpm(argv.slice(1));
