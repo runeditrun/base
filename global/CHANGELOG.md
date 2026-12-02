@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Production redeploys can keep seed defaults
+
+- `rer deploy` warns about seed defaults and continues when the target Worker already has a production deployment. A first deploy can keep the seed's own `APP_NAME` once a separate company name such as `BUSINESS_NAME` is set.
+- First-deploy checks still cover empty name fields, time-zone defaults and required first-run content. `--allow-seed-defaults` still skips the check, and dry runs stay offline.
+
 ## 0.2.177
 
 Signed: Run Edit Run fleet, 2026-12-02.

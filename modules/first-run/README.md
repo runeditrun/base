@@ -25,7 +25,8 @@ Production preflight requires each key in `takes` unless it has `optional: true`
 answer unless it is optional or has a default. Each group lists at least two distinct keys from `takes`
 and needs one non-empty value in `content`. A non-empty default meets that requirement once setup writes it
 to `content`. The seed's own name that setup supplies when the company name is missing does not satisfy `name`.
-Both production deploy and its dry run stop before building and name each missing requirement.
+A first production deploy and its dry run stop before building and name each missing requirement.
+A redeploy to a Worker with an existing production deployment reports the missing requirements and continues.
 For compatibility with Spool's original label-only manifest, its `projectName`, `website`
 and `name` form one group. An explicit `requiresAny` declaration takes precedence.
 
