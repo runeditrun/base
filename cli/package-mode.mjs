@@ -14,8 +14,11 @@ export const declaredPackage = pkg => pkg?.devDependencies?.[packageName] ?? pkg
 
 // What a verb's OPERATIONS argv and package script are in each mode
 // (a null verb is the bare `rer` alias).
-export const commandArgv = (verb, packaged) => packaged ? ['rer', ...(verb ? [verb] : [])] : ['node', 'scripts/rer.mjs', ...(verb ? [verb] : [])];
-export const commandLine = (verb, packaged) => commandArgv(verb, packaged).join(' ');
+export const commandArgv = (verb, packaged, { legacyVendored = false } = {}) => [
+ ...(packaged ? ['rer'] : legacyVendored ? ['node', 'scripts/rer.mjs'] : ['node', '--', 'scripts/rer.mjs']),
+ ...(verb ? [verb] : []),
+];
+export const commandLine = (verb, packaged, options) => commandArgv(verb, packaged, options).join(' ');
 
 // The importer entry pnpm-lock.yaml holds for the package: { group,
 // specifier, version, locked } (locked: the packages section resolves that

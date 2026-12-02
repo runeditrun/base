@@ -1,6 +1,6 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
-import { relative } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
@@ -25,7 +25,8 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   catch (error) {
    if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
    if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
-   throw invalid(`The --env-file ${options.envFile} could not be used: ${error.code === 'ENOENT' ? 'no such file' : error.message}.`);
+   if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, options.envFile))}.`);
+   throw invalid(`The --env-file ${options.envFile} could not be used: ${error.message}.`);
   }
   Object.assign(env, values);
  }

@@ -150,11 +150,11 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const suppliedVersion = `${launcherVersion}-launcher`;
  for (const [directory, settings, prefix, entry] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
-  [cwd, npm, `npx -y ${released}`],
-  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
-  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
-  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`, dispatcher],
-  [cwd, { ...withCache, RER_LAUNCHER_VERSION: suppliedVersion }, `npx -y --cache '../npm cache' @runeditrun/rer@${suppliedVersion}`, dispatcher],
+  [cwd, npm, `npx -y -- ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' -- ${released}`],
+  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' -- ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' -- ${released}`, dispatcher],
+  [cwd, { ...withCache, RER_LAUNCHER_VERSION: suppliedVersion }, `npx -y --cache '../npm cache' -- @runeditrun/rer@${suppliedVersion}`, dispatcher],
  ]) {
   const next = await rerBusiness(['next'], { cwd: directory, env: settings, entry });
   assert.equal(next.code, 0, next.stderr);

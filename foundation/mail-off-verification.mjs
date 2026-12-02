@@ -19,7 +19,7 @@ export async function verifyMailOff(root) {
  for (const name of ['RER_JOBS_DIR', 'RER_SERVERS_DIR', 'RER_DOOR_DIR', 'PLAYWRIGHT_BROWSERS_PATH']) if (process.env[name]) env[name] = process.env[name]
  const run = (expectedFailure, dryRun = false) => {
   // writeFile is awaited by the caller before launching this command.
-  const result = spawnSync(process.execPath, ['scripts/rer.mjs', 'deploy', '--env-file', envFile, '--non-interactive', '--owner-name', 'Morgan Ellis', ...(dryRun ? ['--dry-run'] : ['--json'])], { cwd: root, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  const result = spawnSync(process.execPath, ['--', 'scripts/rer.mjs', 'deploy', '--env-file', envFile, '--non-interactive', '--owner-name', 'Morgan Ellis', ...(dryRun ? ['--dry-run'] : ['--json'])], { cwd: root, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
   assert.ifError(result.error)
   assert.equal(result.status, dryRun ? 0 : 4, result.stdout + result.stderr)
   if (dryRun) return result.stdout + result.stderr
