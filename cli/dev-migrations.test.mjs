@@ -259,12 +259,15 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  }
  await writeFile(settingsPath,settings,{mode:0o600});
 
- await writeFile(join(f.root, 'migrations/core/9999_broken_upgrade.sql'), 'INSERT INTO missing_upgrade_table VALUES (1);\n');
+ await writeFile(join(f.root, 'migrations/core/9999_before_broken.sql'), 'CREATE TABLE saved_before_failure(value TEXT);\n');
+ await writeFile(join(f.root, 'migrations/core/10000_broken_upgrade.sql'), 'CREATE TABLE partial_upgrade(value TEXT); INSERT INTO missing_upgrade_table VALUES (1);\n');
  const failed = events(await f.run(['dev', '--foreground', '--json'], 1));
  assert.ok(!failed.some(event => event.event === 'ready'));
  const message = failed.find(event => event.event === 'error')?.message;
  assert.match(message, /missing_upgrade_table/);
  assert.match(message, /rer\.mjs['"]? setup\b/);
  await assert.rejects(fetch(ready.url + '/health'), 'failed migration never serves the app');
- assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='9999_broken_upgrade.sql'"))[0].results, []);
+ assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='10000_broken_upgrade.sql'"))[0].results, []);
+ assert.deepEqual((await f.sql("SELECT name FROM sqlite_master WHERE name IN ('saved_before_failure', 'partial_upgrade')"))[0].results, [{ name: 'saved_before_failure' }]);
+ assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='9999_before_broken.sql'"))[0].results, [{ name: '9999_before_broken.sql' }]);
 });
