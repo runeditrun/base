@@ -5423,7 +5423,7 @@
     },
     "modules/release/source.mjs": {
       "source": "modules/release/source.mjs",
-      "sha256": "0d20351fa58b62df70dd8bea2ffb49d2df5b92d7f2efdf622fa3868bdf2fe662"
+      "sha256": "5520127093d425dfec604b0c1c9b2d8ed60c472f652922eb98f9b693702c8368"
     },
     "modules/release/statement.mjs": {
       "source": "modules/release/statement.mjs",
