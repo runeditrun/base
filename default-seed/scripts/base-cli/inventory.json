@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g5dc69ac4",
+  "cliVersion": "0.2.179-dev.g8261b734",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1367,7 +1367,7 @@
     },
     "cli/production-mail.mjs": {
       "source": "cli/production-mail.mjs",
-      "sha256": "df671045c3a4135797f9131c61d1256fe88b639b873a97f134bdb162f6d78fc0"
+      "sha256": "2e39d5b8766856dc27cda07d40fa34df2cd775d895e5cdef8726e3a4be431474"
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
