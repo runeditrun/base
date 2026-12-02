@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g92ac7190",
+  "cliVersion": "0.2.177-dev.g4c4417d8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -927,7 +927,7 @@
     },
     "cli/deploy-hook.mjs": {
       "source": "cli/deploy-hook.mjs",
-      "sha256": "6823aa785b7c2d3e0b6be13d7854a777494d7e307caefb44f3638e2221fb4866"
+      "sha256": "d1b2e3b2b4d9069cbcf9ab6db2738d7c02f8b7177fe61853b6646e6f601d9dab"
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
@@ -3079,7 +3079,7 @@
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",
-      "sha256": "345db19cac7ce632f1e53f45a01146c5279346a432bf7f66f1d8cd5b2bd70342"
+      "sha256": "aeb066dac6c0635a7818269a0dffc414cf7e6bd05586521e3ae76878c00bab09"
     },
     "modules/deploy-kit/health.mjs": {
       "source": "modules/deploy-kit/health.mjs",
