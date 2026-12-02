@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
+
+- rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.
+- Pins 0.2.156 to 0.2.159 put the policy socket in `TMPDIR` without checking its length, so a `TMPDIR` of 51 bytes or more (with a jobs folder path too long to use) failed every queued command, `rer install` on a cold checkout included, with `ENOENT: ... chmod '<TMPDIR>/rer-policy-<id>.sock'` (Node 22 binds the overlong path cut short). Pointing `TMPDIR` at a workspace folder made it worse. Seeds on those pins get the fix by moving the pin.
+- When no candidate folder fits or is this user's own, rer stops before binding and names each path it tried, its length and the limit, and the next step.
+
 ## 0.2.176
 
 Signed: Run Edit Run fleet, 2026-12-02.

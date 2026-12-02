@@ -97,8 +97,9 @@ records its own start from Node's uptime. A random lifetime nonce served by a
 private Unix socket distinguishes recycled PIDs. macOS `ps` can refine recovery
 if the lifetime socket is unavailable.
 The detached supervisor has a unique process title, also checked before sending
-group signals on both platforms. The lifetime sockets are private files in the OS temp
-directory (short `/tmp` paths if needed). Dead lease sockets are removed on
+group signals on both platforms. The lifetime sockets live in rer's own 0700 folder,
+`rer-<uid>` in the OS temp directory, or in `/tmp` when that path would pass the
+platform's socket path limit (104 bytes on macOS); with neither, rer says so. Dead lease sockets are removed on
 recovery. An unavailable identity probe that cannot establish death fails closed.
 If a lifetime socket resets during shutdown, the queue rechecks PID/start: proven
 death is reclaimed, while an uncertain live owner stays held until the next

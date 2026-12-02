@@ -4275,7 +4275,7 @@
     },
     "modules/job-queue/README.md": {
       "source": "modules/job-queue/README.md",
-      "sha256": "19eef0572c3809cfbce52e7627e914774ce6fc8d9339da1fddb22641fa355155"
+      "sha256": "a7207db287c926f0ed37f07d3199ef3913104389eae051a272df414cee35edd3"
     },
     "modules/job-queue/cli.mjs": {
       "source": "modules/job-queue/cli.mjs",
@@ -4311,7 +4311,7 @@
     },
     "modules/job-queue/policy.mjs": {
       "source": "modules/job-queue/policy.mjs",
-      "sha256": "6cac3fa549e6ba932600bd1e8d16de3ee4bd77848e3118d9a7e11769e1c4eaa6"
+      "sha256": "3d5d3995e2540809fadeb7c2391f6d4b62b84ba8897a03972d46b7e1794e178a"
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
@@ -4327,7 +4327,7 @@
     },
     "modules/job-queue/socket-path.mjs": {
       "source": "modules/job-queue/socket-path.mjs",
-      "sha256": "4b0cd30993db23c5717e5f572a22c05029b608040312c4f6c448ca5596063e9f"
+      "sha256": "052782eb6d2c7656a52d9a260cdbfcd6fe580ed09568d1ae2f4300bd50241de6"
     },
     "modules/job-queue/startup.mjs": {
       "source": "modules/job-queue/startup.mjs",
