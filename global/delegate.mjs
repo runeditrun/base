@@ -43,6 +43,7 @@ async function usesLauncherDeploy(target, args) {
  const { parse } = await import('../cli/parse.mjs');
  try {
   const options = parse(args, target.root);
+  if (options.answers) return true;
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.remove || options.reopenInstallationKey) return false;
   const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret;
