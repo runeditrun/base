@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.176
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Publication scans finish on a slow machine
+
+- The publication scan no longer stops as `scan.worker-incomplete` at high load. At load about 390, `gitleaks version` took 22 to 28 s against a 10 s limit, and the worker exited 1 with no report.
+- The 10 to 15 s limits on that probe, the lockfile parser, the project validator and the local git calls are gone. The scan's total deadline still applies.
+
 ## 0.2.175
 
 Signed: Run Edit Run fleet, 2026-12-02.

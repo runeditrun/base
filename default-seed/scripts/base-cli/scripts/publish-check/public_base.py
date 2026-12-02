@@ -39,14 +39,14 @@ def parse(spec, repo):
 
 def valid_ref(name):
     try:
-        return subprocess.run(['git', 'check-ref-format', name], capture_output=True, timeout=10).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.run(['git', 'check-ref-format', name], capture_output=True).returncode == 0
+    except OSError:
         return False
 
 
 def common_dir(path, env):
     result = subprocess.run(['git', '-C', path, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                            env=env, capture_output=True, timeout=10)
+                            env=env, capture_output=True)
     return os.path.realpath(os.fsdecode(result.stdout.strip())) if result.returncode == 0 else None
 
 
@@ -55,7 +55,7 @@ def same_repository(path, repo, env=None):
     try:
         remote = common_dir(path, env)
         return remote is not None and remote == common_dir(repo, env)
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError:
         raise PublicBaseError('public-base.fetch-failed') from None
 
 
