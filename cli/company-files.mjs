@@ -23,9 +23,9 @@ const readJson = async path => {
  try { return { value: JSON.parse(text), text }; } catch { throw Error(`${path} is not valid JSON; restore it from git before setup.`); }
 };
 const indent = text => text.match(/^\{\r?\n([ \t]+)"/)?.[1] ?? 2;
-async function writeJson(path, before, value) {
+function stageJson(files, path, before, value) {
  const text = JSON.stringify(value, null, indent(before.text)) + (before.text.endsWith('\n') ? '\n' : '');
- if (text !== before.text) await writeFile(path, text);
+ if (text !== before.text) files[path] = text;
 }
 const plural = (count, label) => `${count} ${count === 1 ? label.replace(/s$/, '') : label}`;
 // "2 services (First visit, Follow-up)", "weekly hours mon 09:00-17:00, tue closed", "about \"...\"".
@@ -35,18 +35,23 @@ const describe = (value, label) => Array.isArray(value) ? `${plural(value.length
  : value && typeof value === 'object' ? `${label} ${Object.entries(value).map(([key, item]) => `${key} ${typeof item === 'object' && !Array.isArray(item) ? JSON.stringify(item) : ranges(item)}`).join(', ')}`
  : `${label} ${JSON.stringify(value)}`;
 
-// Writes the company into the checkout and returns what an agent tells the owner.
-export async function writeCompany(root, company, assumed, { seedName, brandingName }) {
+// Render the same files for local setup and deployment. Deploy installs the
+// replacements only for its production build, under the existing build lock.
+export async function companyFiles(root, company, assumed, { seedName, brandingName, primaryColor } = {}) {
+ const files = {};
  const summary = { files: [], applied: [], assumed: [...assumed], notTaken: [] };
  const branding = await readJson(join(root, brandingPath));
  if (branding?.value && typeof branding.value === 'object' && !Array.isArray(branding.value)) {
-  const people = contact(company);
-  const next = { ...branding.value, ...(brandingName ? { name: brandingName } : {}), timeZone: company.timeZone, locale: company.locale, currency: company.currency, ...(Object.keys(people).length ? { contact: people } : {}) };
-  await writeJson(join(root, brandingPath), branding, next);
+  const people = company ? contact(company) : {};
+  const next = { ...branding.value, ...(brandingName ? { name: brandingName } : {}), ...(primaryColor ? { primaryColor } : {}),
+   ...(company ? { timeZone: company.timeZone, locale: company.locale, currency: company.currency } : {}),
+   ...(Object.keys(people).length ? { contact: people } : {}) };
+  stageJson(files, brandingPath, branding, next);
   summary.files.push(brandingPath);
   if (brandingName) summary.applied.push(`name ${JSON.stringify(brandingName)}`);
-  summary.applied.push(`time zone ${company.timeZone}, locale ${company.locale}, currency ${company.currency}${Object.keys(people).length ? `, contact (${Object.keys(people).join(', ')})` : ''}`);
+  if (company) summary.applied.push(`time zone ${company.timeZone}, locale ${company.locale}, currency ${company.currency}${Object.keys(people).length ? `, contact (${Object.keys(people).join(', ')})` : ''}`);
  }
+ if (!company) return { files, summary };
  const firstRun = await readJson(join(root, firstRunPath));
  const takes = firstRun?.value?.takes && typeof firstRun.value.takes === 'object' ? firstRun.value.takes : undefined;
  const nameAssumed = !company.name && Boolean(seedName) && takes?.name?.default === undefined;
@@ -63,11 +68,17 @@ export async function writeCompany(root, company, assumed, { seedName, brandingN
    else if (declared?.default !== undefined) { content[key] = declared.default; summary.assumed.push(`${describe(declared.default, label)} (the seed's default; none given)`); }
   }
   const contentNameAssumed = Object.hasOwn(takes, 'name') && Object.hasOwn(content, 'name') ? nameAssumed : undefined;
-  await writeJson(join(root, firstRunPath), firstRun, { ...firstRun.value, content, contentNameAssumed });
+  stageJson(files, firstRunPath, firstRun, { ...firstRun.value, content, contentNameAssumed });
   summary.files.push(firstRunPath);
   if (firstRun.value.opens) summary.opens = String(firstRun.value.opens);
   summary.notTaken = own.filter(key => !Object.hasOwn(takes, key));
  } else summary.notTaken = own;
+ return { files, summary };
+}
+
+export async function writeCompany(root, company, assumed, options) {
+ const { files, summary } = await companyFiles(root, company, assumed, options);
+ for (const [path, value] of Object.entries(files)) await writeFile(join(root, path), value);
  return summary;
 }
 

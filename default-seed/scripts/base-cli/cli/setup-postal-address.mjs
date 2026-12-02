@@ -2,6 +2,12 @@ import { invalid } from './errors.mjs';
 import { declaredSettings } from './deploy-settings.mjs';
 import { postalAddressInputs } from './deploy-owner-answers.mjs';
 
+// A company address may span lines, while installer settings occupy one line.
+export function postalAddressLine(address) {
+ if (address.includes('\0')) throw invalid('company.address must not contain a null character.');
+ return address.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean).join(', ');
+}
+
 export async function preparePostalAddresses(project, { answers, supplied, vars, installerAnswers }) {
  if (!project.setupManifest.fields.some(field => field.prefill === 'company-address')) return;
  const { declaration } = await declaredSettings(project);
@@ -19,10 +25,7 @@ export async function preparePostalAddresses(project, { answers, supplied, vars,
    continue;
   }
   if (!company?.given.address) continue;
-  const address = company.given.address;
-  if (address.includes('\0')) throw invalid('company.address must not contain a null character.');
-  // A postal address may span lines, while installer settings occupy one line.
-  answers[binding] = address.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean).join(', ');
+  answers[binding] = postalAddressLine(company.given.address);
   company.fieldApplied.push(`address (hosted input ${environment})`);
  }
 }

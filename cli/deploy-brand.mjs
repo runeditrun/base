@@ -5,7 +5,8 @@ import { contained } from './project.mjs';
 import { configureBranding, publicLogoUrl } from '../modules/operator-auth/branding.mjs';
 
 const fields = new Set(['name', 'primaryColor', 'markColor', 'logoUrl']);
-export const brandingFile = 'src/branding.json';
+import { brandingPath as brandingFile } from './company-files.mjs';
+export { brandingFile };
 
 // An environment's brand travels with its deploy inputs and never enters the
 // process environment or the Worker's secrets.
@@ -43,11 +44,11 @@ export async function readDeployBrand(root, envFile) {
  return Object.freeze(brand);
 }
 
-export async function deployBrandFiles(root, brand) {
+export async function deployBrandFiles(root, brand, staged) {
  if (!brand) return {};
  const path = await contained(root, brandingFile);
  let original;
- try { original = JSON.parse(await readFile(path, 'utf8')); }
+ try { original = JSON.parse(staged ?? await readFile(path, 'utf8')); }
  catch { throw invalid(`${brandingFile} must be valid JSON to apply a deploy brand. Nothing was built or uploaded.`); }
  if (!original || Array.isArray(original) || typeof original !== 'object')
   throw invalid(`${brandingFile} must hold a JSON object to apply a deploy brand. Nothing was built or uploaded.`);

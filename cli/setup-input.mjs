@@ -1,8 +1,7 @@
 import { rerInvocation, shared } from './shared.mjs';
 import {randomBytes} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
-import {readAnswersFile} from './answers-file.mjs';
-import {localSettingKeys} from './settings.mjs';
+import {readSetupAnswerFile, invalidAnswerNames, setupAnswerNames} from './setup-answer-file.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';
 import {savedSetupAnswers} from './setup-answers.mjs';
@@ -18,28 +17,14 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  try { seed = project.setupSeed ?? await loadInstallerSeed(project.root, project.adapter); }
  catch { throw invalid('Setup manifest is missing, invalid or incompatible with its installer. Restore the declared manifest and presentation sources.'); }
  project.setupManifest = seed.manifest;
+ const names = setupAnswerNames(project);
+ let ignored = [];
  if (options.answers) {
-  const { text, inside } = await readAnswersFile(project.root, options.answers);
-  try { answers = JSON.parse(text); } catch { throw invalid('Answers must be a private JSON object using the installer model names.'); }
-  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid('Answers must be a JSON object.');
-  if (Object.keys(answers).some(key=>/LINK.*TOKEN|IDENTITY_PRIVATE_KEY/i.test(key))) throw invalid('Link credentials are not setup answers. Use RER_LINK_TOKEN_FILE.');
-  // A file inside the checkout is hidden from builds; one outside it never reaches them.
-  if (inside) project.privateInputs=[inside];
-  // What the agent knows about the company (cli/company.mjs): shared keys fill the
-  // fields this seed declares for them; setup writes the rest for the app.
-  if (Object.hasOwn(answers, 'company')) {
-   const { readCompany, companyFieldAnswers } = await import('./company.mjs');
-   const given = readCompany(answers.company); delete answers.company;
-   const filled = await companyFieldAnswers(given, seed.manifest.fields, answers);
-   answers = { ...filled.answers, ...answers };
-   project.company = { given, fieldApplied: filled.applied, fieldNotTaken: [] };
-  }
+  const file = await readSetupAnswerFile(project, seed, options.answers);
+  ({ answers, unknown: ignored } = file);
+  if (file.inside) project.privateInputs = [file.inside];
+  project.company = file.company;
  }
- const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
- // An answers file may carry settings this installer's setup does not declare, such as the relay sender's
- // answer written as given. Setup ignores them, says once which, and names the command that takes them.
- const ignored = Object.keys(answers).filter(key => key !== names.email && !Object.hasOwn(seed.model.fields, key));
- for (const key of ignored) delete answers[key];
  if (ignored.length) {
   const message = `This installer's setup does not take ${ignored.join(', ')}, so setup ignored ${ignored.length > 1 ? 'them' : 'it'}. Put hosting settings in the private file you pass to ${rerInvocation()} deploy --env-file.`;
   if (options.json) out.event('warning', { code: 'undeclared_setup_answer', names: ignored, message }); else out.progress(`${message}\n`);
@@ -92,7 +77,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  for(const field of entered)if(!answers[field.name]&&!vars[field.name]&&process.env[field.name])answers[field.name]=process.env[field.name];
  applyLocalDefaults(seed,answers,vars,origin,supplied);
  const known={secretReadiness:Object.fromEntries(seed.manifest.fields.filter(field=>field.kind==='secret').map(field=>[field.name,Boolean(vars[field.name])]))};
- const invalidKeys=Object.entries(answers).filter(([key,value])=>!seed.model.fields[key]||(value!==''&&value!==undefined&&!seed.model.fields[key].valid(value))).map(([key])=>key);
+ const invalidKeys=invalidAnswerNames(seed.model, answers);
  const missingKeys=seed.model.setupModel(answers,known).missing;
  const keys=[...new Set([...missingKeys,...invalidKeys])];
  if(keys.length){

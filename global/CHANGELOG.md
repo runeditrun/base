@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.180
+
+Signed: Run Edit Run fleet, 2026-12-02.
 
 ### `rer smoke`: seconds of proof on a deployed copy
 
@@ -13,6 +15,23 @@
 ### A held restored teammate gets no operator alerts, and seed guards cannot abort a restore
 
 - A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. A seed trigger that can refuse (Envelope's firm-work handover, Pegboard's goal-owner guard) stays down during the hold, so it cannot abort the restore. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
+
+### An agent the owner approved finishes setup and move-in
+
+- With the Business's one approval, the owner's agent can finish a seed's first-run setup and its move-in (the owner-claim page and the import door's admission) without a second ask to the owner. A company name stays optional.
+
+### rer deploy takes the set-up answers file
+
+- For seeds on the standard owner deploy controller, `rer deploy --answers FILE --env-file deploy.env` takes an owned 0600 JSON file with the same installer field names and optional `company` object as `rer setup --answers`. A relative path starts at the checkout root; an absolute one may sit outside it. The production checks and build use the mapped branding and first-run content, and rer restores the checkout files after the build. Hosting settings stay in `--env-file`, and an answer that the environment also sets must agree.
+- A declared postal address deploy input is prefilled from the company address, and a saved setup address for that binding must agree.
+
+### rer verify checks the Vite development import graph
+
+- Before the seed's verification target, `rer verify` resolves the Vite configuration in development mode and checks the reachable source imports. It names the importer and any path that Vite's serving rules block, before the production build runs.
+
+### rer release finds the commit's Verify run while GitHub's run filter is empty
+
+- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
 
 ## 0.2.179
 
