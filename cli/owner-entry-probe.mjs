@@ -18,6 +18,12 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
  const elapsed = () => Math.round(performance.now() - (deadline - timeout));
  const remaining = () => Math.max(1, Math.ceil(deadline - performance.now()));
  const name = url => url.origin + url.pathname; // Fragments and query values may be credentials.
+ // The exchange waited for, by the fragment's field name (never its value), and what came instead.
+ const field = [...new URLSearchParams(entry.hash.slice(1)).keys()].find(key => key.startsWith('rer-')) ?? 'fragment';
+ const exchangeMissed = () => `entry exchange not observed: waited for the page to POST the #${field} link to ${entry.pathname} and get 2xx; ${
+  exchangeStatus !== undefined ? `that POST answered HTTP ${exchangeStatus}`
+  : destination.hash && documents <= 1 && lastState?.readyState === 'complete' ? `the page loaded, kept the link's fragment and posted nothing, so its script does not read #${field}`
+  : 'no POST was seen'}`;
  const close = () => { void browser?.close().catch(() => {}); };
  bounded.addEventListener('abort', close, { once: true });
  try {
@@ -79,7 +85,7 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
     observed?.refresh && 'refresh interstitial',
    ].filter(Boolean);
    const failed = [
-    !exchanged && 'entry exchange not observed',
+    !exchanged && exchangeMissed(),
     entry.hash && documents <= 1 && 'destination document not observed after entry',
     !(status >= 200 && status < 300) && 'destination status is not 2xx',
     !state && (observed ? 'destination DOM could not be read again' : 'destination DOM unavailable'),
