@@ -1,5 +1,6 @@
-import { lstat, rename, link, unlink } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { lstat, rename, link, unlink, readFile, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { assertRegular, inspect } from './files.mjs'
 
 // The encoded relative name is also the recovery record. Publishing it by
@@ -49,6 +50,26 @@ export async function hideBuildFile(item, work, file) {
   return { path: hidden, file }
 }
 
+const replacementPath = original => join(dirname(original), `replacement.${basename(original)}`)
+const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+
+export async function prepareBuildReplacement(work, file, content) {
+  const replacement = replacementPath(join(work, hiddenBuildName(file)))
+  await writeFile(replacement, content, { flag: 'wx', mode: 0o644 })
+  await writeFile(`${replacement}.sha256`, digest(content), { flag: 'wx', mode: 0o600 })
+  return replacement
+}
+
+export async function releaseBuildReplacement(item, destination) {
+  if (!destination.status) return false
+  const replacement = replacementPath(item.path)
+  const staged = await inspect(replacement)
+  if (!staged?.isFile() || staged.dev !== destination.status.dev || staged.ino !== destination.status.ino) return false
+  if (digest(await readFile(replacement)) !== await readFile(`${replacement}.sha256`, 'utf8')) return false
+  await unlink(destination.path)
+  return true
+}
+
 export async function restoreBuildFile(root, item) {
   const destination = await inspectBuildFile(root, item.file, { publication: true })
   const hidden = await inspect(item.path)
@@ -58,7 +79,11 @@ export async function restoreBuildFile(root, item) {
     return
   }
   assertRegular(hidden)
+  await releaseBuildReplacement(item, destination)
   // Linking keeps exact bytes/mode and refuses a concurrently created file.
   await link(item.path, destination.path)
   await unlink(item.path)
+  const replacement = replacementPath(item.path)
+  if (await inspect(replacement)) await unlink(replacement)
+  if (await inspect(`${replacement}.sha256`)) await unlink(`${replacement}.sha256`)
 }

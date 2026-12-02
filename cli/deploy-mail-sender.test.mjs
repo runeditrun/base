@@ -80,7 +80,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  });
  const output = [];
  for (const stream of [process.stdout, process.stderr]) t.mock.method(stream, 'write', chunk => { output.push(String(chunk)); return true; });
- const deploy = async () => { output.length = 0; const code = await f.run(); return { code, text: output.join('') }; };
+ const deploy = async (...flags) => { output.length = 0; const code = await f.run(...flags); return { code, text: output.join('') }; };
  const held = () => Object.fromEntries(f.provider.state.secrets.map(({ name, value }) => [name, value]));
 
  // Not connected to a Business: one line says mail is off, and the deploy goes out with MAIL_PROVIDER=none.
@@ -267,6 +267,18 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const second = await deploy();
  assert.equal(second.code, 0, second.text);
  assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design (fixture)');
+ // A deploy brand wins over the saved source for the relay, while the uploaded source is still HEAD.
+ const brandPath = join(f.root, 'src/branding.json'), originalBrand = await readFile(brandPath, 'utf8');
+ await writeFile(join(f.root, 'deploy.env'), '', { mode: 0o600 });
+ await writeFile(join(f.root, 'deploy.env.brand.json'), JSON.stringify({ name: 'Harbour Gardens', primaryColor: '#336655' }));
+ const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8' }).trim();
+ door.senders.length = 0;
+ const fromInput = await deploy('--env-file', 'deploy.env');
+ assert.equal(fromInput.code, 0, fromInput.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Harbour Gardens');
+ assert.equal(await readFile(brandPath, 'utf8'), originalBrand);
+ assert.equal(git('status', '--porcelain', '--untracked-files=no'), '');
+ assert.equal(f.provider.state.settings.bindings.find(binding => binding.name === 'RER_DEPLOY_SOURCE').text, git('rev-parse', 'HEAD'));
  door.senders.length = 0;
  execFileSync('git', ['rm', '-q', 'src/branding.json'], { cwd: f.root });
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'seed name again'], { cwd: f.root });

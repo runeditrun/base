@@ -16,7 +16,7 @@ export function authConfig(env: Bindings): AuthConfig {
     SETUP_TOKEN: env.SETUP_TOKEN,
     MAIL_FROM: env.MAIL_FROM,
     local: env.AUTH_LOCAL === 'true',
-    branding: { productName: theme.productName, theme: theme.href },
+    branding: { productName: theme.productName, theme: theme.href, accentColor: theme.accentColor, logoUrl: theme.logoUrl },
     allowList: list(env.AUTH_ALLOW_LIST),
     ipLimit: env.AUTH_IP_LIMIT === undefined ? undefined : Number(env.AUTH_IP_LIMIT),
     emailLimit: env.AUTH_EMAIL_LIMIT === undefined ? undefined : Number(env.AUTH_EMAIL_LIMIT),

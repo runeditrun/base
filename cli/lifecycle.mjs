@@ -33,12 +33,17 @@ export async function runCommand(project, options, out) {
   const { validateDeployOptions } = await import('./deploy-command.mjs');
   validateDeployOptions(options);
   const { withDeployEnvironment } = await import('./deploy-inputs.mjs');
-  return withDeployEnvironment(project, options, out, redaction => runLifecycle(project, options, out, redaction));
+  return withDeployEnvironment(project, options, out, async redaction => {
+   const { readDeployBrand } = await import('./deploy-brand.mjs');
+   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
+   const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
+   return runLifecycle(project, options, out, redaction, brand);
+  });
  }
  return runLifecycle(project, options, out);
 }
 
-async function runLifecycle(project, options, out, deployRedaction) {
+async function runLifecycle(project, options, out, deployRedaction, brand) {
  if (project.profile === 'first-party' && ['build','deploy'].includes(options.verb) && !options.demo && !options.site && process.env.RER_DEMO) throw refuse('Production build and deploy refuse the local-only RER_DEMO environment binding. Unset it before retrying.');
  if(project.profile==='first-party'&&options.verb==='outbox')throw refuse(`Captured mail has been retired: local sign-in needs no mail. Run ${rerInvocation()} dev and open its RER_OPEN link; to sign in as an invited member, run ${rerInvocation()} dev --as THEIR_EMAIL.`);
  // rer dev is the real install unless --demo: a RER_DEMO the checkout's settings files hand Wrangler would lift the owner's fences.
@@ -57,9 +62,6 @@ async function runLifecycle(project, options, out, deployRedaction) {
     catch (error) { throw new RerError('invalid_setup_manifest', `The declared setup manifest or presentation is invalid. ${String(error.message).replace(/\.?$/, '.')} Correct or restore its sources before retrying.`, 2); }
     project.setupManifest = project.setupSeed.manifest;
    }
-   // A dry run names its Worker before checking first-run inputs.
-   if (options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
-    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
   }
   if (project.profile === 'first-party' && options.verb !== 'doctor') {
    if (!project.adapter?.run) throw refuse('The first-party command adapter is unavailable. Restore the shared lifecycle adapter.');
@@ -84,6 +86,9 @@ async function runLifecycle(project, options, out, deployRedaction) {
    }
    const { recoverInterrupted } = await shared('local/recovery.mjs');
    if (operation) await recoverInterrupted(project.root, operation);
+   // A dry run names its Worker before checking first-run inputs.
+   if (options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand);
    if (project.ownerReplacement) await replaceOwner(project, options, out);
   }
   const { createCommands } = await shared('commands.mjs');
@@ -112,7 +117,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
    dryRunTarget = await declarationFor(project.root, adapter);
    const worker = deploymentWorker(dryRunTarget.value, options);
    store.report(`Worker: ${worker} (${dryRunTarget.value.project}, environment ${options.environment ?? 'production'})`);
-   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
+   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand);
   }
   await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
@@ -151,7 +156,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
    const link = async (origin, appSetupToken) => linkDependencies({project,input:project.setupSeed?await savedSetupAnswers(project,project.setupSeed.model):undefined,origin,store,signal,appSetupToken});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget });
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget, brand });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);

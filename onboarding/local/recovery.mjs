@@ -1,7 +1,7 @@
 import { readdir, rmdir, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { inspect } from './files.mjs'
-import { buildDestination, inspectBuildFile, restoreBuildFile } from './build-files.mjs'
+import { buildDestination, inspectBuildFile, releaseBuildReplacement, restoreBuildFile } from './build-files.mjs'
 import { localOperation } from './operation.mjs'
 
 // Legacy setup/build names and encoded build inventory names retain private
@@ -59,12 +59,14 @@ async function restore(root) {
   const stranded = await strandedOriginals(root)
   for (const file of new Set(stranded.map(item => item.file))) {
     const items = stranded.filter(item => item.file === file)
-    const current = (await inspectBuildFile(root, file, { publication: true })).status
+    const destination = await inspectBuildFile(root, file, { publication: true })
+    let current = destination.status
     const pending = []
     for (const item of items) {
       if (current && item.status.ino === current.ino && item.status.dev === current.dev) await unlink(item.path)
       else pending.push(item)
     }
+    if (current && pending.length === 1 && await releaseBuildReplacement(pending[0], destination)) current = undefined
     if (current) {
       for (const item of pending) console.error(`An interrupted build or setup left an earlier private copy of ${file} at ${item.path}. The current file was kept; delete that copy once you no longer need it.`)
       continue
