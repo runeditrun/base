@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.174-dev.g7b3488da",
+  "cliVersion": "0.2.174-dev.g87f60654",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -523,7 +523,7 @@
     },
     "cli/authoring.mjs": {
       "source": "cli/authoring.mjs",
-      "sha256": "9c0519ce9c2947ae8bfe8691dbc0daffff69250c921d11e3793b2fe5e9de8424"
+      "sha256": "c4d4a1ff679dc2fedb47d065a22214538fca259d415c832599297c6256624376"
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
@@ -843,7 +843,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "e6e17cbb04051c80214e92c53de69f57c71815ec543b9b03899917ea5130b9be"
+      "sha256": "e0de94374e3fbc88bc55cc5d58ac68296f6822771b553e0a27580c8ce02057b6"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1235,7 +1235,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "fc217a6a84f58f9e271ffa761d6963f618bf7a2bd30a7b60306d94053c4c1b4f"
+      "sha256": "7604371f4181096f36dff22e5a8b3b7dd942859e64cf07f5634ba5e2dfb6fddb"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1727,7 +1727,7 @@
     },
     "edition-authoring/base-copies.mjs": {
       "source": "edition-authoring/base-copies.mjs",
-      "sha256": "8568c95f6adf07d8d6d1b136fa140223ffe0a544ba292ce05b5532d5efb807cf"
+      "sha256": "081f89bf5ff98cbb620d05a53912138f03f5298099fd520665c413fa5d451ec5"
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
@@ -1747,7 +1747,7 @@
     },
     "edition-authoring/edition-migrations.mjs": {
       "source": "edition-authoring/edition-migrations.mjs",
-      "sha256": "1fb7945a0c58ee8d28fb4868599cf904c2cd7057ca62622aa02390c33a5973bb"
+      "sha256": "4ef0e7c67b97ad9236dba6fc6a9ac69a52eed713e69f398e84e22f62034185f7"
     },
     "edition-authoring/files.mjs": {
       "source": "edition-authoring/files.mjs",
@@ -1763,11 +1763,11 @@
     },
     "edition-authoring/module-closure.mjs": {
       "source": "edition-authoring/module-closure.mjs",
-      "sha256": "010976b55998157d80eb3567e47d46545e7031dd5c2777519bb88754431bb43c"
+      "sha256": "21778949950af9eb820be6522599f490211c0822be664a6c98876f24548b5c88"
     },
     "edition-authoring/module-edges.mjs": {
       "source": "edition-authoring/module-edges.mjs",
-      "sha256": "fa2f424907dd1e7a97d2368c4e17a000ae7e126bccb33aaad159d738bafc81ee"
+      "sha256": "5ae982674f4cdf69801a0d360373a3587391ce2ef5dbce7a7b52aed418ba568c"
     },
     "edition-authoring/module-packages.mjs": {
       "source": "edition-authoring/module-packages.mjs",
@@ -2307,7 +2307,7 @@
     },
     "edition-authoring/workflow-copies.mjs": {
       "source": "edition-authoring/workflow-copies.mjs",
-      "sha256": "72d7190040f2e0169cf5e6149e88c999aa3aef3c6c93051a1c5720b5ec681281"
+      "sha256": "7f4171d9e864a11626878bea0a3e90c8f0946d0582880c711c90f52f684df4f0"
     },
     "edition-authoring/workflow-scripts.mjs": {
       "source": "edition-authoring/workflow-scripts.mjs",
