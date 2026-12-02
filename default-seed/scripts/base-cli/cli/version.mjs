@@ -19,18 +19,19 @@ export function stampedVersion(base, version, revision = 'HEAD') {
 // The version of the rer source at `root`: a packed @runeditrun/rer carries it
 // in its package.json; a Base checkout derives it from its version source and
 // Git. undefined for a source tree without the version source.
-export function cliVersion(root) {
+export function cliVersion(root, { stampSource = true } = {}) {
  const packed = readJson(join(root, 'package.json'));
  if (packed?.name === packageName) return packed.version;
  const source = readJson(join(root, 'global/package.json'));
- return source ? stampedVersion(root, source.version) : undefined;
+ if (!source) return undefined;
+ return stampSource ? stampedVersion(root, source.version) : source.version;
 }
 
 // The version a vendored copy recorded (scripts/base-cli/inventory.json), else
 // the version of the rer source this file belongs to. undefined for a vendored
 // copy too old to record one.
-export function runningVersion() {
+export function runningVersion(options) {
  const vendored = readJson(new URL('../inventory.json', import.meta.url));
  if (vendored) return vendored.cliVersion;
- return cliVersion(fileURLToPath(new URL('..', import.meta.url)));
+ return cliVersion(fileURLToPath(new URL('..', import.meta.url)), options);
 }
