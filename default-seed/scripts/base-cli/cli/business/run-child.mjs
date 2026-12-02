@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
+import { basename } from 'node:path';
+import { pinnedNpx } from './pinned-npx.mjs';
+import { scopeCheckoutJobs } from './checkout-jobs.mjs';
 import { commandMask, deviceCredentialValues } from './run-mask.mjs';
 
 export const signalCode = signal => 128 + (constants.signals[signal] ?? 1);
@@ -24,14 +27,29 @@ export async function runChild(command, lease, { signal, source = process.env, o
   escalation ??= setTimeout(() => send('SIGKILL'), 3000);
  };
  const interrupt = () => stop(signal.reason?.signal ?? 'SIGTERM');
- try {
+ const deadline = Date.parse(lease.credential_expires_at);
+ const stoppedBeforeSpawn = () => {
   if (signal?.aborted) return { code: signalCode(signal.reason?.signal ?? 'SIGTERM'), signal: signal.reason?.signal };
-  child = spawn(command[0], command.slice(1), { env: childEnvironment(source, lease),
+  if (Date.now() >= deadline) return { code: signalCode('SIGTERM'), signal: 'SIGTERM', credentialExpired: true };
+ };
+ try {
+  let stoppedEarly = stoppedBeforeSpawn();
+  if (stoppedEarly) return stoppedEarly;
+  const env = childEnvironment(source, lease);
+  const pinned = await pinnedNpx(command, env);
+  if (pinned) command = pinned.command;
+  // Preserve the launch channel and cache used by rer's follow-up commands.
+  if (pinned?.cache) Object.assign(env, { npm_config_cache: pinned.cache, npm_command: 'exec', npm_lifecycle_event: 'npx' });
+  const args = pinned?.args ?? (basename(command[0]) === 'rer' ? command.slice(1) : undefined);
+  if (args && lease.kind !== 'github') await scopeCheckoutJobs(args, env);
+  stoppedEarly = stoppedBeforeSpawn();
+  if (stoppedEarly) return stoppedEarly;
+  child = spawn(command[0], command.slice(1), { env,
    stdio: ['inherit', 'pipe', 'pipe'], shell: false, detached: process.platform !== 'win32' });
   child.stdout.on('data', stdout.write); child.stderr.on('data', stderr.write);
   signal?.addEventListener('abort', interrupt, { once: true });
   if (signal?.aborted) interrupt();
-  expiry = setTimeout(() => { if (!stopped) credentialExpired = true; stop('SIGTERM'); }, Math.max(1, Date.parse(lease.credential_expires_at) - Date.now()));
+  expiry = setTimeout(() => { if (!stopped) credentialExpired = true; stop('SIGTERM'); }, Math.max(1, deadline - Date.now()));
   const result = await new Promise(resolve => {
    let spawnError;
    child.on('error', error => { spawnError = error; });
