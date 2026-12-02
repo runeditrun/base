@@ -1,4 +1,5 @@
 import { all, quote, insist } from './storage.mjs';
+import { sqliteTokens, asciiFold } from './sqlite-tokens.mjs';
 
 // Restored staff need a new invite. An archive is the same business, but not
 // proof that a restored address belongs to someone on this installation, and no
@@ -23,9 +24,8 @@ function heldWhere(operators, bootstrap) {
  return `NOT ${PERSONA('email')} AND id IS NOT (${way})`;
 }
 
-// Reads the staged copies; the restore batch applies the hold while the
-// restored tables' triggers are down. This is destination admission, so it
-// must never run the seed's ordinary member lifecycle effects.
+// Reads the staged copies; withTriggers places the statements in the restore
+// batch so the hold is an ordinary deactivation the seed sees.
 export async function restoredStaffHold(db, targets, copies) {
  const operators = targets.find(t => t.name === 'oa_operators');
  if (!copies.oa_operators || !['id', 'email', 'role', 'status', 'created_at'].every(name => operators.columns.some(c => c.name === name))) return { held: 0, statements: [] };
@@ -35,18 +35,30 @@ export async function restoredStaffHold(db, targets, copies) {
  // Without the marker an admin's Reactivate would admit them: refuse rather than restore them unguarded.
  insist((await columns(db, 'oa_operators')).includes('version')
   && (await columns(db, 'oa_invitation_cancellations')).includes('operator_version'), 'restored_staff_unguarded', 409);
- // The marker table can be excluded from the archive, so its triggers may
- // still be live even with restore triggers down.
- const markerTriggers = copies.oa_invitation_cancellations ? [] : await all(db,
-  "SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='oa_invitation_cancellations' COLLATE NOCASE ORDER BY rowid");
  const where = heldWhere('oa_operators', bootstrap);
  return { held, statements: [
-  ...markerTriggers.map(t => db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
-  // Keep the native authority fence without running oa_operator_version.
-  db.prepare(`UPDATE oa_operators SET status='inactive',version=version+1 WHERE status!='inactive' AND ${where}`),
+  db.prepare(`UPDATE oa_operators SET status='inactive' WHERE status!='inactive' AND ${where}`),
   db.prepare(`INSERT INTO oa_invitation_cancellations(operator_id,operator_version)
    SELECT id,version FROM oa_operators WHERE ${where}
    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version`),
-  ...markerTriggers.map(t => db.prepare(t.sql)),
  ] };
+}
+
+// A trigger that can RAISE refuses or redirects a change (a handover guard);
+// any other trigger only records its effects.
+const refuses = trigger => sqliteTokens(trigger.sql).some((token, i, tokens) => asciiFold(token.text) === 'raise' && tokens[i + 1]?.text === '(');
+
+// Recreates the restored tables' triggers around the hold. Effect triggers are
+// on, so Base advances the authority version once and the seed's own
+// deactivation effects run (Lamp stamps operators.deactivated_at and drops the
+// person from operator alerts). Guards stay down: a seed rule such as "hand
+// over firm work first" must not refuse the whole restore. Every trigger then
+// ends up in the order the restore recreates them without a hold.
+export function withTriggers(db, triggers, hold) {
+ const create = trigger => db.prepare(trigger.sql);
+ const first = hold.length ? triggers.findIndex(refuses) : -1;
+ if (first < 0) return [...triggers.map(create), ...hold];
+ const later = triggers.slice(first);
+ return [...triggers.filter(t => !refuses(t)).map(create), ...hold,
+  ...later.filter(t => !refuses(t)).map(t => db.prepare(`DROP TRIGGER ${quote(t.name)}`)), ...later.map(create)];
 }

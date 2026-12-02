@@ -5167,7 +5167,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "c5f0c4a3f3c99b769ec654d1e1221f4152405f14f7a077e85ea6b8b7638774c3"
+      "sha256": "57b4f94091a53acf4495681b521d0acb0ddd926b101cb535cd31d2174c8fffad"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5267,7 +5267,7 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "a11b456794b66bf68190e6449e342e2197d6d9a1978d9169611f0019dc0d3aa9"
+      "sha256": "9256469b2d46e4b89072adf981e7d510843a55572e85df0d8ca51b5f56bff5a7"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
@@ -5363,7 +5363,7 @@
     },
     "modules/portability/restored-staff.mjs": {
       "source": "modules/portability/restored-staff.mjs",
-      "sha256": "bd775abeedc603386265510fe29705d8fa9dc94be94e2b1fa566cd3c43f3b2e6"
+      "sha256": "56b375f6164e1e710ffb65ee0d81babd3fa5e2272d2bb82acf5cf1ff1bb13c68"
     },
     "modules/portability/schema-identity.mjs": {
       "source": "modules/portability/schema-identity.mjs",
