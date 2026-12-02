@@ -662,6 +662,31 @@ environment's `.rer/deploy/<environment>.secrets.env` before provider calls.
 line and key. Standalone owners can supply Cloudflare credentials in an owned
 0600 `--env-file` when both inputs are absent from the caller environment.
 
+To brand an installation at deploy time, put `deploy.env.brand.json` beside the
+`deploy.env` passed to `rer deploy --env-file deploy.env`. Rer appends
+`.brand.json` to the exact env-file name so each environment can have its own
+brand. Keep both inputs outside Git so they travel with the installation across
+release checkouts.
+
+```json
+{
+  "name": "Harbour Records",
+  "primaryColor": "#1286AB",
+  "markColor": "#F9D357",
+  "logoUrl": "https://harbour.example/brand/logo.svg"
+}
+```
+
+`name` is required. The colours and public HTTPS logo are optional and replace
+the corresponding values in `src/branding.json` for the build. A seed shows the
+fields its compiled surfaces read. Base's Lobby and sign-in support the logo.
+Rer applies the same values in the local dry run and real build through the
+standard owner deploy controller. The build restores the source files before
+packaging and health continues to report the checkout commit as `sourceSha`.
+Production setup requirements still apply. Use the company's name for a
+seed that checks for its default name. An absent sidecar uses the seed's
+normal source and setup values.
+
 SIGTERM cancels provider requests, response reads, polling waits and owned child
 processes, releases the deployment lock and retains deployment state for resume.
 `rer deploy` exits 143 on SIGTERM (130 on SIGINT); repeat the command with fresh

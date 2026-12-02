@@ -1,15 +1,15 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { link, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { privateDirectory } from './files.mjs'
 import { localVariables, secretValues } from './environment.mjs'
 import { localOperation } from './operation.mjs'
 import { recoverInterrupted } from './recovery.mjs'
-import { inspectBuildFile, hideBuildFile, restoreBuildFile } from './build-files.mjs'
+import { inspectBuildFile, hideBuildFile, prepareBuildReplacement, restoreBuildFile } from './build-files.mjs'
 
 // Hide every declared private setting and backup under the shared operation
 // lock. Renames and exclusive links preserve each original inode and mode;
 // encoded names let the next operation recover a hard-killed build.
-export async function withoutLocalVariables(root, action, { nested = process.env.RER_LOCAL_OPERATION, report, progress, signal, settings = ['.dev.vars', '.dev.vars.previous'] } = {}) {
+export async function withoutLocalVariables(root, action, { nested = process.env.RER_LOCAL_OPERATION, report, progress, signal, settings = ['.dev.vars', '.dev.vars.previous'], replacements = {} } = {}) {
   const hidden = []
   let work, operation, restoration
   const restore = () => restoration ??= (async () => {
@@ -31,8 +31,9 @@ export async function withoutLocalVariables(root, action, { nested = process.env
     operation = await localOperation(root, nested, { action: 'build', progress, signal })
     if (!nested) await recoverInterrupted(root, operation)
     const files = []
-    for (const file of new Set(['.dev.vars', '.dev.vars.previous', ...settings])) {
+    for (const file of new Set(['.dev.vars', '.dev.vars.previous', ...settings, ...Object.keys(replacements)])) {
       const item = await inspectBuildFile(root, file)
+      if (!item.status && Object.hasOwn(replacements, file)) throw new Error(`Build input ${file} is missing.`)
       if (item.status) files.push({ ...item, file })
     }
     let secrets = []
@@ -42,7 +43,11 @@ export async function withoutLocalVariables(root, action, { nested = process.env
       const directory = join(root, '.wrangler/local-build')
       await privateDirectory(root, directory)
       work = await mkdtemp(join(directory, 'run-'))
-      for (const item of files) hidden.push(await hideBuildFile(item, work, item.file))
+      for (const item of files) {
+        const replacement = Object.hasOwn(replacements, item.file) ? await prepareBuildReplacement(work, item.file, replacements[item.file]) : undefined
+        hidden.push(await hideBuildFile(item, work, item.file))
+        if (replacement) await link(replacement, item.path)
+      }
     }
     return await action({ secrets, operation, restore })
   } finally { await restore() }
