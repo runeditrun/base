@@ -99,6 +99,9 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
     await json(`editions/${edition}/src/branding.json`, { name: edition, primaryColor: '#356c60', wording: {} })
     // Authoring metadata remains attached to the family repository. Public Run
     // instructions name the edition's product repository by convention.
+    const identityFile = files.find(f => f.relative === 'src/identity.ts')
+    if (!identityFile.bytes.toString().includes("product: 'Foundation'")) throw new Error("Foundation identity must name its seed as product: 'Foundation'")
+    await put(`editions/${edition}/src/identity.ts`, identityFile.bytes.toString().replace("product: 'Foundation'", `product: '${identity.name}'`), identityFile.path)
     const run = JSON.parse(files.find(f => f.relative === 'src/site/run.json').bytes)
     Object.assign(run, { name: edition, repository: `https://github.com/${publicRepository}`, clone: `npx -y @runeditrun/rer dev ${publicRepository}` })
     await json(`editions/${edition}/src/site/run.json`, run)

@@ -1,12 +1,13 @@
 // This edition's identity: what its installed Lobby and its run site say.
-// The name and colour are the ones setup saves in src/branding.json; replace
+// The deployment name and colour are the ones setup saves in src/branding.json; replace
 // the purpose and tagline with the product's own when it has one.
 import type { EditionIdentity } from './base/identity'
 import branding from './branding.json'
 import site from '../deploy-site.json'
 
 export const identity: EditionIdentity = {
-  product: branding.name,
+  // The seed's own name, credited in the Lobby footer; `deployment` is the name setup saves.
+  product: 'Foundation',
   deployment: branding.name,
   purpose: '{deployment} runs on a technical foundation: owner sign-in, a D1 database and local development mail.',
   tagline: 'A technical foundation: owner sign-in, a D1 database and local development mail on one Cloudflare Worker.',
