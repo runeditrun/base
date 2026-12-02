@@ -756,8 +756,8 @@ for every verb.
 - `pair URL CODE` redeems the one-use code from the app's Devices page (the
   8-character code or the full code; both expire after 10 minutes). The app
   must name the repository you mapped, or this computer stays unpaired.
-  `--project ID`, `--provider codex|claude` and `--name NAME` set the rest; in
-  a terminal it asks for a missing project (and offers to map it) and provider.
+  `--project ID`, `--provider codex|claude` and `--name NAME` set the rest.
+  Supply a project ID when several are mapped.
   With exactly one mapped project it uses that one, and the provider defaults
   to `codex`. The earlier form `pair URL CODE PROJECT_ID [PROVIDER] [NAME]`
   still works.
@@ -801,8 +801,7 @@ companion stops at its next request to the app. Then delete the state folder
 on that computer.
 
 If setup failed before any provider turn and you have confirmed no provider or
-setup process is still running, `confirm-no-turn-started JOB_ID
---confirm-no-provider-turn-started` lets the app resume it. It refuses if the
+setup process is still running, `confirm-no-turn-started JOB_ID` lets the app resume it. It refuses if the
 checkout changed or the provider recorded a session for it. It reads the
 checkout with Git inside the same boundary, because setup could have changed
 the checkout's Git configuration.

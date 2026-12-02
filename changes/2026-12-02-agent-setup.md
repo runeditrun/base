@@ -40,9 +40,15 @@ One-time pairing establishes authority. It supplies no authority over an unrelat
 The tests used Node 22.20.0 and pnpm 10.12.4. All installations, sign-ins, database writes and browser actions used local copies. Provider-facing code was exercised through repository test fixtures. No deployment or provider-account change was part of the proof.
 
 - The CLI suite exercises the normal launcher, setup, archive export and restore, migration, owner bootstrap and dev entry. The setup journey reads the D1 completion receipt before opening a browser, then checks the company fields and first content. The restore journey uses a real archive without `--yes`.
-- Agent-door tests exercise repeated authorized local calls, an explicit company block, and admission and revocation under signed Business policy. The reference runtime exercises native data, first-run entry and people import, including application, reconciliation and undo.
+- Agent-door tests exercise repeated authorized native reads and writes, provider and payment sponsor decisions, an explicit company block, and admission and revocation under signed Business policy. The reference runtime exercises native data, first-run entry and people import, including application, reconciliation and undo.
 - A clean clone of **just-every/run-uptime** at `fc3b8a7445ccbba478dba6bf2417414049017ff4` used this branch’s CLI entry and Uptime’s unchanged pinned adapter. The private input designated Morgan Lee at the fictitious company Northline Cooperative. The agent used Uptime’s actual browser form to save the company name, then created one paused passive heartbeat named **Northline nightly backup** through the native monitor API (HTTP 201). It read the owner through `/auth/session`, the company through `/api/installation-name` and first content through `/api/definitions/export`.
 - After a clean stop and restart, a fresh browser used the local owner sign-in. `/setup` redirected to `/app/monitors`. The same owner, company and exactly one matching heartbeat persisted. The monitor required no external target or delivery. During the initial investigation the Uptime bulk-import endpoint returned HTTP 403 for the local session. The native monitor path completed first content under that session.
+
+The [Uptime browser proof](2026-12-02-uptime-proof.mjs) runs from the Uptime checkout. Its single positional argument is a mode-0600 file containing the redirected output of `rer dev --detach --json`. On the second start, pass the fresh file and `--readback`. The private JSON setup file for this local example contains:
+
+```json
+{"OWNER_EMAIL":"operations@northline.example","displayName":"Morgan Lee","company":{"name":"Northline Cooperative","timeZone":"UTC","locale":"en-GB","currency":"GBP"}}
+```
 
 The Uptime sequence was `pnpm install --frozen-lockfile`, `rer setup --answers FILE`, `rer dev --detach --json`, the browser and native API checks, `rer dev --stop`, another start, fresh readback and a final stop. Here `rer` means `node /home/agent/noask/base/bin/rer.mjs`. The setup file and local entry URL stayed private.
 
@@ -58,6 +64,8 @@ The Uptime sequence was `pnpm install --frozen-lockfile`, `rer setup --answers F
 | `browserProof()` from `default-seed/tests/operator-auth/browser.mjs` | Passed the trusted popup claim with no owner click and the company-requested confirmation. Owner browser tests also passed at 1440 and 390 pixels. The first diagnostic stalled with the Cloud proxy variables set. The completed run cleared them for loopback. |
 | Exported reference with `RER_REVIEW_FIRST_RUN=1` and `RER_REVIEW_IMPORTS=1` | Browser verified the first-run form and the review-only import screen. The fresh export required dependency installation before setup. |
 | `node scripts/export-cli.mjs default-seed`, `node foundation/seed-agents.mjs --check-base`, `git diff --check` | Regenerated the vendored CLI and passed the template and whitespace checks. |
+| `pnpm --dir default-seed verify:base-source` and `pnpm --dir default-seed test:typecheck` | Source check passed. All seven typecheck tests passed. |
+| `node --test cli/cli.test.mjs cli/deploy-owner-session.test.mjs` | All 15 tests passed. The final help and vendored inventory check also passed all 12 tests in `cli/cli.test.mjs`. |
 | Uptime `pnpm typecheck` and the two-start Uptime journey above | Passed, including a new authenticated session after restart. |
 
 The macOS-only companion execution sandbox was not available on this Linux machine. No hosted rollout, real mail, SMS or external payment was attempted.

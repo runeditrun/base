@@ -7,8 +7,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -266,7 +265,7 @@ locale, currency, contact). A seed with a first-run hook commits
 company's content there and the Worker applies it once
 (`modules/first-run/README.md`). Setup prints what it applied and each default it
 assumed, for the agent to tell the owner in one line.
-The owner name is prompted or defaulted only when the installer model declares
+The owner name is used or defaulted only when the installer model declares
 the adapter's name field (normally `displayName`). Nameless installers proceed
 without it and refuse `--owner-name`. A custom `input.names.name` uses its declared
 manifest default and receives `--owner-name`; it replaces the generated
@@ -640,15 +639,11 @@ The owner deployment declaration may set top-level `"productDirectory": ".rer/de
 
 For a hosted owner claim, deploy looks for `--owner-name`, the adapter's declared
 owner-name field in the environment or `--env-file`, the name saved by `rer setup`,
-and then a declared default. If the name is optional and still unset, deploy
-derives it from the owner email. If a required name is still missing, dry run
-lists it among the live inputs. A real deploy prompts interactively or asks for
-`--owner-name` before building or uploading in unattended mode. Names use the
+the connected Business and the installer’s defaults. It then derives a name from the designated owner’s mailbox or uses `Owner`. Names use the
 same validation as setup. A dry run leaves owner settings and the hosted
 installation untouched.
 
-An adapter's live owner-email preflight runs before a missing name is prompted
-for. During hosted provisioning, rer reports the current step and periodically
+An adapter's live owner-email preflight runs before name resolution. During hosted provisioning, rer reports the current step and periodically
 prints elapsed time while it waits for Cloudflare.
 
 `--env-file` values are available in the command's preflight, custom hook and
@@ -889,7 +884,7 @@ that session.
 ## Run your business demo
 
 ```sh
-rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session --confirm-demo
+rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session
 ```
 
 This creates the Business for the synthetic Juniper Harbor Software company in
@@ -900,7 +895,7 @@ no seeds. The session file must be an owned regular file with mode `0600`,
 containing only `rer_session=VALUE` or `__Host-rer_session=VALUE`. Symbolic links
 are refused. The session is read in process, sent only as the platform Cookie
 header, and never printed or placed in argv, local Business state or a receipt.
-`--confirm-demo` is required.
+`--confirm-demo` is accepted for compatibility.
 
 Hosting defaults to `managed`; `--hosting assisted` and `--hosting self_host`
 are also supported. There is no `hosted` alias. Both normal output and `--json`

@@ -17,8 +17,8 @@ run needs macOS (sandbox-exec), and refuses on other systems.
   map PROJECT_ID OWNER/REPO CHECKOUT
                      Approve one local Git checkout for an app; its origin must be OWNER/REPO.
   ${pairArgs}
-                     Redeem the one-use code from the app's Devices page. Asks for a
-                     missing project or provider in a terminal (default provider codex).
+                     Redeem the one-use code from the app's Devices page. Uses the only mapped
+                     project and defaults to codex. With several mappings, pass --project.
                      The legacy form pair URL CODE PROJECT_ID [PROVIDER] [NAME] still works.
   codex-auth [AUTH_FILE]
                      Copy only Codex's auth.json into the dedicated executor home.
