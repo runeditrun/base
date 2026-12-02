@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g90ea7e94",
+  "cliVersion": "0.2.179-dev.g7999f1b6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3435,7 +3435,7 @@
     },
     "modules/first-run/capture.mjs": {
       "source": "modules/first-run/capture.mjs",
-      "sha256": "959dc04a58893f5f163405e451cbf0c9a066711dd135a93c703228ca4df6ab7e"
+      "sha256": "c38060991ae03755b5e5caa03d2e982e82723bf6063343fc07229c59954cc2da"
     },
     "modules/first-run/index.d.mts": {
       "source": "modules/first-run/index.d.mts",
@@ -3444,10 +3444,6 @@
     "modules/first-run/index.mjs": {
       "source": "modules/first-run/index.mjs",
       "sha256": "9087ad85794188eef06df99b0d7560ffeb8229abaa729ff735938ae41ba2579f"
-    },
-    "modules/first-run/row-images.mjs": {
-      "source": "modules/first-run/row-images.mjs",
-      "sha256": "edfd2c00fe2291de69ea7aca438dea906b17071d4a7b1720c1e23ff6472c1443"
     },
     "modules/import-kit/schema/importer-verification-receipt.schema.json": {
       "source": "modules/import-kit/schema/importer-verification-receipt.schema.json",
@@ -5261,9 +5257,13 @@
       "source": "modules/portability/files.mjs",
       "sha256": "6fe10ec1069d249f235f96bf7b20ae967d2e90e373d398ea43890764b6b1ce97"
     },
+    "modules/portability/first-run-rows.mjs": {
+      "source": "modules/portability/first-run-rows.mjs",
+      "sha256": "606c224a39e9b447212b507444e4847b19d7514168e59c7f446df4bd032869e2"
+    },
     "modules/portability/first-run-safety.mjs": {
       "source": "modules/portability/first-run-safety.mjs",
-      "sha256": "53bf5850ba3ea71aa7490a27d3993fb5e76e391485b3a202edc36e572c012d9f"
+      "sha256": "36a065eca1d3cbe7c46babdb87f862ea51703f23cf7c8904ebba6caedbe4f55b"
     },
     "modules/portability/format.mjs": {
       "source": "modules/portability/format.mjs",
