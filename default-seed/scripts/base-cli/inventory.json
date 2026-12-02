@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g6f80ede4",
+  "cliVersion": "0.2.179-dev.g6f80ede4",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -971,7 +971,7 @@
     },
     "cli/deploy-mail-sender.mjs": {
       "source": "cli/deploy-mail-sender.mjs",
-      "sha256": "0b7cbd61c43afc679f67200ee9b379bcb3d8ba93c70ae620af78b7c69c25709e"
+      "sha256": "5573fb5f5491a09431b7aa9b68582eb19a83599c645998ec6ac1c4c4bb66cb87"
     },
     "cli/deploy-needs.mjs": {
       "source": "cli/deploy-needs.mjs",
@@ -5167,7 +5167,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "0c5986e3393c6886774ba3a2bb52ea540f6e33efda12b7839b392e73c9f398c4"
+      "sha256": "c5f0c4a3f3c99b769ec654d1e1221f4152405f14f7a077e85ea6b8b7638774c3"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5175,7 +5175,7 @@
     },
     "modules/portability/backfills.mjs": {
       "source": "modules/portability/backfills.mjs",
-      "sha256": "2a1208c1c53b6af31bd0e57bc878566efcce888bc9fa7ebf27ca8084d675ea10"
+      "sha256": "c8d3619c087c20026d09dc892687bfbd1f99c49cabc14040b8c9bd68a08120b8"
     },
     "modules/portability/bookkeeping.mjs": {
       "source": "modules/portability/bookkeeping.mjs",
@@ -5183,7 +5183,7 @@
     },
     "modules/portability/bridge.mjs": {
       "source": "modules/portability/bridge.mjs",
-      "sha256": "8bf07910af3410b6266c62dc5350bc8211ef6f489d61525d0f523e92f9e30158"
+      "sha256": "568b0ddc3ed32bcc90e752846a01a29272ac8c92eb44414f41a70e90d1b02a46"
     },
     "modules/portability/catalogue.mjs": {
       "source": "modules/portability/catalogue.mjs",
@@ -5200,6 +5200,10 @@
     "modules/portability/cli.mjs": {
       "source": "modules/portability/cli.mjs",
       "sha256": "ad48337cbd0d977670239f21ec93f8207d06c682895ec8e8347de20c02f3d185"
+    },
+    "modules/portability/column-copies.mjs": {
+      "source": "modules/portability/column-copies.mjs",
+      "sha256": "8e22c11f93c79c95e3686d70af9be4599baa99266080d38fda1cb5dd85f9a29a"
     },
     "modules/portability/copies.mjs": {
       "source": "modules/portability/copies.mjs",
@@ -5303,7 +5307,7 @@
     },
     "modules/portability/migration-history.mjs": {
       "source": "modules/portability/migration-history.mjs",
-      "sha256": "d28c26f5cc63a0fff323818ad254824c93878638c8a717f2472e32a55f78d663"
+      "sha256": "7e80715ec1d9b977b483eb322b7272d3b3a868b61fe8654ad138905ce70a416b"
     },
     "modules/portability/migration-sql.mjs": {
       "source": "modules/portability/migration-sql.mjs",

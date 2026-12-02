@@ -1,4 +1,5 @@
 import { policy, schemaIdentity } from './catalogue.mjs';
+import { splitStatements } from './sql-text.mjs';
 
 // Replays a chosen sequence of the destination's migrations, in recorded order,
 // into a scratch database and returns the resulting archive schema identity.
@@ -17,6 +18,31 @@ export function migrationReplay(plan,input,{dataOnly=[]}={}) {
       return await schemaIdentity(db,config,options);
     }finally{scratch.close();}
   },
+  // Inspect the real definitions and active triggers right before each copy.
+  // The statements outside the four-statement block can drop or create triggers.
+  async columnCopySources(requests) {
+    const {DatabaseSync}=await import(sqlite);
+    const scratch=new DatabaseSync(':memory:');
+    const snapshots=[],pending=new Map();
+    requests.forEach(({migration,index,table},position)=>{
+      if(!pending.has(migration))pending.set(migration,new Map());
+      pending.get(migration).set(index,{table,position});
+    });
+    try {
+      for(const {name,statements} of plan) {
+        const points=pending.get(name);
+        if(!points){for(const sql of statements)scratch.exec(sql);continue;}
+        for(const [index,sql] of statements.flatMap(splitStatements).entries()) {
+          const point=points.get(index);
+          if(point)snapshots[point.position]=copySource(scratch,point.table);
+          scratch.exec(sql);
+        }
+        pending.delete(name);
+        if(!pending.size)break;
+      }
+      return snapshots;
+    }finally{scratch.close();}
+  },
   // The rows the whole replay leaves in each requested table, as sorted images (legacy-safety.mjs).
   // A table the replay lacks, or one holding more than `limit` rows, has no entry.
   async rowImages(requests,limit) {
@@ -33,4 +59,14 @@ export function migrationReplay(plan,input,{dataOnly=[]}={}) {
       return found;
     }finally{scratch.close();}
   }};
+}
+
+function copySource(scratch,table) {
+  const shadow=scratch.prepare("SELECT 1 FROM temp.sqlite_schema WHERE type IN ('table','view') AND name=? COLLATE NOCASE").get(table);
+  const source=scratch.prepare("SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE").get(table);
+  if(shadow || !source)return;
+  const triggers=['main','temp'].flatMap(schema=>scratch.prepare(
+    `SELECT sql FROM ${schema}.sqlite_schema WHERE type='trigger' AND tbl_name=? COLLATE NOCASE`
+  ).all(table).map(row=>row.sql));
+  return {sql:source.sql,triggers};
 }
