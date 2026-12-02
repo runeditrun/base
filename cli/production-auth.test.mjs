@@ -337,12 +337,27 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const args = ['deploy', '--dry-run', '--answers', 'answers.json'];
  await writeFile(answersFile, JSON.stringify({ ...answers, typo: 'never printed' }), { mode: 0o600 });
  assert.match(error(await seed.run(args, 2)).message, /Unknown answer fields: typo/);
+ const forbidden = { SETUP_TOKEN: 'never-echo-this-token' };
+ await writeFile(answersFile, JSON.stringify({ ...answers, ...forbidden }));
+ const rejectedSettings = error(await seed.run(args, 2));
+ for (const [name, value] of Object.entries(forbidden)) {
+  assert.ok(rejectedSettings.message.includes(name));
+  assert.ok(!rejectedSettings.message.includes(value));
+ }
  await writeFile(answersFile, JSON.stringify(answers));
  await chmod(answersFile, 0o644);
  assert.match(error(await seed.run(args, 4)).message, /owned regular private file/);
  await chmod(answersFile, 0o600);
- await writeFile(join(seed.root, 'answers-deploy.env'), 'MAIL_API_KEY=test-only-answers-mail-credential\n', { mode: 0o600 });
- const deployment = await seed.run([...args, '--env-file', 'answers-deploy.env']);
+ const envPath = join(seed.root, 'answers-deploy.env');
+ const deployArgs = [...args, '--env-file', 'answers-deploy.env'];
+ const mailInput = 'MAIL_API_KEY=test-only-answers-mail-credential\n';
+ const differentOwner = 'other-roster-owner@fernwharf.example';
+ await writeFile(envPath, `${mailInput}OWNER_EMAIL=${differentOwner}\n`, { mode: 0o600 });
+ const conflict = error(await seed.run(deployArgs, 2));
+ assert.ok(conflict.message.includes('OWNER_EMAIL'));
+ assert.ok(!conflict.message.includes(differentOwner) && !conflict.message.includes(answers.OWNER_EMAIL));
+ await writeFile(envPath, mailInput);
+ const deployment = await seed.run(deployArgs);
  const accepted = deployment.find(event => event.event === 'deploy-answers');
  assert.deepEqual(accepted.names, ['OWNER_EMAIL', 'displayName', 'company.name', 'company.website', 'company.offers']);
  const dryPlan = deployment.find(event => event.event === 'result');

@@ -7,6 +7,7 @@ import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
 import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
+import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs';
 
 // The values a Workers deploy reads for its declared secrets: this process's
 // environment, then the --env-file (which wins), then what rer supplies itself:
@@ -28,17 +29,18 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  }
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
+  const { answers, email, name, callerEnv } = answerInput;
+  const checkExplicit = (binding, setting, normalize) => {
+   checkAnswerConflict(binding, answers[binding], callerEnv[setting], normalize);
+   checkAnswerConflict(binding, answers[binding], values[setting], normalize);
+  };
+  if (Object.hasOwn(answers, name)) checkExplicit(name, name, value => value.trim());
   for (const item of declaration.secrets ?? []) {
-   if (typeof item?.environment !== 'string' || !Object.hasOwn(answerInput.answers, item.binding)) continue;
-   if (['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CF_API_TOKEN', 'CF_ACCOUNT_ID'].includes(item.environment)) continue;
-   const owner = item.binding === answerInput.email;
-   const value = answerInput.answers[item.binding];
-   if (owner && Object.hasOwn(values, item.environment) && values[item.environment].trim().toLowerCase() !== value)
-    throw invalid('The owner email in --env-file conflicts with the answers file. Choose one consistent owner before deploy.');
-   if (owner || !Object.hasOwn(values, item.environment)) {
-    env[item.environment] = value;
-    supplied.push(item.binding);
-   }
+   if (typeof item?.environment !== 'string' || !Object.hasOwn(answers, item.binding)) continue;
+   if (deploymentOnlyAnswer(item.environment)) throw invalid(`Answer field ${item.binding} maps to a deployment setting. Use --env-file for deployment settings.`);
+   checkExplicit(item.binding, item.environment, item.binding === email ? value => value.trim().toLowerCase() : undefined);
+   env[item.environment] = answers[item.binding];
+   supplied.push(item.binding);
   }
  }
  const originSetting = declaration.publicOriginSetting;
@@ -113,7 +115,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
   if (options.json) out.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out.progress(`${message}\n`);
  }
  Object.assign(process.env, env);
- try { return await run(redaction); }
+ try { return await run(redaction, saved); }
  catch (error) { if (typeof error?.message === 'string') error.message = redaction.redact(error.message); throw error; }
  finally {
   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
