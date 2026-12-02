@@ -168,12 +168,12 @@ Do not commit credentials or place them in browser configuration.
 
 ## Sign-in, mail and administration
 
-For production, set `MAIL_PROVIDER` to `resend`, `sendgrid` or `cloudflare`,
-`MAIL_API_KEY`, and `MAIL_FROM` to a sender verified at that provider, as a
-bare address (`billing@example.com`) or with a display name
-(`Your Business <billing@example.com>`).
-Cloudflare additionally needs `MAIL_ACCOUNT_ID`. Sends use the actual
-`modules/mail/index.mjs` facade in production mode. The explicit `development`
+For production, set `MAIL_PROVIDER` to `resend`, `sendgrid` or `cloudflare` and
+set `MAIL_FROM` to a sender verified at that provider, as a bare address
+(`billing@example.com`) or with a display name (`Your Business <billing@example.com>`).
+Resend and SendGrid require `MAIL_API_KEY`. Cloudflare uses the keyless `EMAIL`
+Worker binding when configured. Cloudflare's REST API uses `MAIL_API_KEY` and
+`MAIL_ACCOUNT_ID`. Sends use the `modules/mail/index.mjs` facade in production mode. The explicit `development`
 provider silently suppresses mail in development and demo. Production never
 selects it after a remote-provider failure.
 

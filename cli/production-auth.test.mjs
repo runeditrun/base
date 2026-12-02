@@ -156,6 +156,24 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await writeFile(declarationPath,JSON.stringify(declaration));
  assert.equal((await run()).code,4,'an undeclared live sender cannot satisfy the deployment contract');
  assert.equal(f.provider.state.writes.length,writes);
+
+ // Deploy a mail.domain answer over the old sender. The same upload selects the new provider
+ // and carries the restrictions exactly as given; no key for Cloudflare is supplied.
+ const senders = [productionSender, other], recipients = ['owner@workspace.example'];
+ const domain = {...declaration, vars:{MAIL_PROVIDER:'cloudflare', MAIL_FROM:senders[0]},
+  send_email:[{name:'EMAIL', allowed_sender_addresses:senders, allowed_destination_addresses:recipients}]};
+ await writeFile(declarationPath,JSON.stringify({...domain,vars:{...domain.vars, MAIL_FROM:'outside@workspace.example'}}));
+ assert.match(said(await run()),/sender allowed by the EMAIL binding/);
+ assert.equal(f.provider.state.writes.length,writes);
+ await writeFile(declarationPath,JSON.stringify(domain));
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Configure domain mail'],{cwd:f.root});
+ const keyless=await run();
+ assert.equal(keyless.code,0,JSON.stringify(keyless.events));
+ const live=f.provider.state.settings.bindings;
+ assert.deepEqual(live.find(binding=>binding.name==='EMAIL'),{type:'send_email', ...domain.send_email[0]});
+ assert.deepEqual(live.find(binding=>binding.name==='MAIL_PROVIDER'),{type:'plain_text',name:'MAIL_PROVIDER',text:'cloudflare'});
+ assert.deepEqual(live.find(binding=>binding.name==='MAIL_FROM'),{type:'plain_text',name:'MAIL_FROM',text:senders[0]});
+ assert.ok(!live.some(binding=>binding.name==='MAIL_API_KEY'));
 });
 
 // Public commands on the real exported seed. Deliberately dirty source stops a

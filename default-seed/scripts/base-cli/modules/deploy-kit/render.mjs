@@ -14,6 +14,7 @@ export function renderConfig(plan, resources, accountId, source, fingerprint, ma
     durable_objects:{bindings:plan.durableObjects.map(x => ({name:x.binding,class_name:x.className}))}, triggers:{crons:plan.crons},
     // Only plans that declare KV add the key, so earlier fingerprints are unchanged.
     ...(resources.kv ? {kv_namespaces:resources.kv.map(x => ({binding:x.binding,id:x.id}))} : {}),
+    ...(plan.send_email ? {send_email:plan.send_email} : {}),
     ...(plan.services ? {services:plan.services.map(serviceEntry)} : {}) };
 }
 const serviceEntry = x => ({binding:x.binding,service:x.service,...(x.entrypoint ? {entrypoint:x.entrypoint} : {}),...(x.props ? {props:x.props} : {})});
@@ -26,6 +27,7 @@ export function bindingsFor(config, resources, plan) {
     ...resources.d1.map(x => ({type:'d1',name:x.binding,id:x.id})), ...resources.r2.map(x => ({type:'r2_bucket',name:x.binding,bucket_name:x.name})),
     ...(resources.kv ?? []).map(x => ({type:'kv_namespace',name:x.binding,namespace_id:x.id})),
     ...resources.queues.map(x => ({type:'queue',name:x.binding,queue_name:x.name})), ...plan.durableObjects.map(x => ({type:'durable_object_namespace',name:x.binding,class_name:x.className})),
+    ...(config.send_email ?? []).map(binding => ({type:'send_email',...binding})),
     ...(plan.services ?? []).map(serviceBinding) ];
 }
 export function verifyBindings(actual, expected) {
