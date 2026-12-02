@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.170
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Restored staff need a new invite
+
+- After `rer import`, every restored operator except one owner (the active claim holder, else the first active owner) is held as needing a new invite. No sign-in link is mailed to them, Reactivate refuses, and the members page offers Re-invite. Re-invite sends the normal invite, and accepting it re-links the same operator id and role. Before, a member restored from another installation stayed active and could sign in without an invite.
+- `rer import` says how many people need a new invite, or that the archive holds no sign-in identities.
+
+### Seed guides tell an outside agent the true path
+
+- The seed README template leads with install, setup and dev in a checkout. Every command is `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, with PIN taken from package.json, and prose names no rer, Node or pnpm versions.
+- `node foundation/seed-agents.mjs [--write] SEED` regenerates Base's sections of a seed's AGENTS.md under the seed's own name, repository and domain, and keeps the seed's own sections.
+- The first run names the Playwright Chromium install, and rer takes Playwright only from the checkout's own node_modules (before, `NODE_PATH` or a folder above could win with another Chromium build).
+- The `.gitignore` templates ignore `exports/`, `*.rer` and `.rer-home/`.
+
 ## 0.2.169
 
 Signed: Run Edit Run fleet, 2026-12-01.
