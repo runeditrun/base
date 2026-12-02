@@ -151,11 +151,12 @@ export async function ownerAlive(owner, { inherited = false } = {}) {
     }
   }
   if (!exists()) return false
-  if (owner.start === undefined || (inherited && process.platform !== 'linux')) return true
+  if (process.platform !== 'linux' && (owner.start === undefined || inherited)) return true
   const observed = await processStart(owner.pid)
   if (observed === inspectionUnavailable) return true
   if (observed === processExited) return false
   if (observed === undefined) return exists()
+  if (owner.start === undefined) return true
   // Node's start is a few milliseconds after the kernel's, and ps rounds
   // down to whole seconds. Only a definitely later birth proves PID reuse.
   if (Number.isFinite(owner.start)) return !observed.startsWith('ps:') || Number(observed.slice(3)) <= owner.start

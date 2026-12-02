@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, unlink, rename, lstat, open, rmdir } from '
 import { homedir } from 'node:os';
 import { join, dirname, isAbsolute } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { pidExists } from '../../modules/job-queue/processes.mjs';
 import { stateDirectory } from './state.mjs';
 
 export const BUSINESS_DENY_RULES = Object.freeze([
@@ -50,9 +51,7 @@ async function lock(settings, work) {
   let holder;
   try { holder = JSON.parse(await readOptional(path)); } catch { throw new Error('Claude settings have a permission-change lock; check it before retrying.'); }
   if (!Number.isSafeInteger(holder?.pid) || holder.pid <= 0) throw new Error('Claude settings have an invalid permission-change lock.');
-  try { process.kill(holder.pid, 0); } catch (error) {
-   if (error.code === 'ESRCH') { await unlink(path); return lock(settings, work); }
-  }
+  if (!pidExists(holder.pid)) { await unlink(path); return lock(settings, work); }
   throw new Error('Another process is changing Claude permissions; retry when it finishes.');
  }
  try { await handle.writeFile(token); await handle.close(); return await work(); }

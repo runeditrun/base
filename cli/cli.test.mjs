@@ -406,6 +406,7 @@ test('portable CLI source inventory is deterministic and independent execution w
 });
 
 test('a shared queue keeps a running job when ps is refused, and cancellation drains its descendants', async t => {
+ if (process.platform === 'linux') await (await import('./fixtures/zombie-probe.mjs')).assertZombieCleanup(t);
  const p = await project(t);
  const env = { ...p.env, RER_JOBS_SLOTS: '1', RER_JOBS_MAX_WAIT_SECONDS: '0' };
  await writeFile(join(p.root, 'task.mjs'), `
