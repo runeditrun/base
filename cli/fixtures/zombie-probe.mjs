@@ -68,6 +68,23 @@ export async function assertZombieCleanup(t) {
    syncBuiltinESMExports();
   }
 
+  // A new member can appear after enumeration but before its parent is read as a zombie.
+  const originalReaddir = fs.readdirSync;
+  let listed = false;
+  const racing = t.mock.method(fs, 'readdirSync', (path, ...args) => {
+   const entries = originalReaddir(path, ...args);
+   if (path !== '/proc' || listed) return entries;
+   listed = true;
+   return entries.filter(entry => entry !== String(worker));
+  });
+  syncBuiltinESMExports();
+  try {
+   assert.equal(await groupLive(leader), true, 'a process added during the snapshot keeps group custody');
+  } finally {
+   racing.mock.restore();
+   syncBuiltinESMExports();
+  }
+
   const kill = process.kill;
   const denied = t.mock.method(process, 'kill', (pid, signal) => {
    if (pid === -leader && signal === 'SIGTERM') throw Object.assign(Error('Permission denied'), {code:'EPERM'});
