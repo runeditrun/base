@@ -47,10 +47,14 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  await writeFile(join(source, 'rer-setup.json'), JSON.stringify({ fields: [
   { name: 'APP_NAME', label: 'Application name', kind: 'text', required: true, default: 'Shop' },
   { name: 'SESSION_SECRET', label: 'Session secret', kind: 'secret', required: true, generate: 'hex' }] }));
+ await mkdir(join(source, 'src'));
+ await writeFile(join(source, 'src/first-run.json'), JSON.stringify({ takes: {
+  website: {}, name: {}, note: { required: false }, open: { default: false },
+ }, requiresAny: [['website', 'name']] }));
  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
  const commit = git('rev-parse', 'HEAD').stdout.trim();
- const catalogue = async revision => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version: '1.0.0',
-  releasePin: { repository: pathToFileURL(source).href, tag: 'v1.0.0' }, releaseProvenance: { tag: 'v1.0.0', revision } }] })); };
+ const catalogue = async (revision, version = '1.0.0') => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version,
+  releasePin: { repository: pathToFileURL(source).href, tag: `v${version}` }, releaseProvenance: { tag: `v${version}`, revision } }] })); };
  const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
   env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href } });
  await catalogue(commit);
@@ -60,9 +64,23 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  assert.equal(done.status, 0, done.stderr);
  assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, 'shop'), encoding: 'utf8' }).stdout.trim(), commit);
  assert.match(done.stdout, /APP_NAME/); assert.doesNotMatch(done.stdout, /SESSION_SECRET/);
+ assert.match(done.stdout, /For production, give at least one of company\.website, company\.name/);
+ assert.match(done.stdout, /company\.note .*optional/);
+ assert.match(done.stdout, /company\.open .*the seed has a default/);
  await catalogue('0'.repeat(40));
  const wrong = clone('shop', 'other');
  assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), ['shop']);
+ await writeFile(join(source, 'src/first-run.json'), JSON.stringify({ takes: { website: {} }, requiresAny: [['website', 'typo']] }));
+ git('add', '.'); assert.equal(git('commit', '-qm', 'invalid declaration [skip ci]').status, 0);
+ assert.equal(git('tag', '-a', 'v1.0.1', '-m', 'v1.0.1').status, 0);
+ await catalogue(git('rev-parse', 'HEAD').stdout.trim(), '1.0.1');
+ const invalid = clone('shop', 'other');
+ assert.equal(invalid.status, 2, invalid.stderr);
+ assert.match(invalid.stderr, /requiresAny.*distinct keys declared in takes/);
+ assert.deepEqual(await readdir(work), ['shop'], 'a refused clone leaves no new checkout');
+ await mkdir(join(work, 'other'));
+ assert.equal(clone('shop', 'other').status, 2);
+ assert.deepEqual(await readdir(join(work, 'other')), [], 'an existing empty destination is restored');
 });
 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
@@ -387,19 +405,48 @@ test('portable CLI source inventory is deterministic and independent execution w
  assert.ok(!(await readdir(join(p.root, 'scripts/base-cli'))).includes('onboarding'));
 });
 
-test('cancellation drains descendant groups before the result and leaves zero owned descendants', async t => {
+test('a shared queue keeps a running job when ps is refused, and cancellation drains its descendants', async t => {
  const p = await project(t);
- await writeFile(join(p.root, 'task.mjs'), `import {spawn} from 'node:child_process';import{writeFileSync}from'node:fs';const c=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});process.send('ready');setInterval(()=>{},1000)"],{stdio:['inherit','inherit','inherit','ipc']});writeFileSync('owned.json',JSON.stringify([process.pid,c.pid]));c.once('message',()=>console.log('STARTED'));setInterval(()=>{},1000);`);
- const child = spawn(process.execPath, [cli, 'verify', '--json'], { cwd: p.root, env: p.env, stdio: ['ignore', 'pipe', 'pipe'] });
+ const env = { ...p.env, RER_JOBS_SLOTS: '1', RER_JOBS_MAX_WAIT_SECONDS: '0' };
+ await writeFile(join(p.root, 'task.mjs'), `
+  import { spawn } from 'node:child_process';
+  import { writeFileSync } from 'node:fs';
+  if (process.argv[2] === 'contender') process.exit(0);
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); process.send('ready'); setInterval(() => {}, 1000)"],
+   { stdio: ['inherit', 'inherit', 'inherit', 'ipc'] });
+  writeFileSync('owned.json', JSON.stringify([process.pid, child.pid]));
+  child.once('message', () => console.log('STARTED'));
+  setInterval(() => {}, 1000);
+ `);
+ const holder = [process.execPath, cli, 'verify', '--json'];
+ if (process.platform === 'darwin') holder.unshift('/usr/bin/sandbox-exec', '-p', '(version 1) (allow default) (deny process-exec (literal "/bin/ps"))');
+ const child = spawn(holder[0], holder.slice(1), { cwd: p.root, env, stdio: ['ignore', 'pipe', 'pipe'] });
  const done = new Promise(resolve => child.once('close', code => resolve(code)));
  let stdout = '', stderr = ''; child.stdout.on('data', c => { stdout += c; }); child.stderr.on('data', c => { stderr += c; });
  t.after(async () => { if (child.exitCode === null) child.kill('SIGTERM'); await done; });
- const deadline = Date.now() + 15000;
- while (!stderr.includes('STARTED') && Date.now() < deadline && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
- assert.match(stderr, /STARTED/); const owned = JSON.parse(await readFile(join(p.root, 'owned.json'), 'utf8'));
+ const deadline = Date.now() + 75_000;
+ while (!stderr.includes('STARTED') && Date.now() < deadline && child.exitCode === null && child.signalCode === null)
+  await new Promise(resolve => setTimeout(resolve, 20));
+ assert.match(stderr, /STARTED/, stdout + stderr);
+ const owned = JSON.parse(await readFile(join(p.root, 'owned.json'), 'utf8'));
+
+ const statePath = join(env.RER_JOBS_DIR, 'state.json');
+ const state = JSON.parse(await readFile(statePath, 'utf8'));
+ if (process.platform === 'darwin') assert.equal(state.running[0].owner.start, 'unverified');
+ else {
+  // Linux reads /proc. Exercise the same persisted lease with its real PID and socket.
+  state.running[0].owner.start = 'unverified';
+  await writeFile(statePath, JSON.stringify(state));
+ }
+ const compete = () => run(p.root, ['verify', '--json', '--', 'contender'], cli, env, 75_000);
+ const blocked = compete();
+ assert.equal(blocked.status, 75, blocked.stdout + blocked.stderr);
+
  child.kill('SIGINT'); assert.equal(await done, 130);
  const result = events({ stdout }).at(-1); assert.equal(result.exitCode, 130);
  for (const pid of owned) assert.throws(() => process.kill(pid, 0), error => error.code === 'ESRCH');
+ const admitted = compete();
+ assert.equal(admitted.status, 0, admitted.stdout + admitted.stderr);
 });
 
 test('independent absolute executable preserves literal argv and child status; relative paths stay contained', async t => {

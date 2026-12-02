@@ -32,6 +32,8 @@ export interface ArchivePolicy {
   /** Pure, synchronous, deterministic and idempotent; called only for importSafety tables before validateStaged. */
   importRow?: (table:string,row:Row)=>Row;
   replaceableTables?: string[]; requiredConfiguration?: string[]; validateStaged?: (staged:Staged)=>boolean|void|Promise<boolean|void>;
+  /** The seed enforces fresh destination approval for restored staff on every admission path. */
+  restoredStaffAdmission?: 'seed';
   acceptedSchemas?: Record<string,{upgradeRow:(table:string,row:Row)=>Row}>;
   buckets?: Record<string,{prefix?:string;objectReferences?:{table:string;keyColumn:string}}>;
   extraPayloads?: Record<string,{produce:()=>Uint8Array|ReadableStream<Uint8Array>|Promise<Uint8Array|ReadableStream<Uint8Array>>;consume:(source:ReadableStream<Uint8Array>,descriptor:PayloadDescriptor)=>void|Promise<void>}>;

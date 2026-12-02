@@ -9,7 +9,7 @@ parentPort.once('message', () => cancellation.abort());
 try { parentPort.postMessage(await probe(workerData, cancellation.signal)); }
 finally { parentPort.close(); }
 
-async function probe({ root, link, timeout, browserHome }, signal) {
+async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal) {
  const { playwright } = checkoutPlaywright(root);
  const entry = new URL(link), deadline = performance.now() + timeout;
  const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
@@ -18,6 +18,14 @@ async function probe({ root, link, timeout, browserHome }, signal) {
  const elapsed = () => Math.round(performance.now() - (deadline - timeout));
  const remaining = () => Math.max(1, Math.ceil(deadline - performance.now()));
  const name = url => url.origin + url.pathname; // Fragments and query values may be credentials.
+ // The exchange waited for, by the fragment's field name (never its value), and what came instead.
+ const field = [...new URLSearchParams(entry.hash.slice(1)).keys()].find(key => key.startsWith('rer-'));
+ const sent = field ? `#${field} link` : "link's fragment";
+ const exchangeMissed = () => `entry exchange not observed: waited for the page to POST the ${sent} to ${entry.pathname} and get 2xx; ${
+  exchangeStatus !== undefined ? `that POST answered HTTP ${exchangeStatus}`
+  : destination.hash && documents <= 1 && lastState?.readyState === 'complete'
+   ? `the page loaded, kept the link's fragment and posted nothing, so ${pageErrors ? `its script failed (pageErrors=${pageErrors}) or` : 'its script'} does not read ${field ? `#${field}` : 'it'}`
+   : 'no POST was seen'}`;
  const close = () => { void browser?.close().catch(() => {}); };
  bounded.addEventListener('abort', close, { once: true });
  try {
@@ -53,7 +61,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    }
   });
   phase = 'loading the entry';
-  try { await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(5000, remaining()) }); } catch { last = 'entry document did not finish loading'; }
+  try { await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last = 'entry document did not finish loading'; }
   if (browser.isConnected()) phase = 'waiting for the owner page to render';
   while (!stopped && !bounded.aborted && browser.isConnected()) {
    destination = new URL(page.url() === 'about:blank' ? entry.href : page.url());
@@ -79,7 +87,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
     observed?.refresh && 'refresh interstitial',
    ].filter(Boolean);
    const failed = [
-    !exchanged && 'entry exchange not observed',
+    !exchanged && exchangeMissed(),
     entry.hash && documents <= 1 && 'destination document not observed after entry',
     !(status >= 200 && status < 300) && 'destination status is not 2xx',
     !state && (observed ? 'destination DOM could not be read again' : 'destination DOM unavailable'),
@@ -94,7 +102,7 @@ async function probe({ root, link, timeout, browserHome }, signal) {
    // time to finish on its own rather than being restarted on every poll.
    if (status && (status >= 400 || state?.retry || state?.refresh) && performance.now() - lastReload > 1000) {
     lastReload = performance.now();
-    try { await page.reload({ waitUntil: 'domcontentloaded', timeout: Math.min(5000, remaining()) }); } catch { last += '; the next destination document did not finish loading'; }
+    try { await page.reload({ waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last += '; the next destination document did not finish loading'; }
    }
    await pause(Math.min(100, remaining()), undefined, { signal: bounded }).catch(() => {});
   }

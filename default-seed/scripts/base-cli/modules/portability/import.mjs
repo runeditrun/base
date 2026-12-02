@@ -241,8 +241,9 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       insist(hash.digest()===object.sha256,'object_write_checksum');
     }
     for(const payload of manifest.payloads)await config.extraPayloads[payload.name].consume(binaryStream(payload,binaryIndexes,readBinaryPart),payload);
-    const derived=await rebuildDerivedStatements(db,config),staff=await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
-    row.phase='complete';row.metadata.contentHash=digest;if(staff.held)row.metadata.heldStaff=staff.held;
+    const derived=await rebuildDerivedStatements(db,config);
+    const staff=config.restoredStaffAdmission==='seed'?null:await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
+    row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;
     if(row.metadata.schemaUnverified)row.metadata.schemaUnverified.archiveHash=archiveHash;
     await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'),...emptyGuards(context,row,seeded),...seeded.map(t=>guard(db,...seededCondition(t))),...dependentGuards,...legacyEmptyGuards(db,row),
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
@@ -250,7 +251,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
       ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),save(db,row),...replayStatements(db,row),
-      ...row.metadata.triggers.map(t=>db.prepare(t.sql)),...staff.statements,...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
+      ...(staff?.statements??[]),...row.metadata.triggers.map(t=>db.prepare(t.sql)),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
       // Publication and removal of this import's scratch commit together. A lost
       // acknowledgement still finds a complete job with no staging left behind.
       ...dropCopyStatements(db,row),

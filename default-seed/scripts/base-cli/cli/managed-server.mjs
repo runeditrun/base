@@ -2,6 +2,7 @@ import { rerInvocation, shared } from './shared.mjs';
 import { launchSummary } from './run-transfers.mjs';
 import { MEMBER_KEY_NOTE,memberKeyLink,readyLine,readySummary } from './ready-summary.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
+import { scaled } from './load-scale.mjs';
 import { nativeOwnerEntry } from './native-owner-entry.mjs';
 import { prepareLiveModels } from './ai-local.mjs';
 import {fileURLToPath} from 'node:url';
@@ -112,7 +113,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
    await claimSavedName(project,running.url);
    await routeRunning(running);
    const {appFetch}=await shared('app-fetch.mjs');
-   const response=await appFetch(running.url+'/health',{headers:{'x-rer-probe':running.probe},signal:AbortSignal.timeout(5000)});
+   const response=await appFetch(running.url+'/health',{headers:{'x-rer-probe':running.probe},signal:AbortSignal.timeout(scaled(5000))});
    if(!response.ok || (await response.json()).status!=='ok')throw refuse('Registered application failed health verification. Stop it before retrying.');
    if(devIdentity)devKey=await requireDevKey(project.root);
    // A key is sent (or printed) for a door origin only once the door proves it is ours.
@@ -295,7 +296,7 @@ async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl){
  }
  await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl);
 }
-async function devReady(root,url,key,options,signal,store,startupLog){
+export async function devReady(root,url,key,options,signal,store,startupLog){
  const as=options.as??'owner',persona=await resolvePersona(url,key,as,signal);
  // The owner persona names the owner the session will actually have (the
  // remaining owner once the setup owner has left), or none when none is left.

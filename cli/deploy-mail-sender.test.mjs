@@ -239,6 +239,37 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(finished.code, 0, finished.text);
  assert.equal(held().MAIL_PROVIDER, 'rer');
  assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // The installation's own name (src/branding.json, written by rer setup) is the sender's, so the owner's inbox reads it,
+ // not the seed's. The Worker's sender under the seed's name is replaced and named for revoking. A second seed of the same
+ // company holding that name gets "<name> (<seed>)" rather than stopping the other's mail.
+ await mkdir(join(f.root, 'src'), { recursive: true });
+ await writeFile(join(f.root, 'src/branding.json'), JSON.stringify({ name: 'Ardnagree Garden Design', primaryColor: '#2F6B3A' }));
+ execFileSync('git', ['add', 'src/branding.json'], { cwd: f.root });
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'installation name'], { cwd: f.root });
+ door.senders.length = 0;
+ door.senders.push({ tool: 'fixture', address });
+ const named = await deploy();
+ assert.equal(named.code, 0, named.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design');
+ assert.match(named.text, /earlier sender "fixture" is still listed[\s\S]*mail\.sender\.revoke --tool "fixture"/);
+ // Both of its names held by other Workers: the rename is optional, so the Worker keeps the sender it holds.
+ door.senders.length = 0;
+ door.senders.push({ tool: 'fixture', address }, { tool: 'Ardnagree Garden Design', address: 'https://other.example' }, { tool: 'Ardnagree Garden Design (fixture)', address: 'https://third.example' });
+ const heldKey = held().MAIL_API_KEY, asks = door.calls.filter(call => call.name === 'mail.sender').length;
+ const kept = await deploy();
+ assert.equal(kept.code, 0, kept.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').length, asks);
+ assert.equal(held().MAIL_API_KEY, heldKey);
+ assert.match(kept.text, /keeps its sender "fixture"; rer could not rename it to "Ardnagree Garden Design"/);
+ assert.doesNotMatch(kept.text, /Mail is off/);
+ door.senders.length = 0;
+ door.senders.push({ tool: 'Ardnagree Garden Design', address: 'https://other.example' });
+ const second = await deploy();
+ assert.equal(second.code, 0, second.text);
+ assert.equal(door.calls.filter(call => call.name === 'mail.sender').at(-1).arguments.tool, 'Ardnagree Garden Design (fixture)');
+ door.senders.length = 0;
+ execFileSync('git', ['rm', '-q', 'src/branding.json'], { cwd: f.root });
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'seed name again'], { cwd: f.root });
  // The same failure with the relay URL retired earlier: the key alone lands, so the way on removes it before deploying.
  output.length = 0;
  assert.equal(await f.run('--unset-secret', 'MAIL_RELAY_URL'), 0, output.join(''));
@@ -278,8 +309,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.ok(!collided.text.includes(note), collided.text);
  assert.equal(f.provider.state.writes.length, writes);
 
- // A routed pin keeps the mail behavior its own rer had. The Business sender request first shipped in 0.2.138: a pin
- // below it (Oncall's 0.2.131) never asked for one; a pin from it on (Spool's 0.2.152) did, or went out with mail off.
+ // A routed pin from 0.2.138 on (Spool's 0.2.152) asks for a sender as its own rer did, or goes out with mail off. A pin
+ // below it (Oncall's 0.2.131) never asked: the routed deploy asks on its first deploy only, and a Worker it already
+ // deployed keeps the mail it holds.
  const g = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  globalThis.fetch.mock.mockImplementation((input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -302,14 +334,17 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
   const code = await g.run();
   return { code, text: output.join(''), asked: issued() - before, mail: g.provider.state.secrets.map(({ name }) => name).filter(name => name.startsWith('MAIL_')), provider: g.provider.state.secrets.find(({ name }) => name === 'MAIL_PROVIDER')?.value };
  };
+ const stateDir = process.env.RER_BUSINESS_STATE_DIR;
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
  const old = await routed('0.2.131');
  assert.equal(old.code, 0, old.text);
- assert.deepEqual([old.asked, old.mail], [0, []]);
+ assert.deepEqual([old.asked, old.provider], [1, 'rer']);
+ const redeployed = await routed('0.2.131');
+ assert.equal(redeployed.code, 0, redeployed.text);
+ assert.deepEqual([redeployed.asked, redeployed.mail], [0, []]);
  const connected = await routed('0.2.152');
  assert.equal(connected.code, 0, connected.text);
  assert.deepEqual([connected.asked, connected.provider], [1, 'rer']);
- const stateDir = process.env.RER_BUSINESS_STATE_DIR;
  process.env.RER_BUSINESS_STATE_DIR = join(home, 'disconnected');
  const alone = await routed('0.2.152');
  process.env.RER_BUSINESS_STATE_DIR = stateDir;

@@ -37,7 +37,7 @@ export function validatePlan(plan) {
   assert(plan.kv === undefined || Array.isArray(plan.kv), 'invalid-plan-resources');
   const kv = kvOf(plan);
   // Every binding name the Worker gets, with what binds it: rer's own deploy metadata first.
-  const bindings = new Map(['RER_DEPLOY_SOURCE','RER_DEPLOY_FINGERPRINT','RER_VERSION'].map(name => [name,'rer']));
+  const bindings = new Map(['RER_DEPLOY_SOURCE','RER_DEPLOY_FINGERPRINT','RER_DEPLOY_VERSION','RER_VERSION'].map(name => [name,'rer']));
   // Service bindings and the workers.dev opt-out are optional so earlier plans keep their exact shape.
   assert(plan.services === undefined || Array.isArray(plan.services) && plan.services.length, 'invalid-plan-resources');
   assert(plan.workersDev === undefined || plan.workersDev === false, 'invalid-plan');

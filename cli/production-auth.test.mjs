@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
+import { applyCompany } from './company-setup.mjs';
 
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
  const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],secrets:[
@@ -67,6 +68,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  delete process.env.CLOUDFLARE_ACCOUNT_ID;delete process.env.CLOUDFLARE_API_TOKEN;
  try { const first=await run();assert.equal(first.code,0,JSON.stringify(first.events)); }
  finally { Object.assign(process.env,{CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}); }
+ // The Worker carries the checkout's released version (package.json) beside its commit, for /health's version.
+ const vars=Object.fromEntries(f.provider.state.settings.bindings.filter(row=>row.type==='plain_text').map(row=>[row.name,row.text]));
+ assert.equal(vars.RER_DEPLOY_VERSION,'1.4.2');
+ assert.equal(vars.RER_DEPLOY_SOURCE,execFileSync('git',['rev-parse','HEAD'],{cwd:f.root,encoding:'utf8'}).trim());
  let writes=f.provider.state.writes.length;
  // A given sender is no conflict with the packaging's public default. The Worker holds MAIL_FROM, so the deploy keeps it
  // and names the one change that replaces it.
@@ -156,6 +161,51 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 // Public commands on the real exported seed. Deliberately dirty source stops a
 // configured deployment before its build or any provider request.
 test('rer deploy refuses missing production sign-in before building and accepts declared outbound settings', async t => {
+ // production dry run names the Worker before refusing a missing first-run answer
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  await writeFile(join(seed.root, 'src/first-run.json'), JSON.stringify({ takes: { website: {} } }));
+  const result = await seed.text(['deploy', '--dry-run'], 4);
+  const output = result.stderr;
+  assert.match(output, /Missing company\.website/);
+  assert.match(output.trimStart(), /^Worker: /);
+  await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
+ }
+ // a first-run group needs content even when an alternative declares a default
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
+  const firstRunPath = join(seed.root, 'src/first-run.json');
+  for (const content of [undefined, {}]) {
+   await writeFile(firstRunPath, JSON.stringify({ ...manifest, content }));
+   const result = await seed.run(['deploy'], 4);
+   assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
+  }
+  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
+  const result = await seed.run(['deploy'], 4);
+  assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
+ }
+ // first-run preflight distinguishes a company name from the setup placeholder
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  const setupManifest = JSON.parse(await readFile(join(seed.root, 'rer-setup.json'), 'utf8'));
+  const firstRunPath = join(seed.root, 'src/first-run.json');
+  const title = setupManifest.title;
+  const scenarios = [
+   { label: 'entered name matching the seed title', given: { name: title }, name: {}, expected: title, allowed: true },
+   { label: 'declared name default', given: {}, name: { default: 'Example company' }, expected: 'Example company', allowed: true },
+   { label: 'assumed name', given: {}, name: {}, expected: title, allowed: false },
+  ];
+  for (const { label, given, name, expected, allowed } of scenarios) await t.test(label, async () => {
+   await writeFile(firstRunPath, JSON.stringify({ takes: { website: {}, name }, requiresAny: [['website', 'name']] }));
+   await applyCompany({ root: seed.root, setupManifest, company: { given, fieldApplied: [] } }, {}, { step() {} });
+   const events = await seed.run(['deploy'], 4);
+   assert.match(events.find(event => event.event === 'error').message,
+    allowed ? /Production sign-in is not configured/ : /requires at least one of company\.website, company\.name/);
+   const { content } = JSON.parse(await readFile(firstRunPath, 'utf8'));
+   assert.equal(content.name, expected);
+  });
+ }
  const seed = await portabilityFixture(t, { generated: false });
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false',...args], {cwd:seed.root,stdio:'pipe'});
  git('init','-q');git('add','package.json');git('commit','-qm','fixture');
@@ -164,6 +214,55 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const demoBuild=spawnSync(process.execPath,['scripts/rer.mjs','build','--json'],{cwd:seed.root,env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_NODE_AUTO:'0',RER_DEMO:'1'},encoding:'utf8',timeout:15000});
  assert.equal(demoBuild.status,4);
  assert.match(demoBuild.stdout,/local-only RER_DEMO/);
+ const firstRunPath=join(seed.root,'src/first-run.json');
+ const {title}=JSON.parse(await readFile(join(seed.root,'rer-setup.json'),'utf8'));
+ const takes={
+  projectName:{label:'first project product name'},
+  website:{label:'first project website'},
+  name:{label:'company name'},
+  people:{label:'practitioners',optional:true},
+  open:{default:false},
+  note:{required:false},
+  hours:{label:'weekly hours',default:{mon:'09:00-17:00'}},
+  offers:{label:'services'},
+ };
+ const requiresAny=[['projectName','website','name']];
+ const firstRun=(content,groups=requiresAny)=>writeFile(firstRunPath,JSON.stringify({takes,requiresAny:groups,content}));
+ await firstRun({name:title,website:'  '});
+ const missingFirstRun=error(await seed.run(['deploy'],4));
+ assert.equal(missingFirstRun.code,'seed_defaults');
+ assert.match(missingFirstRun.message,/requires at least one of company\.projectName .*company\.website .*company\.name/);
+ assert.match(missingFirstRun.message,/Missing company\.offers \(services\) in src\/first-run\.json/);
+ assert.doesNotMatch(missingFirstRun.message,/practitioners|weekly hours|company\.(open|note)/);
+ await firstRun({name:title,website:'https://example.test'});
+ const missingOffers=error(await seed.run(['deploy','--dry-run'],4));
+ assert.equal(missingOffers.code,'seed_defaults');
+ assert.match(missingOffers.message,/Missing company\.offers/);
+ assert.doesNotMatch(missingOffers.message,/projectName|website|weekly hours|practitioners/);
+ await firstRun({name:title,website:'https://example.test',offers:[{name:'First visit'}]});
+ assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
+ await firstRun({name:'Example company',projectName:'Example project',offers:[{name:'First visit'}],hours:takes.hours.default},[['website','hours']]);
+ assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);
+ await firstRun({name:title,website:'https://example.test'},[['website','typo']]);
+ assert.match(error(await seed.run(['deploy','--dry-run'],2)).message,/requiresAny.*distinct keys declared in takes/);
+ const names = { projectName: takes.projectName, website: takes.website, name: takes.name };
+ const legacy = content => writeFile(firstRunPath, JSON.stringify({ takes: names, content }));
+ await legacy({ website: 'https://example.test' });
+ // The same bare keys on a different seed remain independent requirements.
+ const standalone = error(await seed.run(['deploy', '--dry-run'], 4));
+ assert.match(standalone.message, /Missing company\.projectName/);
+ assert.match(standalone.message, /Missing company\.name/);
+ assert.doesNotMatch(standalone.message, /company\.website/);
+ const seedPath = join(seed.root, 'seed.json');
+ await writeFile(seedPath, JSON.stringify({ name: title, id: 'errors-workbench' }));
+ await legacy({ name: title });
+ for (const flags of [[], ['--dry-run']]) {
+  const refused = error(await seed.run(['deploy', ...flags], 4));
+  assert.equal(refused.code, 'seed_defaults');
+  assert.match(refused.message, /requires at least one of company\.projectName .*company\.website .*company\.name/);
+  assert.match(refused.message, /setup --answers/);
+ }
+ await legacy({ name: title, website: 'https://example.test' });
  const unconfigured=error(await seed.run(['deploy'],4)).message;
  assert.match(unconfigured,/Production sign-in is not configured/);
  assert.match(unconfigured,/MAIL_API_KEY/);
@@ -226,6 +325,9 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
  // With the owner identified, local validation needs no credentials and leaves target checks for deploy.
  const result=await seed.text(['deploy','--dry-run','--owner-name','Maya Chen']);const dry=result.stdout+result.stderr;
+ assert.doesNotMatch(dry, /--allow-seed-defaults/, 'website alone satisfies Spool’s first-project requirement');
+ await rm(seedPath);
+ await rm(firstRunPath);
  assert.match(dry,/no credentials were needed/);assert.match(dry,/remote readiness were not checked/);
  // The dry run builds the working tree; it names the uncommitted file a real deploy stops on.
  assert.match(dry,/^.*committed code only.*$/m);assert.ok(dry.match(/^.*committed code only.*$/m)[0].includes('package.json'),dry);

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runCommand } from './repository.mjs';
 import { companyFields, firstRunTakes } from '../../cli/seed-defaults.mjs';
+import { RerError } from '../../cli/errors.mjs';
 
 const git = promisify(execFile);
 export const catalogueUrl = (env = process.env) => env.RER_CATALOGUE_URL || 'https://runeditrun.com/data/seeds.json';
@@ -72,10 +73,19 @@ export async function setupQuestions(root) {
   if (company.has(field.name)) facts.push(`the company's ${company.get(field.name)}: a production deploy refuses it ${company.get(field.name) === 'name' ? "empty or as the seed's own name" : 'empty'}`);
   return `  ${field.name}  ${field.label ?? field.name} (${facts.join('; ')})`;
  });
- const { takes } = await firstRunTakes(root);
- const first = Object.entries(takes).map(([key, item]) => `  company.${key}  ${item?.label ?? key}${item?.default !== undefined ? ' (the seed has a default; a production deploy refuses it left at that default)' : ' (a production deploy refuses it empty)'}`);
+ const { takes, required, requiresAny } = await firstRunTakes(root);
+ const alternatives = new Set(requiresAny.flat());
+ const first = Object.entries(takes).map(([key, item]) => {
+  const facts = [];
+  if (item?.default !== undefined) facts.push('the seed has a default');
+  if (alternatives.has(key)) facts.push('one of the alternatives below');
+  if (required.includes(key)) facts.push('required for production');
+  if (!facts.length) facts.push('optional');
+  return `  company.${key}  ${item?.label ?? key} (${facts.join(', ')})`;
+ });
+ const groups = requiresAny.map(group => `  For production, give at least one of ${group.map(key => `company.${key}`).join(', ')} unless the seed provides one by default.`);
  return [`Set-up questions ${rerInvocation()} setup will ask (answer them by name in one owner-only JSON file):`, ...lines,
-  ...(first.length ? [`The company's first content this seed takes (src/first-run.json), under "company" in the same file:`, ...first] : [])];
+  ...(first.length ? [`The company's first content this seed takes (src/first-run.json), under "company" in the same file:`, ...first, ...groups] : [])];
 }
 
 async function emptyOrMissing(root) {
@@ -105,19 +115,25 @@ export async function cloneCommand(args, { env = process.env, cwd = process.cwd(
   }
   const head = (await git('git', ['-C', root, 'rev-parse', 'HEAD'])).stdout.trim();
   const tagged = (await git('git', ['-C', root, 'rev-parse', `refs/tags/${seed.tag}^{commit}`])).stdout.trim();
-  if (head !== seed.commit || tagged !== seed.commit) {
+  const discardClone = async () => {
    await rm(root, { recursive: true, force: true });
    if (!created) await mkdir(root);
+  };
+  if (head !== seed.commit || tagged !== seed.commit) {
+   await discardClone();
    throw new Refusal(`${seed.repository} tag ${seed.tag} is commit ${tagged.slice(0, 12)}, but the catalogue records ${seed.commit.slice(0, 12)} for it, so rer removed the clone. Tell Run Edit Run; do not use that tag.`);
   }
+  let questions;
+  try { questions = await setupQuestions(root); }
+  catch (error) { await discardClone(); throw error; }
   const folder = shown(root, cwd);
   write([`Cloned ${seed.name} ${seed.version} into ${folder}: ${seed.repository} at ${seed.tag}, commit ${seed.commit} (matches the catalogue).`,
    `The checkout sits on that release's commit with no branch: start your changes with git switch -c BRANCH.`,
-   ...await setupQuestions(root),
+   ...questions,
    `Next: cd ${folder} && ${rerInvocation()} setup --answers FILE --non-interactive (FILE: those answers as JSON, chmod 600), then ${rerInvocation()} dev.`].join('\n') + '\n');
   return 0;
  } catch (error) {
   process.stderr.write(`${rerInvocation()} clone: ${error.message}\n`);
-  return error instanceof Refusal ? error.code : 1;
+  return error instanceof Refusal ? error.code : error instanceof RerError ? error.exitCode : 1;
  }
 }

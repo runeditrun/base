@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.2.177
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A first deploy of an older seed gets day-one relay mail
+
+- A seed pinned below 0.2.138 (Oncall v0.5.48 on 0.2.131; Cabin, Auth, Beam, Blotter, Coaster, Glove, Pier, Coffer, Crank, Gasket, Inkwell and Willow on 0.2.134) deployed from a computer connected to a Business was refused exit 4 ("Production sign-in is not configured") with nothing uploaded. The routed deploy now asks the Business for a relay sender on that pin's first deploy, before the Worker exists.
+- A Worker such a pin already deployed keeps the mail it holds; a redeploy asks for nothing.
+- When the first request returns no sender, rer says why in one line, and the usual production sign-in checks then run with the seed's own mail settings and any approved Auth SSO install.
+
+### Relay mail comes from the company's name, not the seed's
+
+- rer deploy now names the Business relay mail sender after the installation: the `name` in src/branding.json, or `<name> (<seed>)` when another Worker of the Business already holds that name, else the seed's name. Sign-in mail and every other relay mail then come From the company, not "Nectar".
+- A Worker that already holds a working sender under the seed's name gets one under the installation name, and rer prints a revoke command for each earlier sender of this Worker. If the new sender cannot be had, the Worker keeps its held key and rer says why; mail is never turned off for it.
+
+### Follow-up commands name the rer that is running
+
+- Install hints and other follow-up commands print the running rer version (`@runeditrun/rer@0.2.177 run SCRIPT`), not `@latest`. A seed pinned to 0.2.161 printed `@latest`, and so did the dispatcher when it started without `RER_LAUNCHER_VERSION`.
+- For first-party package pins older than 0.2.163, the launcher runs `install` with its own dispatcher.
+
+### rer dev --as signs the person in on seeds pinned to 0.2.123-0.2.168
+
+- On a seed pinned to rer 0.2.123-0.2.168 whose dev layer reads only `#rer-dev` links (Vane v0.1.3 on 0.2.158), `rer dev --detach --as NAME` waited out the owner-entry probe and signed nobody in. The pin always sent a `#rer-persona` link, which that page never redeems.
+- The launcher now starts the pin's own dev server, then signs the person in with this rer's link, and proves the session the same way before it prints one RER_OPEN. A failed wait names the exchange it waited for and what it saw instead.
+- rer dev's owner-entry, server-ready, health and persona waits take the allowance the launch prints ("Allow up to 10 minutes", longer on a busy computer) instead of a fixed 60 s or 180 s.
+
+### A deploy to a custom domain waits out the edge roll after setup-token retirement
+
+- After rer retires the setup token (a secret change, so a new Worker version), and after a custom deploy hook's upload, /health on a custom domain can name the previous version for 1 to 2 minutes. Lamp on lamp.chargedesk.com exited 1 on three good rolls. rer now waits up to 3 minutes for a custom-domain origin. workers.dev keeps its 90 seconds.
+- A seed gets this when its rer pin moves to 0.2.177 or later.
+
+### A restore keeps the seed's own data when it holds restored staff
+
+- A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
+- The hold now lands before the restored tables' triggers are re-enabled. It advances the authority version of the operators it makes inactive without running member lifecycle effects. Vector now keeps 1 of 1.
+- A seed that keeps its own destination-only staff approval can declare `restoredStaffAdmission: 'seed'` in its local portability policy to keep the archived operator rows intact. Its restore commit must then hold restored staff before they can get credentials.
 
 ### `rer smoke`: seconds of proof on a deployed copy
 
@@ -15,6 +50,29 @@
 - rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.
 - Pins 0.2.156 to 0.2.159 put the policy socket in `TMPDIR` without checking its length, so a `TMPDIR` of 51 bytes or more (with a jobs folder path too long to use) failed every queued command, `rer install` on a cold checkout included, with `ENOENT: ... chmod '<TMPDIR>/rer-policy-<id>.sock'` (Node 22 binds the overlong path cut short). Pointing `TMPDIR` at a workspace folder made it worse. Seeds on those pins get the fix by moving the pin.
 - When no candidate folder fits or is this user's own, rer stops before binding and names each path it tried, its length and the limit, and the next step.
+
+### rer setup applies local migrations in one workerd, and says what it proved
+
+- Wrangler starts a new Miniflare (a workerd process) for every local SQL run, so `wrangler d1 migrations apply --local` started one per migration: about a second each on a quiet computer and over ten seconds at load 150. Under this rer, a `wrangler d1` command keeps one workerd for all its migrations: the launcher hands the preload to the checkout's pinned rer, whatever its version, and the command runner to the commands it runs, so a seed's own migrate script gets it too. Wrangler still lists, splits and applies each migration in its own transaction and writes its ledger row as before, and the database comes out identical. HappyToHelp's 213 migrations took 456 s instead of 2,378 s back to back at load 200. Seeds get this from the rer they are launched with, with no pin change; nothing else Wrangler or any other tool does is touched.
+- From a seed's rer pin that carries this release, a finished `rer setup` says what it proved on this computer (it built, its database is migrated, it started and answered its health check, its first owner was claimed) and that, if the code is unchanged, nothing more needs to run here before `rer deploy`, which builds again, applies the migrations there and checks health live. Before, its next line named only `rer dev`, and an agent setting up a tool started it a second time before deploying: 3.6 minutes for Uptime and 7.7 for HappyToHelp at load 60.
+
+### rer setup fills a company-website field from the connected Business
+
+- A url setup field that declares `prefill: "company-website"` (Uptime's UPTIME_START_URL) is filled by `rer setup` from the company answers' `website`, else from the connected Business's website address (a bare address gets `https://`), and one line says so. With neither, it is asked as before. A setup field's `prefill` now takes `account-email` or `company-website`.
+
+### A restore drops a trigger whatever case its ON names the table in
+
+- SQLite keeps a trigger's table name as written (`ON OA_Operators`) and matches it to the table regardless of case. Such a trigger was never dropped during a restore and could fire on the staff hold. It is now dropped and restored with the rest.
+
+### A production deploy honours what a seed's first-run.json declares
+
+- rer deploy's first-run preflight now refuses by name only what is truly required. Optional inputs (`optional: true`, `required: false`) and inputs with a declared default no longer block a deploy. A `requiresAny` group (Spool names its first project from the product, the website or the company name) is satisfied by any one member that setup wrote into the content. A default counts only once setup has written it.
+- A company name the owner typed counts even when it matches the seed's title, and a declared name default is not shadowed by the setup placeholder. A refused dry run names the Worker first and leaves the build output untouched.
+- `rer clone` with an invalid seed no longer leaves the destination folder occupied.
+
+### Every seed's /health names its released version
+
+- `rer deploy` gives the Worker `RER_DEPLOY_VERSION`, the checkout's root `package.json` version, beside its commit (`RER_DEPLOY_SOURCE`). Base's `deploymentHealth(env)` answers it as `version`, so a seed that refreshes `src/base/deployment-health.ts` and pins this rer reports `{ok, version, deployment}` with no code of its own. It is null under `rer dev` or when `package.json` has no version.
 
 ## 0.2.176
 

@@ -57,8 +57,8 @@ async function runLifecycle(project, options, out, deployRedaction) {
     catch (error) { throw new RerError('invalid_setup_manifest', `The declared setup manifest or presentation is invalid. ${String(error.message).replace(/\.?$/, '.')} Correct or restore its sources before retrying.`, 2); }
     project.setupManifest = project.setupSeed.manifest;
    }
-   // A production deploy of a seed whose company answers still hold its defaults is refused here, before any build.
-   if (options.verb === 'deploy' && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+   // A dry run names its Worker before checking first-run inputs.
+   if (options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
     await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
   }
   if (project.profile === 'first-party' && options.verb !== 'doctor') {
@@ -105,8 +105,16 @@ async function runLifecycle(project, options, out, deployRedaction) {
   store.setCommandSignal(signal);
   if (options.verb === 'doctor') return await doctor(project, store, signal);
   if (project.profile === 'independent') return await executeDeclared(project, options, store, signal);
-  await tools(project.root, store, signal);
   const adapter = project.adapter;
+  let dryRunTarget;
+  if (options.verb === 'deploy' && options.dryRun && !options.site && !options.demo && typeof adapter.deploy === 'function') {
+   const { declarationFor, deploymentWorker } = await import('./deploy-command.mjs');
+   dryRunTarget = await declarationFor(project.root, adapter);
+   const worker = deploymentWorker(dryRunTarget.value, options);
+   store.report(`Worker: ${worker} (${dryRunTarget.value.project}, environment ${options.environment ?? 'production'})`);
+   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
+  }
+  await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
   if (options.site) return await (await import('./site.mjs')).siteCommand(project, options, store, signal, out);
   // The hosted demo: a native Worker Loader host on demo.<domain>.
@@ -143,7 +151,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
    const link = async (origin, appSetupToken) => linkDependencies({project,input:project.setupSeed?await savedSetupAnswers(project,project.setupSeed.model):undefined,origin,store,signal,appSetupToken});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link });
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);
@@ -190,7 +198,9 @@ async function runLifecycle(project, options, out, deployRedaction) {
      `RER_SETUP_READY ${url}`,
      ...(company ? company.lines.text : []),
      ...(committed ? [setupCommitLine(committed, rerInvocation())] : []),
-     `Next: ${rerInvocation()} dev opens ${url} signed in as the owner; first-run setup finishes at ${url}/setup. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
+     // What this run proved, so nobody starts it a second time to prove it again before a deploy.
+     `This proved it on this computer: it built, its database is migrated, it started and answered its health check, and its first owner was claimed. If you have not changed its code, nothing more needs to run here before ${rerInvocation()} deploy, which builds it again, applies its migrations there and checks its health live.`,
+     `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner; first-run setup finishes at ${url}/setup. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
      ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
    }
   } else if (options.verb !== 'build') throw refuse('The requested first-party capability is unavailable.');

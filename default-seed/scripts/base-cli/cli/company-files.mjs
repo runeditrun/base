@@ -36,7 +36,7 @@ const describe = (value, label) => Array.isArray(value) ? `${plural(value.length
  : `${label} ${JSON.stringify(value)}`;
 
 // Writes the company into the checkout and returns what an agent tells the owner.
-export async function writeCompany(root, company, assumed) {
+export async function writeCompany(root, company, assumed, seedName) {
  const summary = { files: [], applied: [], assumed: [...assumed], notTaken: [] };
  const branding = await readJson(join(root, brandingPath));
  if (branding?.value && typeof branding.value === 'object' && !Array.isArray(branding.value)) {
@@ -48,6 +48,11 @@ export async function writeCompany(root, company, assumed) {
  }
  const firstRun = await readJson(join(root, firstRunPath));
  const takes = firstRun?.value?.takes && typeof firstRun.value.takes === 'object' ? firstRun.value.takes : undefined;
+ const nameAssumed = !company.name && Boolean(seedName) && takes?.name?.default === undefined;
+ if (nameAssumed) {
+  company = { ...company, name: seedName };
+  summary.assumed.unshift(`name ${JSON.stringify(seedName)} (the seed's own; no company name given)`);
+ }
  const own = Object.keys(company).filter(key => !sharedKeys.includes(key));
  if (takes) {
   const content = Object.fromEntries(sharedKeys.filter(key => company[key] !== undefined).map(key => [key, company[key]]));
@@ -56,7 +61,8 @@ export async function writeCompany(root, company, assumed) {
    if (company[key] !== undefined) { content[key] = company[key]; summary.applied.push(describe(company[key], label)); }
    else if (declared?.default !== undefined) { content[key] = declared.default; summary.assumed.push(`${describe(declared.default, label)} (the seed's default; none given)`); }
   }
-  await writeJson(join(root, firstRunPath), firstRun, { ...firstRun.value, content });
+  const contentNameAssumed = Object.hasOwn(takes, 'name') && Object.hasOwn(content, 'name') ? nameAssumed : undefined;
+  await writeJson(join(root, firstRunPath), firstRun, { ...firstRun.value, content, contentNameAssumed });
   summary.files.push(firstRunPath);
   if (firstRun.value.opens) summary.opens = String(firstRun.value.opens);
   summary.notTaken = own.filter(key => !Object.hasOwn(takes, key));

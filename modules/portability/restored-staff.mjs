@@ -23,8 +23,9 @@ function heldWhere(operators, bootstrap) {
  return `NOT ${PERSONA('email')} AND id IS NOT (${way})`;
 }
 
-// Reads the staged copies; returns the statements for the restore batch (run
-// after the destination's triggers are back) and how many people they hold.
+// Reads the staged copies; the restore batch applies the hold while the
+// restored tables' triggers are down. This is destination admission, so it
+// must never run the seed's ordinary member lifecycle effects.
 export async function restoredStaffHold(db, targets, copies) {
  const operators = targets.find(t => t.name === 'oa_operators');
  if (!copies.oa_operators || !['id', 'email', 'role', 'status', 'created_at'].every(name => operators.columns.some(c => c.name === name))) return { held: 0, statements: [] };
@@ -34,11 +35,18 @@ export async function restoredStaffHold(db, targets, copies) {
  // Without the marker an admin's Reactivate would admit them: refuse rather than restore them unguarded.
  insist((await columns(db, 'oa_operators')).includes('version')
   && (await columns(db, 'oa_invitation_cancellations')).includes('operator_version'), 'restored_staff_unguarded', 409);
+ // The marker table can be excluded from the archive, so its triggers may
+ // still be live even with restore triggers down.
+ const markerTriggers = copies.oa_invitation_cancellations ? [] : await all(db,
+  "SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='oa_invitation_cancellations' COLLATE NOCASE ORDER BY rowid");
  const where = heldWhere('oa_operators', bootstrap);
  return { held, statements: [
-  db.prepare(`UPDATE oa_operators SET status='inactive' WHERE status!='inactive' AND ${where}`),
+  ...markerTriggers.map(t => db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
+  // Keep the native authority fence without running oa_operator_version.
+  db.prepare(`UPDATE oa_operators SET status='inactive',version=version+1 WHERE status!='inactive' AND ${where}`),
   db.prepare(`INSERT INTO oa_invitation_cancellations(operator_id,operator_version)
    SELECT id,version FROM oa_operators WHERE ${where}
    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version`),
+  ...markerTriggers.map(t => db.prepare(t.sql)),
  ] };
 }

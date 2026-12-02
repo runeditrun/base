@@ -66,6 +66,13 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const savedEmail = vars[names.email];
  if (!answers[names.email] && savedEmail) answers[names.email] = savedEmail;
  if (hasOwnerName) answers[names.name] ??= seed.model.fields[names.name].default ?? 'Owner';
+ // The zero-setup `rer dev` run reads nothing from the Business; explicit setup does.
+ if (process.env[localDefaultsVariable] !== '1') {
+  const { businessPrefills } = await import('./setup-business-prefill.mjs');
+  for (const { name, value } of await businessPrefills({ fields: seed.manifest.fields, answers, supplied, signal })) {
+   if (options.json) out.event('prefill', { name, source: 'business', value }); else out.progress(`${name} from your Business: ${value}\n`);
+  }
+ }
  // Saved secrets satisfy readiness and must also reach the seed's owner hook
  // when setup resumes. Keep them in private input, never the saved safe answers.
  for(const field of seed.manifest.fields)if(field.kind==='secret'&&!answers[field.name]&&typeof vars[field.name]==='string')answers[field.name]=vars[field.name];

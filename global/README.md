@@ -309,12 +309,17 @@ Worker deploy controller when the adapter uses the pinned package’s plain
 `ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
 deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
 
-The routed controller reconciles the seed’s Cron Triggers and keeps the mail
-behavior of the seed’s own pin. From pin 0.2.138 on, which first requested a
-Business sender, it asks the connected Business for day-one relay mail, or
-deploys with mail off when the seed signs its owner in without it. Below 0.2.138
-it requests no sender and writes no mail secret the owner did not supply; to use
-the relay there, pass its answer in an owned 0600 file with `--env-file FILE`. For pins
+The routed controller reconciles the seed’s Cron Triggers. On a computer
+connected to a Business it asks for day-one relay mail, or deploys with mail off
+when the seed signs its owner in without it. From pin 0.2.138 on, which first
+requested a Business sender, it does so on every deploy, as the pin did. Below
+0.2.138 it asks only on the first deploy, before the Worker exists: every
+released seed pinned there already sends through the relay. If the first request
+returns no sender, rer reports why. The usual production sign-in checks then
+run with the seed’s own mail settings and any approved Auth SSO install. A
+Worker such a pin already deployed keeps the mail it holds, and no mail secret
+the owner did not supply is written; to move it to the relay, pass its answer in
+an owned 0600 file with `--env-file FILE`. For pins
 before 0.2.153 the launcher also handles a secret change with literal
 `MAIL_PROVIDER=rer` or one naming `MAIL_RELAY_URL` or `TEXT_RELAY_URL`.
 Use the current launcher as the deploy child of `rer business run --grant … --`.

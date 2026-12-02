@@ -10,11 +10,12 @@ import { createCredentialStore } from './business/keychain.mjs';
 import { credentialHandle } from './business/state.mjs';
 
 const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
+const dispatcher = fileURLToPath(new URL('../bin/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
-function rerBusiness(args, { cwd, env, input }) {
+function rerBusiness(args, { cwd, env, input, entry = rer }) {
  return new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [rer, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [entry, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
   if (input !== undefined) child.stdin.end(input);
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
@@ -124,14 +125,18 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const npm = { ...env, npm_command: 'exec', npm_lifecycle_event: 'npx' };
  const withCache = { ...npm, npm_config_cache: npmCache };
  // Next commands name the running launcher pinned: @latest can name a version npm cannot install yet.
- const released = `@runeditrun/rer@${JSON.parse(await readFile(new URL('../global/package.json', import.meta.url), 'utf8')).version}`;
- for (const [directory, settings, prefix] of [
+ const launcherVersion = JSON.parse(await readFile(new URL('../global/package.json', import.meta.url), 'utf8')).version;
+ const released = `@runeditrun/rer@${launcherVersion}`;
+ const suppliedVersion = `${launcherVersion}-launcher`;
+ for (const [directory, settings, prefix, entry] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
   [cwd, npm, `npx -y ${released}`],
   [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
   [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`, dispatcher],
+  [cwd, { ...withCache, RER_LAUNCHER_VERSION: suppliedVersion }, `npx -y --cache '../npm cache' @runeditrun/rer@${suppliedVersion}`, dispatcher],
  ]) {
-  const next = await rerBusiness(['next'], { cwd: directory, env: settings });
+  const next = await rerBusiness(['next'], { cwd: directory, env: settings, entry });
   assert.equal(next.code, 0, next.stderr);
   const listHint = next.stdout.split('\n').find(line => line.includes(`${prefix} list`));
   assert.ok(listHint?.includes(`${prefix} business next`), next.stdout);

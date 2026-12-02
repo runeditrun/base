@@ -79,14 +79,24 @@ export async function healthRequest({origin, expected, request, timeoutMs, offse
   return {attempt,transient:false};
 }
 
+/** A secret change or a hook's upload makes a new Worker version. workers.dev serves it within 90 s, but a custom
+ * domain's edge can answer for the previous version for 1-2 min (Lamp's lamp.chargedesk.com after setup-token
+ * retirement), so a custom-domain origin gets 3 min. Loopback origins are local test servers and keep 90 s. */
+export const MAX_HEALTH_MS = 180000;
+export function edgeRollMs(origin) {
+  const host = URL.canParse(origin) ? new URL(origin).hostname : '';
+  const local = host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host);
+  return !host || local || host.endsWith('.workers.dev') ? 90000 : MAX_HEALTH_MS;
+}
+
 /** Retries are spaced 1 s, doubling to a 10 s cap, never closer than the 2 s poll
  * interval of the standalone readiness window: 2, 2, 4, 8, 10, 10 ... seconds. */
 const MIN_DELAY_MS = 2000, MAX_DELAY_MS = 10000;
 
 /** The total bound includes requests, body reads and backoff; no request starts at the deadline.
  * Only a transient outcome is retried. Every attempt is recorded, in order, whatever the end. */
-export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=90000,clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},single=false,freshUpload=false,window,retryIdentityMismatch=false}) {
-  assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= 90000 && Number.isFinite(timeoutMs) && timeoutMs > 0,'invalid-health-bound');
+export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=edgeRollMs(origin),clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},single=false,freshUpload=false,window,retryIdentityMismatch=false}) {
+  assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= MAX_HEALTH_MS && Number.isFinite(timeoutMs) && timeoutMs > 0,'invalid-health-bound');
   const start = clock(); const attempts = []; let delay = 1000;
   while (true) {
     signal?.throwIfAborted();
