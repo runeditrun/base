@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
+import { tmpdir } from 'node:os';
+import { isolatedQueue } from './fixtures/queue.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as launch } from '../global/main.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 
-test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building', async t => {
+test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building, and reads setup and deployment files from a parent directory', async t => {
  const mail = { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_API_KEY: 'fixture-mail-credential' };
  const urls = { MAIL_RELAY_URL: 'https://relay.example.test/send', TEXT_RELAY_URL: 'https://relay.example.test/text' };
  const f = await deployProviderFixture(t, {
@@ -64,4 +66,60 @@ test('the installed launcher repairs missing relay bindings on a Worker deployed
   assert.equal(f.provider.state.secrets.find(secret => secret.name === name)?.value, url);
  }
  assert.equal(await readFile(built, 'utf8'), 'legacy build');
+ await checkCheckoutFiles(t, f.root);
 });
+
+async function checkCheckoutFiles(t, root) {
+ const caller = await mkdtemp(join(tmpdir(), 'rer-caller-'));
+ t.after(() => rm(caller, { recursive: true, force: true }));
+ const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, CI: 'true' });
+ const launcher = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
+ const run = (...args) => {
+  const result = spawnSync(launcher, args, { cwd: caller, env, encoding: 'utf8', timeout: 30000 });
+  assert.ifError(result.error);
+  return { code: result.status, output: result.stdout + result.stderr };
+ };
+ const cwd = ['--cwd', relative(caller, root)], answers = join(caller, 'company answers.json');
+ const declaration = JSON.parse(await readFile(join(root, 'deploy.json'), 'utf8'));
+ declaration.publicSettings.push('CHECKOUT_NOTE');
+ await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
+ await cp(new URL('../default-seed/rer-setup.json', import.meta.url), join(root, 'rer-setup.json'));
+ await writeFile(join(root, 'adapter.mjs'), `import { writeFile } from 'node:fs/promises';
+ export const commandAdapter = {
+  product: 'Fixture', setup: { manifestFile: 'rer-setup.json' }, settings: [],
+  run: (root, input) => writeFile(root + '/received-owner', input.OWNER_EMAIL),
+  mailOffSignIn: 'rer signin',
+  deploy: Object.assign(async () => ({ dryRun: true, note: process.env.CHECKOUT_NOTE }), { managesHostedOwner: true, declaration: 'deploy.json' })
+ };`);
+ await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test' }), { mode: 0o600 });
+ const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive');
+ const read = setup();
+ assert.equal(read.code, 0, read.output);
+ assert.equal(await readFile(join(root, 'received-owner'), 'utf8'), 'from-file@example.test');
+ await chmod(answers, 0o644);
+ const wide = setup();
+ assert.equal(wide.code, 4, wide.output);
+ assert.match(wide.output, /chmod 600/);
+ await rm(answers);
+ const absent = setup();
+ assert.equal(absent.code, 3, absent.output);
+ assert.ok(absent.output.includes(answers), absent.output);
+
+ // A file named only in the checkout reaches rer's env reader even across a
+ // legacy queue re-exec. A namesake in the caller cannot satisfy the request.
+ const file = 'checkout-only.env';
+ const deploy = () => run('deploy', '--env-file', file, ...cwd, '--dry-run', '--json');
+ await writeFile(join(root, file), 'MAIL_PROVIDER=none\nCHECKOUT_NOTE=checkout-value\n', { mode: 0o600 });
+ const good = deploy();
+ assert.equal(good.code, 0, good.output);
+ assert.match(good.output, /"note":"checkout-value"/);
+ await writeFile(join(root, file), 'RER_DEMO=1\n');
+ const localOnly = deploy();
+ assert.equal(localOnly.code, 2, localOnly.output);
+ assert.match(localOnly.output, /Local-only key RER_DEMO/, localOnly.output);
+ await rm(join(root, file));
+ await writeFile(join(caller, file), 'RER_DEMO=1\n', { mode: 0o600 });
+ const missing = deploy();
+ assert.equal(missing.code, 2, missing.output);
+ assert.match(missing.output, /checkout-only\.env.*no such file/i);
+}

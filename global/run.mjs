@@ -32,7 +32,7 @@ export async function runScript(args) {
  if (args[0] === '--script') {
   const file = args[1];
   if (!file?.trim() || file.startsWith('-')) { process.stderr.write(`A file is required for --script.\n${runUsage}`); return 2; }
-  return runChild(process.execPath, [resolve(cwd ?? '.', file), ...args.slice(2)], cwd ?? process.cwd());
+  return runChild(process.execPath, ['--', resolve(cwd ?? '.', file), ...args.slice(2)], cwd ?? process.cwd());
  }
  const target = locate(cwd ? ['run', '--cwd', cwd] : ['run']);
  if (!target.root || !['first-party', 'independent'].includes(target.profile)) {

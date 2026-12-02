@@ -1,8 +1,9 @@
 // Find the project an invocation acts on: the nearest OPERATIONS.json at or
 // above the working directory, or exactly --cwd DIR. Then pick whose code runs it.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { exactVersion } from '../cli/package-mode.mjs';
+import { compareVersions } from './update/registry.mjs';
 import { ownRoot, packageName } from './package-info.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
@@ -82,5 +83,26 @@ export function dispatcher(root) {
   if (existsSync(join(location, 'global/rer.mjs'))) return { mode: 'package', entry: join(location, 'bin/rer.mjs'), launcher: join(location, 'global/rer.mjs') };
  }
  if (root && existsSync(join(root, 'scripts/rer.mjs'))) return { mode: 'vendored', entry: join(root, 'scripts/rer.mjs') };
+ return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
+}
+
+// Before 0.2.169 the dispatcher refused absolute answers. Use the launcher's
+// private-file reader with the checkout's own adapter for that invocation.
+// The outside file (which can hold secrets) never needs staging in a build.
+export function fileDispatcher(root, args, selected = dispatcher(root)) {
+ if (selected.mode === 'bundled') return selected;
+ const index = args.indexOf('--answers');
+ const setup = args[0] === 'setup' && index > 0 && isAbsolute(args[index + 1] ?? '');
+ // Released publication scanners through 0.2.176 start Node without --.
+ const release = args[0] === 'release' && args.includes('--env-file');
+ if (!setup && !release) return selected;
+ let version;
+ if (selected.mode === 'package') version = pinnedPackage(root).installed;
+ else {
+  const inventory = join(root, 'scripts/base-cli/inventory.json');
+  if (existsSync(inventory)) version = JSON.parse(readFileSync(inventory, 'utf8')).cliVersion;
+  else if (!existsSync(join(root, 'scripts/base-cli/cli/main.mjs'))) return selected;
+ }
+ if (version && (setup ? compareVersions(version, '0.2.169') >= 0 : compareVersions(version, '0.2.176') > 0)) return selected;
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }

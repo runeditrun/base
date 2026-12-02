@@ -127,9 +127,9 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const released = `@runeditrun/rer@${JSON.parse(await readFile(new URL('../global/package.json', import.meta.url), 'utf8')).version}`;
  for (const [directory, settings, prefix] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
-  [cwd, npm, `npx -y ${released}`],
-  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
-  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
+  [cwd, npm, `npx -y -- ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' -- ${released}`],
+  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' -- ${released}`],
  ]) {
   const next = await rerBusiness(['next'], { cwd: directory, env: settings });
   assert.equal(next.code, 0, next.stderr);

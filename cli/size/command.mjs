@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { invalid, missing } from '../errors.mjs';
 import { schemasFromBuild, schemaFromMigrations } from './schema.mjs';
 import { checkSchemaObjects } from './check.mjs';
@@ -7,7 +8,7 @@ import { buildFixtures, declared, growthRequested } from './grow.mjs';
 
 // The one schema a statements file runs against: --migrations DIR, else the build's only D1 database.
 async function statementsSchema(options) {
-  if (options.migrations) return (await schemaFromMigrations(options.migrations)).db;
+  if (options.migrations) return (await schemaFromMigrations(resolve(options.cwd, options.migrations))).db;
   const schemas = await schemasFromBuild(options.cwd);
   if (!schemas.length) throw missing('This build has no D1 database to check statements against. Pass --migrations DIR.');
   if (schemas.length > 1) throw invalid(`This build declares several D1 databases (${schemas.map(schema => schema.binding).join(', ')}); pass --migrations DIR for the one the statements run against.`);
@@ -29,12 +30,12 @@ export async function measureSize(options, out) {
   // A declaration says where the build is, so it is read before the build is.
   const loaded = growthRequested(options) ? await declared(options) : undefined;
   if (options.statements) {
-    const statements = await readStatementsFile(options.statements), sql = new Map(statements.map(statement => [statement.name, statement.sql]));
+    const statements = await readStatementsFile(resolve(options.cwd, options.statements)), sql = new Map(statements.map(statement => [statement.name, statement.sql]));
     records = measureStatements(await statementsSchema(options), statements, { exact: options.json });
     sqlOf = record => sql.get(record.name) ?? '';
     unit = 'statements';
   } else {
-    const schemas = options.migrations ? [await schemaFromMigrations(options.migrations)] : await schemasFromBuild(options.cwd, { wrangler: loaded?.declaration.build.wrangler });
+    const schemas = options.migrations ? [await schemaFromMigrations(resolve(options.cwd, options.migrations))] : await schemasFromBuild(options.cwd, { wrangler: loaded?.declaration.build.wrangler });
     if (!schemas.length) {
       out.human('Statement size: this build has no D1 database; nothing to check.');
       records = [];

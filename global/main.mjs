@@ -112,6 +112,10 @@ export async function main(argv) {
  }
  const target = locate(argv);
  if (target.profile === 'unsupported') { process.stderr.write(unsupportedMessage(target.root, target.version) + '\n'); return 2; }
+ if (verb === 'release' && target.args.includes('--cwd')) {
+  try { target.args = ['release', ...(await import('../cli/release.mjs')).releasePaths(target.args.slice(1))]; }
+  catch (error) { process.stderr.write(error.message + '\n'); return error.exitCode; }
+ }
  const first = target.profile === 'first-party', mode = first ? dispatcher(target.root).mode : undefined;
  if (first) {
   // Carry the effective directories to older dispatchers that used account HOME.

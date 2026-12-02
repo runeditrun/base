@@ -10,6 +10,7 @@ import { createServer } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
+import { releasePaths } from './release.mjs';
 import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { applyRerHome } from './rer-home.mjs';
@@ -71,6 +72,12 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  for (const host of ['0.0.0.0', '::', 'example.test', '[::1]']) assert.throws(() => parse(['dev', '--host', host]), error => error.exitCode === 4);
  assert.equal(parse(['dev', '--', '--port', '08787']).port, 8787);
  assert.equal(parse(['dev', '--host', '::1']).host, '::1');
+ for (const flag of ['--repo', '--output', '--env-file', '--artifact', '--key-file', '--anchors', '--anchor-out']) {
+  assert.deepEqual(releasePaths([flag, 'some file', '--cwd', 'checkout']), [flag, resolve('checkout', 'some file')]);
+ }
+ assert.deepEqual(releasePaths(['--ref', 'main', '--cwd', 'checkout']), ['--ref', 'main']);
+ assert.throws(() => releasePaths(['--cwd']), /directory is required/);
+ assert.throws(() => releasePaths(['--repo', '--cwd', 'checkout', 'other']), /value is required for --repo/);
 });
 
 test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv for verify and dev', async t => {
@@ -99,6 +106,12 @@ test('independent execution needs no package, edition, pnpm, installer or Base r
  assert.deepEqual(JSON.parse(dev.stderr.split('\n').find(line => line.startsWith('['))), devArgs);
  assert.deepEqual(events(dev).map(event => event.event), ['result']);
  assert.equal(p.run(['dev', '--host', '0.0.0.0', '--json']).status, 2, 'only common flags belong to the independent wrapper');
+ await mkdir(join(p.root, 'migrations'));
+ await writeFile(join(p.root, 'migrations', '0001.sql'), 'CREATE TABLE readings(id INTEGER);');
+ await writeFile(join(p.root, 'statements.json'), JSON.stringify({ statements: [{ name: 'readings', sql: 'SELECT id FROM readings' }] }));
+ const size = run(join(p.root, '..'), ['size', '--migrations', 'migrations', '--cwd', p.root, '--statements', 'statements.json', '--json'], cli, p.env);
+ assert.equal(size.status, 0, size.stdout + size.stderr);
+ assert.deepEqual(events(size).at(-1).statements.map(({ name, ok }) => ({ name, ok })), [{ name: 'readings', ok: true }]);
 });
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
