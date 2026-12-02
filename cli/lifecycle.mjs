@@ -59,7 +59,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
    }
    // A dry run names its Worker before checking first-run inputs.
    if (options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
-    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out);
+    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { signal, redact: deployRedaction?.redact });
   }
   if (project.profile === 'first-party' && options.verb !== 'doctor') {
    if (!project.adapter?.run) throw refuse('The first-party command adapter is unavailable. Restore the shared lifecycle adapter.');

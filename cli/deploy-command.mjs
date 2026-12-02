@@ -4,6 +4,7 @@ import { relayDeclarations } from './deploy-mail-sender.mjs';
 import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
@@ -21,7 +22,8 @@ import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, hookState } from './deploy-hook-record.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
-import { localOnlyBinding, ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
+import { localOnlyBinding, ownerStateTarget, ownerWorkerName, withScopeHints } from '../modules/deploy-kit/owner.mjs';
+import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
@@ -57,6 +59,30 @@ export async function declarationFor(root, adapter) {
  }
  if (matches.length !== 1) throw refuse('A single owner-account deploy declaration is required. Declare deployDeclaration on the adapter; missing or ambiguous declarations cannot be used safely.');
  return matches[0];
+}
+
+// Look up only the active deployment of the Worker this checkout targets.
+// The deployment itself still checks ownership before it can change anything.
+export async function hasProductionDeployment({ root, adapter }, { signal, redact }) {
+ const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
+ if (!accountId?.trim() || !token?.trim()) return false;
+ const { value: declaration } = await declarationFor(root, adapter);
+ const environment = 'production';
+ const statePath = join(root, await hookState(root, environment) ?? join('.rer', 'deploy', `${environment}.json`));
+ try {
+  const api = withScopeHints(cloudflare({ accountId, token, requestSignal: () => signal }));
+  const { worker } = await ownerStateTarget(api, { project: declaration.project, environment, statePath });
+  const { result } = await api.envelope(`/workers/scripts/${worker}/deployments?page=1&per_page=1`);
+  if (!Array.isArray(result?.deployments)) throw Error('invalid-deployments');
+  return result.deployments.length > 0;
+ } catch (error) {
+  signal?.throwIfAborted();
+  if (error.status === 404) return false;
+  const target = ownerTargetFailure(error);
+  if (target) throw refuse(target);
+  const detail = providerFailure(error, redact);
+  throw refuse(`Could not check for an existing production deployment. ${detail ? detail + '. ' : ''}Check the Cloudflare credentials and Worker access, then deploy again. Nothing was built or uploaded.`);
+ }
 }
 
 // What a real deploy of this checkout still needs from its owner, read from its
