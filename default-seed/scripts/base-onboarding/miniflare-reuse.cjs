@@ -3,8 +3,9 @@
 // SQL execution: `wrangler d1 migrations apply --local` starts one per migration,
 // about a second each on a quiet computer and over ten seconds at load 150, so a
 // first setup spends minutes to tens of minutes starting workerd. rer preloads this
-// file (NODE_OPTIONS --require) into a local migration command only. Inside
-// Wrangler's own CLI, a Miniflare built with the same options as the one it has
+// file (NODE_OPTIONS --require, miniflare-reuse.mjs) into the commands it runs and
+// the pinned rer it hands a checkout to. Only inside Wrangler's own CLI running a
+// `wrangler d1 …` command, a Miniflare built with the same options as the one it has
 // just disposed is that same instance: Wrangler still lists, splits and applies
 // each migration in its own transaction and writes its ledger row exactly as it
 // does without this file; only the workerd process is kept between executions,
@@ -19,7 +20,7 @@ let wrapped;
 
 Module._load = function (request, parent, isMain) {
  const exports = load.apply(this, arguments);
- if (request !== 'miniflare' || !wranglerCli.test(parent?.filename ?? '') || typeof exports?.Miniflare !== 'function') return exports;
+ if (request !== 'miniflare' || process.argv[2] !== 'd1' || !wranglerCli.test(parent?.filename ?? '') || typeof exports?.Miniflare !== 'function') return exports;
  wrapped ??= withReuse(exports);
  return wrapped;
 };

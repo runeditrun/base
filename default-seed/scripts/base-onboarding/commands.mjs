@@ -13,7 +13,7 @@ import { createProcessScope, inheritedScopeTokens, processScopeEnvironment } fro
 import { toolCommand } from './tool-command.mjs';
 import { isWranglerMigrationApply, wranglerMigrationView } from './migration-progress.mjs';
 import { labels } from './adapter-labels.mjs';
-import { fileURLToPath } from 'node:url';
+import { miniflareReuseEnv } from './miniflare-reuse.mjs';
 import { isWranglerQuery, wranglerQueryView, viteDiagnosticsView, archiveReceiptView } from './command-diagnostics-view.mjs';
 
 export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,filterViteWarnings=false,filterArchiveReceipts=false}={}) {
@@ -201,7 +201,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   async stop(child){await stopCommand(child);await captures.get(child)?.closed;const scope=captures.get(child)?.scope;if(![...managed].some(other=>captures.get(other).scope===scope)){const actions=cleanups.get(scope)??[];cleanups.delete(scope);for(const action of actions)await action();}},
   async run(label,command,args=[],options={}) {
    // A local migration command, the seed's own or Wrangler's, keeps one workerd for all its migrations (miniflare-reuse.cjs).
-   if(label===labels.migrate||isWranglerMigrationApply(command,args,{localOnly:true}))options={...options,env:withMiniflareReuse(options.env??process.env)};
+   if(label===labels.migrate||isWranglerMigrationApply(command,args,{localOnly:true}))options={...options,env:miniflareReuseEnv(options.env??process.env)};
    if(options.view)return runOnce(label,command,args,options);
    const log=redaction.redact(checkoutPath(options.cwd??process.cwd(),logPath));
    if(isWranglerQuery(command,args))return runOnce(label,command,args,{...options,view:()=>wranglerQueryView({log})});
@@ -235,9 +235,3 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
  };
 }
 
-const miniflareReuse=fileURLToPath(new URL('./miniflare-reuse.cjs',import.meta.url));
-function withMiniflareReuse(env){
- const preload=`--require ${JSON.stringify(miniflareReuse)}`;
- if(String(env.NODE_OPTIONS??'').includes(preload))return env;
- return {...env,NODE_OPTIONS:[env.NODE_OPTIONS,preload].filter(Boolean).join(' ')};
-}
