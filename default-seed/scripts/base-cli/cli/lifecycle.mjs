@@ -148,6 +148,8 @@ async function runLifecycle(project, options, out, deployRedaction) {
   const privateSettings = [...adapter.settings, '.rer/local/models.json', ...(project.privateInputs??[])];
   // What the tracked files held before setup, so deploy can tell setup's own writes from other edits.
   const untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
+  // The company's details go into the tracked files the app reads before it builds.
+  if (options.verb === 'setup' && project.company) project.company.summary = await (await import('./company-setup.mjs')).applyCompany(project, input, store);
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
    { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), helperPort: options.verb === 'setup' ? helperPorts(selected) : undefined, operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined });
@@ -172,12 +174,14 @@ async function runLifecycle(project, options, out, deployRedaction) {
    await rememberSetupAnswers(project, input);
    await rememberSetupWrites(project, untouched);
    const deployNeeds = await hostedNeeds(project);
-   if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}) });
+   const company = project.company?.summary;
+   if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}), ...(company ? { company: { applied: company.lines.applied, assumed: company.assumed, notTaken: company.notTaken, ...(company.opens ? { opens: company.opens } : {}) } } : {}) });
    else {
     const { checkoutPath } = await shared('step-failure.mjs');
     // One write, so the command-not-found guidance closes it once.
     out.human([`Setup complete: ${state.migrationsApplied ? `${state.migrationsApplied} migration${state.migrationsApplied === 1 ? '' : 's'} applied` : 'database already up to date'}, owner set up. Full output: ${store.redact(checkoutPath(project.root, store.logPath))}`,
      `RER_SETUP_READY ${url}`,
+     ...(company ? company.lines.text : []),
      `Next: ${rerInvocation()} dev opens ${url} signed in as the owner; first-run setup finishes at ${url}/setup. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
      ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
    }
