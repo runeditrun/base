@@ -29,9 +29,9 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // Resolve missing secrets before resource writes. Existing opaque values are retained unchanged.
   const secrets = await secretBindings(api,plan.worker,plan,env,Boolean(existing));
   const resources = await reconcileResources(api,plan,{create:createResources});
-  const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source.sha,'',artifact.main,artifact.assets.length > 0);
+  const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
-  const config = renderConfig(plan,resources,api.accountId,artifact.source.sha,fingerprint,artifact.main,artifact.assets.length > 0);
+  const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const bindings = bindingsFor(config,resources,plan);
   const namespaces = await durableNamespaces(api,plan);
   const migration = durableMigration(namespaces,existing);

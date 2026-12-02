@@ -3015,11 +3015,11 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "04c00364263322dec79d38ce394fec64198a79f8b94de8c44bfd482bbe9a0ef3"
+      "sha256": "2c25b6bf76ae6920994ea6016770ee9b65d31ec87e543c724256cda8e800f5c9"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
-      "sha256": "91ead1d25a1f181495ec93902780c0bbf340524c71c0660d47b14c5480e65c3e"
+      "sha256": "44b4a341bca697ea850413755307c1b4dc53bae5acc0ca8c65b4c7bcf9135527"
     },
     "modules/deploy-kit/asset-health.mjs": {
       "source": "modules/deploy-kit/asset-health.mjs",
@@ -3059,7 +3059,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "1a6da3d3e35f77daab535a8b7937966feda731f19fb93886d8be5855e9a14d1a"
+      "sha256": "269cbb1729d7d77a435c6e9a8f97dd0b76d026834c207acafe255c3af302faa2"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3163,7 +3163,7 @@
     },
     "modules/deploy-kit/prepare.mjs": {
       "source": "modules/deploy-kit/prepare.mjs",
-      "sha256": "4136bf1fe725c13be2262f22e89ac60b4a2388f8e0af0fe87fa791e7955e49ba"
+      "sha256": "890e2b126957a6e0d8582b47feb9a9f30e4236381006c62e2a7b0251c5fd975e"
     },
     "modules/deploy-kit/provider-transport.mjs": {
       "source": "modules/deploy-kit/provider-transport.mjs",
@@ -3203,7 +3203,7 @@
     },
     "modules/deploy-kit/render.mjs": {
       "source": "modules/deploy-kit/render.mjs",
-      "sha256": "53f83222dd20f1cfa4a4965ff2eb818f3b27dae114adaf977e453c8205cc2ab7"
+      "sha256": "2a8b1f9aec3b75fb8e93bc5550b534511da9646d7c98225bd006444690044404"
     },
     "modules/deploy-kit/resources.mjs": {
       "source": "modules/deploy-kit/resources.mjs",
@@ -3259,7 +3259,7 @@
     },
     "modules/deploy-kit/validation.mjs": {
       "source": "modules/deploy-kit/validation.mjs",
-      "sha256": "cb80979c7dd3b90ea743c5b1dd5bc992641e66384a43b2c6f0ebedbb2b51df29"
+      "sha256": "845942590d2f1e76dd10a9b554cb96f292ce5fcb6ebbfd7377d79cde15bce578"
     },
     "modules/deploy-kit/worker-limits.mjs": {
       "source": "modules/deploy-kit/worker-limits.mjs",

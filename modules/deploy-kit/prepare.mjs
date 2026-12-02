@@ -17,6 +17,12 @@ function run(argv, cwd, env) {
   try { return execFileSync(argv[0],argv.slice(1),{cwd,env,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15*60*1000,maxBuffer:1024*1024}); }
   catch { throw new Error('prepare-command-failed'); }
 }
+/** The product's released version, its package.json `version`, for /health (RER_DEPLOY_VERSION); none when it has none. */
+async function releasedVersion(product) {
+  const manifest = await regularBytes(join(product,'package.json'),1024*1024).then(bytes => JSON.parse(bytes),error => { if (error.code === 'ENOENT') return null; throw error; });
+  const version = manifest?.version;
+  return typeof version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(version) ? version : undefined;
+}
 export async function packageBuild({root,source,runIdentity,productDirectory = 'default-seed'}) {
   assert(productDirectory === '' || localPath(productDirectory), 'invalid-product-directory');
   const product = join(root,productDirectory);
@@ -37,7 +43,8 @@ export async function packageBuild({root,source,runIdentity,productDirectory = '
     const sql = (await regularBytes(join(directory,name),512000)).toString('utf8'); migrations.push({binding:'DB',name,sql,sha256:hash(sql)});
   }
   migrations = withRewrites(migrations, await readMigrationRewrites(product));
-  const artifact = {version:1,source,run:runIdentity,main,modules,assets,migrations,
+  const released = await releasedVersion(product);
+  const artifact = {version:1,source:{...source,...(released ? {version:released} : {})},run:runIdentity,main,modules,assets,migrations,
     ...(config.limits === undefined ? {} : {limits:config.limits})}; validateArtifact(artifact);
   return artifact;
 }

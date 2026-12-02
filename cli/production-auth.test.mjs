@@ -67,6 +67,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  delete process.env.CLOUDFLARE_ACCOUNT_ID;delete process.env.CLOUDFLARE_API_TOKEN;
  try { const first=await run();assert.equal(first.code,0,JSON.stringify(first.events)); }
  finally { Object.assign(process.env,{CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}); }
+ // The Worker carries the checkout's released version (package.json) beside its commit, for /health's version.
+ const vars=Object.fromEntries(f.provider.state.settings.bindings.filter(row=>row.type==='plain_text').map(row=>[row.name,row.text]));
+ assert.equal(vars.RER_DEPLOY_VERSION,'1.4.2');
+ assert.equal(vars.RER_DEPLOY_SOURCE,execFileSync('git',['rev-parse','HEAD'],{cwd:f.root,encoding:'utf8'}).trim());
  let writes=f.provider.state.writes.length;
  // A given sender is no conflict with the packaging's public default. The Worker holds MAIL_FROM, so the deploy keeps it
  // and names the one change that replaces it.
