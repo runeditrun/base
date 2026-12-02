@@ -11,7 +11,7 @@ import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
- // A pin older than a verb or flag given here would refuse it: this rer runs it (ownEntry).
+ // signin, size or refresh-base with a verb or flag the older pin lacks: this rer runs it (ownEntry).
  const own = await usesLauncherDeploy(target, args) ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
  const { entry, launcher } = own ? { entry: own } : dispatcher(target.root);
  process.argv = [process.argv[0], launcher ?? entry, ...args];

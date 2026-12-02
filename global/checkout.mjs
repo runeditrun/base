@@ -121,5 +121,5 @@ async function postdatesPin(location, [verb, ...args]) {
  catch { return false; }
  if (!theirs) return false;
  if (!theirs[verb]) return true;
- return args.some(arg => mine.includes(arg) && !theirs[verb].flags.includes(arg));
+ return args.some(arg => mine.includes(arg) && !(theirs[verb].flags ?? []).includes(arg));
 }
