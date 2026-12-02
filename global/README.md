@@ -322,8 +322,9 @@ The checkout’s `node_modules/.bin/rer` runs its installed pin.
 
 For `business run --grant G -- npx -y --cache CACHE @runeditrun/rer@VERSION …`,
 rer checks the local install and the selected npm exec cache for that exact
-launcher when PATH selects npm's own `npx`. A match runs its verified entry
-directly with Node, even when npm has pruned its registry metadata. Dependency
+launcher when PATH selects npm's own `npx` and its Node interpreter is already
+running rer. A match runs the verified entry directly with Node, even when npm
+has pruned its registry metadata. Dependency
 installers keep their own network settings. A Cloudflare grant's local setup, dry-run and preview share
 one job slot in the checkout's private `.seed/jobs` directory. Each checkout
 inherits the caller's load and memory limits.

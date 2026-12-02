@@ -64,11 +64,16 @@ export async function grantChildChecks(root) {
  const guardedPath = join(root, 'guarded-path');
  await mkdir(guardedPath);
  await writeFile(join(guardedPath, 'npx'), '#!/bin/sh\nexit 73\n', { mode: 0o700 });
- const byPath = await runChild(command, lease, {
+ const pathOptions = {
   source: { ...env, PATH: guardedPath + delimiter + env.PATH },
   output: { write: () => {} }, errors: { write: () => {} },
- });
+ };
+ const byPath = await runChild(command, lease, pathOptions);
  assert.equal(byPath.code, 73, 'the npx selected by PATH can still refuse the command');
+ await unlink(join(guardedPath, 'npx'));
+ await writeFile(join(guardedPath, 'node'), '#!/bin/sh\nexit 74\n', { mode: 0o700 });
+ const byNodePath = await runChild(command, lease, pathOptions);
+ assert.equal(byNodePath.code, 74, 'the Node interpreter selected by npx can still refuse the command');
  const first = { ...env }, second = { ...env }, same = { ...env, RER_JOBS_DIR: join(root, 'another-home', 'jobs') };
  await scopeCheckoutJobs(args, first);
  await scopeCheckoutJobs(['preview', '--cwd', sibling], second);
