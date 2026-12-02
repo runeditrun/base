@@ -1,4 +1,4 @@
-import { firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows } from '../first-run/row-images.mjs';
+import { firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows } from './first-run-rows.mjs';
 import { asciiFold } from './sqlite-tokens.mjs';
 import { all, quote, statement } from './storage.mjs';
 
