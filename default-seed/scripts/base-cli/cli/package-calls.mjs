@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 
 // A command line that runs a file of the vendored copy, and (in a JavaScript
 // file) a string literal naming one, as a spawn argument does.
-const vendoredCall = /\b(?:node|bash|sh)\s+(?:\.\/)?scripts\/(?:rer\.mjs|base-cli\/|base-onboarding\/)/;
+const vendoredCall = /\b(?:node|bash|sh)\s+(?:--\s+)?(?:\.\/)?scripts\/(?:rer\.mjs|base-cli\/|base-onboarding\/)/;
 const vendoredLiteral = /(['"`])(?:\.\/)?scripts\/(?:rer\.mjs|base-cli\/|base-onboarding\/)[^'"`\n]*\1/;
 const commentLine = /^\s*(?:#|\/\/|\/?\*)/;
 const jsFile = /\.(?:mjs|cjs|js)$/;

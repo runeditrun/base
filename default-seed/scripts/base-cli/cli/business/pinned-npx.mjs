@@ -32,6 +32,7 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
   if (arg === '-y' || arg === '--yes') continue;
   if (arg === '--cache' && command[index + 1]) { cache = command[++index]; continue; }
   if (arg.startsWith('--cache=') && arg.length > 8) { cache = arg.slice(8); continue; }
+  if (arg === '--') index++;
   break;
  }
  const spec = command[index];
@@ -60,7 +61,7 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
    await access(entry, constants.X_OK);
    // Use the current Node and the verified entry, in the caller's cwd. Only
    // resolving the launcher is offline. A seed installer retains its policy.
-   return { command: [process.execPath, entry, ...args], args, cache: resolve(cwd, cache) };
+   return { command: [process.execPath, '--', entry, ...args], args, cache: resolve(cwd, cache) };
   } catch (error) {
    if (!unavailable(error) && !(error instanceof SyntaxError)) throw error;
   }

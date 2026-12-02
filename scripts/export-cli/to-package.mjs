@@ -26,7 +26,7 @@ import { copyChecks, withoutCopyChecks } from './copy-checks.mjs';
 const run = promisify(execFile);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 // The exact text the vendored export writes as scripts/rer.mjs.
-const vendoredEntry = "#!/usr/bin/env node\nimport { main } from './base-cli/cli/main.mjs';\nprocess.exitCode = await main();\n";
+const vendoredEntry = "#!/usr/bin/env -S node --\nimport { main } from './base-cli/cli/main.mjs';\nprocess.exitCode = await main();\n";
 // Checkout folders that are not seed source: dependencies, build output and local state.
 const skipped = new Set(['node_modules', '.git', 'dist', '.wrangler', '.rer', '.seed', '.cache', '.state', '__pycache__', 'test-results', 'playwright-report']);
 const sourceFile = /\.(?:mjs|cjs|js|mts|cts|ts|tsx|jsx)$/;
@@ -64,7 +64,8 @@ async function localEdits(base, root) {
   }
   for (const path of Object.keys(recorded)) if (!actual.includes(path)) edits.push({ path: `${folder}/${path}`, change: 'removed', packagePath: prefix + path });
  }
- if (await readFile(join(root, 'scripts/rer.mjs'), 'utf8') !== vendoredEntry) edits.push({ path: 'scripts/rer.mjs', change: 'edited', note: 'a custom entry point: move what it adds into the seed (its adapter or own scripts), or upstream it' });
+ const entry = await readFile(join(root, 'scripts/rer.mjs'), 'utf8');
+ if (entry !== vendoredEntry && entry !== vendoredEntry.replace('env -S node --', 'env node')) edits.push({ path: 'scripts/rer.mjs', change: 'edited', note: 'a custom entry point: move what it adds into the seed (its adapter or own scripts), or upstream it' });
  return { edits, baseTests };
 }
 
@@ -147,7 +148,7 @@ function rewriteSource(text, file, { exportsMap, known, changes }) {
 }
 
 const packageScript = command => command
- .replace(/\bnode\s+(?:\.\/)?scripts\/rer\.mjs\b/g, 'rer')
+ .replace(/\bnode\s+(?:--\s+)?(?:\.\/)?scripts\/rer\.mjs\b/g, 'rer')
  .replace(/\bnode\s+(?:\.\/)?scripts\/base-onboarding\/queued-entry\.mjs\b/g, 'rer queue')
  .replace(/(?:\.\/)?scripts\/base-onboarding\//g, `node_modules/${packageName}/onboarding/`)
  .replace(/(?:\.\/)?scripts\/base-cli\//g, `node_modules/${packageName}/`);
@@ -213,7 +214,10 @@ export async function toPackage(base, root, { version, log = text => process.std
 
  const operations = structuredClone(descriptor), argvChanged = [];
  for (const [verb, command] of Object.entries(operations.commands ?? {})) {
-  if (command.argv?.[0] === 'node' && command.argv[1] === 'scripts/rer.mjs') { command.argv = ['rer', ...command.argv.slice(2)]; argvChanged.push(verb); }
+  if (command.argv?.[0] === 'node') {
+   const script = command.argv[1] === '--' ? 2 : 1;
+   if (command.argv[script] === 'scripts/rer.mjs') { command.argv = ['rer', ...command.argv.slice(script + 1)]; argvChanged.push(verb); }
+  }
   if (Array.isArray(command.inputs)) command.inputs = [...new Set(command.inputs.map(input => packagePath(input) === undefined && !copyChecks.includes(input) ? input : 'package.json'))];
  }
 
