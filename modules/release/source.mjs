@@ -7,14 +7,46 @@ import { resolve, dirname, relative, isAbsolute } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { testSummary } from './test-summary.mjs';
 
-export function git(repo, ...args) {
+function run(repo, args, input) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   Object.assign(env, { GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_GRAFT_FILE: '/dev/null' });
   try {
     return execFileSync('git', ['--no-replace-objects', '-c', 'core.useReplaceRefs=false', '-c', 'core.hooksPath=/dev/null', '-C', repo, ...args],
-      { env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 128 * 1024 * 1024 });
+      { env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 128 * 1024 * 1024 });
   } catch { throw Error('Git source operation failed'); }
+}
+
+export function git(repo, ...args) { return run(repo, args); }
+
+// A release reads every committed file several times (hashes, placeholder
+// marks, the publication tree). One git process per read cost a seed of ~1,500
+// files 15 minutes to hours on a loaded machine, so the locally present blobs
+// are read once, in batches of at most 64 MiB, and served from memory.
+const BATCH_BYTES = 64 * 1024 * 1024;
+function presentBlobs(repo, oids) {
+  const blobs = new Map();
+  if (!oids.length) return blobs;
+  const sizes = run(repo, ['cat-file', '--batch-check'], oids.join('\n') + '\n').toString().trim().split('\n').map(line => line.split(' '));
+  let chunk = [], total = 0;
+  const flush = () => {
+    if (!chunk.length) return;
+    const output = run(repo, ['cat-file', '--batch'], chunk.join('\n') + '\n');
+    for (let at = 0; at < output.length;) {
+      const end = output.indexOf(10, at), [oid, type, size] = output.subarray(at, end).toString().split(' ');
+      if (type !== 'blob' || !/^\d+$/.test(size)) throw Error('Git source operation failed');
+      blobs.set(oid, output.subarray(end + 1, end + 1 + Number(size)));
+      at = end + 2 + Number(size);
+    }
+    chunk = []; total = 0;
+  };
+  for (const [oid, type, size] of sizes) {
+    if (type !== 'blob') continue;
+    if (chunk.length && total + Number(size) > BATCH_BYTES) flush();
+    chunk.push(oid); total += Number(size);
+  }
+  flush();
+  return blobs;
 }
 
 export function committedSource(repo, ref, { hydrateFrom } = {}) {
@@ -29,14 +61,18 @@ export function committedSource(repo, ref, { hydrateFrom } = {}) {
     if (!path || path.split('/').some(part => ['', '.', '..', '.git'].includes(part)) || path.includes('\\')) throw Error('Unsafe Git tree path');
     return [path, { mode, type, oid }];
   }));
+  const ordinary = entry => entry?.type === 'blob' && ['100644', '100755'].includes(entry.mode);
+  let blobs;
   const bytes = path => {
     const entry = entries.get(path);
-    if (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) throw Error('Release input must be a committed ordinary file');
-    if (hydrateFrom) {
-      try { git(repo, 'cat-file', '-e', entry.oid); }
-      catch { git(repo, 'fetch', '--no-tags', hydrateFrom, entry.oid); }
+    if (!ordinary(entry)) throw Error('Release input must be a committed ordinary file');
+    blobs ??= presentBlobs(repo, [...new Set([...entries.values()].filter(ordinary).map(item => item.oid))]);
+    if (!blobs.has(entry.oid)) {
+      if (!hydrateFrom) throw Error('Git source operation failed');
+      git(repo, 'fetch', '--no-tags', hydrateFrom, entry.oid);
+      blobs.set(entry.oid, git(repo, 'cat-file', 'blob', entry.oid));
     }
-    return git(repo, 'cat-file', 'blob', entry.oid);
+    return Buffer.from(blobs.get(entry.oid));
   };
   const seed = JSON.parse(bytes('seed.json'));
   const release = entries.has('RELEASE.json') ? JSON.parse(bytes('RELEASE.json')) : {};
