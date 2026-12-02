@@ -40,6 +40,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Report Base copy inventory drift
+        if: ${{ hashFiles('base-copies.json') != '' }}
+        run: |
+          report="$RUNNER_TEMP/verify-base.json"
+          if node scripts/edition-authoring/cli.mjs verify-base --offline > "$report"; then
+            echo 'Base copy inventory matches the checkout.'
+          else
+            echo '::warning file=base-copies.json::Base copy inventory could not be verified. Review the paths below and refresh from the pinned Base source before publication.'
+            jq -r '.drift[]? | "  \(.kind) \(.path | @json)"' "$report" || true
+          fi
       - name: Check reusable workflow permissions
         run: node scripts/verify-ci.mjs --check-workflows
       - name: Look up complete nightly marker

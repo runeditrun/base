@@ -1811,7 +1811,7 @@
     },
     "edition-authoring/base-copies.mjs": {
       "source": "edition-authoring/base-copies.mjs",
-      "sha256": "081f89bf5ff98cbb620d05a53912138f03f5298099fd520665c413fa5d451ec5"
+      "sha256": "7bf93cfa5f5fcb22d1bce5d5395b3b90bf37f17f9cdc79f80cb1d30b95d5b59a"
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
