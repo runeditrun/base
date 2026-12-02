@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '../base-onboarding/operator-installer.mjs';
 import { selectLocalState } from '../base-onboarding/local/state.mjs';
@@ -14,7 +14,11 @@ const lifecycle = operatorInstaller({
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  const path = join(root, 'src/branding.json');
+  const brand = JSON.parse(await readFile(path, 'utf8'));
+  if (input.APP_NAME !== undefined) brand.name = input.APP_NAME;
+  if (input.PRIMARY_COLOR !== undefined) brand.primaryColor = input.PRIMARY_COLOR;
+  await writeFile(path, JSON.stringify(brand, null, 2) + '\n');
  },
 });
 export const adapter = lifecycle;

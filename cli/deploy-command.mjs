@@ -140,7 +140,10 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(uncommitted?.paths.length ? { uncommitted: uncommitted.paths } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
- const deploy = await pinnedOwnerController(root, adapter.deploy)
+ const routed = await pinnedOwnerController(root, adapter.deploy);
+ if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
+  throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
+ const deploy = routed
   ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
   : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
+
 ## 0.2.178
 
 Signed: Run Edit Run fleet, 2026-12-02.

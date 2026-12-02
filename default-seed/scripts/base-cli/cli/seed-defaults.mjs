@@ -99,20 +99,30 @@ function seedDefaultsMessage(found, again, warning) {
  const setup = `${rerInvocation()} setup --answers FILE --non-interactive`;
  const heading = warning ? 'These company setup fields still use the seed defaults:' : 'Production needs these company set-up answers:';
  return [heading,
-  ...found.map(item => `- ${item.line}: set it with ${setup}, FILE holding ${item.set}`),
-  ...(warning ? [`To change these settings, run ${setup} before ${again}. Add --allow-seed-defaults to suppress this notice.`] : [
+  ...found.map(item => item.input ? `- ${item.line}: set a company name in ${item.input}`
+   : `- ${item.line}: set it with ${setup}, FILE holding ${item.set}`),
+  ...(warning ? ['Add --allow-seed-defaults to suppress this notice.'] : [
    `Answer them in one owner-only JSON file (chmod 600 FILE), run that setup, then deploy again: ${again}`,
    `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`])].join('\n');
 }
 
-export async function refuseSeedDefaults(project, options, out) {
+export async function refuseSeedDefaults(project, options, out, brand) {
  if ((options.environment ?? 'production') !== 'production' || options.allowSeedDefaults || !project.setupSeed) return;
  const { deployAgain } = await import('./deploy-inputs.mjs');
  const answers = await heldAnswers(project, project.setupSeed);
+ const input = `${options.envFile}.brand.json`;
+ const display = brand ? (await companyFields(project.setupSeed.manifest.fields)).filter(({ role }) => role === 'name').map(({ field }) => field.name) : [];
+ for (const name of display) answers[name] = brand.name;
  const found = await seedDefaults(project.root, project.setupSeed.manifest, answers, name => project.setupSeed.model.fieldVisible(name, answers));
+ if (brand) {
+  const own = await seedName(project.root) ?? project.setupSeed.manifest.title;
+  for (const answer of found) if (!answer.firstRunKeys && display.includes(answer.name)) answer.input = input;
+  if (plain(brand.name) === plain(own) && !found.some(answer => answer.input))
+   found.push({ name: 'name', input, line: `${JSON.stringify(brand.name)} is the seed's own name` });
+ }
  if (!found.length) return;
  const warning = !found.some(item => item.firstRunKeys);
- const message = seedDefaultsMessage(found, deployAgain(warning ? { ...options, dryRun: false } : options), warning);
+ const message = seedDefaultsMessage(found, deployAgain(options), warning);
  const names = found.flatMap(item => item.firstRunKeys ?? item.name);
  if (!warning) throw new RerError('seed_defaults', message, 4, { seedDefaults: names });
  if (options.json) out.event('warning', { code: 'seed_defaults', names, message }); else out.progress(`${message}\n`);

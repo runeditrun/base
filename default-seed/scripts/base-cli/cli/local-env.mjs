@@ -11,14 +11,14 @@ const switches = { CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', CLOUDFLARE_IN
 // the checkout's local settings files moved aside (restored afterwards, or by the
 // next operation after a hard kill) and those Wrangler sources switched off, so
 // no bundler can copy local credentials into what is uploaded.
-export async function withoutLocalSettings(root, { settings = [], operationToken } = {}, action) {
+export async function withoutLocalSettings(root, { settings = [], operationToken, replacements } = {}, action) {
  const { withoutLocalVariables } = await shared('local/build.mjs');
  const saved = Object.fromEntries(Object.keys(switches).map(key => [key, process.env[key]]));
  return withoutLocalVariables(root, async () => {
   Object.assign(process.env, switches);
   try { return await action(); }
   finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
- }, { nested: operationToken, settings: ['.dev.vars', '.dev.vars.previous', ...(Array.isArray(settings) ? settings : []).filter(path => typeof path === 'string')] });
+ }, { nested: operationToken, replacements, settings: ['.dev.vars', '.dev.vars.previous', ...(Array.isArray(settings) ? settings : []).filter(path => typeof path === 'string')] });
 }
 
 // rer build and rer deploy refuse build output that holds a local settings file,

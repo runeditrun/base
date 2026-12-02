@@ -14,6 +14,13 @@ test('sign-in serves the installation mark, colour and wording beside its name a
   assert.match(html, /<span data-rer-name>Harbour &lt;Teams&gt; &amp; Co<\/span>/);
   assert.match(response.headers.get('content-security-policy'), /(?:^|;) img-src 'self'(?:;|$)/);
 
+  const logoUrl = 'https://assets.example.com/logo.svg?variant=light&size=32';
+  const withLogo = await runtime(t, { providers: [], fakes: [], core: { branding: { ...branding, logoUrl, theme: '/rer-theme.css' } } });
+  const logo = await withLogo.call('/signin');
+  assert.equal(logo.status, 200);
+  assert.match(await logo.text(), /src="https:\/\/assets\.example\.com\/logo\.svg\?variant=light&amp;size=32"[^>]*referrerpolicy="no-referrer"/);
+  assert.match(logo.headers.get('content-security-policy'), /img-src 'self' https:\/\/assets\.example\.com(?:;|$)/);
+
   const config = { origin: 'https://app.example', OWNER_EMAIL: 'owner@example.com', SESSION_SECRET: 'test-only-branding-session-secret' };
   const create = mark => createOperatorAuth({ db: {}, clientIp: () => '192.0.2.1', config: { ...config, branding: { ...branding, mark } } });
   const presentation = create(branding.mark).presentation;

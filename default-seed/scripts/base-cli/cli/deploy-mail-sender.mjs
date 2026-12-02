@@ -36,7 +36,7 @@ export async function deployMailSender(input) {
  input.report(`No mail sender from Run Edit Run: ${reason}. Continuing with this seed's own mail settings. This release asks for a sender only on its first deploy.`);
 }
 
-async function businessSender({ root, declaration, declarationPath, env, options, name, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
+async function businessSender({ root, declaration, declarationPath, env, options, name, brandName, ownerEmail, localOnlyKeys, report, addSecret, credentialNames, businessConnection, firstDeployOnly = false }) {
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const relay = relayDeclarations(declaration);
  if (options.dryRun || relay.some(item => !item)) return;
@@ -71,7 +71,7 @@ async function businessSender({ root, declaration, declarationPath, env, options
  if (!credential) return { off: `this computer's Business credential is missing` };
  const address = publicOrigin(declaration, env) ?? origin;
  if (!address) return holdsKey ? undefined : { off: 'this deploy has no https address yet; set its public origin and deploy again' };
- const tools = senderNames(name, await installationName(root), environment);
+ const tools = senderNames(name, brandName ?? await installationName(root), environment);
  let door, handover;
  try {
   ({ door, result: handover } = await businessConnection.readHandover());
