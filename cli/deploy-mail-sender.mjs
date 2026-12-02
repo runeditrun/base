@@ -14,6 +14,10 @@ import { installationName, senderNames } from './deploy-mail-sender-name.mjs';
 // connected to a Business, gets the sender a Business tool gets from the door's mail.sender. The relay mails only the
 // Business owner's verified address. The key goes only into this run's environment and so to the Worker's secret.
 const RELAY = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'];
+// The rest of mail.sender's answer, when the platform gives it: the text relay and the subscribe form's Turnstile sitekey,
+// without which a seed can mail only the owner (its visitors are confirmed only through the relay's subscriber calls).
+// The deploy kit declares each as given (mail-inputs.mjs), so a seed that does not read one is unaffected.
+const EXTRA = ['TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY'];
 // Any of these supplied means the person chose their own mail, and rer leaves it to them.
 const CHOSEN = [...RELAY, 'SENDGRID_API_KEY', 'RESEND_API_KEY', 'MAIL_PROVIDER_API_KEY', 'MAIL_ACCOUNT_ID'];
 const present = value => typeof value === 'string' && Boolean(value.trim());
@@ -125,7 +129,10 @@ async function businessSender({ root, declaration, declarationPath, env, options
  await rememberMailBusiness(root, environment, business.businessId);
  report(`Mail: ${tool} sends through Run Edit Run's relay, to the Business owner's verified address only. Its key goes to this Worker's MAIL_API_KEY secret and nowhere else.`);
  for (const old of earlier) report(`Mail: this Worker's earlier sender "${old}" is still listed on the Business and no longer used. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${old}"`)}.`);
- return { values: Object.fromEntries(relay.map(item => [item.environment, given[item.binding]])), replace: RELAY.filter(binding => liveSecrets.includes(binding)), tool, settings: sender.settings };
+ const extras = EXTRA.filter(binding => present(given[binding]));
+ const environmentOf = binding => secrets.find(item => item?.binding === binding)?.environment ?? binding;
+ return { values: Object.fromEntries([...relay.map(item => [item.environment, given[item.binding]]), ...extras.map(binding => [environmentOf(binding), given[binding]])]),
+  replace: [...RELAY, ...extras].filter(binding => liveSecrets.includes(binding)), tool, settings: sender.settings };
 }
 
 const refused = (result, otherwise) => toolRefusal(result).message ?? otherwise;
