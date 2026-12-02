@@ -14,9 +14,13 @@ export function advertisedOrigin(output, label = 'Ready on') {
 // once the runtime owns its socket, its request URL supplies the actual port.
 // Keep the configured protocol/hostname and explicit Host headers, so tests
 // still exercise application origin and Host admission rather than bypass it.
+// A request body the Worker refused without reading is drained before the
+// response leaves: local workerd otherwise closes that keep-alive connection,
+// and Wrangler's dev proxy can send the next request onto it, which it answers
+// as a 500 "Network connection lost" (a GET is retried, a POST is not).
 export function listenerEntry(specifier) {
   return `import worker from ${JSON.stringify(specifier)};
-export default { ...worker, fetch(request, env, execution) {
+export default { ...worker, async fetch(request, env, execution) {
   if (env.AUTH_ORIGIN && new URL(env.AUTH_ORIGIN).port === '0') {
     const origin = new URL(env.AUTH_ORIGIN);
     origin.port = new URL(request.url).port;
@@ -24,7 +28,10 @@ export default { ...worker, fetch(request, env, execution) {
   }
   const headers = new Headers(request.headers);
   if (!headers.has('host')) headers.set('host', new URL(request.url).host);
-  return worker.fetch(new Request(request, { headers }), env, execution);
+  const forwarded = new Request(request, { headers });
+  const response = await worker.fetch(forwarded, env, execution);
+  if (forwarded.body && !forwarded.bodyUsed) await forwarded.arrayBuffer();
+  return response;
 } };`
 }
 
