@@ -1,8 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.2.179
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A deploy takes the installation's brand from beside its env file
 
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
+
+### A restore crosses a migration that copied a column only to add a CHECK
+
+- An archive made before a migration that rebuilds a table only to add a CHECK constraint to a column (a direct, contiguous single-migration copy) now restores into the upgraded installation. Every other difference is still refused. Platter's first-release import restores 70 of 70 archived cells with no foreign-key failures, where pin 0.2.161 refuses at 0069.
+
+### A connected deploy gives the Worker the rest of the relay's answer
+
+- A connected `rer deploy` now forwards `TEXT_RELAY_URL` and `MAIL_SUBSCRIBE_SITE_KEY` from the Business's mail sender beside the four relay settings, when the platform gives them. Before, they were dropped, so a Business-tool Worker could mail only its owner and Mango could confirm no visitor. A seed that does not read them is unaffected.
 
 ## 0.2.178
 
