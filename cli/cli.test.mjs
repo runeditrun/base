@@ -41,13 +41,13 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  assert.deepEqual(await readdir(root),['OPERATIONS.json']);
  // rer clone, also outside a checkout: the catalogue's release at its tag, its commit checked, never under a dot folder.
  const cloned = await mkdtemp(join(tmpdir(), 'rer-clone-')); t.after(() => rm(cloned, { recursive: true, force: true }));
- const source = join(cloned, 'source'), work = join(cloned, 'company'), git = (...args) => spawnSync('git', args, { cwd: source, encoding: 'utf8' });
+ const source = join(cloned, 'source'), work = join(cloned, 'company'), git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8' });
  await mkdir(source); await mkdir(work);
  await writeFile(join(source, 'seed.json'), JSON.stringify({ id: 'shop', name: 'Shop' }));
  await writeFile(join(source, 'rer-setup.json'), JSON.stringify({ fields: [
   { name: 'APP_NAME', label: 'Application name', kind: 'text', required: true, default: 'Shop' },
   { name: 'SESSION_SECRET', label: 'Session secret', kind: 'secret', required: true, generate: 'hex' }] }));
- git('init', '-q'); git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'release'); git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0');
+ git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
  const commit = git('rev-parse', 'HEAD').stdout.trim();
  const catalogue = async revision => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version: '1.0.0',
   releasePin: { repository: pathToFileURL(source).href, tag: 'v1.0.0' }, releaseProvenance: { tag: 'v1.0.0', revision } }] })); };
