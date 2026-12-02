@@ -6,6 +6,7 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 ### A deploy takes the installation's brand from beside its env file
 
+- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
 
 ### A restore crosses a migration that copied a column only to add a CHECK
