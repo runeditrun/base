@@ -48,9 +48,18 @@ function edges(source, filename) {
       if (['ImportNamespaceSpecifier', 'ImportDefaultSpecifier'].includes(item.type)) moduleNamespaces.add(item.local.name);
     }
   }
+  // createRequire(<a path another loader resolved>) loads from inside that
+  // package (wrangler's own miniflare), not from this module's dependencies.
+  const packageAnchors = new Set();
+  const resolved = node => {
+    node = unwrap(node);
+    const callee = call(node) && unwrap(node.callee);
+    return member(callee) && property(callee) === 'resolve' && requireFunction(callee.object);
+  };
+  const packageAnchored = node => identifier(unwrap(node), packageAnchors) || resolved(node);
   const requireFunction = node => {
     node = unwrap(node);
-    return identifier(node, loaders) || call(node) && (factory(node.callee) || member(node.callee) && property(node.callee) === 'bind' && requireFunction(node.callee.object)) || member(node) && property(node) === 'require' && node.object?.type === 'Identifier' && node.object.name === 'module';
+    return identifier(node, loaders) || call(node) && (factory(node.callee) && !packageAnchored(node.arguments[0]) || member(node.callee) && property(node.callee) === 'bind' && requireFunction(node.callee.object)) || member(node) && property(node) === 'require' && node.object?.type === 'Identifier' && node.object.name === 'module';
   };
   const factory = node => {
     node = unwrap(node);
@@ -64,7 +73,8 @@ function edges(source, filename) {
     for (const node of all) if (node.type === 'VariableDeclarator') {
       const init = unwrap(node.init);
       if (node.id.type === 'Identifier') {
-        if (requireFunction(init) || call(init) && factory(init.callee)) add(loaders, node.id.name);
+        if (requireFunction(init) || call(init) && factory(init.callee) && !packageAnchored(init.arguments[0])) add(loaders, node.id.name);
+        if (resolved(init)) add(packageAnchors, node.id.name);
         if (factory(init)) add(factories, node.id.name);
         if (moduleRequest(init)) add(moduleNamespaces, node.id.name);
       } else if (node.id.type === 'ObjectPattern' && moduleRequest(init)) {

@@ -74,6 +74,26 @@ commands as `rer pnpm ARGS` (a pin update:
 `rer pnpm add -D -E @runeditrun/rer@VERSION`): it uses the pnpm and Node the
 project pins and the pnpm store its dependencies link from.
 
+A pin update also moves the vendored agent door. The pinned rer checks the door
+against its own Base commit, so an older `src/modules/agent-door` copy fails
+conformance (rer 0.2.153 and later refuse a copy older than Base d2b8df88 with
+`BASE-AGENT-004.8.unbound`). After the pin update, refresh only that copy to the
+Base commit behind the new pin:
+
+```sh
+git clone --filter=blob:none https://github.com/runeditrun/base.git ../base
+rer refresh-base --ref "$(git -C ../base rev-parse 'rer-vVERSION^{commit}')" --base ../base --copy src/modules/agent-door
+```
+
+Every other Base copy and all seed-owned code stay as they are; refresh refuses
+rather than overwrite a local edit or an applied migration. When the door needs
+a newer file from another recorded copy, refresh names it: repeat with that
+`--copy` added. When the move crosses a schema step, refresh stops and names the
+migration the seed owes with its guide: add that SQL as a new numbered
+migration, list any new table wherever the seed classifies its tables (erasure
+or portability inventory), and repeat with the printed `--edition-migration`
+consent. Then re-lock (below) and run `rer verify`.
+
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. With dev identity, `dev` prints `RER_OPEN`: open it on this computer
 and the app opens signed in as the owner at `/setup` (`dev --as PERSONA` or

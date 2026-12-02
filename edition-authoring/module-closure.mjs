@@ -43,7 +43,8 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
   for (const plan of plans) {
     for (const target of Object.keys(plan.copy.files)) recorded.set(target, plan);
     for (const [source, entry] of plan.sources) enqueue(plan, source, entry);
-    for (const target of Object.keys(plan.copy.adapted ?? {})) enqueue(plan, plan.copy.originPath + target.slice(plan.copy.path.length), null, true);
+    // A copy left out of refresh-base --copy keeps its adaptations unvisited.
+    if (!plan.frozen) for (const target of Object.keys(plan.copy.adapted ?? {})) enqueue(plan, plan.copy.originPath + target.slice(plan.copy.path.length), null, true);
   }
   const directoryAdditions = new Set([...planned].filter(([target, {plan}]) => !Object.hasOwn(plan.copy.files, target) && !tree.has(plan.copy.originPath)).map(([target]) => target));
   const packageRoots = new Set([...planned.keys()].filter(target => !directoryAdditions.has(target)));
@@ -98,6 +99,9 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
     if (physical.stat && !index.has(target)) refuse(target, 'existing file has no Base copy record or Git index entry', `git add -f -- ${quote(target)}`);
     let plan = plans.find(plan => inside(target, plan.copy.path));
     if (plan && mapped(source, plan.copy) !== target) refuse(target, 'conflicting directory mapping', '${EDITOR:-vi} base-copies.json');
+    // One copy never mixes revisions: a copy left out of --copy that must gain
+    // a Base file joins the refresh instead.
+    if (plan?.frozen) throw Error(`Cannot refresh module ${target}: Base ${source} at ${revision} is needed by the selected copies and belongs to the copy ${plan.copy.path}, which stays at ${plan.copy.revision}. Repeat refresh-base with --copy ${quote(plan.copy.path)} added; no files were refreshed.`);
     if (!plan) {
       if (plans.some(plan => inside(plan.copy.path, target))) refuse(target, 'overlapping copy mapping', '${EDITOR:-vi} base-copies.json');
       plan = {copy: {path: target, originPath: source, revision, files: {}, modes: {}}, sources: [], removed: []};
