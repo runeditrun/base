@@ -17,8 +17,8 @@ objects fail closed. This establishes authorization at validation time; later
 ref movement cannot change the immutable source checked out for execution.
 
 Only the dependent execution and receipt jobs attach to `live-proof` or `stage`.
-The owner must configure deployment branch policies for main and release tags,
-and enter Environment secrets (Q-0-0007):
+The authorized release operator configures deployment branch policies for main and release tags,
+and supplies the required Environment secrets (Q-0-0007):
 
 - `CF_THROWAWAY_API_TOKEN`
 - `CF_THROWAWAY_ACCOUNT_ID`

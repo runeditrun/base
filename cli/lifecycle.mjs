@@ -150,7 +150,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
   if (['export', 'import'].includes(options.verb)) return await transfer(project, options, signal, { store, operationToken: operation.token });
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
-   const link = async (origin, appSetupToken) => linkDependencies({project,input:project.setupSeed?await savedSetupAnswers(project,project.setupSeed.model):undefined,origin,store,signal,appSetupToken});
+   const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed?await savedSetupAnswers(project,project.setupSeed.model):undefined,origin,store,signal,appSetupToken,signin});
    return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
@@ -200,7 +200,7 @@ async function runLifecycle(project, options, out, deployRedaction) {
      ...(committed ? [setupCommitLine(committed, rerInvocation())] : []),
      // What this run proved, so nobody starts it a second time to prove it again before a deploy.
      `This proved it on this computer: it built, its database is migrated, it started and answered its health check, and its first owner was claimed. If you have not changed its code, nothing more needs to run here before ${rerInvocation()} deploy, which builds it again, applies its migrations there and checks its health live.`,
-     `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner; first-run setup finishes at ${url}/setup. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
+     `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner. For editions with their own first-run form, use the company's answers at ${url}/setup before handing over. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
      ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
    }
   } else if (options.verb !== 'build') throw refuse('The requested first-party capability is unavailable.');
@@ -263,8 +263,8 @@ async function installStepError(error, store, root) {
 // Under the local operation, before the app starts: the zero-setup owner's
 // row and saved owner setting become the real owner's, and one line says so.
 async function replaceOwner(project, options, out) {
- const { from, to } = project.ownerReplacement, { replaceLocalOwner } = await shared('local/owner.mjs');
- await replaceLocalOwner(project.root, from, to, message => refuse(message));
+ const { from, to, displayName } = project.ownerReplacement, { replaceLocalOwner } = await shared('local/owner.mjs');
+ await replaceLocalOwner(project.root, from, to, message => refuse(message), displayName);
  const secrets = project.adapter.hooks?.secrets, key = localSettingKeys(project).email;
  if (secrets) {
   const { readSettings, replaceSavedSetting } = await shared('adapter-settings.mjs');

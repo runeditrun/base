@@ -21,7 +21,7 @@ test('an archive made before later additive migrations restores into the upgrade
 
  await writeFile(migration('1000_later.sql'), additive);
  await seed.run(['reset', '--yes']);
- const restored = (await seed.run(['import', '--input', 'exports/older.rer', '--yes'])).at(-1);
+ const restored = (await seed.run(['import', '--input', 'exports/older.rer'])).at(-1);
  assert.deepEqual(restored.bridged.migrations, ['1000_later.sql']);
  assert.deepEqual(restored.bridged.tables, ['later_notes']);
  assert.deepEqual(restored.bridged.columns, { computed_entries: ['priority'] });
@@ -96,7 +96,7 @@ test('an archive made before later additive migrations restores into the upgrade
  const occupied = await seed.run(['import', '--input', 'exports/settings.rer', '--yes'], 4);
  const refusal=occupied.find(event => event.event === 'error').message;
  assert.match(refusal,/empty installation/);
- assert.match(refusal, /\breset --yes and [^\n]+\bimport --input exports\/settings\.rer --yes\b/);
+ assert.match(refusal, /\breset --yes and [^\n]+\bimport --input exports\/settings\.rer again\./);
  assert.doesNotMatch(refusal,/app_settings/);
  assert.deepEqual((await seed.data(settings))[0].results, [{ key: 'currency', value: 'USD' }, { key: 'locale', value: 'en-AU' }, defaults[1]]);
 });

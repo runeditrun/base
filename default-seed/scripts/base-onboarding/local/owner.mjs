@@ -52,14 +52,14 @@ export async function assertLocalOwner(root,email,failure=message=>Error(message
 // The placeholder owner's own row takes the real owner's address, so every
 // record that names the owner by id stays theirs. Its version moves on, which
 // retires sign-in links issued to the placeholder.
-export async function replaceLocalOwner(root,from,to,failure=message=>Error(message)){
+export async function replaceLocalOwner(root,from,to,failure=message=>Error(message),displayName){
  for(const path of await databases(root)){
   const db=await openDatabase(path);
   try{
    const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
    if(!tables.has('oa_operators'))continue;
    if(db.prepare('SELECT 1 FROM oa_operators WHERE lower(email)=lower(?) AND lower(email)<>lower(?)').get(to,from))throw failure(`${safeOwner(to)} already has an account in the local database, so the zero-setup owner ${safeOwner(from)} was kept. Run ${rerInvocation()} setup --owner-email ${safeOwner(from)}, or back up data and run ${rerInvocation()} reset --yes.`);
-   db.prepare("UPDATE oa_operators SET email=?,version=version+1 WHERE lower(email)=lower(?) AND role='owner' AND status='active'").run(to,from);
+   db.prepare("UPDATE oa_operators SET email=?,display_name=coalesce(?,display_name),version=version+1 WHERE lower(email)=lower(?) AND role='owner' AND status='active'").run(to,displayName??null,from);
   }finally{db.close();}
  }
 }

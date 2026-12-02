@@ -9,7 +9,7 @@ export { importDoorSchema, importDoorApplyFailureMigration, importDoorScopesMigr
 export { writeImportDoorSettings, readImportDoorHistory, enableDoorAtFirstClaim } from './authority.ts';
 export { createImportOperatorHandler } from './operator.ts';
 
-/** Grant mount: disabled until a trusted key ring and explicit opt-in exist. */
+/** Grant mount: requires a trusted key ring and the installation’s effective setting. */
 export function createImportDoorHandler(options: ImportDoorOptions): (request: Request)=>Promise<Response|null> {
   if (options.installationId !== undefined && (typeof options.installationId !== 'string' || !options.installationId.trim())) throw new DoorError('invalid_configuration',503);
   if (options.source === undefined) runtimeOptions(options);

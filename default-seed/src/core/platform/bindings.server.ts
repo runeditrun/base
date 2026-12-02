@@ -7,6 +7,9 @@ export interface Bindings {
   ASSETS?: Fetcher
   /** Reference people files; only the people routes require it. */
   FILES?: R2Bucket
+  RER_REVIEW_FIRST_RUN?: string
+  RER_IMPORT_DOOR?: string
+  RER_REVIEW_IMPORTS?: string
   OWNER_EMAIL: string
   SESSION_SECRET: string
   INSTALLATION_KEY?: string

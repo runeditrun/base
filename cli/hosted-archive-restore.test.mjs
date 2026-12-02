@@ -40,7 +40,7 @@ const recordsFile = ['020_records.sql', 'CREATE TABLE restore_records (id TEXT P
 const retainedRow = { id: 'synthetic-retained-record' };
 const insert = `INSERT INTO restore_records VALUES ('${retainedRow.id}');`;
 const records = async seed => (await seed.data('SELECT id FROM restore_records'))[0].results;
-const restore = ['import', '--input', 'exports/backup.rer', '--yes', '--non-interactive'];
+const restore = ['import', '--input', 'exports/backup.rer', '--non-interactive'];
 const policy = { product: 'synthetic/restore' };
 
 function nativeHistory(files) {

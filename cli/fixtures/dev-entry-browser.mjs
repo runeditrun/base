@@ -22,11 +22,8 @@ export async function devEntryBrowser(ready) {
     const session = await (await context.request.get(ready.url + '/auth/session')).json();
     assert.equal(session.operator.email, 'migration-owner@example.test');
     assert.equal(session.kind, 'dev');
-    if (new URL(page.url()).pathname === '/setup') {
-     await page.getByRole('checkbox').check();
-     await page.getByRole('button', { name: 'Finish setup', exact: true }).click();
-     await page.waitForURL(ready.url + '/app');
-    }
+    await page.waitForURL(ready.url + '/app');
+    assert.equal(await page.getByRole('button', { name: 'Finish setup' }).count(), 0);
     assert.equal(new URL(page.url()).hash, '');
     if (evidence) await page.screenshot({ path: join(evidence, `owner-app-${width}.png`), fullPage: true });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'owner screen fits the viewport');

@@ -7,8 +7,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
@@ -180,7 +179,7 @@ Use `rer export` / `rer import` to back up and restore this installation. This
 is separate from bringing records in through the reviewed import door. Archive
 restore has no door plan, reviewed fingerprint, reconciliation or Undo. Keep owner move-in instructions at `/app/import`.
 
-Local `export --output FILE` and `import --input FILE --yes` use the Base
+Local `export --output FILE` and `import --input FILE` use the Base
 portability implementation through the shared command runner and real Wrangler
 bindings. Seed adapters declare their database, buckets and archive policy.
 The selected dispatcher supplies `@runeditrun/rer/portability` when it loads a
@@ -266,7 +265,7 @@ locale, currency, contact). A seed with a first-run hook commits
 company's content there and the Worker applies it once
 (`modules/first-run/README.md`). Setup prints what it applied and each default it
 assumed, for the agent to tell the owner in one line.
-The owner name is prompted or defaulted only when the installer model declares
+The owner name is used or defaulted only when the installer model declares
 the adapter's name field (normally `displayName`). Nameless installers proceed
 without it and refuse `--owner-name`. A custom `input.names.name` uses its declared
 manifest default and receives `--owner-name`; it replaces the generated
@@ -365,16 +364,15 @@ request a sign-in message. `dev --as EMAIL` on the running checkout prints an
 or `.env` (Wrangler would hand it to the Worker and lift the owner's fences).
 `dev --demo` is the seed's demo, and says that its owner fences are lifted.
 
-A production deploy (`rer deploy`, or `--environment production`) checks the
-public setup fields that Base maps to the company's name or time zone. An empty
-value or a company name equal to the seed's own name stops deployment and
-produces a warning on dry run.
+A production deploy (`rer deploy`, or `--environment production`) and its dry run
+report an empty public company name or time zone, or a company name equal to the
+seed's own name, and continue. The notice names the setup answers that change them.
 
 Production also checks the requirements in `src/first-run.json`. A seed can
 accept alternatives, require individual answers, mark inputs optional and
 supply defaults. Both production deploy and its dry run stop before building
-and name the missing inputs. `--allow-seed-defaults` accepts these settings on
-purpose. Other environments bypass this check. See [First run](../modules/first-run/README.md).
+and name the missing inputs. `--allow-seed-defaults` bypasses this preflight and
+suppresses the notice. Other environments bypass these checks. See [First run](../modules/first-run/README.md).
 
 Production deployment requires outbound email configured in the actual declared
 bindings (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`, and `MAIL_ACCOUNT_ID` for
@@ -628,7 +626,7 @@ ownership separately from retired secrets and removes the setup token before
 returning success. A hook that deploys with the kit under its own state file
 returns that file as `state` (`cli/deploy-hook-record.mjs` keeps the pointer):
 every later step (inspect, setup token, owner record, `--set-secret`,
-`--unset-secret`, `--remove --yes`) reads that record, so rer claims and retires
+`--unset-secret`, `--remove`) reads that record, so rer claims and retires
 the token the same way; a hook that keeps an unnamed record keeps its token. An owner
 already claimed by the hook is kept without another bootstrap. An existing owner
 is explicitly reported as kept. Function owner hooks run their complete
@@ -641,15 +639,11 @@ The owner deployment declaration may set top-level `"productDirectory": ".rer/de
 
 For a hosted owner claim, deploy looks for `--owner-name`, the adapter's declared
 owner-name field in the environment or `--env-file`, the name saved by `rer setup`,
-and then a declared default. If the name is optional and still unset, deploy
-derives it from the owner email. If a required name is still missing, dry run
-lists it among the live inputs. A real deploy prompts interactively or asks for
-`--owner-name` before building or uploading in unattended mode. Names use the
+the connected Business and the installer’s defaults. It then derives a name from the designated owner’s mailbox or uses `Owner`. Names use the
 same validation as setup. A dry run leaves owner settings and the hosted
 installation untouched.
 
-An adapter's live owner-email preflight runs before a missing name is prompted
-for. During hosted provisioning, rer reports the current step and periodically
+An adapter's live owner-email preflight runs before name resolution. During hosted provisioning, rer reports the current step and periodically
 prints elapsed time while it waits for Cloudflare.
 
 `--env-file` values are available in the command's preflight, custom hook and
@@ -890,7 +884,7 @@ that session.
 ## Run your business demo
 
 ```sh
-rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session --confirm-demo
+rer business setup --origin https://app.runeditrun.com --session-file /private/path/owner.session
 ```
 
 This creates the Business for the synthetic Juniper Harbor Software company in
@@ -901,7 +895,7 @@ no seeds. The session file must be an owned regular file with mode `0600`,
 containing only `rer_session=VALUE` or `__Host-rer_session=VALUE`. Symbolic links
 are refused. The session is read in process, sent only as the platform Cookie
 header, and never printed or placed in argv, local Business state or a receipt.
-`--confirm-demo` is required.
+`--confirm-demo` is accepted for compatibility.
 
 Hosting defaults to `managed`; `--hosting assisted` and `--hosting self_host`
 are also supported. There is no `hosted` alias. Both normal output and `--json`

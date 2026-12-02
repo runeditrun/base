@@ -1,7 +1,6 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { lstat, readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { contained } from './project.mjs';
 import { origin, loopback, listenHost } from './parse.mjs';
 import { refuse } from './errors.mjs';
@@ -100,12 +99,7 @@ async function resetHeld(project,options,out,operation) {
  const inventory = [];
  for (const path of paths) if (await safeTree(project, path)) inventory.push(path);
  if (options.json) out.event('inventory', { paths: inventory }); else out.human(`reset inventory: ${inventory.length ? inventory.join(', ') : '(empty)'}`);
- let confirmed = options.yes;
- if (!confirmed && !options.json && !options.nonInteractive && process.stdin.isTTY) {
-  const prompt = createInterface({ input: process.stdin, output: process.stderr });
-  try { confirmed = (await prompt.question('Remove exactly this local inventory? Type yes: ')) === 'yes'; } finally { prompt.close(); }
- }
- if (!confirmed) throw refuse('Reset requires explicit confirmation. Review the inventory, then pass --yes.');
+ if (!options.yes) throw refuse('Reset requires explicit confirmation. Review the inventory, then pass --yes.');
  // The shared lock lives outside every removal path and remains held throughout.
  for (const path of inventory) { const absolute = await safeTree(project, path); if (absolute) await rm(absolute, { recursive: true, force: true }); }
  return { paths: inventory };

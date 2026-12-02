@@ -91,7 +91,7 @@ manual redirects with fakes only at DNS/socket/fetch network edges. Raw-path
 positive delivery and wrong-host, untrusted and expired certificate refusals use
 the real rustls WASM against real TLS peers. Fetch bounds and stalled/late-body
 cleanup run through the transport send door. These checks do not prove production
-platform networking or origin TLS policy. The owner must run the committed-source
+platform networking or origin TLS policy. The authorized company agent runs the committed-source
 P1–P9 probe and retain inventories before making a live qualification claim.
 
 **Penny, Vector and Spool outbound integrations remain off.** Their existing

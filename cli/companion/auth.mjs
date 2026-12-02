@@ -21,14 +21,19 @@ export async function claudeAuth(root,args) {
   // Host Claude config, MCP/project history, API keys and gateway credentials
   // are never inherited into the supported OAuth flow.
   const env={PATH:process.env.PATH||'',HOME:dir,TMPDIR:process.env.TMPDIR||'/tmp',LANG:process.env.LANG||'en_US.UTF-8'};
+  const signedIn = () => {
+    const status=spawnSync('claude',['auth','status','--json'],{encoding:'utf8',env});
+    if(status.error) throw status.error;
+    let session;
+    try { session=JSON.parse(status.stdout); } catch { throw new Error('Claude could not report the dedicated executor authentication state.'); }
+    if(typeof session?.loggedIn!=='boolean' || session.loggedIn && status.status!==0) throw new Error('Claude reported an invalid executor authentication state.');
+    return session.loggedIn;
+  };
+  if(!args.length && signedIn()) { console.log('Using the active Claude sign-in in the dedicated executor home.'); return; }
   const loginMode=args.some(value=>value==='--console'||value==='--claudeai')?[]:['--claudeai'];
   const login=spawnSync('claude',['auth','login',...loginMode,...args],{stdio:'inherit',env});
   if(login.error) throw login.error;
   if(login.status!==0) throw new Error(`Claude subscription login exited with status ${login.status??'unknown'}.`);
-  const status=spawnSync('claude',['auth','status','--json'],{encoding:'utf8',env});
-  if(status.error) throw status.error;
-  if(status.status!==0) throw new Error('Claude subscription login did not produce a usable dedicated authentication state.');
-  let authenticated=false;try{authenticated=Boolean(JSON.parse(status.stdout).loggedIn)}catch{}
-  if(!authenticated) throw new Error('Claude subscription login did not produce a usable dedicated authentication state.');
+  if(!signedIn()) throw new Error('Claude subscription login did not produce a usable dedicated authentication state.');
   console.log('Claude subscription authentication verified in the dedicated executor home.');
 }

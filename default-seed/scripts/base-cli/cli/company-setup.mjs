@@ -8,6 +8,7 @@ export async function applyCompany(project, input, store) {
  const seedName = [input?.APP_NAME, project.setupManifest?.title].find(value => typeof value === 'string' && value.trim());
  const { company, assumed } = withDefaults(given);
  await store.step('Saving the company\'s details');
- const summary = await writeCompany(project.root, company, assumed, seedName);
+ const brandingName = given.name && !input?.APP_NAME ? given.name : undefined;
+ const summary = await writeCompany(project.root, company, assumed, { seedName, brandingName });
  return { ...summary, lines: { text: companyLines(summary, fieldApplied), applied: [...fieldApplied, ...summary.applied] } };
 }

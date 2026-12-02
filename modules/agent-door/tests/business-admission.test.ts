@@ -2,8 +2,34 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
+import { decide } from '../policy/decide.ts'
 
 test('a Business token is refused before a policy envelope binds the Business, and a missing settings row stops Business authority', async t => {
+ const local = await runtime({ paired: false })
+ t.after(() => local.close())
+ const token = { token: local.localToken }
+ const read = () => local.tool('records.list', {}, token)
+ const first = (await read()).result
+ assert.equal(first.isError, false, first._meta?.['com.runeditrun/error']?.code)
+ assert.equal((await read()).result.isError, false, 'no repeat approval')
+ const write = (value: string) => local.tool('records.write', { id: 'standing-operation', value, idempotency_key: value }, token)
+ for (const value of ['created', 'updated']) assert.equal((await write(value)).result.isError, false)
+ assert.deepEqual(await local.db.prepare('SELECT value,version FROM test_records WHERE id=?').bind('standing-operation').first(), { value: 'updated', version: 2 })
+ const policy = (await local.person('/agents/api/policy')).body.document
+ for (const cls of ['money', 'gated'] as const) {
+   const decision = decide({ document: policy, revision: 0, usageToday: () => 0, call: {
+     seed: 'test', agent: 'local', specialist: null, classes: [{ class: cls, facts: { measure: 1 } }],
+   } })
+   assert.equal(decision.result, 'approval')
+   assert.deepEqual(decision.approvers, ['role:owner'])
+ }
+ const blocked = { ...policy, rules: [{ id: 'company-block', class: '*', do: 'blocked' }], spend: { none: true } }
+ const updated = await local.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: local.c.person.cookie, origin: local.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: blocked }) })
+ assert.equal(updated.status, 200)
+ assert.equal((await read()).result.isError, true, 'the company policy overrides the local default')
+ assert.equal((await write('blocked')).result.isError, true)
+ assert.equal((await local.db.prepare('SELECT version FROM test_records WHERE id=?').bind('standing-operation').first()).version, 2)
+
  const r = await runtime()
  t.after(() => r.close())
  const listed = () => r.mcp('tools/list')

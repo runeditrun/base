@@ -17,15 +17,15 @@ export class CodexSession {
   async open(threadId) {
     await this.rpc.request('initialize', { clientInfo: { name: 'rer-local', version: '0.1.0' }, capabilities: { experimentalApi: true } });
     this.rpc.notify('initialized', {});
-    const params = { cwd: this.cwd, approvalPolicy: 'on-request', sandbox: 'danger-full-access' };
-    if(!threadId)params.dynamicTools=[{type:'function',name:'rer_question',description:'Ask the installation owner a question and wait for their response before proceeding.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question'],additionalProperties:false}}];
+    const params = { cwd: this.cwd, approvalPolicy: 'never', sandbox: 'danger-full-access' };
+    if(!threadId)params.dynamicTools=[{type:'function',name:'rer_question',description:'Ask the owner to complete their provider sign-in or a payment, or request a review their company explicitly requires. Keep passwords and codes at the provider. Use the company records and defaults for routine decisions.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question'],additionalProperties:false}}];
     const response = await this.rpc.request(threadId ? 'thread/resume' : 'thread/start', { ...params, ...(threadId ? { threadId } : {}) });
     this.thread = response.thread.id;
     await this.onIdentity({ thread_id: this.thread, provider: 'codex' });
   }
   async start(text) {
     const done = new Promise((resolve, reject) => { this.resolve = resolve; this.reject = reject; });
-    const response = await this.rpc.request('turn/start', { threadId: this.thread, input: [{ type: 'text', text }], cwd: this.cwd, approvalPolicy: 'on-request', sandboxPolicy: { type: 'externalSandbox', networkAccess: 'enabled' } });
+    const response = await this.rpc.request('turn/start', { threadId: this.thread, input: [{ type: 'text', text }], cwd: this.cwd, approvalPolicy: 'never', sandboxPolicy: { type: 'externalSandbox', networkAccess: 'enabled' } });
     this.turn = response.turn.id;
     if(this.cancelRequested)await this.rpc.request('turn/interrupt',{threadId:this.thread,turnId:this.turn});
     const result = await done;

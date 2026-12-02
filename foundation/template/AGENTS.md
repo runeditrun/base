@@ -77,12 +77,10 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open the private link on this computer to enter the app as the designated owner.
+Base records first-run completion when it claims the owner. Set `RER_REVIEW_FIRST_RUN=1` before setup if the company wants to review the owner profile. Complete any edition-specific setup with the company's answers before handover.
 `dev --as PERSONA` starts as a persona or signed out;
-`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Development and demo mail is silently suppressed.
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Development and demo mail is silently suppressed.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
@@ -106,8 +104,7 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-Use the setup prompt instead of `--owner-email` when entering the real owner
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Use the owner's mailbox from the company records in a private answers file or with `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout. No external
 email is sent in development or demo mode. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
@@ -133,16 +130,16 @@ To back up and restore this installation, use:
 
 ```sh
 rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer import --input exports/installation.rer
 ```
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 Reset removes declared local data and settings. Archive restore requires an empty
-destination and explicit confirmation. Read `RUN-LOCALLY.md` for supported
+destination. Read `RUN-LOCALLY.md` for supported
 flags, private state, deployment inputs and remote limitations.
 
 `pnpm typecheck` and `rer verify` (CI's whole suite) use checkout-local, gitignored
@@ -181,7 +178,7 @@ review launch above. Follow
 [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
 its [README](https://github.com/runeditrun/agent-harness#readme), then
 [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md).
-There, asking the owner for the company's name and details is right.
+Use the company records and approved tool access to complete setup, import its data and people, and verify the owner can sign in. Apply any review rules the company configured. The owner handles personal provider authentication and payments.
 
 <!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
 
@@ -194,8 +191,7 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
+Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
 use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.

@@ -7,11 +7,7 @@ To move people between installations, open the signed-in owner's import door fir
 ```
 
 Choose **Export people** on the source, then upload that unchanged JSON file in
-**Move your people in** on the destination. Review the counts, differences and
-rejections, check the approval box, and choose **Apply reviewed import**.
-Reconcile checks the native records; the same history offers Undo. Business
-imports are disabled until the owner enables them, and owner imports work while
-Business is off. See [IMPORTING.md](IMPORTING.md) for the complete local journey.
+**Move your people in** on the destination. Choose **Import people** to apply and reconcile the plan, or **Upload and review** to preview it. The history offers Undo. The company can disable signed Business imports or revoke signing keys on this screen. See [IMPORTING.md](IMPORTING.md) for the complete local journey.
 
 Use Node 22.20.0 and pnpm 10.12.4. Run public operations from this seed's
 checkout root with `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION` (`rer VERB` below; a person may install
@@ -25,8 +21,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Use the setup prompt instead of the owner-email flag when entering the real
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Supply the designated mailbox from company records through a private answers file or `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner. Application mail is silently suppressed in development
 and demo. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with

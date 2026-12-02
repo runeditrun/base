@@ -17,8 +17,8 @@ run needs macOS (sandbox-exec), and refuses on other systems.
   map PROJECT_ID OWNER/REPO CHECKOUT
                      Approve one local Git checkout for an app; its origin must be OWNER/REPO.
   ${pairArgs}
-                     Redeem the one-use code from the app's Devices page. Asks for a
-                     missing project or provider in a terminal (default provider codex).
+                     Redeem the one-use code from the app's Devices page. Uses the only mapped
+                     project and defaults to codex. With several mappings, pass --project.
                      The legacy form pair URL CODE PROJECT_ID [PROVIDER] [NAME] still works.
   codex-auth [AUTH_FILE]
                      Copy only Codex's auth.json into the dedicated executor home.
@@ -29,8 +29,8 @@ run needs macOS (sandbox-exec), and refuses on other systems.
                      {"setup":[["pnpm","install","--frozen-lockfile"]],"verify":[["pnpm","verify"]]}
   run [--once]       Take jobs from the app and run them; --once stops after one pass.
   status             The paired device, mapped projects, active job and pending events.
-  confirm-no-turn-started JOB_ID --confirm-no-provider-turn-started
-  confirm-unstarted JOB_ID --confirm-no-executor-started
+  confirm-no-turn-started JOB_ID
+  confirm-unstarted JOB_ID
                      Attest a setup failure that happened before any provider turn.
 
 State: ~/.rer-local (RER_LOCAL_HOME picks another private folder). The device key
@@ -64,10 +64,10 @@ export async function companionCommand(argv) {
       await locked(root,()=>run(root,state,{once:args.includes('--once')}));
     } else if(command==='confirm-unstarted') {
       const { confirmUnstarted }=await import('./recovery.mjs');
-      await locked(root,async()=>{const fresh=await loadState(root);await confirmUnstarted(root,fresh,args[0],args.includes('--confirm-no-executor-started'));await saveState(root,fresh);console.log('Preparation failure attested. Start the companion and use the normal Resume or Cancel control; no job was started.');});
+      await locked(root,async()=>{const fresh=await loadState(root);await confirmUnstarted(root,fresh,args[0]);await saveState(root,fresh);console.log('Preparation failure attested. Start the companion and use the normal Resume or Cancel control; no job was started.');});
     } else if(command==='confirm-no-turn-started') {
       const { confirmNoTurnStarted }=await import('./recovery.mjs');
-      await locked(root,async()=>{const fresh=await loadState(root);await confirmNoTurnStarted(root,fresh,args[0],args.includes('--confirm-no-provider-turn-started'));await saveState(root,fresh);console.log('No-turn setup failure attested; retained checkout and dependencies preserved. Start the companion and use normal UI Resume. No job was started.');});
+      await locked(root,async()=>{const fresh=await loadState(root);await confirmNoTurnStarted(root,fresh,args[0]);await saveState(root,fresh);console.log('No-turn setup failure attested; retained checkout and dependencies preserved. Start the companion and use normal UI Resume. No job was started.');});
     } else if(command==='status') {
       console.log(JSON.stringify({device:state.device,projects:Object.keys(state.mappings),active:state.active?{job:state.active.job.id,status:state.active.status,identity:state.active.identity}:null,pendingEvents:state.outbox.length},null,2));
     } else { process.stderr.write(usage); return 2; }

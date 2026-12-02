@@ -7,16 +7,15 @@ On the source installation, sign in as its owner and open:
 ```
 
 Choose **Export people** to download `people.json`. Launch a fresh copy of this
-seed with `rer dev`, open its private `RER_OPEN` link to claim the local owner,
-and confirm setup. Open `/app/import` on that destination and choose the file.
+seed with `rer dev`, open its private `RER_OPEN` link to open the app as the owner that setup claimed. Open `/app/import` on that destination and choose the file.
 The browser sends the original bytes to the shared import door.
 
-Choose **Upload and review**. Planning leaves native people unchanged. Review
+Choose **Import people** to plan, apply and reconcile the import. To inspect it first, choose **Upload and review**. A company that sets `RER_REVIEW_IMPORTS=1` requires this review in the owner screen. Planning leaves native people unchanged. Review
 the source and effect counts, differences and rejected records. Check **I
 reviewed these changes and approve this import**, then choose **Apply reviewed
-import**. The screen applies bounded batches until the job finishes; a refresh
-can recover its saved status. Choose **Reconcile native records** to compare
-the applied plan against the native records, or **View people** to read them.
+import**. The screen applies bounded batches and reconciles the result against
+native records. A refresh can recover the saved status. **Reconcile native
+records** repeats that check. **View people** opens the records.
 The history records who approved each import. **Undo import** removes unchanged
 imported people; the engine protects records changed after the import.
 
@@ -44,10 +43,7 @@ fields or invalid records are rejected. Imports never send mail or invitations.
 The screen also accepts the legacy people source envelope `{ "people": [...] }`.
 Do not upload the per-person privacy export or a `.rer` installation archive.
 
-Business uses this same door with signed, action-bound grants. It starts off,
-also on an installation RER provisions for Business with `RER_IMPORT_DOOR=on`:
-grants stay closed until the owner turns on **Business imports** here, where
-the owner can also permanently revoke signing keys. Disabling Business leaves
+Business uses this same door with signed, action-bound grants. Once the designated owner has completed setup, a fresh installation accepts valid grants from its paired Business. Stopping Business closes the grant mount, as does setting the Worker binding `RER_IMPORT_DOOR=off`. In **Business imports**, the company can disable this access and permanently revoke signing keys. Upgrades preserve a saved choice. Disabling Business leaves
 the owner's history and Undo available.
 
 A large export (several megabytes) follows the same steps. Its first apply

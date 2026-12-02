@@ -30,23 +30,21 @@ jurisdiction. List restrictions on subdivisions, combinations and workflows
 in `notes`. An omitted declaration means support is unknown. A country or
 currency outside a declared list is outside the seed's stated setup support.
 
-Ask for or take the address country, address subdivision (state, province or
+Take the address country, address subdivision (state, province or
 region), workspace currency and applicable tax profile as separate answers.
 A timezone or address must never silently select a currency or tax profile.
 Follow `path` when the running seed collects these choices. When the installer
 collects them, declare separate public fields in `rer-setup.json`; mark the
-applicable fields required with no inferred defaults so `rer setup` prompts
-for them or accepts them through `--answers` before deployment. Seed code owns
+applicable fields required and supply the company's values through `--answers`. Declare a default when the seed has one. Seed code owns
 the supported combinations and how each answer is applied.
 
-An owner answer is a fact only the owner can give that the hosted app needs
-before its owner can work, such as the business postal address a newsletter
+A hosted setup answer is a company fact the app needs, such as the business postal address a newsletter
 prints in its footer. Declare it once: a public field here (its `label` and
 `help` say what it is and why) that `deploy.json` binds as a required secret
 with no `default`. `rer setup` takes it and keeps it in the checkout's private
 settings, and deploy reads it from there. When nobody has given it, a dry run
 and the end of setup list it, and a real deploy stops before it builds with one
-request that an agent can put to the owner as written. A Worker that already
+diagnostic identifying the value the agent needs to supply. A Worker that already
 holds the value deploys without it. The field may stay optional here, so a
 local start does not wait for it; the app's own page can still ask for it.
 
@@ -64,7 +62,7 @@ real owner claim; default-seed uses `setup-token` with `SETUP_TOKEN`.
 
 Environment fields use uppercase binding names. An installer that accepts the
 owner's name in `displayName` can declare it as a `text` field. The installer
-uses that declaration for the owner-name prompt, keeps the key in setup answers
+uses that declaration for the owner name, keeps the key in setup answers
 and passes it to the owner hook. Conditions and runtime exclusions can reference
 it by the same name.
 

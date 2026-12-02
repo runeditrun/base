@@ -77,9 +77,7 @@ without `devIdentity` gets no key and its installer is unchanged.
 conditional requirements and ordered steps define which answers are accepted.
 Secrets are read privately from declared inputs, generated only where the
 manifest specifies a generation method, and never accepted as CLI values.
-`--owner-email` maps to the manifest's owner-claim field. A non-interactive
-setup must supply every required answer; it never silently adopts the git
-identity. Conflicting flag and answer-file values fail before effects.
+`--owner-email` maps to the manifest's owner-claim field. Setup reads the company answers, saved settings and declared defaults. A local Base trial can use its replaceable checkout owner. Conflicting flag and answer-file values fail before effects.
 
 ## Seed theme
 

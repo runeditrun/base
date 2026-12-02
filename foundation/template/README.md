@@ -96,12 +96,9 @@ the project pins and the pnpm store its dependencies link from.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open the private link on this computer to enter as the designated owner. Base has already recorded first-run completion on claim.
 `dev --as PERSONA` starts as a persona or signed out;
-`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Development and demo mail is silently suppressed.
+`dev --as THEIR_EMAIL` signs in an invited member on the running checkout. A company that wants to review first run sets `RER_REVIEW_FIRST_RUN=1` before setup. Development and demo mail is silently suppressed.
 
 In dev and demo, invite a person and choose **Sign in as <name>** in operator
 access or at `/signin`. The same one-click entry opens `/app` with their assigned
@@ -130,8 +127,7 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-Use the setup prompt instead of `--owner-email` when entering the real owner
-mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
+Supply the designated mailbox from company records through a private answers file or `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
 signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout. No external
 email is sent in development or demo mode. `dev` serves
 live editing with HMR and stays in the foreground on its first invocation; a
@@ -159,7 +155,7 @@ rer import --input exports/installation.rer --yes
 
 These commands save and restore a supported installation archive. They do not
 use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
+Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
 `verify` ends by loading each public page of the production build in Chromium to
@@ -189,7 +185,7 @@ ownership.
 
 The edition has two homepages. An installed instance's `/` is the Lobby, served
 by `src/server.ts` from `src/base/lobby.ts` with `GET /setup/state`: Sign in, or
-Finish setup until the owner confirms first-run setup. `src/identity.ts` holds
+Finish setup before the first claim. `src/identity.ts` holds
 its edition identity (the name from `src/branding.json`, its purpose, tagline,
 sign-in route and run site origin). The purpose keeps a `{deployment}` placeholder,
 which the Lobby and run site replace with the installation's name; the run-site

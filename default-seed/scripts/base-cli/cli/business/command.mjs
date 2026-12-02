@@ -17,7 +17,7 @@ Business keeps your business name, logo and brand colour together for the apps
 that support shared Business settings. Choose what to share in your browser.
 
 Advanced commands (Usage: ${rerInvocation()} business VERB)
-  setup --origin URL --session-file FILE --confirm-demo
+  setup --origin URL --session-file FILE
                                  Create the synthetic demo company's Business and its profile
                                  --hosting managed|assisted|self_host (default: managed); --json
   scan [DIR...] [--json]          Names-only local discovery
@@ -65,7 +65,7 @@ ${agentUsage}${appSignInHelp}
 
 const verbHelp = {
  ...agentHelp,
- setup: `Usage: ${rerInvocation()} business setup --origin URL --session-file FILE --confirm-demo [--hosting managed|assisted|self_host] [--json]
+ setup: `Usage: ${rerInvocation()} business setup --origin URL --session-file FILE [--hosting managed|assisted|self_host] [--json]
 Create the Business for the synthetic demo company in setup-company.json and save
 its profile, through the platform's owner routes. A repeat reuses that Business and
 changes nothing when its profile already matches. It provisions no seeds.
@@ -75,7 +75,7 @@ changes nothing when its profile already matches. It provisions no seeds.
                         regular 0600 file containing rer_session=VALUE or
                         __Host-rer_session=VALUE. Symlinks are refused.
                         The session is sent only as the platform Cookie header.
-  --confirm-demo        Required confirmation to create the synthetic demo company.
+  --confirm-demo        Accepted for compatibility.
   --hosting MODE        managed (default), assisted or self_host.
   --json                Print the JSON receipt (also the default).
   --help, -h            Show this help without reading the session file.

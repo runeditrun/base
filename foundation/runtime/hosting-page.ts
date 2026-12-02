@@ -197,7 +197,7 @@ export function hostingPageHtml(identity: EditionIdentity, run: RunData, hosting
     `<strong>Update ${name}:</strong> in the ${code(folder)} folder, run ${code('git pull')}, then ${code(`rer deploy --env-file ${env}`)} again. The hosted data stays.`,
     `<strong>Change one setting:</strong> put the new value in ${code(env)}, then run ${code(`rer deploy --set-secret NAME --env-file ${env}`)} with the setting's name.`,
     `<strong>Keep the ${code('.rer')} folder.</strong> It records what rer deploy created on your account, so later deploys update the same ${name}. Deploy from the same folder each time.`,
-    `<strong>Take it down:</strong> ${code(`rer deploy --remove --yes --env-file ${env}`)} deletes the Worker and everything rer created for it, with its data, and checks that none of it remains. Save what you need first.`,
+    `<strong>Take it down:</strong> ${code(`rer deploy --remove --env-file ${env}`)} deletes the Worker and everything rer created for it, with its data, and checks that none of it remains. Save what you need first.`,
   ]
   const guide = hosting.guide && hosting.guide !== `${identity.runSite}/docs/hosting` ? `<p>${name}'s own <a href="${escape(hosting.guide)}">deploy guide</a> covers the details.</p>` : ''
 

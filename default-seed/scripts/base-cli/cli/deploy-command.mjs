@@ -40,7 +40,6 @@ const deferDryRunSummary = Symbol('defer dry-run summary');
 export function validateDeployOptions(options) {
  const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
  if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
- if (options.remove && !options.yes) throw invalid(`${deployAgain(options)} --remove deletes this environment's Worker and every D1, R2, KV and queue rer created for it, with their data. Add --yes to confirm.`);
 }
 
 // An explicit adapter declaration wins. Older hooks use a conventional root
@@ -195,7 +194,16 @@ async function deployScoped(context) {
  };
  let observedClaims = [];
  let deployed, claimed, linked = false, linkResult, step = 'custom deploy';
- const link = async (token, origin) => { if (!linked) { const state = await inspect(origin); linkResult = await linkDependencies?.(state?.origin ?? origin, token); linked = true; } return linkResult; };
+ const link = async (token, origin) => {
+  if (!linked) {
+   const state = await inspect(origin);
+   if (state?.origin && origin && state.origin !== origin) throw new Error('owner-claim-origin-mismatch');
+   const signin = state ? () => command('signin', []) : deployed?.ownerSignin;
+   linkResult = await linkDependencies?.(state?.origin ?? origin, token, signin);
+   linked = true;
+  }
+  return linkResult;
+ };
  try {
   // The hook reads that record: settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
   if (!options.dryRun && hookRecord) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
@@ -245,7 +253,7 @@ async function deployScoped(context) {
    const sentSecrets = (uploaded?.sentSecrets ?? []).filter(binding => uploaded.propagation.matchesToken(binding, env[declaration.secrets.find(item => item.binding === binding)?.environment]));
    const kit = state ? { secret: (extra, values) => command('secret', extra, values), recordClaim: outcome => command('record-owner', ['--outcome', outcome]) } : { token: deployed.setupToken || undefined };
    claimed = await claimHostedOwner({ hook: adapter.hooks?.owner, setupManifest, declaration, deployed: { ...state, sentSecrets, propagation:deployed.propagation ?? uploaded?.propagation, origin, owner: claimed, observedOwner: () => claims.at(-1)?.outcome }, env, ...ownerInput, supplied, ...kit, addSecret, beforeClaim: token => link(token, origin), store, signal: context.signal });
-   if (!linked) await linkDependencies?.(origin);
+   if (!linked) await link(undefined, origin);
    step = 'verify hosted setup';
    await checkHostedSetup({ origin, claimed: claimed ?? state?.ownerClaim?.outcome ?? claims.at(-1)?.outcome, signal: context.signal });
    step = 'check browser entry pages';

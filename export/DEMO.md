@@ -164,8 +164,8 @@ notice; remove them from the declaration when next editing it.
 ### Removing a hosted demo
 
 ```sh
-rer deploy --demo --remove --yes
-rer deploy --demo --remove --yes --environment demo-test
+rer deploy --demo --remove
+rer deploy --demo --remove --environment demo-test
 ```
 
 For the test command, set the declaration's domain to `test.<domain>`, as the

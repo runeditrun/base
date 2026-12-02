@@ -1,6 +1,5 @@
-import { rerInvocation, shared } from './shared.mjs';
-import { createInterface } from 'node:readline/promises';
-import { invalid, missing, refuse } from './errors.mjs';
+import { shared } from './shared.mjs';
+import { invalid, refuse } from './errors.mjs';
 import { validOwnerName } from './parse.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { savedSetupAnswers, rememberSetupAnswers } from './setup-answers.mjs';
@@ -43,18 +42,12 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
  if (!displayName?.trim()) {
   const defaults = await adapter.input?.defaults?.(root);
   displayName = [defaults?.[key], field.default].find(value => typeof value === 'string' && value.trim());
-  if (displayName !== undefined || field.optional) {
-   remember = false;
-   if (displayName === undefined) {
-    const emailField = setupSeed.manifest?.steps.find(step => step.type === 'owner-claim')?.emailField;
-    if (!emailField) return { input };
-    ownerNameSource = 'email';
-    displayName = emailName(emailField, declaration, env);
-    if (displayName === undefined) return { input, ownerNameSource };
-   }
-  } else {
-   if (options.dryRun) return { input, neededForRealDeploy: [`owner name (--owner-name or ${rerInvocation()} setup)`] };
-   displayName = await promptForName(options, signal);
+  remember = false;
+  if (displayName === undefined) {
+   const emailField = setupSeed.manifest?.steps.find(step => step.type === 'owner-claim')?.emailField;
+   const fromEmail = emailField && emailName(emailField, declaration, env);
+   displayName = fromEmail || 'Owner';
+   ownerNameSource = fromEmail ? 'email' : 'default';
   }
  }
  if (!validOwnerName(displayName)) throw invalid('Provide a valid owner name.');
@@ -88,13 +81,4 @@ function emailName(emailField, declaration, env) {
   const name = normalizeEmail(env[key]).split('@')[0];
   if (validOwnerName(name)) return name;
  } catch { /* Deploy handles missing or invalid owner email separately. */ }
-}
-
-async function promptForName(options, signal) {
- const advice = `Deploy needs your owner name; run ${rerInvocation()} deploy --owner-name "Your name" (or ${rerInvocation()} setup --owner-name "Your name"). Nothing was uploaded.`;
- if (options.nonInteractive || options.json || !process.stdin.isTTY) throw missing(advice);
- const prompt = createInterface({ input: process.stdin, output: process.stderr });
- const closed = new Promise((_, reject) => prompt.once('close', () => reject(missing(advice))));
- try { return await Promise.race([prompt.question('Your name (hosted owner): ', { signal }), closed]); }
- finally { prompt.close(); }
 }

@@ -45,7 +45,7 @@ with HTTP 409 `import_applying` while an import is applying. Policy fields:
 | `importSafety` | Per-table, per-column nonempty finite sets of safe encoded cells, paired with `importRow`. Only writable non-key columns may be declared. |
 | `importRow(table,row)` | Pure, synchronous, deterministic, idempotent normalization of staged rows in declared tables, before `validateStaged` and apply. Changes are bounded by `importSafety`. |
 | `replaceableTables` | Bootstrap rows replaced in the atomic restore batch. Rows the destination's own migrations insert need no entry where the runner passes `migrations` (see "Migration-seeded rows"). Populated excluded dependents reachable through modifying FK actions refuse replacement. |
-| `requiredConfiguration` | Setting names returned after restore for the owner to re-enter. |
+| `requiredConfiguration` | Setting names the agent must restore from company configuration. |
 | `validateStaged({db,tables,read,manifest})` | Read-only product validation before any object write; false or a thrown error refuses restore. `tables` names the staging tables for bounded SQL queries; `read` is a convenience for small tables. |
 | `restoredStaffAdmission` | Set to `'seed'` when the seed establishes its own staff hold in the restore commit and enforces fresh destination approval on every sign-in and credential path. Omit to use Base's invitation hold. |
 | `acceptedSchemas` | Map from an earlier full schema hash to `{upgradeRow(table,row)}`. Upgrade functions are pure and synchronous. No older schema is accepted by default. |
@@ -546,7 +546,7 @@ When that proof is unavailable, the owner can explicitly accept that its schema
 objects are unverified:
 
 ```sh
-rer import --input exports/retained.rer --yes --acknowledge-unverified-schema-objects
+rer import --input exports/retained.rer --acknowledge-unverified-schema-objects
 ```
 
 This accepts only the missing inventory and preserves the existing recovery path,
@@ -879,19 +879,17 @@ existing installation data. Remote and container recovery are not supported.
 2. Read the verification limits below, then run from that empty checkout:
 
    ```sh
-   rer import --input exports/backup-v1.rer --legacy-v1 --yes \
-     --acknowledge-unverified-metadata --output exports/recovered-v2.rer
+   rer import --input exports/backup-v1.rer --legacy-v1 --output exports/recovered-v2.rer
    ```
 
-   `--yes` confirms restoring data. The separate
-   `--acknowledge-unverified-metadata` accepts the missing v1 metadata binding;
-   `--yes` alone cannot authorize legacy recovery. `--output` must name a new
+   `--legacy-v1` selects recovery with the missing v1 metadata binding.
+   The receipt records that limitation. `--output` must name a new
    safe archive path, inside `exports/` or an absolute path outside the checkout.
    The command verifies the input before destination migrations, restores it,
    and finishes by writing and verifying a fresh owner-only v2 export. An
    existing output is refused. A v2 input cannot use this recovery mode.
 3. Keep `recovered-v2.rer` with your backups. Ordinary
-   `rer import --input exports/recovered-v2.rer --yes` accepts it in another
+   `rer import --input exports/recovered-v2.rer` accepts it in another
    empty installation. Re-enter the reported required configuration and recover
    owner access according to your product's identity policy; provider links
    still need explicit re-linking. Check the recovered content before normal use.

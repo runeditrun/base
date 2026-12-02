@@ -68,13 +68,16 @@ function showJob(data) {
 }
 async function status() { showJob(await door('status', { planId: plan.planId })); await history() }
 async function apply() {
-  for (let batch = 0; batch < 100; batch++) {
+  let checkpoint
+  for (;;) {
     const data = await door('apply', { planId: plan.planId, reviewedFingerprint: plan.fingerprint })
     showJob(data)
-    if (!['queued', 'applying'].includes(data.job.state)) { notice(data.job.state === 'completed' ? 'Import completed. Reconcile the native records or choose Undo.' : 'The import stopped. Check its saved status.'); await history(); return }
-    notice(`Applying batch ${batch + 1}…`)
+    if (data.job.state === 'completed') { await history(); await reconcile(); return }
+    if (!['queued', 'applying'].includes(data.job.state)) { notice('The import stopped. Check its saved status.'); await history(); return }
+    if (checkpoint === data.job.checkpoint) throw new Error('The import made no progress. Check its saved status.')
+    checkpoint = data.job.checkpoint
+    notice(`Applied ${checkpoint} of ${data.job.total} records…`)
   }
-  notice('Progress saved. Continue import to apply the next batches.')
 }
 async function run(action) {
   const buttons = [...document.querySelectorAll('button')]
@@ -87,6 +90,7 @@ async function run(action) {
 }
 element('upload').onsubmit = event => {
   event.preventDefault()
+  const importNow = event.submitter?.value === 'import'
   void run(async () => {
     const file = element('bundle').files[0]
     if (!file) return
@@ -105,20 +109,24 @@ element('upload').onsubmit = event => {
       notice(`Uploaded chunk ${index + 1} of ${totalChunks}.`)
     }
     showPlan(await door('plan', { uploadId, ...(element('catchup').checked ? { catchup: true } : {}) }))
+    if (importNow) await apply()
   })
 }
 element('approve').onsubmit = event => { event.preventDefault(); void run(apply) }
 element('resume').onclick = () => { void run(apply) }
-element('reconcile').onclick = () => { void run(async () => {
+async function reconcile() {
   const data = await door('reconcile', { planId: plan.planId })
   notice(data.ok ? `Reconciled: ${data.counts.present} present, ${data.counts.explained} explained, ${data.counts.sourceRecords} source records.` : 'Reconciliation found differences. Inspect native records before continuing.')
-}) }
+}
+element('reconcile').onclick = () => { void run(reconcile) }
 element('undo').onclick = () => { void run(async () => {
-  for (let batch = 0; batch < 100; batch++) {
+  let fence
+  for (;;) {
     const data = await door('undo', { planId: plan.planId }); showJob(data)
     if (['undone', 'rolled_back'].includes(data.job.state)) { notice('Import undone.'); await history(); return }
+    if (fence === data.job.fence) throw new Error('Undo made no progress. Check its saved status.')
+    fence = data.job.fence
   }
-  notice('Undo progress saved. Choose Undo import to continue.')
 }) }
 element('settings').onsubmit = event => { event.preventDefault(); void run(async () => {
   const kid = element('revoked-key').value.trim()

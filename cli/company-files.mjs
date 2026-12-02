@@ -36,14 +36,15 @@ const describe = (value, label) => Array.isArray(value) ? `${plural(value.length
  : `${label} ${JSON.stringify(value)}`;
 
 // Writes the company into the checkout and returns what an agent tells the owner.
-export async function writeCompany(root, company, assumed, seedName) {
+export async function writeCompany(root, company, assumed, { seedName, brandingName }) {
  const summary = { files: [], applied: [], assumed: [...assumed], notTaken: [] };
  const branding = await readJson(join(root, brandingPath));
  if (branding?.value && typeof branding.value === 'object' && !Array.isArray(branding.value)) {
   const people = contact(company);
-  const next = { ...branding.value, timeZone: company.timeZone, locale: company.locale, currency: company.currency, ...(Object.keys(people).length ? { contact: people } : {}) };
+  const next = { ...branding.value, ...(brandingName ? { name: brandingName } : {}), timeZone: company.timeZone, locale: company.locale, currency: company.currency, ...(Object.keys(people).length ? { contact: people } : {}) };
   await writeJson(join(root, brandingPath), branding, next);
   summary.files.push(brandingPath);
+  if (brandingName) summary.applied.push(`name ${JSON.stringify(brandingName)}`);
   summary.applied.push(`time zone ${company.timeZone}, locale ${company.locale}, currency ${company.currency}${Object.keys(people).length ? `, contact (${Object.keys(people).join(', ')})` : ''}`);
  }
  const firstRun = await readJson(join(root, firstRunPath));

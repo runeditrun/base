@@ -1,7 +1,7 @@
 import { rejectedResponse } from './rejected-response'
 // Whether the owner has claimed this installation: the one fact an anonymous
-// visitor may learn about it. The owner claim retires the setup token, before
-// the signed-in owner confirms the separate first-run form at /setup.
+// visitor may learn about it. The owner claim retires the setup token, and completes
+// the standard first run unless the company requested a review.
 // This file is copied unchanged to src/base by both maintained exporters.
 export type SetupState = 'claimed' | 'unclaimed'
 interface StateBindings { DB: D1Database; AUTH_ORIGIN: string }
@@ -15,7 +15,7 @@ export type ClaimRead = (db: D1Database) => Promise<boolean>
  */
 export const claimedWhen = (sql: string): ClaimRead => async db => await db.prepare(sql).first() !== null
 
-/** Base's first-run record, written when the owner confirms at /setup. */
+/** Base's first-run record, written on claim or on a requested review at /setup. */
 export const baseFirstRun = claimedWhen('SELECT singleton FROM oa_first_run WHERE singleton = 1')
 
 /** The durable claim that prevents the setup token from creating another owner. */

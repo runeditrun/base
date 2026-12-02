@@ -125,37 +125,20 @@ namespace while it reads; a retry then erases it too.
 Later imports start a new namespace, or a new baseline after `undo`.
 Enablement, key revocations and grant replay protection survive.
 
-The grant door starts disabled and returns 404 until explicitly enabled. From the
-seed's server-only owner control, call
-`writeImportDoorSettings(database, installationId, { enabled, revokedKids? },
-ownerPredicate)`. The `D1Sql` predicate must check the existing owner session,
-or provisioning authority under the owner's approved plan, in the same database.
-No public door route enables itself. Revoked key ids persist across settings
-writes; removal is unsupported. Rotate to a new `kid` to grant access again.
+The grant door returns 404 until the installation enables it. A seed may pass
+a server-owned SQL predicate as `defaultEnabledWhen`. Base checks its designated
+owner and completed first run in the installation database at admission and at
+each write. Signed grants still bind the issuer, installation, mailbox and
+action. Set `RER_IMPORT_DOOR=off` to close the reference grant mount.
 
-An install RER provisions for a Business plan the owner approved with the door
-opted in carries `RER_IMPORT_DOOR=on` alongside its `RER_OWNER_CLAIM_ISSUER`,
-`RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_APP_ORIGIN` and
-`RER_OWNER_CLAIM_PUBLIC_KEYS` trust, whatever its claim mode (bootstrap or
-signed). The recommended consent path is owner opt-in: grants stay closed
-under `RER_IMPORT_DOOR=on` until the owner turns Business imports on at Move
-in, through the settings action above. A seed may instead open the door at the
-first owner claim: when it sees exactly `on`, it calls
-`enableDoorAtFirstClaim(database, installationId, ownerPredicate)` from the
-path that completes its first owner claim and again from every later owner path
-while the variable is `on`: the claim's already-initialized answer, and owner
-sign-in or session start. The call takes the door key and a predicate that holds
-once that owner exists. One batch checks the predicate before and after and
-creates the settings row enabled only when the installation has no settings row
-yet. So it never overrides the owner: a door the owner turned off stays off,
-revoked keys stay revoked, and a repeated call changes nothing. The claim and
-this batch are separate commits and the claim cannot complete twice, so if the
-Worker or D1 fails between them, the next owner path's call is what opens the
-door; without it the door stays closed until the owner turns it on in settings.
-Before an
-owner exists it writes nothing and throws 403 `owner_required`. Self-host
-`rer deploy` never sets `RER_IMPORT_DOOR`, so a self-hosted door stays off until
-its owner opts in.
+An owner session or an authorized provisioning path can save a company choice
+with `writeImportDoorSettings(database, installationId, settings, ownerPredicate)`.
+This choice overrides the default. Revoked key IDs remain revoked through
+settings changes. An edition can also persist its initial setting with
+`enableDoorAtFirstClaim(database, installationId, ownerPredicate)`. Call it
+after a successful claim and on authenticated reentry to recover interruptions.
+It inserts the initial enabled row only while the designated owner exists and
+there is no saved setting.
 
 Call `readImportDoorHistory(database, installationId, ownerPredicate)` to show
 approval metadata joined to real kit jobs. The caption is
