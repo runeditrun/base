@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.177
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A first deploy of an older seed gets day-one relay mail
+
+- A seed pinned below 0.2.138 (Oncall v0.5.48 on 0.2.131; Cabin, Auth, Beam, Blotter, Coaster, Glove, Pier, Coffer, Crank, Gasket, Inkwell and Willow on 0.2.134) deployed from a computer connected to a Business was refused exit 4 ("Production sign-in is not configured") with nothing uploaded. The routed deploy now asks the Business for a relay sender on that pin's first deploy, before the Worker exists.
+- A Worker such a pin already deployed keeps the mail it holds; a redeploy asks for nothing.
+- When the first request returns no sender, rer says why in one line, and the usual production sign-in checks then run with the seed's own mail settings and any approved Auth SSO install.
 
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 
