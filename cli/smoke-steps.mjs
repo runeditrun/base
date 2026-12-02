@@ -9,7 +9,7 @@ import { placeholders } from './smoke-declaration.mjs';
 // as possibly created.
 export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch = globalThis.fetch, clock = () => performance.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
  const values = { origin, run, test: `TEST rer smoke ${run}`, email: `smoke-${run}@rer.invalid` };
- const steps = [], created = [], removed = [], left = [];
+ const steps = [], created = [], removed = [], left = [], records = [];
  let stopped = false, interrupted = false;
  for (const [index, step] of smoke.steps.entries()) {
   if (!stopped && signal?.aborted) interrupted = true;
@@ -17,14 +17,19 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, signal, key: `rer-smoke-${run}-${index}` });
   steps.push(result);
   if (!result.ok) { stopped = true; interrupted ||= Boolean(signal?.aborted); }
-  if (step.record && result.created === 'yes') created.push(fill(step.record, values));
+  if (step.record && result.created === 'yes') { created.push(fill(step.record, values)); records.push({ text: fill(step.record, values), names: Object.keys(step.save) }); }
   else if (step.record && result.created === 'maybe') left.push(`possibly created: ${fill(step.record, values).replace(/\s*\{[a-zA-Z0-9]+\}/g, '')} (the answer named no id to remove it by)`);
  }
  const cleanup = [], removals = [], failedRemovals = new Set();
  for (const [index, step] of (smoke.cleanup ?? []).entries()) {
   const names = placeholders([step.path, step.body]).filter(name => !['origin', 'run', 'test', 'email'].includes(name));
   const missing = names.filter(name => !(name in values));
-  if (missing.length) { cleanup.push({ name: step.name, ok: true, ran: false, detail: `not run: nothing to remove ({${missing.join('}, {')}} was never created)` }); continue; }
+  if (missing.length) {
+   // A removal that also names a record this run did create cannot run without the missing one: that record stays.
+   const stays = step.removes && names.some(name => name in values);
+   cleanup.push({ name: step.name, ok: !stays, ran: false, detail: `not run: {${missing.join('}, {')}} was never created${stays ? ', so the record it would also remove stays' : ''}` });
+   continue;
+  }
   // A read-back of a removal that already failed has nothing to confirm; that record is already in left.
   if (!step.removes && names.some(name => failedRemovals.has(name))) { cleanup.push({ name: step.name, ok: false, ran: false, detail: 'not run: the removal it checks failed' }); continue; }
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, key: `rer-smoke-${run}-cleanup-${index}` });
@@ -42,6 +47,9 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
    }
   }
  }
+ // Every record this run created is either removed (by a removal that still stands) or in left.
+ const covered = new Set(removals.filter(item => removed.includes(item.text)).flatMap(item => item.names));
+ for (const record of records) if (record.names.some(name => !covered.has(name)) && !left.some(text => text.startsWith(record.text))) left.push(`${record.text} (no cleanup step removed it)`);
  return { ok: !stopped && !interrupted && cleanup.every(step => step.ok) && !left.length, steps, cleanup, created, removed, left, ...(interrupted ? { interrupted } : {}), test: values.test, email: values.email };
 }
 

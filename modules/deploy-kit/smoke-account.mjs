@@ -12,7 +12,7 @@ import { deployedAuth } from './owner-signin.mjs';
 // owner who deactivates it or changes its role keeps that choice.
 export const SMOKE_AS = 'smoke';
 export const SMOKE_EMAIL = 'smoke@rer.invalid';
-const ACTOR = 'rer smoke', RUNNING_MS = 10 * 60 * 1000;
+const ACTOR = 'rer smoke', RUNNING_MS = 30 * 60 * 1000;
 const fail = (code, details) => Object.assign(new Error(code), details);
 
 const find = async rows => (await rows(`SELECT id,email,role,status,version FROM oa_operators WHERE email=${literal(SMOKE_EMAIL)}`))[0];
@@ -32,9 +32,8 @@ export async function openSmokeAccount({ rows, owned, clock }) {
   const id = randomUUID(), now = clock();
   const [row] = await rows(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at) SELECT ${literal(id)},${literal(SMOKE_EMAIL)},'rer smoke','admin','active',${now} WHERE ${owned}
    ON CONFLICT(email) DO NOTHING RETURNING id`);
-  person = await find(rows);
-  if (row?.id !== id || !person) throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
-  await record(rows, 'added', person, now);
+  if (row?.id !== id) throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
+  person = await afterOpening(rows, clock, async () => { const added = await find(rows); await record(rows, 'added', added, now); return added; });
   return { person, created: true, reopened: false, wasActive: false };
  }
  const last = await lastLine(rows, person);
@@ -44,18 +43,30 @@ export async function openSmokeAccount({ rows, owned, clock }) {
   if (last && last.action !== 'closed' && Math.abs(clock() - last.at) < RUNNING_MS) throw fail('smoke-running', { since: last.at });
   // Left active by a run that did not finish, or reactivated by an owner: this run takes it over,
   // says so in the audit (so a concurrent run sees it running), and closes it.
-  await record(rows, 'adopted', person, clock());
+  await afterOpening(rows, clock, () => record(rows, 'adopted', person, clock()));
   return { person, created: false, reopened: false, wasActive: true };
  }
  // Inactive: reopened only exactly as rer's own last close left it, never after an owner's deactivation.
  if (last?.action !== 'closed' || last.version !== Number(person.version)) throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
  const now = clock();
  const [row] = await rows(`UPDATE oa_operators SET status='active',version=version+1 WHERE id=${literal(person.id)} AND version=${Number(person.version)} AND status='inactive' AND role='admin' AND ${owned} RETURNING id`);
- // The guarded change lost a race: another run reopened it first.
- if (!row) throw fail('smoke-running', { since: now });
- person = await find(rows);
- await record(rows, 'opened', person, now);
+ if (!row) {
+  // The guarded change lost a race: another run reopened it first, or someone changed it meanwhile.
+  const now2 = await find(rows);
+  throw now2?.status === 'active' && now2.role === 'admin' ? fail('smoke-running', { since: now }) : fail('smoke-account-changed', { email: SMOKE_EMAIL });
+ }
+ person = await afterOpening(rows, clock, async () => { const opened = await find(rows); await record(rows, 'opened', opened, now); return opened; });
  return { person, created: false, reopened: true, wasActive: false };
+}
+
+// The account is active from here: if recording it fails, it is closed again, and the error
+// says whether that close was confirmed.
+async function afterOpening(rows, clock, step) {
+ try { return await step(); }
+ catch (error) {
+  error.smokeClosed = await shutSmokeAccount({ rows, clock }).then(result => result.closed, () => false);
+  throw error;
+ }
 }
 
 /** Set the account inactive with a new version, and revoke its sessions and unused links.

@@ -12,7 +12,8 @@ import { RerError } from './errors.mjs';
 // The data rules are checked here, before any request:
 // - every write acts only on this run's TEST records: a step that writes either creates
 //   one (POST or PUT with save + record + the TEST mark {test}) or names a saved id as a
-//   whole path segment, and every cleanup write does too; a removal is a write;
+//   whole path segment under the path that created it, and every cleanup write does too;
+//   a removal is a write. These check a declaration's shape, not what a route means;
 // - every saved name is used by a cleanup step that says what it removes (a later
 //   cleanup step may read the removal back);
 // - nothing writes under /auth/: the smoke account never manages people or sign-in;
@@ -42,8 +43,13 @@ export function validateSmoke(smoke) {
  if (!steps.length) throw invalid('steps lists at least one request.');
  const saved = new Set();
  const write = step => !['GET', 'HEAD'].includes(step.method);
- // A saved id counts only as a whole path segment before any query: /api/items/{item}, not ?ref={item}.
- const ownRecord = step => [...saved].some(name => new RegExp(`(?:^|/)\\{${name}\\}(?:/|$)`).test(step.path.split('?')[0]));
+ // A saved id counts only as a whole path segment before any query (/api/items/{item}, not ?ref={item}),
+ // under the path of the step that created it (/api/items -> /api/items/{item}/...).
+ const savedAt = new Map();
+ const ownRecord = step => [...saved].some(name => {
+  const path = step.path.split('?')[0], at = path.indexOf(`/{${name}}`);
+  return new RegExp(`(?:^|/)\\{${name}\\}(?:/|$)`).test(path) && at >= 0 && `${path.slice(0, at)}/`.startsWith(`${savedAt.get(name).replace(/\/$/, '')}/`);
+ });
  for (const [index, step] of steps.entries()) {
   checkStep(step, `steps[${index}]`, saved);
   if (write(step) && !step.save && !ownRecord(step)) throw invalid(`steps[${index}] writes without creating a TEST record (save, record, {test}) or naming one this run saved in its path.`);
@@ -52,7 +58,7 @@ export function validateSmoke(smoke) {
   if (step.save) {
    if (typeof step.record !== 'string' || !step.record.trim()) throw invalid(`steps[${index}] saves ${Object.keys(step.save).join(', ')}, so it names the record it creates (record).`);
    if (!placeholders(step.body).includes('test') && !placeholders(step.path).includes('test')) throw invalid(`steps[${index}] creates a record, so it writes the TEST mark {test} into it.`);
-   for (const name of Object.keys(step.save)) saved.add(name);
+   for (const name of Object.keys(step.save)) { saved.add(name); savedAt.set(name, step.path.split('?')[0]); }
   } else if (step.record !== undefined) throw invalid(`steps[${index}] names a record but saves no id to remove it by.`);
  }
  for (const [index, step] of cleanup.entries()) {
@@ -62,6 +68,8 @@ export function validateSmoke(smoke) {
   if (step.removes !== undefined && (typeof step.removes !== 'string' || !step.removes.trim())) throw invalid(`cleanup[${index}] removes says in plain words what it removes.`);
   if (step.removes !== undefined && !write(step)) throw invalid(`cleanup[${index}] says it removes a record but only reads; a removal is a write such as DELETE or POST.`);
  }
+ const retries = [...steps, ...cleanup].reduce((total, step) => total + (step.retry?.seconds ?? 0), 0);
+ if (retries > 480) throw invalid(`its reads may be asked again for ${retries} s in all; keep it to 480 s, so a run stays well inside the 30 minutes another run waits before taking its account over.`);
  for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step using {${name}} with removes).`);
  return smoke;
 }
