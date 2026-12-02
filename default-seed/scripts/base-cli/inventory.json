@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.ge243beb8",
+  "cliVersion": "0.2.179-dev.ga48d566d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -859,7 +859,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "1939a0b421ee191eb3951867ca5f88a3bff2ebe933f3c41ce09b90b352ef3a44"
+      "sha256": "92ec64aa1f8e6c57c954159a2dff302ee2d11a4de4abde529f7aec9fd6b31aab"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1507,7 +1507,7 @@
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "b8823132d7987f8e23947e70948fca5b619c4c7a61b6ec98d4742d44a70bb032"
+      "sha256": "cd7146d20ee5aba517461c493f64a42706aeacf6d354f136f169e47d9eb75515"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",
@@ -3091,7 +3091,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "d0ad43da6dc59157b4e0cdab2626283352b24440b9b63d120fc4e393a041941d"
+      "sha256": "8309a749913cf5b330c1d1b99ddacade5ada01ff71bef0734ba3f34a1966f72e"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3171,7 +3171,7 @@
     },
     "modules/deploy-kit/member-signin.mjs": {
       "source": "modules/deploy-kit/member-signin.mjs",
-      "sha256": "0bc41f32fef76bc417d98211a627ab4ef829c16a53496132feb255678bac36f9"
+      "sha256": "64386419a6f78e389c597c2228b4697a31f0e7e254b3ab53cb86d224418a306e"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
@@ -3223,7 +3223,7 @@
     },
     "modules/deploy-kit/owner-signin.mjs": {
       "source": "modules/deploy-kit/owner-signin.mjs",
-      "sha256": "5541c0bb8a6d7e0731ea82a35d4e47b4af265ff89d8ed995f902aea1e7dfb59f"
+      "sha256": "a807e3bc9a19adfda55f2dd52bcd0c5ba46a27d6e247b011fad27657a38817c2"
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",

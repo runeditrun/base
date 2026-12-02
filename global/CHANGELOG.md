@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### `rer signin --as` on older pins and on seeds with their own accounts
+
+- `rer signin --as operator|EMAIL` now works in a checkout whose pinned rer predates the flag: when the launcher is newer than an exact installed pin and the pin's contract lacks the verb or a flag given, the launcher's own dispatcher runs `signin`, `size` or `refresh-base`. Before, the pin refused with "Unsupported flag --as for signin". Every other verb, `dev --as` included, still runs the pin's code as before.
+- A seed with its own accounts can offer a member door: an `oa_member_signins` table and `/auth/member-signin`. rer writes a single-use grant naming the email (only its digest), checks that the door confirms it, and prints the link. A seed with no door is still refused with one line, and nothing is written. `rer smoke` still signs in only through operator-auth's own links.
+
 ### `rer smoke`: seconds of proof on a deployed copy
 
 - `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
