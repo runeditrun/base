@@ -1,4 +1,5 @@
 import { all, quote, insist } from './storage.mjs';
+import { sqliteTokens, asciiFold } from './sqlite-tokens.mjs';
 
 // Restored staff need a new invite. An archive is the same business, but not
 // proof that a restored address belongs to someone on this installation, and no
@@ -23,12 +24,8 @@ function heldWhere(operators, bootstrap) {
  return `NOT ${PERSONA('email')} AND id IS NOT (${way})`;
 }
 
-// Reads the staged copies; the restore batch applies the hold after the
-// restored tables' triggers are back, so the hold is an ordinary deactivation:
-// Base's own triggers advance the authority version once, and the seed's own
-// deactivation effects run (attribution timestamps, credential revocation,
-// alert recipients). A seed whose deactivation effects must not run on restore
-// declares restoredStaffAdmission:'seed' and holds staff itself.
+// Reads the staged copies; withTriggers places the statements in the restore
+// batch so the hold is an ordinary deactivation the seed sees.
 export async function restoredStaffHold(db, targets, copies) {
  const operators = targets.find(t => t.name === 'oa_operators');
  if (!copies.oa_operators || !['id', 'email', 'role', 'status', 'created_at'].every(name => operators.columns.some(c => c.name === name))) return { held: 0, statements: [] };
@@ -45,4 +42,23 @@ export async function restoredStaffHold(db, targets, copies) {
    SELECT id,version FROM oa_operators WHERE ${where}
    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version`),
  ] };
+}
+
+// A trigger that can RAISE refuses or redirects a change (a handover guard);
+// any other trigger only records its effects.
+const refuses = trigger => sqliteTokens(trigger.sql).some((token, i, tokens) => asciiFold(token.text) === 'raise' && tokens[i + 1]?.text === '(');
+
+// Recreates the restored tables' triggers around the hold. Effect triggers are
+// on, so Base advances the authority version once and the seed's own
+// deactivation effects run (Lamp stamps operators.deactivated_at and drops the
+// person from operator alerts). Guards stay down: a seed rule such as "hand
+// over firm work first" must not refuse the whole restore. Every trigger then
+// ends up in the order the restore recreates them without a hold.
+export function withTriggers(db, triggers, hold) {
+ const create = trigger => db.prepare(trigger.sql);
+ const first = hold.length ? triggers.findIndex(refuses) : -1;
+ if (first < 0) return [...triggers.map(create), ...hold];
+ const later = triggers.slice(first);
+ return [...triggers.filter(t => !refuses(t)).map(create), ...hold,
+  ...later.filter(t => !refuses(t)).map(t => db.prepare(`DROP TRIGGER ${quote(t.name)}`)), ...later.map(create)];
 }
