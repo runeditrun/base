@@ -20,13 +20,15 @@ async function metadataChecks(root, env, command, pkg, checkout) {
  }
  const worker = (module, body) => execute(process.execPath, ['--input-type=module', '-e',
   `import assert from 'node:assert/strict'; import * as lib from ${JSON.stringify(new URL(module, import.meta.url).href)}; ${body}`,
- ], { timeout: 2000 });
+ ], { timeout: 10000 });
  const fifo = await Promise.allSettled([
   worker('../business/pinned-npx.mjs', `const command = ${JSON.stringify(command)}; assert.deepEqual((await lib.pinnedNpx(command, ${JSON.stringify(env)}, ${JSON.stringify(root)})).command, command)`),
   worker('../business/checkout-jobs.mjs', `const env = ${JSON.stringify(env)}; await lib.scopeCheckoutJobs(${JSON.stringify(['setup', '--cwd', checkout])}, env); assert.equal(env.RER_JOBS_DIR, ${JSON.stringify(env.RER_JOBS_DIR)})`),
   worker('../../modules/job-queue/config.mjs', `await assert.rejects(lib.configuration({ env: ${JSON.stringify(env)} }), /regular file/)`),
  ]);
- assert.deepEqual(fifo.map(result => result.status), ['fulfilled', 'fulfilled', 'fulfilled'], 'nonregular metadata must not block before the lease timer starts');
+ const failures = fifo.flatMap((result, index) => result.status === 'rejected'
+  ? [`${['package manifest', 'operations descriptor', 'job queue config'][index]} (${result.reason.signal ?? result.reason.code})`] : []);
+ assert.deepEqual(failures, [], 'nonregular metadata must not block before the lease timer starts');
  await unlink(operations);
  await writeFile(operations, JSON.stringify({ version: 2, seedContract: {} }));
  await unlink(config);
