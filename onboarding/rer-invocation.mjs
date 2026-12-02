@@ -1,19 +1,16 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { basename, delimiter, join, relative, resolve } from 'node:path';
 
-const { runningVersion } = await import(basename(import.meta.dirname) === 'base-onboarding'
- ? '../base-cli/cli/version.mjs'
- : '../cli/version.mjs');
 const initialDirectory = process.cwd();
-let packageVersion;
 
 const word = value => /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 const absoluteSetting = value => value && !/[\u0000-\u001f\u007f]/u.test(value) ? resolve(initialDirectory, value) : undefined;
 // npm reads its cache before rer discovers a folder home. Keep the cache it
 // was given, and name the released launcher that is running, pinned, even
-// inside an older seed pin. A dispatcher started directly has no launcher version.
+// inside an older seed pin: @latest can name a version npm cannot install yet
+// for minutes after a publish. An older launcher sets no version.
 const npmCache = absoluteSetting(process.env.npm_config_cache);
-const npx = version => `npx -y${npmCache ? ` --cache ${word(relative(initialDirectory, npmCache) || '.')}` : ''} @runeditrun/rer@${version}`;
+const npx = () => `npx -y${npmCache ? ` --cache ${word(relative(initialDirectory, npmCache) || '.')}` : ''} @runeditrun/rer@${process.env.RER_LAUNCHER_VERSION || 'latest'}`;
 
 function executable(path) {
  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); }
@@ -50,16 +47,14 @@ export function rememberRerInvocation() {
 export function rerInvocation({ forExec = false, installedBin } = {}) {
  const env = process.env;
  const path = installedBin ?? launcher(env, process.argv[1]);
- const version = installedBin === undefined && (!path || isNpx(env, path))
-  ? env.RER_LAUNCHER_VERSION || (packageVersion ??= runningVersion())
-  : undefined;
+ const viaNpx = installedBin === undefined && (!path || isNpx(env, path));
  const home = absoluteSetting(env.RER_HOME);
  const state = absoluteSetting(env.RER_BUSINESS_STATE_DIR);
  const settings = [
-  ['RER_HOME', version ? undefined : home],
+  ['RER_HOME', viaNpx ? undefined : home],
   ['RER_BUSINESS_STATE_DIR', home && state === join(home, 'business') ? undefined : state],
   ['RER_BUSINESS_CREDENTIAL_DIR', absoluteSetting(env.RER_BUSINESS_CREDENTIAL_DIR)],
  ].filter(([, value]) => value).map(([name, value]) => `${name}=${word(value)}`);
- const command = version ? npx(version) : !path ? 'rer' : executable(path) ? word(path) : `node ${word(path)}`;
+ const command = viaNpx ? npx() : executable(path) ? word(path) : `node ${word(path)}`;
  return [...(forExec && settings.length ? ['env'] : []), ...settings, command].join(' ');
 }
