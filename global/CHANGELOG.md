@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
+
 ## 0.2.179
 
 Signed: Run Edit Run fleet, 2026-12-02.
