@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { database,bundle,stage } from './regression-helpers.mjs';
 import { createPortability } from '../index.mjs';
+import { requireEmptyTables } from '../restore-empty.mjs';
+import { withFirstRun } from '../../first-run/index.mjs';
 
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
@@ -34,14 +36,31 @@ test('excluded dependents added during staged validation are protected by the co
   assert.equal((await service.imports.status(id)).phase,'staging');
 });
 
-test('replacement still succeeds when excluded FK dependents are empty',async t=>{
+test('restore replaces installer rows while protecting owner changes',async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
     'CREATE TABLE oa_sessions(id TEXT PRIMARY KEY,tenant TEXT REFERENCES tenants(id) ON DELETE CASCADE)'];
-  const policy={product:'fixture',replaceableTables:['tenants']},source=await database(t,ddl,policy),target=await database(t,ddl,policy);
-  await source.db.prepare("INSERT INTO tenants VALUES('t','restored')").run();await target.db.prepare("INSERT INTO tenants VALUES('t','bootstrap')").run();
-  const archive=await bundle(source.service),id=await stage(target.service,archive);
+  const policy={product:'fixture'},source=await database(t,ddl,policy);
+  await source.db.prepare("INSERT INTO tenants VALUES('t','restored')").run();
+  const archive=await bundle(source.service);
+  const workerFor=DB=>withFirstRun({fetch(){return new Response('ok');}},{
+    content:{name:'bootstrap'},
+    async apply({DB},content){await DB.prepare("INSERT INTO tenants VALUES('t',?)").bind(content.name).run();},
+  }).fetch(new Request('https://fixture.test'),{DB});
+  const target=await database(t,ddl,policy), edited=await database(t,ddl,policy);
+  for(const {db} of [target,edited]) await workerFor(db);
+  await requireEmptyTables({db:target.db,policy});
+  const id=await stage(target.service,archive);
   assert.equal((await target.service.imports.finalize(id,{archiveHash:archive.closing.archiveHash})).phase,'complete');
   assert.equal((await target.db.prepare('SELECT name FROM tenants').first()).name,'restored');
+  await assert.rejects(requireEmptyTables({db:target.db,policy}),/target_not_empty:tenants/);
+  const lateEdit=await createPortability({db:edited.db,policy:{...policy,validateStaged:async()=>{
+    await edited.db.prepare("UPDATE tenants SET name='owner edition' WHERE id='t'").run();
+  }}});
+  const refused=await stage(lateEdit,archive);
+  await assert.rejects(lateEdit.imports.finalize(refused,{archiveHash:archive.closing.archiveHash}),/target_not_empty:tenants/);
+  await assert.rejects(requireEmptyTables({db:edited.db,policy}),/target_not_empty:tenants/);
+  assert.equal((await lateEdit.imports.status(refused)).phase,'staging');
+  assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
 });
 
 test('transitive cascades cannot remove excluded auth rows through replaceable children',async t=>{

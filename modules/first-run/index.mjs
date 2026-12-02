@@ -1,3 +1,5 @@
+import { captureFirstRun } from './capture.mjs';
+
 // A seed's first-run hook: the company's first content, applied once.
 // `rer setup --answers FILE` with a `company` object writes src/first-run.json's
 // "content" (cli/company-files.mjs); the seed's Worker entry bundles that file and
@@ -29,8 +31,9 @@ export function withFirstRun(worker, { content, apply, binding = 'DB' }) {
   const db = env[binding], hash = await digest(JSON.stringify(content));
   await db.prepare(table).run();
   if (!await db.prepare('SELECT 1 FROM rer_first_run WHERE hash = ?').bind(hash).first()) {
-   await apply(env, content);
-   await db.prepare('INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)').bind(hash, new Date().toISOString()).run();
+   const capture = captureFirstRun(db);
+   await apply({...env, [binding]: capture.binding}, content);
+   await capture.seal(hash, db.prepare('INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)').bind(hash, new Date().toISOString()));
   }
   applied = true;
  }
