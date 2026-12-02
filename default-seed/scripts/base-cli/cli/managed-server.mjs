@@ -296,7 +296,7 @@ async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl){
  }
  await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl);
 }
-async function devReady(root,url,key,options,signal,store,startupLog){
+export async function devReady(root,url,key,options,signal,store,startupLog){
  const as=options.as??'owner',persona=await resolvePersona(url,key,as,signal);
  // The owner persona names the owner the session will actually have (the
  // remaining owner once the setup owner has left), or none when none is left.

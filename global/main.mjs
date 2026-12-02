@@ -187,6 +187,11 @@ export async function main(argv) {
    return failure.exitCode;
   }
  }
+ // A detached `dev --as` on a pin whose own --as link the app's page may not read.
+ if (first && verb === 'dev' && target.args.includes('--as') && !target.args.some(arg => ['--help', '-h', '--stop', '--foreground', '--door-start'].includes(arg)) && (target.args.includes('--detach') || !process.stdout.isTTY)) {
+  const { personaBlindPin, devAsOnPin } = await import('./launch/persona-pin.mjs');
+  if (await personaBlindPin(target.root)) return devAsOnPin(target);
+ }
  if (verb === 'dev' && mode && mode !== 'package' && !argv.includes('--help')) return (await import('./launch/dev.mjs')).launchDev(target);
  if (verb === 'dev' && mode === 'package' && !argv.some(arg => ['--help', '-h', '--stop'].includes(arg))) {
   return (await import('./launch/steps.mjs')).runLauncher(dispatcher(target.root).launcher, target.args, target);
