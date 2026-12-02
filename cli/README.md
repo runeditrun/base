@@ -257,6 +257,15 @@ secret generation. `--owner-email` maps to its owner-claim email field; private
 `--answers FILE` uses declared field names; FILE is relative to the checkout or an
 absolute path anywhere, a regular file you own with mode 0600, never a symlink.
 Existing owner, settings and data are kept.
+The answers file may also carry `company`, what an agent already knows about the
+company (`cli/company.mjs`). Its shared keys reach every seed the same way: the
+setup fields the seed declares for them by Base's Business-field table (name to
+APP_NAME, timeZone to WORKSPACE_TIMEZONE, ...) and `src/branding.json` (timeZone,
+locale, currency, contact). A seed with a first-run hook commits
+`src/first-run.json` naming what it takes and its defaults; setup writes the
+company's content there and the Worker applies it once
+(`modules/first-run/README.md`). Setup prints what it applied and each default it
+assumed, for the agent to tell the owner in one line.
 The owner name is prompted or defaulted only when the installer model declares
 the adapter's name field (normally `displayName`). Nameless installers proceed
 without it and refuse `--owner-name`. A custom `input.names.name` uses its declared
