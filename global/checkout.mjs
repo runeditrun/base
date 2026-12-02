@@ -2,9 +2,10 @@
 // above the working directory, or exactly --cwd DIR. Then pick whose code runs it.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
+import { ownManifest, ownRoot, packageName } from './package-info.mjs';
 import { compareVersions } from './update/registry.mjs';
-import { ownRoot, packageName } from './package-info.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
 function cwdFlag(args) {
@@ -105,4 +106,36 @@ export function fileDispatcher(root, args, selected = dispatcher(root)) {
  }
  if (version && (setup ? compareVersions(version, '0.2.169') >= 0 : compareVersions(version, '0.2.178') > 0)) return selected;
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
+}
+
+// A checkout pinned to an older rer package would refuse a verb or flag added
+// after its pin ("Unsupported flag"): rer signin --as from 0.2.173, signin --mail
+// from 0.2.155. For rer's own verbs that never run the seed's build, deploy or
+// data controller (`newerVerbs`), when the pin's contract lacks the verb or a flag
+// given, this package's own dispatcher runs that invocation. Install, setup,
+// deploy, dev (dev --as on older pins is persona-pin.mjs's) and every other
+// invocation stay the pin's. undefined: the pin runs it.
+const newerVerbs = new Set(['signin', 'size', 'refresh-base']);
+export async function ownEntry(root, args) {
+ if (!newerVerbs.has(args[0])) return undefined;
+ const pin = root ? pinnedPackage(root) : undefined;
+ if (!pin?.ready || !exactVersion.test(pin.installed) || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
+ const location = realpathSync(join(root, 'node_modules', packageName));
+ if (location === ownRoot) return undefined;
+ return await postdatesPin(location, args) ? join(ownRoot, 'bin/rer.mjs') : undefined;
+}
+
+// Whether the invocation names a verb or flag this rer accepts and the pinned
+// package's own contract does not. Every argument counts, after a -- too: the
+// parser reads a known flag there as a wrapper flag.
+async function postdatesPin(location, [verb, ...args]) {
+ const { checkoutVerbs } = await import('../cli/contract.mjs');
+ const mine = checkoutVerbs[verb]?.flags;
+ if (!mine) return false;
+ let theirs;
+ try { theirs = (await import(pathToFileURL(join(location, 'cli/contract.mjs')).href)).checkoutVerbs; }
+ catch { return false; }
+ if (!theirs) return false;
+ if (!theirs[verb]) return true;
+ return args.some(arg => mine.includes(arg) && !(theirs[verb].flags ?? []).includes(arg));
 }
