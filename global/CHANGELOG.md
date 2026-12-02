@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.179
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### Production redeploys can keep seed defaults
+
+- `rer deploy` warns about seed defaults and continues when the target Worker already has a production deployment. A first deploy can keep the seed's own `APP_NAME` once a separate company name such as `BUSINESS_NAME` is set.
+- First-deploy checks still cover empty name fields, time-zone defaults and required first-run content. `--allow-seed-defaults` still skips the check, and dry runs stay offline.
+
+### A restore crosses a migration that copied a column only to add a CHECK
+
+- An archive made before a migration that rebuilds a table only to add a CHECK constraint to a column (a direct, contiguous single-migration copy) now restores into the upgraded installation. Every other difference is still refused. Platter's first-release import restores 70 of 70 archived cells with no foreign-key failures, where pin 0.2.161 refuses at 0069.
+
+### A connected deploy gives the Worker the rest of the relay's answer
+
+- A connected `rer deploy` now forwards `TEXT_RELAY_URL` and `MAIL_SUBSCRIBE_SITE_KEY` from the Business's mail sender beside the four relay settings, when the platform gives them. Before, they were dropped, so a Business-tool Worker could mail only its owner and Mango could confirm no visitor. A seed that does not read them is unaffected.
+
 ## 0.2.178
 
 Signed: Run Edit Run fleet, 2026-12-02.
@@ -27,11 +44,6 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 - A guarded `npx` run starts the seed's pinned rer directly, with one job slot per checkout, and reuses a staged Chromium only after checking it. Three seeds' setup, dry run and preview took 269.5 s instead of 675.6 s.
 - npx's chosen Node interpreter is respected, and grant preparation refuses blocked private metadata.
-
-### Production redeploys can keep seed defaults
-
-- `rer deploy` warns about seed defaults and continues when the target Worker already has a production deployment. A first deploy can keep the seed's own `APP_NAME` once a separate company name such as `BUSINESS_NAME` is set.
-- First-deploy checks still cover empty name fields, time-zone defaults and required first-run content. `--allow-seed-defaults` still skips the check, and dry runs stay offline.
 
 ## 0.2.177
 
