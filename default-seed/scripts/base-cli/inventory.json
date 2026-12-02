@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.173-dev.g9c110d93",
+  "cliVersion": "0.2.173-dev.gc03ff10a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -199,9 +199,13 @@
       "source": "onboarding/operator-installer.mjs",
       "sha256": "89133ad463c1e9cf30789b56d873abc09f8c1ae0514afc011ac65580411c0010"
     },
+    "operator-migration-worker.mjs": {
+      "source": "onboarding/operator-migration-worker.mjs",
+      "sha256": "3c8b881b088ee70baf99b4d914a8e6389fb702317cd0ab74ae958718e372680b"
+    },
     "operator-migrations.mjs": {
       "source": "onboarding/operator-migrations.mjs",
-      "sha256": "3a524afa75b87d5f7f6d313a6ddafa973698bb178791183b0cff8bba931deed2"
+      "sha256": "76b6fc7dfe959fbf959098276397aaf145d5424c46af01ced716b874dd67ab6c"
     },
     "operator-prerequisites.mjs": {
       "source": "onboarding/operator-prerequisites.mjs",
