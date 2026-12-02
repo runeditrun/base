@@ -11,6 +11,7 @@ const headers = { 'Cache-Control': 'no-store' }
 const rows = (result: unknown) => (result as { results: Record<string, unknown>[] }).results
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers })
 const assertOwner = (db: KitDatabase, owner: D1Sql) => db.prepare(`SELECT CASE WHEN (${owner.sql}) THEN 1 ELSE json('IMPORT_DOOR_OWNER_REQUIRED') END`).bind(...owner.params ?? [])
+export const businessImportAllowed = { sql: 'NOT EXISTS (SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1)' } satisfies D1Sql
 
 /** Grant verification binds the request to this installation and mailbox.
  * The default opens only once the designated owner has completed setup. */
@@ -41,7 +42,8 @@ export async function importOwnerResponse(request: Request, env: Bindings): Prom
       }
       const initial = defaultImportPermission(env)
       const result = await db.batch([assertOwner(db, owner),
-        db.prepare(`SELECT COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) AS enabled`)
+        db.prepare(`SELECT CASE WHEN ${businessImportAllowed.sql} THEN
+          COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) ELSE 0 END AS enabled`)
           .bind(PEOPLE_DOOR_KEY, ...initial.params ?? []),
         db.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=? ORDER BY kid').bind(PEOPLE_DOOR_KEY), assertOwner(db, owner)])
       return json({ enabled: env.RER_IMPORT_DOOR !== 'off' && rows(result[1])[0].enabled === 1, revokedKids: rows(result[2]).map(row => row.kid) })

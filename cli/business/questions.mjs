@@ -170,12 +170,13 @@ export async function next() {
   if (error.status !== 401) throw error;
   throw Error(`Business pairing expired or was revoked. This computer was ${revokedText(await revokedByServer(state))}${serverSaid(error.reason)}`);
  }
- // This computer's agent hears its own steps first, then the owner's.
- const item = tasks.find(task => agentQuestion(task) || moveInStep(task)) ?? tasks.find(task => task.runner === 'owner');
- if (!item) {
-  // Nothing to answer here; say whether run has work, or what it waits for.
-  const work = tasks.find(task => Object.hasOwn(runWork, task.kind) && task.state === 'ready');
+ const delegated = tasks.find(task => agentQuestion(task) || moveInStep(task));
+ if (!delegated) {
+  const work = tasks.find(task => task.runner === 'executor' && Object.hasOwn(runWork, task.kind) && task.state === 'ready');
   if (work) { process.stdout.write(`Ready for run: ${runWork[work.kind]}. Start it with: ${businessCommand('run --once')}\n`); return; }
+ }
+ const item = delegated ?? tasks.find(task => task.runner === 'owner');
+ if (!item) {
   const unhandled = agentWaiting(tasks.filter(unhandledStep));
   process.stdout.write(`${unhandled.length ? unhandled.join('\n') + '\n' : ''}${waitingFor(state)}\nNothing yet.\n`); return;
  }

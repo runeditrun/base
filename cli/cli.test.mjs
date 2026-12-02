@@ -91,6 +91,8 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  for (const host of ['0.0.0.0', '::', 'example.test', '[::1]']) assert.throws(() => parse(['dev', '--host', host]), error => error.exitCode === 4);
  assert.equal(parse(['dev', '--', '--port', '08787']).port, 8787);
  assert.equal(parse(['dev', '--host', '::1']).host, '::1');
+ assert.equal(parse(['deploy', '--demo', '--remove']).remove, true);
+ assert.throws(() => parse(['deploy', '--demo', '--remove', '--env-file', 'file']), /takes only --environment, --dry-run and --remove:/);
 });
 
 test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv for verify and dev', async t => {

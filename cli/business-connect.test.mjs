@@ -130,6 +130,12 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(assigned.code, 0, assigned.stderr);
  assert.match(assigned.stdout, /profile set --profile @FILE/);
  tasks.pop();
+ tasks.push({ task_id: 'scan_1', kind: 'discover.local', runner: 'executor', state: 'ready' });
+ const scan = await rerBusiness(['next'], { cwd, env });
+ assert.equal(scan.code, 0, scan.stderr);
+ assert.match(scan.stdout, /Ready for run:.*business run --once/, 'show runnable work before an owner review');
+ assert.doesNotMatch(scan.stdout, /assigned plan.review/);
+ tasks.pop();
  const reserved = await rerBusiness(['next'], { cwd, env });
  assert.equal(reserved.code, 0, reserved.stderr);
  assert.match(reserved.stdout, /assigned plan.review .* to the owner/);

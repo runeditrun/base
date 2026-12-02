@@ -626,7 +626,7 @@ ownership separately from retired secrets and removes the setup token before
 returning success. A hook that deploys with the kit under its own state file
 returns that file as `state` (`cli/deploy-hook-record.mjs` keeps the pointer):
 every later step (inspect, setup token, owner record, `--set-secret`,
-`--unset-secret`, `--remove --yes`) reads that record, so rer claims and retires
+`--unset-secret`, `--remove`) reads that record, so rer claims and retires
 the token the same way; a hook that keeps an unnamed record keeps its token. An owner
 already claimed by the hook is kept without another bootstrap. An existing owner
 is explicitly reported as kept. Function owner hooks run their complete

@@ -246,6 +246,20 @@ async function main() {
     await completeFirstRun(baseUrl, cookie)
 
     const importDoor = await freshSeedImportDoor({ baseUrl, cookie, signedUpload: () => signer.upload(baseUrl, email) })
+    const settings = await fetch(baseUrl + '/api/operator/import-settings', {
+      method: 'POST', headers: { cookie, origin: baseUrl, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true }),
+    })
+    assert.equal(settings.status, 200)
+    await settings.json()
+    await command('pnpm', [
+      'exec', 'wrangler', 'd1', 'execute', 'default-seed-reference',
+      '--local', '--persist-to', persistPath, '--config', config,
+      '--command', 'INSERT INTO bs_settings(singleton,stopped) VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET stopped=1',
+    ])
+    assert.equal((await signer.upload(baseUrl, email)).status, 404, 'a stopped Business cannot use its signed import grants')
+    const ownerSettings = await fetch(baseUrl + '/api/operator/import-settings', { headers: { cookie } })
+    assert.equal((await ownerSettings.json()).enabled, false, 'settings reflect the Business stop')
 
     const authenticatedPrivate = await fetch(`${baseUrl}/app`, { headers: { cookie } })
     assert.equal(authenticatedPrivate.status, 200)

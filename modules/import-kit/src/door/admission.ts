@@ -10,8 +10,10 @@ export const doorKey = (options: ImportDoorOptions): string => options.installat
  * door migrations must refuse loudly rather than misbehave. */
 function enabledSetting(options: ImportDoorOptions) {
   const initial = options.defaultEnabledWhen ?? sql('0');
-  return sql(`COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql}))`,
-    doorKey(options), ...initial.params ?? []);
+  const allowed = options.grantAllowedWhen ?? sql('1');
+  return sql(`CASE WHEN (${allowed.sql}) THEN
+    COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) ELSE 0 END`,
+    ...allowed.params ?? [], doorKey(options), ...initial.params ?? []);
 }
 export async function enabled(options: ImportDoorOptions): Promise<boolean> {
   const setting = enabledSetting(options);
