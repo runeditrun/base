@@ -279,8 +279,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(f.provider.state.writes.length, writes);
 
  // A routed pin from 0.2.138 on (Spool's 0.2.152) asks for a sender as its own rer did, or goes out with mail off. A pin
- // below it (Oncall's 0.2.131) never asked: the routed deploy asks on its first deploy only, and a Worker it already
- // deployed keeps the mail it holds.
+ // below it (Oncall's 0.2.131) never asked: the routed deploy asks on its first deploy only, is refused before anything is
+ // built when it gets no sender (its later deploys could not keep mail off), and a Worker it already deployed keeps the
+ // mail it holds.
  const g = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  globalThis.fetch.mock.mockImplementation((input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -303,6 +304,13 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
   const code = await g.run();
   return { code, text: output.join(''), asked: issued() - before, mail: g.provider.state.secrets.map(({ name }) => name).filter(name => name.startsWith('MAIL_')), provider: g.provider.state.secrets.find(({ name }) => name === 'MAIL_PROVIDER')?.value };
  };
+ const stateDir = process.env.RER_BUSINESS_STATE_DIR;
+ process.env.RER_BUSINESS_STATE_DIR = join(home, 'disconnected');
+ const unconnected = await routed('0.2.131');
+ process.env.RER_BUSINESS_STATE_DIR = stateDir;
+ assert.equal(unconnected.code, 4, unconnected.text);
+ assert.match(unconnected.text, /not connected to a Business.*Nothing was built or uploaded/);
+ assert.deepEqual([unconnected.asked, Boolean(g.provider.state.version?.id)], [0, false]);
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
  const old = await routed('0.2.131');
  assert.equal(old.code, 0, old.text);
@@ -313,7 +321,6 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const connected = await routed('0.2.152');
  assert.equal(connected.code, 0, connected.text);
  assert.deepEqual([connected.asked, connected.provider], [1, 'rer']);
- const stateDir = process.env.RER_BUSINESS_STATE_DIR;
  process.env.RER_BUSINESS_STATE_DIR = join(home, 'disconnected');
  const alone = await routed('0.2.152');
  process.env.RER_BUSINESS_STATE_DIR = stateDir;
