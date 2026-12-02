@@ -5,6 +5,7 @@ import { shared } from '../../cli/shared.mjs';
 
 const { createRedaction } = await shared('redaction.mjs');
 
+const RUN_PAGES = 5;
 const same = (left, right) => typeof left === 'string' && left.toLowerCase() === right.toLowerCase();
 function identity(value) {
   if (typeof value !== 'string') return undefined;
@@ -58,10 +59,16 @@ export function githubVerify(source, repository, selector) {
     Object.assign(result, { workflowId: workflow.id, workflowFile: workflow.path, workflowName: workflow.name });
     const rejected = new Set(), successful = [], information = [];
     let checkedTag = false, tagSHA, tagUnavailable = false;
-    const runs = api(`repos/${repository}/actions/workflows/${workflow.id}/runs?head_sha=${source.commit}&per_page=100`, true)
-      .flatMap(page => page.workflow_runs);
+    // GitHub's head_sha run filter returned [] for runs that exist (2 Dec 2026), so list the workflow's most recent
+    // runs (RUN_PAGES pages of 100) and match the exact SHA here; a run on another SHA is not evidence either way.
+    const runs = [];
+    for (let page = 1; page <= RUN_PAGES; page++) {
+      const listed = api(`repos/${repository}/actions/workflows/${workflow.id}/runs?per_page=100&page=${page}`).workflow_runs;
+      if (!Array.isArray(listed)) throw Error('runs');
+      runs.push(...listed.filter(run => run?.head_sha === source.commit));
+      if (listed.length < 100) break;
+    }
     for (const run of runs) {
-      if (run.head_sha !== source.commit) { rejected.add('different source SHA'); continue; }
       if (!same(run.repository?.full_name, repository) || !same(run.head_repository?.full_name, repository)) {
         rejected.add('different source repository'); continue;
       }
@@ -103,7 +110,7 @@ export function githubVerify(source, repository, selector) {
         ...successful[0], ...(information.length ? { information } : {}) };
     }
     if (tagUnavailable) throw Error('tag');
-    result.details = rejected.size ? [...rejected].join('; ') : 'No runs found for this SHA.';
+    result.details = rejected.size ? [...rejected].join('; ') : `No runs found for this SHA among the workflow's ${RUN_PAGES * 100} most recent runs.`;
   } catch (error) {
     result.reason = 'github-verify-unavailable';
     const fallback = 'GitHub Verify could not be resolved. Check gh authentication and repository access, then try again; no local verification was substituted.';

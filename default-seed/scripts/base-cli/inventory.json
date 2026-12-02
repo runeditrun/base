@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g62bbb5b1",
+  "cliVersion": "0.2.180-dev.gd8c9990a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5479,7 +5479,7 @@
     },
     "modules/release/github-verify.mjs": {
       "source": "modules/release/github-verify.mjs",
-      "sha256": "bcd28f1daea6d051c51c1797f72bf6d8f2e32eb0edd425b69a125d926a0acefe"
+      "sha256": "60b911b1835548fbd9b78a224e3d063d1e1e1d50dd04c04f99044ab3398c830f"
     },
     "modules/release/keygen.mjs": {
       "source": "modules/release/keygen.mjs",
