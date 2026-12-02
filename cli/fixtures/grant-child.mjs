@@ -1,11 +1,33 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, symlink, unlink, writeFile } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
+import { promisify } from 'node:util';
 import { pinnedNpx } from '../business/pinned-npx.mjs';
 import { runChild } from '../business/run-child.mjs';
 import { scopeCheckoutJobs } from '../business/checkout-jobs.mjs';
 import { createQueue } from '../../modules/job-queue/index.mjs';
+
+const execute = promisify(execFile);
+
+async function metadataChecks(root, env, command, pkg, checkout) {
+ const manifest = join(pkg, 'package.json'), operations = join(checkout, 'OPERATIONS.json');
+ const config = join(env.RER_JOBS_DIR, 'config.json');
+ for (const path of [manifest, operations, config]) {
+  await unlink(path);
+  await execute('mkfifo', [path]);
+ }
+ const worker = (module, body) => execute(process.execPath, ['--input-type=module', '-e',
+  `import assert from 'node:assert/strict'; import * as lib from ${JSON.stringify(new URL(module, import.meta.url).href)}; ${body}`,
+ ], { timeout: 2000 });
+ const fifo = await Promise.allSettled([
+  worker('../business/pinned-npx.mjs', `const command = ${JSON.stringify(command)}; assert.deepEqual((await lib.pinnedNpx(command, ${JSON.stringify(env)}, ${JSON.stringify(root)})).command, command)`),
+  worker('../business/checkout-jobs.mjs', `const env = ${JSON.stringify(env)}; await lib.scopeCheckoutJobs(${JSON.stringify(['setup', '--cwd', checkout])}, env); assert.equal(env.RER_JOBS_DIR, ${JSON.stringify(env.RER_JOBS_DIR)})`),
+  worker('../../modules/job-queue/config.mjs', `await assert.rejects(lib.configuration({ env: ${JSON.stringify(env)} }), /regular file/)`),
+ ]);
+ assert.deepEqual(fifo.map(result => result.status), ['fulfilled', 'fulfilled', 'fulfilled'], 'nonregular metadata must not block before the lease timer starts');
+}
 
 export async function grantChildChecks(root) {
  const env = { PATH: process.env.PATH, HOME: root, RER_JOBS_DIR: join(root, 'shared-jobs'),
@@ -39,6 +61,14 @@ export async function grantChildChecks(root) {
  assert.deepEqual(expired, { code: 143, signal: 'SIGTERM', credentialExpired: true });
  const result = await runChild(command, lease, { source: env, output: { write: chunk => { stdout += chunk; } }, errors: { write: chunk => { stderr += chunk; } } });
  assert.equal(result.code, 0, stderr);
+ const guardedPath = join(root, 'guarded-path');
+ await mkdir(guardedPath);
+ await writeFile(join(guardedPath, 'npx'), '#!/bin/sh\nexit 73\n', { mode: 0o700 });
+ const byPath = await runChild(command, lease, {
+  source: { ...env, PATH: guardedPath + delimiter + env.PATH },
+  output: { write: () => {} }, errors: { write: () => {} },
+ });
+ assert.equal(byPath.code, 73, 'the npx selected by PATH can still refuse the command');
  const first = { ...env }, second = { ...env }, same = { ...env, RER_JOBS_DIR: join(root, 'another-home', 'jobs') };
  await scopeCheckoutJobs(args, first);
  await scopeCheckoutJobs(['preview', '--cwd', sibling], second);
@@ -48,6 +78,14 @@ export async function grantChildChecks(root) {
  assert.notEqual(first.RER_JOBS_DIR, second.RER_JOBS_DIR);
  assert.equal(first.RER_JOBS_POLL_MS, '20');
  assert.equal(first.RER_JOBS_SLOTS, '1');
+ const inherited = JSON.stringify({ directory: env.RER_JOBS_DIR, id: 'parent', token: 'membership' });
+ const nested = { ...env, RER_JOB_MEMBERSHIP: inherited };
+ await scopeCheckoutJobs(args, nested);
+ assert.equal(nested.RER_JOB_MEMBERSHIP, undefined, 'a different queue cannot admit work in this checkout');
+ const ownMembership = JSON.stringify({ directory: first.RER_JOBS_DIR, id: 'parent', token: 'membership' });
+ const sameQueue = { ...first, RER_JOB_MEMBERSHIP: ownMembership };
+ await scopeCheckoutJobs(args, sameQueue);
+ assert.equal(sameQueue.RER_JOB_MEMBERSHIP, ownMembership, 'nested work shares its checkout slot');
  const live = { ...env };
  await scopeCheckoutJobs(['deploy', '--cwd', checkout], live);
  await scopeCheckoutJobs(['deploy', '--dry-run', '--demo', '--cwd', checkout], live);
@@ -75,4 +113,5 @@ export async function grantChildChecks(root) {
   controller.abort();
   try { await holding; } finally { await Promise.all([queue.close(), other.close()]); }
  }
+ await metadataChecks(root, env, command, pkg, checkout);
 }
