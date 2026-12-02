@@ -859,7 +859,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "07792650aadfe70e500fc3ab291ea6da3721b3985cdad2839cb7025c8eb17881"
+      "sha256": "ef4bbb4abffdc0c3c7730e8dc002877dc14439dbda66391155ca896b9f929996"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1703,7 +1703,7 @@
     },
     "cli/smoke-declaration.mjs": {
       "source": "cli/smoke-declaration.mjs",
-      "sha256": "82bb009867d19dd9f36e64baadf24c90ed2d3d90a4d0e89659f5924b4d878677"
+      "sha256": "9dfec6dfebdd98b51bb19ebac4cffc4c3ffce87c30394b73768a89ed8fdce5be"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",

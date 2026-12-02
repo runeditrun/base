@@ -15,8 +15,8 @@ import { RerError } from './errors.mjs';
 //   whole path segment under the path that created it, and every cleanup write does too;
 //   a removal is a write. These check a declaration's shape, not what a route means;
 // - every saved name is removed by its own cleanup step: one whose removes words name exactly
-//   that id, whose request carries it, and which carries no other saved id but the records it
-//   was created under (a later cleanup step may read the removal back);
+//   that id, whose request carries it, and which carries no other saved id but the records in
+//   the path that created it (a later cleanup step may read the removal back);
 // - nothing writes under /auth/: the smoke account never manages people or sign-in;
 // - only reads are asked again (retry): a repeated write could create a second record;
 // - no literal email address: {email} is the only address a step can write.
@@ -31,13 +31,14 @@ const invalid = message => new RerError('invalid_smoke_declaration', `OPERATIONS
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 // The one record a removal is credited with: the single saved id its removes words name.
 // The declaration is refused unless that id is in the request and every other saved id the
-// request carries is a record it was created under (removing a task never counts as removing
+// request carries is a record in the path that created it (removing a task never counts as removing
 // its project, and undoing a link never counts as removing either record).
 export const removalTarget = (step, isSaved) => placeholders(step.removes).filter(isSaved)[0];
-// The saved ids a record was created under: those its create step's path and body carry, transitively.
+// The saved ids a record was created under: those in its create step's path, transitively. An id its
+// create's body carries (a tag, an assignee) is a link, not a parent.
 const under = (name, steps, seen = new Set()) => {
  const create = steps.find(item => item.save && Object.hasOwn(item.save, name));
- for (const parent of create ? placeholders([create.path, create.body]) : []) if (parent !== name && !seen.has(parent)) { seen.add(parent); under(parent, steps, seen); }
+ for (const parent of create ? placeholders(create.path.split('?')[0]) : []) if (parent !== name && !seen.has(parent)) { seen.add(parent); under(parent, steps, seen); }
  return seen;
 };
 export const placeholders = value => typeof value === 'string' ? [...value.matchAll(/\{([a-zA-Z0-9]+)\}/g)].map(match => match[1])
@@ -88,10 +89,10 @@ export function validateSmoke(smoke) {
   const named = [...new Set(placeholders(step.removes).filter(name => saved.has(name)))], carried = placeholders([step.path, step.body]).filter(name => saved.has(name));
   if (named.length !== 1) throw invalid(`cleanup[${index}] removes names ${named.length ? named.map(name => `{${name}}`).join(' and ') : 'no saved id'}; a removal names exactly the one TEST record it removes, such as "TEST item {item}".`);
   if (!carried.includes(named[0])) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request does not carry {${named[0]}}.`);
-  // A removal carries only the record it removes and the records that one was created under:
+  // A removal carries only the record it removes and the records in the path that created it:
   // an untag or unlink (DELETE /api/items/{item}/tags/{tag}) is never the item's removal.
   const above = under(named[0], steps), other = carried.filter(name => name !== named[0] && !above.has(name));
-  if (other.length) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request also carries {${other[0]}}, which {${named[0]}} was not created under: a removal carries only the record it removes and the records that one was created under. A request that undoes a link between records is a cleanup step without removes.`);
+  if (other.length) throw invalid(`cleanup[${index}] says it removes {${named[0]}} but its request also carries {${other[0]}}, which {${named[0]}} was not created under: a removal carries only the record it removes and the records in the path that created it. A request that undoes a link between records is a cleanup step without removes.`);
  }
  for (const name of saved) if (!cleanup.some(step => step.removes && removalTarget(step, item => saved.has(item)) === name)) throw invalid(`{${name}} is saved by a step but no cleanup step removes it: add a cleanup step whose request removes that record and whose removes names it, such as "TEST item {${name}}".`);
  return smoke;
