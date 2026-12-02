@@ -92,7 +92,7 @@ async function checkCheckoutFiles(t, root) {
   deploy: Object.assign(async () => ({ dryRun: true, note: process.env.CHECKOUT_NOTE }), { managesHostedOwner: true, declaration: 'deploy.json' })
  };`);
  await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test' }), { mode: 0o600 });
- const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive');
+ const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive', '--json');
  const read = setup();
  assert.equal(read.code, 0, read.output);
  assert.equal(await readFile(join(root, 'received-owner'), 'utf8'), 'from-file@example.test');

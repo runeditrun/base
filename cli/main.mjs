@@ -26,14 +26,13 @@ export async function main(argv) {
  process.env.X_LOCAL_EXPLORER = 'false';
  let options = { verb: argv[0], json: argv.includes('--json') }, out = output(options);
  try {
-  options = parse(argv,process.cwd(),{deferTail:true}); out = output(options);
+  options = parse(argv,process.cwd(),{deferTail:argv[0] !== 'size'}); out = output(options);
   if (options.help) return showHelp(options,out);
   if (options.verb === 'archive') return (await import('./archive.mjs')).archiveCommand(options.archiveArgs,out);
   if (options.verb === 'listing') return (await import('./listing.mjs')).dispatchListing(options.listingArgs);
   if (options.verb === 'release') return (await import('./release.mjs')).dispatchRelease(options.releaseArgs);
   // rer's own, like release: it reads migrations and statement files, whatever the checkout's profile.
   if (options.verb === 'size') {
-   options = parse(argv); out = output(options);
    // Building fixtures serves installs: that is heavy work, so it takes verify's job-queue slot.
    if ((await import('./size/grow.mjs')).growthRequested(options)) {
     if (options.noQueue) {const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}

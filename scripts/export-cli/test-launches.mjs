@@ -19,7 +19,7 @@ export function rewriteTestLaunches(text, file, scripts = {}) {
  // under nice. They need the same entry and lifetime as direct node launches.
  // Use the seed's actual dispatcher aliases; keep every other tool command.
  const aliases = Object.fromEntries(Object.entries(scripts).flatMap(([name, command]) => {
-  const match = /^(?:node (?:\.\/)?scripts\/rer\.mjs|rer)(?: (\w+))?$/.exec(command);
+  const match = /^(?:node (?:-- )?(?:\.\/)?scripts\/rer\.mjs|rer)(?: (\w+))?$/.exec(command);
   return match ? [[name, match[1] ?? '']] : [];
  }));
  let pnpm = false;
