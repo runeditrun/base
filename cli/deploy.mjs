@@ -23,7 +23,7 @@ import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { committedSource } from './deploy-source.mjs';
-import { deployBrandFiles } from './deploy-brand.mjs';
+import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
@@ -39,7 +39,7 @@ import { relative } from 'node:path';
 
 export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
- return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, brand }) => {
+ return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, brand, answerInput }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
   const path = await contained(root, declarationPath);
   let declaration; try { declaration = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Malformed owner-account deploy declaration.'); }
@@ -60,15 +60,18 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
   let production, ownerInput, signIn, mailOff, sender, businessConnection, relayMail = {};
   if (!change.length) {
-   const replacements = await deployBrandFiles(root, brand);
+   const replacements = {
+    ...answerInput?.files,
+    ...await deployBrandFiles(root, brand, answerInput?.files[brandingFile]),
+   };
    businessConnection = deployBusiness(signal);
-   production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+   production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
    const ownerField = declaration.secrets?.find?.(item => item?.binding === setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField);
    if (acquireBusinessSender) sender = await deployMailSender({ root, declaration, declarationPath, env: production.env, options, localOnlyKeys, businessConnection, firstDeployOnly: acquireBusinessSender === 'first',
-    name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), brandName: brand?.name, ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
+    name: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), brandName: brand?.name ?? answerInput?.brandName, ownerEmail: ownerField ? production.env[ownerField.environment] ?? '' : undefined,
     credentialNames: async () => (await productionMail(root, declaration, production.env, declarationPath, lifecycle, undefined, undefined, true)).credentialNames,
     report: line => store.report(line), addSecret: value => store.addSecrets?.([value]) });
    if (sender?.off) {
@@ -101,12 +104,12 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    const unheld = asked.filter(item => !held.includes(item.binding));
    if (unheld.length) throw ownerAnswersMissing(unheld, { product: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), again, envFile: options.envFile });
    if (!options.dryRun) committedSource(root, options);
-   ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, env: production.env });
-   await withoutLocalSettings(root, { settings: lifecycle.settings, operationToken, replacements }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
+   ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, answerInput, env: production.env });
+   await withoutLocalSettings(root, { settings: [...(Array.isArray(lifecycle.settings) ? lifecycle.settings : []), answerInput?.inside], operationToken, replacements }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
   Object.assign(env, relayMail);
   declaration = withMailInputs(declaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
@@ -245,7 +248,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, redact: redaction.redact }),
     d1Import ? {d1Import} : {});
   }
- }, { declaration: declarationPath, managesHostedOwner: true, acceptsDeployBrand: true });
+ }, { declaration: declarationPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
 }
 
 // The replace step failed after the upload: say the exact command that finishes it. The relay's settings are public; the

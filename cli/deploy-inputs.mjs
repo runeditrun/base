@@ -14,10 +14,10 @@ import { fillOwnerAnswers } from './deploy-owner-answers.mjs';
 // the value kept for this environment (deploy-secrets.mjs), else a fresh one
 // (`generated`; always fresh for the one-time setup token and --rotate-secret).
 // The owner kit sends a value only to a Worker that lacks that secret.
-export async function deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys = [] }) {
+export async function deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys = [], answerInput }) {
  const env = { ...process.env }, supplied = [];
+ let values = {};
  if (options.envFile) {
-  let values;
   try { values = await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
   catch (error) {
    if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
@@ -27,6 +27,20 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   Object.assign(env, values);
  }
  await applyPublicAssignments(env, options, declaration, setupManifest);
+ if (answerInput) {
+  for (const item of declaration.secrets ?? []) {
+   if (typeof item?.environment !== 'string' || !Object.hasOwn(answerInput.answers, item.binding)) continue;
+   if (['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CF_API_TOKEN', 'CF_ACCOUNT_ID'].includes(item.environment)) continue;
+   const owner = item.binding === answerInput.email;
+   const value = answerInput.answers[item.binding];
+   if (owner && Object.hasOwn(values, item.environment) && values[item.environment].trim().toLowerCase() !== value)
+    throw invalid('The owner email in --env-file conflicts with the answers file. Choose one consistent owner before deploy.');
+   if (owner || !Object.hasOwn(values, item.environment)) {
+    env[item.environment] = value;
+    supplied.push(item.binding);
+   }
+  }
+ }
  const originSetting = declaration.publicOriginSetting;
  if (originSetting !== undefined && env[originSetting] === undefined && settings) {
   const { readSettings } = await shared('adapter-settings.mjs');
@@ -109,7 +123,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

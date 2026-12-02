@@ -50,7 +50,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
- let termination, operation, store, temporary, proxy, failed = false, installingFrozen = false;
+ let termination, operation, store, temporary, proxy, answerInput, failed = false, installingFrozen = false;
  const handlers = new Map(['SIGINT', 'SIGTERM'].map(name => [name, () => { if (!termination) { termination = name; cancellation.abort(name); } }]));
  for (const [name, handler] of handlers) process.on(name, handler);
  try {
@@ -86,9 +86,6 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
    }
    const { recoverInterrupted } = await shared('local/recovery.mjs');
    if (operation) await recoverInterrupted(project.root, operation);
-   // A dry run names its Worker before checking first-run inputs.
-   if (options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
-    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand);
    if (project.ownerReplacement) await replaceOwner(project, options, out);
   }
   const { createCommands } = await shared('commands.mjs');
@@ -117,8 +114,18 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
    dryRunTarget = await declarationFor(project.root, adapter);
    const worker = deploymentWorker(dryRunTarget.value, options);
    store.report(`Worker: ${worker} (${dryRunTarget.value.project}, environment ${options.environment ?? 'production'})`);
-   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand);
   }
+  if (options.answers && options.verb === 'deploy') {
+   const { readDeployAnswers, answerValues } = await import('./deploy-answers.mjs');
+   answerInput = await readDeployAnswers(project, options);
+   store.addSecrets(answerValues(answerInput));
+   if (options.dryRun) {
+    if (options.json) out.event('deploy-answers', { names: answerInput.accepted });
+    else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
+   }
+  }
+  if (dryRunTarget || options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand, answerInput);
   await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
   if (options.site) return await (await import('./site.mjs')).siteCommand(project, options, store, signal, out);
@@ -155,8 +162,8 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
   if (['export', 'import'].includes(options.verb)) return await transfer(project, options, signal, { store, operationToken: operation.token });
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
-   const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed?await savedSetupAnswers(project,project.setupSeed.model):undefined,origin,store,signal,appSetupToken,signin});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget, brand });
+   const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed ? { ...await savedSetupAnswers(project, project.setupSeed.model), ...answerInput?.answers } : undefined,origin,store,signal,appSetupToken,signin});
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget, brand, answerInput });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);
@@ -213,6 +220,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
  } catch (error) {
   failed = true;
   const failure=await lifecycleError(error,store);
+  if (answerInput) failure.message = store.redact(failure.message);
   throw ['export','import'].includes(options.verb) ? retainTransferFailure(failure,store,project.root) : failure;
  } finally {
   // Every closer runs: one that fails must not leave the job-queue policy socket

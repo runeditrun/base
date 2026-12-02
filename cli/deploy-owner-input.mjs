@@ -10,7 +10,7 @@ import { redact } from './business/errors.mjs';
 
 // Resolve the installer identity before building or uploading. Names are safe
 // installer answers, not runtime secrets, and use the same custody as setup.
-export async function deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, env = process.env }) {
+export async function deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, answerInput, env = process.env }) {
  const key = adapter.input?.names?.name ?? 'displayName';
  const field = setupSeed?.model.fields[key];
  if (!field || field.type === 'password') {
@@ -20,7 +20,7 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
  const project = { root, adapter, setupSeed };
  const input = await savedSetupAnswers(project, setupSeed.model) ?? {};
  const given = env[key]?.trim() ? env[key] : undefined;
- let displayName = options.ownerName ?? given ?? input[key];
+ let displayName = options.ownerName ?? answerInput?.answers[key] ?? given ?? input[key];
  let remember = options.ownerName !== undefined || given === undefined;
  let ownerNameSource;
  if (!displayName?.trim() && adapter.hooks?.secrets) {
@@ -52,7 +52,7 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
  }
  if (!validOwnerName(displayName)) throw invalid('Provide a valid owner name.');
  input[key] = displayName;
- if (!options.dryRun && remember) await rememberSetupAnswers(project, input);
+ if (!options.dryRun && !answerInput && remember) await rememberSetupAnswers(project, input);
  if (ownerNameSource === 'business') store.report(`owner name from your Business: ${displayName.trim()}`);
  return { input, displayName: displayName.trim(), ownerNameSource };
 }
