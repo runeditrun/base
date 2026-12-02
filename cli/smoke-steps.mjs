@@ -1,4 +1,4 @@
-import { placeholders, target } from './smoke-declaration.mjs';
+import { placeholders, removalTarget } from './smoke-declaration.mjs';
 
 // Runs a validated OPERATIONS.json smoke against one origin. Each step is one request
 // through the seed's own routes, as its pages (or a customer's browser, for signed-out
@@ -23,8 +23,7 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
  const cleanup = [], removals = [], failedRemovals = new Set(), unconfirmed = new Set(), skippedRemovals = [];
  for (const [index, step] of (smoke.cleanup ?? []).entries()) {
   const names = placeholders([step.path, step.body]).filter(name => !BUILT_IN.includes(name));
-  // The records this request acts on, as the declaration's validator reads them.
-  const acts = () => target(step, item => item in values && !BUILT_IN.includes(item));
+
   const missing = names.filter(name => !(name in values));
   if (missing.length) {
    const skipped = { name: step.name, ok: true, ran: false, detail: `not run: {${missing.join('}, {')}} was never created` };
@@ -38,15 +37,15 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, key: `rer-smoke-${run}-cleanup-${index}` });
   cleanup.push(result);
   if (step.removes) {
-   // A removal is credited only with the records its request acts on and its words name:
-   // DELETE /api/projects/{project}/tasks/{task} removes the task, never the project.
-   const text = fill(step.removes, values), credited = placeholders(step.removes).filter(name => acts().includes(name));
+   // A removal is credited only with the one record its words name (the validator checked it is the
+   // request's own record, not one with records under it in the same request).
+   const text = fill(step.removes, values), credited = [removalTarget(step, item => item in values && !BUILT_IN.includes(item))].filter(Boolean);
    if (result.ok) { removed.push(text); removals.push({ text, names: credited }); }
    else { left.push(text); for (const name of credited) failedRemovals.add(name); }
   } else if (!result.ok) {
    // A read-back that fails leaves the removal it checks unconfirmed. Work the seed still had to
    // do for it may stop once rer's account closes; the owner can finish it on the record itself.
-   for (const removal of removals.filter(item => item.names.some(name => acts().includes(name)) && removed.includes(item.text))) {
+   for (const removal of removals.filter(item => item.names.some(name => names.includes(name)) && removed.includes(item.text))) {
     removed.splice(removed.indexOf(removal.text), 1);
     for (const name of removal.names) unconfirmed.add(name);
     left.push(`${removal.text} (its removal was not confirmed by "${step.name}"; anything the seed still had to do for it may stop when rer's smoke account closes, and an owner can finish it on that record)`);
