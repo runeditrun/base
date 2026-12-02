@@ -6,14 +6,14 @@
 // The dispatcher sets process.exitCode itself.
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { dispatcher, pinnedPackage } from './checkout.mjs';
+import { dispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
- const { entry, launcher } = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
-  ? { entry: join(ownRoot, 'bin/rer.mjs') }
-  : dispatcher(target.root);
+ // signin, size or refresh-base with a verb or flag the older pin lacks: this rer runs it (ownEntry).
+ const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args) ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
+ const { entry, launcher } = own ? { entry: own } : dispatcher(target.root);
  process.argv = [process.argv[0], launcher ?? entry, ...args];
  await import(pathToFileURL(launcher ?? entry).href);
 }
