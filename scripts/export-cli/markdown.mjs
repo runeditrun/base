@@ -30,7 +30,7 @@ function replaceNumberedItem(text, marker, replacement, nextNumber) {
 }
 
 export function rewritePackageMarkdown(path, source) {
- let text = source.replace(/\bnode scripts\/rer\.mjs\b/g, 'rer');
+ let text = source.replace(/\bnode (?:-- )?scripts\/rer\.mjs\b/g, 'rer');
  text = text.replace(/(?:In vendored mode(?: only)?, )?`node scripts\/base-cli\/cli\/hosted-output\.mjs \. \[DECLARATION\]` runs the same check on an existing build\./g,
   '`rer verify` includes the hosted-output check.');
  text = text.replace(/(?:In vendored mode(?: only)?, )?`node scripts\/base-cli\/cli\/hydration\/check\.mjs[\s\S]*?counted in `--details`\./g,

@@ -22,7 +22,7 @@ export function publicationScan(repo, ref, envFile, project, repository, publicB
   let report;
   try {
     report = JSON.parse(execFileSync(process.execPath,
-      [resolve(import.meta.dirname, '../../scripts/publish-check.mjs'), '--repo', repo, '--ref', ref,
+      ['--', resolve(import.meta.dirname, '../../scripts/publish-check.mjs'), '--repo', repo, '--ref', ref,
         ...(publicBase ? ['--public-base', publicBase] : []), ...(project != null ? ['--project', project] : []), ...(repository != null ? ['--repository', repository] : []), ...(envFile ? ['--env-file', envFile] : []),
         ...(annotationFile ? ['--annotation-file', annotationFile] : []),
         ...(scanTimeoutSeconds === undefined ? [] : ['--timeout-seconds', String(scanTimeoutSeconds)])],

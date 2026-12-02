@@ -71,7 +71,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
- const guard = await mkdtemp(join(tmpdir(), 'rer-grant-child-'));
+ const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
  const { origin, credential, seen } = await platform(t);
@@ -134,11 +134,11 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const suppliedVersion = `${launcherVersion}-launcher`;
  for (const [directory, settings, prefix, entry] of [
   [cwd, env, `RER_HOME=${folderHome} ${rer}`],
-  [cwd, npm, `npx -y ${released}`],
-  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`],
-  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' ${released}`],
-  [cwd, withCache, `npx -y --cache '../npm cache' ${released}`, dispatcher],
-  [cwd, { ...withCache, RER_LAUNCHER_VERSION: suppliedVersion }, `npx -y --cache '../npm cache' @runeditrun/rer@${suppliedVersion}`, dispatcher],
+  [cwd, npm, `npx -y -- ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' -- ${released}`],
+  [root, { ...withCache, RER_BUSINESS_STATE_DIR: stateDir }, `RER_BUSINESS_STATE_DIR=${stateDir} npx -y --cache 'npm cache' -- ${released}`],
+  [cwd, withCache, `npx -y --cache '../npm cache' -- ${released}`, dispatcher],
+  [cwd, { ...withCache, RER_LAUNCHER_VERSION: suppliedVersion }, `npx -y --cache '../npm cache' -- @runeditrun/rer@${suppliedVersion}`, dispatcher],
  ]) {
   const next = await rerBusiness(['next'], { cwd: directory, env: settings, entry });
   assert.equal(next.code, 0, next.stderr);

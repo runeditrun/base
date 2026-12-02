@@ -37,8 +37,8 @@ export async function repoCommand(request) {
  } else {
   if (verb === 'dev' && !args.includes('--json')) process.stdout.write(`Restart: ${next('dev')}` + '\n');
   const entry = join(ownRoot, 'global/rer.mjs');
-  const code = await runCommand(process.execPath, [entry, verb, ...args], { cwd: root,
-   ...(verb === 'dev' ? { onInterrupt: () => runCommand(process.execPath, [entry, 'dev', '--stop'], { cwd: root }) } : {}),
+  const code = await runCommand(process.execPath, ['--', entry, verb, ...args], { cwd: root,
+   ...(verb === 'dev' ? { onInterrupt: () => runCommand(process.execPath, ['--', entry, 'dev', '--stop'], { cwd: root }) } : {}),
   });
   if (code !== 0) return code;
  }
