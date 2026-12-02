@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.173-dev.g258a206d",
+  "cliVersion": "0.2.173-dev.g8448331a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -815,7 +815,7 @@
     },
     "cli/company-files.mjs": {
       "source": "cli/company-files.mjs",
-      "sha256": "36398506465f360bd5a406f0378ff168c41f75db1b4e26a6f9fdb40459b1f8e9"
+      "sha256": "9ea1af0492aa33c570f7ffcd00c2744d7de72e22ed7afaf1f0a6f32e278b09a1"
     },
     "cli/company-setup.mjs": {
       "source": "cli/company-setup.mjs",
@@ -903,7 +903,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "7e8f3f51b02e139c50604280a1eb83fb842dd113223db2d95a12f09623c1f046"
+      "sha256": "f0db171324b2f77ea0a0633582cb11bbab43694784296ae9149cfaea5d788d37"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1003,7 +1003,7 @@
     },
     "cli/deploy-source.mjs": {
       "source": "cli/deploy-source.mjs",
-      "sha256": "a361f45223ff49876a97e06730ed195f61523ae564690d9b260ea25a99585457"
+      "sha256": "ea774b4279c98c0d5f03d25d5580d5dfee824b0cd8ffe1148e18618277d744b8"
     },
     "cli/deploy-turnstile.mjs": {
       "source": "cli/deploy-turnstile.mjs",
@@ -1143,7 +1143,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "b841f4027e4fb16d7a17667bf493dd6ded58220688bc914ce4cfff617f1fc163"
+      "sha256": "16d3dfc9c921f596a3c5c1392503c3dd8ca6814124692f5e6176a58a425d6cae"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1433,13 +1433,13 @@
       "source": "cli/setup-answers.mjs",
       "sha256": "2091986635b36bcb8d68b363710c1c4fc669df7a32da164aff56aa603e68add0"
     },
+    "cli/setup-commit.mjs": {
+      "source": "cli/setup-commit.mjs",
+      "sha256": "2985fdb87907b486a1a95c4f3311132f6e8dbc3ddb29257166580b4d0c32c12b"
+    },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
       "sha256": "9b3f8dfc53af63e41b6467f529e799057440fe06b5f8a67ce134399a0f4cf4ce"
-    },
-    "cli/setup-writes.mjs": {
-      "source": "cli/setup-writes.mjs",
-      "sha256": "72744d19798a3a59911f258dc16685cf5d56cf7f344f10387a55956e61e8c7bd"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",

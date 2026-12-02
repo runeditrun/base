@@ -16,7 +16,7 @@ import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
-import { committedSource } from './deploy-source.mjs';
+import { committedSource, uncommittedNotice } from './deploy-source.mjs';
 import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, hookState } from './deploy-hook-record.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
@@ -122,15 +122,18 @@ async function deployScoped(context) {
   const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
   const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
   const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
+  // This build was of the working tree; a real deploy publishes the last commit only.
+  const uncommitted = uncommittedNotice(root);
   if (!context[deferDryRunSummary]) {
    if (mailOff) store.report(mailOffNotice(mailOff, options.environment ?? 'production'), { names: mailOff.credentialNames });
    // The one completion line: rer's own plan step (or its deliberate skip) succeeded. A hook's own line says only that the hook finished.
    store.report('deploy: local dry run complete; no credentials were needed, no Cloudflare requests were made and nothing was changed remotely. Target secrets and remote readiness were not checked.');
+   if (uncommitted) store.report(uncommitted.line);
    reportNeeded(store, needed);
    if (ownerNameSource === 'email') store.report('Rer derives the owner name from the owner email. Supply --owner-name to choose a different name.');
    if (declaration.secrets?.some(item => item.binding === 'INSTALLATION_KEY')) store.report('deploy: INSTALLATION_KEY is a private generated binding; INSTALLATION_KEY_PREVIOUS is optional and managed only during rotation or an explicit retired-key reopen. Values are withheld.');
   }
-  return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
+  return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(uncommitted?.paths.length ? { uncommitted: uncommitted.paths } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
  const deploy = await pinnedOwnerController(root, adapter.deploy)
   ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })

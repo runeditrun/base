@@ -227,6 +227,8 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  // With the owner identified, local validation needs no credentials and leaves target checks for deploy.
  const result=await seed.text(['deploy','--dry-run','--owner-name','Maya Chen']);const dry=result.stdout+result.stderr;
  assert.match(dry,/no credentials were needed/);assert.match(dry,/remote readiness were not checked/);
+ // The dry run builds the working tree; it names the uncommitted file a real deploy stops on.
+ assert.match(dry,/^.*committed code only.*$/m);assert.ok(dry.match(/^.*committed code only.*$/m)[0].includes('package.json'),dry);
  const needed=dry.slice(dry.indexOf('Needed for a real deploy'));
  for(const name of ['CLOUDFLARE_ACCOUNT_ID','OWNER_EMAIL','MAIL_API_KEY','https://dash.cloudflare.com/profile/api-tokens','Workers Scripts: Edit','D1: Edit','Queues: Edit'])assert.ok(needed.includes(name),dry);
  // MAIL_API_KEY is the declared credential for resend: the list also names the provider's own key, and no other provider's.

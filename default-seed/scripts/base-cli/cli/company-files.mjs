@@ -2,9 +2,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contact, sharedKeys } from './company.mjs';
 
-// Where setup writes the company for the app to read. Both are tracked files, so
-// rer setup records its bytes (setup-writes.mjs) and rer deploy publishes them
-// with no commit step.
+// Where setup writes the company for the app to read. Both are tracked files:
+// rer setup commits them after it succeeds (setup-commit.mjs), so rer deploy
+// publishes them.
 // - src/branding.json (every foundation seed): the shared keys beside the name and
 //   colour setup already saves: timeZone, locale, currency and contact.
 // - src/first-run.json (a seed with a first-run hook commits it): what the seed
