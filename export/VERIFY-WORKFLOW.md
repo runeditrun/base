@@ -23,6 +23,10 @@ and the selected coverage. It accepts a skipped matrix only when the planner
 explicitly selected reuse, light coverage, or an empty nightly selection. Failed
 and cancelled work cannot pass the aggregate.
 
+Planning checks `base-copies.json`, when present, with the offline edition
+authoring verifier. Drift is reported as a warning on the run. The publication
+scan still applies its own copy digest and mode proof at release.
+
 ## Declare coverage
 
 The verification manifest has `push` and `nightly` arrays. Each shard has a unique
