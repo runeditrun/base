@@ -30,7 +30,9 @@ For compatibility with Spool's original label-only manifest, its `projectName`, 
 and `name` form one group. An explicit `requiresAny` declaration takes precedence.
 
 Setup adds `"content"` (the company's values, each missing one from `default`, plus the shared keys), and
-prints what it applied and what it assumed. The Worker entry wraps its handler:
+prints what it applied and what it assumed. When the seed takes `name`, setup records
+`"contentNameAssumed"` so preflight can distinguish a supplied name from the seed's fallback.
+The Worker entry wraps its handler:
 
 ```ts
 import { withFirstRun } from '@runeditrun/rer/modules/first-run'

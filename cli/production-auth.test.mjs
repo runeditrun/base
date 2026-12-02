@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
+import { applyCompany } from './company-setup.mjs';
 
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
  const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],secrets:[
@@ -177,6 +178,27 @@ test('a first-run group needs content even when an alternative declares a defaul
  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
  const result = await seed.run(['deploy'], 4);
  assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
+});
+
+test('first-run preflight distinguishes a company name from the setup placeholder', async t => {
+ const seed = await portabilityFixture(t, { generated: false });
+ const setupManifest = JSON.parse(await readFile(join(seed.root, 'rer-setup.json'), 'utf8'));
+ const firstRunPath = join(seed.root, 'src/first-run.json');
+ const title = setupManifest.title;
+ const scenarios = [
+  { label: 'entered name matching the seed title', given: { name: title }, name: {}, expected: title, allowed: true },
+  { label: 'declared name default', given: {}, name: { default: 'Example company' }, expected: 'Example company', allowed: true },
+  { label: 'assumed name', given: {}, name: {}, expected: title, allowed: false },
+ ];
+ for (const { label, given, name, expected, allowed } of scenarios) await t.test(label, async () => {
+  await writeFile(firstRunPath, JSON.stringify({ takes: { website: {}, name }, requiresAny: [['website', 'name']] }));
+  await applyCompany({ root: seed.root, setupManifest, company: { given, fieldApplied: [] } }, {}, { step() {} });
+  const events = await seed.run(['deploy'], 4);
+  assert.match(events.find(event => event.event === 'error').message,
+   allowed ? /Production sign-in is not configured/ : /requires at least one of company\.website, company\.name/);
+  const { content } = JSON.parse(await readFile(firstRunPath, 'utf8'));
+  assert.equal(content.name, expected);
+ });
 });
 
 test('rer deploy refuses missing production sign-in before building and accepts declared outbound settings', async t => {
