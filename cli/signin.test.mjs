@@ -14,7 +14,7 @@ import { ownerSigninDigest } from '../modules/operator-auth/owner-signin-grant.m
 // rer signin against the fake Cloudflare account (the only fake, at the network
 // edge) whose D1 query API reads and writes the hosted Worker's real D1 in workerd.
 
-async function hosted(t) {
+async function hosted(t, { claimed = true } = {}) {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-signin-'))); t.after(() => rm(root, { recursive: true, force: true }));
  for (const path of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, path), { recursive: true });
  await writeFile(join(root, 'dist/server/wrangler.json'), JSON.stringify({ main: 'index.js', no_bundle: true, rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }] }));
@@ -38,8 +38,8 @@ async function hosted(t) {
  t.after(() => app.close());
  const db = await app.db;
  await db.prepare(await readFile(new URL('../modules/operator-auth/accounts/schema/owner-signin.sql', import.meta.url), 'utf8')).run();
- const ownerCookie = await app.bootstrap();
- await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('member-1','member@example.com','Member','member','active',1)").run();
+ const ownerCookie = claimed ? await app.bootstrap() : null;
+ if (claimed) await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('member-1','member@example.com','Member','member','active',1)").run();
  const uuid = provider.state.databases[0].uuid, calls = [], requests = [];
  let liveWorker = 'fixture-production';
  // D1 query API calls for the deployment's database run on the Worker's D1.
@@ -186,6 +186,7 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  assert.deepEqual([entered.status, entered.headers.get('location')], [303, '/app']);
  const session = await (await h.app.call('/auth/session', { cookie: entered.headers.get('set-cookie').split(';')[0] })).json();
  assert.deepEqual([session.operator.email, session.operator.role], ['operator@rer.invalid', 'member']);
+ assert.equal((await h.db.prepare("SELECT count(*) AS n FROM oa_auth_audit WHERE action='operator:rer-added'").first()).n, 1, 'the owner\'s audit says rer added it');
  assert.equal((await confirm(link)).status, 400, 'single use');
  // The next one reuses that account; --as EMAIL takes an active member; never an owner or an unknown address.
  assert.equal((await h.signin(h.credentials, { as: 'operator' })).member, 'operator@rer.invalid');
@@ -200,6 +201,11 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  await h.keep('a-different-session-secret-than-the-worker-holds');
  await assert.rejects(h.signin(h.credentials, { as: 'operator' }), error => error.exitCode !== 0 && /confirmation page refused/.test(error.message));
  assert.equal(await live(), issued);
+ // Before the owner's claim --as writes nothing, so the claim still succeeds.
+ const unclaimed = await hosted(t, { claimed: false });
+ await assert.rejects(unclaimed.signin(unclaimed.credentials, { as: 'operator' }), error => /No owner has claimed/.test(error.message));
+ assert.equal((await unclaimed.db.prepare('SELECT count(*) AS n FROM oa_operators').first()).n, 0);
+ assert.match(await unclaimed.app.bootstrap(), /operator_session=/);
 });
 
 test('rer signin directs native-auth owners to their declared page or setup recovery without issuing a link', async t => {

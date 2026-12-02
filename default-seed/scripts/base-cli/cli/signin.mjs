@@ -32,11 +32,12 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
  redaction.addSecrets([...(await settingKinds({ declaration, setupManifest: project.setupManifest })).privateValues(env), env.CLOUDFLARE_ACCOUNT_ID]);
  let result;
  const signinAs = options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }) };
+ if (signinAs) redaction.addSecrets([signinAs.sessionSecret]);
  try { result = await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
  catch (error) { throw failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }); }
  const minutes = Math.round((result.expiresAt - Date.now()) / 60000);
  if (signinAs) {
-  if (!options.json) out.human(`One-time sign-in link for ${result.email}, a ${result.role}, never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
+  if (!options.json) out.human(`One-time sign-in link for ${result.email} (role ${result.role}), never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
   return { member: result.email, role: result.role, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
  }
  if (!options.json) out.human(`One-time sign-in link for the owner ${result.email}. It works once, only for that owner, and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
@@ -72,6 +73,8 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
  if (code === 'member-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds a sign-in link table, so rer cannot tell which one signs people in. Nothing was written.`);
  if (code === 'member-not-found') return refuse(redact(`No one with the email ${error.email} is a member of the ${environment} deployment. Use ${rerInvocation()} signin --as operator, or have an owner add them in the app first. Nothing was written.`));
  if (code === 'member-is-owner') return refuse(redact(`${error.email} is an owner of the ${environment} deployment; --as signs in members only. ${rerInvocation()} signin without --as gives the owner's link. Nothing was written.`));
+ if (code === 'member-provider-required') return refuse(redact(`The ${environment} deployment sends ${error.email}'s domain through its identity provider, so an email link would not sign them in. Nothing was written.`));
+ if (code === 'member-changed') return refuse(redact(`${error.email} changed on the ${environment} deployment while rer wrote the link (or the owner left); rer withdrew it. Run ${again} again.`));
  if (code === 'member-not-active') return refuse(redact(error.status === 'invited'
   ? `${error.email} has not accepted their invitation to the ${environment} deployment, so rer issues no link for them. Nothing was written.`
   : `${error.email} is ${error.status} on the ${environment} deployment, so rer issues no link for them; only an owner can reactivate them. Nothing was written.`));
