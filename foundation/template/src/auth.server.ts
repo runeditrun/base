@@ -1,3 +1,4 @@
+import type { CloudflareEmailBinding } from './modules/mail/index.mjs'
 import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler } from './modules/owner-claim/index.mjs'
@@ -38,6 +39,7 @@ export interface Bindings {
  INSTALLATION_KEY: string
  INSTALLATION_KEY_PREVIOUS?: string
  SETUP_TOKEN?: string
+ EMAIL?: CloudflareEmailBinding
  MAIL_PROVIDER?: 'none' | 'development' | 'rer' | 'resend' | 'sendgrid' | 'cloudflare'
  MAIL_FROM?: string
  MAIL_RELAY_URL?: string

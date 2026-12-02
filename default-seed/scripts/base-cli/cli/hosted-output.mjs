@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
 import { dirname, join, resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { RUN_WORKER_FIRST } from '../modules/deploy-kit/render.mjs';
 import { publicAssetPaths } from '../modules/deploy-kit/artifact.mjs';
 import { migrate } from '../modules/container/migrations.mjs';
@@ -96,6 +97,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  let declaration;
  try { declaration = await read(join(root, declarationPath)); }
  catch { throw new RerError('hosted_output_missing', `No readable deploy declaration at ${declarationPath}. A seed whose deploy reads another file names it with the commandAdapter option deployDeclaration.`, 1); }
+ if (declaration.send_email !== undefined) declaration = withMailInputs(declaration);
  const origins = hostedOrigins(declaration, publicHosts, HOSTED_ORIGIN);
  const manifest = await optional(join(root, 'rer-setup.json'));
  const { Miniflare, convertV4MiniflareOptions = options => options } = await miniflareFor(root);
@@ -111,6 +113,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
   .filter(item => item.optional !== true || typeof item.verifyStandIn === 'string' && item.verifyStandIn)
   .map(item => [item.binding, standIn(item, manifest.fields?.find(field => field.name === item.binding))]));
  for (const binding of await hostedMailCredentials(root)) {
+  if (declaration.send_email && ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'].includes(binding)) continue;
   if (!Object.hasOwn(secrets, binding)) secrets[binding] = standIn({}, manifest.fields?.find(field => field.name === binding));
  }
  const publicVariables = await hostedPublicVariables(root, config, declaration, manifest);
@@ -118,6 +121,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
   name: 'app', ...(outboundService ? { outboundService } : {}), modules, modulesRoot: build, compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags,
   bindings: { ...publicVariables, ...secrets, ...(declaration.originVar ? { [declaration.originVar]: HOSTED_ORIGIN } : {}),
    RER_DEPLOY_SOURCE: identity.sourceSha, RER_DEPLOY_FINGERPRINT: identity.fingerprint, RER_VERSION: { id: identity.versionId, tag: '', timestamp: new Date().toISOString() }, ...bindings },
+  ...(declaration.send_email ? { email: { send_email: declaration.send_email } } : {}),
   d1Databases: Object.fromEntries((config.d1_databases ?? []).map(item => [item.binding, item.database_id ?? item.database_name])),
   r2Buckets: Object.fromEntries((config.r2_buckets ?? []).map(item => [item.binding, item.bucket_name])),
   kvNamespaces: Object.fromEntries((config.kv_namespaces ?? []).map(item => [item.binding, item.id ?? item.binding])),
