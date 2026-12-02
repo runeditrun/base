@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.g01f2e840",
+  "cliVersion": "0.2.176-dev.g0a91b03d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -679,7 +679,7 @@
     },
     "cli/business/pinned-npx.mjs": {
       "source": "cli/business/pinned-npx.mjs",
-      "sha256": "fc05292256534ce8604d4061d4691227eb30ca13acdcad043b90415a9e87b900"
+      "sha256": "1be6c000f2f08346203a36fde06768195929d86f5a2bc690cb8b827e7b475930"
     },
     "cli/business/policy.mjs": {
       "source": "cli/business/policy.mjs",
