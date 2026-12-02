@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.176-dev.ga4813976",
+  "cliVersion": "0.2.176-dev.g0fe7e483",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1455,7 +1455,7 @@
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "3badcb70fdcceeb1f6d49e6d022dc56f8bcf5a45910eda8d91755ab01e26136e"
+      "sha256": "195d9f36dfee5fd2ec3ea4b44f612d2e72995d363c289bc6284466adabc24c57"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",
@@ -1655,19 +1655,19 @@
     },
     "cli/smoke-declaration.mjs": {
       "source": "cli/smoke-declaration.mjs",
-      "sha256": "563d8d601da26dff46d549fa06ef8a052dba5757d0174605fa176dd3ca7275fc"
+      "sha256": "97ef0cbe3b1836060050b4d27770f2f0d8dfbaff4b507cdabeb762670972f0dd"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
-      "sha256": "6e69307188c5a488c0ccfbe5f46e1cafc968bfeab7accdab68a7488457b72c5a"
+      "sha256": "72c84267795f544dea3ec5e2e27499db37e4bd1ddb2db3f6dcc2e5110e2a37ac"
     },
     "cli/smoke-steps.mjs": {
       "source": "cli/smoke-steps.mjs",
-      "sha256": "3026ab2d97b0e9680b42653a46d987477808480c5a16bd52ac817b471291e8f4"
+      "sha256": "a8bfdd2a75fb15ee8739a67ca71a825e24f2fcbb624b4fc3dffbf9308e810612"
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
-      "sha256": "5276281238585fe9cd69965b5298175406ffd2f6062696ca3fa2728fad5b46a3"
+      "sha256": "d7d73ccf857a7f613a31190a1a472ff650113ddd7e29ed2fd96f19fdad158171"
     },
     "cli/sqlite-notice.mjs": {
       "source": "cli/sqlite-notice.mjs",
@@ -3115,7 +3115,7 @@
     },
     "modules/deploy-kit/member-signin.mjs": {
       "source": "modules/deploy-kit/member-signin.mjs",
-      "sha256": "19d872af4d06ad1ef5a5d392af0e6e87dc2d9d355a091870f0bf051fcbcf9b0a"
+      "sha256": "0bc41f32fef76bc417d98211a627ab4ef829c16a53496132feb255678bac36f9"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
@@ -3247,7 +3247,7 @@
     },
     "modules/deploy-kit/smoke-account.mjs": {
       "source": "modules/deploy-kit/smoke-account.mjs",
-      "sha256": "6ded9afc1b354fe4126aea960fa8a156db6e4da2d689db8fc0956757325e849b"
+      "sha256": "6c503bdaac6674dbfb9123deebc8819678384a2fb693d9bea31b097dfbc3fc61"
     },
     "modules/deploy-kit/sql-safety.mjs": {
       "source": "modules/deploy-kit/sql-safety.mjs",

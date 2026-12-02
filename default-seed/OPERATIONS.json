@@ -204,7 +204,7 @@
     ],
     "cleanup": [
       { "name": "erase the TEST person", "method": "POST", "path": "/api/people/{person}/erasure", "body": { "confirmation": "erase {person}" }, "expect": { "status": [200, 202] }, "removes": "TEST person {person}" },
-      { "name": "read back that the person is gone", "method": "GET", "path": "/api/people/{person}/export", "expect": { "status": 404 }, "retry": { "seconds": 60 } }
+      { "name": "read back that the person is gone", "method": "GET", "path": "/api/people/{person}/export", "expect": { "status": 404 }, "retry": { "seconds": 300 } }
     ]
   },
   "health": {

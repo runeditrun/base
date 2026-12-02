@@ -49,7 +49,7 @@ export async function mintSignin(project, options, out, { fetch, close = false, 
  const signinAs = close ? { close: true } : options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }), ...(origin ? { origin } : {}) };
  if (signinAs?.sessionSecret) redaction.addSecrets([signinAs.sessionSecret]);
  try { return await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
- catch (error) { throw failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }); }
+ catch (error) { throw Object.assign(failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }), error.smokeClosed === undefined ? {} : { smokeClosed: error.smokeClosed }); }
 }
 
 // The session secret the deployed Worker keys its email links with: the deploy's own
@@ -78,7 +78,7 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
  }
  if (code === 'owner-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds an owner sign-in table, so rer cannot tell which one signs in the owner. Nothing was written.`);
  if (code === 'smoke-account-changed') return refuse(`rer smoke's account (${SMOKE_EMAIL}) on the ${environment} deployment is not as rer smoke last left it: someone changed its role or status. rer leaves that choice alone; an owner can reactivate it as an admin in the team list for smoke to sign in again. Nothing was written.`);
- if (code === 'smoke-running') return refuse(`Another rer smoke opened its account on the ${environment} deployment ${Math.max(0, Math.round((Date.now() - error.since) / 1000))} s ago and has not closed it. Run it again when that one ends (an unfinished run's account is reused after 10 minutes). Nothing was written.`);
+ if (code === 'smoke-running') return refuse(`Another rer smoke opened its account on the ${environment} deployment about ${Math.max(0, Math.round((Date.now() - error.since) / 1000))} s ago and has not closed it; it may still be running, or it was stopped. Run it again when that one ends: after 10 minutes a run takes over an account left open. Nothing was written.`);
  if (code === 'smoke-account-unaudited') return refuse(`The ${environment} deployment keeps no auth audit log (oa_auth_audit), so rer smoke cannot record what it does with its account there. Nothing was written.`);
  if (code === 'member-signin-unsupported') return refuse(redact(`The ${environment} deployment signs people in through the seed's own accounts, not Base operator-auth's email links, so ${rerInvocation()} signin --as cannot issue a member's link for this seed. Nothing was written.`));
  if (code === 'member-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds a sign-in link table, so rer cannot tell which one signs people in. Nothing was written.`);

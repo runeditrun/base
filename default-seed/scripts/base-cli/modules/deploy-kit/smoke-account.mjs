@@ -17,8 +17,9 @@ const fail = (code, details) => Object.assign(new Error(code), details);
 
 const find = async rows => (await rows(`SELECT id,email,role,status,version FROM oa_operators WHERE email=${literal(SMOKE_EMAIL)}`))[0];
 const record = (rows, action, person, now) => rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},${literal(ACTOR)},${literal(`operator:rer-smoke-${action}`)},${literal(`${person.id} v${Number(person.version)}`)},${now})`);
+// The newest line by insertion order: callers' clocks can disagree, the audit table's rowid cannot.
 async function lastLine(rows, person) {
- const [row] = await rows(`SELECT action,value,created_at FROM oa_auth_audit WHERE actor_id=${literal(ACTOR)} AND action LIKE 'operator:rer-smoke-%' AND value LIKE ${literal(`${person.id} v%`)} ORDER BY created_at DESC, rowid DESC LIMIT 1`);
+ const [row] = await rows(`SELECT action,value,created_at FROM oa_auth_audit WHERE actor_id=${literal(ACTOR)} AND action LIKE 'operator:rer-smoke-%' AND value LIKE ${literal(`${person.id} v%`)} ORDER BY rowid DESC LIMIT 1`);
  return row && { action: row.action.slice('operator:rer-smoke-'.length), version: Number(row.value.slice(person.id.length + 2)), at: Number(row.created_at) };
 }
 
@@ -40,15 +41,18 @@ export async function openSmokeAccount({ rows, owned, clock }) {
  // Someone else's change (a role, an invitation, a deactivation or reactivation) is the owner's to keep.
  if (person.role !== 'admin' || person.status === 'invited') throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
  if (person.status === 'active') {
-  if (last && last.action !== 'closed' && clock() - last.at < RUNNING_MS) throw fail('smoke-running', { since: last.at });
-  // Left active by a run that did not finish, or reactivated by an owner: this run uses it and closes it.
+  if (last && last.action !== 'closed' && Math.abs(clock() - last.at) < RUNNING_MS) throw fail('smoke-running', { since: last.at });
+  // Left active by a run that did not finish, or reactivated by an owner: this run takes it over,
+  // says so in the audit (so a concurrent run sees it running), and closes it.
+  await record(rows, 'adopted', person, clock());
   return { person, created: false, reopened: false, wasActive: true };
  }
  // Inactive: reopened only exactly as rer's own last close left it, never after an owner's deactivation.
  if (last?.action !== 'closed' || last.version !== Number(person.version)) throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
  const now = clock();
  const [row] = await rows(`UPDATE oa_operators SET status='active',version=version+1 WHERE id=${literal(person.id)} AND version=${Number(person.version)} AND status='inactive' AND role='admin' AND ${owned} RETURNING id`);
- if (!row) throw fail('smoke-account-changed', { email: SMOKE_EMAIL });
+ // The guarded change lost a race: another run reopened it first.
+ if (!row) throw fail('smoke-running', { since: now });
  person = await find(rows);
  await record(rows, 'opened', person, now);
  return { person, created: false, reopened: true, wasActive: false };

@@ -10,34 +10,39 @@ import { placeholders } from './smoke-declaration.mjs';
 export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch = globalThis.fetch, clock = () => performance.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
  const values = { origin, run, test: `TEST rer smoke ${run}`, email: `smoke-${run}@rer.invalid` };
  const steps = [], created = [], removed = [], left = [];
- let stopped = false;
+ let stopped = false, interrupted = false;
  for (const [index, step] of smoke.steps.entries()) {
-  if (stopped || signal?.aborted) { steps.push({ name: step.name, ok: false, ran: false, detail: signal?.aborted ? 'not run: the run was interrupted' : 'not run: an earlier step failed' }); stopped = true; continue; }
+  if (!stopped && signal?.aborted) interrupted = true;
+  if (stopped || signal?.aborted) { steps.push({ name: step.name, ok: false, ran: false, detail: interrupted ? 'not run: the run was interrupted' : 'not run: an earlier step failed' }); stopped = true; continue; }
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, signal, key: `rer-smoke-${run}-${index}` });
   steps.push(result);
-  if (!result.ok) stopped = true;
+  if (!result.ok) { stopped = true; interrupted ||= Boolean(signal?.aborted); }
   if (step.record && result.created === 'yes') created.push(fill(step.record, values));
-  else if (step.record && result.created === 'maybe') left.push(`possibly created: ${fill(step.record, values)} (the answer named no id to remove it by)`);
+  else if (step.record && result.created === 'maybe') left.push(`possibly created: ${fill(step.record, values).replace(/\s*\{[a-zA-Z0-9]+\}/g, '')} (the answer named no id to remove it by)`);
  }
- const cleanup = [], removals = [];
+ const cleanup = [], removals = [], failedRemovals = new Set();
  for (const [index, step] of (smoke.cleanup ?? []).entries()) {
   const names = placeholders([step.path, step.body]).filter(name => !['origin', 'run', 'test', 'email'].includes(name));
   const missing = names.filter(name => !(name in values));
   if (missing.length) { cleanup.push({ name: step.name, ok: true, ran: false, detail: `not run: nothing to remove ({${missing.join('}, {')}} was never created)` }); continue; }
+  // A read-back of a removal that already failed has nothing to confirm; that record is already in left.
+  if (!step.removes && names.some(name => failedRemovals.has(name))) { cleanup.push({ name: step.name, ok: false, ran: false, detail: 'not run: the removal it checks failed' }); continue; }
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, key: `rer-smoke-${run}-cleanup-${index}` });
   cleanup.push(result);
   if (step.removes) {
    const text = fill(step.removes, values);
-   if (result.ok) { removed.push(text); removals.push({ text, names }); } else left.push(text);
+   if (result.ok) { removed.push(text); removals.push({ text, names }); }
+   else { left.push(text); for (const name of names) failedRemovals.add(name); }
   } else if (!result.ok) {
-   // A read-back that fails leaves the removal it checks unconfirmed.
+   // A read-back that fails leaves the removal it checks unconfirmed. Work the seed still had to
+   // do for it may stop once rer's account closes; the owner can finish it on the record itself.
    for (const removal of removals.filter(item => item.names.some(name => names.includes(name)) && removed.includes(item.text))) {
     removed.splice(removed.indexOf(removal.text), 1);
-    left.push(`${removal.text} (its removal was not confirmed: ${step.name})`);
+    left.push(`${removal.text} (its removal was not confirmed by "${step.name}"; anything the seed still had to do for it may stop when rer's smoke account closes, and an owner can finish it on that record)`);
    }
   }
  }
- return { ok: !stopped && !signal?.aborted && cleanup.every(step => step.ok) && !left.length, steps, cleanup, created, removed, left, test: values.test, email: values.email };
+ return { ok: !stopped && !interrupted && cleanup.every(step => step.ok) && !left.length, steps, cleanup, created, removed, left, ...(interrupted ? { interrupted } : {}), test: values.test, email: values.email };
 }
 
 async function runStep(step, { smoke, values, origin, session, fetch, clock, sleep, signal, key }) {

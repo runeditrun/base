@@ -64,11 +64,19 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, publicO
     await rows(created ? `DELETE FROM oa_tokens WHERE id=${literal(id)}` : `UPDATE oa_tokens SET revoked_at=${clock()} WHERE id=${literal(id)}`);
     if (created) await rows(`DELETE FROM oa_operators WHERE id=${literal(created)} AND NOT EXISTS(SELECT 1 FROM oa_sessions WHERE operator_id=${literal(created)}) AND NOT EXISTS(SELECT 1 FROM oa_tokens WHERE operator_id=${literal(created)})`);
     // The smoke account opened for this link does not stay open because the link failed.
-    if (opened) await shutSmokeAccount({ rows, clock });
+    if (opened) closed = await shutSmokeAccount({ rows, clock }).then(result => result.closed, () => false);
   };
-  // Whatever fails once the smoke account is open (a refused page, a provider error) closes it again.
+  // Whatever fails once the smoke account is open (a refused page, a provider error) closes it
+  // again, and the error says whether that close was confirmed.
+  let closed;
   try { return await issue(); }
-  catch (error) { if (opened && !error.withdrawn) await shutSmokeAccount({ rows, clock }).catch(() => {}); throw error; }
+  catch (error) {
+    if (opened) {
+      if (closed === undefined) closed = await shutSmokeAccount({ rows, clock }).then(result => result.closed, () => false);
+      error.smokeClosed = closed;
+    }
+    throw error;
+  }
   async function issue() {
   await rows(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at)
     SELECT ${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},'magic',o.id,o.version,'/app',${now},${expiresAt}

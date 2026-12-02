@@ -439,6 +439,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
   [{ ...smoke, cleanup: [] }, /no cleanup step removes it/],
   [{ ...smoke, steps: [...smoke.steps, { name: 'write elsewhere', method: 'POST', path: '/api/items', body: { name: 'Jane Real' } }] }, /writes without creating a TEST record/],
   [{ ...smoke, cleanup: [...smoke.cleanup, { name: 'remove another', method: 'DELETE', path: '/api/items/42', removes: 'item 42' }] }, /writes without naming a TEST record/],
+  [{ ...smoke, cleanup: [...smoke.cleanup, { name: 'remove another by query', method: 'DELETE', path: '/api/items/42?ref={item}', removes: 'item 42' }] }, /writes without naming a TEST record/],
  ]) {
   await declare(declaration);
   const refused = await run();

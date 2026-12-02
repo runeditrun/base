@@ -6,7 +6,8 @@ import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
 // which rer opens for the run with the Cloudflare credentials that deployed the
 // environment and closes after it. The one-time link is redeemed at once at the
 // deployment's own /auth/confirm on the origin the smoke checks, and is never printed or
-// saved. A failed mint closes the account itself; a failed redemption closes it here.
+// saved. A failed mint closes the account itself; a failed redemption closes it here;
+// either way the error carries smokeClosed, whether that close was confirmed.
 // close() signs out through /auth/signout, then sets the account inactive with its
 // sessions and unused links revoked, and returns { closed, note }.
 export async function smokeSession(project, options, origin, { fetch = globalThis.fetch } = {}) {
@@ -31,7 +32,9 @@ export async function smokeSession(project, options, origin, { fetch = globalThi
   if (response.status !== 303 || !cookie) throw new Error(`/auth/confirm answered HTTP ${response.status} without a session`);
  } catch (error) {
   // The account was opened for this run: it does not stay open because the sign-in failed.
-  error.message = `${error.message}; ${(await shut()).note}`;
+  const { closed, note } = await shut();
+  error.message = `${error.message}; ${note}`;
+  error.smokeClosed = closed;
   throw error;
  }
  return {
