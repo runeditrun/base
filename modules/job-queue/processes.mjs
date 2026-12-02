@@ -119,7 +119,8 @@ export function linuxGroupPids(pgid) {
   if (!exists()) return [];
   const pids = [];
   let sawExited = false, unreadable = false;
-  for (const name of readdirSync('/proc')) {
+  const listed = readdirSync('/proc');
+  for (const name of listed) {
     if (!/^\d+$/.test(name)) continue;
     let stat;
     try { stat = readFileSync(`/proc/${name}/stat`, 'utf8'); }
@@ -136,7 +137,13 @@ export function linuxGroupPids(pgid) {
     if (exited(fields)) sawExited = true;
     else pids.push(Number(name));
   }
-  if (pids.length || sawExited && !unreadable && completeProcfs()) return pids;
+  if (pids.length) return pids;
+  if (sawExited && !unreadable && completeProcfs()) {
+    // A member can fork after the listing and appear exited by the time its
+    // stat is read. Leave custody active if a new PID could be that child.
+    const inspected = new Set(listed);
+    if (readdirSync('/proc').every(name => !/^\d+$/.test(name) || inspected.has(name))) return [];
+  }
   return exists() ? undefined : [];
 }
 
