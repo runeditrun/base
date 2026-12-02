@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { fixture, hostStatus } from './fixtures/reference.mjs';
+import { serverResources } from './server-resources.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
@@ -44,6 +45,24 @@ async function awaitReady(child) {
 
 test('install fetches no browser, setup lists what hosting needs, and dev applies newly pulled canonical migrations before serving and stops on a migration error', { timeout: 20 * 60_000 }, async t => {
  const f = await fixture('default-seed', t);
+ // Startup sizes both trees, including later batches and nested files, without
+ // following linked packages. Use a sparse file to exercise the computed floor.
+ const diskRoot = join(f.root, '..', 'disk-probe');
+ const packages = join(diskRoot, 'node_modules');
+ const stateDir = join(diskRoot, '.wrangler', 'state');
+ await mkdir(packages, {recursive:true});
+ await mkdir(stateDir, {recursive:true});
+ for (let i = 0; i < 40; i++) await writeFile(join(packages, String(i)), 'x');
+ const large = join(stateDir, 'large');
+ await writeFile(large, '');
+ await truncate(large, 2 ** 30);
+ await symlink(large, join(packages, 'linked'));
+ const floor = (2n ** 30n + 40n) * 2n + 2n ** 28n;
+ const probe = free => serverResources(diskRoot, {env:{}, disk:async () => ({bavail:free, bsize:1n})});
+ await probe(floor);
+ const stopped = AbortSignal.abort();
+ await assert.rejects(serverResources(diskRoot, { env: {}, signal: stopped }), { name: 'AbortError' });
+ await assert.rejects(probe(floor - 1n), error => error.message.includes('requires ' + floor + ' bytes free'));
  // The test browser downloads on first need (verify), never during install.
  const browsers = join(f.root, '..', 'browsers-before-verify');
  await mkdir(browsers);

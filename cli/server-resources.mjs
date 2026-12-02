@@ -31,16 +31,23 @@ export function serversDiskFloor(env=process.env,seedBytes=0n){
 // Count logical file bytes conservatively, including pnpm's local .pnpm tree.
 // Do not follow symlinks: linked packages are already in that tree, and links
 // can point outside the seed or form cycles. Missing state has not been created.
-async function seedDiskBytes(root){
- async function bytes(path){
-  let info;try{info=await lstat(path,{bigint:true});}catch(error){if(error.code==='ENOENT')return 0n;throw error;}
-  if(info.isSymbolicLink())return 0n;
-  if(!info.isDirectory())return info.size;
-  let total=0n;
-  for(const name of await readdir(path))total+=await bytes(join(path,name));
-  return total;
+async function seedDiskBytes(root, signal) {
+ const paths = [join(root, 'node_modules'), join(root, '.wrangler')];
+ let total = 0n;
+ // Bound both the filesystem requests and the work between cancellation checks.
+ while (paths.length) {
+  signal?.throwIfAborted();
+  await Promise.all(paths.splice(-32).map(async path => {
+   let info;
+   try { info = await lstat(path, { bigint: true }); }
+   catch (error) { if (error.code === 'ENOENT') return; throw error; }
+   if (info.isSymbolicLink()) return;
+   if (info.isDirectory()) {
+    for (const name of await readdir(path)) paths.push(join(path, name));
+   } else total += info.size;
+  }));
  }
- return await bytes(join(root,'node_modules'))+await bytes(join(root,'.wrangler'));
+ return total;
 }
 // The registry or TMPDIR may not exist yet. Its nearest existing ancestor is
 // on the filesystem that will receive it; retain the requested path in errors.
@@ -86,7 +93,7 @@ export async function serverResources(root,{load=()=>loadavg()[0],disk=statfs,en
  // Validate explicit values before doing any measurements.
  let floor=serversDiskFloor(env);
  await admitLoad(threshold,load,{signal,onLoadWaiting});
- if(env.RER_SERVERS_DISK_FLOOR_GIB===undefined)floor=serversDiskFloor(env,await seedDiskBytes(root));
+ if(env.RER_SERVERS_DISK_FLOOR_GIB===undefined)floor=serversDiskFloor(env,await seedDiskBytes(root,signal));
  const temporary=resolve(env.TMPDIR||env.TMP||env.TEMP||tmpdir());
  for(const path of new Set([resolve(root),temporary,serversDirectory(env)])){
   const state=await diskAt(path,disk);
