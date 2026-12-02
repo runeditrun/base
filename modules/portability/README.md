@@ -47,6 +47,7 @@ with HTTP 409 `import_applying` while an import is applying. Policy fields:
 | `replaceableTables` | Bootstrap rows replaced in the atomic restore batch. Rows the destination's own migrations insert need no entry where the runner passes `migrations` (see "Migration-seeded rows"). Populated excluded dependents reachable through modifying FK actions refuse replacement. |
 | `requiredConfiguration` | Setting names returned after restore for the owner to re-enter. |
 | `validateStaged({db,tables,read,manifest})` | Read-only product validation before any object write; false or a thrown error refuses restore. `tables` names the staging tables for bounded SQL queries; `read` is a convenience for small tables. |
+| `restoredStaffAdmission` | Set to `'seed'` when the seed establishes its own staff hold in the restore commit and enforces fresh destination approval on every sign-in and credential path. Omit to use Base's invitation hold. |
 | `acceptedSchemas` | Map from an earlier full schema hash to `{upgradeRow(table,row)}`. Upgrade functions are pure and synchronous. No older schema is accepted by default. |
 | `buckets` | Binding names mapped to `{prefix?,objectReferences?:{table,keyColumn}}`. Prefixes isolate an object namespace. References require exactly the distinct referenced keys: export checks its snapshot, and restore its staged rows (after `importRow`, before any object write), that each key is nonempty, under the prefix, not absolute and without `.` or `..` segments, and that the keys are exactly the bucket's archived objects, none missing and none extra; otherwise `object_references:<binding>`. |
 | `extraPayloads` | Named `{produce,consume}` pairs. Producers return bytes or a byte stream. Consumers receive a verified byte stream and descriptor before D1 commit. |
@@ -297,14 +298,20 @@ ordinary native sign-in; setup does not grant another owner. Exactly one restore
 claim holder when it is an active owner, otherwise the first active owner (never
 an `<as>@dev.localhost` persona, which export already suspends). Every other
 restored operator, staff and co-owners alike, lands inactive with an
-`oa_invitation_cancellations` marker in the same restore batch
+`oa_invitation_cancellations` marker before the same restore batch re-enables
+the restored tables' triggers. The hold advances the authority version of
+operators it makes inactive without running member lifecycle effects
 (`restored-staff.mjs`), and a destination without that marker table refuses the
 restore (`restored_staff_unguarded`): an archive does not prove that an
 address belongs to someone on this installation, so no restored link, session or
 provider binding admits them, and Reactivate refuses (`invitation_required`).
 The normal invite reopens the same operator id and role; accepting it is the
 proof that re-links them. The import status reports `heldStaff`, and
-`listOperators` marks such operators `needsInvite`. Other tables are
+`listOperators` marks such operators `needsInvite`. A seed with its own
+destination-only staff approval records can declare `restoredStaffAdmission: 'seed'`
+in its local policy to keep the archived operator rows intact. Its restore
+commit must establish the hold before restored staff can get credentials or
+use the destination, including through direct CLI imports. Other tables are
 discovered automatically. Exclusion rules follow SQLite's ASCII identifier case matching.
 Unlisted virtual tables, hidden virtual-table columns and foreign keys into
 excluded tables fail by name. Restore rebuilds policy-declared external-content
