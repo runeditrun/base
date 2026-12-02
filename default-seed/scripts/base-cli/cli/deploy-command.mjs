@@ -85,13 +85,8 @@ export function deployCommand(context) {
  return withOwnerDeploySignal(context.signal, () => deployScoped(context));
 }
 
-async function deployScoped(context) {
- const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [] } = context;
- validateDeployOptions(options);
- try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
- const { path, value: declaration } = await declarationFor(root, adapter);
- let worker;
- try { worker = ownerWorkerName(declaration.project, options.environment ?? 'production'); }
+export function deploymentWorker(declaration, options) {
+ try { return ownerWorkerName(declaration.project, options.environment ?? 'production'); }
  catch (error) {
   const message = {
    'invalid-owner-environment': 'Invalid deployment environment: use at most 32 characters, starting with a lowercase letter, with lowercase letters or digits separated by single hyphens.',
@@ -99,12 +94,22 @@ async function deployScoped(context) {
    'owner-name-too-long': 'The project and environment produce a Worker name longer than 63 characters.',
   }[error.message];
   if (!message) throw error;
-  const failure = invalid(`${message} Nothing was uploaded.`);
-  store.report(failure.message);
-  throw failure;
+  throw invalid(`${message} Nothing was uploaded.`);
  }
- // The Worker's name comes first, before any input check: its workers.dev address is what an agent asks mail.sender for.
- if (options.dryRun && !options.site && !options.demo) store.report(`Worker: ${worker} (${declaration.project}, environment ${options.environment ?? 'production'})`);
+}
+
+async function deployScoped(context) {
+ const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [] } = context;
+ validateDeployOptions(options);
+ try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
+ const { path, value: declaration } = context.dryRunTarget ?? await declarationFor(root, adapter);
+ if (!context.dryRunTarget) {
+  try { deploymentWorker(declaration, options); }
+  catch (error) {
+   if (error instanceof RerError) store.report(error.message);
+   throw error;
+  }
+ }
  // Check the selected environment's custody before policy, builds or hooks run.
  if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
  const local = localOnlyBinding(declaration, localOnlyKeys);

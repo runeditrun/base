@@ -74,7 +74,7 @@ export async function seedDefaults(root, manifest, answers, active = () => true)
  const seedNameUsed = (key, value) => key === 'name' && seedNames.includes(plain(value));
  for (const keys of [...required.map(key => [key]), ...requiresAny]) {
   if (keys.some(key => {
-   const value = Object.hasOwn(content, key) ? content[key] : takes[key]?.default;
+   const value = Object.hasOwn(content, key) ? content[key] : undefined;
    return !empty(value) && !seedNameUsed(key, value);
   })) continue;
   const [key] = keys;
