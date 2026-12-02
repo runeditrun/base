@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A verb the owner has not granted prints Business's own reason first
+
+- `rer business` printed every `action_not_granted` refusal as "The owner grants it in Business, under Computers: <page>" and put Business's own reason after it, so a move-in refusal sent the owner to Computers when the platform's message named Setup's Move data in tick and the seed's importer. Business's message is now the whole line; the Computers line is printed only when Business gave no reason.
+
 ### `rer smoke`: seconds of proof on a deployed copy
 
 - `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
