@@ -1,16 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { rerInvocation, shared } from './shared.mjs';
+import { invalid, RerError } from './errors.mjs';
 
-// The company set-up answers a seed declares, and which of them still hold the
-// seed's own default. A production deploy refuses while any does (rer deploy
-// --allow-seed-defaults passes), and rer clone marks them among the set-up
-// questions. Declared means:
+// The company setup requirements a seed declares. Production deploy checks
+// them, and rer clone marks them among the setup questions. They cover:
 // - a public setup field Base's Business-field table maps to the company's name
 //   (APP_NAME, BUSINESS_NAME, ...) or time zone (WORKSPACE_TIMEZONE, TIMEZONE, ...):
 //   a name left empty or equal to the seed's own name, a zone left empty;
-// - a key src/first-run.json takes (offers, people, hours, open, ...): its content
-//   left empty or equal to the default the seed declares for it.
+// - a required key src/first-run.json takes: its content left empty, or every
+//   member of a requiresAny group left empty.
 const roles = { display_name: 'name', timezone: 'time zone' };
 
 export async function companyFields(fields) {
@@ -25,19 +24,39 @@ const readJson = async path => {
  try { return JSON.parse(await readFile(path, 'utf8')); }
  catch (error) { if (error.code === 'ENOENT') return undefined; throw Error(`${path} is not valid JSON; restore it from git.`); }
 };
+// Spool shipped this label-only declaration before requiresAny existed. Its
+// first-project hook reads these three names in order. Other seeds' unmarked
+// inputs keep their individual requirements.
+async function legacyGroups(root, takes) {
+ const names = ['projectName', 'website', 'name'];
+ if (Object.keys(takes).length !== names.length ||
+     !names.every(key => takes[key]?.label && Object.keys(takes[key]).length === 1)) return [];
+ const seed = await readJson(join(root, 'seed.json'));
+ return seed?.id === 'errors-workbench' ? [names] : [];
+}
+
 export const firstRunTakes = async root => {
  const firstRun = await readJson(join(root, 'src/first-run.json'));
  const takes = firstRun?.takes && typeof firstRun.takes === 'object' && !Array.isArray(firstRun.takes) ? firstRun.takes : {};
- return { takes, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
+ const requiresAny = firstRun?.requiresAny === undefined ? await legacyGroups(root, takes) : firstRun.requiresAny;
+ if (!Array.isArray(requiresAny) || requiresAny.some(group => !Array.isArray(group) || group.length < 2 ||
+  new Set(group).size !== group.length || group.some(key => typeof key !== 'string' || !Object.hasOwn(takes, key))))
+  throw invalid('src/first-run.json requiresAny must be a list of groups, each listing at least two distinct keys declared in takes.');
+ const alternatives = new Set(requiresAny.flat());
+ const required = Object.keys(takes).filter(key => {
+  const field = takes[key];
+  return field?.default === undefined && field?.optional !== true && field?.required !== false &&
+   (!alternatives.has(key) || field?.required === true);
+ });
+ return { takes, required, requiresAny, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
 };
 export const seedName = async root => (await readJson(join(root, 'seed.json')))?.name;
 
 const empty = value => value === undefined || value === null || (typeof value === 'string' && !value.trim())
  || (Array.isArray(value) && !value.length) || (typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plain = value => String(value ?? '').trim().toLowerCase();
 
-// Each declared company answer that still holds the seed's default, with the
+// Each company requirement that setup has yet to satisfy, with the
 // answers-file line that sets it. `answers` are the setup answers this checkout
 // holds (declared defaults, then its committed brand, then saved setup answers).
 export async function seedDefaults(root, manifest, answers, active = () => true) {
@@ -50,15 +69,20 @@ export async function seedDefaults(root, manifest, answers, active = () => true)
   else if (role === 'name' && [own, field.default].some(name => name && plain(name) === plain(value)))
    found.push({ name: field.name, line: `${label} is ${JSON.stringify(value)}, the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
  }
- const { takes, content } = await firstRunTakes(root);
- for (const [key, declared] of Object.entries(takes)) {
-  const label = `${declared?.label ?? key} (${key} in src/first-run.json)`;
-  if (empty(content[key])) found.push({ name: key, line: `${label} is empty`, set: `{"company": {"${key}": ...}}` });
-  else if (declared?.default !== undefined && same(content[key], declared.default)) found.push({ name: key, line: `${label} is the seed's default`, set: `{"company": {"${key}": ...}}` });
+ const { takes, required, requiresAny, content } = await firstRunTakes(root);
+ const seedNames = [own, manifest?.title].filter(Boolean).map(plain);
+ const seedNameUsed = (key, value) => key === 'name' && seedNames.includes(plain(value));
+ for (const keys of [...required.map(key => [key]), ...requiresAny]) {
+  if (keys.some(key => {
+   const value = Object.hasOwn(content, key) ? content[key] : takes[key]?.default;
+   return !empty(value) && !seedNameUsed(key, value);
+  })) continue;
+  const [key] = keys;
+  const labels = keys.map(k => takes[k]?.label ? `company.${k} (${takes[k].label})` : `company.${k}`);
+  const line = keys.length === 1 ? `Missing ${labels[0]} in src/first-run.json`
+   : `src/first-run.json requires at least one of ${labels.join(', ')}`;
+  found.push({ name: key, firstRunKeys: keys, line, set: `{"company": {${JSON.stringify(key)}: ...}}` });
  }
- // With no name field to check, setup names the first content after the seed when no company name was given.
- if (!company.some(item => item.role === 'name') && Object.keys(takes).length && own && plain(content.name) === plain(own))
-  found.push({ name: 'name', line: `the company name (name in src/first-run.json) is ${JSON.stringify(content.name)}, the seed's own name`, set: '{"company": {"name": "<the company\'s name>"}}' });
  return found;
 }
 
@@ -69,26 +93,26 @@ export async function heldAnswers(project, seed) {
  return { ...defaults, ...await project.adapter.input?.defaults?.(project.root) ?? {}, ...await savedSetupAnswers(project, seed.model) ?? {} };
 }
 
-export function seedDefaultsMessage(found, again) {
+export function seedDefaultsMessage(found, again, warning = false) {
  const setup = `${rerInvocation()} setup --answers FILE --non-interactive`;
- return [`A production deploy would show customers the seed's own defaults. These company set-up answers still hold them:`,
+ const heading = warning ? 'Without --dry-run this production deploy is refused. Production needs' : 'Production needs';
+ return [`${heading} these company set-up answers:`,
   ...found.map(item => `- ${item.line}: set it with ${setup}, FILE holding ${item.set}`),
   `Answer them in one owner-only JSON file (chmod 600 FILE), run that setup, then deploy again: ${again}`,
-  `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`].join('\n');
+  `To deploy the seed's defaults on purpose, add --allow-seed-defaults.${warning ? '' : ' Nothing was built or uploaded.'}`].join('\n');
 }
 
-// rer deploy to production: refused while a declared company answer holds the
-// seed's default. A dry run reports the same lines and goes on.
 export async function refuseSeedDefaults(project, options, out) {
  if ((options.environment ?? 'production') !== 'production' || options.allowSeedDefaults || !project.setupSeed) return;
  const { deployAgain } = await import('./deploy-inputs.mjs');
  const answers = await heldAnswers(project, project.setupSeed);
  const found = await seedDefaults(project.root, project.setupSeed.manifest, answers, name => project.setupSeed.model.fieldVisible(name, answers));
  if (!found.length) return;
- const message = seedDefaultsMessage(found, deployAgain({ ...options, dryRun: false }));
- if (!options.dryRun) { const { RerError } = await import('./errors.mjs'); throw new RerError('seed_defaults', message, 4, { seedDefaults: found.map(item => item.name) }); }
- const notice = message.replace(/^A production deploy would show/, 'Without --dry-run this production deploy is refused: it would show').replace(/ Nothing was built or uploaded\.$/, '');
- if (options.json) out.event('warning', { code: 'seed_defaults', names: found.map(item => item.name), message: notice }); else out.progress(`${notice}\n`);
+ const warning = options.dryRun && !found.some(item => item.firstRunKeys);
+ const message = seedDefaultsMessage(found, deployAgain(warning ? { ...options, dryRun: false } : options), warning);
+ const names = found.flatMap(item => item.firstRunKeys ?? item.name);
+ if (!warning) throw new RerError('seed_defaults', message, 4, { seedDefaults: names });
+ if (options.json) out.event('warning', { code: 'seed_defaults', names, message }); else out.progress(`${message}\n`);
 }
 
 // Wrangler (and the Cloudflare Vite plugin through it) reads .dev.vars and .env

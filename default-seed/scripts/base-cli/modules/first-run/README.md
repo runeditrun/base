@@ -11,11 +11,22 @@ same way: the setup fields a seed declares for them (Base's Business-field table
   "opens": "online booking at /book",
   "takes": {
     "offers": { "label": "services", "default": [{ "name": "Initial evaluation", "minutes": 60 }] },
-    "people": { "label": "practitioners" },
-    "hours": { "label": "weekly hours", "default": { "mon": "09:00-17:00" } }
-  }
+    "people": { "label": "practitioners", "optional": true },
+    "hours": { "label": "weekly hours", "default": { "mon": "09:00-17:00" } },
+    "location": { "label": "appointment location" },
+    "website": { "label": "online appointment address" }
+  },
+  "requiresAny": [["location", "website"]]
 }
 ```
+
+Production preflight requires each key in `takes` unless it has `optional: true` or `required: false`, declares a
+`default`, or belongs to a `requiresAny` group. Each group lists at least two distinct keys
+from `takes` and needs one non-empty value. A non-empty default can satisfy a group. The seed's
+own name that setup supplies when the company name is missing does not satisfy `name`.
+Both production deploy and its dry run stop before building and name each missing requirement.
+For compatibility with Spool's original label-only manifest, its `projectName`, `website`
+and `name` form one group. An explicit `requiresAny` declaration takes precedence.
 
 Setup adds `"content"` (the company's values, each missing one from `default`, plus the shared keys), and
 prints what it applied and what it assumed. The Worker entry wraps its handler:
