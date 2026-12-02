@@ -48,6 +48,14 @@ diagnostic identifying the value the agent needs to supply. A Worker that alread
 holds the value deploys without it. The field may stay optional here, so a
 local start does not wait for it; the app's own page can still ask for it.
 
+A seed can identify its postal address with `"prefill": "company-address"` on
+the corresponding `text` field. If that field's name is a binding in
+`deploy.json` with no default, `rer setup --answers` uses the validated
+`company.address` when the answers file omits that field, private settings
+have no saved address and the deploy environment variable is unset. The company
+summary names the deploy input. Deploy continues to keep an address the
+Worker already holds.
+
 The installer ignores platform-only `runtimeEditable`, `runtime` and `prefill`.
 It renders unsupported extension fields ordinarily and leaves extension effects
 to edition hooks. Binding-free extension-only manifests need no invented owner

@@ -244,7 +244,8 @@
         "prefill": {
           "enum": [
             "account-email",
-            "company-website"
+            "company-website",
+            "company-address"
           ]
         },
         "options": {

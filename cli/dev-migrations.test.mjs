@@ -76,11 +76,21 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  // A seed's own time zone field and first-run hook take the company an agent gives setup.
  manifest.fields.push({name:'ONBOARDING_REGION',label:'Region',kind:'text',required:true,localDefault:'local'});
  manifest.fields.push({name:'WORKSPACE_TIMEZONE',label:'Time zone',kind:'text',default:'UTC'});
+ manifest.fields.push(
+  {name:'NEWSLETTER_ADDRESS',label:'Newsletter postal address',kind:'text',prefill:'company-address'},
+  {name:'RETURNS_ADDRESS',label:'Returns address',kind:'text',prefill:'company-address'},
+  {name:'WAREHOUSE_ADDRESS',label:'Warehouse address',kind:'text'},
+ );
  await writeFile(join(f.root,'src/first-run.json'),JSON.stringify({opens:'online booking',takes:{offers:{label:'services'},hours:{label:'weekly hours',default:{mon:'09:00-17:00'}}}}));
  await writeFile(manifestPath,JSON.stringify(manifest));
  const declarationPath = join(f.root, 'deploy.json');
  const declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
  declaration.r2 = [{ binding: 'FILES' }];
+ declaration.secrets.push(
+  {binding:'NEWSLETTER_ADDRESS',environment:'PUBLICATION_POSTAL_ADDRESS'},
+  {binding:'RETURNS_ADDRESS',environment:'RETURNS_ADDRESS'},
+  {binding:'WAREHOUSE_ADDRESS',environment:'WAREHOUSE_ADDRESS'},
+ );
  await writeFile(declarationPath, JSON.stringify(declaration));
  // A hosted-only choice is refused by name before setup can save it.
  const answers=join(f.root,'hosted-mail-answers.json');
@@ -94,7 +104,11 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  // A field for the company's own site (Uptime's site to watch) declares prefill company-website.
  await writeFile(manifestPath,JSON.stringify({...manifest,fields:[...manifest.fields,{name:'START_URL',label:'Your website',kind:'url',prefill:'company-website'}]}));
  const companyAnswers=join(f.root,'..','company-answers.json');
- await writeFile(companyAnswers,JSON.stringify({company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]}}),{mode:0o600});
+ await writeFile(companyAnswers,JSON.stringify({
+  RETURNS_ADDRESS:'PO Box 5, Astoria, OR 97103',
+  company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',
+   address:'24 Alder Street\nAstoria, OR 97103',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]},
+ }),{mode:0o600});
  const setupReady = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
  const receipt=await f.sql('SELECT o.email FROM oa_first_run f JOIN oa_operators o ON o.id=f.completed_by WHERE f.singleton=1');
  assert.deepEqual(receipt[0].results,[{email:'migration-owner@example.test'}], 'first run persisted before any owner sign-in');
@@ -107,8 +121,15 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.equal(firstRun.content.website,'https://thistlewood-physical-therapy.example');
  assert.ok(setupReady.company.applied.some(line=>line.includes('WORKSPACE_TIMEZONE')),JSON.stringify(setupReady.company));
  for(const key of ['locale','currency','hours'])assert.ok(setupReady.company.assumed.some(line=>line.includes(key)),JSON.stringify(setupReady.company));
- assert.deepEqual(setupReady.company.notTaken,['people']);
- assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).START_URL,'https://thistlewood-physical-therapy.example');
+ assert.ok(setupReady.company.notTaken.includes('people'));
+ const stored=JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8'));
+ assert.equal(stored.START_URL,'https://thistlewood-physical-therapy.example');
+ assert.equal(stored.NEWSLETTER_ADDRESS,'24 Alder Street, Astoria, OR 97103');
+ assert.equal(stored.RETURNS_ADDRESS,'PO Box 5, Astoria, OR 97103');
+ assert.ok(setupReady.company.applied.some(line=>line.includes('PUBLICATION_POSTAL_ADDRESS')));
+ assert.ok(setupReady.company.notTaken.some(line=>line.includes('RETURNS_ADDRESS')));
+ assert.ok(!setupReady.neededForDeploy.some(item=>/PUBLICATION_POSTAL_ADDRESS|RETURNS_ADDRESS/.test(item)));
+ assert.ok(setupReady.neededForDeploy.some(item=>item.includes('WAREHOUSE_ADDRESS')));
  assert.ok(setupReady?.neededForDeploy?.some(item => item.includes('CLOUDFLARE_API_TOKEN')), JSON.stringify(setupReady));
  assert.ok(setupReady.neededForDeploy.some(item => item.includes('MAIL_API_KEY (or RESEND_API_KEY)')), JSON.stringify(setupReady));
  const credentials = setupReady.neededForDeploy.find(item => item.includes('CLOUDFLARE_API_TOKEN'));
@@ -123,15 +144,29 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  t.diagnostic(`setup history: ${history.length} synthetic migrations; 0 repeated tables; all applied names present`);
  // Connected to a Business and not given the site, setup fills it from the website the owner gave at Start.
  const answersPath=join(f.root,'.seed/installer/setup-answers.json');
- const {START_URL:_companySite,...withoutSite}=JSON.parse(await readFile(answersPath,'utf8'));
- await writeFile(answersPath,JSON.stringify(withoutSite),{mode:0o600});
- const connected=f.launch(['scripts/rer.mjs','setup','--owner-email','migration-owner@example.test','--non-interactive','--json'],process.execPath,await connectedBusiness(t,'thistlewood.example'));
+ const {START_URL:_companySite,NEWSLETTER_ADDRESS:_postalAddress,...withoutSavedValues}=JSON.parse(await readFile(answersPath,'utf8'));
+ await writeFile(answersPath,JSON.stringify(withoutSavedValues),{mode:0o600});
+ const settingsPath=join(f.root,'.dev.vars');
+ const heldAddress='30 Wharf Road, Astoria, OR 97103';
+ const settingsBeforeEdit=await readFile(settingsPath,'utf8');
+ await writeFile(settingsPath,settingsBeforeEdit.replace(/^NEWSLETTER_ADDRESS=.*$/m,`NEWSLETTER_ADDRESS=${JSON.stringify(heldAddress)}`),{mode:0o600});
+ // Some seeds keep all existing private settings on repeat setup.
+ const adapterPath=join(f.root,'scripts/installer/local.mjs');
+ const adapterSource=await readFile(adapterPath,'utf8');
+ await writeFile(adapterPath,adapterSource+'\ncommandAdapter.hooks.secrets.keepExisting = true;\n');
+ const explicitAddress='PO Box 806, Astoria, OR 97103';
+ await writeFile(companyAnswers,JSON.stringify({RETURNS_ADDRESS:explicitAddress,company:{address:'91 Harbour Street, Astoria, OR 97103'}}),{mode:0o600});
+ const connected=f.launch(['scripts/rer.mjs','setup','--answers',companyAnswers,'--owner-email','migration-owner@example.test','--non-interactive','--json'],process.execPath,await connectedBusiness(t,'thistlewood.example'));
  assert.equal(await connected.done,0,connected.stdoutText.slice(-2000)+connected.stderrText.slice(-2000));
  const prefill=events(connected).find(event=>event.event==='prefill');
  assert.deepEqual([prefill?.name,prefill?.source,prefill?.value],['START_URL','business','https://thistlewood.example']);
- assert.equal(JSON.parse(await readFile(answersPath,'utf8')).START_URL,'https://thistlewood.example');
+ const reused=JSON.parse(await readFile(answersPath,'utf8'));
+ assert.equal(reused.START_URL,'https://thistlewood.example');
+ assert.equal(reused.NEWSLETTER_ADDRESS,heldAddress);
+ assert.equal(reused.RETURNS_ADDRESS,explicitAddress);
+ assert.ok(events(connected).find(event=>event.event==='setup-ready').company.notTaken.some(line=>line.includes('PUBLICATION_POSTAL_ADDRESS')));
+ await writeFile(adapterPath,adapterSource);
  // A checkout that already stored that choice is repaired by ordinary setup.
- const settingsPath=join(f.root,'.dev.vars');
  const originalSettings=await readFile(settingsPath,'utf8');
  await writeFile(settingsPath,originalSettings.replace('MAIL_PROVIDER=development','MAIL_PROVIDER=none'),{mode:0o600});
  const savedAnswersPath=join(f.root,'.seed/installer/setup-answers.json');

@@ -4,23 +4,28 @@ import { missing } from './errors.mjs';
 import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // Resolve declared business facts from the company's setup before a deploy.
-export function ownerAnswerFields(declaration, setupManifest) {
+function deploySetupFields(declaration, setupManifest) {
  const fields = Array.isArray(setupManifest?.fields) ? setupManifest.fields : [];
  const claim = setupManifest?.steps?.find?.(step => step?.type === 'owner-claim');
  const supplied = new Set([claim?.emailField, claim?.tokenField, 'displayName', ...MAIL_INPUTS].filter(Boolean));
  return (Array.isArray(declaration?.secrets) ? declaration.secrets : []).flatMap(item => {
   const field = fields.find(entry => entry?.name === item?.binding);
-  if (!field || field.kind === 'secret' || item.optional === true || item.default !== undefined || supplied.has(item.binding) || typeof item.environment !== 'string') return [];
-  return [{ binding: item.binding, environment: item.environment, label: field.label ?? item.binding, ...(typeof field.help === 'string' && field.help.trim() ? { help: field.help.trim() } : {}) }];
+  if (!field || field.kind === 'secret' || item.default !== undefined || supplied.has(item.binding) || typeof item.environment !== 'string') return [];
+  return [{ binding: item.binding, environment: item.environment, label: field.label ?? item.binding,
+   ...(typeof field.help === 'string' && field.help.trim() ? { help: field.help.trim() } : {}),
+   optional: item.optional === true, postalAddress: field.prefill === 'company-address' }];
  });
 }
+
+export const ownerAnswerFields = (declaration, setupManifest) => deploySetupFields(declaration, setupManifest).filter(item => !item.optional);
+export const postalAddressInputs = (declaration, setupManifest) => deploySetupFields(declaration, setupManifest).filter(item => item.postalAddress);
 
 /** The owner answers this environment does not supply. */
 export const absentOwnerAnswers = (declaration, setupManifest, env) => ownerAnswerFields(declaration, setupManifest).filter(item => !env[item.environment]?.trim());
 
 /** Fills each absent owner answer from the checkout's setup settings (what the owner gave rer setup); returns the bindings filled. */
 export async function fillOwnerAnswers({ root, declaration, setupManifest, settings, env }) {
- const asked = absentOwnerAnswers(declaration, setupManifest, env);
+ const asked = deploySetupFields(declaration, setupManifest).filter(item => (!item.optional || item.postalAddress) && !env[item.environment]?.trim());
  if (!asked.length) return [];
  const safeKeys = asked.map(item => item.binding);
  const saved = await savedSetupAnswers({ root }, { safeKeys });

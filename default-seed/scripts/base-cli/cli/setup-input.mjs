@@ -6,6 +6,7 @@ import {localSettingKeys} from './settings.mjs';
 import {mailbox} from './parse.mjs';
 import {invalid,missing,refuse} from './errors.mjs';
 import {savedSetupAnswers} from './setup-answers.mjs';
+import {preparePostalAddresses} from './setup-postal-address.mjs';
 
 // The launcher marks a review setup so it can omit hosted-deployment guidance.
 export const localDefaultsVariable = 'RER_SETUP_LOCAL_DEFAULTS';
@@ -31,7 +32,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
    const given = readCompany(answers.company); delete answers.company;
    const filled = await companyFieldAnswers(given, seed.manifest.fields, answers);
    answers = { ...filled.answers, ...answers };
-   project.company = { given, fieldApplied: filled.applied };
+   project.company = { given, fieldApplied: filled.applied, fieldNotTaken: [] };
   }
  }
  const names = { name: 'displayName', ...project.adapter.input?.names, email: localSettingKeys(project).email };
@@ -59,6 +60,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const installerAnswers = await savedSetupAnswers(project, seed.model);
  const supplied = answers;
  answers = { ...defaults, ...adapterDefaults, ...(installerAnswers ?? savedAnswers), ...answers };
+ await preparePostalAddresses(project,{answers,supplied,vars,installerAnswers});
  const {assertLocalOwner,localOwners,zeroSetupOwner}=await shared('local/owner.mjs');
  const savedEmail = vars[names.email];
  if (!answers[names.email] && !Object.hasOwn(supplied,names.email)) {
