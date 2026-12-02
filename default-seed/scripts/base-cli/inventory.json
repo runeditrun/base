@@ -5151,7 +5151,7 @@
     },
     "modules/portability/bookkeeping.mjs": {
       "source": "modules/portability/bookkeeping.mjs",
-      "sha256": "61f835ee6cd2bdc41df3b410ffa1f08ef1b58d62d59a02c979d5ec99514c825c"
+      "sha256": "d24a0d1bc3269d1a1feedd1226b1bbccc74f366b02a8f64c87029c467be0e9c5"
     },
     "modules/portability/bridge.mjs": {
       "source": "modules/portability/bridge.mjs",
