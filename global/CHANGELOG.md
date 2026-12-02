@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### `rer smoke`: seconds of proof on a deployed copy
+
+- `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
+- A seed declares its core job in `OPERATIONS.json` under `smoke` (`job`, `as`, `steps`, `cleanup`). Signed-in steps run as rer smoke's own account, `smoke@rer.invalid` (an admin, never the owner). rer adds or reopens it for the run with the Cloudflare credentials that deployed the environment, signs it out at the end, and sets it inactive again with its sessions and unused links revoked. Each change is a line in the owner's auth audit. An account that an owner deactivated or changed is never reopened.
+- Before any request, rer checks a declaration's shape. A create (POST or PUT) must write the TEST mark (`TEST rer smoke RUN`) and save its id. Every later write and every cleanup write must name a saved id as a whole path segment under the path that created it. Nothing may write under `/auth/` or retry a write, and reads retry for at most 480 s in all; and `{email}` (`smoke-RUN@rer.invalid`, which no one receives) is the only address a step can write. Writes carry an Idempotency-Key. Cleanup runs whatever failed or was interrupted (Ctrl-C). The result lists what was created, removed or left in place, including a create that may have acted without naming an id; every record a run created is either removed or listed as left.
+- A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, or when the account could not be closed, and `--json` gives the result as data.
+- The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone) and sends its "You were added" mail to no reserved example or test domain. Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
+
 ## 0.2.177
 
 Signed: Run Edit Run fleet, 2026-12-02.
@@ -36,14 +46,6 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
 - The hold now lands before the restored tables' triggers are re-enabled. It advances the authority version of the operators it makes inactive without running member lifecycle effects. Vector now keeps 1 of 1.
 - A seed that keeps its own destination-only staff approval can declare `restoredStaffAdmission: 'seed'` in its local portability policy to keep the archived operator rows intact. Its restore commit must then hold restored staff before they can get credentials.
-
-### `rer smoke`: seconds of proof on a deployed copy
-
-- `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
-- A seed declares its core job in `OPERATIONS.json` under `smoke` (`job`, `as`, `steps`, `cleanup`). Signed-in steps run as rer smoke's own account, `smoke@rer.invalid` (an admin, never the owner). rer adds or reopens it for the run with the Cloudflare credentials that deployed the environment, signs it out at the end, and sets it inactive again with its sessions and unused links revoked. Each change is a line in the owner's auth audit. An account that an owner deactivated or changed is never reopened.
-- Before any request, rer checks a declaration's shape. A create (POST or PUT) must write the TEST mark (`TEST rer smoke RUN`) and save its id. Every later write and every cleanup write must name a saved id as a whole path segment under the path that created it. Nothing may write under `/auth/` or retry a write, and reads retry for at most 480 s in all; and `{email}` (`smoke-RUN@rer.invalid`, which no one receives) is the only address a step can write. Writes carry an Idempotency-Key. Cleanup runs whatever failed or was interrupted (Ctrl-C). The result lists what was created, removed or left in place, including a create that may have acted without naming an id; every record a run created is either removed or listed as left.
-- A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, or when the account could not be closed, and `--json` gives the result as data.
-- The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone) and sends its "You were added" mail to no reserved example or test domain. Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
 
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 

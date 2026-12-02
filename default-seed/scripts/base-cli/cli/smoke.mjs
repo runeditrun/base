@@ -39,7 +39,8 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  await check('health', async () => {
   try { await waitHealth({ origin, receipt, expected: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint }, request: fetch, timeoutMs: 10000, totalMs: 15000, single: true }); }
   catch (error) { throw new Error(`/health ${health(error)}; it should answer ok with commit ${receipt.source.sha.slice(0, 12)}`); }
-  return { commit: receipt.source.sha, detail: `/health answers ok with the deployed commit ${receipt.source.sha.slice(0, 12)}` };
+  const version = await healthVersion(origin, fetch);
+  return { commit: receipt.source.sha, ...(version ? { version } : {}), detail: `/health answers ok with the deployed commit ${receipt.source.sha.slice(0, 12)}${version ? ` and version ${version}` : ' (it names no version)'}` };
  });
  const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
  const pages = new Map();
@@ -103,6 +104,15 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
  if (interrupted) say('INTERRUPTED: the remaining steps were not run; cleanup ran.');
  return { as: smoke.as, run, ...(session ? { session: { member: session.member, role: session.role, created: session.created, reopened: session.reopened, wasActive: session.wasActive, closed: closing.closed, ended: closing.note } } : {}),
   ...outcome, ok: outcome.ok && (!session || closing.closed) && !interrupted, left, ...(interrupted ? { interrupted: true } : {}) };
+}
+
+// The released version /health names: `version` (Base's deploymentHealth), else the older release.version or buildVersion.
+async function healthVersion(origin, fetch) {
+ try {
+  const body = await (await fetch(new URL('/health', origin), { headers: { accept: 'application/json', 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(10000) })).json();
+  const version = [body?.version, body?.release?.version, body?.buildVersion].find(value => typeof value === 'string' && /^[0-9A-Za-z.+-]{1,64}$/.test(value));
+  return version;
+ } catch { return undefined; }
 }
 
 const seconds = from => Math.round((performance.now() - from) / 10) / 100;

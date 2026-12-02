@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.g9bab383b",
+  "cliVersion": "0.2.177-dev.gea41877e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1687,7 +1687,7 @@
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
-      "sha256": "d7d73ccf857a7f613a31190a1a472ff650113ddd7e29ed2fd96f19fdad158171"
+      "sha256": "0f0ff7f011c273f9516d94d422a6c0d1858a92d5cbe1fd1f6039e1ba121cc6f3"
     },
     "cli/sqlite-notice.mjs": {
       "source": "cli/sqlite-notice.mjs",
