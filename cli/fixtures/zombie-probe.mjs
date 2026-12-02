@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import promises, { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { groupLive, pidExists } from '../../modules/job-queue/processes.mjs';
+import { groupLive, pidExists, processInfo } from '../../modules/job-queue/processes.mjs';
 import { ownerAlive } from '../../onboarding/local/operation.mjs';
 import { groupState, stopGroup } from '../../onboarding/owned-group.mjs';
 import { readProcessIdentity, readProcessTable } from '../../onboarding/process-table.mjs';
@@ -37,6 +39,34 @@ export async function assertZombieCleanup(t) {
   assert.deepEqual((await readProcessTable(undefined, leader)).map(row => row.pid), [worker]);
   assert.equal(await groupLive(leader), true, 'the leader still has a running group member');
   assert.equal(groupState(leader), 'live');
+
+  const originalReadFile = promises.readFile;
+  const missingBootId = t.mock.method(promises, 'readFile', async (path, ...args) => {
+   if (path === '/proc/sys/kernel/random/boot_id') throw Object.assign(Error('No such file'), {code:'ENOENT'});
+   return originalReadFile(path, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+   await assert.rejects(processInfo(worker), error => error.processUnread === true,
+    'a masked boot ID cannot establish that a live process is gone');
+  } finally {
+   missingBootId.mock.restore();
+   syncBuiltinESMExports();
+  }
+
+  // A restricted proc mount may list a foreign PID but refuse its stat file.
+  const readFileSync = fs.readFileSync;
+  const restricted = t.mock.method(fs, 'readFileSync', (path, ...args) => {
+   if (path === `/proc/${process.pid}/stat`) throw Object.assign(Error('Permission denied'), {code:'EACCES'});
+   return readFileSync(path, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+   assert.equal(await groupLive(leader), true, 'an unreadable row does not mask a visible live member');
+  } finally {
+   restricted.mock.restore();
+   syncBuiltinESMExports();
+  }
 
   const kill = process.kill;
   const denied = t.mock.method(process, 'kill', (pid, signal) => {
