@@ -167,8 +167,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal(f.provider.state.writes.length,writes);
  await writeFile(declarationPath,JSON.stringify(domain));
  execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Configure domain mail'],{cwd:f.root});
+ assert.ok(f.provider.state.secrets.some(secret=>secret.name==='MAIL_FROM'),'the relay-era Worker holds MAIL_FROM as a secret');
  const keyless=await run();
  assert.equal(keyless.code,0,JSON.stringify(keyless.events));
+ assert.ok(!f.provider.state.secrets.some(secret=>['MAIL_FROM','MAIL_PROVIDER'].includes(secret.name)),'the held mail secrets are deleted, not kept beside the settings');
  const live=f.provider.state.settings.bindings;
  assert.deepEqual(live.find(binding=>binding.name==='EMAIL'),{type:'send_email', ...domain.send_email[0]});
  assert.deepEqual(live.find(binding=>binding.name==='MAIL_PROVIDER'),{type:'plain_text',name:'MAIL_PROVIDER',text:'cloudflare'});
