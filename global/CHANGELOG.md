@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### One rer home per folder for the whole session, sandbox or not
+
+- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in that `.rer-home` from the first command. Before, the first command, `business connect` included, used `~/.rer`. Any later command with `RER_HOME` set marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
+- A pairing 0.2.176 or earlier left in `~/.rer/business` for a folder whose `.rer-home` has none is read where it is, and rer says which folder it read on stderr. The credential is never copied into the folder, and no one approves the computer twice.
+- A `.rer-home` that npx made in a folder below is never chosen over a home rer already made at or above the current folder.
+
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 
 - rer's policy, lifetime, supervisor and dev-server sockets now live in rer's own 0700 folder, `rer-<uid>`, in the temp folder or, when that path would pass the platform's socket path limit (104 bytes on macOS), in `/tmp`; never bare in a shared folder. The policy socket still prefers rer's jobs folder when that fits.

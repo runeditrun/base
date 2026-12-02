@@ -225,4 +225,28 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.doesNotMatch(again.stdout + again.stderr, /pairing_used|Code:/);
  assert.match(again.stdout, /This computer is connected to Business at /);
  assert.equal(late.polls(), 1, 'the next run did not poll a used pairing');
+
+ // Codex with Full access (no CODEX_SANDBOX) runs the steps door's own line: npx makes .rer-home/npm here before rer
+ // starts, so connect keeps the pairing in that folder home and a later call here or below reads it, nothing in HOME.
+ const full = await platform(t), company = join(root, 'company'), fullEnv = { PATH: process.env.PATH, HOME: join(root, 'full-home') };
+ await mkdir(join(company, '.rer-home', 'npm'), { recursive: true }); await mkdir(join(company, 'seed'));
+ const steps = await rerBusiness(['connect', '--business', 'biz_1', '--origin', full.origin, '--timeout', '30'], { cwd: company, env: fullEnv });
+ assert.equal(steps.code, 0, steps.stderr);
+ assert.ok(steps.stdout.includes(`Approved. Device credential stored in ${join(company, '.rer-home', 'business', 'credentials')}.`), steps.stdout);
+ const below = await rerBusiness(['call', 'read_handover', '--json'], { cwd: join(company, 'seed'), env: fullEnv });
+ assert.equal(below.code, 0, below.stderr);
+ await assert.rejects(stat(fullEnv.HOME), { code: 'ENOENT' });
+ // 0.2.176 kept that first connect in ~/.rer/business beside the .rer-home. Such a pairing is read where it is, the
+ // folder it came from named in one line: no second arrival for the owner, and no credential copied into the folder.
+ const split = await platform(t), splitFolder = join(root, 'split'), splitEnv = { PATH: process.env.PATH, HOME: join(root, 'split-home') };
+ const kept176 = join(splitEnv.HOME, '.rer', 'business');
+ await mkdir(splitFolder);
+ const first = await rerBusiness(['connect', '--business', 'biz_1', '--origin', split.origin, '--timeout', '30'], { cwd: splitFolder, env: { ...splitEnv, RER_BUSINESS_STATE_DIR: kept176 } });
+ assert.equal(first.code, 0, first.stderr);
+ await mkdir(join(splitFolder, '.rer-home', 'npm'), { recursive: true });
+ const later = await rerBusiness(['call', 'read_handover', '--json'], { cwd: splitFolder, env: splitEnv });
+ assert.equal(later.code, 0, later.stderr);
+ assert.ok(later.stderr.includes(kept176), later.stderr);
+ assert.equal(split.seen.filter(request => request.url === '/api/business/executors/device-pairings').length, 1);
+ await assert.rejects(stat(join(splitFolder, '.rer-home', 'business', 'credentials')), { code: 'ENOENT' });
 });

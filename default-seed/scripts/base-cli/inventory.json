@@ -1379,7 +1379,7 @@
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
-      "sha256": "d94d4b2fb6b41951025d7716a9953e403b9b458d7c23cb33586485416f11c20d"
+      "sha256": "fba2f00f3ed88458effe26482b19a667ec55d2a70b45f366153d6deb987c9349"
     },
     "cli/run-transfers.mjs": {
       "source": "cli/run-transfers.mjs",
