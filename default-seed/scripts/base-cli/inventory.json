@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g99b8775f",
+  "cliVersion": "0.2.178-dev.ga768b79c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "c677c95a13366a94bb73f2636422689e5345ad5ef5e2cdeaf25020d4d61c6074"
+      "sha256": "1d68895e0df81517f9cb580a8bafff596d14c862925e05233c163b5952163df4"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -699,7 +699,7 @@
     },
     "cli/business/questions.mjs": {
       "source": "cli/business/questions.mjs",
-      "sha256": "f86d9a0f999cb083b5f500edc9a2ea1594e2b7d7a781acbfd009736fe5f59ab1"
+      "sha256": "20e2aade5ce22da360ee83fb7dcbaf7ebc67f77f841de8fbe377d790ddc1b1ce"
     },
     "cli/business/refusal.mjs": {
       "source": "cli/business/refusal.mjs",
@@ -1271,7 +1271,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "7c51928c37c4379e5d544380c066349c189ac58114b4c53173abb5e2cf84db1b"
+      "sha256": "954dc39db98c07a781c73d9b86728827dd8d72722017ca92855e92515bac75c1"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -3995,7 +3995,7 @@
     },
     "modules/import-kit/src/door/admission.ts": {
       "source": "modules/import-kit/src/door/admission.ts",
-      "sha256": "7843efae1348032dc1e4d01508a699288a7f806d3d1fef66c21e66f0a0a537d7"
+      "sha256": "68966006c2e9fe57a34e8307f9cb5f86be6ac88c5b3968460821b3f87aa69769"
     },
     "modules/import-kit/src/door/archive.ts": {
       "source": "modules/import-kit/src/door/archive.ts",
@@ -4087,7 +4087,7 @@
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
-      "sha256": "1cbf3f1aafa7a30c4e04e6abf3797b337eed902accf4af4e349fbf226938638c"
+      "sha256": "14369d487e32f06de65b9cada699b962fdc1cf6aa50acf3405da546c3b1cf32b"
     },
     "modules/import-kit/src/door/uploads.ts": {
       "source": "modules/import-kit/src/door/uploads.ts",
