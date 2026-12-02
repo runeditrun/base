@@ -54,7 +54,11 @@ The installer ignores platform-only `runtimeEditable`, `runtime` and `prefill`.
 It renders unsupported extension fields ordinarily and leaves extension effects
 to edition hooks. Binding-free extension-only manifests need no invented owner
 input. A manifest declaring `prefill: "account-email"` must have exactly one
-owner-claim step; multiple owner claims are always invalid. The schema still
+owner-claim step; multiple owner claims are always invalid. A `url` field may
+declare `prefill: "company-website"`: `rer setup` fills it, when it is empty and
+the answers file does not name it, from the `company` object's `website`, else
+from the connected Business's `read_handover` `website.address` (a bare address
+becomes `https://`). Not connected, or no address: the field is asked as before. The schema still
 requires at least one field and one step. Authenticated editions retain their
 real owner claim; default-seed uses `setup-token` with `SETUP_TOKEN`.
 

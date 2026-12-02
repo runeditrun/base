@@ -28,9 +28,15 @@ function currency(value) {
  try { if (/^[A-Z]{3}$/.test(code)) { new Intl.NumberFormat('en', { style: 'currency', currency: code }); return code; } } catch { /* refused below */ }
  throw invalid(`company.currency ${JSON.stringify(value)} is not an ISO 4217 code such as USD.`);
 }
+// acme.example -> https://acme.example; undefined when it is not a web address.
+export function webAddress(value) {
+ const given = typeof value === 'string' ? value.trim() : '';
+ if (!given || given.length > 300) return;
+ try { const url = new URL(/^https?:\/\//i.test(given) ? given : `https://${given}`); if (url.hostname.includes('.')) return url.origin + (url.pathname === '/' ? '' : url.pathname); } catch { /* not an address */ }
+}
 function website(value) {
- const given = text(value, 'website', 300), address = /^https?:\/\//i.test(given) ? given : `https://${given}`;
- try { const url = new URL(address); if (url.hostname.includes('.')) return url.origin + (url.pathname === '/' ? '' : url.pathname); } catch { /* refused below */ }
+ const address = webAddress(text(value, 'website', 300));
+ if (address) return address;
  throw invalid('company.website is the company\'s web address, such as https://example.com.');
 }
 // "09:00-17:00", ["08:00-12:00","13:00-17:00"] or "closed" per day key mon..sun.
@@ -121,6 +127,12 @@ export async function companyFieldAnswers(company, fields, given) {
    answers[field.name] = company[key];
    applied.push(`${key} ${JSON.stringify(company[key])} (${field.name})`);
   }
+ }
+ // A field declaring "prefill": "company-website" (Uptime's site to watch) takes the website.
+ for (const field of fields) {
+  if (field.prefill !== 'company-website' || company.website === undefined || Object.hasOwn(given, field.name)) continue;
+  answers[field.name] = company.website;
+  applied.push(`website ${JSON.stringify(company.website)} (${field.name})`);
  }
  return { answers, applied };
 }

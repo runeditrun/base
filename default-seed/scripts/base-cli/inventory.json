@@ -325,7 +325,7 @@
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
-      "sha256": "7d9656cae7349ece34a34d9d417ec834524c5d2a3da1103fb86ac3ed08f03caa"
+      "sha256": "859bdce9509d2f0c3ae4d96ff0fc8b3ea9e569e42d54ca63619e009f1361631e"
     },
     "schema/business-field-inputs.mjs": {
       "source": "onboarding/schema/business-field-inputs.mjs",
@@ -341,7 +341,7 @@
     },
     "schema/setup-validation.mjs": {
       "source": "onboarding/schema/setup-validation.mjs",
-      "sha256": "5b6b04af64aa9e2e2034f158405f42c6b522461e4b2b3bcf759d3fa9de83f7b0"
+      "sha256": "0c2dd79e31bf5f19f88ac31920a4c31fbb980cf347a760e202b485fdbda2e857"
     },
     "secrets.mjs": {
       "source": "onboarding/secrets.mjs",
@@ -831,7 +831,7 @@
     },
     "cli/company.mjs": {
       "source": "cli/company.mjs",
-      "sha256": "566999e8ab785d36d7c93945a1187b1e9162c87ffaed8f54c82d7e24a2b2e519"
+      "sha256": "b2196ad7b7acea8fd5892b6b8c6e8a649665168687a24e4f18ec7a5ad93d027d"
     },
     "cli/container-policy-worker.mjs": {
       "source": "cli/container-policy-worker.mjs",
@@ -1449,13 +1449,17 @@
       "source": "cli/setup-answers.mjs",
       "sha256": "2091986635b36bcb8d68b363710c1c4fc669df7a32da164aff56aa603e68add0"
     },
+    "cli/setup-business-prefill.mjs": {
+      "source": "cli/setup-business-prefill.mjs",
+      "sha256": "42cf89e3716c63ba00d21c533150202190d2dfeefb49a6edc952191f40849742"
+    },
     "cli/setup-commit.mjs": {
       "source": "cli/setup-commit.mjs",
       "sha256": "2985fdb87907b486a1a95c4f3311132f6e8dbc3ddb29257166580b4d0c32c12b"
     },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
-      "sha256": "9b3f8dfc53af63e41b6467f529e799057440fe06b5f8a67ce134399a0f4cf4ce"
+      "sha256": "7f6eae23c6213d87363c0f821faf3baba4ca76b6a99fed01f63fda88e62aa27d"
     },
     "cli/shared.mjs": {
       "source": "cli/shared.mjs",
