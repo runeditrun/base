@@ -11,3 +11,6 @@ dist/
 .rer/demo/
 .rer/demo-host/
 .rer-home/
+exports/
+*.rer
+!tests/**/*.rer

@@ -1,10 +1,12 @@
 // Run the pinned dispatcher's public verbs as children, reading its --json
 // events: install and setup to completion, and dev until its `ready` event.
 import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 import { createInterface } from 'node:readline';
 import { LaunchFailure } from './failure.mjs';
-import { captureFile } from './capture.mjs';
+import { captureFile, captureStderr } from './capture.mjs';
 import { waitingLine } from '../../modules/job-queue/waiting.mjs';
+const { signals: signalNumbers } = constants;
 
 function events(line) { try { const value = JSON.parse(line); return value && typeof value === 'object' ? value : undefined; } catch { return undefined; } }
 
@@ -26,6 +28,42 @@ const devRecovery = text => text.replace(/rer setup --port (\d+|PORT)/g, 'rer de
 export function failureFrom(code, error, output) {
  const message = devRecovery(error?.message ?? (output.trim().split('\n').slice(-5).join('\n') || `The command stopped with exit ${code}.`));
  return new LaunchFailure(code || 1, message, error && { ...error, message });
+}
+
+function launcherFailure(code, signal, tail, cause) {
+ const outcome = signal ? `signal ${signal}, exit ${code}` : `exit ${code}`;
+ return [`The checkout's dev launcher stopped (${outcome}).`, cause, 'Last stderr (up to 40 lines):', tail || '(no stderr)'].filter(Boolean).join('\n');
+}
+
+// A descendant may inherit a pipe and keep it open after the launcher exits.
+// Give the launcher's final bytes time to drain without waiting on that process.
+function drainAfterExit(child) {
+ let timer;
+ child.once('exit', () => { timer = setTimeout(() => { child.stdout?.destroy(); child.stderr?.destroy(); }, 250); });
+ child.once('close', () => clearTimeout(timer));
+}
+
+// Keep stdout and the terminal lifetime the pin expects. Observe stderr in
+// the parent, so even a pin that calls process.exit has a startup diagnostic.
+export async function runLauncher(entry, args, { root, env = process.env }) {
+ const stderr = await captureStderr(root, env, text => process.stderr.write(text));
+ const child = spawn(process.execPath, [entry, ...args], { cwd: root, env, stdio: ['inherit', 'inherit', 'pipe'] });
+ drainAfterExit(child);
+ const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => child.kill(signal)]));
+ for (const [signal, handler] of handlers) process.once(signal, handler);
+ child.stderr.on('data', stderr.write);
+ let spawnError;
+ child.once('error', error => { spawnError = error.code; });
+ try {
+  const { code, signal } = await new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
+  const tail = stderr.end();
+  if (code === 0) return 0;
+  const exit = code ?? (signal ? 128 + (signalNumbers[signal] ?? 0) : 1);
+  process.stderr.write(launcherFailure(exit, signal, tail, spawnError && `Could not start the launcher (${spawnError}).`) + '\n');
+  return exit;
+ } finally {
+  for (const [signal, handler] of handlers) process.off(signal, handler);
+ }
 }
 
 // A child joins the set a stop signals; one spawned as the stop arrives is
@@ -52,26 +90,41 @@ function oncePerWait(note) {
 // One bounded verb, never prompting: no stdin, --non-interactive, --json.
 export async function runVerb(entry, args, { root, env, note, log, children, signal }) {
  signal?.throwIfAborted();
+ const stderr = await captureStderr(root, env);
  const child = spawn(process.execPath, [entry, ...args, '--json', '--non-interactive'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+ drainAfterExit(child);
  own(children, child, signal);
- let error, output = '';
+ let error, phase = args[0] === 'install' ? 'install' : undefined;
  const tell = oncePerWait(note);
  const lines = createInterface({ input: child.stdout });
- lines.on('line', line => { const event = events(line); if (event?.event === 'error') error = event; if (event) tell(event); log(line); });
- child.stderr.on('data', data => { output = (output + data).slice(-8192); log(String(data).trimEnd()); });
+ lines.on('line', line => {
+  const event = events(line);
+  if (event?.event === 'error') error = event;
+  if (event?.event === 'startup') { phase = event.phase; note(event.message, event.phase); }
+  else if (event) tell(event);
+  log(line);
+ });
+ child.stderr.on('data', data => { stderr.write(data); log(String(data).trimEnd()); });
  const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', (exit, signal) => resolve(exit ?? (signal ? 128 : 1))); });
  children.delete(child);
- if (code !== 0) throw failureFrom(code, error, output);
+ const output = stderr.end();
+ if (code !== 0) {
+  const failure = failureFrom(code, error, output);
+  const message = phase ? `Dev startup failed during ${phase}.\n${failure.message}` : failure.message;
+  throw new LaunchFailure(failure.exitCode, message, failure.event && { ...failure.event, message });
+ }
 }
 
 // Keep the worker as the capture owner for the server's whole lifetime. Raw
 // output is parsed in memory; only redacted bytes reach either captured log.
-export async function startServer(entry, args, { root, env, logPath, children, signal, note = () => {} }) {
+export async function startServer(entry, args, { root, env, logPath, children, signal, note = () => {}, phase = () => {} }) {
  signal?.throwIfAborted();
+ const stderr = await captureStderr(root, env);
  const capture = await captureFile(root, logPath);
  let child;
  try { child = spawn(process.execPath, [entry, 'dev', ...args, '--json'], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
  catch (error) { await capture.close(); throw error; }
+ drainAfterExit(child);
  own(children, child, signal);
  let ready, error, output = '', spawnError, resolveReady;
  const tell = oncePerWait(note);
@@ -82,21 +135,28 @@ export async function startServer(entry, args, { root, env, logPath, children, s
   capture.line(line);
   if (event?.event === 'ready') { ready = event; resolveReady(); }
   if (event?.event === 'error') error = event;
+  if (event?.event === 'startup') phase({ phase: event.phase, message: event.message });
   if (event?.event === 'moved') note(`moved this checkout from ${event.from} to ${event.to}; its data is kept`);
   if (event?.event === 'port' && event.busyPort) note(`port ${event.busyPort} is in use, so this run serves on ${event.url}; the checkout keeps port ${event.busyPort}`);
   // Dev's own preparation (migrations, the first build) waits in the job queue too.
   if (event?.event === 'waiting' || event?.event === 'migration-retry') tell(event);
   if (!event) output = (output + line + '\n').slice(-8192);
  });
- child.stderr.on('data', data => { output = (output + data).slice(-8192); capture.write(data); });
+ child.stderr.on('data', data => { stderr.write(data); capture.write(data); });
  child.once('error', failure => { spawnError = failure; });
- const closed = new Promise((resolve, reject) => child.once('close', async (code, name) => {
+ const closed = new Promise((resolve, reject) => child.once('close', async (code, signal) => {
   children.delete(child);
-  try { await capture.close(); resolve(code ?? (name ? 128 : 1)); } catch (error) { reject(error); }
+  try { const tail = stderr.end(); await capture.close(); resolve({ code, signal, tail }); } catch (error) { reject(error); }
  }));
  // A write failure must also reach the worker after it has announced readiness.
  void closed.catch(() => {});
  const exit = await Promise.race([announced, closed]);
- if (!ready) throw failureFrom(exit, error, spawnError ? `rer could not run in ${root}: ${spawnError.code ?? spawnError.message}.` : output);
+ if (!ready) {
+  const { code, signal, tail } = exit;
+  const exitCode = code || (signal ? 128 + (signalNumbers[signal] ?? 0) : 1);
+  const cause = spawnError ? `Could not start the launcher (${spawnError.code ?? 'spawn failed'}).` : error?.message ?? output.trim();
+  const message = devRecovery(launcherFailure(code ?? exitCode, signal, tail, cause));
+  throw new LaunchFailure(exitCode, message, error && { ...error, message });
+ }
  return { ready, pid: child.pid, closed };
 }

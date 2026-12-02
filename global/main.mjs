@@ -134,7 +134,12 @@ export async function main(argv) {
    const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
    const { RerError } = await import('../cli/errors.mjs');
    try { await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') }); }
-   catch (error) { if (!(error instanceof RerError)) throw error; process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n'); return error.exitCode; }
+   catch (error) {
+    if (!(error instanceof RerError)) throw error;
+    const message = argv.includes('--json') ? error.message : humanError(error);
+    process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    return error.exitCode;
+   }
   }
  }
  if (verb === 'queue') {
@@ -183,6 +188,9 @@ export async function main(argv) {
   }
  }
  if (verb === 'dev' && mode && mode !== 'package' && !argv.includes('--help')) return (await import('./launch/dev.mjs')).launchDev(target);
+ if (verb === 'dev' && mode === 'package' && !argv.some(arg => ['--help', '-h', '--stop'].includes(arg))) {
+  return (await import('./launch/steps.mjs')).runLauncher(dispatcher(target.root).launcher, target.args, target);
+ }
  // Every other server start or queued job on a vendored pin gets the person
  // defaults too (a pinned package applies its own).
  if (mode === 'vendored') {

@@ -1,11 +1,12 @@
 import { open } from 'node:fs/promises';
 import { readDevKey } from '../../cli/dev-identity.mjs';
-import { createRedaction } from '../../onboarding/redaction.mjs';
+import { createRedaction, credentialValues } from '../../onboarding/redaction.mjs';
 
 // The generated key is not in the launcher's environment. Setup may create it
 // after capture begins, so register it before each queued write until it exists.
-export function launchRedaction(root) {
- const redaction = createRedaction({ wrappedSecrets: true });
+export function launchRedaction(root, { mask, env = process.env } = {}) {
+ const redaction = createRedaction({ mask, wrappedSecrets: true });
+ redaction.addSecrets(credentialValues(env));
  let key;
  const clean = value => typeof value === 'string' ? redaction.redact(value)
   : Array.isArray(value) ? value.map(clean)
@@ -13,6 +14,23 @@ export function launchRedaction(root) {
  return {
   ...redaction, clean,
   async refresh() { if (!key) { key = await readDevKey(root); if (key) redaction.addSecrets([key]); } },
+ };
+}
+
+// Bound the tail after streaming redaction, so truncation cannot discard the
+// credential label while retaining its value, or expose a split private key.
+export async function captureStderr(root, env, write = () => {}) {
+ const redaction = launchRedaction(root, { mask: '[redacted]', env });
+ // A malformed checkout key must not suppress the launcher's own refusal.
+ await redaction.refresh().catch(() => {});
+ let tail = '';
+ const stream = redaction.stream(text => {
+  tail = (tail + text).slice(-32768);
+  write(text);
+ });
+ return {
+  write: chunk => stream.write(chunk),
+  end() { stream.end(); return tail.trimEnd().split('\n').slice(-40).join('\n'); },
  };
 }
 

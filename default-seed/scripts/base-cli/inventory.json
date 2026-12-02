@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.169-dev.g5cd9c40f",
+  "cliVersion": "0.2.170-dev.g5cd9c40f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -29,7 +29,7 @@
     },
     "adapter.mjs": {
       "source": "onboarding/adapter.mjs",
-      "sha256": "b247c9bf81f7a70d7ce94b2a5563660618f01470bb6fa6d6f69eaa8d0928635e"
+      "sha256": "c47c1d84b0d4b5150a6642e80f497eff9b33914b4d3261d32998a3fdb57a39f7"
     },
     "agent-handoff.mjs": {
       "source": "onboarding/agent-handoff.mjs",
@@ -93,7 +93,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "12943ba15f943b6d4e69833853062b5271f387d495706654d153fceff98f6bfa"
+      "sha256": "37178fc8992497941267bacde1f54911a3aff206322f58ab1fc6d1d5fce552a8"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
@@ -309,7 +309,7 @@
     },
     "redaction.mjs": {
       "source": "onboarding/redaction.mjs",
-      "sha256": "b83a248a17abf546d2a75b0d6f0aceb27f46e65afadaa8191b53e8651c238bf7"
+      "sha256": "5e59d6858bb2457fadbb798a23bab4a2a4ec7408d67e9d20aed52fa40bc7a99a"
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
@@ -531,7 +531,7 @@
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
-      "sha256": "44519e7587db7589f831453e14a791c3dafee45e70a5048081ce5d63a877b4f2"
+      "sha256": "9bb1bb7dfcbea82a209449d9aaaac1124baa39d6b1c835795170c268c99edb21"
     },
     "cli/business/agent-args-file.mjs": {
       "source": "cli/business/agent-args-file.mjs",
@@ -1015,7 +1015,7 @@
     },
     "cli/detached-server.mjs": {
       "source": "cli/detached-server.mjs",
-      "sha256": "579d6e731c6f551cf0b90ad2615a5918a8b9f1a997873e468bd26904c56ce20f"
+      "sha256": "2cf70771932614ee40a4420c80f0d8dbc4d20dea5f6f0fb39391f2da89514ccc"
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
@@ -1115,7 +1115,7 @@
     },
     "cli/import-summary.mjs": {
       "source": "cli/import-summary.mjs",
-      "sha256": "220dbe5ce7ccecfdf86f1fa8cd55debbbbf434b144a8d56f1c14e8522c58cec8"
+      "sha256": "add24197bf9a08596342b64c501e20c04b9b1e240061d93af1e87f80ab99f661"
     },
     "cli/independent.mjs": {
       "source": "cli/independent.mjs",
@@ -1135,7 +1135,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "51d100ed49a8e3ee597ac377ef0f47ee819e520cc4827a7c780abe26467e2734"
+      "sha256": "8bd733181dd1ade3131eeb87297e8920f1a27ef4611a70aa471c8bad3cee3296"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",
@@ -1175,7 +1175,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "7df71eadbf8086564f112a8886d301f83b1462140726cc1453134e18a3989611"
+      "sha256": "8e25f5e33cec29feed11b63f53848d7040b0cab5366719d9c4a8d4b329600840"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1367,7 +1367,7 @@
     },
     "cli/render-warmup.mjs": {
       "source": "cli/render-warmup.mjs",
-      "sha256": "f599c68279350be830cacbcc8d979e527cd27967462b3389e5a41ff52a8aba4e"
+      "sha256": "91ed4072d655c6c0d08ab9026ee4f86fc3ae81aa7336ab702fbd4cba6f7767f7"
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
@@ -4599,7 +4599,7 @@
     },
     "modules/operator-auth/accounts/admin.mjs": {
       "source": "modules/operator-auth/accounts/admin.mjs",
-      "sha256": "e38f8d3b2e4888a767dfd27f2042ad3ad76916e36748ceea9d77e006d151c25f"
+      "sha256": "fdb3f55f5c3a84ebfb6c1746aa870c97078902b5ac8721e1029747bcb89c15dc"
     },
     "modules/operator-auth/accounts/audit.mjs": {
       "source": "modules/operator-auth/accounts/audit.mjs",
@@ -4955,7 +4955,7 @@
     },
     "modules/operator-auth/index.d.mts": {
       "source": "modules/operator-auth/index.d.mts",
-      "sha256": "1ac4f115fa64cc3e445437155f2ba1e65dfffa7fe525c414ec620e24cf928e02"
+      "sha256": "826c1b6e5583341888a29ac189758e7982db6eedea3c4f9a841afacfc497e99d"
     },
     "modules/operator-auth/index.mjs": {
       "source": "modules/operator-auth/index.mjs",
@@ -5091,7 +5091,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "e25cb241f3f1f150ec7adb94aeae29eefd1109d8d4ed494e23e43582f4e437a2"
+      "sha256": "4a0b8816549b21d58b97f309e8d9c91e6fcc266f00428767acce48a81a0ecd5b"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5147,7 +5147,7 @@
     },
     "modules/portability/files.mjs": {
       "source": "modules/portability/files.mjs",
-      "sha256": "135be6b9a3e45cd904397c2ebfc26c2eb730855660337908655241f08546c05d"
+      "sha256": "6fe10ec1069d249f235f96bf7b20ae967d2e90e373d398ea43890764b6b1ce97"
     },
     "modules/portability/format.mjs": {
       "source": "modules/portability/format.mjs",
@@ -5187,11 +5187,11 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "97fa882ac4c4df80ee88ec6caff14c2cf51e0791ae84bb215141699c1a6317df"
+      "sha256": "016794dc7ce7e4e706e7c92eaac8a0f3c176245da0f1d64e350f961b662c9cf1"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
-      "sha256": "efa42fe6ebee488e92e320039c90679525e9f7fdec2a12618262555b9502bad3"
+      "sha256": "fb1eca1f848ebf215ccb0fc01f8aaacfe80e98d81ae0e316352d39751fc04ee5"
     },
     "modules/portability/index.mjs": {
       "source": "modules/portability/index.mjs",
@@ -5280,6 +5280,10 @@
     "modules/portability/restore-safety.mjs": {
       "source": "modules/portability/restore-safety.mjs",
       "sha256": "dbf35be9e1353055d354bb3d52b10c570c70fc0aee806827bab4c571c47e7256"
+    },
+    "modules/portability/restored-staff.mjs": {
+      "source": "modules/portability/restored-staff.mjs",
+      "sha256": "e52e484afa9ee0cc371d6155fe0180bc6aaba8e8dc89f315d94624cafffe1027"
     },
     "modules/portability/schema-identity.mjs": {
       "source": "modules/portability/schema-identity.mjs",
