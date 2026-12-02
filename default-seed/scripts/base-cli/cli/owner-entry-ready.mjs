@@ -43,6 +43,9 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  signal?.throwIfAborted();
  if (result?.ready) return;
  const entryName = entry.origin + entry.pathname;
+ if (result?.refused) {
+  throw new RerError('owner_entry_refused', `Owner entry ${entryName} signed in, then ${result.destination} answered HTTP ${result.refused} on three loads in a row: the app does not let this account in. No ready link was announced.`, 1, { status: result.refused, destination: result.destination });
+ }
  const last = result ? `${result.destination}: ${result.last}. ${result.client}.` : `${entryName}: browser did not open the entry.`;
  const diagnostics = result?.stopped || !result
   ? ` ${result?.stopped ?? 'Owner-entry browser probe stopped'}${browserExit ? ` (${browserExit})` : ''}.`

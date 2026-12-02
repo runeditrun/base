@@ -1,7 +1,7 @@
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
-import { dispatcher, locate, pinnedPackage, unsupportedMessage } from './checkout.mjs';
+import { dispatcher, locate, personaDevEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
 import { delegate } from './delegate.mjs';
 import { localDefaults } from './launch/local-defaults.mjs';
 import { handleBrokenPipes } from './output.mjs';
@@ -187,7 +187,7 @@ export async function main(argv) {
    return failure.exitCode;
   }
  }
- if (verb === 'dev' && mode && mode !== 'package' && !argv.includes('--help')) return (await import('./launch/dev.mjs')).launchDev(target);
+ if (verb === 'dev' && mode && (mode !== 'package' || (personaDevEntry(target.root, target.args) && !argv.some(arg => ['-h', '--stop'].includes(arg)))) && !argv.includes('--help')) return (await import('./launch/dev.mjs')).launchDev(target);
  if (verb === 'dev' && mode === 'package' && !argv.some(arg => ['--help', '-h', '--stop'].includes(arg))) {
   return (await import('./launch/steps.mjs')).runLauncher(dispatcher(target.root).launcher, target.args, target);
  }

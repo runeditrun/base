@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { contained } from './project.mjs';
-import { invalid, missing, refuse } from './errors.mjs';
+import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { loopback } from './parse.mjs';
 import { PERSONA_LINK_SECONDS, signPersonaGrant } from '../modules/operator-auth/dev/persona-grant.mjs';
 
@@ -85,6 +85,36 @@ export async function resolvePersona(url, key, as, signal) {
  const valid = personas.map(entry => entry.as === entry.email || !entry.email ? entry.as : `${entry.as} (${entry.email})`).join(', ');
  if (!as.includes('@')) throw invalid(`Dev persona ${as} is unavailable for sign-in. Run ${rerInvocation()} dev --as with one of: ${valid}. If this account is inactive, ask an owner or administrator to reactivate it first.`);
  throw invalid(`No one with the email ${as} can sign in to this app locally. ${rerInvocation()} dev --as takes one of: ${valid}. If this account is inactive, ask an owner or administrator to reactivate it. Someone added only to the app's own records can sign in once the app invites them (its Invite action, which sends no mail locally); then run ${rerInvocation()} dev --as ${as} again.`);
+}
+
+// A persona the app signs in and then turns away (401 or 403 on its own pages:
+// an account its records do not let in yet) is named with the personas that do
+// open it, each tried with the key header the way rer dev signs one in.
+export async function refusedPersona(url, key, persona, refusal, signal) {
+ const { appFetch } = await shared('app-fetch.mjs');
+ const bounded = () => AbortSignal.any([signal, AbortSignal.timeout(10000)].filter(Boolean));
+ const response = await appFetch(url + '/__dev/personas', { headers: { [DEV_KEY_HEADER]: key }, signal: bounded() });
+ const personas = response.ok ? await response.json() : (await response.body?.cancel(), []);
+ const opens = async as => {
+  const cookies = new Map();
+  let next = new URL(`/auth/dev/enter?as=${encodeURIComponent(as)}`, url);
+  for (let hop = 0; hop < 8 && next.origin === new URL(url).origin; hop++) {
+   const reply = await appFetch(next, { redirect: 'manual', signal: bounded(), headers: { accept: 'text/html', [DEV_KEY_HEADER]: key, ...(cookies.size ? { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') } : {}) } });
+   for (const line of reply.headers.getSetCookie()) { const [pair] = line.split(';'), at = pair.indexOf('='); if (at > 0) cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1)); }
+   await reply.body?.cancel();
+   const location = reply.headers.get('location');
+   if (![301, 302, 303, 307, 308].includes(reply.status) || !location) return reply.ok;
+   next = new URL(location, next);
+  }
+  return false;
+ };
+ const label = entry => entry.email && entry.email !== entry.as ? `${entry.as} (${entry.email})` : entry.as;
+ const open = [];
+ for (const entry of personas) if (entry.email && entry.as !== persona.as && await opens(entry.as)) open.push(entry);
+ const next = open.length
+  ? `Personas that open it: ${open.map(label).join(', ')}. Run ${rerInvocation()} dev --as ${open[0].as} instead, or have an owner give ${label(persona)} access in the app first.`
+  : `No persona this app declares opens it. Have an owner give ${label(persona)} access in the app, then run ${rerInvocation()} dev --as ${persona.as} again.`;
+ return new RerError('persona_refused', `The app signed in ${label(persona)}, then ${refusal.destination} answered HTTP ${refusal.status} on every load: the app's own records do not let this account in. No ready link was announced. ${next}`, 1);
 }
 
 // rer build refuses output that bundles the dev layer, naming the file.
