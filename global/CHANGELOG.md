@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### `rer smoke`: seconds of proof on a deployed copy
+
+- `rer smoke [--environment NAME] [--company-name NAME] [--env-file FILE] [--json]` proves a copy this checkout deployed, without a local start. Every seed gets the generic checks: `/health` answers ok with the commit and fingerprint rer deployed; each signed-out entry answers without a server error (the deploy smoke's own check); with `--company-name`, the sign-in page shows that name.
+- A seed declares its core job in `OPERATIONS.json` under `smoke` (`job`, `as`, `steps`, `cleanup`). Signed-in steps run as rer smoke's own account, `smoke@rer.invalid` (an admin, never the owner). rer adds or reopens it for the run with the Cloudflare credentials that deployed the environment, signs out at the end, and sets it inactive again with its sessions and unused links revoked.
+- Before any request, rer refuses a declaration that would leave data behind. A step that creates a record must write the TEST mark (`TEST rer smoke RUN`), every saved id needs a cleanup step that removes it, and `{email}` (`smoke-RUN@rer.invalid`, which no one receives) is the only address a step can write. Cleanup runs whatever failed, and the result lists what was created, removed or left in place.
+- A seed with no declaration gets the generic checks and the result says so. The command exits 1 on any failure, and `--json` gives the result as data.
+- The default seed declares its smoke (add a TEST person, read it back, erase it, read back that it is gone). Its `deploy.json` now declares the R2 `FILES` bucket its people routes need: every write on a deployed copy had answered 503 `missing_binding:FILES`, and this smoke found it on its first run.
+
 ## 0.2.172
 
 Signed: Run Edit Run fleet, 2026-12-02.

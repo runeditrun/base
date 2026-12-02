@@ -1,13 +1,10 @@
 import { rerInvocation } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment } from './deploy-inputs.mjs';
-import { deploymentRecord } from './deployment-record.mjs';
-import { contained } from './project.mjs';
+import { deployedTarget } from './deployed-target.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { mailOffSignInCommand } from './production-mail.mjs';
-import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
-import { join } from 'node:path';
 
 // The sign-in mail door Base's operator-auth serves. A seed with another door names
 // its path in the adapter as signInMailPath; the request is always JSON {email}.
@@ -22,7 +19,7 @@ export async function signinMailCommand(project, options, out, { fetch = globalT
  const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
  const door = mailDoor(adapter.signInMailPath);
  const { value: declaration } = await declarationFor(root, adapter);
- const origin = await deployedOrigin(root, options, declaration, environment);
+ const { origin } = await deployedTarget(root, options, declaration, environment, 'signin --mail');
  const email = await ownerEmail(root, options, declaration, setupManifest, adapter, again);
  const url = new URL(door, origin);
  if (!options.json) out.human(`Asking ${origin} for the owner's sign-in mail to ${email} (POST ${door}).`);
@@ -48,33 +45,6 @@ export async function signinMailCommand(project, options, out, { fetch = globalT
 function mailDoor(path = DEFAULT_PATH) {
  if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[?#\\\s\u0000-\u001f\u007f-\u009f]/u.test(path)) throw invalid(`The adapter signInMailPath must be a same-origin path such as /auth/magic-link. Correct the seed declaration, then run ${rerInvocation()} signin --mail again.`);
  return path;
-}
-
-// Where the deployed tool answers: the public origin the deploy configured for it
-// (declaration originVar), else the origin rer recorded when it deployed.
-async function deployedOrigin(root, options, declaration, environment) {
- const state = await deploymentRecord(root, { ...options, verb: 'signin' });
- const path = await contained(root, state ?? join('.rer', 'deploy', `${environment}.json`));
- let record;
- try { record = JSON.parse(await regularBytes(path, 4 * 1024 * 1024)); } catch { record = undefined; }
- if (record?.kind !== 'rer-deploy-owner-state' || record.environment !== environment || (declaration.project !== undefined && record.project !== declaration.project)) throw refuse(`The ${environment} deployment record in this checkout is not one rer can read. Run ${rerInvocation()} signin --mail from the checkout that deployed it.`);
- if (!record.receipt) throw refuse(`This checkout has no completed rer deployment of the ${environment} environment. Run ${rerInvocation()} deploy${environment === 'production' ? '' : ` --environment ${environment}`} first.`);
- const configured = typeof declaration.originVar === 'string' ? record.receipt.config?.vars?.[declaration.originVar] : undefined;
- for (const candidate of [configured, record.receipt.origin]) {
-  const origin = httpsOrigin(candidate);
-  if (origin) return origin;
- }
- throw refuse(`The ${environment} deployment record names no HTTPS address for the tool. Run ${rerInvocation()} deploy${environment === 'production' ? '' : ` --environment ${environment}`} again to record it.`);
-}
-
-function httpsOrigin(value) {
- if (typeof value !== 'string') return undefined;
- try {
-  const url = new URL(value);
-  // A deployment answers on HTTPS; a loopback address is a local stand-in for one.
-  const loopback = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  return (url.protocol === 'https:' || loopback) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash ? url.origin : undefined;
- } catch { return undefined; }
 }
 
 // The owner's address as the deploy reads it, under the name the seed declares

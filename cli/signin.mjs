@@ -20,6 +20,20 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
  if (options.as !== undefined && options.mail) throw invalid(`--as and --mail do not combine: --mail asks the tool to mail its owner. Run ${rerInvocation()} signin --as ${OPERATOR_AS} for a member's link.`);
  if (options.as !== undefined && options.as !== OPERATOR_AS && !/^[^\s@<>'"\x00-\x1f]{1,128}@[^\s@<>'"\x00-\x1f]{1,120}\.[^\s@<>'"\x00-\x1f]{1,60}$/.test(options.as.trim())) throw invalid(`--as takes ${OPERATOR_AS} or the email of an active member of the deployment.`);
  if (options.mail) return (await import('./signin-mail.mjs')).signinMailCommand(project, options, out, { ...(fetch ? { fetch } : {}) });
+ const result = await mintSignin(project, options, out, { fetch });
+ const minutes = Math.round((result.expiresAt - Date.now()) / 60000);
+ if (options.as !== undefined) {
+  if (!options.json) out.human(`One-time sign-in link for ${result.email} (role ${result.role}), never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
+  return { member: result.email, role: result.role, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
+ }
+ if (!options.json) out.human(`One-time sign-in link for the owner ${result.email}. It works once, only for that owner, and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
+ return { owner: result.email, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
+}
+
+// The link itself, minted with the Cloudflare credentials that deployed the environment:
+// the owner's, or with options.as a member's. The caller decides whether it is printed.
+// With close, it instead sets rer smoke's own account inactive again (member-signin.mjs).
+export async function mintSignin(project, options, out, { fetch, close = false } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin needs a seed with an owner-account deploy declaration.`);
  const root = project.root, environment = options.environment ?? 'production';
  const again = deployAgain(options, 'signin');
@@ -30,18 +44,10 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
  const { createRedaction } = await shared('redaction.mjs');
  const redaction = createRedaction();
  redaction.addSecrets([...(await settingKinds({ declaration, setupManifest: project.setupManifest })).privateValues(env), env.CLOUDFLARE_ACCOUNT_ID]);
- let result;
- const signinAs = options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }) };
- if (signinAs) redaction.addSecrets([signinAs.sessionSecret]);
- try { result = await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
+ const signinAs = close ? { close: true } : options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }) };
+ if (signinAs?.sessionSecret) redaction.addSecrets([signinAs.sessionSecret]);
+ try { return await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
  catch (error) { throw failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }); }
- const minutes = Math.round((result.expiresAt - Date.now()) / 60000);
- if (signinAs) {
-  if (!options.json) out.human(`One-time sign-in link for ${result.email} (role ${result.role}), never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
-  return { member: result.email, role: result.role, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
- }
- if (!options.json) out.human(`One-time sign-in link for the owner ${result.email}. It works once, only for that owner, and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
- return { owner: result.email, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
 }
 
 // The session secret the deployed Worker keys its email links with: the deploy's own

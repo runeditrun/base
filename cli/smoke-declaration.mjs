@@ -1,0 +1,80 @@
+import { RerError } from './errors.mjs';
+
+// A seed's core-job smoke, declared in OPERATIONS.json under smoke (beside the
+// health path it already declares there):
+//   { "job": "plain words", "as": "signed-in" | "signed-out",
+// signed-in runs as rer smoke's own admin account (smoke@rer.invalid, never the owner),
+//     "steps": [STEP...], "cleanup": [STEP...] }
+// STEP: { name, method, path, body?, as?, expect?: { status?, json?, text? },
+//         save?: { NAME: "/json/pointer" }, record?, removes?, retry?: { seconds } }
+// Strings may carry {origin}, {run}, {test} (the TEST mark), {email} (a reserved
+// address no one receives) and every name a step saves.
+// The data rules are checked here, before any request:
+// - a step that saves a record's id names the record (record) and writes the TEST mark;
+// - every saved name is used by a cleanup step that says what it removes (a later
+//   cleanup step may read the removal back);
+// - no literal email address: {email} is the only address a step can write.
+export const SMOKE_AS = ['signed-in', 'signed-out'];
+const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const BUILT_IN = ['origin', 'run', 'test', 'email'];
+const STEP_KEYS = ['name', 'method', 'path', 'body', 'as', 'expect', 'save', 'record', 'removes', 'retry'];
+const NAME = /^[a-z][a-zA-Z0-9]{0,31}$/;
+
+const invalid = message => new RerError('invalid_smoke_declaration', `OPERATIONS.json smoke: ${message}`, 1);
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const placeholders = value => typeof value === 'string' ? [...value.matchAll(/\{([a-zA-Z0-9]+)\}/g)].map(match => match[1])
+ : Array.isArray(value) ? value.flatMap(placeholders) : isObject(value) ? Object.values(value).flatMap(placeholders) : [];
+const strings = value => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : isObject(value) ? [...Object.keys(value), ...Object.values(value).flatMap(strings)] : [];
+
+/** The seed's declaration from its loaded OPERATIONS.json, or undefined when it declares none. Invalid declarations refuse. */
+export const smokeDeclaration = descriptor => descriptor?.smoke === undefined ? undefined : validateSmoke(descriptor.smoke);
+
+export function validateSmoke(smoke) {
+ if (!isObject(smoke) || Object.keys(smoke).some(key => !['job', 'as', 'steps', 'cleanup'].includes(key))) throw invalid('takes only job, as, steps and cleanup.');
+ if (typeof smoke.job !== 'string' || !smoke.job.trim() || smoke.job.length > 300) throw invalid('job says in plain words what the smoke proves (at most 300 characters).');
+ if (!SMOKE_AS.includes(smoke.as)) throw invalid(`as is ${SMOKE_AS.join(' or ')}.`);
+ for (const list of ['steps', 'cleanup']) if (smoke[list] !== undefined && (!Array.isArray(smoke[list]) || smoke[list].length > 12)) throw invalid(`${list} is a list of at most 12 steps.`);
+ const steps = smoke.steps ?? [], cleanup = smoke.cleanup ?? [];
+ if (!steps.length) throw invalid('steps lists at least one request.');
+ const saved = new Set();
+ for (const [index, step] of steps.entries()) {
+  checkStep(step, `steps[${index}]`, saved);
+  if (step.removes !== undefined) throw invalid(`steps[${index}] cannot remove records; removals belong in cleanup.`);
+  if (step.save) {
+   if (typeof step.record !== 'string' || !step.record.trim()) throw invalid(`steps[${index}] saves ${Object.keys(step.save).join(', ')}, so it names the record it creates (record).`);
+   if (!placeholders(step.body).includes('test') && !placeholders(step.path).includes('test')) throw invalid(`steps[${index}] creates a record, so it writes the TEST mark {test} into it.`);
+   for (const name of Object.keys(step.save)) saved.add(name);
+  } else if (step.record !== undefined) throw invalid(`steps[${index}] names a record but saves no id to remove it by.`);
+ }
+ for (const [index, step] of cleanup.entries()) {
+  checkStep(step, `cleanup[${index}]`, saved);
+  if (step.save !== undefined || step.record !== undefined) throw invalid(`cleanup[${index}] removes records; it creates none.`);
+  if (step.removes !== undefined && (typeof step.removes !== 'string' || !step.removes.trim())) throw invalid(`cleanup[${index}] removes says in plain words what it removes.`);
+ }
+ for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step using {${name}} with removes).`);
+ return smoke;
+}
+
+function checkStep(step, where, saved) {
+ if (!isObject(step) || Object.keys(step).some(key => !STEP_KEYS.includes(key))) throw invalid(`${where} takes only ${STEP_KEYS.join(', ')}.`);
+ if (typeof step.name !== 'string' || !step.name.trim() || step.name.length > 120) throw invalid(`${where} has a name of at most 120 characters.`);
+ if (!METHODS.includes(step.method)) throw invalid(`${where} method is one of ${METHODS.join(', ')}.`);
+ if (typeof step.path !== 'string' || !step.path.startsWith('/') || step.path.startsWith('//') || step.path.length > 2048 || /[\\\s#]/.test(step.path)) throw invalid(`${where} path is a same-origin path such as /api/items.`);
+ if (step.as !== undefined && !SMOKE_AS.includes(step.as)) throw invalid(`${where} as is ${SMOKE_AS.join(' or ')}.`);
+ if (step.body !== undefined && (['GET', 'HEAD'].includes(step.method) || !isObject(step.body) && !Array.isArray(step.body))) throw invalid(`${where} body is a JSON object or list, and only on a request that writes.`);
+ if (step.body !== undefined && JSON.stringify(step.body).length > 16384) throw invalid(`${where} body is at most 16 KiB.`);
+ if (strings([step.path, step.body]).some(value => /[^\s"'<>{}@]+@[^\s"'<>{}@]+\.[a-z]{2,}/i.test(value))) throw invalid(`${where} writes a literal email address; use {email}, a reserved address no one receives.`);
+ const own = Object.keys(isObject(step.save) ? step.save : {});
+ const unknown = [...placeholders([step.path, step.body, step.removes, step.expect]), ...placeholders(step.record).filter(name => !own.includes(name))].filter(name => !BUILT_IN.includes(name) && !saved.has(name));
+ if (unknown.length) throw invalid(`${where} uses {${unknown[0]}} before any step saves it.`);
+ if (step.expect !== undefined) {
+  const { status, json, text, ...rest } = isObject(step.expect) ? step.expect : { bad: true };
+  if (Object.keys(rest).length) throw invalid(`${where} expect takes status, json and text.`);
+  const codes = status === undefined ? [] : Array.isArray(status) ? status : [status];
+  if (!codes.every(code => Number.isInteger(code) && code >= 100 && code <= 599)) throw invalid(`${where} expect.status is an HTTP status or a list of them.`);
+  if (json !== undefined && (!isObject(json) || Object.keys(json).some(pointer => !pointer.startsWith('/')))) throw invalid(`${where} expect.json maps JSON pointers (/a/0/b) to the value expected there, or "*" for any value.`);
+  if (text !== undefined && (typeof text !== 'string' || !text)) throw invalid(`${where} expect.text is text the answer must contain.`);
+ }
+ if (step.save !== undefined && (!isObject(step.save) || !Object.keys(step.save).length || Object.entries(step.save).some(([name, pointer]) => !NAME.test(name) || BUILT_IN.includes(name) || saved.has(name) || typeof pointer !== 'string' || !pointer.startsWith('/')))) throw invalid(`${where} save maps new names (letters and digits) to JSON pointers in the answer.`);
+ if (step.retry !== undefined && (!isObject(step.retry) || Object.keys(step.retry).join() !== 'seconds' || !Number.isInteger(step.retry.seconds) || step.retry.seconds < 1 || step.retry.seconds > 60)) throw invalid(`${where} retry is { "seconds": 1 to 60 }: the step is asked again until it passes or the time is up.`);
+}

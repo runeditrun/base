@@ -16,6 +16,12 @@ import { hashToken } from '../operator-auth/crypto.mjs';
 // at a reserved address that never receives mail, and shows in the owner's team list.
 export const OPERATOR_AS = 'operator';
 export const OPERATOR_EMAIL = 'operator@rer.invalid';
+// `rer smoke` signs in as its own account, smoke@rer.invalid ("rer smoke"): an admin,
+// because a core job writes records, and active only while a smoke runs. rer creates
+// or reopens it for the run and closeSmokeAccount sets it inactive again, bumping its
+// version and revoking its sessions and unused links, so it holds no access between runs.
+export const SMOKE_AS = 'smoke';
+export const SMOKE_EMAIL = 'smoke@rer.invalid';
 export const MEMBER_SIGNIN_SECONDS = 900;
 const fail = (code, details) => Object.assign(new Error(code), details);
 
@@ -36,19 +42,30 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, 
   const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
   if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
   if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
-  const keeper = as === OPERATOR_AS, email = keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
+  const smoke = as === SMOKE_AS, keeper = as === OPERATOR_AS || smoke, email = smoke ? SMOKE_EMAIL : keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
   // A domain rule sends that domain's members through its identity provider; an email link would be refused at the POST.
   if (tables.oa_domain_rules !== undefined && (await rows(`SELECT 1 AS ruled FROM oa_domain_rules WHERE domain=${literal(email.slice(email.lastIndexOf('@') + 1))}`)).length) throw fail('member-provider-required', { email });
   const find = async () => (await rows(`SELECT id,email,role,status,version FROM oa_operators WHERE email=${literal(email)}`))[0];
-  let person = await find(), created = null;
+  let person = await find(), created = null, reopened = false;
   if (!person && keeper) {
     const id = randomUUID(), now = clock();
-    const [row] = await rows(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at) SELECT ${literal(id)},${literal(email)},'rer operator','member','active',${now} WHERE ${OWNED}
+    const [row] = await rows(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at) SELECT ${literal(id)},${literal(email)},${literal(smoke ? 'rer smoke' : 'rer operator')},${literal(smoke ? 'admin' : 'member')},'active',${now} WHERE ${OWNED}
       ON CONFLICT(email) DO NOTHING RETURNING id`);
     // The owner's audit names rer, not the owner, as who added it.
-    if (row?.id === id && tables.oa_auth_audit !== undefined) await rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},'rer signin --as operator','operator:rer-added',${literal(id)},${now})`);
+    if (row?.id === id && tables.oa_auth_audit !== undefined) await rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},${literal(smoke ? 'rer smoke' : 'rer signin --as operator')},${literal(smoke ? 'operator:rer-smoke-added' : 'operator:rer-added')},${literal(id)},${now})`);
     if (row?.id === id) created = id;
     person = await find();
+  } else if (smoke && person) {
+    // rer's own smoke account, left inactive by the last run: reopen it for this one. Its role stays
+    // whatever it is now; an account someone made an owner, or invited, is never touched.
+    if (person.role === 'owner' || person.status === 'invited') throw fail('smoke-account-changed', { email });
+    if (person.status === 'inactive') {
+      const now = clock();
+      await rows(`UPDATE oa_operators SET status='active',version=version+1 WHERE id=${literal(person.id)} AND version=${Number(person.version)} AND status='inactive' AND role!='owner' AND ${OWNED}`);
+      if (tables.oa_auth_audit !== undefined) await rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},'rer smoke','operator:rer-smoke-opened',${literal(person.id)},${now})`);
+      reopened = true;
+      person = await find();
+    }
   }
   if (!person) throw fail('member-not-found', { email });
   if (person.role === 'owner') throw fail('member-is-owner', { email });
@@ -75,5 +92,25 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, fetch, 
     await withdraw();
     throw fail('member-link-refused', { origin, status: String(status).slice(0, 40) });
   }
-  return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created) };
+  return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created), ...(smoke ? { reopened } : {}) };
+}
+
+/** After a smoke: rer's smoke account goes inactive with a new version, and its sessions and
+ * unused links are revoked, so nothing it opened outlives the run. Returns what it found. */
+export async function closeSmokeAccount({ api: provider, target, statePath, clock = Date.now, settle = {}, notice }) {
+  const api = withSettledLists(withScopeHints(provider), settle);
+  assert(target?.accountId === api.accountId, 'owner-account-mismatch');
+  return withStateLock(statePath, async () => {
+    const { database } = await deployedAuth({ api, target, statePath, notice, table: 'oa_tokens', unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
+    const rows = async sql => (await query(api, database, sql))[0].results;
+    const [person] = await rows(`SELECT id,role,status FROM oa_operators WHERE email=${literal(SMOKE_EMAIL)}`);
+    if (!person || person.role === 'owner') return { closed: false };
+    const now = clock(), audit = (await rows("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='oa_auth_audit'")).length;
+    await rows(`UPDATE oa_operators SET status='inactive',version=version+1 WHERE id=${literal(person.id)} AND role!='owner' AND status='active'`);
+    await rows(`UPDATE oa_sessions SET revoked_at=${now} WHERE operator_id=${literal(person.id)} AND revoked_at IS NULL`);
+    await rows(`UPDATE oa_tokens SET revoked_at=${now} WHERE operator_id=${literal(person.id)} AND consumed_at IS NULL AND revoked_at IS NULL`);
+    if (audit) await rows(`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) VALUES(${literal(randomUUID())},'rer smoke','operator:rer-smoke-closed',${literal(person.id)},${now})`);
+    const [after] = await rows(`SELECT status FROM oa_operators WHERE id=${literal(person.id)}`);
+    return { closed: after?.status === 'inactive' };
+  });
 }

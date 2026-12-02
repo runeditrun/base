@@ -105,6 +105,12 @@ To see a deployed install's signed-in pages without the owner, run
 `RER_OPEN` carries a one-time link for a member account rer keeps for agents,
 never the owner, so it opens past the owner's first run and leaves `/setup` to the owner.
 
+To prove a deployed copy in seconds, run `rer smoke --environment NAME` from the
+checkout that deployed it (add `--company-name NAME` to check the signed-out page).
+It checks `/health` and the signed-out entry, then runs the core job this seed
+declares in `OPERATIONS.json` `smoke` on a TEST record that it removes again. When
+the core job changes, update the declaration in the same change.
+
 To back up and restore this installation, use:
 
 ```sh
