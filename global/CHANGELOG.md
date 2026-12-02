@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.182
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### An existing installation keeps deploying after its seed adds first-run content
+
+- rer's production preflight required every `src/first-run.json` take without `optional` or a default, so an installation that already existed (with no first-run content) was refused on its next production `rer deploy` once its seed added first-run takes (Mallet: `company.about`, `offers`, `hours`). A take is now required only when the installer supplied first-run content.
+
+### Deploy env files and setup answers resolve against the checkout
+
+- Relative file options (`--env-file`, `--answers` and the like) resolve against the checkout `--cwd` names, not the shell's folder, and an absolute private answers file is accepted by `rer setup` on pins older than 0.2.169 through this launcher's own reader. A pinned dispatcher that re-executes Node no longer lets Node read the deploy env file as its own `--env-file`.
+
 ## 0.2.181
 
 Signed: Run Edit Run fleet, 2026-12-02.
