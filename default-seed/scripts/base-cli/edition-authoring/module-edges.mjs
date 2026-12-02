@@ -54,7 +54,9 @@ function edges(source, filename) {
   const resolved = node => {
     node = unwrap(node);
     const callee = call(node) && unwrap(node.callee);
-    return member(callee) && property(callee) === 'resolve' && requireFunction(callee.object);
+    // Only a literal bare package specifier anchors inside another package.
+    const specifier = call(node) && literal(unwrap(node.arguments[0]));
+    return Boolean(specifier) && !/^[./]/.test(specifier) && member(callee) && property(callee) === 'resolve' && requireFunction(callee.object);
   };
   const packageAnchored = node => identifier(unwrap(node), packageAnchors) || resolved(node);
   const requireFunction = node => {

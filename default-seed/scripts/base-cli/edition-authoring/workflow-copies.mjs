@@ -19,6 +19,7 @@ function include(plans, target, source, entry, revision) {
   let plan = plans.find(plan => inside(target, plan.copy.path));
   if (plan && mapped(source, plan.copy) !== target) throw Error(`Workflow dependency ${target} conflicts with its Base copy mapping`);
   if (plan?.removed.includes(target)) throw Error(`Workflow dependency ${target} was removed locally but is still invoked; restore it before refresh-base; no files were refreshed.`);
+  if (plan?.frozen) throw Error(`Workflow dependency ${target} (Base ${source} at ${revision}) belongs to the copy ${plan.copy.path}, which stays at ${plan.copy.revision}. Repeat refresh-base with --copy '${plan.copy.path.replaceAll("'", "'\\''")}' added; no files were refreshed.`);
   if (!plan) {
     if (plans.some(plan => inside(plan.copy.path, target))) throw Error(`Workflow dependency ${target} overlaps an existing Base copy`);
     plan = {copy: {path: target, originPath: source, revision, files: {}, modes: {}}, sources: [], removed: []};
@@ -82,14 +83,15 @@ function candidates(invoked) {
     .filter(name => !name.startsWith('scripts/') && !name.startsWith('.github/workflows/'));
 }
 
-export function completeWorkflowHelpers(root, plans, {tree, read, revision}) {
+export function completeWorkflowHelpers(root, plans, {tree, read, revision, selected = false}) {
   const index = tracked(root);
   const queue = plans.flatMap(plan => plan.sources.filter(([source]) => /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(mapped(source, plan.copy)))
     .map(([source, entry]) => ({source, entry, target: mapped(source, plan.copy)})));
   // Preserved and adapted workflows have the same helper requirements as a
   // copied workflow. Parse the bytes that will actually remain in the seed.
   const queued = new Set(queue.map(item => item.target));
-  for (const target of index) if (/(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(target) && !queued.has(target)) {
+  // refresh-base --copy delivers only what the selected copies need.
+  if (!selected) for (const target of index) if (/(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(target) && !queued.has(target)) {
     // Template adoption already preserves an unrecorded physical alias with a
     // notice. It cannot become a canonical caller in the helper write plan.
     if (templates.some(([name]) => name === target) && physicalEntry(root, target).kind === 'alias') continue;

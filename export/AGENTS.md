@@ -76,7 +76,7 @@ project pins and the pnpm store its dependencies link from.
 
 A pin update also moves the vendored agent door. The pinned rer checks the door
 against its own Base commit, so an older `src/modules/agent-door` copy fails
-conformance (rer 0.2.153 and later refuse a copy older than Base d2b8df88 with
+conformance (rer 0.2.144 and later refuse a copy older than Base d2b8df88 with
 `BASE-AGENT-004.8.unbound`). After the pin update, refresh only that copy to the
 Base commit behind the new pin:
 

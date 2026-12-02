@@ -517,7 +517,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     });
     const templates = selection.length ? {templateAdoptions: [], notices: []} : adoptWorkflowTemplates(root, plans, {tree: next, read, revision, files});
     notices = templates.notices;
-    completeWorkflowHelpers(root, plans, {tree: next, read, revision});
+    completeWorkflowHelpers(root, plans, {tree: next, read, revision, selected: selection.length > 0});
     const relocations = new Map();
     const {withheld, packageDependencies} = completeModuleCopies(root, plans, {tree: next, read, revision, base: origin.repository, baseArchive, recordPath, ownerSources, relocations,
       deliveries: migrations.flatMap(step => step.deliver.map(source => ({source, origin: step.origin, importers: step.copies})))});
@@ -574,7 +574,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     validate(record);
     preflightRefresh(root, plans, recordPath, files);
     writing = true;
-    for (const {copy, sources, removed} of plans) {
+    for (const {copy, sources, removed} of plans.filter(plan => !plan.frozen)) {
       for (const name of removed) { noLinks(root, name); fs.rmSync(path.join(root, name), {force: true}); }
       for (const [source] of sources) {
         const name = safe(mapped(source, copy.originPath, copy.path));
