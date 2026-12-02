@@ -41,6 +41,10 @@ export function pidExists(pid) {
       // Restricted procfs: keep an existing holder until exit can be proved.
     }
   }
+  return pidAllocated(pid);
+}
+
+function pidAllocated(pid) {
   try { process.kill(pid, 0); }
   catch (error) { if (error.code === 'ESRCH') return false; if (error.code !== 'EPERM') throw error; }
   return true;
@@ -64,7 +68,12 @@ export async function processInfo(pid, { quiet = false } = {}) {
       const fields = linuxFields(stat);
       return { pid, start: `${boot.trim()}:${fields[19]}`, zombie: exited(fields),
         title: command.replace(/\0/g, ' ').trim() };
-    } catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') return null; throw unread(error); }
+    } catch (error) {
+      // ENOENT can mean hidden procfs, including boot_id, rather than a freed PID.
+      // A zombie still reserves its group ID, so use the kernel allocation probe.
+      if (['ENOENT', 'ESRCH'].includes(error.code) && !pidAllocated(pid)) return null;
+      throw unread(error);
+    }
   }
   if (process.platform !== 'darwin') throw Error('Job queue supports macOS and Linux');
   try {
@@ -103,14 +112,23 @@ function completeProcfs() {
 // Return observed live PIDs, [] for confirmed exit, or undefined if a
 // still-existing group could have a member outside this snapshot.
 export function linuxGroupPids(pgid) {
+  const exists = () => {
+    try { return signalGroup(pgid, 0); }
+    catch (error) { if (error.code === 'EPERM') return true; throw error; }
+  };
+  if (!exists()) return [];
   const pids = [];
-  let sawExited = false;
+  let sawExited = false, unreadable = false;
   for (const name of readdirSync('/proc')) {
     if (!/^\d+$/.test(name)) continue;
     let stat;
     try { stat = readFileSync(`/proc/${name}/stat`, 'utf8'); }
     catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ESRCH') continue;
+      if (error.code === 'EACCES' || error.code === 'EPERM') {
+        unreadable = true;
+        continue;
+      }
       throw error;
     }
     const fields = linuxFields(stat);
@@ -118,13 +136,8 @@ export function linuxGroupPids(pgid) {
     if (exited(fields)) sawExited = true;
     else pids.push(Number(name));
   }
-  if (pids.length || sawExited && completeProcfs()) return pids;
-  try { process.kill(-pgid, 0); }
-  catch (error) {
-    if (error.code === 'ESRCH') return [];
-    if (error.code !== 'EPERM') throw error;
-  }
-  return undefined;
+  if (pids.length || sawExited && !unreadable && completeProcfs()) return pids;
+  return exists() ? undefined : [];
 }
 
 export async function groupLive(pgid) {
