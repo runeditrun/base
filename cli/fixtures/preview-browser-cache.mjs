@@ -1,7 +1,7 @@
 // This process has a fresh Playwright registry: the pinned library chooses
 // its platform paths on first import.
 import assert from 'node:assert/strict';
-import { access, chmod, mkdir, readFile, rename, symlink, unlink, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, readFile, rename, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { browserDoctor, checkoutPlaywright } from '../browser-runtime.mjs';
 import { reusePreviewChromium } from '../preview-chromium.mjs';
@@ -42,6 +42,12 @@ await unlink(resource);
 process.env.PLAYWRIGHT_BROWSERS_PATH = cache + '-explicit';
 await stillCold();
 process.env.PLAYWRIGHT_BROWSERS_PATH = cache;
+const aboveHome = dirname(process.env.HOME);
+const originalMode = (await stat(aboveHome)).mode & 0o7777;
+try {
+ await chmod(aboveHome, 0o777);
+ await stillCold();
+} finally { await chmod(aboveHome, originalMode); }
 await Promise.all([reusePreviewChromium(root), reusePreviewChromium(root)]);
 assert.ok((await browserDoctor(root)).executables.every(item => item.ok));
 assert.deepEqual(await readFile(binary), await readFile(source));

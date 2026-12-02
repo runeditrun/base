@@ -1,5 +1,6 @@
 import { cpus, totalmem } from 'node:os';
-import { readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { rerHome } from '../../cli/rer-home.mjs';
 
@@ -22,7 +23,13 @@ export function queueEnvironment(config) {
 export async function configuration({ env = process.env, ...overrides } = {}) {
   const directory = resolve(overrides.directory ?? jobsDirectory(env));
   let disk = {};
-  try { disk = JSON.parse(await readFile(resolve(directory, 'config.json'), 'utf8')); }
+  try {
+    const file = await open(resolve(directory, 'config.json'), constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      if (!(await file.stat()).isFile()) throw Error('Job queue config.json must be a regular file.');
+      disk = JSON.parse(await file.readFile('utf8'));
+    } finally { await file.close(); }
+  }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const config = { slots: Math.max(1, Math.min(3, Math.floor(cpus().length / 4),
     Math.floor(totalmem() / (8 * GIB)))), loadThreshold: Infinity,
