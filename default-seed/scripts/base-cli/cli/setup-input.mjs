@@ -59,11 +59,16 @@ export async function setupInput(project, options, vars, { origin, movedFrom, ou
  const installerAnswers = await savedSetupAnswers(project, seed.model);
  const supplied = answers;
  answers = { ...defaults, ...adapterDefaults, ...(installerAnswers ?? savedAnswers), ...answers };
- const {assertLocalOwner,zeroSetupOwner}=await shared('local/owner.mjs');
+ const {assertLocalOwner,localOwners,zeroSetupOwner}=await shared('local/owner.mjs');
  const savedEmail = vars[names.email];
  if (!answers[names.email] && !Object.hasOwn(supplied,names.email)) {
   answers[names.email] = savedEmail || process.env[names.email];
-  if (!answers[names.email] && !project.adapter.hooks?.localOwner) answers[names.email] = zeroSetupOwner(await realpath(project.root));
+  if (!answers[names.email]) {
+   const inspect = project.adapter.hooks?.localOwner;
+   const retained = await (inspect ?? localOwners)(project.root);
+   if (retained.length === 1) answers[names.email] = retained[0];
+   else if (!retained.length && !inspect) answers[names.email] = zeroSetupOwner(await realpath(project.root));
+  }
  }
  if (hasOwnerName) answers[names.name] ??= seed.model.fields[names.name].default ?? 'Owner';
  // The zero-setup `rer dev` run reads nothing from the Business; explicit setup does.
@@ -121,7 +126,7 @@ export async function setupInput(project, options, vars, { origin, movedFrom, ou
  answers[names.email]=answers[names.email].toLowerCase();
  const {owners,placeholder}=await assertLocalOwner(project.root,answers[names.email],message=>refuse(message),project.adapter.hooks?.localOwner,`${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'}`);
  // The zero-setup owner gives way to the real one; lifecycle renames it in place.
- if(placeholder&&placeholder.toLowerCase()!==answers[names.email])project.ownerReplacement={from:placeholder,to:answers[names.email]};
+ if(placeholder&&placeholder.toLowerCase()!==answers[names.email])project.ownerReplacement={from:placeholder,to:answers[names.email],displayName:supplied[names.name]};
  if(savedEmail&&!mailbox(savedEmail))throw refuse(`Saved owner is malformed. Restore private settings or run ${rerInvocation()} reset --yes.`);
  if(savedEmail&&savedEmail.toLowerCase()!==answers[names.email]&&(owners.length?!placeholder:savedEmail.toLowerCase()!==zeroSetupOwner(await realpath(project.root)))){
   if(owners.length)throw refuse(`Private setting ${names.email} differs from the retained database owner. Restore ${names.email} in ${project.adapter.hooks?.secrets?.file??'.dev.vars'} to ${answers[names.email]}, then run ${rerInvocation()} setup --owner-email ${answers[names.email]}; or back up data and run ${rerInvocation()} reset --yes. Private bytes were kept.`);

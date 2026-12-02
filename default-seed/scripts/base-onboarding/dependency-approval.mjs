@@ -4,7 +4,7 @@ import { appFetch } from './app-fetch.mjs';
 export async function approveSetupDependencies(context, post) {
  const selected=(context.manifest?.dependencies??[]).filter(d=>context.input[d.address]);
  if(!selected.length)return;
- const failure=()=>Error('Application dependency approval failed. Complete fresh app-owner approval before linking.');
+ const failure=()=>Error('Application dependency approval failed. Verify the installation’s private setup or local session credential and retry setup.');
  let cookie;
  const current=await appFetch(new URL('/auth/dependencies/status',context.origin),{signal:context.signal}).then(response=>response.ok?response.json():null);
  const files=process.env.RER_LINK_TOKEN_FILES?JSON.parse(process.env.RER_LINK_TOKEN_FILES):{};

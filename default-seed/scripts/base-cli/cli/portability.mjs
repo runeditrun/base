@@ -14,7 +14,7 @@ import { applyNativeOwnerMigrations, ownerMigrationSources } from './portability
 
 export { withManagedDataImport };
 
-const reExport = `Re-export from the original installation with ${rerInvocation()} export --output exports/recovered.rer (add --target remote for a hosted installation), then retry ${rerInvocation()} import --input exports/recovered.rer --yes. Keep the original archive until recovery succeeds.`;
+const reExport = `Re-export from the original installation with ${rerInvocation()} export --output exports/recovered.rer (add --target remote for a hosted installation), then retry ${rerInvocation()} import --input exports/recovered.rer. Keep the original archive until recovery succeeds.`;
 
 // Seeds declare their real bindings and data policy. The shared module owns the
 // archive format and atomic restore; the shared runner owns its native children.
@@ -73,11 +73,12 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
   }
   if(unverifiedSchemaRecovery)await nativeWorker(store,'schema-recovery-preflight',input,signal);
   const {nativeApply,nativeOwners}=await nativeWorker(store,'migration-preflight',input,signal);
-  // Local migrations need no provider account: wrangler runs without credentials.
+  // Local migrations and archive workers only use persisted bindings. They
+  // need neither provider credentials nor the host's online geolocation.
   // The shared runner shows its progress (a count every ten migrations) and leaves out its
   // own info lines, which only confuse a local backup; warnings and errors print.
   const { dependencyEnvironment } = await shared('dependency-environment.mjs');
-  const env = { ...dependencyEnvironment(), RER_LOCAL_OPERATION: operationToken, WRANGLER_SEND_METRICS: 'false' };
+  const env = { ...dependencyEnvironment(), RER_LOCAL_OPERATION: operationToken, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' };
   if(nativeApply)await store.run('Applying local data migrations', 'pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', database, '--local', '--persist-to', '.wrangler/state', '--config', 'wrangler.jsonc'], { cwd: root, signal, env });
   if(direction==='import' && nativeOwners)await applyNativeOwnerMigrations({root,binding,sources:await ownerMigrationSources(root,binding),store,signal,env});
   const receipt=await nativeWorker(store,direction,input,signal);
@@ -93,7 +94,7 @@ async function nativeWorker(store,direction,input,signal) {
   // The notice filter loads before the worker links its static node:sqlite import.
   const worker = fileURLToPath(new URL('./portability-worker.mjs', import.meta.url)), notice = new URL('./sqlite-notice.mjs', import.meta.url).href;
   const child = store.spawn(`${direction === 'migration-preflight' ? 'Checking migration history for' : direction === 'policy-preflight' ? 'Checking archive policy' : ['legacy-preflight','schema-recovery-preflight'].includes(direction) ? 'Checking empty recovery destination' : direction === 'export' ? 'Exporting' : 'Restoring'} local installation data`, process.execPath,
-   ['--import', notice, worker, direction, JSON.stringify(input)], { cwd: input.root, signal, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+   ['--import', notice, worker, direction, JSON.stringify(input)], { cwd: input.root, signal, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   let receipt;
   // A failed startup can leave Wrangler's restart process running after the
   // worker reports the error. Start normal cleanup as soon as it reports failure.
@@ -130,5 +131,5 @@ async function nativeWorker(store,direction,input,signal) {
 }
 
 function occupiedRefusal(input,reason) {
- return `Restore refused (${reason}): this installation already contains ${reason === 'bucket_not_empty' ? 'files' : 'people or data'}. Import restores into an empty installation. Use a fresh installation, or to replace this installation's data, keep a copy with ${rerInvocation()} export --output exports/before-restore.rer, then run ${rerInvocation()} reset --yes and ${rerInvocation()} import --input ${relative(input.root, input.path)} --yes again.`;
+ return `Restore refused (${reason}): this installation already contains ${reason === 'bucket_not_empty' ? 'files' : 'people or data'}. Import restores into an empty installation. Use a fresh installation, or to replace this installation's data, keep a copy with ${rerInvocation()} export --output exports/before-restore.rer, then run ${rerInvocation()} reset --yes and ${rerInvocation()} import --input ${relative(input.root, input.path)} again.`;
 }

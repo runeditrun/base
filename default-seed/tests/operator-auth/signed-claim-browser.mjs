@@ -41,6 +41,7 @@ export async function signedClaimBrowser(browser, review) {
     })
     grant = signed + '.' + Buffer.from(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, Buffer.from(signed))).toString('base64url')
     context = await browser.newContext()
+    context.setDefaultTimeout(30_000)
     const page = await context.newPage()
     await page.goto(issuerOrigin)
     const posted = context.waitForEvent('response', { predicate: response => response.url() === origin + '/auth/owner-claim' && response.request().method() === 'POST' })

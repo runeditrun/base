@@ -47,7 +47,7 @@ function commandFor(options, environment) {
  const scoped = { ...options, environment };
  if (options.verb === 'signin') return deployAgain(scoped, options.mail ? 'signin --mail' : 'signin');
  const again = deployAgain(scoped);
- if (options.remove) return `${again} --remove --yes`;
+ if (options.remove) return `${again} --remove`;
  if (options.setSecret) return `${again} --set-secret ${options.setSecret}`;
  if (options.reopenInstallationKey) return `${again} --reopen-installation-key ${options.reopenInstallationKey}`;
  if (options.rotateSecret) return `${again} --rotate-secret ${options.rotateSecret}`;

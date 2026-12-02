@@ -16,15 +16,14 @@ interface SetupBindings { DB: D1Database; AUTH_ORIGIN: string; RER_REVIEW_FIRST_
 async function recordClaim(bindings: SetupBindings) {
   await bindings.DB.prepare(`INSERT INTO oa_first_run (singleton, completed_by, completed_at)
     SELECT 1, b.claim_id, b.claimed_at FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
-    WHERE b.singleton=1 ON CONFLICT(singleton) DO NOTHING`).run()
+    WHERE b.singleton=1 AND o.status='active' AND o.role='owner' ON CONFLICT(singleton) DO NOTHING`).run()
 }
 
 export async function finishOwnerClaim(request: Request, bindings: SetupBindings, response: Response) {
   if (request.method !== 'POST' || bindings.RER_REVIEW_FIRST_RUN === '1') return response
   const path = new URL(request.url).pathname
   if (path === '/auth/bootstrap' || path === '/auth/owner-claim') {
-    if (response.status === 303 || (response.status === 409 &&
-        (await response.clone().json() as { error?: string }).error === 'already_initialized')) await recordClaim(bindings)
+    if (response.status === 303) await recordClaim(bindings)
   } else if (path === '/.well-known/rer-link/callback' && response.ok) {
     // The dependency callback can also claim the owner with its signed installation grant.
     await recordClaim(bindings)

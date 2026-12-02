@@ -24,7 +24,7 @@ export async function commands(root,state,[projectId,file]) {
 
 // The pairing screen gives URL and CODE. Project and provider come from flags,
 // the legacy positional form (URL CODE PROJECT_ID [PROVIDER] [NAME]), the only
-// mapped project.
+// mapped project, or the current checkout mapping.
 function pairArguments(args) {
   const [server,code,...rest]=args,given={},positional=[];
   for(let index=0;index<rest.length;index++) {
@@ -45,15 +45,25 @@ function pairArguments(args) {
 
 export async function pair(root,state,args) {
   const options=pairArguments(args);
-  let projectId=options.project;const mapped=Object.keys(state.mappings);
-  if(!projectId&&mapped.length===1)projectId=mapped[0];
-  if(!projectId)throw new Error(mapped.length?`Several projects are mapped. Run ${rerInvocation()} companion ${pairArgs} with --project.`:`Map the checkout locally before pairing: ${rerInvocation()} companion map PROJECT_ID OWNER/REPO CHECKOUT`);
-  if(!state.mappings[projectId]) throw new Error('Map the checkout locally before pairing.');
+  const mapped=Object.keys(state.mappings);
+  const here=await realpath(process.cwd());
+  const current=mapped.filter(id=>state.mappings[id].checkout===here);
+  const projectId=options.project??(mapped.length===1?mapped[0]:current.length===1?current[0]:undefined);
+  if(!projectId) throw new Error(`Pair with --project PROJECT_ID from the company's checkout, or map it with ${rerInvocation()} companion map PROJECT_ID OWNER/REPO CHECKOUT.`);
+  let mapping=Object.hasOwn(state.mappings,projectId)?state.mappings[projectId]:undefined;
+  if(!mapping) {
+    const checkout=await realpath(await git(here,'rev-parse','--show-toplevel'));
+    const remote=await git(checkout,'remote','get-url','origin');
+    const repository=/^(?:https:\/\/github\.com\/|git@github\.com:)([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+?)(?:\.git)?$/.exec(remote)?.[1];
+    if(!repository) throw new Error('Pair from a checkout with a plain GitHub origin or map the repository explicitly.');
+    mapping={repository,checkout,remote};
+  }
   const provider=options.provider??'codex';
   const name=options.name??'Local engineering computer';
   if(!['codex','claude'].includes(provider)) throw new Error('Provider must be codex or claude.');
   const paired=await new Api(options.server).post('/api/local/pair',{code:options.code,name,provider,project_id:projectId});
-  if(paired.repository!==state.mappings[projectId].repository) throw new Error('Paired installation repository differs from local mapping. Revoke this device.');
+  if(paired.repository!==mapping.repository) throw new Error('Paired installation repository differs from local mapping. Revoke this device.');
+  state.mappings={...state.mappings,[projectId]:mapping};
   Object.assign(state,{server:options.server,token:paired.token,device:paired.device,provider});await saveState(root,state);
   console.log(`Paired device ${paired.device.id} to ${paired.repository}. Selected requests and provider progress are relayed to RER; provider credentials stay here.`);
   console.log(`Next: ${rerInvocation()} companion ${provider}-auth, then ${rerInvocation()} companion run.`);

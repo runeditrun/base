@@ -81,8 +81,8 @@ export function waitingFor(state) {
 const runWork = { 'discover.local': "this computer's names-only scan of the folders the owner allowed" };
 // A Move in step: the seed's own Move in page does the import; this computer's agent only brings the old tool's export to it.
 const moveInStep = task => task.kind === 'move.in' && task.runner === 'executor' && ['ready', 'leased'].includes(task.state);
-const agentQuestion = task => task.kind === 'classify.row' && task.runner === 'executor' && ['ready', 'leased'].includes(task.state);
-const known = new Set(['discover.local', 'classify.row', 'move.in']);
+const agentQuestion = task => ['classify.row', 'signup.profile'].includes(task.kind) && task.runner === 'executor' && ['ready', 'leased'].includes(task.state);
+const known = new Set(['discover.local', 'classify.row', 'move.in', 'signup.profile']);
 // A step this rer does not handle is reported by its kind, never failed.
 const unhandledStep = task => task.runner === 'executor' && ['ready', 'leased'].includes(task.state) && !known.has(task.kind);
 
@@ -183,6 +183,10 @@ export async function next() {
  if (sensitive(id)) throw Error('Business task identifier was refused by the outbound detector.');
  if (item.runner === 'owner') {
   process.stdout.write(`Business assigned ${kindName(item.kind)} (${id}) to the owner. Open the assigned task: ${ownerLink(state)}\n`); return;
+ }
+ if (item.kind === 'signup.profile') {
+  process.stdout.write(`Agent: ${id}\nRead the company's existing profile: ${businessCommand('call business.profile.read')}\nSave its public answers: ${businessCommand('profile set --profile @FILE')}\n`);
+  return;
  }
  if (moveInStep(item)) {
   process.stdout.write(`Agent: ${id}\n${moveInLines(item).join('\n')}\nWhen you have reconciled the imported data in the seed, finish this step: ${businessCommand(`done ${id} --note "what moved, from the dry run's counts"`)}\n`);

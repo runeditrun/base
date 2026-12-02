@@ -17,7 +17,7 @@ export function approvalPath(project,contract) {
 }
 export async function linkApproval({project,dependency,issuer,origin,store,clock=Date.now}) {
  const tokenPath=approvalPath(project,dependency.interface);
- if(!tokenPath)throw missing('Provider approval is required. Supply RER_LINK_TOKEN_FILE.');
+ if(!tokenPath)throw missing('Supply the provider-issued grant for this installation with RER_LINK_TOKEN_FILE.');
   const path=await contained(project.root,tokenPath,{privateFile:true});
   let tracked;
   try{tracked=execFileSync('git',['ls-files','--error-unmatch','--',relative(project.root,path)],{cwd:project.root,stdio:['ignore','pipe','ignore']}).length>0;}catch(e){if(e.status!==1)throw invalid('Link token provenance could not be verified in this checkout.');}

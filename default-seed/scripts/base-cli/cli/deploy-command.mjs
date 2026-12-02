@@ -125,8 +125,8 @@ async function deployScoped(context) {
   // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
   const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
   const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
-  const { ownerNameSource } = ownerInput;
-  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? [])])];
+  const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
+  const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
   // This build was of the working tree; a real deploy publishes the last commit only.
   const uncommitted = uncommittedNotice(root);
   if (!context[deferDryRunSummary]) {
@@ -194,7 +194,16 @@ async function deployScoped(context) {
  };
  let observedClaims = [];
  let deployed, claimed, linked = false, linkResult, step = 'custom deploy';
- const link = async (token, origin) => { if (!linked) { const state = await inspect(origin); linkResult = await linkDependencies?.(state?.origin ?? origin, token); linked = true; } return linkResult; };
+ const link = async (token, origin) => {
+  if (!linked) {
+   const state = await inspect(origin);
+   if (state?.origin && origin && state.origin !== origin) throw new Error('owner-claim-origin-mismatch');
+   const signin = state ? () => command('signin', []) : deployed?.ownerSignin;
+   linkResult = await linkDependencies?.(state?.origin ?? origin, token, signin);
+   linked = true;
+  }
+  return linkResult;
+ };
  try {
   // The hook reads that record: settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
   if (!options.dryRun && hookRecord) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
@@ -244,7 +253,7 @@ async function deployScoped(context) {
    const sentSecrets = (uploaded?.sentSecrets ?? []).filter(binding => uploaded.propagation.matchesToken(binding, env[declaration.secrets.find(item => item.binding === binding)?.environment]));
    const kit = state ? { secret: (extra, values) => command('secret', extra, values), recordClaim: outcome => command('record-owner', ['--outcome', outcome]) } : { token: deployed.setupToken || undefined };
    claimed = await claimHostedOwner({ hook: adapter.hooks?.owner, setupManifest, declaration, deployed: { ...state, sentSecrets, propagation:deployed.propagation ?? uploaded?.propagation, origin, owner: claimed, observedOwner: () => claims.at(-1)?.outcome }, env, ...ownerInput, supplied, ...kit, addSecret, beforeClaim: token => link(token, origin), store, signal: context.signal });
-   if (!linked) await linkDependencies?.(origin);
+   if (!linked) await link(undefined, origin);
    step = 'verify hosted setup';
    await checkHostedSetup({ origin, claimed: claimed ?? state?.ownerClaim?.outcome ?? claims.at(-1)?.outcome, signal: context.signal });
    step = 'check browser entry pages';

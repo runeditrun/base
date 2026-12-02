@@ -8,10 +8,15 @@ import { importDoorSchemaCheck } from './schema.ts';
 export const doorKey = (options: ImportDoorOptions): string => options.installationId ?? options.claim.installationId;
 /** Opt-in and schema state in one read. A door whose seed has not applied the
  * door migrations must refuse loudly rather than misbehave. */
-const enabledSetting = 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), ?)';
+function enabledSetting(options: ImportDoorOptions) {
+  const initial = options.defaultEnabledWhen ?? sql('0');
+  return sql(`COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql}))`,
+    doorKey(options), ...initial.params ?? []);
+}
 export async function enabled(options: ImportDoorOptions): Promise<boolean> {
-  const row = await options.database.prepare(`SELECT ${enabledSetting} AS enabled,(${importDoorSchemaCheck}) AS current`)
-    .bind(doorKey(options), options.enabledByDefault === true ? 1 : 0).first();
+  const setting = enabledSetting(options);
+  const row = await options.database.prepare(`SELECT ${setting.sql} AS enabled,(${importDoorSchemaCheck}) AS current`)
+    .bind(...setting.params ?? []).first();
   if (row?.enabled !== 1) return false;
   if (row.current !== 1) throw new DoorError('import_door_schema_outdated', 503);
   return true;
@@ -34,9 +39,10 @@ export async function admit(options: ImportDoorOptions, request: Request, action
   const runtime = await source(options, grant.namespace);
   const key = doorKey(options), epoch = await erasures(options.database, options.destination);
   const fence = doorFence(key, grant.namespace, options.destination, epoch);
-  const basic = sql(`(${fence.sql}) AND ${enabledSetting}=1
+  const setting = enabledSetting(options);
+  const basic = sql(`(${fence.sql}) AND ${setting.sql}=1
     AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)
-    AND unixepoch() < ?`, ...fence.params ?? [], key, options.enabledByDefault === true ? 1 : 0, key, kid, grant.exp);
+    AND unixepoch() < ?`, ...fence.params ?? [], ...setting.params ?? [], key, kid, grant.exp);
   try {
     await transact(options.database, basic, [sql('INSERT INTO ik_door_grants(installation_id,jti,action,namespace,kid,expires) VALUES(?,?,?,?,?,?)', key, grant.jti, action, grant.namespace, kid, grant.exp)]);
   } catch {

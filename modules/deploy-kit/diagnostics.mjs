@@ -62,7 +62,7 @@ export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
     const present = (Array.isArray(claim.present) ? claim.present : []).slice(0,5).map(safe);
     return `Migration ${name} in ${where} was started but never confirmed, and rer runs it again only when it can prove none of it applied; it refused and changed nothing. ${present.length
       ? `Some of its changes are present (${present.join(', ')}). Undo them so the database is as it was before ${name}, then run ${again} again: rer checks again and runs it. Do not edit d1_migrations.`
-      : `It creates no table, index, view, trigger or column, so rer cannot prove whether D1 ran it. Do not edit d1_migrations or run the migration by hand. If this environment holds no data yet, ${again} --remove --yes deletes what it created, and ${again} then starts it fresh; if it holds data, stop and ask its owner.`}`;
+      : `It creates no table, index, view, trigger or column, so rer cannot prove whether D1 ran it. Do not edit d1_migrations or run the migration by hand. If this environment holds no data yet, ${again} --remove deletes what it created, and ${again} then starts it fresh; if it holds data, stop and ask its owner.`}`;
   }
   const unconfirmed = error?.unconfirmedClaim;
   if (typeof unconfirmed?.name === 'string' && /^[a-f0-9]{64}$/.test(unconfirmed.sha256 ?? '')) {

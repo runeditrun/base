@@ -226,6 +226,7 @@ async function main() {
     assert.equal(apiBase.status, 404)
     assert.equal(apiBase.headers.get('x-reference-dispatch'), 'hono')
 
+    assert.equal((await signer.upload(baseUrl, email)).status, 404, 'a valid grant cannot open an unclaimed installation')
     const noOriginSignIn = await fetch(`${baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -179,7 +179,7 @@ Use `rer export` / `rer import` to back up and restore this installation. This
 is separate from bringing records in through the reviewed import door. Archive
 restore has no door plan, reviewed fingerprint, reconciliation or Undo. Keep owner move-in instructions at `/app/import`.
 
-Local `export --output FILE` and `import --input FILE --yes` use the Base
+Local `export --output FILE` and `import --input FILE` use the Base
 portability implementation through the shared command runner and real Wrangler
 bindings. Seed adapters declare their database, buckets and archive policy.
 The selected dispatcher supplies `@runeditrun/rer/portability` when it loads a

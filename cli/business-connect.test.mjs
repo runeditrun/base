@@ -30,7 +30,7 @@ function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
 // the answer, and every later poll is refused with pairing_used.
 async function platform(t, { holdMs = 0, approve = true } = {}) {
- const credential = 'bz_device_' + 'd'.repeat(43), seen = [];
+ const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [];
  let consumed = false, answered;
  const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
@@ -57,7 +57,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   const structuredContent = rpc.params.name === 'next_question' ? { tasks: [] } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
+   const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
    return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });
   }
   json(404, { error: 'not here' });
@@ -65,7 +65,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
  const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved };
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks };
 }
 
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
@@ -74,7 +74,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const guard = await mkdtemp(join(tmpdir(), 'rer-grant-child-'));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
- const { origin, credential, seen } = await platform(t);
+ const { origin, credential, seen, tasks } = await platform(t);
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -124,6 +124,16 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
  assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
 
+ const profile = { task_id: 'profile_1', kind: 'signup.profile', runner: 'executor', state: 'ready' };
+ tasks.push({ task_id: 'plan_1', kind: 'plan.review', runner: 'owner', state: 'ready' }, profile);
+ const assigned = await rerBusiness(['next'], { cwd, env });
+ assert.equal(assigned.code, 0, assigned.stderr);
+ assert.match(assigned.stdout, /profile set --profile @FILE/);
+ tasks.pop();
+ const reserved = await rerBusiness(['next'], { cwd, env });
+ assert.equal(reserved.code, 0, reserved.stderr);
+ assert.match(reserved.stdout, /assigned plan.review .* to the owner/);
+ tasks.pop();
  // npm can discover the home again from this folder, with its original cache.
  const npmCache = join(root, 'npm cache');
  const npm = { ...env, npm_command: 'exec', npm_lifecycle_event: 'npx' };

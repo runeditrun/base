@@ -52,7 +52,7 @@ async function change(row, args, control, session, say) {
  data = waited.data;
  if (!waited.ended) throw Object.assign(Error(`Still working after ${control.timeout ?? 1800} seconds. Keep waiting with: ${businessCommand(`change follow ${id} --wait`)}`), { exitCode: exitStillWaiting, data });
  if (failedState(data)) throw failed(data, 'change');
- if (data.next === 'ask_owner') say('The owner needs to answer something in Business before this can go on.');
+ if (data.next === 'ask_owner') say(`Business returned a review step. Check its assignment and handle delegated work with ${businessCommand('next')}.`);
  else if (data.next === 'publish') say(`Its preview is ready. Publish it with: ${businessCommand(`change publish ${id}`)}`);
  return data;
 }

@@ -44,7 +44,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   const owner = (await readSettings(root, settings)).values[emailField];
   if (typeof owner === 'string' && owner.includes('@')) { env[email.environment] = owner; supplied.push(email.binding); }
  }
- // What the owner answered at rer setup for a value only they can give (deploy-owner-answers.mjs): asked once.
+ // Reuse the company's saved installer and runtime settings for required hosted fields.
  supplied.push(...await fillOwnerAnswers({ root, declaration, setupManifest, settings, env }));
  // withDeployEnvironment reads only the --env-file, with no declaration to rotate in.
  const kept = keptSecrets(declaration, setupManifest), rotate = setupManifest || declaration.project ? rotations(options, kept, env) : [];

@@ -546,7 +546,7 @@ When that proof is unavailable, the owner can explicitly accept that its schema
 objects are unverified:
 
 ```sh
-rer import --input exports/retained.rer --yes --acknowledge-unverified-schema-objects
+rer import --input exports/retained.rer --acknowledge-unverified-schema-objects
 ```
 
 This accepts only the missing inventory and preserves the existing recovery path,
@@ -889,7 +889,7 @@ existing installation data. Remote and container recovery are not supported.
    and finishes by writing and verifying a fresh owner-only v2 export. An
    existing output is refused. A v2 input cannot use this recovery mode.
 3. Keep `recovered-v2.rer` with your backups. Ordinary
-   `rer import --input exports/recovered-v2.rer --yes` accepts it in another
+   `rer import --input exports/recovered-v2.rer` accepts it in another
    empty installation. Re-enter the reported required configuration and recover
    owner access according to your product's identity policy; provider links
    still need explicit re-linking. Check the recovered content before normal use.

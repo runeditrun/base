@@ -1,3 +1,24 @@
+import { OWNER_SIGNIN_PATH } from '../modules/operator-auth/owner-signin-grant.mjs';
+
+export async function withReceiptOwnerSession({ signin, origin, fetch, signal, addSecret, report }, work) {
+ if (!signin) throw Error('The deploy hook must supply its native owner sign-in for this installation.');
+ const issued = await signin(), link = new URL(issued.link), token = link.searchParams.get('token');
+ if (link.origin !== origin || link.pathname !== OWNER_SIGNIN_PATH || link.username || link.password || !token)
+  throw Error('The installer sign-in does not belong to this deployment.');
+ addSecret(token);
+ const response = await fetch(new URL(OWNER_SIGNIN_PATH, origin), { method: 'POST', redirect: 'manual', signal,
+  headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+ try {
+  const cookie = response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ');
+  if (response.status !== 303 || !cookie || response.redirected) throw Error('The installer sign-in was refused.');
+  addSecret(cookie);
+  return await work(cookie);
+ } finally {
+  await retireOwnerClaimSession(fetch, response, origin, report);
+  await response.body?.cancel();
+ }
+}
+
 // Nested deploy/hook observers can see the same response. Retire its credential
 // once, after the hook has finished using it. A sign-out the application does
 // not answer with 204 stops nothing: the claim, its record and the setup token's

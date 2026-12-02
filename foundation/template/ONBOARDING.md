@@ -44,8 +44,7 @@ The foundation edition owns:
   mail), each one line of at most 280 characters.
 
 The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
-`SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI
-may prompt for it or accept the documented owner-email flag. Managed secrets
+`SESSION_SECRET` and `SETUP_TOKEN`. The agent supplies the owner's email through the owner-email flag or answers file. Without it, local setup uses a replaceable checkout-only address. Managed secrets
 are kept private. The branding hook writes application values before the real
 build; the owner-claim step uses the declared owner and setup-token fields.
 Keep setup defaults factual and do not infer owner identity or credentials.

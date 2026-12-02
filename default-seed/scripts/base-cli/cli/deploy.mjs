@@ -51,7 +51,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const again = deployAgain(options);
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
-  const retry = options.remove ? `${again} --remove --yes` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
+  const retry = options.remove ? `${again} --remove` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
   if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
@@ -93,7 +93,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
    if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
-   // An answer only the owner can give, that neither this run nor the Worker holds, is asked for now: one request, before the build.
+   // Report required company settings still absent from both sources before building.
    const asked = reachable ? absentOwnerAnswers(declaration, setupManifest, production.env) : [];
    const held = asked.length ? await liveSecrets() : [];
    const unheld = asked.filter(item => !held.includes(item.binding));
@@ -129,7 +129,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
     store.report(`Deploy plan: ${JSON.stringify(plan)}`, { logOnly: true });
     for (const line of deployPlanLines(plan, declaration)) store.report(line);
     store.report(`Full plan: repeat this command with --json.${store.logPath ? ` Redacted capture log: ${relative(root, store.logPath)}` : ''}`);
-    return { dryRun: true, deployed: false, providerChecked: false, plan };
+    const { neededForRealDeploy } = ownerInput;
+    return { dryRun: true, deployed: false, providerChecked: false, plan, ...(neededForRealDeploy ? { neededForRealDeploy } : {}) };
    }
    // A custom hook's own state file, when its deploy named one.
    const state = change.length ? recordedState : await hookState(root, environment);
@@ -200,7 +201,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    await owner('health', [], env, {propagation:deployed.propagation});
    step = 'claim owner';
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
-   const linked = token => linkDependencies?.(deployed.origin, token);
+   const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'));
    const claimed = await claimHostedOwner({ hook: lifecycle.hooks?.owner, setupManifest, declaration, deployed: { ...deployed, propagation:deployed.propagation, liveSecrets, retiredSecrets, ownerClaim }, env, ...ownerInput, supplied, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
     secret: (extra, values) => owner('secret', extra, values), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });
    // A seed that claims its owner its own way links with the token it was given.
@@ -308,7 +309,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (code === 'owner-token-retirement-failed') return `The application is deployed at ${deployed?.origin}; owner ${error.owner}; setup token retirement failed (${redact(String(error.cause))}${providerFailure(error,redact) ? `; ${providerFailure(error,redact)}` : ''}). Run ${again} --unset-secret ${error.tokenKey ?? 'SETUP_TOKEN'} using the same environment credentials, or run ${again} again to finish.`;
  if (code === 'owner-claim-failed') return `The application is deployed at ${deployed?.origin}, but claiming its owner failed: ${redact(String(error.cause))}. Owner claim and setup token retirement are not confirmed; run ${again} again using the same environment credentials to finish.`;
  const resource = diagnostic?.resource ?? (error.resource ? redact(String(error.resource)) : undefined);
- if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove --yes.`;
+ if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove.`;
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
  // A refused plan entry: the rule it broke and where the declaration declares it (names only).
  if (typeof error.detail === 'string') lines.push(redact(error.detail));
@@ -335,7 +336,7 @@ function readinessFailure({ route, schedules, health }) {
 }
 
 function recovery({ code, at, resource, again, retry, secretChange }) {
- const remove = `${again} --remove --yes`, removing = retry === remove;
+ const remove = `${again} --remove`, removing = retry === remove;
  if (code === 'provider-incomplete-pagination') return `Cloudflare did not supply a complete list. Inspect the named GET call in Cloudflare, resolve its missing continuation, then run ${retry} again with the same account and environment. Keep the deployment record so rer can reuse its resources.`;
  if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again);
  if (code === 'owned-resource-replaced' || code === 'resource-name-collision') return `rer refuses to change a resource it did not create or that was replaced after it did; nothing was changed. Choose another --environment name, or remove the other resource yourself.`;

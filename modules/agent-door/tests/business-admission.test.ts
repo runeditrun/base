@@ -21,7 +21,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
      seed: 'test', agent: 'local', specialist: null, classes: [{ class: cls, facts: { measure: 1 } }],
    } })
    assert.equal(decision.result, 'approval')
-   assert.deepEqual(decision.approvers, ['sponsor'])
+   assert.deepEqual(decision.approvers, ['role:owner'])
  }
  const blocked = { ...policy, rules: [{ id: 'company-block', class: '*', do: 'blocked' }], spend: { none: true } }
  const updated = await local.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: local.c.person.cookie, origin: local.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: blocked }) })

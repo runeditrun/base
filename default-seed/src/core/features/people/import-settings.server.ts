@@ -12,6 +12,18 @@ const rows = (result: unknown) => (result as { results: Record<string, unknown>[
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers })
 const assertOwner = (db: KitDatabase, owner: D1Sql) => db.prepare(`SELECT CASE WHEN (${owner.sql}) THEN 1 ELSE json('IMPORT_DOOR_OWNER_REQUIRED') END`).bind(...owner.params ?? [])
 
+/** Grant verification binds the request to this installation and mailbox.
+ * The default opens only once the designated owner has completed setup. */
+export function defaultImportPermission(env: Bindings): D1Sql {
+  if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_INSTALLATION_ID || !env.RER_OWNER_CLAIM_ISSUER) return { sql: '0' }
+  return {
+    sql: `EXISTS (SELECT 1 FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
+      JOIN oa_first_run f ON f.singleton=b.singleton
+      WHERE b.singleton=1 AND o.role='owner' AND o.status='active' AND o.email=? COLLATE NOCASE)`,
+    params: [env.OWNER_EMAIL],
+  }
+}
+
 export async function importOwnerResponse(request: Request, env: Bindings): Promise<Response | null> {
   const path = new URL(request.url).pathname
   if (!['/api/operator/import-settings', '/api/operator/import-history', '/api/operator/import-export'].includes(path)) return null
@@ -27,10 +39,12 @@ export async function importOwnerResponse(request: Request, env: Bindings): Prom
         if (!input.success) return json({ error: 'invalid_settings' }, 400)
         await writeImportDoorSettings(db, PEOPLE_DOOR_KEY, input.data, owner)
       }
+      const initial = defaultImportPermission(env)
       const result = await db.batch([assertOwner(db, owner),
-        db.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(PEOPLE_DOOR_KEY),
+        db.prepare(`SELECT COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) AS enabled`)
+          .bind(PEOPLE_DOOR_KEY, ...initial.params ?? []),
         db.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=? ORDER BY kid').bind(PEOPLE_DOOR_KEY), assertOwner(db, owner)])
-      return json({ enabled: (rows(result[1])[0]?.enabled ?? 1) === 1, revokedKids: rows(result[2]).map(row => row.kid) })
+      return json({ enabled: env.RER_IMPORT_DOOR !== 'off' && rows(result[1])[0].enabled === 1, revokedKids: rows(result[2]).map(row => row.kid) })
     }
     if (path === '/api/operator/import-history') return json({ history: await readImportDoorHistory(db, PEOPLE_DOOR_KEY, owner) })
     // Native-created records belong in the same portable source format as imports.

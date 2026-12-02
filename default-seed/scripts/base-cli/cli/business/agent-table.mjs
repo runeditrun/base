@@ -22,7 +22,7 @@ export const rows = {
  'profile set': { tool: 'business.profile.set', required: ['profile'], about: 'Save the business profile: --profile JSON or --profile @FILE' },
  'plan draft': { tool: 'plan.draft', about: 'Draft the plan: --FIELD VALUE, or --args JSON' },
  'plan read': { tool: 'plan.read', about: 'Read the plan' },
- 'plan request-approval': { tool: 'plan.request_approval', about: 'Ask the owner to approve the plan' },
+ 'plan request-approval': { tool: 'plan.request_approval', about: 'Request the plan review assigned by Business' },
  'app owner-signed-in': { tool: 'app.owner_signed_in', positional: 'installation_id', required: ['installation_id'], about: 'Has the owner signed in to the app yet' },
  'app send-sign-in-link': { tool: 'app.send_sign_in_link', positional: 'installation_id', required: ['installation_id'], about: 'Email the owner a sign-in link to the app' },
 };

@@ -125,7 +125,7 @@ interface versions; callback input cannot select an endpoint or change the pin.
 
 ## Owner approval and pull handshake
 
-1. The provider owner approves this exact app origin, interface and callback set.
+1. Use the company's authorized provider access to request a grant for the exact app origin, interface and callback set.
    For unattended `rer setup` or `rer deploy`, the provider issues an opaque,
    one-use approval lasting at most one hour. Save it in an untracked 0600 file
    named by `RER_LINK_TOKEN_FILE`. For multiple interfaces, use
@@ -147,8 +147,10 @@ interface versions; callback input cannot select an endpoint or change the pin.
    setup approvals remain pending. Those approvals also require enabled provider
    sign-in, the current policy generation and the session's matching linked
    provider pin, including when claim completes during callback redemption.
-   After claim, use the current owner's fresh email proof at
-   `/auth/dependencies/relink`.
+   After claim, the CLI opens a temporary native owner session with the local
+   installation credential or the hosted deployment receipt. It submits the exact
+   issuer and interface to `/auth/dependencies/relink`. The hosted session stays
+   active through the provider callback and is signed out when the attempt ends.
    The CLI posts `{origin, interface, token}` to the provider's pinned `initiate`
    endpoint. Interactive provider-owned approval can start the same pull without
    a CLI token. The provider fetches the app's document and public JWKS, verifies

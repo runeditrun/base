@@ -5,7 +5,7 @@ import type { Bindings } from '../../platform/bindings.server'
 import { sessionForRequest } from '../../platform/auth/session.server'
 import { peopleMapping, parsePeople, personTargets } from './imports.server'
 import { importOwnerPredicate, PEOPLE_DOOR_KEY, PEOPLE_PRINCIPAL } from './import-owner.server'
-import { importOwnerResponse } from './import-settings.server'
+import { defaultImportPermission, importOwnerResponse } from './import-settings.server'
 
 const refused = (error: string, status: number) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
@@ -24,8 +24,8 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     ownerPrincipalId: PEOPLE_PRINCIPAL, destination: 'people', format: 'json' as const,
   }
   if (path.startsWith('/api/rer/import/')) {
-    if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS) return refused('not_found', 404)
-    return createImportDoorHandler({ ...runtime, source: importSource, enabledByDefault: true, installationId: PEOPLE_DOOR_KEY,
+    if (env.RER_IMPORT_DOOR === 'off' || !env.RER_OWNER_CLAIM_PUBLIC_KEYS) return refused('not_found', 404)
+    return createImportDoorHandler({ ...runtime, source: importSource, defaultEnabledWhen: defaultImportPermission(env), installationId: PEOPLE_DOOR_KEY,
       claim: { issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
         appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) },
     })(request)

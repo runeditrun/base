@@ -23,7 +23,7 @@ export async function transfer(project, options, signal, custody) {
    if (error.code === 'safety_refusal' && error.outsideCheckout) {
     const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
     const staged = value => `.rer/recovery/${basename(value.replaceAll('\\', '/'))}`;
-    const args = [`${rerInvocation()} import`, '--input', quote(flag === '--input' ? staged(options.input) : options.input), ...(options.journal ? ['--journal', quote(staged(options.journal))] : []), '--yes', '--cwd', quote(project.root)];
+    const args = [`${rerInvocation()} import`, '--input', quote(flag === '--input' ? staged(options.input) : options.input), ...(options.journal ? ['--journal', quote(staged(options.journal))] : []), '--cwd', quote(project.root)];
     error.humanMessage = `${flag} ${JSON.stringify(options[flag.slice(2)])} must stay inside this checkout, without .. or an absolute path, for example .rer/recovery/<name>.rer. Stage the archives there as owned private files (0600), then run: ${args.join(' ')}`;
    }
    throw error;
