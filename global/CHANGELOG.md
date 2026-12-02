@@ -7,6 +7,14 @@
 - `rer signin --as operator|EMAIL` now works in a checkout whose pinned rer predates the flag: when the launcher is newer than an exact installed pin and the pin's contract lacks the verb or a flag given, the launcher's own dispatcher runs `signin`, `size` or `refresh-base`. Before, the pin refused with "Unsupported flag --as for signin". Every other verb, `dev --as` included, still runs the pin's code as before.
 - A seed with its own accounts can offer a member door: an `oa_member_signins` table and `/auth/member-signin`. rer writes a single-use grant naming the email (only its digest), checks that the door confirms it, and prints the link. A seed with no door is still refused with one line, and nothing is written. `rer smoke` still signs in only through operator-auth's own links.
 
+## 0.2.181
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A targeted Base refresh records exactly what it delivered
+
+- `rer refresh-base --copy` now records the Base bytes it delivered into the seed, with their file mode and the Base pin, so the seed's inventory matches its files. A seed whose inventory had gone stale was refused at publication (scratch Lodge); a refresh reconciles it and the scan passes. A seed's own Verify runs the offline inventory check in warning mode, because released seeds already carry drift.
+
 ## 0.2.180
 
 Signed: Run Edit Run fleet, 2026-12-02.

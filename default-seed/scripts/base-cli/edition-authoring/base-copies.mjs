@@ -537,10 +537,10 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     }).map(([target]) => target);
     if (ownedMatches.length) record.ignore = [...new Set([...(record.ignore || []), ...ownedMatches])].sort();
     const bytes = read.blobs(plans.flatMap(plan => plan.sources.map(([, {object}]) => object)));
-    const writes = plans.flatMap(({copy, sources}) => sources.map(([source, entry]) => ({
-      name: safe(mapped(source, copy.originPath, copy.path)), ...entry,
+    const writes = new Map(plans.flatMap(({copy, sources}) => sources.map(([source, {object, mode}]) => {
+      const name = safe(mapped(source, copy.originPath, copy.path));
+      return [name, {baseBytes: bytes.get(object), mode}];
     })));
-    const byName = new Map(writes.map(entry => [entry.name, entry]));
     const changes = [];
     for (const {copy, sources, removed} of plans.filter(plan => !plan.frozen)) {
       const recorded = {}, modes = {}, added = [];
@@ -550,9 +550,10 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
       }
       for (const [source] of sources.sort(([a], [b]) => a.localeCompare(b))) {
         const name = safe(mapped(source, copy.originPath, copy.path));
-        const {object, mode} = byName.get(name);
+        const {baseBytes, mode} = writes.get(name);
         if (!Object.hasOwn(copy.files, name)) added.push(name);
-        recorded[name] = upstream.get(object); modes[name] = mode;
+        // Record the same Base bytes this run has prepared for delivery.
+        recorded[name] = hash(baseBytes); modes[name] = mode;
         if (relocations.has(name)) {
           // The upstream digest remains the comparison baseline. Mechanical
           // namespace edits are honest, acknowledged seed-owned adaptations.
@@ -578,11 +579,16 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
       for (const name of removed) { noLinks(root, name); fs.rmSync(path.join(root, name), {force: true}); }
       for (const [source] of sources) {
         const name = safe(mapped(source, copy.originPath, copy.path));
-        const {object, mode} = byName.get(name);
+        const {baseBytes, mode} = writes.get(name);
         noLinks(root, name);
         const target = path.join(root, name);
+        const data = relocations.get(name) ?? baseBytes;
+        const present = files.get(name);
+        // An earlier copy can already match upstream while its pin is stale.
+        // Reconcile the record without rewriting those verified bytes.
+        if (present?.regular && modeOf(present.executable) === mode && present.read().equals(data)) continue;
         fs.mkdirSync(path.dirname(target), {recursive: true});
-        fs.writeFileSync(target, relocations.get(name) ?? bytes.get(object));
+        fs.writeFileSync(target, data);
         fs.chmodSync(target, mode === '100755' ? 0o755 : 0o644);
       }
     }
