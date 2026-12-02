@@ -12,7 +12,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dispatcher, personaDevEntry } from '../checkout.mjs';
+import { dispatcher, ownEntry } from '../checkout.mjs';
 import { delegate } from '../delegate.mjs';
 import { ownRoot } from '../package-info.mjs';
 import { LaunchFailure } from './failure.mjs';
@@ -94,7 +94,7 @@ async function foreground(target, devArgs, directory, out, doorStart) {
  catch (failure) { if (!(failure instanceof LaunchFailure)) throw failure; out.failure(failure); return failure.exitCode; }
  finally { clearInterval(heartbeat); await log.close(); }
  Object.assign(process.env, prepared.added);
- const own = personaDevEntry(target.root, devArgs), { entry, launcher } = own ? { entry: own } : dispatcher(target.root);
+ const own = await ownEntry(target.root, ['dev', ...devArgs]), { entry, launcher } = own ? { entry: own } : dispatcher(target.root);
  return runLauncher(launcher ?? entry, launcher ? target.args : target.args.filter(arg => arg !== '--door-start'), target);
 }
 

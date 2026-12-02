@@ -304,6 +304,14 @@ read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
 
+A checkout pinned to an older rer would refuse a verb or flag added after its
+pin (`Unsupported flag`): `rer signin --as` from 0.2.173, `signin --mail` from
+0.2.155, `deploy --allow-seed-defaults` from 0.2.173, `refresh-base --copy` from
+0.2.175. When the launcher is newer than the pin and the pin's own command
+contract lacks a verb or flag given (before any `--`), the launcher runs that
+invocation with its own dispatcher; the checkout's install, setup and every
+other invocation stay the pin's (`ownEntry` in `checkout.mjs`).
+
 On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain
 `ownerDeploy`. The seed supplies the adapter and build dependencies. A custom

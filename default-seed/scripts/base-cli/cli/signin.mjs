@@ -37,7 +37,7 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
  catch (error) { throw failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact }); }
  const minutes = Math.round((result.expiresAt - Date.now()) / 60000);
  if (signinAs) {
-  if (!options.json) out.human(`One-time sign-in link for ${result.email} (role ${result.role}), never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
+  if (!options.json) out.human(`One-time sign-in link for ${result.email} (role ${result.role}), never the owner: it opens the app past the owner's first run and leaves /setup untouched.${result.created ? ' rer added this member account for agents; it shows in the team list.' : result.addedOnConfirm ? ' The app adds this member account for agents when the link is confirmed; it shows in the team list.' : ''} It works once and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
   return { member: result.email, role: result.role, expiresAt: result.expiresAt, ...(options.json ? { link: result.link } : {}) };
  }
  if (!options.json) out.human(`One-time sign-in link for the owner ${result.email}. It works once, only for that owner, and expires in ${minutes} minutes. rer does not save it; open it now:\nRER_OPEN ${result.link}`);
@@ -69,7 +69,7 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
   return refuse(redact(`The ${environment} deployment signs owners in through the seed's own sign-in flow. ${path ? `Open ${destination} to sign in.` : `Open ${destination} for the seed's owner recovery.`} ${rerInvocation()} signin cannot issue a link for this seed.`));
  }
  if (code === 'owner-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds an owner sign-in table, so rer cannot tell which one signs in the owner. Nothing was written.`);
- if (code === 'member-signin-unsupported') return refuse(redact(`The ${environment} deployment signs people in through the seed's own accounts, not Base operator-auth's email links, so ${rerInvocation()} signin --as cannot issue a member's link for this seed. Nothing was written.`));
+ if (code === 'member-signin-unsupported') return refuse(redact(`The ${environment} deployment signs people in through the seed's own accounts and offers no member sign-in door (an oa_member_signins table and /auth/member-signin), so ${rerInvocation()} signin --as cannot issue a member's link for this release of the seed. Nothing was written.`));
  if (code === 'member-signin-ambiguous') return refuse(`More than one D1 database of the ${environment} deployment holds a sign-in link table, so rer cannot tell which one signs people in. Nothing was written.`);
  if (code === 'member-not-found') return refuse(redact(`No one with the email ${error.email} is a member of the ${environment} deployment. Use ${rerInvocation()} signin --as operator, or have an owner add them in the app first. Nothing was written.`));
  if (code === 'member-is-owner') return refuse(redact(`${error.email} is an owner of the ${environment} deployment; --as signs in members only. ${rerInvocation()} signin without --as gives the owner's link. Nothing was written.`));
@@ -78,6 +78,7 @@ function failure(error, { environment, deploy, again, adapter, redact }) {
  if (code === 'member-not-active') return refuse(redact(error.status === 'invited'
   ? `${error.email} has not accepted their invitation to the ${environment} deployment, so rer issues no link for them. Nothing was written.`
   : `${error.email} is ${error.status} on the ${environment} deployment, so rer issues no link for them; only an owner can reactivate them. Nothing was written.`));
+ if (code === 'member-link-refused' && error.door) return refuse(redact(`The ${environment} deployment's own member sign-in door refused the grant rer wrote (${error.status}). rer withdrew it; nothing else changed.`));
  if (code === 'member-link-refused') return refuse(redact(`The ${environment} deployment's own confirmation page refused the member link rer wrote (${error.status}), most likely because ${savedSecretsFile(environment)} no longer holds the session secret the live Worker uses. rer withdrew the link; nothing else changed.`));
  if (code === 'owner-not-claimed') return refuse(`No owner has claimed the ${environment} deployment yet. Run ${rerInvocation()} deploy --environment ${environment}: it claims the owner. Nothing was written.`);
  const shown = /^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed';

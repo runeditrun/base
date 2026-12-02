@@ -2,6 +2,7 @@
 // above the working directory, or exactly --cwd DIR. Then pick whose code runs it.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
 import { compareVersions } from './update/registry.mjs';
@@ -86,16 +87,38 @@ export function dispatcher(root) {
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }
 
-// `rer dev --as` from rer 0.2.123 to 0.2.168 always opens a link bound to one
-// person (#rer-persona=…), which a seed's dev layer copied before those links
-// never reads: its entry page keeps the fragment and nobody is signed in. From
-// 0.2.169 dev gives such a page the key link with `as`, which every dev layer
-// reads. A checkout pinned in that range starts `dev --as` with this package's
-// dispatcher; its install, setup and the rest of its verbs stay the pin's.
-export function personaDevEntry(root, args) {
- if (!args.includes('--as')) return undefined;
- const pin = pinnedPackage(root);
- if (!pin?.ready || !exactVersion.test(pin.installed)) return undefined;
- if (compareVersions(pin.installed, '0.2.123') < 0 || compareVersions(pin.installed, '0.2.169') >= 0 || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
- return join(ownRoot, 'bin/rer.mjs');
+// When a checkout pins an older rer package, some invocations run with this
+// package's own dispatcher instead of the pin's; the checkout's install, setup
+// and every other invocation stay the pin's. undefined: the pin runs it.
+// 1. A verb or a supplied flag that this rer's contract has and the pin's lacks
+//    (rer signin --as from 0.2.173, signin --mail from 0.2.155, ...): the pin
+//    would refuse it ("Unsupported flag"), so the newer rer runs it.
+// 2. `rer dev --as` on a pin from 0.2.123 to 0.2.168: those always open a link
+//    bound to one person (#rer-persona=…), which a seed's dev layer copied before
+//    those links never reads, so nobody is signed in. From 0.2.169 dev gives such
+//    a page the key link with `as`, which every dev layer reads.
+export async function ownEntry(root, args) {
+ const pin = root ? pinnedPackage(root) : undefined;
+ if (!pin?.ready || !exactVersion.test(pin.installed) || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
+ const location = realpathSync(join(root, 'node_modules', packageName));
+ if (location === ownRoot) return undefined;
+ const own = join(ownRoot, 'bin/rer.mjs');
+ if (args[0] === 'dev' && args.includes('--as') && compareVersions(pin.installed, '0.2.123') >= 0 && compareVersions(pin.installed, '0.2.169') < 0) return own;
+ return await postdatesPin(location, args) ? own : undefined;
+}
+
+// Whether the invocation names a verb or flag this rer accepts and the pinned
+// package's own contract does not (flags only before a -- separator).
+async function postdatesPin(location, [verb, ...args]) {
+ const { checkoutVerbs } = await import('../cli/contract.mjs');
+ const mine = checkoutVerbs[verb]?.flags;
+ if (!mine) return false;
+ let theirs;
+ try {
+  const contract = await import(pathToFileURL(join(location, 'cli/contract.mjs')).href);
+  theirs = (contract.checkoutVerbs ?? contract.verbs)?.[verb]?.flags;
+ } catch { return false; }
+ if (!theirs) return true;
+ const end = args.indexOf('--');
+ return (end < 0 ? args : args.slice(0, end)).some(arg => mine.includes(arg) && !theirs.includes(arg));
 }
