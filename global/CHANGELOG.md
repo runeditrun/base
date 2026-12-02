@@ -3,7 +3,7 @@
 ## Unreleased
 
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
-- A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
+- A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. A seed trigger that can refuse (Envelope's firm-work handover, Pegboard's goal-owner guard) stays down during the hold, so it cannot abort the restore. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
 
 ## 0.2.178
 

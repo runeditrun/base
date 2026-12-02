@@ -302,8 +302,11 @@ restored operator, staff and co-owners alike, lands inactive with an
 restored tables' triggers are back (`restored-staff.mjs`). The hold is an
 ordinary deactivation: Base's triggers advance the authority version once, and
 the seed's own deactivation triggers run, so attribution, credential and
-alert-recipient records see a deactivated person. Restored rows themselves are
-copied with those triggers down. A destination without that marker table refuses the
+alert-recipient records see a deactivated person. Triggers that can `RAISE`
+(guards such as "hand over firm work first") stay down during the hold, so a
+seed's rule cannot refuse the whole restore; work a guard would have handed
+over stays with the held person until they are re-invited or an owner moves it.
+Restored rows themselves are copied with every trigger down. A destination without that marker table refuses the
 restore (`restored_staff_unguarded`): an archive does not prove that an
 address belongs to someone on this installation, so no restored link, session or
 provider binding admits them, and Reactivate refuses (`invitation_required`).
