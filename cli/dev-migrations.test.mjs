@@ -90,15 +90,6 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  for(const key of ['locale','currency','hours'])assert.ok(setupReady.company.assumed.some(line=>line.includes(key)),JSON.stringify(setupReady.company));
  assert.deepEqual(setupReady.company.notTaken,['people']);
  assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).START_URL,'https://thistlewood-physical-therapy.example');
- // Connected to a Business and not given the site, setup fills it from the website the owner gave at Start.
- const answersPath=join(f.root,'.seed/installer/setup-answers.json');
- const {START_URL:_companySite,...withoutSite}=JSON.parse(await readFile(answersPath,'utf8'));
- await writeFile(answersPath,JSON.stringify(withoutSite),{mode:0o600});
- const connected=f.launch(['scripts/rer.mjs','setup','--owner-email','migration-owner@example.test','--non-interactive','--json'],process.execPath,await connectedBusiness(t,'thistlewood.example'));
- assert.equal(await connected.done,0,connected.stdoutText.slice(-2000)+connected.stderrText.slice(-2000));
- const prefill=events(connected).find(event=>event.event==='prefill');
- assert.deepEqual([prefill?.name,prefill?.source,prefill?.value],['START_URL','business','https://thistlewood.example']);
- assert.equal(JSON.parse(await readFile(answersPath,'utf8')).START_URL,'https://thistlewood.example');
  assert.ok(setupReady?.neededForDeploy?.some(item => item.includes('CLOUDFLARE_API_TOKEN')), JSON.stringify(setupReady));
  assert.ok(setupReady.neededForDeploy.some(item => item.includes('MAIL_API_KEY (or RESEND_API_KEY)')), JSON.stringify(setupReady));
  const credentials = setupReady.neededForDeploy.find(item => item.includes('CLOUDFLARE_API_TOKEN'));
@@ -111,6 +102,15 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const applied = setupLog.split('\n').find(line => line.startsWith('Applied local migrations:'));
  for (const name of history) assert.ok(applied?.includes(name), `setup names ${name}`);
  t.diagnostic(`setup history: ${history.length} synthetic migrations; 0 repeated tables; all applied names present`);
+ // Connected to a Business and not given the site, setup fills it from the website the owner gave at Start.
+ const answersPath=join(f.root,'.seed/installer/setup-answers.json');
+ const {START_URL:_companySite,...withoutSite}=JSON.parse(await readFile(answersPath,'utf8'));
+ await writeFile(answersPath,JSON.stringify(withoutSite),{mode:0o600});
+ const connected=f.launch(['scripts/rer.mjs','setup','--owner-email','migration-owner@example.test','--non-interactive','--json'],process.execPath,await connectedBusiness(t,'thistlewood.example'));
+ assert.equal(await connected.done,0,connected.stdoutText.slice(-2000)+connected.stderrText.slice(-2000));
+ const prefill=events(connected).find(event=>event.event==='prefill');
+ assert.deepEqual([prefill?.name,prefill?.source,prefill?.value],['START_URL','business','https://thistlewood.example']);
+ assert.equal(JSON.parse(await readFile(answersPath,'utf8')).START_URL,'https://thistlewood.example');
  // A checkout that already stored that choice is repaired by ordinary setup.
  const settingsPath=join(f.root,'.dev.vars');
  const originalSettings=await readFile(settingsPath,'utf8');
