@@ -32,6 +32,7 @@ import { deployProductDirectory, deployProductArguments } from './deploy-product
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
+import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
 
 export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
@@ -56,9 +57,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
-  let production, ownerInput, signIn, mailOff, sender, relayMail = {};
+  let production, ownerInput, signIn, mailOff, sender, businessConnection, relayMail = {};
   if (!change.length) {
-   const businessConnection = deployBusiness(signal);
+   businessConnection = deployBusiness(signal);
    production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
@@ -211,6 +212,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
     catch (error) { throw replaceFailure(error, { sender, environment, again }); }
     store.report(`Mail is on: set ${sender.replace.join(', ')} on this environment's Worker to the relay sender's settings as one new version.`, { names: sender.replace });
    }
+   // A form's declared bot-check widget: made under this deploy's access, or one line naming what is missing.
+   step = 'form bot check';
+   const turnstile = await deployTurnstile({ declaration, owner, state, env, store, again, businessConnection, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); } });
    if (deployed.origin) {
     step = 'check browser entry pages';
     const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
@@ -222,7 +226,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    const named = !email ? '' : deployed.sentSecrets.includes(email.binding) && env[email.environment] ? ` (${env[email.environment]})` : ` (the ${email.binding} already set on the Worker)`;
    if (claimed) store.report(`${claimed === 'claimed' ? 'Claimed the hosted owner' : 'The hosted owner was already claimed and was kept'}${named}; the one-time setup token was removed. ${mailOff ? mailOffNotice(mailOff, environment, liveSecrets) : `Sign in by email at ${deployed.origin}.`}`, { names: mailOff?.credentialNames });
    else if (mailOff) store.report(mailOffNotice(mailOff, environment, liveSecrets), { names: mailOff.credentialNames });
-   return { deployed: true, origin: deployed.origin, ...(claimed ? { owner: claimed } : {}), dependenciesLinked: true };
+   return { deployed: true, origin: deployed.origin, ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
   } catch (error) {
    if (error instanceof RerError) throw error;
    const { commandFailure } = await shared('failures.mjs');
