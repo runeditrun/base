@@ -1,6 +1,6 @@
 import { asciiFold, sqliteTokens } from '../portability/sqlite-tokens.mjs';
 import { statement } from '../portability/storage.mjs';
-import { createFirstRunRows, firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows } from './row-images.mjs';
+import { createFirstRunRows, firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows } from '../portability/first-run-rows.mjs';
 
 function insertion(sql) {
  let tokens;
