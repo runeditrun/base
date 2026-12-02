@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "4c56e7c17184e0d7dce3257cdf5caf754fcfbb6e1ad5feb380680b726775180f"
+      "sha256": "d550dcd19a1236a563ae62ce0c502d9928c30be20611404b7391bae82e4ed888"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -190,6 +190,10 @@
     "migration-progress.mjs": {
       "source": "onboarding/migration-progress.mjs",
       "sha256": "9787ad7117794dced3b0c284b61c2acd2b9934964b914c5ece078c586cba5882"
+    },
+    "miniflare-reuse.cjs": {
+      "source": "onboarding/miniflare-reuse.cjs",
+      "sha256": "b2ed22683073677bbe7f32ab94dcf31f56c6e0609496acc36528e635ee69c58e"
     },
     "operator-install.mjs": {
       "source": "onboarding/operator-install.mjs",
@@ -1147,7 +1151,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "16d3dfc9c921f596a3c5c1392503c3dd8ca6814124692f5e6176a58a425d6cae"
+      "sha256": "2dc45bacd07080fa2882aa087795d71a20645ce539e15a38a8aff5f440a40c40"
     },
     "cli/listen.mjs": {
       "source": "cli/listen.mjs",

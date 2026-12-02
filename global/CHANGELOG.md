@@ -43,6 +43,11 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - Pins 0.2.156 to 0.2.159 put the policy socket in `TMPDIR` without checking its length, so a `TMPDIR` of 51 bytes or more (with a jobs folder path too long to use) failed every queued command, `rer install` on a cold checkout included, with `ENOENT: ... chmod '<TMPDIR>/rer-policy-<id>.sock'` (Node 22 binds the overlong path cut short). Pointing `TMPDIR` at a workspace folder made it worse. Seeds on those pins get the fix by moving the pin.
 - When no candidate folder fits or is this user's own, rer stops before binding and names each path it tried, its length and the limit, and the next step.
 
+### rer setup applies local migrations in one workerd, and says what it proved
+
+- Wrangler starts a new Miniflare (a workerd process) for every local SQL run, so `wrangler d1 migrations apply --local` started one per migration: about a second each on a quiet computer and over ten seconds at load 150. A seed's local migration step (the seed's own migrate command or Wrangler's, under `rer setup` and every other command rer runs through its command runner) now keeps one workerd for all its migrations. Wrangler still lists, splits and applies each migration in its own transaction and writes its ledger row as before, and the database comes out identical. HappyToHelp's 213 migrations took 456 s instead of 2,378 s back to back at load 200. Seeds get this from the rer they run, with no pin change.
+- A finished `rer setup` says what it proved on this computer (it built, its database is migrated, it started and answered its health check, its first owner was claimed) and that, if the code is unchanged, nothing more needs to run here before `rer deploy`, which builds again, applies the migrations there and checks health live. Before, its next line named only `rer dev`, and an agent setting up a tool started it a second time before deploying: 3.6 minutes for Uptime and 7.7 for HappyToHelp at load 60.
+
 ## 0.2.176
 
 Signed: Run Edit Run fleet, 2026-12-02.
