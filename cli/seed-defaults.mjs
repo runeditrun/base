@@ -9,8 +9,8 @@ import { invalid, RerError } from './errors.mjs';
 // - a public setup field Base's Business-field table maps to the company's name
 //   (APP_NAME, BUSINESS_NAME, ...) or time zone (WORKSPACE_TIMEZONE, TIMEZONE, ...):
 //   a name left empty or equal to the seed's own name, a zone left empty;
-// - a required key src/first-run.json takes: its content left empty, or every
-//   member of a requiresAny group left empty.
+// - a required key src/first-run.json takes when company content has been
+//   supplied: its content left empty, or every member of a requiresAny group left empty.
 const roles = { display_name: 'name', timezone: 'time zone' };
 
 export async function companyFields(fields) {
@@ -50,7 +50,8 @@ export const firstRunTakes = async (root, staged) => {
    (!alternatives.has(key) || field?.required === true);
  });
  const nameAssumed = typeof firstRun?.contentNameAssumed === 'boolean' ? firstRun.contentNameAssumed : undefined;
- return { takes, required, requiresAny, nameAssumed, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
+ const hasContent = Boolean(firstRun?.content && typeof firstRun.content === 'object' && !Array.isArray(firstRun.content));
+ return { takes, required, requiresAny, nameAssumed, hasContent, content: hasContent ? firstRun.content : {} };
 };
 export const seedName = async root => (await readJson(join(root, 'seed.json')))?.name;
 
@@ -71,7 +72,8 @@ export async function seedDefaults(root, manifest, answers, active = () => true,
   else if (role === 'name' && [own, field.default].some(name => name && plain(name) === plain(value)))
    found.push({ name: field.name, line: `${label} is the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
  }
- const { takes, required, requiresAny, content, nameAssumed } = await firstRunTakes(root, staged);
+ const { takes, required, requiresAny, content, nameAssumed, hasContent } = await firstRunTakes(root, staged);
+ if (!hasContent) return found;
  const seedNames = [own, manifest?.title].filter(Boolean).map(plain);
  // Older setup runs did not record whether the saved name was assumed.
  const seedNameUsed = (key, value) => key === 'name' && (nameAssumed ?? seedNames.includes(plain(value)));

@@ -368,10 +368,13 @@ A production deploy (`rer deploy`, or `--environment production`) and its dry ru
 report an empty public company name or time zone, or a company name equal to the
 seed's own name, and continue. The notice names the setup answers that change them.
 
-Production also checks the requirements in `src/first-run.json`. A seed can
-accept alternatives, require individual answers, mark inputs optional and
-supply defaults. Both production deploy and its dry run stop before building
-and name the missing inputs. `--allow-seed-defaults` bypasses this preflight and
+When company content has been supplied (`src/first-run.json` carries `content`,
+or `--answers` passes a `company` object), production also checks the
+requirements in `src/first-run.json`. A seed can accept alternatives, require
+individual answers, mark inputs optional and supply defaults. Both production
+deploy and its dry run stop before building and name any missing inputs. With no
+company content supplied, nothing is refused and the deploy proceeds with the
+seed's own defaults. `--allow-seed-defaults` bypasses this preflight and
 suppresses the notice. Other environments bypass these checks. See [First run](../modules/first-run/README.md).
 
 Production deployment requires outbound email configured in the actual declared
