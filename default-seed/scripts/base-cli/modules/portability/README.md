@@ -780,11 +780,20 @@ allowed regardless of what it reads: no row can change or fire a trigger. An
 every migration after the earliest prefix that gives the archive's schema is
 checked, since the archive may predate any of them.
 
-A complete five-statement `CREATE TABLE copy AS SELECT` / `DROP TABLE` /
-`CREATE TABLE` / `INSERT ... SELECT` / `DROP TABLE copy` sequence within one
-migration is admitted when every column is copied back unchanged and, for a
-populated archived table, its rowid is copied back too. The copy must be local
-to the sequence. Only CHECK clauses may differ; column declarations, defaults,
+A complete, local preserving rebuild within one migration — either the
+five-statement `CREATE TABLE copy AS SELECT` / `DROP TABLE` / `CREATE TABLE` /
+`INSERT ... SELECT` / `DROP TABLE copy` sequence, the four-statement
+`CREATE TABLE next` / `INSERT INTO next ... SELECT` / `DROP TABLE` /
+`ALTER TABLE next RENAME TO` sequence, or (when no foreign key, view or
+cross-table trigger references the table) the four-statement
+`ALTER TABLE ... RENAME TO copy` / `CREATE TABLE` / `INSERT ... SELECT` /
+`DROP TABLE copy` sequence — is admitted when every column is copied unchanged
+and, for a populated keyless archived table, its rowid is copied too. Keyed
+tables carry their declared keys rather than hidden physical rowids, so copying
+every declared column preserves archive identity. A table that is only the child
+side of foreign-key actions is admitted; any table named as the parent of an
+`ON DELETE` or `ON UPDATE` action (`CASCADE`, `SET NULL`, `SET DEFAULT`) stays
+refused. Only CHECK clauses may differ; column declarations, defaults,
 collations, other constraints and table options remain unchanged. Manifest
 counts identify empty tables without another row scan. Restore uses the
 destination definition, so a row rejected by its CHECK fails the whole atomic

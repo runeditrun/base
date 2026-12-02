@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.ge243beb8",
+  "cliVersion": "0.2.179-dev.ga48d566d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5199,7 +5199,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "57b4f94091a53acf4495681b521d0acb0ddd926b101cb535cd31d2174c8fffad"
+      "sha256": "53f17d8e5bba9b2b048a9b6c162887007d992da7a4e1287649133ff09215a511"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5375,7 +5375,7 @@
     },
     "modules/portability/rebuilds.mjs": {
       "source": "modules/portability/rebuilds.mjs",
-      "sha256": "625f28cbe8ac7fc73acb5f6cb6497a3342be24143c2dfb7450f3718dd5968344"
+      "sha256": "4e8324623280912861ddf99d8896e7dcb8b97e63307d0baebc901984b778b5a6"
     },
     "modules/portability/references.mjs": {
       "source": "modules/portability/references.mjs",
