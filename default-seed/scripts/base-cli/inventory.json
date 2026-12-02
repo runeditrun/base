@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g65e4cf30",
+  "cliVersion": "0.2.178-dev.gdd610578",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "b112c7bc3649cf9e58c52b67e5c022ed38e5eac3d1df87b2c1a3884c20783740"
+      "sha256": "3cc982250a519ad3ce7fc64130deaff87c724237c16bd41bc221e17ad895f2d4"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -859,7 +859,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "c27c2e014260df6758b553cbeacaede1fe8f834403aaef7318d35e3a593a015d"
+      "sha256": "74ad4f483c9fd7ac8a766ce968b49123176a0e8c4e7d2f2d23120ffa729e61db"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -919,7 +919,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "a7c6345af8ad4dede08bcdd285394a02959d7e50a75c26e0cc12417fd6c5ad8a"
+      "sha256": "ef2b46cf8a09bc9fc652dd68ec2ae19813242c884e2bead50583c8364586d5bf"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1167,7 +1167,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "c66533e93e1e890ecf83b7bd66b4c9e75fbe89ae7e48b2374719c1e5e2fd878f"
+      "sha256": "d5b044b25a1eed2c124063e53db12d90ad312939e6b34c3aa84f3600533ea808"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1443,7 +1443,7 @@
     },
     "cli/seed-defaults.mjs": {
       "source": "cli/seed-defaults.mjs",
-      "sha256": "87f06a4db3745ad94ac2e4a27b4539388fb78bce9b91ed8d3d5ec881a138e254"
+      "sha256": "ac8c19f8695a4c4c179bac8ab1f1692d293687af32f7e722711c8a6b9a958b1a"
     },
     "cli/server-activity.mjs": {
       "source": "cli/server-activity.mjs",
@@ -3403,7 +3403,7 @@
     },
     "modules/first-run/README.md": {
       "source": "modules/first-run/README.md",
-      "sha256": "2e5a1017103883132c0c22e0516f8cf84cd268b8a1e42ff085b3f86a4316f8c2"
+      "sha256": "0c4d798fece27a4aa88283d0c20bd0dac47acade780236a1ed9f3a852ede0362"
     },
     "modules/first-run/index.d.mts": {
       "source": "modules/first-run/index.d.mts",

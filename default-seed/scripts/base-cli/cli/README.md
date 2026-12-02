@@ -365,16 +365,19 @@ request a sign-in message. `dev --as EMAIL` on the running checkout prints an
 or `.env` (Wrangler would hand it to the Worker and lift the owner's fences).
 `dev --demo` is the seed's demo, and says that its owner fences are lifted.
 
-A production deploy (`rer deploy`, or `--environment production`) checks the
-public setup fields that Base maps to the company's name or time zone. An empty
-value or a company name equal to the seed's own name stops deployment and
-produces a warning on dry run.
+A first production deploy (`rer deploy` or `--environment production`) checks the
+public setup fields that Base maps to the company's name or time zone. Empty or
+default answers stop deployment. A company can keep the seed's own `APP_NAME`
+by setting a separate company name such as `BUSINESS_NAME`.
 
-Production also checks the requirements in `src/first-run.json`. A seed can
+The first deploy also checks the requirements in `src/first-run.json`. A seed can
 accept alternatives, require individual answers, mark inputs optional and
-supply defaults. Both production deploy and its dry run stop before building
-and name the missing inputs. `--allow-seed-defaults` accepts these settings on
-purpose. Other environments bypass this check. See [First run](../modules/first-run/README.md).
+supply defaults. Redeploys to a Worker with an existing production deployment
+continue with one warning naming any remaining defaults or missing answers.
+A production dry run stays offline. It warns about name and time-zone defaults
+and stops before building when a required first-run answer is missing.
+`--allow-seed-defaults` skips the check. Other environments bypass it.
+See [First run](../modules/first-run/README.md).
 
 Production deployment requires outbound email configured in the actual declared
 bindings (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`, and `MAIL_ACCOUNT_ID` for
