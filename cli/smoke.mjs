@@ -106,10 +106,11 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
   ...outcome, ok: outcome.ok && (!session || closing.closed) && !interrupted, left, ...(interrupted ? { interrupted: true } : {}) };
 }
 
-// The released version /health names: `version` (Base's deploymentHealth), else the older release.version or buildVersion.
+// The released version /health names (display only; identity is the commit and fingerprint checked above):
+// `version` (Base's deploymentHealth), else the older release.version or buildVersion.
 async function healthVersion(origin, fetch) {
  try {
-  const body = await (await fetch(new URL('/health', origin), { headers: { accept: 'application/json', 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(10000) })).json();
+  const body = await (await fetch(new URL('/health', origin), { redirect: 'manual', headers: { accept: 'application/json', 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(10000) })).json();
   const version = [body?.version, body?.release?.version, body?.buildVersion].find(value => typeof value === 'string' && /^[0-9A-Za-z.+-]{1,64}$/.test(value));
   return version;
  } catch { return undefined; }

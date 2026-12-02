@@ -14,8 +14,9 @@ import { RerError } from './errors.mjs';
 //   one (POST or PUT with save + record + the TEST mark {test}) or names a saved id as a
 //   whole path segment under the path that created it, and every cleanup write does too;
 //   a removal is a write. These check a declaration's shape, not what a route means;
-// - every saved name is removed by a cleanup step whose request uses it and whose removes
-//   words name it (a later cleanup step may read the removal back);
+// - every saved name is removed by a cleanup step whose request acts on it (the last saved id
+//   in its path, or one its body carries) and whose removes words name it (a later cleanup
+//   step may read the removal back);
 // - nothing writes under /auth/: the smoke account never manages people or sign-in;
 // - only reads are asked again (retry): a repeated write could create a second record;
 // - no literal email address: {email} is the only address a step can write.
@@ -27,6 +28,12 @@ const NAME = /^[a-z][a-zA-Z0-9]{0,31}$/;
 
 const invalid = message => new RerError('invalid_smoke_declaration', `OPERATIONS.json smoke: ${message}`, 1);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// The record(s) a request acts on: the saved ids its body carries, else the last saved id in its
+// path (DELETE /api/projects/{project}/tasks/{task} acts on {task}, not {project}).
+export const target = (step, isSaved) => {
+ const body = placeholders(step.body).filter(isSaved);
+ return body.length ? [...new Set(body)] : placeholders(step.path.split('?')[0]).filter(isSaved).slice(-1);
+};
 export const placeholders = value => typeof value === 'string' ? [...value.matchAll(/\{([a-zA-Z0-9]+)\}/g)].map(match => match[1])
  : Array.isArray(value) ? value.flatMap(placeholders) : isObject(value) ? Object.values(value).flatMap(placeholders) : [];
 const strings = value => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : isObject(value) ? [...Object.keys(value), ...Object.values(value).flatMap(strings)] : [];
@@ -70,7 +77,7 @@ export function validateSmoke(smoke) {
  }
  const retries = [...steps, ...cleanup].reduce((total, step) => total + (step.retry?.seconds ?? 0), 0);
  if (retries > 480) throw invalid(`its reads may be asked again for ${retries} s in all; keep it to 480 s, so a run stays well inside the 30 minutes another run waits before taking its account over.`);
- for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name) && placeholders(step.removes).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step whose request uses {${name}} and whose removes names it).`);
+ for (const name of saved) if (!cleanup.some(step => step.removes && target(step, item => saved.has(item)).includes(name) && placeholders(step.removes).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it: a cleanup step whose removes names {${name}} and whose request acts on it (the last saved id in its path, as DELETE /api/items/{${name}}, or carried in its body).`);
  return smoke;
 }
 
