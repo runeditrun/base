@@ -12,7 +12,7 @@ export async function requireEmptyTables({ db, policy: input, migrations }) {
 
 export async function emptyDestination({ db, config, migrations }, targets) {
  const firstRun = await firstRunState(db), filled = [];
- const replaceable = config.replaceableTables.filter(name => !firstRun.has(name));
+ const replaceable = config.replaceableTables;
  for (const {name} of targets) if (!replaceable.includes(name) && await statement(db, `SELECT 1 FROM ${quote(name)} LIMIT 1`).first()) filled.push(name);
  const installer = (await Promise.all(filled.filter(firstRun.has).map(firstRun.seeded))).filter(Boolean);
  const remaining = filled.filter(name => !installer.some(table => table.name === name));
