@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { calledScripts, operationFiles, operationSources, workflowSources } from '../../cli/package-calls.mjs';
 import { packageName } from '../../cli/package-mode.mjs';
 
-const entry = /\bnode\s+(?:\.\/)?scripts\/(rer\.mjs|base-onboarding\/queued-entry\.mjs)(?![\w./-])([^\n&|;<>]*)/g;
+const entry = /\bnode\s+(?:--\s+)?(?:\.\/)?scripts\/(rer\.mjs|base-onboarding\/queued-entry\.mjs)(?![\w./-])([^\n&|;<>]*)/g;
 const installs = /\bpnpm\s+(?:install|i|run\s+deps|deps)(?![\w:-])|\brer\s+install\b/;
 // A JavaScript script that installs: a spawn of pnpm install.
 const spawnsInstall = /(['"])pnpm\1\s*,\s*\[\s*(['"])(?:install|i)\2/;

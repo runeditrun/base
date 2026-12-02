@@ -19,7 +19,7 @@ export const growthRequested = options => !options.statements && Boolean(options
 
 /** The checkout's size declaration, read and validated: { declaration, project }. Refuses a declaration with problems. */
 export async function declared(options) {
- const file = options.declaration ? resolve(process.cwd(), options.declaration) : join(options.cwd, declarationFile);
+ const file = options.declaration ? resolve(options.cwd, options.declaration) : join(options.cwd, declarationFile);
  // Without OPERATIONS.json the checkout has no adapter: crons and deploy files come from the declaration's build paths.
  const project = await resolveProject(options.cwd).catch(() => undefined);
  const result = await readSizeDeclaration(options.cwd, project?.adapter, { file });
@@ -86,7 +86,7 @@ export async function buildFixtures(options, out, loaded) {
   if (!options.json) verdictLines(verdict, declaration).forEach(line => out.human(line));
  }
  if (options.writeStatements) {
-  const directory = resolve(process.cwd(), options.writeStatements);
+  const directory = resolve(options.cwd, options.writeStatements);
   await mkdir(directory, { recursive: true });
   for (const size of sizes) {
    const evidence = statementsFile(size, measured[size] ?? [], { complete: completed[size] === true,

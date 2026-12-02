@@ -35,7 +35,7 @@ if [ -z "$node" ]; then
  exit 127
 fi
 export RER_INVOKED_AS="$0"
-exec "$node" "$root/current/global/rer.mjs" "$@"
+exec "$node" -- "$root/current/global/rer.mjs" "$@"
 `;
 }
 

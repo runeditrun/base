@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --
 // The installed `rer` command. This file avoids newer syntax so that an old
 // Node still reaches the one-line minimum-version message.
 import { readFileSync } from 'node:fs';
