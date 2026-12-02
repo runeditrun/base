@@ -140,6 +140,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand) {
   if (options.verb === 'verify') {
    const target = adapter.verify;
    if (!Array.isArray(target)) throw refuse('A complete internal verification target is missing.');
+   await (await import('./verify-development.mjs')).verifyDevelopment(project, store, signal, operation.token);
    await ensureChromium(project.root, store, signal, project.adapter?.browser);
    await store.run('Verifying application', target[0], target[1], { cwd: project.root, signal, env: { ...process.env, RER_LOCAL_OPERATION: operation.token } });
    await store.step(`Serving the production build as ${rerInvocation()} deploy hosts it`);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g1ce9d669",
+  "cliVersion": "0.2.179-dev.g2473d2ed",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "3bc08c62bca72a3f90a13e99daf1537bd700e184782864528bf49cb462f6f6da"
+      "sha256": "be7e391cf0c9bbf25f2f7d5d6a8e9eeb47fe546753895e4740ff600ea3f4a455"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -1175,7 +1175,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "ee45f39856a920486ea37ba5e834bb4bc395b386ca3d9462191918555e93d8a7"
+      "sha256": "e69f09fa9bb8ff3caca66d9229491402ace9be30175a1c8069babc46f0d1b419"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1748,6 +1748,10 @@
     "cli/vendor/wa-sqlite/wa-sqlite.wasm": {
       "source": "cli/vendor/wa-sqlite/wa-sqlite.wasm",
       "sha256": "d56db36a8dd12f898f452076da8161c178d4c579422af51dffb1ed80dec865e1"
+    },
+    "cli/verify-development.mjs": {
+      "source": "cli/verify-development.mjs",
+      "sha256": "d3705d0cfa697b97fda321e78be4ed645a8c94914358d72d21401a1461bc6732"
     },
     "cli/version.mjs": {
       "source": "cli/version.mjs",
