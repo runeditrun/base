@@ -298,10 +298,12 @@ ordinary native sign-in; setup does not grant another owner. Exactly one restore
 claim holder when it is an active owner, otherwise the first active owner (never
 an `<as>@dev.localhost` persona, which export already suspends). Every other
 restored operator, staff and co-owners alike, lands inactive with an
-`oa_invitation_cancellations` marker before the same restore batch re-enables
-the restored tables' triggers. The hold advances the authority version of
-operators it makes inactive without running member lifecycle effects
-(`restored-staff.mjs`), and a destination without that marker table refuses the
+`oa_invitation_cancellations` marker in the same restore batch, after the
+restored tables' triggers are back (`restored-staff.mjs`). The hold is an
+ordinary deactivation: Base's triggers advance the authority version once, and
+the seed's own deactivation triggers run, so attribution, credential and
+alert-recipient records see a deactivated person. Restored rows themselves are
+copied with those triggers down. A destination without that marker table refuses the
 restore (`restored_staff_unguarded`): an archive does not prove that an
 address belongs to someone on this installation, so no restored link, session or
 provider binding admits them, and Reactivate refuses (`invitation_required`).

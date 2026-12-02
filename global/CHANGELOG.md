@@ -7,6 +7,7 @@ Signed: Run Edit Run fleet, 2026-12-02.
 ### A deploy takes the installation's brand from beside its env file
 
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
+- A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
 
 ### A restore crosses a migration that copied a column only to add a CHECK
 
