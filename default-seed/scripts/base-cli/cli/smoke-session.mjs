@@ -10,16 +10,22 @@ import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
 // either way the error carries smokeClosed, whether that close was confirmed.
 // close() signs out through /auth/signout, then sets the account inactive with its
 // sessions and unused links revoked, and returns { closed, note }.
-export async function smokeSession(project, options, origin, { fetch = globalThis.fetch } = {}) {
+export async function smokeSession(project, options, origin, { fetch = globalThis.fetch, notice = () => {} } = {}) {
  const quiet = { human() {} };
  const browser = { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
  // Another rer command can hold this checkout's deployment record for a while (a deploy, a sign-in):
  // the close waits up to 120 s for it before it gives up.
  const shut = async () => {
+  let waited = false;
   for (const deadline = Date.now() + 120000; ;) {
    try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })); }
    catch (error) {
-    if (/owner-state-locked|locked/i.test(String(error?.message)) && Date.now() < deadline) { await new Promise(resolve => setTimeout(resolve, 5000)); continue; }
+    if (/owner-state-locked/.test(String(error?.message)) && Date.now() < deadline) {
+     if (!waited) notice('Waiting up to 120 s for another rer command on this checkout\'s deployment record, to close rer smoke\'s account.');
+     waited = true;
+     await new Promise(resolve => setTimeout(resolve, 5000));
+     continue;
+    }
     return { closed: false, note: `the account could NOT be set inactive (${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 200)})` };
    }
   }

@@ -79,7 +79,7 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
  let outcome, interrupted;
  try {
   if (signedIn) {
-   try { session = await smokeSession(project, { ...options, environment }, origin, { fetch }); }
+   try { session = await smokeSession(project, { ...options, environment }, origin, { fetch, notice: say }); }
    catch (error) {
     const detail = `rer's smoke account could not sign in: ${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 500)}`;
     say(`FAIL sign-in: ${detail}`);

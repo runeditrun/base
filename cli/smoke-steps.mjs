@@ -36,9 +36,11 @@ export async function runSmokeSteps({ smoke, origin, run, session, signal, fetch
   const result = await runStep(step, { smoke, values, origin, session, fetch, clock, sleep, key: `rer-smoke-${run}-cleanup-${index}` });
   cleanup.push(result);
   if (step.removes) {
-   const text = fill(step.removes, values);
-   if (result.ok) { removed.push(text); removals.push({ text, names }); }
-   else { left.push(text); for (const name of names) failedRemovals.add(name); }
+   // A removal is credited only with the records its words name: DELETE /api/projects/{project}/tasks/{task}
+   // with removes "TEST task {task}" removes the task, not the project.
+   const text = fill(step.removes, values), credited = placeholders(step.removes).filter(name => names.includes(name));
+   if (result.ok) { removed.push(text); removals.push({ text, names: credited }); }
+   else { left.push(text); for (const name of credited) failedRemovals.add(name); }
   } else if (!result.ok) {
    // A read-back that fails leaves the removal it checks unconfirmed. Work the seed still had to
    // do for it may stop once rer's account closes; the owner can finish it on the record itself.

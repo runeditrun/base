@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.177-dev.gea41877e",
+  "cliVersion": "0.2.177-dev.g13443baf",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1675,19 +1675,19 @@
     },
     "cli/smoke-declaration.mjs": {
       "source": "cli/smoke-declaration.mjs",
-      "sha256": "05aee36871bdcaaec69c325529dba22a6ffe7fdee4e0c05a06c7f8b01ee0cf3e"
+      "sha256": "8d53d88be9ecd5cf4c3f86ba03e4b3f50348039fadd6327adbb92412d79eb805"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
-      "sha256": "4e6f00bd920e743cf616f909182d89ab5d8fec57a00632ef50add19b17b5947e"
+      "sha256": "329a79a0a0d60748b440a83a1a05017f9b619d18c7f2c3b903fd765bfbdbacab"
     },
     "cli/smoke-steps.mjs": {
       "source": "cli/smoke-steps.mjs",
-      "sha256": "2a08daaa5dcae3e9ce83adc3bc2d9bc6a150566aaf080067dbbe84bf02842e60"
+      "sha256": "bb8378588a3143c15f64c9357899e02665b4812cb883482d9a0fa5dd5382b646"
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
-      "sha256": "0f0ff7f011c273f9516d94d422a6c0d1858a92d5cbe1fd1f6039e1ba121cc6f3"
+      "sha256": "82d265ed1bfcbf0acc1e5ee3813c7c08338ee82e85288f7c9b6189c77e2873ee"
     },
     "cli/sqlite-notice.mjs": {
       "source": "cli/sqlite-notice.mjs",

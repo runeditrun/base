@@ -14,8 +14,8 @@ import { RerError } from './errors.mjs';
 //   one (POST or PUT with save + record + the TEST mark {test}) or names a saved id as a
 //   whole path segment under the path that created it, and every cleanup write does too;
 //   a removal is a write. These check a declaration's shape, not what a route means;
-// - every saved name is used by a cleanup step that says what it removes (a later
-//   cleanup step may read the removal back);
+// - every saved name is removed by a cleanup step whose request uses it and whose removes
+//   words name it (a later cleanup step may read the removal back);
 // - nothing writes under /auth/: the smoke account never manages people or sign-in;
 // - only reads are asked again (retry): a repeated write could create a second record;
 // - no literal email address: {email} is the only address a step can write.
@@ -70,7 +70,7 @@ export function validateSmoke(smoke) {
  }
  const retries = [...steps, ...cleanup].reduce((total, step) => total + (step.retry?.seconds ?? 0), 0);
  if (retries > 480) throw invalid(`its reads may be asked again for ${retries} s in all; keep it to 480 s, so a run stays well inside the 30 minutes another run waits before taking its account over.`);
- for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step using {${name}} with removes).`);
+ for (const name of saved) if (!cleanup.some(step => step.removes && placeholders([step.path, step.body]).includes(name) && placeholders(step.removes).includes(name))) throw invalid(`{${name}} is saved by a step but no cleanup step removes it (a cleanup step whose request uses {${name}} and whose removes names it).`);
  return smoke;
 }
 
