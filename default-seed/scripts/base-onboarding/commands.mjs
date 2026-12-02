@@ -135,7 +135,14 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
  };
  const stopCommands=async commandScope=>{
   const children=[...managed].filter(child=>!commandScope||captures.get(child).scope===commandScope);
-  await Promise.all(children.map(stopCommand));
+  const outcomes=await Promise.allSettled(children.map(stopCommand));
+  const failures=outcomes.filter(outcome=>outcome.status==='rejected').map(outcome=>outcome.reason);
+  if(failures.length===1)throw failures[0];
+  if(failures.length>1){
+   const error=commandFailure(failures.map(failure=>String(failure?.message??failure)).join(' '));
+   error.livePids=[...new Set(failures.flatMap(failure=>failure?.livePids??[]))];
+   throw error;
+  }
   for(const [scope, actions] of [...cleanups])if(!commandScope||scope===commandScope){cleanups.delete(scope);for(const action of actions)await action();}
  };
  const spawnCommand=(label,command,args=[],options={})=>{
