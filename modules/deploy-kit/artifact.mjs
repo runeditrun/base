@@ -21,6 +21,7 @@ export async function readArtifact(path, expected) {
 }
 export function validateArtifact(value) {
   assert(value?.version === 1 && /^[a-f0-9]{40}$/.test(value.source?.sha ?? '') && /^[a-f0-9]{40}$/.test(value.source?.tree ?? '') && /^\d+$/.test(value.run?.id ?? '') && /^\d+$/.test(value.run?.attempt ?? ''),'invalid-artifact-identity');
+  assert(value.source.version === undefined || typeof value.source.version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(value.source.version),'invalid-artifact-identity');
   validateLimits(value.limits);
   assert(Array.isArray(value.modules) && value.modules.length > 0 && Array.isArray(value.assets) && Array.isArray(value.migrations), 'invalid-artifact-inventory');
   localPath(value.main);

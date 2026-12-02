@@ -82,6 +82,10 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - It never writes a frozen copy through the workflow helpers.
 - The seed AGENTS.md describes the step beside the rer pin update. It reproduces Satchel's and Blotter's hand refreshes byte for byte. On Blotter it took agent-door conformance from 1266/1267 (BASE-AGENT-004.8.unbound failing) to 1267/1267.
 
+### Every seed's /health names its released version
+
+- `rer deploy` gives the Worker `RER_DEPLOY_VERSION`, the deployed product's `package.json` version, beside its commit (`RER_DEPLOY_SOURCE`). Base's `deploymentHealth(env)` answers it as `version`, so a seed that refreshes `src/base/deployment-health.ts` and pins this rer reports `{ok, version, deployment}` with no code of its own. It is null under `rer dev` or when `package.json` has no version.
+
 ## 0.2.174
 
 Signed: Run Edit Run fleet, 2026-12-02.
