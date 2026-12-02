@@ -10,6 +10,7 @@ import { validateMailSenders } from '../modules/delivery-producer/mail.mjs';
 import { sourceMailSenders } from './deploy-variables.mjs';
 import { switchableDefaults } from './deploy-settings.mjs';
 import { domainMailIssue } from '../modules/deploy-kit/domain-mail.mjs';
+import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { secretBinding } from '../modules/deploy-kit/worker.mjs';
 
 const providers = ['resend', 'sendgrid', 'cloudflare', 'rer'];
@@ -65,6 +66,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  const mailIssue = domainMailIssue(declaration.send_email, declaration.vars);
  if (mailIssue) throw refuse(`${declarationPath}: ${mailIssue} Nothing was built or uploaded.`);
  const domainMail = declaration.send_email !== undefined;
+ if (domainMail) declaration = withMailInputs(declaration);
  const bindings = { ...declaration.vars }, secrets = new Set(), publicInputs = new Set(), declaredProviders = new Set(), credentialDeclarations = [];
  const senders = [{ source: `${declarationPath} vars.MAIL_FROM`, value: declaration.vars?.MAIL_FROM, given: domainMail }];
  senders.push(...(await sourceMailSenders(root, adapter)).map(item => ({ ...item, bound: !ownerUpload })));
