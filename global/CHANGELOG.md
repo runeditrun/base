@@ -1,10 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.2.180
+
+Signed: Run Edit Run fleet, 2026-12-02.
 
 ### A held restored teammate gets no operator alerts, and seed guards cannot abort a restore
 
 - A restored staff account held for a fresh invite is deactivated with the seed's own triggers on again, as in 0.2.176. 0.2.177 and 0.2.178 held it with them down, so Lamp never stamped the person deactivated and kept sending them default operator-alert email. A seed trigger that can refuse (Envelope's firm-work handover, Pegboard's goal-owner guard) stays down during the hold, so it cannot abort the restore. Restored rows are still copied with triggers down. A seed whose deactivation effects must not run on restore (Vector) declares `restoredStaffAdmission: 'seed'`.
+
+### rer signin --as works on seeds whose pin predates the flag
+
+- `rer signin --as operator|EMAIL` on a seed pinned to an rer older than the flag exited 2 ("Unsupported flag --as for signin"), because the launcher handed signin to the pin. For rer's own verbs that never run a seed's build, deploy or data controller (`signin`, `size`, `refresh-base`), the launcher now runs the invocation itself when the pin's own contract lacks the verb or a flag given. Install, setup, deploy, dev and every other verb stay the pin's; `dev --as` on older pins keeps 0.2.177's route.
+- A seed that keeps its own accounts and keys its own email links (Slate) gets the sign-in through its member door, so rer's link redeems there too.
+
+### Deploy env files and setup answers resolve against the checkout
+
+- Relative file options (`--env-file`, `--answers` and the like) resolve against the checkout `--cwd` names, not the shell's folder, and an absolute private answers file is accepted by `rer setup` on pins older than 0.2.169 through this launcher's own reader. A pinned dispatcher that re-executes Node no longer lets Node read the deploy env file as its own `--env-file`.
+
+### rer release finds the commit's Verify run while GitHub's run filter is empty
+
+- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
 
 ## 0.2.179
 
@@ -12,7 +27,6 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 ### A deploy takes the installation's brand from beside its env file
 
-- `rer release` finds the commit's Verify run again while GitHub's `head_sha` run filter returns nothing for runs that exist (2 Dec 2026). It lists the Verify workflow's 500 most recent runs and matches the exact commit itself; every other check on the run is unchanged.
 - `rer deploy --env-file deploy.env` reads an optional `deploy.env.brand.json` with the installation's name, colours and logo URL. The build uses that brand and /health reports the release tag's commit.
 
 ### A restore crosses a migration that copied a column only to add a CHECK
