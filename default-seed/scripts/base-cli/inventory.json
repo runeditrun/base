@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.179-dev.g2473d2ed",
+  "cliVersion": "0.2.179-dev.g84930f05",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1751,7 +1751,7 @@
     },
     "cli/verify-development.mjs": {
       "source": "cli/verify-development.mjs",
-      "sha256": "d3705d0cfa697b97fda321e78be4ed645a8c94914358d72d21401a1461bc6732"
+      "sha256": "d1382a90c5cd7ecbcccef1ad0555780f2d5b1eace0630d713c328a01a56e455a"
     },
     "cli/version.mjs": {
       "source": "cli/version.mjs",
