@@ -293,7 +293,18 @@ an archive holding a `dev` session or `oa_dev_credentials` rows. Only tables wit
 operator-auth's own columns are touched.
 A policy may preserve people, their external identity bindings and the original
 owner claim. Such a destination keeps that claim and recovers access through
-ordinary native sign-in; setup does not grant another owner. Other tables are
+ordinary native sign-in; setup does not grant another owner. Exactly one restored owner stays the way back in: the
+claim holder when it is an active owner, otherwise the first active owner (never
+an `<as>@dev.localhost` persona, which export already suspends). Every other
+restored operator, staff and co-owners alike, lands inactive with an
+`oa_invitation_cancellations` marker in the same restore batch
+(`restored-staff.mjs`), and a destination without that marker table refuses the
+restore (`restored_staff_unguarded`): an archive does not prove that an
+address belongs to someone on this installation, so no restored link, session or
+provider binding admits them, and Reactivate refuses (`invitation_required`).
+The normal invite reopens the same operator id and role; accepting it is the
+proof that re-links them. The import status reports `heldStaff`, and
+`listOperators` marks such operators `needsInvite`. Other tables are
 discovered automatically. Exclusion rules follow SQLite's ASCII identifier case matching.
 Unlisted virtual tables, hidden virtual-table columns and foreign keys into
 excluded tables fail by name. Restore rebuilds policy-declared external-content
