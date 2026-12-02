@@ -313,7 +313,7 @@
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
-      "sha256": "bc1ad9931a928965f6b0e6916af8441a81c0aa009134edc287b8d6863388eb3c"
+      "sha256": "1b19ba0fd23a3adb54bf1797c3a1be871e476c5f192a8b7b43b2ee6433ac677a"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
@@ -1683,7 +1683,7 @@
     },
     "cli/version.mjs": {
       "source": "cli/version.mjs",
-      "sha256": "5fd7b71bc63ac40a34438dc19c12efcd5450c1e8551ed0636e6dc08ab4efcbe4"
+      "sha256": "ef73444aceda21b8feb111170ba1132cf912dafaa16f2da4762e0dbd6f5c1009"
     },
     "composition/git-source.mjs": {
       "source": "composition/git-source.mjs",
