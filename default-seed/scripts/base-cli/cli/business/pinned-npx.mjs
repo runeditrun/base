@@ -2,10 +2,28 @@
 // the resolver, the command, or the registry, and belong to npx itself.
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { access, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve, sep } from 'node:path';
 import { packageName, exactVersion } from '../package-mode.mjs';
+import { readRegularJson } from './files.mjs';
+
+const unavailable = error => ['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes(error.code);
+
+async function usesNpmNpx(env, cwd) {
+ // A PATH wrapper can enforce its own launch policy. Only elide npm's own entry.
+ for (const directory of (env.PATH ?? '/usr/bin:/bin').split(delimiter)) {
+  const candidate = resolve(cwd, directory, 'npx');
+  try {
+   if (!(await stat(candidate)).isFile()) continue;
+   await access(candidate, constants.X_OK);
+   return (await realpath(candidate)).endsWith(sep + join('npm', 'bin', 'npx-cli.js'));
+  } catch (error) {
+   if (!unavailable(error)) throw error;
+  }
+ }
+ return false;
+}
 
 export async function pinnedNpx(command, env, cwd = process.cwd()) {
  if (command[0] !== 'npx') return;
@@ -25,15 +43,15 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
  // npm keys its single-package exec cache by the first 16 hex digits of
  // SHA-512(spec). Check only the tree this invocation will actually use.
  const args = command.slice(index + 1);
- if (offline) return { command, args };
+ if (offline || !await usesNpmNpx(env, cwd)) return { command, args };
  const hash = createHash('sha512').update(spec).digest('hex').slice(0, 16);
  const locations = [cwd, resolve(cwd, cache, '_npx', hash)];
  // --cwd is an argument to rer, not an npm installation source.
  for (const tree of locations) {
   const pkg = join(tree, 'node_modules', packageName);
   try {
-   const manifest = JSON.parse(await readFile(join(pkg, 'package.json'), 'utf8'));
-   if (manifest.name !== packageName || manifest.version !== version || manifest.bin?.rer !== 'global/rer.mjs') continue;
+   const manifest = await readRegularJson(join(pkg, 'package.json'));
+   if (manifest?.name !== packageName || manifest.version !== version || manifest.bin?.rer !== 'global/rer.mjs') continue;
    const entry = join(await realpath(pkg), manifest.bin.rer);
    if (await realpath(entry) !== entry || !(await stat(entry)).isFile()) continue;
    await access(entry, constants.X_OK);
@@ -41,7 +59,7 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
    // resolving the launcher is offline. A seed installer retains its policy.
    return { command: [process.execPath, entry, ...args], args, cache: resolve(cwd, cache) };
   } catch (error) {
-   if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR' && error.code !== 'EACCES' && error.code !== 'ELOOP' && !(error instanceof SyntaxError)) throw error;
+   if (!unavailable(error) && !(error instanceof SyntaxError)) throw error;
   }
  }
  return { command, args };
