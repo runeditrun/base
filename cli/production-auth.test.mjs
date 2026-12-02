@@ -156,52 +156,52 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 
 // Public commands on the real exported seed. Deliberately dirty source stops a
 // configured deployment before its build or any provider request.
-test('production dry run names the Worker before refusing a missing first-run answer', async t => {
- const seed = await portabilityFixture(t, { generated: false });
- await writeFile(join(seed.root, 'src/first-run.json'), JSON.stringify({ takes: { website: {} } }));
- const result = await seed.text(['deploy', '--dry-run'], 4);
- const output = result.stderr;
- assert.match(output, /Missing company\.website/);
- assert.match(output.trimStart(), /^Worker: /);
- await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
-});
-
-test('a first-run group needs content even when an alternative declares a default', async t => {
- const seed = await portabilityFixture(t, { generated: false });
- const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
- const firstRunPath = join(seed.root, 'src/first-run.json');
- for (const content of [undefined, {}]) {
-  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content }));
-  const result = await seed.run(['deploy'], 4);
-  assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
- }
- await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
- const result = await seed.run(['deploy'], 4);
- assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
-});
-
-test('first-run preflight distinguishes a company name from the setup placeholder', async t => {
- const seed = await portabilityFixture(t, { generated: false });
- const setupManifest = JSON.parse(await readFile(join(seed.root, 'rer-setup.json'), 'utf8'));
- const firstRunPath = join(seed.root, 'src/first-run.json');
- const title = setupManifest.title;
- const scenarios = [
-  { label: 'entered name matching the seed title', given: { name: title }, name: {}, expected: title, allowed: true },
-  { label: 'declared name default', given: {}, name: { default: 'Example company' }, expected: 'Example company', allowed: true },
-  { label: 'assumed name', given: {}, name: {}, expected: title, allowed: false },
- ];
- for (const { label, given, name, expected, allowed } of scenarios) await t.test(label, async () => {
-  await writeFile(firstRunPath, JSON.stringify({ takes: { website: {}, name }, requiresAny: [['website', 'name']] }));
-  await applyCompany({ root: seed.root, setupManifest, company: { given, fieldApplied: [] } }, {}, { step() {} });
-  const events = await seed.run(['deploy'], 4);
-  assert.match(events.find(event => event.event === 'error').message,
-   allowed ? /Production sign-in is not configured/ : /requires at least one of company\.website, company\.name/);
-  const { content } = JSON.parse(await readFile(firstRunPath, 'utf8'));
-  assert.equal(content.name, expected);
- });
-});
-
 test('rer deploy refuses missing production sign-in before building and accepts declared outbound settings', async t => {
+ // production dry run names the Worker before refusing a missing first-run answer
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  await writeFile(join(seed.root, 'src/first-run.json'), JSON.stringify({ takes: { website: {} } }));
+  const result = await seed.text(['deploy', '--dry-run'], 4);
+  const output = result.stderr;
+  assert.match(output, /Missing company\.website/);
+  assert.match(output.trimStart(), /^Worker: /);
+  await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
+ }
+ // a first-run group needs content even when an alternative declares a default
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
+  const firstRunPath = join(seed.root, 'src/first-run.json');
+  for (const content of [undefined, {}]) {
+   await writeFile(firstRunPath, JSON.stringify({ ...manifest, content }));
+   const result = await seed.run(['deploy'], 4);
+   assert.match(result.find(event => event.event === 'error').message, /requires at least one of company\.website, company\.open/);
+  }
+  await writeFile(firstRunPath, JSON.stringify({ ...manifest, content: { open: false } }));
+  const result = await seed.run(['deploy'], 4);
+  assert.match(result.find(event => event.event === 'error').message, /Production sign-in is not configured/);
+ }
+ // first-run preflight distinguishes a company name from the setup placeholder
+ {
+  const seed = await portabilityFixture(t, { generated: false });
+  const setupManifest = JSON.parse(await readFile(join(seed.root, 'rer-setup.json'), 'utf8'));
+  const firstRunPath = join(seed.root, 'src/first-run.json');
+  const title = setupManifest.title;
+  const scenarios = [
+   { label: 'entered name matching the seed title', given: { name: title }, name: {}, expected: title, allowed: true },
+   { label: 'declared name default', given: {}, name: { default: 'Example company' }, expected: 'Example company', allowed: true },
+   { label: 'assumed name', given: {}, name: {}, expected: title, allowed: false },
+  ];
+  for (const { label, given, name, expected, allowed } of scenarios) await t.test(label, async () => {
+   await writeFile(firstRunPath, JSON.stringify({ takes: { website: {}, name }, requiresAny: [['website', 'name']] }));
+   await applyCompany({ root: seed.root, setupManifest, company: { given, fieldApplied: [] } }, {}, { step() {} });
+   const events = await seed.run(['deploy'], 4);
+   assert.match(events.find(event => event.event === 'error').message,
+    allowed ? /Production sign-in is not configured/ : /requires at least one of company\.website, company\.name/);
+   const { content } = JSON.parse(await readFile(firstRunPath, 'utf8'));
+   assert.equal(content.name, expected);
+  });
+ }
  const seed = await portabilityFixture(t, { generated: false });
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false',...args], {cwd:seed.root,stdio:'pipe'});
  git('init','-q');git('add','package.json');git('commit','-qm','fixture');

@@ -56,6 +56,12 @@ Signed: Run Edit Run fleet, 2026-12-02.
 
 - SQLite keeps a trigger's table name as written (`ON OA_Operators`) and matches it to the table regardless of case. Such a trigger was never dropped during a restore and could fire on the staff hold. It is now dropped and restored with the rest.
 
+### A production deploy honours what a seed's first-run.json declares
+
+- rer deploy's first-run preflight now refuses by name only what is truly required. Optional inputs (`optional: true`, `required: false`) and inputs with a declared default no longer block a deploy. A `requiresAny` group (Spool names its first project from the product, the website or the company name) is satisfied by any one member that setup wrote into the content. A default counts only once setup has written it.
+- A company name the owner typed counts even when it matches the seed's title, and a declared name default is not shadowed by the setup placeholder. A refused dry run names the Worker first and leaves the build output untouched.
+- `rer clone` with an invalid seed no longer leaves the destination folder occupied.
+
 ## 0.2.176
 
 Signed: Run Edit Run fleet, 2026-12-02.
