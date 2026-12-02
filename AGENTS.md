@@ -90,10 +90,12 @@ the signed-in import door when bringing records in.
 To prove a deployed tool's mail once, run `rer signin --mail` from the checkout that
 deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in
 mail and prints the tool's answer (`rer signin` alone prints a one-time link without mail).
-For your own proof session after the owner's sign-in mail has gone out, use `rer signin`
-without `--mail`: it writes a separate one-time grant, sends no mail and leaves the owner's
-mailed link unused and valid. If it fails, its message names the Cloudflare call, HTTP status
-and Cloudflare's error, or says no Cloudflare answer came and gives the local error.
+To see a deployed tool's signed-in pages yourself, use `rer signin --as operator`: a
+one-time link for a member account rer keeps for agents, never the owner, that opens the app
+past the owner's first run and leaves the owner's /setup and mailed link untouched (`--as EMAIL`
+takes an existing active member). `rer signin` without `--as` or `--mail` is the owner's own
+link. If either fails, its message names the Cloudflare call, HTTP status and Cloudflare's
+error, or says no Cloudflare answer came and gives the local error.
 
 Stop `dev` with `rer dev --stop` or Ctrl-C before running
 `verify` or `build`. Stop `preview` with `rer preview --stop`

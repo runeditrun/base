@@ -831,7 +831,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "9c040d7ff078a26edc2623f19b62bd7d4638e15bbf6cd7f11311323231e38415"
+      "sha256": "dd4c3ea115be2a7da7a9dd5862ee5a9356f3f43fc6414f97084a0058f9bda594"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1427,7 +1427,7 @@
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
-      "sha256": "4132cde0ca2720a9928d8f083b38e8ec18cd9ba237640f05f7d02e26f68ef7e8"
+      "sha256": "7668806dcb43346922cf9c2222212eb63d41a222a7cd4f88665569e8268cb904"
     },
     "cli/site-bindings.mjs": {
       "source": "cli/site-bindings.mjs",
@@ -2987,7 +2987,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "952985ff3889ca19b6066fa82e3991a372edaec71e05a3b6491a8a7ea68e3ccc"
+      "sha256": "69f3fc1526ef1f1c72f8bad265bf53f8e754256686df6b8039043ad1fbe27053"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3065,6 +3065,10 @@
       "source": "modules/deploy-kit/mail-inputs.mjs",
       "sha256": "995d532cdcbd1396894bd5ca4ddc4198138221fe8e9d49d881a48be084f84c02"
     },
+    "modules/deploy-kit/member-signin.mjs": {
+      "source": "modules/deploy-kit/member-signin.mjs",
+      "sha256": "de9ad8811381e39a7478733f272a9a0560e49114d29666faa010da9942b87a38"
+    },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
       "sha256": "2834fd2a1bb35c000acb4749e53410a865946924d382cbd1e94221797afc1def"
@@ -3087,7 +3091,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "93b489309a4d300ff419e1afd2884bbf258f48a8032ec7cb10f4d6ae2fe9a17a"
+      "sha256": "789731810ef004f2240003c82537cdbc5c0852ee17624ca479e76c1e98762b3b"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3115,7 +3119,7 @@
     },
     "modules/deploy-kit/owner-signin.mjs": {
       "source": "modules/deploy-kit/owner-signin.mjs",
-      "sha256": "4791a8259298402ace2763f8e98a1680d986787203f0d87f4f06964823a3913f"
+      "sha256": "5541c0bb8a6d7e0731ea82a35d4e47b4af265ff89d8ed995f902aea1e7dfb59f"
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
