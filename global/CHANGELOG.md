@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.178
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### One rer home per folder for the whole session, sandbox or not
+
+- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in the `.rer-home` that `--cache` names, from the first command on. npx passes that path on as `npm_config_cache`, and the folder holding it must be the current folder or one above it. Before, the first command, `business connect` included, used `~/.rer`. A later command with `RER_HOME` set then marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
+- A `.rer-home` this command's `--cache` did not name is never taken, and a home rer already made at or above the current folder still comes first. A named `.rer-home` holding anything besides `npm/` is refused in plain words, as inside the sandbox.
+- A pairing 0.2.176 or earlier left in `~/.rer/business`, made in that folder or below it, is read where it is when the folder's `.rer-home` holds none, and rer says so on stderr. The credential is never copied into the folder, and no one approves the computer twice. A pairing made from another folder stays with that folder.
+
+### An archive from an installation whose first run applied restores again
+
+- `rer_first_run`, the first-run door's marker table (rer 0.2.174 on), is now installation bookkeeping beside `rer_demo`. Before, `rer export` carried it, and `rer import` into an empty installation refused with `schema_mismatch` (Pane 0.1.2's proof install). Old archives restore too.
+
+### A checkout under a dot folder runs, and a stale pin there is refused up front
+
+- A checkout in a private dot folder (such as `.rer/`) may import a file from elsewhere in the same container, so Base's own default seed under `.rer/base` sets up.
+- `rer setup`, `rer dev` and `rer demo` stop at once (exit 4) with the exact `mv` to run when a seed under a dot folder pins rer older than 0.2.167, whose own runtime cannot serve it (Balm 0.2.1 on 0.2.140 failed with "Failed to load url /src/server.dev.ts").
+
+### Exited processes count as exited in containers and CI without an init
+
+- On Linux, a child that has exited but not been reaped (a zombie) now counts as gone throughout rer's job queue, cancellation and process custody, including restricted process-table reads and racing procfs snapshots. Before, a container or CI runner without an init kept rer waiting on processes that had already exited.
+
+### Guarded set-up runs faster
+
+- A guarded `npx` run starts the seed's pinned rer directly, with one job slot per checkout, and reuses a staged Chromium only after checking it. Three seeds' setup, dry run and preview took 269.5 s instead of 675.6 s.
+- npx's chosen Node interpreter is respected, and grant preparation refuses blocked private metadata.
+
 ## 0.2.177
 
 Signed: Run Edit Run fleet, 2026-12-02.
@@ -36,12 +64,6 @@ Signed: Run Edit Run fleet, 2026-12-02.
 - A restore put its staff hold (the `oa_invitation_cancellations` marker) in the same batch as the restored rows, after the restored tables' triggers were back on, so the seed's own member lifecycle triggers fired on it. On Vector the restore dropped every restored teammate's subscriptions (0 of 1 kept).
 - The hold now lands before the restored tables' triggers are re-enabled. It advances the authority version of the operators it makes inactive without running member lifecycle effects. Vector now keeps 1 of 1.
 - A seed that keeps its own destination-only staff approval can declare `restoredStaffAdmission: 'seed'` in its local portability policy to keep the archived operator rows intact. Its restore commit must then hold restored staff before they can get credentials.
-
-### One rer home per folder for the whole session, sandbox or not
-
-- `npx -y --cache .rer-home/npm @runeditrun/rer ...` run outside Codex's sandbox (Codex with Full access, a plain terminal) now keeps rer in the `.rer-home` that `--cache` names, from the first command on. npx passes that path on as `npm_config_cache`, and the folder holding it must be the current folder or one above it. Before, the first command, `business connect` included, used `~/.rer`. A later command with `RER_HOME` set then marked `.rer-home`, so every call after it read there, found no pairing, and the agent asked the owner to approve it again.
-- A `.rer-home` this command's `--cache` did not name is never taken, and a home rer already made at or above the current folder still comes first. A named `.rer-home` holding anything besides `npm/` is refused in plain words, as inside the sandbox.
-- A pairing 0.2.176 or earlier left in `~/.rer/business`, made in that folder or below it, is read where it is when the folder's `.rer-home` holds none, and rer says so on stderr. The credential is never copied into the folder, and no one approves the computer twice. A pairing made from another folder stays with that folder.
 
 ### rer's sockets live in a private folder, and a path that cannot fit is said in plain words
 
