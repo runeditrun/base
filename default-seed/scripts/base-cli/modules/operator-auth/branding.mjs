@@ -53,7 +53,7 @@ export function publicLogoUrl(value) {
   if (typeof value !== 'string' || !value.startsWith('https://') || value.length > 2048) return;
   try {
     const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+    if (url.protocol === 'https:' && /^[a-z0-9.-]+$/.test(url.hostname) && !url.username && !url.password) return url.href;
   } catch {}
 }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.178-dev.g5b2a598e",
+  "cliVersion": "0.2.178-dev.g3cbe49f7",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4811,7 +4811,7 @@
     },
     "modules/operator-auth/branding.mjs": {
       "source": "modules/operator-auth/branding.mjs",
-      "sha256": "fa52fe74d2025cd44b50be17d72bfaf7b5f13c622f09ba58735c0ad147e00733"
+      "sha256": "b783f4b8268de4cc29fec3be940f937d4be4861943dc9557ca34fa7d0208243f"
     },
     "modules/operator-auth/business-settings.mjs": {
       "source": "modules/operator-auth/business-settings.mjs",
