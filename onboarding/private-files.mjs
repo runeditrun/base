@@ -32,7 +32,7 @@ export async function privateDirectory(root, parts) {
 }
 
 async function privateFile(path, flags, action) {
- const handle = await open(path, flags | constants.O_NOFOLLOW, 0o600);
+ const handle = await open(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
  try {
   const stat = await handle.stat();
   requireOwner(stat, path);

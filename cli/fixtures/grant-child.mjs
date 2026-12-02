@@ -27,6 +27,13 @@ async function metadataChecks(root, env, command, pkg, checkout) {
   worker('../../modules/job-queue/config.mjs', `await assert.rejects(lib.configuration({ env: ${JSON.stringify(env)} }), /regular file/)`),
  ]);
  assert.deepEqual(fifo.map(result => result.status), ['fulfilled', 'fulfilled', 'fulfilled'], 'nonregular metadata must not block before the lease timer starts');
+ await unlink(operations);
+ await writeFile(operations, JSON.stringify({ version: 2, seedContract: {} }));
+ await unlink(config);
+ const ignore = join(checkout, '.seed', '.gitignore');
+ await unlink(ignore);
+ await execute('mkfifo', [ignore]);
+ await worker('../business/checkout-jobs.mjs', `await assert.rejects(lib.scopeCheckoutJobs(${JSON.stringify(['setup', '--cwd', checkout])}, ${JSON.stringify(env)}), /private file/)`);
 }
 
 export async function grantChildChecks(root) {
