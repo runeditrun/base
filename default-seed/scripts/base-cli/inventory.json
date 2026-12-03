@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.ge43c836c",
+  "cliVersion": "0.2.190-dev.g13646784",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -963,7 +963,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "815c85af37bfb263b043ac415e869d2529cac47a727998bbc7a3dcc79c95314c"
+      "sha256": "22259604a9e474643224a41c6f686a368a510b1bc12bbe114be7c30b8475ad83"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1031,7 +1031,7 @@
     },
     "cli/deploy-settings.mjs": {
       "source": "cli/deploy-settings.mjs",
-      "sha256": "82fb08de7c1363aff103cdbecbfefa10818d822f0fc470334d31b5883eb9b87d"
+      "sha256": "c4fca9b73c8fe3af62f6fd2d9961c75e15d76941ad9044fda75805893003cbcf"
     },
     "cli/deploy-setup.mjs": {
       "source": "cli/deploy-setup.mjs",
@@ -3271,7 +3271,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "c8044b9c0d53e3c3b79bfa838ffa1ca52f75ad8f65ffc83794f91d8681dafc12"
+      "sha256": "7510cca72071820cf95f8d3ed818d5a8e7bbf4dcc71567a4dc05c425824da23e"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",

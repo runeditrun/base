@@ -4,9 +4,9 @@ import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
-import { pairingInputs } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { savedPairing } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
-import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
+import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
 import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
 import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs';
 import { postalAddressLine } from './setup-postal-address.mjs';
@@ -123,8 +123,10 @@ async function runWithDeployEnvironment(project, options, out, run) {
  const declared = await declaredSettings(project), kinds = await settingKinds(declared);
  if (declared.declaration && project.adapter?.deploy?.managesHostedOwner &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
-  const kept = pairingInputs(await savedSecrets(project.root, options.environment ?? 'production'));
-  for (const [name, value] of Object.entries(kept)) if (env[name] === undefined) env[name] = value;
+  const file = savedSecretsFile(options.environment ?? 'production');
+  const { fill, blank } = savedPairing(env, await savedSecrets(project.root, options.environment ?? 'production'));
+  if (blank.length) throw refuse(`${blank.join(', ')} ${blank.length > 1 ? 'are' : 'is'} empty in the environment or --env-file, and ${file} keeps this environment's Business pairing. Remove the empty ${blank.length > 1 ? 'settings' : 'setting'} to keep the pairing, or remove the pairing from ${file} to deploy without it. Nothing was built or uploaded.`);
+  Object.assign(env, fill);
  }
  await applyPublicAssignments(env, options, declared.declaration ?? {}, declared.setupManifest);
  const redaction = createRedaction();

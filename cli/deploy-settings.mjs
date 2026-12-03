@@ -1,13 +1,13 @@
 import { shared } from './shared.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
-import { ownerPairingSettings } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { importDoor, pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 // What a deployment's declaration says each value is. A value prints in full only
 // when the declaration names it a non-secret setting: a declared var, the origin
 // variable and its setting, a setup field that is not a secret, or a name in
 // "publicSettings". Secret transport alone does not make an explicitly public
-// setting private. Credential bindings, private setup fields, Business pairing
-// settings and undeclared --env-file values stay redacted.
+// setting private. Credential bindings, private setup fields, a Business pairing's
+// trust and undeclared --env-file values stay redacted; the import door's on/off shows.
 const PRIVATE_KEYS = ['CLOUDFLARE_ACCOUNT_ID'];
 // What a Business's mail.sender hands every tool, whole. A seed that does not text or take subscribers does not declare
 // TEXT_RELAY_URL or MAIL_SUBSCRIBE_SITE_KEY: an agent writes the answer as given, and these stay redacted without a notice.
@@ -24,10 +24,10 @@ export async function settingKinds({ declaration = {}, setupManifest } = {}) {
  const publicTransport = new Set([...names(declaration.publicSettings), ...fields.filter(field => field?.kind === 'select').map(field => field.name)]);
  const publicBindings = secrets.filter(item => publicTransport.has(item?.binding) &&
   [item.binding, item.environment].every(name => name && !privateFields.has(name) && !credentialName(name)));
- const secret = new Set([...privateFields, ...ownerPairingSettings, ...secrets.filter(item => !publicBindings.includes(item)).flatMap(item => [item?.binding, item?.environment])].filter(Boolean));
- const open = new Set([...Object.keys(declaration.vars ?? {}), declaration.originVar, declaration.publicOriginSetting, ...names(declaration.publicSettings), ...fields.filter(field => field?.kind !== 'secret').map(field => field?.name), ...publicBindings.flatMap(item => [item.binding, item.environment])].filter(name => name && !secret.has(name)));
+ const secret = new Set([...privateFields, ...pairedBindings, ...secrets.filter(item => !publicBindings.includes(item)).flatMap(item => [item?.binding, item?.environment])].filter(Boolean));
+ const open = new Set([...Object.keys(declaration.vars ?? {}), importDoor, declaration.originVar, declaration.publicOriginSetting, ...names(declaration.publicSettings), ...fields.filter(field => field?.kind !== 'secret').map(field => field?.name), ...publicBindings.flatMap(item => [item.binding, item.environment])].filter(name => name && !secret.has(name)));
  // Public names never exempt a credential-shaped value from masking.
- const shown = (key, value) => open.has(key) && !ownerPairingSettings.includes(key) && typeof value === 'string' && !credentialValue(value);
+ const shown = (key, value) => open.has(key) && !pairedBindings.includes(key) && typeof value === 'string' && !credentialValue(value);
  return {
   shown,
   // The values to keep out of output, from every key that is not shown.
