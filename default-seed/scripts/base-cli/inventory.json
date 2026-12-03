@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.185-dev.gee68a3c7",
+  "cliVersion": "0.2.185-dev.g4d10be71",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -999,7 +999,7 @@
     },
     "cli/deploy-plan.mjs": {
       "source": "cli/deploy-plan.mjs",
-      "sha256": "179d7be3b52d864fda5f0bed58a591f081fb60bd6e54d2636daef3f2f053e863"
+      "sha256": "993a9c82545004f163903a0b11beda3d041cea2ad02c556cd0b6e66fa9a665d2"
     },
     "cli/deploy-policy.mjs": {
       "source": "cli/deploy-policy.mjs",
@@ -1043,7 +1043,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "2d897a30d6fcf6c80346df0c7b7c797569ffb8bccc85eb924a267d20be639fea"
+      "sha256": "2fafa7706381f18c81330f3fb71cb935f071edd33ffc3a65a3c554e9e5594571"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
