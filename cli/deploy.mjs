@@ -32,7 +32,7 @@ import { keptSecrets, keepSecrets, forgetSecrets } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
-import { deployPlanLines } from './deploy-plan.mjs';
+import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
@@ -130,7 +130,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   let step = 'deploy', deployed;
   try {
    if (options.dryRun) {
-    const {plan} = await owner('local-plan');
+    const plan = withSecretSources((await owner('local-plan')).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
     store.report(`Deploy plan: ${JSON.stringify(plan)}`, { logOnly: true });
     for (const line of deployPlanLines(plan, declaration)) store.report(line);
     store.report(`Full plan: repeat this command with --json.${store.logPath ? ` Redacted capture log: ${relative(root, store.logPath)}` : ''}`);
