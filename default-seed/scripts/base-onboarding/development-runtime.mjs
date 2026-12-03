@@ -2,6 +2,7 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {developmentFileScope} from './development-file-scope.mjs';
+import {unchangedSettingsEvents} from './development-settings-events.mjs';
 
 // Bind first, then announce the actual application listener over the private
 // parent channel. No free-port probe is released before Vite binds.
@@ -23,6 +24,7 @@ const args=process.argv.slice(2),port=Number(args[args.indexOf('--port')+1]);
 const server=await createServer({
  plugins:[
   developmentFileScope(projectDirectory),
+  unchangedSettingsEvents(projectDirectory),
   {name:'rer:dev-startup-context',configResolved(config){configFile=config.configFile;}},
  ],
  server:{host:'127.0.0.1',port,strictPort:true},

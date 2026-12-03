@@ -93,7 +93,11 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "37178fc8992497941267bacde1f54911a3aff206322f58ab1fc6d1d5fce552a8"
+      "sha256": "b7c1ad52fd029722fe3c02d2a1a044c9853cbb082899a7a471e9e3f879f887c8"
+    },
+    "development-settings-events.mjs": {
+      "source": "onboarding/development-settings-events.mjs",
+      "sha256": "4a03612c35f76c5d5e62ae990eb764e55a3f725d66b2d75b91f1785479b90a20"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
