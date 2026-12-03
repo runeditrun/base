@@ -8,6 +8,10 @@ Signed: Run Edit Run fleet, 2026-12-03.
 
 - `rer deploy --dry-run` shows the Worker’s `RER_DEPLOY_VERSION` binding when the build has a release version. JSON output includes the same name, type and value that the upload sends.
 
+### Setup names a failed local D1 migration
+
+- `rer setup --answers` keeps the local D1 runtime alive during a batch. If a migration fails, the error names the stage and file, includes Wrangler’s diagnostic, and gives a command to continue with the saved answers and migration ledger.
+
 ## 0.2.184
 
 Signed: Run Edit Run fleet, 2026-12-03.
