@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.187-dev.g17df03ca",
+  "cliVersion": "0.2.187-dev.gb86ec435",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4139,7 +4139,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "dd6ccb3069ff0c8bb29a82bd408bd8fa4a030fee230bd39433b05dc728a025bc"
+      "sha256": "d2d77c18006654d8c47603b91df741ca2192e27faf046e48254a7ea83bc4b626"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4163,7 +4163,7 @@
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
-      "sha256": "14369d487e32f06de65b9cada699b962fdc1cf6aa50acf3405da546c3b1cf32b"
+      "sha256": "8021ee904f0099331b35cfcbbd4cf7f129735389ddf7fe3306f2b88701a5e9db"
     },
     "modules/import-kit/src/door/uploads.ts": {
       "source": "modules/import-kit/src/door/uploads.ts",
