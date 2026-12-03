@@ -1,4 +1,4 @@
-import { commandDiagnostic, retainStartupFailure } from './command-diagnostic.mjs';
+import { commandDiagnostic, installerLogs, retainStartupFailure } from './command-diagnostic.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, writeFile, rm, stat, access, symlink } from 'node:fs/promises';
@@ -99,7 +99,7 @@ export async function fixture(kind,t) {
    const reasons=child.stdoutText.split('\n').flatMap(line=>{
     try{const row=JSON.parse(line);return row.event==='error'?[`${row.code}: ${row.message}`]:[];}catch{return [];}
    });
-   const installLog=await readFile(join(root,'.seed/installer/install.log'),'utf8').catch(()=>'');
+   const installLog=await installerLogs(root);
    await retainStartupFailure(root, child);
    diagnostic=[...reasons,child.stderrText.slice(-2500),...installLog.split('\n').filter(line=>/error TS|ERROR|Error|ERR_PNPM|HTTP [45]|did not|First owner|already claimed|sign-in|health status|not ok|ENOENT|failureType:/.test(line)).slice(-20)].join('\n').replace(/https?:\/\/\S+/g,'[URL]');
    t.diagnostic(diagnostic);

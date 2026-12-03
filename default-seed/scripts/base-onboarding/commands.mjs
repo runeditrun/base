@@ -16,8 +16,8 @@ import { labels } from './adapter-labels.mjs';
 import { miniflareReuseEnv } from './miniflare-reuse.mjs';
 import { isWranglerQuery, wranglerQueryView, viteDiagnosticsView, archiveReceiptView } from './command-diagnostics-view.mjs';
 
-export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,onLocalMigrationFailure,filterViteWarnings=false,filterArchiveReceipts=false}={}) {
- const logPath=join(directory,'install.log'), log=await openPrivateLog(logPath);
+export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,onLocalMigrationFailure,filterViteWarnings=false,filterArchiveReceipts=false,logName='install.log'}={}) {
+ const logPath=join(directory,logName), log=await openPrivateLog(logPath);
  let policy=queuePolicy?await commandPolicy().catch(async error=>{
   await log.close().catch(()=>{});
   throw error;

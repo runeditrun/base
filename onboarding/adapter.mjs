@@ -216,6 +216,16 @@ export async function defaultHealth(url, signal) {
  return { ready: status === 'ok', status: response.status, message: `HTTP ${response.status}; health status ${status === 'ok' ? 'ok' : 'not ok'}` };
 }
 
+const hasLocalState = root => access(join(root, '.wrangler/state')).then(() => true, () => false);
+// Under heavy load or right after restoring local D1 state, workerd can drop
+// Miniflare's loopback control socket during @cloudflare/vite-plugin's
+// configureServer before Vite ever binds or handles a request.
+function transientRuntimeStartupDrop(prior) {
+ const text = [prior?.message, ...(prior?.step?.output ?? [])].filter(Boolean).join('\n');
+ return /(?:UND_ERR_SOCKET|SocketError:\s*other side closed|ERR_RUNTIME_FAILURE|\b(?:ECONNRESET|EPIPE)\b)/.test(text)
+  && /(?:Vite startup failed|fetch failed|Workers runtime failed)/i.test(text);
+}
+
 async function start(context, hooks) {
  const { store, onApp, signal } = context;
  const urlPort=Number(new URL(context.origin).port||80);
@@ -229,102 +239,116 @@ async function start(context, hooks) {
  const reportProbe=()=>context.onStartupPhase?.('ready probe',`Checking GET ${probeUrl}.`);
  if(runtimePortHandshake)reportBind(0);
  if (hooks.guard) await hooks.guard(context);
- let child;
- try { child = store.spawn(labels.start, command, args, { cwd: context.root, signal, ...spawnOptions }); } catch (error) {
-  if (signal?.aborted) throw error;
-  throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
- }
- let announcement,detectedMismatch,lastStatus;
- // Keep context after the number: conservative redaction treats a trailing
- // credential prefix as private even when it happens to be an ordinary port.
- const mismatch=port=>({fatal:detectedMismatch=`the application listened on port ${port} but the CLI expected ${expectedPort} for the runtime listener`});
- const announced=message=>{
-  if(message?.type==='rer-listening')announcement=message;
-  if(message?.type==='rer-startup-phase'&&message.phase==='build')context.onStartupPhase?.('build','Preparing the Vite configuration and application modules.');
-  if(message?.type==='rer-startup-phase'&&message.phase==='bind')reportBind(runtimePortHandshake?0:expectedPort);
- };
- child.on('message',announced);
  // Only explicit application bindings are candidates for a port mismatch. A
  // descendant's open socket alone says nothing about its protocol or purpose.
  const declaredPorts=new Set([spawnOptions.env?.RER_RUNTIME_PORT,...args.flatMap((arg,index)=>arg==='--port'?[args[index+1]]:arg.startsWith('--port=')?[arg.slice(7)]:[])].filter(value=>/^\d+$/.test(String(value))).map(Number).filter(port=>port>0&&port<=65535));
- context.app = child;
- await onApp(child);
  const readinessLabel=runtimePortHandshake?`${labels.start} (waiting for the bound internal listener or GET ${probeUrl})`:`${labels.start} (expected internal port ${expectedPort}; GET ${probeUrl})`;
- const ownedPorts=async()=>{
-  try{return await listenerPorts(child.pid);}
-  catch(error){throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
- };
  // A seed can use the managed IPC handshake without developmentTarget's
  // options (Uptime does). Give that real listener/health journey the same
  // first-run budget, including Vite dependency optimization.
  const readinessTimeoutMs=timeoutMs??(runtimePortHandshake?900000:60000),readinessStarted=performance.now();
  if(runtimePortHandshake)store.report('Waiting for the application server to finish starting; first launch may optimize dependencies.');
- try {
-  await store.waitForReady(readinessLabel, child, async probeSignal => {
-   if(runtimePortHandshake){
-    if(!announcement)return {ready:false,message:'Waiting for the application listener handshake'};
-    const {port,requestedPort}=announcement;
-    if(!Number.isInteger(port)||port<1||port>65535)return {fatal:'The application reported an invalid listener port.'};
-    if(requestedPort!==0)return mismatch(port);
-    if(context.runtimePort!==port){
-     const ownership=await listenerOwnership(child.pid,port,'127.0.0.1',inspectionContext({port,signal:probeSignal,budgetMs:3000}));
-     if(ownership.status!=='owned')return {fatal:'The application listener handshake did not identify an owned socket.'};
-     context.setRuntimePort(port);context.runtimePort=port;expectedPort=port;
-    }
-   }
-   reportProbe();
-   let result;
-   try { result=await (ready??hooks.health??defaultHealth)(url.href,probeSignal,context); }
-   catch(error){
-    if(probeSignal.aborted)throw error;
-    const code=error.cause?.code??error.code;
-    result={ready:false,message:`Health request failed${/^(?:E[A-Z0-9_]+|UND_ERR_[A-Z0-9_]+)$/.test(code??'')?` (${code})`:''}`};
-   }
-   if(!probeSignal.aborted&&Number.isInteger(result?.status)&&result.status>=100&&result.status<=599)lastStatus=result.status;
-   if(result===true||result?.ready===true)return result;
-   // Diagnose an explicit misbinding through socket custody, never HTTP. In
-   // particular, workerd's auxiliary RPC sockets must not receive /health while
-   // Vite is still starting. A runtime announcement can identify its application
-   // socket even when workerd itself serves it (the production target).
-   const candidates=[...declaredPorts].filter(port=>port!==expectedPort);
-   if(candidates.length){
-    const inspection=inspectionContext({signal:probeSignal,budgetMs:3000});
-    const ports=await listenerPorts(child.pid,inspection);
-    if(!ports.includes(expectedPort))for(const port of candidates.filter(port=>ports.includes(port))){
-     const ownership=await listenerOwnership(child.pid,port,'127.0.0.1',inspection);
-     if(ownership.status!=='owned')continue;
-     const name=await processName(ownership.pid,inspection);
-     if(/^workerd(?:[.-]|$)/i.test(name)&&!(announcement?.port===port&&announcement.requestedPort===port))continue;
-     return mismatch(port);
-    }
-   }
-   return result;
-  }, { signal, timeoutMs: readinessTimeoutMs, ...(softAfterMs ? { softAfterMs } : {}), ...(intervalMs ? { intervalMs } : {}) });
- } catch (error) {
-  if (signal?.aborted) throw error;
-  if(detectedMismatch){reportBind(expectedPort);throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
-  if(runtimePortHandshake&&!announcement){
-   const prior=approvedFailure(error);
-   const message=`No managed listener was announced after ${Math.round(performance.now()-readinessStarted)} ms (allowed ${readinessTimeoutMs} ms). Check the runtime startup output in the log below, correct the startup error, then run ${rerInvocation()} ${context.verb??'setup'} again.`;
-   throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:commandFailure(`${message}\n${prior?.message??readinessLabel}`,prior??{})}),{cause:error});
+ const maxAttempts=runtimePortHandshake?3:1;
+ let child,announcement,detectedMismatch,lastStatus;
+ // Keep context after the number: conservative redaction treats a trailing
+ // credential prefix as private even when it happens to be an ordinary port.
+ const mismatch=port=>({fatal:detectedMismatch=`the application listened on port ${port} but the CLI expected ${expectedPort} for the runtime listener`});
+ const ownedPorts=async()=>{
+  try{return await listenerPorts(child.pid);}
+  catch(error){throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
+ };
+ for(let attempt=0;attempt<maxAttempts;attempt++){
+  announcement=undefined;detectedMismatch=undefined;lastStatus=undefined;
+  try { child = store.spawn(labels.start, command, args, { cwd: context.root, signal, ...spawnOptions }); } catch (error) {
+   if (signal?.aborted) throw error;
+   throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
   }
-  const ports=await ownedPorts().catch(inspectionError=>{
-   if(signal?.aborted||!context.onStartupPhase)throw inspectionError;
-   return [];
-  });
-  if(context.onStartupPhase||ports.length){
-   let diagnosis;
-   try { diagnosis=await startOriginDiagnostic(context,hooks,child,health,ready); }
-   catch (diagnosticError) { if(signal?.aborted)throw diagnosticError; }
-   const bound=runtimePortHandshake||ports.includes(expectedPort)||lastStatus!==undefined&&lastStatus!==503;
-   if(!bound)reportBind(expectedPort);
-   const listener=ports.length?`Application listened on port ${ports.join(', ')}.`:bound?'':`No owned listener was found on port ${expectedPort}.`;
-   const status=lastStatus===undefined?'no HTTP response':`HTTP ${lastStatus}`;
-   const message=store.redact(diagnosis??`${listener?listener+' ':''}Readiness failed for GET ${probeUrl} through expected internal port ${expectedPort}. Last status: ${status}.`);
-   store.report(message);const prior=approvedFailure(error);error=Object.assign(commandFailure(`${prior?.message??readinessLabel}\n${message}`,prior??{}),{cause:error});
-  }
-  throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
- } finally { child.removeListener('message',announced); }
+  const announced=message=>{
+   if(message?.type==='rer-listening')announcement=message;
+   if(message?.type==='rer-startup-phase'&&message.phase==='build')context.onStartupPhase?.('build','Preparing the Vite configuration and application modules.');
+   if(message?.type==='rer-startup-phase'&&message.phase==='bind')reportBind(runtimePortHandshake?0:expectedPort);
+  };
+  child.on('message',announced);
+  context.app = child;
+  await onApp(child);
+  const remainingMs=Math.max(1000,readinessTimeoutMs-Math.round(performance.now()-readinessStarted));
+  try {
+   await store.waitForReady(readinessLabel, child, async probeSignal => {
+    if(runtimePortHandshake){
+     if(!announcement)return {ready:false,message:'Waiting for the application listener handshake'};
+     const {port,requestedPort}=announcement;
+     if(!Number.isInteger(port)||port<1||port>65535)return {fatal:'The application reported an invalid listener port.'};
+     if(requestedPort!==0)return mismatch(port);
+     if(context.runtimePort!==port){
+      const ownership=await listenerOwnership(child.pid,port,'127.0.0.1',inspectionContext({port,signal:probeSignal,budgetMs:3000}));
+      if(ownership.status!=='owned')return {fatal:'The application listener handshake did not identify an owned socket.'};
+      context.setRuntimePort(port);context.runtimePort=port;expectedPort=port;
+     }
+    }
+    reportProbe();
+    let result;
+    try { result=await (ready??hooks.health??defaultHealth)(url.href,probeSignal,context); }
+    catch(error){
+     if(probeSignal.aborted)throw error;
+     const code=error.cause?.code??error.code;
+     result={ready:false,message:`Health request failed${/^(?:E[A-Z0-9_]+|UND_ERR_[A-Z0-9_]+)$/.test(code??'')?` (${code})`:''}`};
+    }
+    if(!probeSignal.aborted&&Number.isInteger(result?.status)&&result.status>=100&&result.status<=599)lastStatus=result.status;
+    if(result===true||result?.ready===true)return result;
+    // Diagnose an explicit misbinding through socket custody, never HTTP. In
+    // particular, workerd's auxiliary RPC sockets must not receive /health while
+    // Vite is still starting. A runtime announcement can identify its application
+    // socket even when workerd itself serves it (the production target).
+    const candidates=[...declaredPorts].filter(port=>port!==expectedPort);
+    if(candidates.length){
+     const inspection=inspectionContext({signal:probeSignal,budgetMs:3000});
+     const ports=await listenerPorts(child.pid,inspection);
+     if(!ports.includes(expectedPort))for(const port of candidates.filter(port=>ports.includes(port))){
+      const ownership=await listenerOwnership(child.pid,port,'127.0.0.1',inspection);
+      if(ownership.status!=='owned')continue;
+      const name=await processName(ownership.pid,inspection);
+      if(/^workerd(?:[.-]|$)/i.test(name)&&!(announcement?.port===port&&announcement.requestedPort===port))continue;
+      return mismatch(port);
+     }
+    }
+    return result;
+   }, { signal, timeoutMs: remainingMs, ...(softAfterMs ? { softAfterMs } : {}), ...(intervalMs ? { intervalMs } : {}) });
+   break;
+  } catch (error) {
+   if (signal?.aborted) throw error;
+   if(detectedMismatch){reportBind(expectedPort);throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:error}),{cause:error});}
+   if(runtimePortHandshake&&!announcement){
+    const prior=approvedFailure(error);
+    if(attempt+1<maxAttempts&&transientRuntimeStartupDrop(prior)){
+     await store.stop(child);
+     context.app=undefined;
+     store.report('The local Workers runtime closed its startup connection before listening; retrying startup with existing local state kept.');
+     await new Promise(resolve=>setTimeout(resolve,250));
+     if(signal?.aborted)throw error;
+     continue;
+    }
+    const kept=await hasLocalState(context.root)?' Existing local state in .wrangler/state was kept.':'';
+    const message=`No managed listener was announced after ${Math.round(performance.now()-readinessStarted)} ms (allowed ${readinessTimeoutMs} ms).${kept} Check the runtime startup output in the log below, correct the startup error, then run ${rerInvocation()} ${context.verb??'setup'} again.`;
+    throw Object.assign(installationFailure('command_failed',{step:'start',diagnostic:commandFailure(`${message}\n${prior?.message??readinessLabel}`,prior??{})}),{cause:error});
+   }
+   const ports=await ownedPorts().catch(inspectionError=>{
+    if(signal?.aborted||!context.onStartupPhase)throw inspectionError;
+    return [];
+   });
+   if(context.onStartupPhase||ports.length){
+    let diagnosis;
+    try { diagnosis=await startOriginDiagnostic(context,hooks,child,health,ready); }
+    catch (diagnosticError) { if(signal?.aborted)throw diagnosticError; }
+    const bound=runtimePortHandshake||ports.includes(expectedPort)||lastStatus!==undefined&&lastStatus!==503;
+    if(!bound)reportBind(expectedPort);
+    const listener=ports.length?`Application listened on port ${ports.join(', ')}.`:bound?'':`No owned listener was found on port ${expectedPort}.`;
+    const status=lastStatus===undefined?'no HTTP response':`HTTP ${lastStatus}`;
+    const message=store.redact(diagnosis??`${listener?listener+' ':''}Readiness failed for GET ${probeUrl} through expected internal port ${expectedPort}. Last status: ${status}.`);
+    store.report(message);const prior=approvedFailure(error);error=Object.assign(commandFailure(`${prior?.message??readinessLabel}\n${message}`,prior??{}),{cause:error});
+   }
+   throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
+  } finally { child.removeListener('message',announced); }
+ }
  // Another app can take the loopback port between the port check and the bind;
  // its /health would pass. Claim and sign in only against the process this
  // setup started.

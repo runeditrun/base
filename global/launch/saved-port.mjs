@@ -10,7 +10,8 @@ import { LaunchFailure } from './failure.mjs';
 import { describeCheckout, devStarted, freePort, portTaken, setupNeeded } from './facts.mjs';
 import { localDefaults } from './local-defaults.mjs';
 import { launcherChosePort } from '../../cli/helper-port.mjs';
-import { claimPort, launchPath, savedPorts, setupState } from './state.mjs';
+import { launchPath, savedPorts, setupState } from './state.mjs';
+import { claimPort } from '../../cli/port-claim.mjs';
 import { runVerb } from './steps.mjs';
 
 const flagValue = (args, flag) => { const index = args.indexOf(flag); return index < 0 ? undefined : args[index + 1]; };

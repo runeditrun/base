@@ -9,11 +9,12 @@
 //   server.json   that server's PID and start time, and the process rer spawned
 //   stop.json     when rer dev --stop last ran: a launch requested before it stops
 //   pin-install.json  the process installing the checkout's pinned rer package
-import { appendFile, link, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ownStart, processInfo, replaced } from '../../modules/job-queue/processes.mjs';
+import { ownStart, processInfo } from '../../modules/job-queue/processes.mjs';
 import { serversDirectory } from '../registry.mjs';
 import { launchRedaction } from './capture.mjs';
+import { linkClaim, liveHolder as live } from '../../cli/port-claim.mjs';
 
 import { launchPath } from '../../cli/checkout-preparation.mjs';
 export { launchPath };
@@ -26,44 +27,11 @@ export async function launchDirectory(checkout, env = process.env) {
 
 async function readJson(path) { try { return JSON.parse(await readFile(path, 'utf8')); } catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return undefined; throw error; } }
 
-async function live(holder) {
- if (!holder?.pid) return false;
- const current = await processInfo(holder.pid);
- return Boolean(current && !current.zombie && !replaced(holder, current));
-}
-
 export async function liveWorker(directory) {
  const holder = await readWorker(directory);
  return await live(holder) ? holder : undefined;
 }
 export const readWorker = directory => readJson(join(directory, 'worker.json'));
-
-// A claim file is written to a private file first and hard-linked into place,
-// so it appears complete or not at all: a process finding it never reads a
-// half-written claim as a dead one and removes it. False when one is there.
-async function linkClaim(path, record) {
- const written = `${path}.${process.pid}`;
- await writeFile(written, JSON.stringify(record), { mode: 0o600 });
- try {
-  await link(written, path);
-  return true;
- } catch (error) { if (error.code !== 'EEXIST') throw error; return false; }
- finally { await rm(written, { force: true }); }
-}
-
-// A port chosen for a setup stays claimed while the process that chose it
-// lives, so two launches preparing at once never pick the same port.
-export async function claimPort(port, env = process.env) {
- const directory = join(serversDirectory(env), 'launches', 'ports'), path = join(directory, `${port}.json`);
- await mkdir(directory, { recursive: true, mode: 0o700 });
- const start = process.platform === 'linux' ? (await processInfo(process.pid)).start : ownStart;
- for (let attempt = 0; attempt < 2; attempt++) {
-  if (await linkClaim(path, { pid: process.pid, start })) return { release: async () => { if ((await readJson(path))?.pid === process.pid) await rm(path, { force: true }); } };
-  if (await live(await readJson(path))) return undefined;
-  await rm(path, { force: true });
- }
- return undefined;
-}
 
 // One pinned-package install per checkout at a time: two verbs started at once
 // after a pin change share it. claimPinInstall resolves to a release function

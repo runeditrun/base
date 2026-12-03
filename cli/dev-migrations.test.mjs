@@ -101,6 +101,13 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(refusedMail,/MAIL_PROVIDER[^]*none[^]*development/);
  assert.doesNotMatch(refusedMail,/undeclared|TEXT_RELAY_URL/);
  assert.deepEqual(refusedEvents.find(event=>event.code==='undeclared_setup_answer')?.names,['TEXT_RELAY_URL','MAIL_SUBSCRIBE_SITE_KEY']);
+ // A failed setup names its stage and cause, keeps its own log and gives the exact command that resumes it.
+ assert.match(refusedMail,/\nSetup stopped at stage answers: [^\n]*MAIL_PROVIDER/);
+ assert.match(refusedMail,/This attempt's output: \.seed\/installer\/setup-\S+\.log/);
+ assert.match(refusedMail,/resume with the same answers[^\n]*: cd [^\n]+? && [^\n]*rer\.mjs['"]? setup --answers hosted-mail-answers\.json --owner-email migration-owner@example\.test --non-interactive --json$/m);
+ const setupLogs=async()=>(await readdir(join(f.root,'.seed/installer'))).filter(name=>/^setup-.*\.log$/.test(name)).sort();
+ const [refusedLog]=await setupLogs();
+ assert.match(await readFile(join(f.root,'.seed/installer',refusedLog),'utf8'),/MAIL_PROVIDER[^]*Setup stopped at stage answers/);
  // A field for the company's own site (Uptime's site to watch) declares prefill company-website.
  await writeFile(manifestPath,JSON.stringify({...manifest,fields:[...manifest.fields,{name:'START_URL',label:'Your website',kind:'url',prefill:'company-website'}]}));
  const companyAnswers=join(f.root,'..','company-answers.json');
@@ -136,7 +143,10 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  for (const [resource, permission] of [['d1', 'D1: Edit'], ['r2', 'Workers R2 Storage: Edit'], ['kv', 'Workers KV Storage: Edit'], ['queues', 'Queues: Edit']]) {
   assert.equal(credentials.includes(permission), Boolean(declaration[resource]?.length), `setup token permissions follow the declared ${resource} resources`);
  }
- const setupLog = await readFile(join(f.root, '.seed/installer/install.log'), 'utf8');
+ const attempts = await setupLogs();
+ assert.equal(attempts.length, 2, 'the repeated setup kept the refused attempt\'s log and wrote its own');
+ assert.match(await readFile(join(f.root, '.seed/installer', attempts[0]), 'utf8'), /Setup stopped at stage answers/, 'the refused attempt\'s log was not replaced');
+ const setupLog = await readFile(join(f.root, '.seed/installer', attempts[1]), 'utf8');
  assert.ok((setupLog.match(/Migrations to be applied:/g) ?? []).length <= 1);
  assert.ok((setupLog.match(/│ name[^\n]*status/g) ?? []).length <= 1);
  const applied = setupLog.split('\n').find(line => line.startsWith('Applied local migrations:'));
@@ -178,9 +188,9 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const setup=await f.run(['setup','--owner-email','migration-owner@example.test','--non-interactive']);
  const setupText=setup.stdoutText+setup.stderrText;
  assert.doesNotMatch(setupText,/dynamic import cannot be analyzed|VITE_CONFIG_NATIVE_IGNORE_WARNING|vite:import-analysis/);
- const setupCapture=await readFile(join(f.root,'.seed/installer/install.log'),'utf8');
+ const setupCapture=await readFile(join(f.root,'.seed/installer',(await setupLogs()).at(-1)),'utf8');
  assert.match(setupCapture,/vite:import-analysis/,'source-import diagnostics remain in the redacted capture');
- assert.match(setupText,/Full output: \S*install\.log/);
+ assert.match(setupText,/Full output: \S*setup-\S+\.log/);
  assert.match(setupText,/MAIL_PROVIDER[^]*development/);
  assert.equal(await readFile(settingsPath,'utf8'),originalSettings,'repeat setup repairs mail without changing the owner or secrets');
  await f.run(['setup','--non-interactive','--json']);
@@ -303,5 +313,55 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.equal(failure.step.exitCode, 1);
  assert.match(failure.step.output.join('\n'), /missing_upgrade_table/);
  assert.ok(failure.step.continuation.includes(`--answers '${companyAnswers}' --non-interactive --json`));
+ assert.match(failure.message, /\nSetup stopped at stage migrate:/);
+ assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
+
+ // Restored local state with no saved .dev.vars (a take-update worktree): a
+ // transient pre-bind workerd socket drop during Vite startup retries once
+ // while keeping .wrangler/state; a persistent drop fails at stage start and
+ // keeps local state, its own log and the exact resume command.
+ await rm(join(f.root, 'migrations/core/9999_broken_upgrade.sql'));
+ await rm(settingsPath);
+ await rm(savedAnswersPath);
+ const dropOnce = join(f.root, '..', 'drop-vite-once');
+ const dropAlways = join(f.root, '..', 'drop-vite-always');
+ const dropHook = `\nimport { existsSync as _e, unlinkSync as _u } from 'node:fs';\nif (process.env.RER_DEV_ORIGIN && (_e(${JSON.stringify(dropOnce)}) || _e(${JSON.stringify(dropAlways)}))) { if (_e(${JSON.stringify(dropOnce)})) _u(${JSON.stringify(dropOnce)}); const cause = Object.assign(new Error('other side closed'), { name: 'SocketError', code: 'UND_ERR_SOCKET' }); throw Object.assign(new TypeError('fetch failed'), { cause }); }\n`;
+ await writeFile(config, configBytes + dropHook);
+ try {
+  await writeFile(dropOnce, '1');
+  const recovered = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json']));
+  assert.ok(recovered.some(event => event.event === 'setup-ready'), 'setup recovers from one pre-bind workerd socket drop over restored state');
+  const recoveredLog = await readFile(join(f.root, '.seed/installer', (await setupLogs()).at(-1)), 'utf8');
+  assert.match(recoveredLog, /retrying startup with existing local state kept/);
+  assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
+
+  const logsBeforeDrop = (await setupLogs()).length;
+  await writeFile(dropAlways, '1');
+  const startFailed = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'], 1));
+  const startErr = startFailed.find(event => event.event === 'error')?.message;
+  assert.match(startErr, /Existing local state in \.wrangler\/state was kept/);
+  assert.match(startErr, /\nSetup stopped at stage start:/);
+  assert.match(startErr, /This attempt's output: \.seed\/installer\/setup-\S+\.log/);
+  assert.match(startErr, /resume with the same answers[^\n]*: cd [^\n]+? && [^\n]*rer\.mjs['"]? setup --answers /);
+  assert.equal((await setupLogs()).length, logsBeforeDrop + 1, 'persistent start failure writes its own setup attempt log');
+ } finally {
+  await rm(dropOnce, { force: true });
+  await rm(dropAlways, { force: true });
+  await writeFile(config, configBytes);
+ }
+
+ // A corrupt SQLite file in restored .wrangler/state is refused cleanly at
+ // stage answers without moving or deleting the owner's local state.
+ const corruptDb = join(f.root, '.wrangler/state/v3/d1/miniflare-D1DatabaseObject/corrupt-restored.sqlite');
+ await writeFile(corruptDb, 'not a sqlite database');
+ try {
+  const corruptEvents = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'], 4));
+  const corruptMsg = corruptEvents.find(event => event.event === 'error')?.message;
+  assert.match(corruptMsg, /corrupt-restored\.sqlite/);
+  assert.match(corruptMsg, /Existing local state in \.wrangler\/state was kept/);
+  assert.match(corruptMsg, /\nSetup stopped at stage answers:/);
+  assert.match(corruptMsg, /resume with the same answers[^\n]*: cd [^\n]+? && [^\n]*rer\.mjs['"]? setup --answers /);
+  assert.equal(await readFile(corruptDb, 'utf8'), 'not a sqlite database', 'setup never silently moves or deletes restored state');
+ } finally { await rm(corruptDb, { force: true }); }
  assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
 });

@@ -23,6 +23,7 @@ import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
 import { withoutPnpmChatter } from './pnpm-chatter.mjs';
 import { setupMigrationFailure } from './setup-migration-failure.mjs';
+import { adapterStage, retainSetupFailure, setupAttemptLog } from './setup-attempt.mjs';
 
 export async function runCommand(project, options, out) {
  if (project.profile === 'first-party' && ['build', 'dev', 'preview', 'deploy'].includes(options.verb)) {
@@ -51,11 +52,17 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
- let termination, operation, store, temporary, proxy, answerInput, migrationFailure, failed = false, installingFrozen = false;
+ let termination, operation, store, temporary, proxy, answerInput, migrationFailure, selected, failed = false, installingFrozen = false;
+ // Nested public commands stream into their caller's capture and keep their
+ // own log separate, including the browser install/setup/preview journey.
+ const capture = ['.seed', 'installer', ...(process.env.RER_LOCAL_OPERATION || process.env.RER_ONBOARDING_PROCESS_OWNER ? [`commands-${process.pid}`] : [])];
+ // A first-party setup names the stage it reached when it fails, in its own log.
+ const attempt = project.profile === 'first-party' && options.verb === 'setup' ? { stage: 'prepare', logName: setupAttemptLog() } : undefined;
+ const stage = name => { if (attempt) attempt.stage = name; };
  const handlers = new Map(['SIGINT', 'SIGTERM'].map(name => [name, () => { if (!termination) { termination = name; cancellation.abort(name); } }]));
  for (const [name, handler] of handlers) process.on(name, handler);
  try {
-  let selected, input;
+  let input;
   if (project.profile === 'first-party') {
    if (project.adapter?.setup) {
     const { loadInstallerSeed } = await shared('setup-manifest.mjs');
@@ -69,6 +76,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    if (options.forwarded.length) throw refuse(`First-party commands do not accept arbitrary forwarded arguments. Run ${rerInvocation()} VERB --help.`);
    await stateSafety(project);
    const { localOperation } = await shared('local/operation.mjs');
+   stage('lock');
    // The run site reads no local state: it builds beside a running rer dev.
    if (!options.site) try {
     operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION, {
@@ -80,25 +88,26 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     if(ownership?.lockProof)out.progress('Local process inspection did not answer; continuing with the exclusive checkout launch lock.\n');
    }
    if (options.verb === 'setup') {
-    selected = await selectedOrigin(project, options, { setup: options.verb === 'setup' });
-    if (options.verb === 'setup') {input = await setupInput(project, options, selected.vars, signal, { origin: selected.url, movedFrom: selected.moved?.from, out });await dependencyInputs({project,input,origin:selected.url});}
+    stage('port');
+    selected = await selectedOrigin(project, options, { setup: true });
+    stage('answers');
+    input = await setupInput(project, options, selected.vars, signal, { origin: selected.url, movedFrom: selected.moved?.from, out });await dependencyInputs({project,input,origin:selected.url});
+    stage('port');
     if (!selected.door) await availablePort(selected.host, selected.port, { root: project.root, saved: !selected.explicitPort && selected.savedOrigin !== undefined, verb:options.verb });
-    if (options.verb === 'setup') announcePort(out, options, selected);
+    announcePort(out, options, selected);
    }
+   stage('prepare');
    const { recoverInterrupted } = await shared('local/recovery.mjs');
    if (operation) await recoverInterrupted(project.root, operation);
    if (project.ownerReplacement) await replaceOwner(project, options, out);
   }
   const { createCommands } = await shared('commands.mjs');
   const { privateDirectory } = await shared('private-files.mjs');
-  // Nested public commands stream into their caller's capture and keep their
-  // own log separate, including the browser install/setup/preview journey.
-  const capture = ['.seed', 'installer', ...(process.env.RER_LOCAL_OPERATION || process.env.RER_ONBOARDING_PROCESS_OWNER ? [`commands-${process.pid}`] : [])];
   const directory = project.profile === 'first-party' && options.verb !== 'doctor' ? await privateDirectory(project.root, capture) : (temporary = await mkdtemp(join(tmpdir(), 'rer-command-')));
   const state = { logs: [] };
   const progress = text => { if (!installingFrozen || options.json) out.progress(text); };
   store = await createCommands(directory, state, { filterViteWarnings: options.verb === 'setup', filterArchiveReceipts: options.verb === 'export', terminal: options.verb === 'deploy' && options.dryRun ? withoutPnpmChatter(progress) : progress, onWaiting: options.json ? details => out.event('waiting', details) : undefined,
-   retryLocalMigrations: options.verb === 'setup', onMigrationRetry: options.json ? message => out.event('migration-retry', { message }) : undefined,
+   retryLocalMigrations: options.verb === 'setup', ...(attempt ? { logName: attempt.logName } : {}), onMigrationRetry: options.json ? message => out.event('migration-retry', { message }) : undefined,
    onLocalMigrationFailure: options.verb === 'setup' && project.profile === 'first-party' ? (diagnostic, file) => { migrationFailure = diagnostic && { diagnostic, file }; } : undefined,
    queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,originalCI:process.env.CI==='true'}:undefined });
   store.state = state;
@@ -128,6 +137,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   }
   if (dryRunTarget || options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
+  stage('tools');
   await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
   if (options.site) return await (await import('./site.mjs')).siteCommand(project, options, store, signal, out);
@@ -178,11 +188,13 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   // The tracked files already changed before setup, so setup commits only its own writes.
   const untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
   // The company's details go into the tracked files the app reads before it builds.
+  stage('company');
   if (options.verb === 'setup' && project.company) project.company.summary = await (await import('./company-setup.mjs')).applyCompany(project, input, store);
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
    { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), helperPort: options.verb === 'setup' ? helperPorts(selected) : undefined, operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined,
     onStartupPhase: options.verb === 'setup' && options.json ? (phase,message) => out.event('startup',{phase,message}) : undefined });
+  stage('app');
   // A production build never sees the checkout's local settings, whatever the seed's build runs.
   if (options.verb === 'build') await withoutLocalSettings(project.root, { settings: privateSettings, operationToken: operation?.token }, run);
   else await run();
@@ -192,6 +204,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (options.verb === 'setup') {
    // Only a connected provider leaves first setup open; a native claim with
    // every optional dependency unanswered has already closed it.
+   stage('connect');
    const {connected}=await linkDependencies({project,input,origin:url,store,signal});
    if(connected.length) {
     const proof=await localCliSessionProof(project);
@@ -200,6 +213,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     if(!completed.ok)throw missing('The dependency setup has not completed an owner claim.');
     await completed.body?.cancel();
    }
+   stage('finish');
    await store.stop(app);
    await rememberSetupAnswers(project, input);
    const committed = commitSetupWrites(project.root, untouched);
@@ -224,13 +238,18 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   failed = true;
   const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store);
   if (answerInput) failure.message = store.redact(failure.message);
+  if (attempt) {
+   const { approvedFailure } = await shared('failures.mjs');
+   const failedStage = attempt.stage === 'app' ? (approvedFailure(error)?.setupStage ?? await adapterStage(store?.state?.step)) : attempt.stage;
+   throw await retainSetupFailure(failure, { stage: failedStage, store, root: project.root, capture, logName: attempt.logName, argv: options.argv ?? process.argv.slice(2) });
+  }
   throw ['export','import'].includes(options.verb) ? retainTransferFailure(failure,store,project.root) : failure;
  } finally {
   // Every closer runs: one that fails must not leave the job-queue policy socket
   // listening (the process would never exit) or the local operation held, and
   // must not turn a finished command into a failure or hide the real one.
   const unclosed = [];
-  for (const close of [() => store?.closeCommands(), () => proxy?.close(), () => operation?.release()]) {
+  for (const close of [() => store?.closeCommands(), () => proxy?.close(), () => selected?.release?.(), () => operation?.release()]) {
    try { await close(); } catch (error) { unclosed.push(store?.redact?.(String(error?.message)) ?? 'unknown cause'); }
   }
   if (unclosed.length && !failed) out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The ${options.verb} itself finished.\n`);

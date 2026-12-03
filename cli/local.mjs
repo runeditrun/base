@@ -4,7 +4,7 @@ import { resolve, relative } from 'node:path';
 import { contained } from './project.mjs';
 import { origin, loopback, listenHost } from './parse.mjs';
 import { refuse } from './errors.mjs';
-import { defaultPort, firstFreePort, busyPortMessage } from './port.mjs';
+import { defaultPort, firstFreePort, claimFreePort, busyPortMessage } from './port.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { doorSite } from './door.mjs';
 import { selectDoor } from './door-mode.mjs';
@@ -28,8 +28,9 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
  const host = options.host ?? (previous && !doorSite(previous.origin) ? previous.hostname.replace(/^\[|\]$/g, '') : declared ?? '127.0.0.1');
  const savedPort = previous && !doorSite(previous.origin) ? Number(previous.port || 80) : undefined;
  // A first setup with no port asked for takes the first free one, never a busy one.
- let port = options.port ?? savedPort, taken;
- if (port === undefined && setup) { port = await firstFreePort(host); taken = port !== defaultPort; }
+ // It holds its claim on that port until the setup ends (`release`).
+ let port = options.port ?? savedPort, taken, release;
+ if (port === undefined && setup) { ({ port, release } = await claimFreePort(host)); taken = port !== defaultPort; }
  port ??= defaultPort;
  const url = origin(host, port);
  // Setup on a saved checkout moves it to another port or loopback host; its
@@ -40,7 +41,7 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
   if (savedHost !== host && !listenHost(savedHost)) throw refuse(`Setup origin conflicts with the saved installation. Reuse its origin or back up data and run ${rerInvocation()} reset --yes.`);
   moved = { from: previous.origin, to: url, fromPort: savedPort, hostMoved: savedHost !== host };
  }
- return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined, ...(taken ? { skipped: defaultPort } : {}) };
+ return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined, ...(taken ? { skipped: defaultPort } : {}), ...(release ? { release } : {}) };
 }
 
 // The port to serve on. A port either loopback holds is busy; with `move` (no

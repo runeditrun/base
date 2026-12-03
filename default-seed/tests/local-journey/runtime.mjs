@@ -2,7 +2,7 @@ import '../../scripts/base-cli/modules/container/adapters/d1-workerd-preload.mjs
 import { loopbackFetch as fetch } from '../../scripts/base-onboarding/loopback-fetch.mjs'
 import assert from 'node:assert/strict'
 import { copyProject } from './copy.mjs'
-import { mkdir, mkdtemp, open, readFile, rm, statfs, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, readFile, rm, statfs, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
@@ -89,7 +89,9 @@ export async function freshLocalProject(owner) {
         child.once('close', resolve)
       })
       if (code !== 0) {
-        record(await readFile(join(root,'.seed/installer/install.log'),'utf8').catch(()=>''))
+        // Each rer setup keeps its own setup-*.log beside the installer's install.log.
+        const installer = join(root, '.seed/installer')
+        for (const name of ['install.log', ...(await readdir(installer).catch(() => [])).filter(name => /^setup-.*\.log$/.test(name)).sort().slice(-1)]) record(await readFile(join(installer, name), 'utf8').catch(() => ''))
         throw new Error(`local journey command ${args[0]} failed (${code}); private diagnostics: ${logPath}`)
       }
       return output
