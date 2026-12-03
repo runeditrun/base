@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.183",
+  "cliVersion": "0.2.183-dev.g93af5c96",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "2a50b0ef5abc6d9cda94b409e9762bde3152906a22882d1ab3fb3590d2c998ee"
+      "sha256": "d4ef269797aeb758036c46d33d0724b61e73610b6badfee0ab8b7db1e4b83a91"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -189,7 +189,7 @@
     },
     "migration-progress.mjs": {
       "source": "onboarding/migration-progress.mjs",
-      "sha256": "af126a2891ed4146efd37915093e7746a6b1f3b49612d95713d220858e92fdfd"
+      "sha256": "637cc7c402d6e8c948122f9a033587225406c516006b4488be6bb8b15378d062"
     },
     "miniflare-reuse.cjs": {
       "source": "onboarding/miniflare-reuse.cjs",
