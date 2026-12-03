@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { applyCompany } from './company-setup.mjs';
+import { withDefaults } from './company.mjs';
 
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
  const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],secrets:[
@@ -252,6 +253,45 @@ test('rer deploy refuses missing production sign-in before building and accepts 
     assert.ok(!keptSeed.applied.some(line => line.startsWith('name ')));
    }
    await writeFile(brandingFile, brandingBefore);
+  });
+  await t.test('default locale follows time zone and currency, keeping explicit locale and falling back to en-US', async () => {
+   const cases = [
+    [{ timeZone: 'Australia/Brisbane', currency: 'AUD' }, 'en-AU', 'AUD', 'from time zone Australia/Brisbane'],
+    [{ timeZone: 'Australia/Sydney' }, 'en-AU', 'AUD', 'from time zone Australia/Sydney'],
+    [{ timeZone: 'Australia/Queensland' }, 'en-AU', 'AUD', 'from time zone Australia/Queensland'],
+    [{ currency: 'AUD' }, 'en-AU', 'AUD', 'from currency AUD'],
+    [{ timeZone: 'UTC', currency: 'AUD' }, 'en-AU', 'AUD', 'from currency AUD'],
+    [{ timeZone: 'Pacific/Auckland' }, 'en-NZ', 'NZD', 'from time zone Pacific/Auckland'],
+    [{ currency: 'NZD' }, 'en-NZ', 'NZD', 'from currency NZD'],
+    [{ timeZone: 'Europe/London' }, 'en-GB', 'GBP', 'from time zone Europe/London'],
+    [{ currency: 'GBP' }, 'en-GB', 'GBP', 'from currency GBP'],
+    [{ timeZone: 'America/Toronto' }, 'en-CA', 'CAD', 'from time zone America/Toronto'],
+    [{ currency: 'CAD' }, 'en-CA', 'CAD', 'from currency CAD'],
+    [{ timeZone: 'Europe/Berlin', currency: 'EUR' }, 'de-DE', 'EUR', 'from time zone Europe/Berlin'],
+    [{ timeZone: 'Europe/Paris', currency: 'EUR' }, 'fr-FR', 'EUR', 'from time zone Europe/Paris'],
+    [{ timeZone: 'Europe/Dublin', currency: 'EUR' }, 'en-IE', 'EUR', 'from time zone Europe/Dublin'],
+    [{ timeZone: 'Europe/Amsterdam', currency: 'EUR' }, 'nl-NL', 'EUR', 'from time zone Europe/Amsterdam'],
+    [{ timeZone: 'America/Denver', currency: 'USD' }, 'en-US', 'USD', 'from time zone America/Denver'],
+    [{ timeZone: 'America/New_York' }, 'en-US', 'USD', 'from time zone America/New_York'],
+    [{ currency: 'USD' }, 'en-US', 'USD', 'from currency USD'],
+    [{ timeZone: 'UTC', currency: 'EUR' }, 'en-US', 'EUR', 'locale en-US'],
+    [{}, 'en-US', 'USD', 'locale en-US'],
+   ];
+   for (const [given, expectedLocale, expectedCurrency, expectedReason] of cases) {
+    const { company, assumed } = withDefaults(given);
+    assert.equal(company.locale, expectedLocale, JSON.stringify(given));
+    assert.equal(company.currency, expectedCurrency, JSON.stringify(given));
+    assert.ok(assumed.some(line => line.includes(expectedReason)), `${JSON.stringify(given)} -> ${JSON.stringify(assumed)}`);
+   }
+   const explicit = withDefaults({ timeZone: 'Australia/Brisbane', currency: 'AUD', locale: 'en-GB' });
+   assert.equal(explicit.company.locale, 'en-GB');
+   assert.ok(!explicit.assumed.some(line => line.includes('locale')));
+   await writeFile(firstRunPath, JSON.stringify({ takes: { offers: { label: 'services' } } }));
+   await applyCompany({ root: seed.root, setupManifest, company: { given: { name: 'Cedar Reach Physiotherapy', timeZone: 'Australia/Brisbane', currency: 'AUD' }, fieldApplied: [] } }, {}, { step() {} });
+   assert.equal(JSON.parse(await readFile(firstRunPath, 'utf8')).content.locale, 'en-AU');
+   assert.equal(JSON.parse(await readFile(brandingFile, 'utf8')).locale, 'en-AU');
+   await writeFile(brandingFile, brandingBefore);
+   await rm(firstRunPath, { force: true });
   });
  }
  const seed = await portabilityFixture(t, { generated: false });

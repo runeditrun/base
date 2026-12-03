@@ -6,6 +6,7 @@ import { deployEntryPaths, checkHostedEntry } from './deploy-entry.mjs';
 import { smokeDeclaration } from './smoke-declaration.mjs';
 import { runSmokeSteps } from './smoke-steps.mjs';
 import { smokeSession } from './smoke-session.mjs';
+import { smokeMail } from './smoke-mail.mjs';
 import { refuse } from './errors.mjs';
 import { waitHealth } from '../modules/deploy-kit/health-request.mjs';
 import { SMOKE_EMAIL } from '../modules/deploy-kit/smoke-account.mjs';
@@ -15,7 +16,7 @@ import { SMOKE_EMAIL } from '../modules/deploy-kit/smoke-account.mjs';
 // server error and, given --company-name, shows that name); then the core job the
 // seed declares in OPERATIONS.json smoke runs through its own routes, on a TEST
 // record that its cleanup removes. Returns { ok, result } for the caller to report.
-export async function smokeCommand(project, options, out, { fetch = globalThis.fetch } = {}) {
+export async function smokeCommand(project, options, out, { fetch = globalThis.fetch, genericChecks = true } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} smoke needs a seed with an owner-account deploy declaration.`);
  const started = performance.now(), environment = options.environment ?? 'production';
  const { root, adapter, setupManifest } = project;
@@ -36,34 +37,47 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
   return item;
  };
 
- await check('health', async () => {
-  try { await waitHealth({ origin, receipt, expected: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint }, request: fetch, timeoutMs: 10000, totalMs: 15000, single: true }); }
-  catch (error) { throw new Error(`/health ${health(error)}; it should answer ok with commit ${receipt.source.sha.slice(0, 12)}`); }
-  const version = await healthVersion(origin, fetch);
-  return { commit: receipt.source.sha, ...(version ? { version } : {}), detail: `/health answers ok with the deployed commit ${receipt.source.sha.slice(0, 12)}${version ? ` and version ${version}` : ' (it names no version)'}` };
- });
- const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
- const pages = new Map();
- await check('signed-out entry', async () => {
-  await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages, verb: 'smoke' });
-  return { paths, detail: `${paths.map(path => `${path} ${pages.get(path)?.status ?? 'answered'}`).join(', ')}, no server error` };
- });
- if (options.companyName === undefined) await check('company name', async () => ({ ran: false, detail: `not checked: pass --company-name NAME to check that the signed-out entry shows it` }));
- else await check('company name', async () => {
-  const page = pages.get(paths[0]);
-  if (!page) throw new Error(`the signed-out entry ${paths[0]} could not be read`);
-  if (!visibleText(page.text).includes(options.companyName.trim())) throw new Error(`${page.url} (HTTP ${page.status}) does not show "${options.companyName.trim()}"`);
-  return { page: page.url, detail: `${page.url} shows "${options.companyName.trim()}"` };
- });
+ if (genericChecks) {
+  const healthCheck = await check('health', async () => {
+   try { await waitHealth({ origin, receipt, expected: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint }, request: fetch, timeoutMs: 10000, totalMs: 15000, single: true }); }
+   catch (error) { throw new Error(`/health ${health(error)}; it should answer ok with commit ${receipt.source.sha.slice(0, 12)}`); }
+   const version = await healthVersion(origin, fetch);
+   return { commit: receipt.source.sha, ...(version ? { version } : {}), detail: `/health answers ok with the deployed commit ${receipt.source.sha.slice(0, 12)}${version ? ` and version ${version}` : ' (it names no version)'}` };
+  });
+  const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
+  const pages = new Map();
+  await check('signed-out entry', async () => {
+   await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages, verb: 'smoke' });
+   return { paths, detail: `${paths.map(path => `${path} ${pages.get(path)?.status ?? 'answered'}`).join(', ')}, no server error` };
+  });
+  if (options.companyName === undefined) await check('company name', async () => ({ ran: false, detail: `not checked: pass --company-name NAME to check that the signed-out entry shows it` }));
+  else await check('company name', async () => {
+   const page = pages.get(paths[0]);
+   if (!page) throw new Error(`the signed-out entry ${paths[0]} could not be read`);
+   if (!visibleText(page.text).includes(options.companyName.trim())) throw new Error(`${page.url} (HTTP ${page.status}) does not show "${options.companyName.trim()}"`);
+   return { page: page.url, detail: `${page.url} shows "${options.companyName.trim()}"` };
+  });
+  await check('owner mail', () => healthCheck.ok ? smokeMail({ project, options, declaration, environment, origin, receipt, fetch })
+   : { ran: false, detail: 'deployment identity could not be verified' });
+ }
 
  let steps;
- if (!smoke) say(`NOT DECLARED core job: this seed declares no smoke (OPERATIONS.json smoke), so only the generic checks ran.`);
- else steps = await coreJob({ project, options, environment, origin, smoke, fetch, say });
+ const ranChecks = checks.filter(item => item.ran !== false).map(item => item.name);
+ const missingSmoke = !smoke && ranChecks.length === 0;
+ if (!smoke) {
+  say(missingSmoke
+   ? `FAIL core job: this seed declares no smoke (OPERATIONS.json smoke) and no generic checks applied.`
+   : `NOT DECLARED core job: this seed declares no smoke (OPERATIONS.json smoke), so only the generic checks ran.`);
+ } else steps = await coreJob({ project, options, environment, origin, smoke, fetch, say });
 
- const ok = checks.every(item => item.ok) && (steps?.ok ?? true);
- const result = { environment, origin, commit: receipt.source.sha, ok, seconds: seconds(started), checks,
-  coreJob: smoke ? { declared: true, job: smoke.job, ...steps } : { declared: false } };
- say(`${ok ? 'Smoke passed' : 'Smoke FAILED'} in ${result.seconds} s.${steps?.created?.length ? ` Created ${steps.created.join('; ')}; removed ${steps.removed.length ? steps.removed.join('; ') : 'nothing'}.` : ''}${steps?.left?.length ? ` LEFT IN PLACE: ${steps.left.join('; ')}.` : ''}`);
+ const ran = [...ranChecks, ...(smoke ? ['core job'] : [])];
+ const ok = checks.every(item => item.ok) && (steps?.ok ?? !missingSmoke);
+ const notRun = checks.filter(item => item.ran === false).map(item => item.name);
+ const result = { environment, origin, commit: receipt.source.sha, ok, seconds: seconds(started), ran, checks,
+  coreJob: smoke
+   ? { declared: true, job: smoke.job, ...steps }
+   : { declared: false, ran: false, ...(missingSmoke ? { ok: false, detail: 'this seed declares no smoke (OPERATIONS.json smoke) and no generic checks applied' } : { detail: 'this seed declares no smoke (OPERATIONS.json smoke), so only the generic checks ran' }) } };
+ say(`${!ok ? 'Smoke FAILED' : notRun.length ? `Smoke had no failures but did not run ${notRun.join(' or ')}` : 'Smoke passed'} in ${result.seconds} s (ran: ${ran.length ? ran.join(', ') : 'none'}).${steps?.created?.length ? ` Created ${steps.created.join('; ')}; removed ${steps.removed.length ? steps.removed.join('; ') : 'nothing'}.` : ''}${steps?.left?.length ? ` LEFT IN PLACE: ${steps.left.join('; ')}.` : ''}`);
  return { ok, result };
 }
 

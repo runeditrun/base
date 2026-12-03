@@ -10,9 +10,10 @@ export default {
     const mailSender = options.noMail ? undefined : { async send(message) {
       if (options.mailThrows) throw new Error('fixture provider rejected secret');
       await env.DB.prepare('INSERT INTO test_mail(message) VALUES(?)').bind(JSON.stringify(message)).run();
-      return { provider: 'fixture', status: options.mailStatus ?? 'accepted', providerMessageId: 'fixture' };
+      return { provider: options.mailProofDeployment?.MAIL_PROVIDER ?? 'fixture', status: options.mailStatus ?? 'accepted', providerMessageId: 'fixture' };
     } };
     const auth = createOperatorAuth({ db: env.DB, config, mailSender,
+      mailProofDeployment: options.mailProofDeployment,
       clock: options.now === undefined ? undefined : () => options.now,
       clientIp: (request) => request.headers.get('X-Test-IP'),
       rolePolicy: options.denyInvites ? (input) => input.action !== 'operators:invite' && defaultRolePolicy(input) : undefined,

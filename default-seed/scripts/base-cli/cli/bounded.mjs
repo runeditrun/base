@@ -80,8 +80,9 @@ export async function boundedCommand(project,options,argv,out){
   if(errorEvent){
    let deployment={};
    try{deployment=JSON.parse(store.redact(JSON.stringify({environment:errorEvent.environment,availableDeployments:errorEvent.availableDeployments,step:errorEvent.step,...(!options.json&&errorEvent.humanMessage?{humanMessage:errorEvent.humanMessage}:{})})));}catch{}
+   // A setup refused for a held checkout still names its stage and resume command.
    const message = exitCode === 4 && errorEvent.localOperation
-    ? localOperationMessage(project.root, errorEvent.localOperation, store.redact)
+    ? localOperationMessage(project.root, errorEvent.localOperation, store.redact) + (errorEvent.setupAttempt ? '\n' + store.redact(errorEvent.setupAttempt) : '')
     : store.redact(errorEvent.message);
    out.error(new RerError(errorEvent.code,message,exitCode,deployment));
   }

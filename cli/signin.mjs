@@ -54,13 +54,18 @@ export async function mintSignin(project, options, out, { fetch, close = false, 
 
 // The session secret the deployed Worker keys its email links with: the deploy's own
 // precedence (environment or --env-file, then the value rer kept for this environment).
-async function sessionSecret({ root, environment, declaration, adapter, env, again }) {
- const binding = adapter?.hooks?.sessionSecretKey ?? 'SESSION_SECRET';
- const item = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(entry => entry?.binding === binding);
+async function sessionSecret(input) {
+ const { environment, again } = input;
+ const { binding, item, value } = await deployedSessionSecret(input);
  if (!item) throw refuse(`This seed's deployment declares no ${binding}, so ${rerInvocation()} signin --as cannot issue a member's link for it.`);
- const value = env[item.environment]?.trim() || (await savedSecrets(root, environment))[binding];
  if (!value) throw missing(`${rerInvocation()} signin --as needs the ${binding} this checkout kept when it deployed ${environment} (${savedSecretsFile(environment)}). Run it from the checkout that deployed it, or set ${item.environment} in an --env-file, then run ${again} again.`);
  return value;
+}
+
+export async function deployedSessionSecret({ root, environment, declaration, adapter, env }) {
+ const binding = adapter?.hooks?.sessionSecretKey ?? 'SESSION_SECRET';
+ const item = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(entry => entry?.binding === binding);
+ return { binding, item, value: item && (env[item.environment]?.trim() || (await savedSecrets(root, environment))[binding]) };
 }
 
 function failure(error, { environment, deploy, again, adapter, redact, smoke = false }) {

@@ -27,8 +27,12 @@ export async function main(argv) {
  process.env.X_LOCAL_EXPLORER = 'false';
  let options = { verb: argv[0], json: argv.includes('--json') }, out = output(options);
  try {
-  options = parse(argv,process.cwd(),{deferTail:argv[0] !== 'size'}); out = output(options);
+  options = parse(argv,process.cwd(),{deferTail:!['size','browser-install'].includes(argv[0])}); out = output(options);
   if (options.help) return showHelp(options,out);
+  if (options.verb === 'browser-install') {
+   if (options.forwarded.length) throw invalid('browser-install accepts only the documented flags, without forwarded arguments.');
+   return await (await import('./browser-install.mjs')).browserInstallCommand(options, out);
+  }
   if (options.verb === 'archive') return (await import('./archive.mjs')).archiveCommand(options.archiveArgs,out);
   if (options.verb === 'listing') return (await import('./listing.mjs')).dispatchListing(options.listingArgs);
   if (options.verb === 'release') return (await import('./release.mjs')).dispatchRelease(options.releaseArgs);
@@ -78,6 +82,8 @@ export async function main(argv) {
   if (project.profile === 'independent' && !['describe', 'check', 'doctor'].includes(options.verb)) options = parse(argv, process.cwd(), { independent: true });
   else if (options.forwarded.length) throw invalid('First-party commands accept only the documented flags, without forwarded arguments.');
   out = output(options);
+  // A failed setup repeats these exact arguments in its resume command.
+  options.argv = argv;
   if (project.profile === 'first-party') { const refusal = await (await import('./dot-folder-pin.mjs')).dotFolderPinRefusal(project.root, ['setup', 'dev', 'demo'], options.verb); if (refusal) throw refusal; }
   if (project.profile === 'first-party' && options.detach && ['dev','preview'].includes(options.verb)) return await (await import('./detached-server.mjs')).detachedServer(project, options, argv, out);
   if (options.verb === 'describe') { const result = await describe(project); out.human(options.json ? JSON.stringify(result) : JSON.stringify(result, null, 2)); return 0; }

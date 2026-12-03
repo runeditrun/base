@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.186
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### Default company locale from time zone and currency
+
+- Setup and deploy derive a default company locale from the declared time zone and currency when no explicit locale is supplied, keeping any explicit locale and falling back to `en-US`.
+
+### Detached dev readiness probing and smoke reporting
+
+- `rer dev --detach` keeps probing owner-entry readiness up to its full budget and names any conflicting local setup or checkout process holding a busy port.
+- `rer smoke` runs through the current launcher on older pinned checkouts, always reports which checks ran, and fails when a seed declares no smoke operation and no generic checks apply.
+
+### Provision pinned Playwright browsers with `rer browser-install`
+
+- Adds `rer browser-install [--cwd DIR] [--json]` to install Playwright `chromium` and `chromium-headless-shell` matching the checkout's pinned Playwright lockfile into `PLAYWRIGHT_BROWSERS_PATH` with browser garbage collection disabled.
+
+### Worker-origin owner-mail proof in `rer smoke`
+
+- `rer smoke` verifies outbound owner mail through an HMAC-signed `operator-auth` proof route targeting only the deployment's `OWNER_EMAIL` (Cloudflare mode requires a verified owner claim; walk recorder mode accepts only loopback). Deployments without a proof route, with an unverifiable sender, or without a verified owner fail naming the Worker and version, and smoke never prints "Smoke passed" when any check was not run.
+
+### Resilient local setup over restored `.wrangler` state and concurrent port claims
+
+- Local `rer setup` claims its chosen free port across concurrent checkouts, skips already-current migrations, retries startup up to twice while keeping `.wrangler/state` and the checkout lock, and refuses a corrupt restored database with the stage, file and resume command.
+
 ## 0.2.185
 
 Signed: Run Edit Run fleet, 2026-12-03.

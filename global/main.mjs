@@ -1,7 +1,8 @@
+import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
-import { dispatcher, locate, pinnedPackage, unsupportedMessage } from './checkout.mjs';
+import { dispatcher, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
 import { delegate } from './delegate.mjs';
 import { localDefaults } from './launch/local-defaults.mjs';
 import { handleBrokenPipes } from './output.mjs';
@@ -31,6 +32,9 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
                        to 10 minutes on a first launch, or rerun it to reattach. ${rerInvocation()} dev --stop stops it.
   ${rerInvocation()} rehearse [--cwd DIR] [--ref REF]
                        Rehearse every managed build operation in a two-commit scratch copy.
+  ${rerInvocation()} browser-install [--cwd DIR] [--json]
+                       Install Playwright chromium and chromium-headless-shell for the checkout's
+                       pinned Playwright version into PLAYWRIGHT_BROWSERS_PATH (with GC disabled).
   ${rerInvocation()} run SCRIPT [ARGS]
                        Run a package.json script with the pnpm and Node the checkout pins (rer keeps
                        them off PATH): where a project's docs say pnpm run X, run ${rerInvocation()} run X.
@@ -80,6 +84,22 @@ export async function main(argv) {
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));
  if (verb === 'rehearse') return (await import('../cli/rehearse.mjs')).rehearseCommand(argv.slice(1));
+ if (verb === 'browser-install') {
+  if (argv.includes('--help')) return (await import('../cli/main.mjs')).main(argv);
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.PLAYWRIGHT_BROWSERS_PATH.trim() && process.env.PLAYWRIGHT_BROWSERS_PATH.trim() !== '0') {
+   process.env.PLAYWRIGHT_BROWSERS_PATH = resolve(process.cwd(), process.env.PLAYWRIGHT_BROWSERS_PATH.trim());
+  }
+  const target = locate(argv);
+  if (target.root && target.profile !== 'unsupported' && target.profile !== 'refused') {
+   if (dispatcher(target.root).mode === 'package' && !(await ownEntry(target.root, target.args))) {
+    await delegate(target, target.args);
+    return process.exitCode ?? 0;
+   }
+   const beforeSep = argv.includes('--') ? argv.slice(1, argv.indexOf('--')) : argv.slice(1);
+   return (await import('../cli/main.mjs')).main(beforeSep.includes('--cwd') ? target.args : ['browser-install', '--cwd', target.root, ...argv.slice(1)]);
+  }
+  return (await import('../cli/main.mjs')).main(argv);
+ }
  if (verb === '--version' || verb === '-v') return (await import('./version.mjs')).versionCommand(argv);
  if (verb === 'queue' && argv.length === 2 && argv[1] === '--help') {
   process.stdout.write(`Usage: ${rerInvocation()} queue NAME -- COMMAND [ARGS]\nRun COMMAND once this computer's job queue admits it.\n`);
@@ -114,7 +134,12 @@ export async function main(argv) {
   return typeof error.exitCode === 'number' ? error.exitCode : 1;
  }
  const target = locate(argv);
- if (target.profile === 'unsupported') { process.stderr.write(unsupportedMessage(target.root, target.version) + '\n'); return 2; }
+ if (target.profile === 'unsupported') {
+  const message = unsupportedMessage(target.root, target.version);
+  if (argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: 'unsupported_operations', message, exitCode: 2 }, { version: 1, verb, event: 'result', ok: false, exitCode: 2 }]) process.stdout.write(JSON.stringify(event) + '\n');
+  else process.stderr.write(message + '\n');
+  return 2;
+ }
  if (verb === 'release' && target.args.includes('--cwd')) {
   try { target.args = ['release', ...(await import('../cli/release.mjs')).releasePaths(target.args.slice(1))]; }
   catch (error) { process.stderr.write(error.message + '\n'); return error.exitCode; }
@@ -145,14 +170,22 @@ export async function main(argv) {
     const options = parse(publicArgs, target.root);
     if (verb === 'preview') previewOptions = options;
    }
-   catch (error) { process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n'); return error.exitCode ?? 2; }
+   catch (error) {
+    const code = error.exitCode ?? 2;
+    if (verb === 'smoke' && argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: error.code ?? 'invalid_invocation', message: error.message, exitCode: code }, { version: 1, verb, event: 'result', ok: false, exitCode: code }]) process.stdout.write(JSON.stringify(event) + '\n');
+    else process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n');
+    return code;
+   }
    const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
    const { RerError } = await import('../cli/errors.mjs');
    try { await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') }); }
    catch (error) {
     if (!(error instanceof RerError)) throw error;
-    const message = argv.includes('--json') ? error.message : humanError(error);
-    process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    if (verb === 'smoke' && argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: error.code ?? 'command_failed', message: error.message, exitCode: error.exitCode }, { version: 1, verb, event: 'result', ok: false, exitCode: error.exitCode }]) process.stdout.write(JSON.stringify(event) + '\n');
+    else {
+     const message = argv.includes('--json') ? error.message : humanError(error);
+     process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    }
     return error.exitCode;
    }
   }

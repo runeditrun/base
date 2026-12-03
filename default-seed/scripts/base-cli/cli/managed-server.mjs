@@ -207,9 +207,12 @@ export async function managedServer(project,options,out,{clock={}}={}){
   }:undefined;
   await serverResources(project.root,{signal:controller.signal,onLoadWaiting});
   controller.signal.throwIfAborted();
+  let currentApp;
   await project.adapter.run(project.root,input,store,async child=>{
+   currentApp=child;appExit=undefined;
    if(!startup)onStartupPhase('bind',`Starting the application on port ${internal}.`);
    child.once('exit',(code,signal)=>{
+    if(child!==currentApp)return;
     appExit=new RerError('app_exited',`The application stopped unexpectedly (${signal?`signal ${signal}`:`exit ${code}`}).`,code||1);
     if(forwarding&&!reason){reason='unexpected application exit';controller.abort(appExit);finished({code:appExit.exitCode});}
    });
