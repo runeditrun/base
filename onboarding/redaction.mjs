@@ -299,7 +299,8 @@ export function createRedaction({mask = MASK, wrappedSecrets = false} = {}) {
 }
 
 // A variable whose name marks a credential, or whose value is a URL carrying one.
-export const credentialName = key => CREDENTIAL_NAME.test(key) || CAMEL_CREDENTIAL_NAME.test(key);
+// PWD is the shell's working directory, never a password.
+export const credentialName = key => key !== 'PWD' && (CREDENTIAL_NAME.test(key) || CAMEL_CREDENTIAL_NAME.test(key));
 export const credentialUrl = value => CREDENTIAL_URL.test(value);
 // A value that carries a credential whatever its variable is called: a known
 // provider token of at least 16 characters, a JWT, or a URL with userinfo or a
