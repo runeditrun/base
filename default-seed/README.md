@@ -162,8 +162,13 @@ local-only entry; `rer build` refuses output containing the dev layer). The
 one-click development entry is exercised through the browser in
 `tests/local-journey`; no external mail credential or static session is used. Setup and dev do not rotate secrets. Production
 deployment uses the owner-account procedure described in
-[RUN-LOCALLY.md](RUN-LOCALLY.md); configure `OWNER_EMAIL`, `AUTH_ORIGIN`,
-`SESSION_SECRET`, `SETUP_TOKEN`, and mail settings through its private inputs.
+[RUN-LOCALLY.md](RUN-LOCALLY.md). rer supplies the owner's secrets itself, so do
+not put them in `.env.deploy` or any `--env-file`: `OWNER_EMAIL` comes from your
+setup answers, `SESSION_SECRET` and `INSTALLATION_KEY` are generated once and kept
+in `.rer/deploy/<environment>.secrets.env`, and the one-time `SETUP_TOKEN` is
+generated for the deploy and retired after the owner claims the app. `AUTH_ORIGIN`
+is the Worker's own address, or `PUBLIC_ORIGIN` when you set one. `rer deploy
+--dry-run` lists what you still give: Cloudflare access and mail settings.
 Do not commit credentials or place them in browser configuration.
 
 ## Sign-in, mail and administration

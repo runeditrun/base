@@ -462,6 +462,10 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const dryPlan = deployment.find(event => event.event === 'result');
  assert.equal(dryPlan.providerChecked, false);
  assert.ok(!dryPlan.neededForRealDeploy.some(item => /OWNER_EMAIL|MAIL_PHYSICAL_ADDRESS/.test(item)));
+ // The plan names the required secrets rer supplies itself, so no one puts them in --env-file; the mail key stays the person's.
+ const source = Object.fromEntries(dryPlan.plan.secrets.map(item => [item.binding, item.suppliedByRer?.source]));
+ assert.deepEqual([source.OWNER_EMAIL, source.SESSION_SECRET, source.INSTALLATION_KEY, source.SETUP_TOKEN, source.MAIL_API_KEY], ['setup-answers', 'generated-kept', 'generated-kept', 'generated-once', undefined]);
+ assert.match(dryPlan.plan.secretsNote, /do not put these in --env-file/);
  for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.address, answers.company.offers[0].name])
   assert.ok(!JSON.stringify(deployment).includes(value));
  assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);
@@ -477,6 +481,9 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await rm(seedPath);
  await rm(firstRunPath);
  assert.match(dry,/no credentials were needed/);assert.match(dry,/remote readiness were not checked/);
+ // Without setup answers the owner's email is still the person's to give; the generated secrets are rer's.
+ assert.match(dry,/Secret inputs: 2 required \(OWNER_EMAIL, MAIL_API_KEY\)/);
+ assert.match(dry,/Supplied by rer, so do not put these in --env-file:\n\s+SESSION_SECRET, INSTALLATION_KEY \(generated once, kept in \.rer\/deploy\/production\.secrets\.env\)\n\s+SETUP_TOKEN \(generated fresh/);
  // The dry run builds the working tree; it names the uncommitted file a real deploy stops on.
  assert.match(dry,/^.*committed code only.*$/m);assert.ok(dry.match(/^.*committed code only.*$/m)[0].includes('package.json'),dry);
  const needed=dry.slice(dry.indexOf('Needed for a real deploy'));
