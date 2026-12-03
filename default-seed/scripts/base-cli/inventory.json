@@ -839,7 +839,7 @@
     },
     "cli/company.mjs": {
       "source": "cli/company.mjs",
-      "sha256": "fadfd91b64b8b33b2a9621244f9c106c27205a178026b058188fd6e2bf867aad"
+      "sha256": "050a7e4599ae6cf0eda0cd47b3c58c4fa0ae44af46e74de7497f4f75751a496e"
     },
     "cli/container-policy-worker.mjs": {
       "source": "cli/container-policy-worker.mjs",

@@ -99,12 +99,68 @@ export function readCompany(value, takes) {
 // en-US -> USD: the currency a locale's region uses, for the few regions a default needs.
 const regionCurrency = { US: 'USD', GB: 'GBP', AU: 'AUD', NZ: 'NZD', CA: 'CAD', IE: 'EUR', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR', PT: 'EUR', FI: 'EUR', JP: 'JPY', IN: 'INR', SG: 'SGD', ZA: 'ZAR', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', MX: 'MXN', BR: 'BRL' };
 
+// Lazily index Intl's canonical ISO 3166-1 regions and their IANA time zones so
+// locale defaults follow the company's time zone or currency without a hand table.
+let intlRegions;
+function regionData() {
+ if (intlRegions) return intlRegions;
+ const zones = new Map(), regions = new Set();
+ const names = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+ for (let first = 65; first <= 90; first++) {
+  for (let second = 65; second <= 90; second++) {
+   const code = String.fromCharCode(first, second);
+   if (!names.of(code)) continue;
+   let loc;
+   try { loc = new Intl.Locale(`und-${code}`); } catch { continue; }
+   if (loc.region !== code) continue;
+   const list = typeof loc.getTimeZones === 'function' ? loc.getTimeZones() : loc.timeZones;
+   if (!list?.length) continue;
+   regions.add(code);
+   for (const item of list) zones.set(item, code);
+  }
+ }
+ return intlRegions = { zones, regions };
+}
+function regionFromTimeZone(value) {
+ const given = typeof value === 'string' ? value.trim() : '';
+ if (!given) return;
+ const { zones } = regionData();
+ const direct = zones.get(given);
+ if (direct) return direct;
+ try { return zones.get(new Intl.DateTimeFormat('en-US', { timeZone: given }).resolvedOptions().timeZone); }
+ catch { /* not a known IANA zone */ }
+}
+function regionFromCurrency(value) {
+ const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
+ if (!/^[A-Z]{3}$/.test(code) || code.startsWith('X')) return;
+ const region = code.slice(0, 2);
+ return regionData().regions.has(region) ? region : undefined;
+}
+function localeForRegion(region) {
+ if (!region) return;
+ try {
+  const { language, region: canonical } = new Intl.Locale(`und-${region}`).maximize();
+  if (language && language !== 'und' && canonical) return `${language}-${canonical}`;
+ } catch { /* fall back below */ }
+}
+function defaultLocale(company) {
+ const fromZone = localeForRegion(regionFromTimeZone(company.timeZone));
+ if (fromZone) return { locale: fromZone, reason: `locale ${fromZone} (from time zone ${company.timeZone.trim()})` };
+ const fromCurrency = localeForRegion(regionFromCurrency(company.currency));
+ if (fromCurrency) return { locale: fromCurrency, reason: `locale ${fromCurrency} (from currency ${company.currency.trim().toUpperCase()})` };
+ return { locale: 'en-US', reason: 'locale en-US' };
+}
+
 // Fills the shared keys that were not given with a stated default. Each
 // assumption is one short phrase the agent reports to the owner.
 export function withDefaults(company) {
  const filled = { ...company }, assumed = [];
  if (!filled.timeZone) { filled.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; assumed.push(`time zone ${filled.timeZone} (this computer's)`); }
- if (!filled.locale) { filled.locale = 'en-US'; assumed.push('locale en-US'); }
+ if (!filled.locale) {
+  const derived = defaultLocale(company);
+  filled.locale = derived.locale;
+  assumed.push(derived.reason);
+ }
  if (!filled.currency) {
   const region = new Intl.Locale(filled.locale).maximize().region;
   filled.currency = regionCurrency[region] ?? 'USD';
