@@ -26,7 +26,6 @@ async function currentRecords(request: DoorRequest, id: string) {
 }
 
 export async function ensureRecordHead(request: DoorRequest, row: DoorPlanRow) {
-  const db=request.options.database;
   if (await currentRecords(request,row.id)) return;
   if (row.record_delta) throw new DoorError('import_lineage_incomplete',409);
   const snapshot=await loadSnapshot(request,row);
