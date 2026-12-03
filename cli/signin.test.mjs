@@ -12,6 +12,7 @@ import { main } from './main.mjs';
 import { ownerProvider } from '../modules/deploy-kit/tests/owner-provider.mjs';
 import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
 import { runtime, SECRET } from '../modules/operator-auth/tests/runtime.mjs';
+import { applySql } from '../modules/operator-auth/tests/apply-sql.mjs';
 import { ownerSigninDigest } from '../modules/operator-auth/owner-signin-grant.mjs';
 import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from '../modules/operator-auth/mail-proof.mjs';
 
@@ -39,7 +40,7 @@ async function hosted(t, { claimed = true, mailProof = false, relay = false } = 
  await keep(SECRET);
  // The hosted Worker: Base operator-auth over its own D1, with the owner claimed.
  const { receipt } = JSON.parse(await readFile(join(root, '.rer/deploy/production.json'), 'utf8'));
- const app = await runtime(mailProof ? { origin: receipt.origin } : {}, mailProof ? { mailProofDeployment: {
+ const app = await runtime(mailProof ? { origin: receipt.origin, externalIssuers: ['https://idp.example.com'] } : {}, mailProof ? { mailProofDeployment: {
   MAIL_PROVIDER: relay ? 'rer' : 'cloudflare',
   ...(relay ? { MAIL_RELAY_URL: 'https://relay.example.test/api/managed-mail/send' } : {}),
   RER_DEPLOY_FINGERPRINT: receipt.fingerprint, RER_VERSION: { id: receipt.provider.versionId },
@@ -109,18 +110,39 @@ async function proveProductionRelaySmoke(t) {
  t.mock.method(globalThis, 'fetch', fetch);
  const run = () => smokeCommand(project, { environment: 'production', companyName: 'Fixture Co' }, { human: line => report.push(line) });
  const mail = outcome => outcome.result.checks.find(item => item.name === 'owner mail');
+ const unverified = async () => assert.match(mail(await run()).detail, /has no verified company owner mailbox/);
  // The older CLI's capability probe is answered before it could request a send.
  const legacy = await h.app.call(MAIL_PROOF_PATH, { method: 'HEAD' });
  assert.equal(legacy.headers.get('rer-mail-proof-availability'), 'unverifiable');
  assert.equal((await run()).ok, false);
  assert.deepEqual(await h.app.mails(), []);
 
- await verifyFixtureOwner(h.db);
+ // A bootstrap claim, and even a CLI owner link, can establish a session
+ // without witnessing that the configured mailbox belongs to the owner.
+ await applySql(h.db, await readFile(new URL('../modules/operator-auth/accounts/schema/owner-mailboxes.sql', import.meta.url), 'utf8'));
+ await unverified();
+ const ownerLink = await h.signin();
+ assert.equal((await h.use(h.token(ownerLink.lines))).status, 303);
+ await unverified();
+ assert.deepEqual(await h.app.mails(), []);
+
+ const call = (path, input, cookie) => h.app.call(path, { method: 'POST', input, cookie });
+ assert.equal((await call('/auth/settings/identity', { idpSignIn: true }, h.ownerCookie)).status, 200);
+ const identity = { issuer: 'https://idp.example.com', subject: 'owner-account', email: 'owner@example.com', emailVerified: true };
+ assert.equal((await call('/test/external', { identity: { ...identity, emailVerified: false } })).status, 403);
+ await unverified();
+ assert.equal((await call('/test/external', { identity })).status, 200);
  const accepted = await run();
  assert.deepEqual([accepted.ok, mail(accepted).status, mail(accepted).mode, mail(accepted).worker], [true, 'accepted', 'rer', worker], mail(accepted).detail);
  const refused = await run();
  assert.deepEqual([refused.ok, mail(refused).status, mail(refused).mode, mail(refused).worker], [false, 'rejected', 'rer', worker]);
  assert.deepEqual((await h.app.mails()).map(message => message.to), ['owner@example.com', 'owner@example.com']);
+ await h.db.prepare("UPDATE oa_operators SET email='new@example.com' WHERE role='owner'").run();
+ await h.db.prepare("UPDATE oa_operators SET email='owner@example.com' WHERE role='owner'").run();
+ await unverified();
+ assert.equal((await call('/auth/magic-link', { email: 'owner@example.com' })).status, 202);
+ assert.equal((await call('/auth/confirm', { token: (await h.app.link()).searchParams.get('token') })).status, 303);
+ assert.equal(mail(await run()).status, 'rejected', 'a verified email link reaches the relay again');
  assert.ok(report.some(line => line.startsWith('PASS owner mail') && line.includes('accepted')));
  assert.ok(report.some(line => line.startsWith('FAIL owner mail') && line.includes('refused')));
 }
