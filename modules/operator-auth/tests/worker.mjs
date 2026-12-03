@@ -14,12 +14,20 @@ export default {
       await capture(message);
       return { provider: options.mailProofDeployment?.MAIL_PROVIDER ?? 'fixture', status: options.mailStatus ?? 'accepted', providerMessageId: 'fixture' };
     } };
-    const mailProofSender = options.mailProofDeployment?.MAIL_PROVIDER === 'cloudflare'
-      ? createMailSender({ provider: 'cloudflare', mode: 'production' }, { EMAIL: { async send(message) {
+    let mailProofSender;
+    if (options.mailProofDeployment?.MAIL_PROVIDER === 'cloudflare') {
+      mailProofSender = createMailSender({ provider: 'cloudflare', mode: 'production' }, { EMAIL: { async send(message) {
         await capture(message);
         return { messageId: 'fixture' };
-      } } })
-      : undefined;
+      } } });
+    } else if (options.mailProofDeployment?.MAIL_PROVIDER === 'rer') {
+      const relayUrl = options.mailProofDeployment.MAIL_RELAY_URL;
+      mailProofSender = createMailSender({ provider: 'rer', mode: 'production', relayUrl, apiKey: 'synthetic-relay-test-key' }, { async fetch(url, { body }) {
+        if (String(url) !== relayUrl) throw new Error('Unexpected relay address');
+        const { meta } = await capture(JSON.parse(body));
+        return meta.last_row_id === 1 ? Response.json({ messageId: '<fixture-relay@relay.example.test>' }, { status: 202 }) : new Response(null, { status: 403 });
+      } });
+    }
     const auth = createOperatorAuth({ db: env.DB, config, mailSender,
       mailProofDeployment: options.mailProofDeployment,
       mailProofSender,

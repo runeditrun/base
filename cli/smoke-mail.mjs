@@ -12,7 +12,7 @@ export async function smokeMail({ project, options, declaration, environment, or
  const off = () => ({ ran: false, detail: `${identity} has mail off` });
  const fail = detail => { throw new Error(`${identity} ${detail}`); };
  const request = async (method, init) => {
-  try { return await fetch(url, { ...init, method, redirect: 'manual', signal: AbortSignal.timeout(30000) }); }
+  try { return await fetch(url, { ...init, headers: { ...init?.headers, 'rer-mail-proof': MAIL_PROOF_PROTOCOL }, method, redirect: 'manual', signal: AbortSignal.timeout(30000) }); }
   catch { return fail(method === 'POST' ? 'did not confirm the send. Check the owner inbox or recorder before trying again' : 'did not answer the mail capability check'); }
  };
  const capability = await request('HEAD');
@@ -39,8 +39,17 @@ export async function smokeMail({ project, options, declaration, environment, or
  if (answer.status === 'none') return off();
  if (answer.status === 'unverifiable') return fail('cannot verify its configured mail sender');
  if (answer.status === 'unverified') return fail('has no verified company owner mailbox');
+ const providers = { recorder: 'walk recorder', cloudflare: 'Cloudflare', rer: 'RER managed relay' };
+ if (!Object.hasOwn(providers, answer.mode)) return fail('returned an unknown sender for the owner sender test');
+ const provider = providers[answer.mode];
+ const result = { worker, versionId, ...(answer.version ? { version: answer.version } : {}), mode: answer.mode };
+ if (answer.status === 'rejected' || answer.status === 'rate_limited') {
+  const outcome = answer.status === 'rejected' ? 'refused' : 'rate-limited';
+  return { ...result, ok: false, status: answer.status, detail: `${identity} · ${provider} ${outcome} the owner sender test` };
+ }
  const providerMessageId = safeProviderMessageId(answer.providerMessageId);
- if (answer.status !== 'accepted' || !providerMessageId || !['recorder', 'cloudflare'].includes(answer.mode)) return fail('did not receive a provider message ID. Check the owner inbox or recorder before trying again');
- return { worker, versionId, ...(answer.version ? { version: answer.version } : {}), mode: answer.mode, providerMessageId,
-  detail: `${identity} sent one owner message ${answer.mode === 'recorder' ? 'to the walk recorder' : 'through Cloudflare'} with provider message ID ${providerMessageId}` };
+ if (answer.status !== 'accepted' || !providerMessageId) return { ...result, ok: false, status: 'unconfirmed',
+  detail: `${identity} · ${provider} did not confirm acceptance of the owner sender test. Check the owner inbox or recorder before trying again` };
+ return { ...result, status: 'accepted', providerMessageId,
+  detail: `${identity} · ${provider} accepted one owner sender test with message ID ${providerMessageId}` };
 }
