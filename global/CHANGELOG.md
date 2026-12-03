@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.189
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+- Local preview waits for a brief SQLite write lock during its owner sign-in
+  check, and reports when the ledger stays busy.
+
 ## 0.2.188
 
 Signed: Run Edit Run fleet, 2026-12-03.

@@ -23,21 +23,42 @@ export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = D
  }
  async function database() {
   const { DatabaseSync } = await import('node:sqlite');
+  // workerd can be writing during the first owner exchange. Give the ledger
+  // the same SQLite lock handling on lookup, issuance and cleanup.
+  const open = (path, options = {}) => {
+   const db = new DatabaseSync(path, options);
+   try { db.exec('PRAGMA busy_timeout=2000'); }
+   catch (error) { db.close(); throw error; }
+   return db;
+  };
   const directory = join(state, 'v3/d1/miniflare-D1DatabaseObject'), found = [];
   for (const file of await readdir(directory)) {
    if (!file.endsWith('.sqlite')) continue;
-   const path = join(directory, file), db = new DatabaseSync(path, { readOnly: true });
+   const path = join(directory, file), db = open(path, { readOnly: true });
    try { if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='oa_owner_signins' AND type='table'").get()) found.push(path); }
    finally { db.close(); }
   }
   if (found.length !== 1) throw Error('Local native owner entry requires exactly one owner sign-in ledger.');
-  return new DatabaseSync(found[0]);
+  return open(found[0]);
+ }
+ async function withLedger(run) {
+  try {
+   const db = await database();
+   try { return run(db); }
+   finally { db.close(); }
+  } catch (error) {
+   if (error.code === 'ERR_SQLITE_ERROR' && [5, 6].includes(error.errcode & 0xff)) {
+    store.report('Local owner sign-in could not access its SQLite ledger because it remained busy.');
+   }
+   throw error;
+  }
  }
  async function clear() {
   if (!grant) return;
-  const db = await database();
-  try { db.prepare('DELETE FROM oa_owner_signins WHERE id=?').run(grant); grant = undefined; }
-  finally { db.close(); }
+  await withLedger(db => {
+   db.prepare('DELETE FROM oa_owner_signins WHERE id=?').run(grant);
+   grant = undefined;
+  });
  }
  return {
   issue,
@@ -68,13 +89,13 @@ export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = D
    await clear();
    const id = randomUUID(), nativeToken = randomBytes(32).toString('base64url');
    store.addSecrets([nativeToken]);
-   const db = await database(), now = clock();
-   try {
+   const digest = await ownerSigninDigest(nativeToken), now = clock();
+   await withLedger(db => {
     db.prepare(`INSERT INTO oa_owner_signins(id,token_hash,operator_id,operator_version,created_at,expires_at)
       SELECT ?,?,o.id,o.version,?,? FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id
-      WHERE o.role='owner' AND o.status='active' ORDER BY b.claim_id IS NULL,o.created_at,o.id LIMIT 1`).run(id, await ownerSigninDigest(nativeToken), now, entry.expires);
+      WHERE o.role='owner' AND o.status='active' ORDER BY b.claim_id IS NULL,o.created_at,o.id LIMIT 1`).run(id, digest, now, entry.expires);
     grant = id;
-   } finally { db.close(); }
+   });
    const { appFetch } = await shared('app-fetch.mjs');
    const response = await appFetch(origin + OWNER_SIGNIN_PATH, { method: 'POST', redirect: 'manual', headers: { Origin: origin, 'content-type': 'application/json' }, body: JSON.stringify({ token: nativeToken }), signal: AbortSignal.timeout(10000) });
    if (response.status !== 303) { await response.body?.cancel(); return reply(denied()); }
