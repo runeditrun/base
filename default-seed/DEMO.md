@@ -144,7 +144,7 @@ ended page with "Start a new demo".
    Edit, Zone: Read and Workers Routes: Edit for the run site zone. New native
    hosts need no Containers permission.
 
-`rer deploy --demo --dry-run` builds `.rer/demo-host/` with no provider requests.
+`rer deploy --demo --dry-run` builds `.rer/demo-host/` and bundles it with `wrangler deploy --dry-run`, with no provider requests.
 The bundle excludes private local settings. Deploy waits for the custom-domain
 certificate; the workflow also waits for DNS and the public start page.
 

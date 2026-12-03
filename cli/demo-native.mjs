@@ -22,7 +22,8 @@ export async function nativeDemoCommand(project, options, store, signal, out, op
   await demoBundle(project, operation, app, join(folder, 'bundle'), store, label, signal);
   for (const file of DEMO_FILES) await cp(new URL(`../modules/demo-host/${file}`, import.meta.url), join(folder, 'modules/demo-host', file));
   for (const file of RUNTIME_FILES) await cp(new URL(`../modules/demo-host/native/${file}.mjs`, import.meta.url), join(folder, `modules/demo-host/native/${file}.mjs`));
-  for (const directory of ['deploy-kit', 'd1-transport']) await cp(new URL(`../modules/${directory}/`, import.meta.url), join(folder, 'modules', directory), { recursive: true });
+  // deploy-kit's plan check imports the mail address parser (deploy-kit/domain-mail.mjs), so mail/src ships beside it.
+  for (const directory of ['deploy-kit', 'd1-transport', 'mail/src']) await cp(new URL(`../modules/${directory}/`, import.meta.url), join(folder, 'modules', directory), { recursive: true });
   await mkdir(join(folder, 'modules/container/adapters'), { recursive: true });
   await cp(new URL('../modules/container/adapters/d1-limits.mjs', import.meta.url), join(folder, 'modules/container/adapters/d1-limits.mjs'));
   for (const file of ['migrations.mjs', 'demo-egress.mjs']) await cp(new URL(`../modules/container/${file}`, import.meta.url), join(folder, 'modules/container', file));
@@ -45,7 +46,11 @@ export async function nativeDemoCommand(project, options, store, signal, out, op
   }
   await writeFile(join(folder, 'wrangler.json'), JSON.stringify(config, null, 2) + '\n');
   const summary = { worker: plan.worker, origin: plan.origin, mode: 'loader', digest: bundle.digest, modules: Object.keys(bundle.modules).length, minutes: 60, idleMinutes: 15 };
+  const require = createRequire(join(project.root, 'package.json')), manifest = require.resolve('wrangler/package.json');
+  const wrangler = join(dirname(manifest), JSON.parse(await readFile(manifest, 'utf8')).bin.wrangler);
   if (options.dryRun) {
+    // Wrangler's own bundle of the host, with no provider request: an unresolvable import fails here, not on the real deploy.
+    await store.run('Bundling the native demo host (wrangler dry run)', process.execPath, [wrangler, 'deploy', '--dry-run', '--config', 'wrangler.json'], { cwd: folder, signal });
     if (options.json) out.event('demo', { ...summary, hostnames: plan.hostnames, routes: config.routes });
     else out.human(`Native demo plan: ${plan.origin} (Worker Loader), written to .rer/demo-host`);
     return { dryRun: true, deployed: false, demo: summary };
@@ -64,8 +69,6 @@ export async function nativeDemoCommand(project, options, store, signal, out, op
   const secretFile = join(folder, '.secrets.json');
   await writeFile(secretFile, JSON.stringify(secrets), { mode: 0o600 });
   try {
-    const require = createRequire(join(project.root, 'package.json')), manifest = require.resolve('wrangler/package.json');
-    const wrangler = join(dirname(manifest), JSON.parse(await readFile(manifest, 'utf8')).bin.wrangler);
     await store.run('Deploying the native demo host', process.execPath, [wrangler, 'deploy', '--config', 'wrangler.json', '--secrets-file', '.secrets.json', '--message', plan.record], { cwd: folder, signal });
   } finally { await rm(secretFile, { force: true }); }
   if (measurement) await writeFile(join(folder, 'measurement-token'), measurement, { mode: 0o600 });

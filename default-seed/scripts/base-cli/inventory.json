@@ -863,7 +863,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "52cc55e37917439253b5ff1eb8d7a799332e57fc380697f9e783e3b1e2f25acc"
+      "sha256": "8ed727e8f3864850ac41cfc6d9fe0e26ea77c4be52cc728218c812c15922de73"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -883,7 +883,7 @@
     },
     "cli/demo-native.mjs": {
       "source": "cli/demo-native.mjs",
-      "sha256": "e313b0af2b4a5fead0488dd5d69712bf927bbdb965b686fb054e5602482388b8"
+      "sha256": "42003a28f2cb1d01d53f5d26c14e48877bc8d8599cd8b9b3efc68fc3c75f0e6f"
     },
     "cli/demo-removal-provider.mjs": {
       "source": "cli/demo-removal-provider.mjs",
