@@ -1463,7 +1463,7 @@
     },
     "cli/seed-defaults.mjs": {
       "source": "cli/seed-defaults.mjs",
-      "sha256": "f626b4b00495ebcf62d67b451310cc726559383cb2721b98cf837ade8694cc5a"
+      "sha256": "b64ab17478ef22cdf06a7854115bc396a8bdeb1a3a99dc6d55c4c9c22d5fac22"
     },
     "cli/server-activity.mjs": {
       "source": "cli/server-activity.mjs",
