@@ -77,6 +77,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
  };
  const track=(label,child,groupLeader,view)=>{
   if(captures.has(child))return child;
+  const compactLog=view?.compactLog;
   if(filterViteWarnings)view=viteDiagnosticsView(view);
   if(filterArchiveReceipts)view=archiveReceiptView(view);
   let resolveClose,resolveError,resolveExit;
@@ -86,8 +87,9 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   // Redact in arrival order across both descriptors: their concatenation is what
   // reaches the shared page, disk and terminal sinks.
   // A command's view (see migration-progress.mjs) shortens what the terminal, page and
-  // failure tail show; the log keeps every byte.
-  const filter=redaction.stream(text=>{const shown=view?view.write(text):text;capture.tail=(capture.tail+shown).slice(-32768);emit(shown,text);});
+  // failure tail show. Setup's local migration tables are enabled just to infer
+  // a failure's filename, so its log keeps the same compact progress view.
+  const filter=redaction.stream(text=>{const shown=view?view.write(text):text;capture.tail=(capture.tail+shown).slice(-32768);emit(shown,compactLog?shown:text);});
   capture.snapshot=()=> (capture.tail+filter.snapshot()).slice(-32768);
   const sources=[child.stdout,child.stderr].filter(Boolean),data=chunk=>filter.write(chunk);
   for(const source of sources)source.on('data',data);
@@ -101,7 +103,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
    child.removeListener('exit',exited);if(!capture.exitResult)exited(code,terminationSignal);
    for(const source of sources)source.removeListener('data',data);
    filter.end();
-   if(view){const rest=view.end({code,signal:terminationSignal,error});capture.tail=(capture.tail+rest).slice(-32768);emit(rest,'');Object.assign(state,view.facts?.());}
+   if(view){const rest=view.end({code,signal:terminationSignal,error});capture.tail=(capture.tail+rest).slice(-32768);emit(rest,compactLog?rest:'');Object.assign(state,view.facts?.());}
    active.delete(child);if(!capture.custody)managed.delete(child);resolveClose({code,signal:terminationSignal,error,errorCode:capture.errorCode});
   };
   child.once('close',finish);
@@ -219,11 +221,12 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
    if(!isWranglerMigrationApply(command,args))return runOnce(label,command,args,options);
    // The progress view consumes the table. Even a seed that suppresses
    // Wrangler's table needs its migration names and completed rows on failure.
-   if(local && onLocalMigrationFailure) options={...options,env:{...options.env,WRANGLER_LOG:'log'},display:options.display??'wrangler d1 migrations apply --local'};
+   const compactLog=local && Boolean(onLocalMigrationFailure);
+   if(compactLog) options={...options,env:{...options.env,WRANGLER_LOG:'log'},display:options.display??'wrangler d1 migrations apply --local'};
 
    let migration;
    const apply=async()=>{
-    const result=await runOnce(label,command,args,{...options,view:()=>{migration=wranglerMigrationView({log});return migration;}});
+    const result=await runOnce(label,command,args,{...options,view:()=>{migration=wranglerMigrationView({log,compactLog});return migration;}});
     if(local)onLocalMigrationFailure?.();
     return result;
    };

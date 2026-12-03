@@ -1,7 +1,7 @@
 // What a person sees while `wrangler d1 migrations apply` runs. Wrangler redraws
 // its whole migration table after every migration it applies, so 75 migrations
 // print the first one's name 76 times and about 1.2 MB in all. The command's
-// full output stays in the setup log and in failure diagnostics' source; the
+// full output can be kept in the command log; the
 // terminal and shared page get a count every ten migrations, anything that is
 // not a table row, wrangler's own boilerplate or an earlier-seen line (warnings,
 // errors), and one summary. Wrangler names the migration that failed only for
@@ -33,7 +33,7 @@ export function isWranglerMigrationApply(command, args = [], { localOnly = false
 
 // One view per command: write(text) returns the text to show, end() the rest.
 // The summary names the log that keeps wrangler's full output: { log }.
-export function wranglerMigrationView({ log } = {}) {
+export function wranglerMigrationView({ log, compactLog = false } = {}) {
  let pending = '', announced = 0, stoppedOn, transient = false, otherError = false;
  const applied = new Set(), seen = new Set(), names = [];
  const shown = [];
@@ -63,6 +63,7 @@ export function wranglerMigrationView({ log } = {}) {
  };
  const drain = () => { const text = shown.length ? shown.join('\n') + '\n' : ''; shown.length = 0; return text; };
  return {
+  compactLog,
   write(text) {
    const lines = (pending + text).split('\n');
    pending = lines.pop();
