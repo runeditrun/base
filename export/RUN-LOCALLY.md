@@ -360,6 +360,14 @@ complete remote import, as in the maintained references.
 ## Deployment and command inspection
 
 Real deployment uses the owner-account procedure and its private credentials.
+Run `rer smoke` from the checkout that deployed the tool to check the deployed
+version and its entry pages. When the Worker supports owner mail proof, smoke
+authorizes one message through the tool's sender to the verified company owner.
+It reports the Worker name, its deployed version and the message ID returned by
+the mail service. A walk with an HTTPS loopback Business mail relay records the
+message in its test inbox. Smoke reports when mail is unavailable or the owner
+mailbox lacks a completed identity-provider claim for direct Cloudflare delivery.
+
 `rer deploy --dry-run` validates and builds locally, then reads the target
 secret bindings using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It uses
 the same required-secret resolver as deploy: every missing binding and its input

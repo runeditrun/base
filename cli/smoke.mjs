@@ -6,6 +6,7 @@ import { deployEntryPaths, checkHostedEntry } from './deploy-entry.mjs';
 import { smokeDeclaration } from './smoke-declaration.mjs';
 import { runSmokeSteps } from './smoke-steps.mjs';
 import { smokeSession } from './smoke-session.mjs';
+import { smokeMail } from './smoke-mail.mjs';
 import { refuse } from './errors.mjs';
 import { waitHealth } from '../modules/deploy-kit/health-request.mjs';
 import { SMOKE_EMAIL } from '../modules/deploy-kit/smoke-account.mjs';
@@ -36,7 +37,7 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
   return item;
  };
 
- await check('health', async () => {
+ const healthCheck = await check('health', async () => {
   try { await waitHealth({ origin, receipt, expected: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint }, request: fetch, timeoutMs: 10000, totalMs: 15000, single: true }); }
   catch (error) { throw new Error(`/health ${health(error)}; it should answer ok with commit ${receipt.source.sha.slice(0, 12)}`); }
   const version = await healthVersion(origin, fetch);
@@ -55,6 +56,8 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
   if (!visibleText(page.text).includes(options.companyName.trim())) throw new Error(`${page.url} (HTTP ${page.status}) does not show "${options.companyName.trim()}"`);
   return { page: page.url, detail: `${page.url} shows "${options.companyName.trim()}"` };
  });
+ await check('owner mail', () => healthCheck.ok ? smokeMail({ project, options, declaration, environment, origin, receipt, fetch })
+  : { ran: false, detail: 'deployment identity could not be verified' });
 
  let steps;
  if (!smoke) say(`NOT DECLARED core job: this seed declares no smoke (OPERATIONS.json smoke), so only the generic checks ran.`);

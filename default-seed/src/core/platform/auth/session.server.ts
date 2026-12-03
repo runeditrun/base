@@ -11,6 +11,7 @@ export function operatorAuth(bindings: Bindings, waitUntil?: (promise: Promise<u
     scheduledPolicies: policyDefinitions,
     config: authConfig(bindings),
     mailSender: operatorMail(bindings),
+    mailProofDeployment: bindings,
     hooks: operatorMailHooks(bindings),
     businessSettings: businessSettings(bindings),
     // Cloudflare overwrites this at the public Worker boundary. Local review
