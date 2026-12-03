@@ -64,9 +64,10 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  else steps = await coreJob({ project, options, environment, origin, smoke, fetch, say });
 
  const ok = checks.every(item => item.ok) && (steps?.ok ?? true);
+ const notRun = checks.filter(item => item.ran === false).map(item => item.name);
  const result = { environment, origin, commit: receipt.source.sha, ok, seconds: seconds(started), checks,
   coreJob: smoke ? { declared: true, job: smoke.job, ...steps } : { declared: false } };
- say(`${ok ? 'Smoke passed' : 'Smoke FAILED'} in ${result.seconds} s.${steps?.created?.length ? ` Created ${steps.created.join('; ')}; removed ${steps.removed.length ? steps.removed.join('; ') : 'nothing'}.` : ''}${steps?.left?.length ? ` LEFT IN PLACE: ${steps.left.join('; ')}.` : ''}`);
+ say(`${!ok ? 'Smoke FAILED' : notRun.length ? `Smoke had no failures but did not run ${notRun.join(' or ')}` : 'Smoke passed'} in ${result.seconds} s.${steps?.created?.length ? ` Created ${steps.created.join('; ')}; removed ${steps.removed.length ? steps.removed.join('; ') : 'nothing'}.` : ''}${steps?.left?.length ? ` LEFT IN PLACE: ${steps.left.join('; ')}.` : ''}`);
  return { ok, result };
 }
 

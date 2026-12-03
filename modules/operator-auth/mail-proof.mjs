@@ -22,10 +22,14 @@ function deliveryMode({ MAIL_PROVIDER, MAIL_RELAY_URL }) {
 }
 
 export function ownerMailProof({ config, store, clock, mailSender, deployment }) {
-  if (!deployment?.RER_DEPLOY_FINGERPRINT || !deployment.RER_VERSION?.id || config.local || deployment.RER_DEMO === '1') return undefined;
+  if (!deployment?.RER_DEPLOY_FINGERPRINT || !deployment.RER_VERSION?.id || config.local) return undefined;
   const { RER_DEPLOY_FINGERPRINT: fingerprint, RER_VERSION: { id: versionId }, RER_DEPLOY_VERSION: version } = deployment;
   const mode = deliveryMode(deployment);
-  const enabled = Boolean(mode && mailSender && config.MAIL_FROM);
+  const provider = deployment.MAIL_PROVIDER?.trim();
+  // 'none': this Worker sends no real mail (a demo, or no provider). 'unverifiable': it sends
+  // mail, but not through a sender the proof can confirm, so smoke fails and names the Worker.
+  const availability = deployment.RER_DEMO === '1' || !provider || ['none', 'development'].includes(provider) ? 'none'
+    : mode && mailSender && config.MAIL_FROM ? 'available' : 'unverifiable';
   const proof = { protocol: MAIL_PROOF_PROTOCOL, versionId, ...(version ? { version } : {}) };
   async function send(request, input) {
     requirePost(request, config);
@@ -33,7 +37,7 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
     const now = clock();
     if (Object.keys(input).length !== 3 || !validToken(nonce) || !Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + lifetime ||
         !constantEqual(signature, await mailProofSignature(config.SESSION_SECRET, { origin: config.origin, fingerprint, versionId, nonce, expiresAt }))) deny('invalid_mail_proof', 403);
-    if (!enabled) return { ...proof, status: 'off' };
+    if (availability !== 'available') return { ...proof, status: availability };
 
     const key = `mail-proof:${nonce}`;
     const window = Math.floor(expiresAt / (config.limitWindowSeconds * 1000));
@@ -50,7 +54,7 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
     if (result?.status !== 'accepted' || result.provider !== (mode === 'recorder' ? 'rer' : mode) || !providerMessageId) return { ...proof, status: 'unconfirmed', mode };
     return { ...proof, status: 'accepted', mode, providerMessageId };
   }
-  return { enabled, send };
+  return { availability, send };
 }
 
 async function reserveProof(store, mode, key, window, email) {

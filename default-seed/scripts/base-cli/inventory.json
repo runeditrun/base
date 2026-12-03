@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.184-dev.gd3756103",
+  "cliVersion": "0.2.184-dev.gee1bb043",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1719,7 +1719,7 @@
     },
     "cli/smoke-mail.mjs": {
       "source": "cli/smoke-mail.mjs",
-      "sha256": "3160786f977fbec89fb12853f7b2053bc9dd423746a852892fc6055ed189eb94"
+      "sha256": "f2eff3564464674f933165c3e5c8c685879fc92d7cf06d7768eb8a8792606c0c"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
@@ -1731,7 +1731,7 @@
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
-      "sha256": "10324955937c812d0d129abfa30b1b90924947c52feeb76bd4073ccd5fe3279e"
+      "sha256": "cc8bddd3119c405701109f4ab010209318b7fc5178839edc012fce9c821438ae"
     },
     "cli/sqlite-notice.mjs": {
       "source": "cli/sqlite-notice.mjs",
@@ -5107,7 +5107,7 @@
     },
     "modules/operator-auth/mail-proof.mjs": {
       "source": "modules/operator-auth/mail-proof.mjs",
-      "sha256": "9fe5e75162b4d171d8fd69b30a9180426554181ee7087c1e84e501c2a7caecf1"
+      "sha256": "c9e8a67173916a1219a3b9ef6028505a550eb9185029fedea4711572fe0eb9df"
     },
     "modules/operator-auth/owner-signin-grant.mjs": {
       "source": "modules/operator-auth/owner-signin-grant.mjs",
@@ -5135,7 +5135,7 @@
     },
     "modules/operator-auth/routes.mjs": {
       "source": "modules/operator-auth/routes.mjs",
-      "sha256": "c21d6fb6474cf1810be93c779d2b277eac298b01efc02abe57fbe8258edd8905"
+      "sha256": "3686eb100241210b7af8038d6d7b46b33197b689d1f8db5a3907fdb751864894"
     },
     "modules/operator-auth/scheduled/definition.mjs": {
       "source": "modules/operator-auth/scheduled/definition.mjs",

@@ -10,7 +10,7 @@ import { ownerProvider } from '../modules/deploy-kit/tests/owner-provider.mjs';
 import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
 import { runtime, SECRET } from '../modules/operator-auth/tests/runtime.mjs';
 import { ownerSigninDigest } from '../modules/operator-auth/owner-signin-grant.mjs';
-import { MAIL_PROOF_PATH } from '../modules/operator-auth/mail-proof.mjs';
+import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from '../modules/operator-auth/mail-proof.mjs';
 
 // rer signin against the fake Cloudflare account (the only fake, at the network
 // edge) whose D1 query API reads and writes the hosted Worker's real D1 in workerd.
@@ -380,13 +380,17 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  // The seed's own Worker at the network edge: Base operator-auth for /auth, its /health and
  // sign-in page, and a small item store that admits only a live admin session.
  const items = new Map(), seen = [];
- let broken = false, proofRequest;
+ let broken = false, proofRequest, published;
  const fetch = async (input, init = {}) => {
   const url = new URL(input);
   if (url.origin !== origin) return h.fetch(input, init);
   const method = init.method ?? 'GET', cookie = new Headers(init.headers).get('cookie') ?? undefined;
   seen.push(`${method} ${url.pathname}`);
   if (url.pathname === MAIL_PROOF_PATH && method === 'POST') proofRequest = JSON.parse(init.body);
+  // Published Workers as smoke meets them: one with no proof route (Balm or Pane today), one whose
+  // sender the proof cannot verify, and one with mail off.
+  if (published && url.pathname === MAIL_PROOF_PATH) return published === 'legacy' ? new Response(null, { status: 404 })
+   : new Response(null, { headers: { 'rer-mail-proof': MAIL_PROOF_PROTOCOL, 'rer-mail-proof-availability': published } });
   if (url.pathname.startsWith('/auth/')) return h.app.call(url.pathname + url.search, { method, cookie, ...(init.body ? { input: JSON.parse(init.body) } : {}) });
   if (url.pathname === '/health') return Response.json({ ok: true, deployment: { sourceSha: record.receipt.source.sha, fingerprint: record.receipt.fingerprint } });
   if (url.pathname === '/signin') return new Response('<html><body><h1>Fixture Co</h1></body></html>', { headers: { 'content-type': 'text/html' } });
@@ -415,13 +419,21 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  };
  const account = () => h.db.prepare("SELECT o.role, o.status, (SELECT count(*) FROM oa_sessions s WHERE s.operator_id=o.id AND s.revoked_at IS NULL) AS live FROM oa_operators o WHERE o.email='smoke@rer.invalid'").first();
 
- // A passing run: the generic checks, then the core job as rer smoke's admin account, never the owner.
- const passed = await run('--company-name', 'Fixture Co');
- assert.equal(passed.exit, 0, passed.error?.message ?? JSON.stringify(passed.result));
- assert.deepEqual(passed.result.checks.map(check => [check.name, check.ok]), [['health', true], ['signed-out entry', true], ['company name', true], ['owner mail', true]]);
- assert.equal(passed.result.checks.at(-1).ran, false, 'the ordinary setup-token claim carries no verified address');
+ for (const kind of ['legacy', 'unverifiable', 'none']) {
+  published = kind;
+  const { exit, result } = await run(), mail = result.checks.at(-1);
+  assert.deepEqual([exit, mail.ok, mail.ran], kind === 'none' ? [0, true, false] : [1, false, undefined], kind);
+  for (const part of [record.receipt.worker, record.receipt.provider.versionId]) assert.ok(mail.detail.includes(part), `${kind}: ${mail.detail}`);
+ }
+ published = undefined;
+ assert.equal(proofRequest, undefined, 'a Worker the proof cannot verify is never asked to send');
+ const initial = await run('--company-name', 'Fixture Co');
+ assert.equal(initial.exit, 1, 'the ordinary setup-token claim carries no verified address');
+ assert.deepEqual(initial.result.checks.map(check => [check.name, check.ok]), [['health', true], ['signed-out entry', true], ['company name', true], ['owner mail', false]]);
+ assert.ok(initial.result.checks.at(-1).detail.includes(record.receipt.worker));
  assert.deepEqual(await h.app.mails(), []);
- const job = passed.result.coreJob;
+ // The core job still runs as the smoke's own admin account and cleans up.
+ const job = initial.result.coreJob;
  assert.equal(job.session.member, 'smoke@rer.invalid');
  assert.deepEqual([job.created, job.removed, job.left], [['TEST item i1'], ['TEST item i1'], []]);
  assert.equal(items.size, 0, 'the TEST record is gone');
@@ -443,7 +455,9 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal((await post(proofRequest)).status, 403, 'a signed request is spent once');
  assert.deepEqual((await h.app.mails()).map(message => message.to), [['owner@example.com']]);
  await h.db.prepare("UPDATE oa_operators SET email='member-reassigned@example.com' WHERE role='owner'").run();
- assert.equal((await run()).result.checks.at(-1).ran, false, 'the changed address has no matching verified claim');
+ const changed = await run();
+ assert.equal(changed.exit, 1, 'the changed address has no matching verified claim');
+ assert.ok(changed.result.checks.at(-1).detail.includes(record.receipt.worker));
  assert.equal((await h.app.mails()).length, 1);
  // A broken route is caught and said plainly, and cleanup still removes what was created.
  broken = true;
@@ -477,5 +491,5 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  // A seed with no declaration gets the generic checks and says so.
  await writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ ...JSON.parse(await readFile(join(h.root, 'OPERATIONS.json'), 'utf8')), smoke: undefined }));
  const plain = await run();
- assert.deepEqual([plain.exit, plain.result.coreJob.declared], [0, false]);
+ assert.deepEqual([plain.exit, plain.result.coreJob.declared], [1, false]);
 });

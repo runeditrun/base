@@ -6,36 +6,41 @@ import { safeProviderMessageId } from '../modules/mail/src/core/transport.mjs';
 
 export async function smokeMail({ project, options, declaration, environment, origin, receipt, fetch }) {
  const { root, adapter, setupManifest } = project;
+ const { worker, fingerprint, provider: { versionId } = {}, source } = receipt;
+ const identity = [worker ?? origin, source.version, versionId && `(${versionId})`].filter(Boolean).join(' ');
  const url = new URL(MAIL_PROOF_PATH, origin);
- const skipped = detail => ({ ran: false, detail });
+ const off = () => ({ ran: false, detail: `${identity} has mail off` });
+ const fail = detail => { throw new Error(`${identity} ${detail}`); };
  const request = async (method, init) => {
   try { return await fetch(url, { ...init, method, redirect: 'manual', signal: AbortSignal.timeout(30000) }); }
-  catch { throw new Error(method === 'POST' ? 'the Worker did not confirm the send; check the owner inbox or recorder before trying again' : 'the Worker did not answer the mail capability check'); }
+  catch { return fail(method === 'POST' ? 'did not confirm the send. Check the owner inbox or recorder before trying again' : 'did not answer the mail capability check'); }
  };
  const capability = await request('HEAD');
  if (capability.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL) {
-  if (capability.status >= 500) throw new Error(`the mail capability check answered HTTP ${capability.status}`);
-  return skipped('this release does not expose a deployed mail proof');
+  if (capability.status >= 500) return fail(`answered HTTP ${capability.status} to the mail capability check`);
+  return fail('does not expose a mail proof that can verify its sender');
  }
- if (capability.headers.get('rer-mail-proof-availability') === 'off') return skipped('this deployment has no eligible mail sender or walk recorder');
- const { worker, fingerprint, provider: { versionId } = {}, source } = receipt;
- if (!worker || !fingerprint || !versionId) throw new Error('the checkout has no recorded Worker identity for the mail proof');
+ const availability = capability.headers.get('rer-mail-proof-availability');
+ if (availability === 'none') return off();
+ if (availability !== 'available') return fail('cannot verify its configured mail sender');
+ if (!worker || !fingerprint || !versionId) return fail('has no complete Worker identity in this checkout’s deployment record');
  const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
  const { value: secret } = await deployedSessionSecret({ root, environment, declaration, adapter, env });
- if (!secret) throw new Error('this checkout has no deployment session secret to authorize the mail proof');
+ if (!secret) return fail('needs the deployment session secret from the checkout that deployed it to authorize the mail proof');
  const nonce = opaqueToken(), expiresAt = Date.now() + 45_000;
  const signature = await mailProofSignature(secret, { origin, fingerprint, versionId, nonce, expiresAt });
  const response = await request('POST', { headers: { 'content-type': 'application/json', accept: 'application/json', origin }, body: JSON.stringify({ nonce, expiresAt, signature }) });
  const answer = response.ok && await response.json().catch(() => null);
  if (!answer) {
   await response.body?.cancel().catch(() => {});
-  throw new Error(`the Worker did not confirm the mail proof (HTTP ${response.status})`);
+  return fail(`did not confirm the mail proof (HTTP ${response.status})`);
  }
- if (answer.protocol !== MAIL_PROOF_PROTOCOL || answer.versionId !== versionId || answer.version !== source.version) throw new Error('the mail proof answered for another Worker version');
- if (answer.status === 'off') return skipped('this deployment has no eligible mail sender or walk recorder');
- if (answer.status === 'unverified') return skipped('the deployment has no verified company owner mailbox');
+ if (answer.protocol !== MAIL_PROOF_PROTOCOL || answer.versionId !== versionId || answer.version !== source.version) return fail('did not answer for the recorded Worker version');
+ if (answer.status === 'none') return off();
+ if (answer.status === 'unverifiable') return fail('cannot verify its configured mail sender');
+ if (answer.status === 'unverified') return fail('has no verified company owner mailbox');
  const providerMessageId = safeProviderMessageId(answer.providerMessageId);
- if (answer.status !== 'accepted' || !providerMessageId || !['recorder', 'cloudflare'].includes(answer.mode)) throw new Error('the Worker did not receive a provider message ID; check the owner inbox or recorder before trying again');
+ if (answer.status !== 'accepted' || !providerMessageId || !['recorder', 'cloudflare'].includes(answer.mode)) return fail('did not receive a provider message ID. Check the owner inbox or recorder before trying again');
  return { worker, versionId, ...(answer.version ? { version: answer.version } : {}), mode: answer.mode, providerMessageId,
-  detail: `${worker} ${answer.version ? `${answer.version} ` : ''}(${versionId}) sent one owner message ${answer.mode === 'recorder' ? 'to the walk recorder' : 'through Cloudflare'}; provider message ID ${providerMessageId}` };
+  detail: `${identity} sent one owner message ${answer.mode === 'recorder' ? 'to the walk recorder' : 'through Cloudflare'} with provider message ID ${providerMessageId}` };
 }
