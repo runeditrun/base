@@ -1027,7 +1027,12 @@ Chromium declares `browser: { headless: false }`; this requires full Chromium
 alongside verification's headless shell. Doctor and describe use the checkout's
 Playwright registry and give one pinned-CLI browser-only install command for
 missing executables. Inspection never downloads or launches a browser, and
-`rer install` does not download browsers. Headless-only verification downloads
+`rer install` does not download browsers. `rer browser-install` provisions both
+`chromium` and `chromium-headless-shell` for the checkout's pinned Playwright
+version (`package-lock.json`, `pnpm-lock.yaml` or `package.json`), honouring
+`PLAYWRIGHT_BROWSERS_PATH` with `PLAYWRIGHT_SKIP_BROWSER_GC=1` and returning a
+fast no-op when already installed (`--json` prints
+`{version, browsersPath, installed, skipped}`). Headless-only verification downloads
 just `chromium-headless-shell` when the pin provides it, otherwise `chromium`.
 
 A seed whose build rewrites tracked-looking files that are not source (generated migrations, widget or download assets, route trees, delivery output) lists them in `commandAdapter.generatedOutputs`: project-relative files or directories, for example `generatedOutputs: ['.generated', 'public/widget.js']`. Preview's fixed-build receipt and its during-build check ignore exactly those paths and nothing else. A real source edited during the build is still refused with its file named, and an undeclared file the build rewrites is refused with a message naming it and this declaration. Without the declaration nothing changes.

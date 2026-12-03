@@ -131,7 +131,8 @@ install in place.
   package.json script with them, so a project's `pnpm run X -- ARGS` is
   `rer run X -- ARGS`. `rer install` downloads no browser: the checkout's
   Playwright Chromium and headless shell download the first time a command needs
-  them (`rer verify`, or `rer run` of a script that runs Playwright). Downloads
+  them (`rer verify`, or `rer run` of a script that runs Playwright), or
+  up front with `rer browser-install`. Downloads
   print progress. `rer doctor` lists browsers not downloaded yet, without
   counting them as a problem or downloading anything itself.
 
@@ -322,7 +323,7 @@ runs project build or verification scripts.
 A checkout pinned to an older rer would refuse a verb or flag added after its
 pin (`Unsupported flag`), such as `rer signin --as` (0.2.173) or `signin --mail`
 (0.2.155). For rer's own verbs that never run the seed's build, deploy or data
-controller (`signin`, `size`, `refresh-base`), when the launcher is newer than
+controller (`signin`, `size`, `refresh-base`, `browser-install`), when the launcher is newer than
 the pin and the pin's command contract lacks the verb or a flag given, the
 launcher runs that invocation with its own dispatcher. Install, setup, deploy,
 dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
@@ -508,7 +509,16 @@ without a seedContract runs it from the declaration's `build.wrangler` and
 persona needs an owner claim in `rer-setup.json` or `verification.owner` in
 `agent-surface.json`.
 
-Anywhere: `rer clone SEED [DIR]`, `rer list [DIR]`, `rer cli status|install|uninstall`, `rer update`,
+`rer browser-install [--cwd DIR] [--json]` provisions Playwright's `chromium` and
+`chromium-headless-shell` builds for the exact Playwright version pinned in the
+checkout (`package-lock.json`, `pnpm-lock.yaml` or `package.json`, without
+requiring `node_modules`). If no Playwright pin is found, it exits 3 naming the
+files and packages it checked. It honours `PLAYWRIGHT_BROWSERS_PATH` (or
+Playwright's default shared cache) and always sets `PLAYWRIGHT_SKIP_BROWSER_GC=1`
+so other seeds' builds in the same shared path survive. Already-installed builds
+are a fast no-op; `--json` prints `{version, browsersPath, installed, skipped}`.
+
+Anywhere: `rer browser-install`, `rer clone SEED [DIR]`, `rer list [DIR]`, `rer cli status|install|uninstall`, `rer update`,
 `rer queue NAME -- COMMAND`, `rer --version` and `rer --help`.
 
 Licence: MIT.

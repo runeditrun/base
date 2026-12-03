@@ -167,11 +167,18 @@ to verification's headless prerequisite. `rer run` also honors `--headed` and
 `--debug` in the selected Playwright script or its forwarded arguments.
 
 Missing executables are named with their use and one browser-only command
-using the checkout's resolved Playwright CLI. Run that command from the checkout
-root to acquire browsers without verification. `rer install` installs locked
-dependencies without browsers. The first `rer verify` (or declared Playwright
-`rer run`) downloads the required target; a headless-only checkout downloads
-only the headless shell, using the pin's own platform and revision.
+using the checkout's resolved Playwright CLI. Run `rer browser-install` (or that
+command from the checkout root) to acquire browsers without verification.
+`rer browser-install [--cwd DIR] [--json]` reads the exact Playwright version
+pinned in `package-lock.json`, `pnpm-lock.yaml` or `package.json`, installs both
+`chromium` and `chromium-headless-shell` into `PLAYWRIGHT_BROWSERS_PATH` (or
+Playwright's default cache) with `PLAYWRIGHT_SKIP_BROWSER_GC=1` so other seeds'
+builds in the same shared path survive, reports a fast no-op when already
+installed, and prints `{version, browsersPath, installed, skipped}` with
+`--json`. `rer install` installs locked dependencies without browsers. The first
+`rer verify` (or declared Playwright `rer run`) downloads the required target; a
+headless-only checkout downloads only the headless shell, using the pin's own
+platform and revision.
 
 ## Back up and restore this installation
 

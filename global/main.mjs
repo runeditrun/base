@@ -1,7 +1,8 @@
+import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
-import { dispatcher, locate, pinnedPackage, unsupportedMessage } from './checkout.mjs';
+import { dispatcher, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
 import { delegate } from './delegate.mjs';
 import { localDefaults } from './launch/local-defaults.mjs';
 import { handleBrokenPipes } from './output.mjs';
@@ -31,6 +32,9 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
                        to 10 minutes on a first launch, or rerun it to reattach. ${rerInvocation()} dev --stop stops it.
   ${rerInvocation()} rehearse [--cwd DIR] [--ref REF]
                        Rehearse every managed build operation in a two-commit scratch copy.
+  ${rerInvocation()} browser-install [--cwd DIR] [--json]
+                       Install Playwright chromium and chromium-headless-shell for the checkout's
+                       pinned Playwright version into PLAYWRIGHT_BROWSERS_PATH (with GC disabled).
   ${rerInvocation()} run SCRIPT [ARGS]
                        Run a package.json script with the pnpm and Node the checkout pins (rer keeps
                        them off PATH): where a project's docs say pnpm run X, run ${rerInvocation()} run X.
@@ -80,6 +84,22 @@ export async function main(argv) {
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));
  if (verb === 'rehearse') return (await import('../cli/rehearse.mjs')).rehearseCommand(argv.slice(1));
+ if (verb === 'browser-install') {
+  if (argv.includes('--help')) return (await import('../cli/main.mjs')).main(argv);
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.PLAYWRIGHT_BROWSERS_PATH.trim() && process.env.PLAYWRIGHT_BROWSERS_PATH.trim() !== '0') {
+   process.env.PLAYWRIGHT_BROWSERS_PATH = resolve(process.cwd(), process.env.PLAYWRIGHT_BROWSERS_PATH.trim());
+  }
+  const target = locate(argv);
+  if (target.root && target.profile !== 'unsupported' && target.profile !== 'refused') {
+   if (dispatcher(target.root).mode === 'package' && !(await ownEntry(target.root, target.args))) {
+    await delegate(target, target.args);
+    return process.exitCode ?? 0;
+   }
+   const beforeSep = argv.includes('--') ? argv.slice(1, argv.indexOf('--')) : argv.slice(1);
+   return (await import('../cli/main.mjs')).main(beforeSep.includes('--cwd') ? target.args : ['browser-install', '--cwd', target.root, ...argv.slice(1)]);
+  }
+  return (await import('../cli/main.mjs')).main(argv);
+ }
  if (verb === '--version' || verb === '-v') return (await import('./version.mjs')).versionCommand(argv);
  if (verb === 'queue' && argv.length === 2 && argv[1] === '--help') {
   process.stdout.write(`Usage: ${rerInvocation()} queue NAME -- COMMAND [ARGS]\nRun COMMAND once this computer's job queue admits it.\n`);

@@ -6,7 +6,7 @@ import { inventory } from './export.mjs';
 import { lstat, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { delimiter, dirname, resolve } from 'node:path';
-import { authoringVerbs, aliases, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs, releaseFlags } from './contract.mjs';
+import { authoringVerbs, aliases, browserInstallVerb, demoVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs, releaseFlags } from './contract.mjs';
 import { runningVersion } from './version.mjs';
 import { contained, readPackage } from './project.mjs';
 import { missing } from './errors.mjs';
@@ -63,7 +63,8 @@ export async function describe(project) {
    .concat(capabilities.deploy ? [['signin', { flags: signinVerb.flags, effects: signinVerb.effects }]] : [])
    .concat(capabilities.deploy ? [['smoke', { flags: smokeVerb.flags, effects: smokeVerb.effects }]] : [])
    // So is rer size: it reads migrations, whatever the seed declares.
-   .concat([['size', { flags: sizeVerb.flags, effects: sizeVerb.effects }]])),
+   .concat([['size', { flags: sizeVerb.flags, effects: sizeVerb.effects }]])
+   .concat([['browser-install', { flags: browserInstallVerb.flags, effects: browserInstallVerb.effects }]])),
   aliases: Object.fromEntries(Object.entries(aliases).filter(([alias, verb]) => matchesAlias(pkg, alias, verb))),
   local: { state: project.adapter?.state, settings: project.adapter?.settings ?? [], installerState: '.seed/installer', ...await localState(project), origin: await savedOrigin(project), ...(project.adapter?.devIdentity ? { devIdentity: true, devKey: '.rer/local/dev-key.env' } : {}) },
   // This pin serves a checkout through the machine's front door (rer door).

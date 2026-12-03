@@ -27,8 +27,12 @@ export async function main(argv) {
  process.env.X_LOCAL_EXPLORER = 'false';
  let options = { verb: argv[0], json: argv.includes('--json') }, out = output(options);
  try {
-  options = parse(argv,process.cwd(),{deferTail:argv[0] !== 'size'}); out = output(options);
+  options = parse(argv,process.cwd(),{deferTail:!['size','browser-install'].includes(argv[0])}); out = output(options);
   if (options.help) return showHelp(options,out);
+  if (options.verb === 'browser-install') {
+   if (options.forwarded.length) throw invalid('browser-install accepts only the documented flags, without forwarded arguments.');
+   return await (await import('./browser-install.mjs')).browserInstallCommand(options, out);
+  }
   if (options.verb === 'archive') return (await import('./archive.mjs')).archiveCommand(options.archiveArgs,out);
   if (options.verb === 'listing') return (await import('./listing.mjs')).dispatchListing(options.listingArgs);
   if (options.verb === 'release') return (await import('./release.mjs')).dispatchRelease(options.releaseArgs);

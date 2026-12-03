@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink, readdir, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink, readdir, realpath, chmod, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
 import { once } from 'node:events';
@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { releasePaths } from './release.mjs';
-import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
+import { authoringVerbs, browserInstallVerb, verbs, commonFlags } from './contract.mjs';
+import { readPlaywrightPin, parseDryRunLocations } from './browser-install.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { applyRerHome } from './rer-home.mjs';
 import { createCommands } from '../onboarding/commands.mjs';
@@ -35,11 +36,15 @@ const events = result => result.stdout.trim().split('\n').map(line => JSON.parse
 
 test('outside a checkout every command help is effect-free, and rer clone takes a seed\'s catalogue release at its tag', async t => {
  const root = await mkdtemp(join(tmpdir(), 'rer-help-')); t.after(() => rm(root, { recursive: true, force: true }));
- for (const verb of Object.keys({...verbs, ...authoringVerbs})) {
+ for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) {
   const result = run(root, [verb, '--help']);
   assert.equal(result.status, 0, `${verb}: ${result.stderr}`); assert.match(result.stdout, /Usage:/);
   const json = run(root, [verb, '--help', '--json']); assert.equal(json.status, 0); assert.equal(events(json).at(-1).event, 'result');
  }
+ const globalHelp = run(root, ['browser-install', '--help'], join(base, 'global/rer.mjs'));
+ assert.equal(globalHelp.status, 0, globalHelp.stderr);
+ assert.match(globalHelp.stdout, /PLAYWRIGHT_BROWSERS_PATH/);
+ assert.match(globalHelp.stdout, /PLAYWRIGHT_SKIP_BROWSER_GC=1/);
  for (const argv of [['dev','--foreground','--help'], ['preview','--detach','--help']]) assert.equal(run(root,argv).status,0);
  assert.deepEqual(await readdir(root), []);
  await writeFile(join(root,'OPERATIONS.json'),'{invalid configuration');
@@ -100,10 +105,168 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  await mkdir(join(work, 'other'));
  assert.equal(clone('shop', 'other').status, 2);
  assert.deepEqual(await readdir(join(work, 'other')), [], 'an existing empty destination is restored');
+
+ // rer browser-install: pin discovery, local playwright-core, npx fallback, shared path GC preservation, and fast no-op.
+ const biRoot = await mkdtemp(join(tmpdir(), 'rer-browser-install-'));
+ t.after(() => rm(biRoot, { recursive: true, force: true }));
+ const emptySeed = join(biRoot, 'empty');
+ await mkdir(emptySeed);
+ const missingPin = run(emptySeed, ['browser-install']);
+ assert.equal(missingPin.status, 3, missingPin.stdout + missingPin.stderr);
+ for (const expected of ['package-lock.json', 'pnpm-lock.yaml', 'package.json', 'playwright-core', 'playwright', '@playwright/test']) {
+  assert.ok(missingPin.stderr.includes(expected), `missing pin error should mention ${expected}: ${missingPin.stderr}`);
+ }
+ const rangeSeed = join(biRoot, 'range');
+ await mkdir(rangeSeed);
+ await writeFile(join(rangeSeed, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '^1.63.0' } }));
+ await assert.rejects(() => readPlaywrightPin(rangeSeed), error => error.exitCode === 3 && error.message.includes('^1.63.0'));
+ await writeFile(join(rangeSeed, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '1.63.0' } }));
+ assert.deepEqual(await readPlaywrightPin(rangeSeed), { version: '1.63.0', package: '@playwright/test', source: 'package.json' });
+ await writeFile(join(rangeSeed, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      '@playwright/test':\n        specifier: 1.63.0\n        version: 1.63.0(@types/node@24.0.0)\n");
+ assert.deepEqual(await readPlaywrightPin(rangeSeed), { version: '1.63.0', package: '@playwright/test', source: 'pnpm-lock.yaml' });
+ const lockOnly = join(biRoot, 'lock-only');
+ await mkdir(lockOnly);
+ await writeFile(join(lockOnly, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/playwright': { version: '1.64.0' } } }));
+ assert.deepEqual(await readPlaywrightPin(lockOnly), { version: '1.64.0', package: 'playwright', source: 'package-lock.json' });
+ const v1Lock = join(biRoot, 'v1-lock');
+ await mkdir(v1Lock);
+ await writeFile(join(v1Lock, 'package-lock.json'), JSON.stringify({ lockfileVersion: 1, dependencies: { 'playwright-core': { version: '1.62.1' } } }));
+ assert.deepEqual(await readPlaywrightPin(v1Lock), { version: '1.62.1', package: 'playwright-core', source: 'package-lock.json' });
+ assert.deepEqual(
+  parseDryRunLocations('Chrome for Testing 156 (playwright chromium v1248)\n  Install location: /tmp/pw/chromium-1248\n\nChrome Headless Shell 156 (playwright chromium-headless-shell v1248)\n  Install location: /tmp/pw/chromium_headless_shell-1248\n'),
+  { chromium: '/tmp/pw/chromium-1248', 'chromium-headless-shell': '/tmp/pw/chromium_headless_shell-1248' },
+ );
+
+ // Path 1: matching local node_modules/playwright-core, shared PLAYWRIGHT_BROWSERS_PATH, PLAYWRIGHT_SKIP_BROWSER_GC=1.
+ const localSeed = join(biRoot, 'local-seed'), sharedBrowsers = join(biRoot, 'shared-browsers'), cliLog = join(biRoot, 'local-cli.log');
+ await mkdir(join(localSeed, 'node_modules/playwright-core/lib/server/registry'), { recursive: true });
+ await mkdir(join(sharedBrowsers, 'chromium-9999'), { recursive: true });
+ await writeFile(join(sharedBrowsers, 'chromium-9999/INSTALLATION_COMPLETE'), '');
+ await writeFile(join(localSeed, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4', devDependencies: { 'playwright-core': '1.63.0' } }));
+ await writeFile(join(localSeed, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      playwright-core:\n        specifier: 1.63.0\n        version: 1.63.0\n");
+ await writeFile(join(localSeed, 'node_modules/playwright-core/package.json'), JSON.stringify({ name: 'playwright-core', version: '1.63.0', main: 'index.js' }));
+ await writeFile(join(localSeed, 'node_modules/playwright-core/index.js'), 'module.exports = { chromium: {} };\n');
+ await writeFile(join(localSeed, 'node_modules/playwright-core/lib/server/registry/index.js'), `
+  const path = require('node:path');
+  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const dirs = { chromium: path.join(base, 'chromium-1243'), 'chromium-headless-shell': path.join(base, 'chromium_headless_shell-1243') };
+  module.exports = { registry: { findExecutable(name) {
+   const directory = dirs[name];
+   if (!directory) return undefined;
+   return { directory, executablePath: () => path.join(directory, name === 'chromium' ? 'chrome' : 'headless_shell') };
+  } } };
+ `);
+ await writeFile(join(localSeed, 'node_modules/playwright-core/cli.js'), `
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({ args: process.argv.slice(2), path: process.env.PLAYWRIGHT_BROWSERS_PATH, skipGc: process.env.PLAYWRIGHT_SKIP_BROWSER_GC }) + '\\n');
+  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  for (const name of process.argv.slice(3)) {
+   const dir = path.join(base, name === 'chromium' ? 'chromium-1243' : 'chromium_headless_shell-1243');
+   fs.mkdirSync(dir, { recursive: true });
+   const bin = path.join(dir, name === 'chromium' ? 'chrome' : 'headless_shell');
+   fs.writeFileSync(bin, '#!/bin/sh\\nexit 0\\n');
+   fs.chmodSync(bin, 0o755);
+   fs.writeFileSync(path.join(dir, 'INSTALLATION_COMPLETE'), '');
+  }
+ `);
+ const localEnv = { ...environment(), PLAYWRIGHT_BROWSERS_PATH: sharedBrowsers };
+ const firstLocal = run(localSeed, ['browser-install', '--json'], cli, localEnv);
+ assert.equal(firstLocal.status, 0, firstLocal.stdout + firstLocal.stderr);
+ assert.deepEqual(JSON.parse(firstLocal.stdout.trim()), {
+  version: '1.63.0', browsersPath: sharedBrowsers, installed: ['chromium', 'chromium-headless-shell'], skipped: [],
+ });
+ const firstCalls = (await readFile(cliLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+ assert.equal(firstCalls.length, 1);
+ assert.deepEqual(firstCalls[0], { args: ['install', 'chromium', 'chromium-headless-shell'], path: sharedBrowsers, skipGc: '1' });
+ assert.equal((await stat(join(sharedBrowsers, 'chromium-9999/INSTALLATION_COMPLETE'))).isFile(), true, 'sibling seed browser survives');
+ // Second run: fast no-op, does not invoke cli.js.
+ const secondLocal = run(localSeed, ['browser-install', '--json'], cli, localEnv);
+ assert.equal(secondLocal.status, 0, secondLocal.stdout + secondLocal.stderr);
+ assert.deepEqual(JSON.parse(secondLocal.stdout.trim()), {
+  version: '1.63.0', browsersPath: sharedBrowsers, installed: [], skipped: ['chromium', 'chromium-headless-shell'],
+ });
+ const secondHuman = run(localSeed, ['browser-install'], cli, localEnv);
+ assert.equal(secondHuman.status, 0, secondHuman.stderr);
+ assert.match(secondHuman.stdout, /already installed/i);
+ assert.equal((await readFile(cliLog, 'utf8')).trim().split('\n').length, 1, 'no-op run never invokes installer');
+ // Partial: remove headless shell only -> installs only chromium-headless-shell.
+ await rm(join(sharedBrowsers, 'chromium_headless_shell-1243'), { recursive: true, force: true });
+ const partialLocal = run(localSeed, ['browser-install', '--json'], cli, localEnv);
+ assert.equal(partialLocal.status, 0, partialLocal.stdout + partialLocal.stderr);
+ assert.deepEqual(JSON.parse(partialLocal.stdout.trim()), {
+  version: '1.63.0', browsersPath: sharedBrowsers, installed: ['chromium-headless-shell'], skipped: ['chromium'],
+ });
+ const afterPartialCalls = (await readFile(cliLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+ assert.deepEqual(afterPartialCalls.at(-1).args, ['install', 'chromium-headless-shell']);
+
+ // Path 2: no node_modules, package-lock.json only, via global launcher + fake npx on PATH.
+ const fakeBin = join(biRoot, 'fake-bin'), npxLog = join(biRoot, 'npx.log'), npxBrowsers = join(biRoot, 'npx-browsers');
+ await mkdir(fakeBin);
+ const fakeNpx = join(fakeBin, 'npx');
+ await writeFile(fakeNpx, `#!${process.execPath}
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const args = process.argv.slice(2);
+  fs.appendFileSync(${JSON.stringify(npxLog)}, JSON.stringify({ args, path: process.env.PLAYWRIGHT_BROWSERS_PATH, skipGc: process.env.PLAYWRIGHT_SKIP_BROWSER_GC }) + '\\n');
+  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (args.includes('--dry-run')) {
+   console.log('Chrome for Testing 156 (playwright chromium v1248)');
+   console.log('  Install location: ' + path.join(base, 'chromium-1248'));
+   console.log('Chrome Headless Shell 156 (playwright chromium-headless-shell v1248)');
+   console.log('  Install location: ' + path.join(base, 'chromium_headless_shell-1248'));
+   process.exit(0);
+  }
+  for (const name of args.filter(a => a === 'chromium' || a === 'chromium-headless-shell')) {
+   const dir = path.join(base, name === 'chromium' ? 'chromium-1248' : 'chromium_headless_shell-1248');
+   fs.mkdirSync(dir, { recursive: true });
+   fs.writeFileSync(path.join(dir, 'INSTALLATION_COMPLETE'), '');
+  }
+ `);
+ await chmod(fakeNpx, 0o755);
+ const npxEnv = { ...environment(), PATH: `${fakeBin}:${process.env.PATH}`, PLAYWRIGHT_BROWSERS_PATH: npxBrowsers };
+ const firstNpx = run(lockOnly, ['browser-install', '--json'], join(base, 'global/rer.mjs'), npxEnv);
+ assert.equal(firstNpx.status, 0, firstNpx.stdout + firstNpx.stderr);
+ assert.deepEqual(JSON.parse(firstNpx.stdout.trim()), {
+  version: '1.64.0', browsersPath: npxBrowsers, installed: ['chromium', 'chromium-headless-shell'], skipped: [],
+ });
+ const npxCalls1 = (await readFile(npxLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+ assert.equal(npxCalls1.length, 1);
+ assert.deepEqual(npxCalls1[0], { args: ['-y', 'playwright@1.64.0', 'install', 'chromium', 'chromium-headless-shell'], path: npxBrowsers, skipGc: '1' });
+ // Second run hits fast index: zero npx calls.
+ const secondNpx = run(lockOnly, ['browser-install', '--json'], join(base, 'global/rer.mjs'), npxEnv);
+ assert.equal(secondNpx.status, 0, secondNpx.stdout + secondNpx.stderr);
+ assert.deepEqual(JSON.parse(secondNpx.stdout.trim()), {
+  version: '1.64.0', browsersPath: npxBrowsers, installed: [], skipped: ['chromium', 'chromium-headless-shell'],
+ });
+ assert.equal((await readFile(npxLog, 'utf8')).trim().split('\n').length, 1, 'indexed no-op skips npx completely');
+ // Externally populated cache (index removed): probes --dry-run, skips install.
+ await rm(join(npxBrowsers, '.rer-playwright-versions.json'));
+ const externalNpx = run(lockOnly, ['browser-install', '--json'], join(base, 'global/rer.mjs'), npxEnv);
+ assert.equal(externalNpx.status, 0, externalNpx.stdout + externalNpx.stderr);
+ assert.deepEqual(JSON.parse(externalNpx.stdout.trim()), {
+  version: '1.64.0', browsersPath: npxBrowsers, installed: [], skipped: ['chromium', 'chromium-headless-shell'],
+ });
+ const npxCalls3 = (await readFile(npxLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+ assert.equal(npxCalls3.length, 2);
+ assert.ok(npxCalls3[1].args.includes('--dry-run'), 'probes --dry-run without running install');
+
+ // Global launcher routes browser-install to its own dispatcher even when a seed pins an older rer (0.2.134).
+ const oldPinSeed = join(biRoot, 'old-pin-seed');
+ await mkdir(join(oldPinSeed, 'node_modules/@runeditrun'), { recursive: true });
+ await symlink(dirname(fileURLToPath(import.meta.resolve('rer-legacy-fixture/package.json'))), join(oldPinSeed, 'node_modules/@runeditrun/rer'), 'dir');
+ await writeFile(join(oldPinSeed, 'OPERATIONS.json'), JSON.stringify({ version: 2, project: 'example/old-pin', seedContract: { version: 1, profile: 'first-party', adapter: 'adapter.mjs' }, commands: {} }));
+ await writeFile(join(oldPinSeed, 'package.json'), JSON.stringify({ devDependencies: { '@runeditrun/rer': '0.2.134', playwright: '1.64.0' } }));
+ const oldPinRun = run(oldPinSeed, ['browser-install', '--json'], join(base, 'global/rer.mjs'), npxEnv);
+ assert.equal(oldPinRun.status, 0, oldPinRun.stdout + oldPinRun.stderr);
+ assert.deepEqual(JSON.parse(oldPinRun.stdout.trim()), {
+  version: '1.64.0', browsersPath: npxBrowsers, installed: [], skipped: ['chromium', 'chromium-headless-shell'],
+ });
 });
 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
- for (const verb of Object.keys({...verbs, ...authoringVerbs})) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
+ for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
+ assert.equal(browserInstallVerb.bootstrap, 'never');
  for (const argv of [['dev', '--port'], ['dev', '--port', '0'], ['dev', '--port', '65536'], ['dev', '--port', '1.5'], ['setup', '--owner-email', 'owner name <a@b.test>'], ['check', '--profile', 'independent'], ['dev', '--json', '--json']]) assert.throws(() => parse(argv), error => error.exitCode === 2);
  for (const host of ['0.0.0.0', '::', 'example.test', '[::1]']) assert.throws(() => parse(['dev', '--host', host]), error => error.exitCode === 4);
  assert.equal(parse(['dev', '--', '--port', '08787']).port, 8787);
