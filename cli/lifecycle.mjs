@@ -22,6 +22,7 @@ import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
 import { withoutPnpmChatter } from './pnpm-chatter.mjs';
+import { setupMigrationFailure } from './setup-migration-failure.mjs';
 
 export async function runCommand(project, options, out) {
  if (project.profile === 'first-party' && ['build', 'dev', 'preview', 'deploy'].includes(options.verb)) {
@@ -50,7 +51,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
- let termination, operation, store, temporary, proxy, answerInput, failed = false, installingFrozen = false;
+ let termination, operation, store, temporary, proxy, answerInput, migrationFailure, failed = false, installingFrozen = false;
  const handlers = new Map(['SIGINT', 'SIGTERM'].map(name => [name, () => { if (!termination) { termination = name; cancellation.abort(name); } }]));
  for (const [name, handler] of handlers) process.on(name, handler);
  try {
@@ -98,6 +99,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   const progress = text => { if (!installingFrozen || options.json) out.progress(text); };
   store = await createCommands(directory, state, { filterViteWarnings: options.verb === 'setup', filterArchiveReceipts: options.verb === 'export', terminal: options.verb === 'deploy' && options.dryRun ? withoutPnpmChatter(progress) : progress, onWaiting: options.json ? details => out.event('waiting', details) : undefined,
    retryLocalMigrations: options.verb === 'setup', onMigrationRetry: options.json ? message => out.event('migration-retry', { message }) : undefined,
+   onLocalMigrationFailure: options.verb === 'setup' && project.profile === 'first-party' ? (diagnostic, file) => { migrationFailure = diagnostic && { diagnostic, file }; } : undefined,
    queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,originalCI:process.env.CI==='true'}:undefined });
   store.state = state;
   if (deployRedaction) store.addSecrets?.(Object.values(process.env).filter(value => value && deployRedaction.redact(value) !== value));
@@ -220,7 +222,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   return {};
  } catch (error) {
   failed = true;
-  const failure=await lifecycleError(error,store);
+  const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store);
   if (answerInput) failure.message = store.redact(failure.message);
   throw ['export','import'].includes(options.verb) ? retainTransferFailure(failure,store,project.root) : failure;
  } finally {

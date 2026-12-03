@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.184-dev.gee1bb043",
+  "cliVersion": "0.2.185-dev.gaacd0c2b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "5f59c2be7d995686a3c6f2f778572dff298b00b4f5c41a3b6e87aa9fad484313"
+      "sha256": "d4ef269797aeb758036c46d33d0724b61e73610b6badfee0ab8b7db1e4b83a91"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -189,11 +189,11 @@
     },
     "migration-progress.mjs": {
       "source": "onboarding/migration-progress.mjs",
-      "sha256": "9787ad7117794dced3b0c284b61c2acd2b9934964b914c5ece078c586cba5882"
+      "sha256": "637cc7c402d6e8c948122f9a033587225406c516006b4488be6bb8b15378d062"
     },
     "miniflare-reuse.cjs": {
       "source": "onboarding/miniflare-reuse.cjs",
-      "sha256": "cd92b57a4fe0a58305f7d6222829df9fbf217d04f5e9b887097ef4ccba8b3273"
+      "sha256": "25e11a2d8e591443b7de748aa1d21ac7aa87f47f8efb17d2e39c1dc63ca4eecd"
     },
     "miniflare-reuse.mjs": {
       "source": "onboarding/miniflare-reuse.mjs",
@@ -317,7 +317,7 @@
     },
     "redaction.mjs": {
       "source": "onboarding/redaction.mjs",
-      "sha256": "5e59d6858bb2457fadbb798a23bab4a2a4ec7408d67e9d20aed52fa40bc7a99a"
+      "sha256": "70037ce60640695f7f309cf23fd819cc5d477842b53f2e1b9d01e0a70e3ebab7"
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
@@ -535,7 +535,7 @@
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
-      "sha256": "b34fbe72b91b998048f58db94f5de73d843ff884459800366a7d0ed38f33cf26"
+      "sha256": "f26c8ff912e2fe5e32d60bfadbc7fcb756f7451e84a81558092f572ad7a9802e"
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
@@ -927,7 +927,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "410a208cfa09e46c4b398b98e7f8078ddd50f8e12db49d7f44de1a93fd5cc181"
+      "sha256": "4513914845c1eb1c25bebd04c7d119e7348791bd5e48c8d53041949c2be0b349"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1179,7 +1179,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "6f194ba728a2190449bc175c7a9a4e8f016ae8445b576cbd51ef55cdf4bd73b2"
+      "sha256": "eb37fb0162caea7a4817dc792762137ecc9fe05c3cee5335c042c68fddbdf295"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1500,6 +1500,10 @@
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
       "sha256": "3d2f67abc7b6e38b0b862dc0dfcf9bb485b2d0a632df327494d5b1b4dfa64049"
+    },
+    "cli/setup-migration-failure.mjs": {
+      "source": "cli/setup-migration-failure.mjs",
+      "sha256": "d7ba898a3109aed19097ecef9ab5daf48bff45c46165013eadd7b1ced7a4eba3"
     },
     "cli/setup-postal-address.mjs": {
       "source": "cli/setup-postal-address.mjs",
@@ -3211,7 +3215,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "2b3282bed3a87535aa89013d627ff331c8fb1062336a09e190762e6936d1a9be"
+      "sha256": "f407e199f6f6d642cc9879f8e58e2e3519709dae6ffa5849354b31803576bbbb"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3295,7 +3299,7 @@
     },
     "modules/deploy-kit/render.mjs": {
       "source": "modules/deploy-kit/render.mjs",
-      "sha256": "c1d301a795f0399df2e75202d24fed67a41270757bf26813c9c2994635abab73"
+      "sha256": "1cf94413adca27633666beee1c7cd169c90251cad9c920cabdc2989a021d9343"
     },
     "modules/deploy-kit/resources.mjs": {
       "source": "modules/deploy-kit/resources.mjs",

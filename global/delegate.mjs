@@ -10,7 +10,10 @@ import { dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.
 import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
- if (target.root) process.chdir(target.root);
+ if (target.root) {
+  process.chdir(target.root);
+  process.env.PWD = process.cwd();
+ }
  const selected = target.profile === 'first-party' ? fileDispatcher(target.root, args) : dispatcher(target.root);
  const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
   ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
