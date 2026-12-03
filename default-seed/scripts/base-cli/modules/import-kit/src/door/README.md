@@ -366,11 +366,22 @@ JSON bodies are limited to 100,000 bytes; intake streams use their source and
 grant byte/record quotas instead. The 1,024-chunk bound limits one bundle to
 64 MiB even if a grant's byte quota is larger. A smaller grant quota wins.
 
-Adapters for large records must implement a compact `matchesMany`, because plan,
-reconcile and catch-up fence the destination's whole native set in one 2 MiB D1
-read, and per-row `matches` or `matchesParts` guards repeat every row in full. A
-native set too large for that read answers 413 `import_door_too_large`, with
-`details.targetKinds` and `details.reason` naming the target kind.
+A strict-undo adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
+implement `D1TargetAdapter.listSelected` to keep plans and reports bounded.
+The index keeps the current record per source key and the previous pointers
+needed for undo. A legacy head seeds the index from its verified snapshot on
+first use. Snapshot withdrawal removes the indexed records with the chunks.
+
+With indexed lineage, the plan summary counts all omitted source keys.
+`differences.gone` carries the first page and `goneCursor` continues it via
+`plan({planId,goneCursor})`. Reconcile returns each page's counts and source
+dispositions, with `cursor` for `reconcile({planId,cursor})`. Clients concatenate
+records and add the counts across pages. All pages use the same plan ID and
+fingerprint for a reconcile, and a superseded head ends that report.
+
+Adapters using a full persisted native read still need a compact
+`matchesMany` guard. A native set beyond that operation's 2 MiB limit answers
+413 `import_door_too_large` with its affected target kinds.
 
 Every statement a door request runs, the door's own, the adapter's and each kit
 call's, counts in one 1,000-statement budget (hosted D1's per-invocation limit
