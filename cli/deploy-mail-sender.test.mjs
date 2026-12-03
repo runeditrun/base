@@ -9,6 +9,7 @@ import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
+import { createMailSender, createOwnerRelaySender, MailValidationError } from '../modules/mail/index.mjs';
 
 // The platform is the network edge: a Business door that answers read_handover and mail.sender as the platform does.
 function businessDoor(origin, keyFor) {
@@ -375,4 +376,64 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.deepEqual([alone.asked, alone.provider], [0, 'none']);
  assert.match(alone.text, /Mail is off/);
  assert.ok(g.provider.state.version?.id);
+
+ // The rer mail adapter names the exact field or header the relay refuses without echoing values, and sends once omitted.
+ const recorded = [];
+ const relayFetch = async (_url, init) => {
+  recorded.push(JSON.parse(init.body));
+  return Response.json({ accepted: true, queued: true, messageId: '<recorded@mail.example.test>' }, { status: 202 });
+ };
+ const relayConfig = { provider: 'rer', mode: 'production', apiKey: key, relayUrl: `${origin}/api/managed-mail/send` };
+ const relaySender = createMailSender(relayConfig, { fetch: relayFetch });
+ const replyToAddress = 'staff-reply@clinic.test';
+ const baseMessage = {
+  deliveryId: 'relay-mail-check',
+  from: productionSender,
+  to: ['owner@clinic.test'],
+  subject: 'Relay mail check',
+  text: 'Check body',
+ };
+ await assert.rejects(
+  () => relaySender.send({ ...baseMessage, replyTo: replyToAddress }),
+  error => error instanceof MailValidationError
+   && error.code === 'unsupported_provider_setting'
+   && /replyTo/.test(error.message)
+   && !error.message.includes(replyToAddress),
+ );
+ await assert.rejects(
+  () => relaySender.send({ ...baseMessage, cc: ['cc@clinic.test'], replyTo: replyToAddress }),
+  error => error instanceof MailValidationError
+   && error.code === 'unsupported_provider_setting'
+   && /\bcc\b/.test(error.message)
+   && /\breplyTo\b/.test(error.message)
+   && !error.message.includes(replyToAddress)
+   && !error.message.includes('cc@clinic.test'),
+ );
+ await assert.rejects(
+  () => relaySender.send({ ...baseMessage, headers: { 'Message-ID': '<caller@clinic.test>' } }),
+  error => error instanceof MailValidationError
+   && error.code === 'unsupported_provider_setting'
+   && /header message-id/i.test(error.message)
+   && !error.message.includes('caller@clinic.test'),
+ );
+ await assert.rejects(
+  () => relaySender.send({ ...baseMessage, headers: { 'Auto-Submitted': 'no' } }),
+  error => error instanceof MailValidationError
+   && error.code === 'unsupported_provider_setting'
+   && /Auto-Submitted/.test(error.message),
+ );
+ const warnings = [];
+ const warnMock = t.mock.method(console, 'warn', (...args) => { warnings.push(args.join(' ')); });
+ try {
+  const ownerRelay = createOwnerRelaySender({ ownerEmail: 'owner@clinic.test', relayUrl: relayConfig.relayUrl, apiKey: key }, { fetch: relayFetch });
+  const refusedOwner = await ownerRelay.send({ ...baseMessage, replyTo: replyToAddress });
+  assert.deepEqual(refusedOwner, { provider: 'rer', status: 'rejected', providerMessageId: null, code: 'unsupported_provider_setting' });
+  assert.ok(warnings.some(line => line.includes('replyTo') && !line.includes(replyToAddress)), warnings.join('\n'));
+ } finally { warnMock.mock.restore(); }
+ assert.equal(recorded.length, 0);
+ const sent = await relaySender.send(baseMessage);
+ assert.deepEqual(sent, { provider: 'rer', status: 'accepted', providerMessageId: '<recorded@mail.example.test>' });
+ assert.equal(recorded.length, 1);
+ assert.equal(recorded[0].to, 'owner@clinic.test');
+ assert.equal(recorded[0].subject, 'Relay mail check');
 });

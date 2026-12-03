@@ -189,7 +189,8 @@ spaces, tabs or commas. Invalid values fail locally with `invalid_list_id`,
 `invalid_list_archive`, `invalid_list_help`, `invalid_in_reply_to` or
 `invalid_references`. Values are preserved; raw headers are never forwarded.
 Other recipients, attachments, reply-to and every other header, including
-`Message-ID`, are unsupported and fail before dispatch.
+`Message-ID`, are unsupported and fail before dispatch with
+`unsupported_provider_setting` naming the refused field or header (never values).
 
 An optional `messageKey` asks the relay to assign the Message-ID: 1–200 ASCII
 characters from `A-Z a-z 0-9 . _ : -`, matching platform's relay validation at
