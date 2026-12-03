@@ -24,6 +24,7 @@ import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
+import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
@@ -107,6 +108,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateMigrations(item.migrations);
     const deployVersion = deployVersionBinding(artifact.source);
+    const pairingSettings = Object.keys(pairingInputs(env));
     // Show the released version beside the names. Other settings and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
     if (command === 'local-plan') return {ok:true,dryRun:true,deployed:false,plan:{
@@ -115,6 +117,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       r2:plan.r2,kv:plan.kv ?? [],queues:plan.queues,durableObjects:plan.durableObjects,services:plan.services ?? [],
       secrets:plan.secrets.map(({binding,optional}) => ({binding,optional:optional ?? false})),
       vars:[...Object.keys(plan.vars), ...(deployVersion ? [deployVersion.name] : [])],crons:plan.crons,
+      ...(pairingSettings.length ? {pairingSettings} : {}),
       ...(deployVersion ? {deployVersion} : {}),
       ...(plan.send_email ? {send_email:plan.send_email.map(({name}) => name)} : {}),
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),

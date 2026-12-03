@@ -10,7 +10,7 @@ import { verificationBindings } from './agent-bindings.mjs';
 // conformance and `rer size` both sign the owner in this way.
 
 // Unpairing re-serves the installation without the Business trust it was paired with.
-export const pairedBindings = ['RER_OWNER_CLAIM_ISSUER', 'RER_OWNER_CLAIM_INSTALLATION_ID', 'RER_OWNER_CLAIM_APP_ORIGIN', 'RER_OWNER_CLAIM_PUBLIC_KEYS', 'RER_BUSINESS_TRUST'];
+export { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 /** A fresh token and claim key ring for one installation, and the seed's native owner bindings generated from them. */
 export async function ownerKeys(root, native, { email, sub }) {

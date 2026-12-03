@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.189-dev.gf162ad73",
+  "cliVersion": "0.2.190-dev.ge43c836c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -963,7 +963,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "28d7816595b51ee4a1a139955fbfbd2292cfb6194aeaa7d24dbe686b6bb05245"
+      "sha256": "815c85af37bfb263b043ac415e869d2529cac47a727998bbc7a3dcc79c95314c"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1031,7 +1031,7 @@
     },
     "cli/deploy-settings.mjs": {
       "source": "cli/deploy-settings.mjs",
-      "sha256": "0acb723db53bc66559723152b45675e5c2158d2c92af803a0ff8825c63662902"
+      "sha256": "82fb08de7c1363aff103cdbecbfefa10818d822f0fc470334d31b5883eb9b87d"
     },
     "cli/deploy-setup.mjs": {
       "source": "cli/deploy-setup.mjs",
@@ -1051,7 +1051,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "2fafa7706381f18c81330f3fb71cb935f071edd33ffc3a65a3c554e9e5594571"
+      "sha256": "4b01ed42aa11348127fc077f1de58115093cc6944c3a08558931c6133e4a5f44"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -1127,7 +1127,7 @@
     },
     "cli/hosted-owner.mjs": {
       "source": "cli/hosted-owner.mjs",
-      "sha256": "7cdd2b3ea06147359453271493466dc137903cbe2551a392041301adfe2443ea"
+      "sha256": "3003bd86fef6c9a1ebbe8e9aa705da668b21279044505db11bbeb6d440a7f4eb"
     },
     "cli/hosted-queue-producers.mjs": {
       "source": "cli/hosted-queue-producers.mjs",
@@ -3231,7 +3231,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "f407e199f6f6d642cc9879f8e58e2e3519709dae6ffa5849354b31803576bbbb"
+      "sha256": "f994f258dc2fd8df8ad849eea62558a1f0415bed883b0de38e6797a682ccdcdf"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3263,11 +3263,15 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "4da43bf97f45b4ec9d8bccfc8df03294ce1e158dfb2afc6ec1465bccd03f0fce"
+      "sha256": "98f73d102ad8db8c4b6ba22c819bfe6c59f9e0c36a68a3e3d43dbc487c5d0097"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
       "sha256": "da4e6916404a061ddbee61d8ddf13c41f07cbc60db5db83bac005de5342a3f8e"
+    },
+    "modules/deploy-kit/pairing-inputs.mjs": {
+      "source": "modules/deploy-kit/pairing-inputs.mjs",
+      "sha256": "c8044b9c0d53e3c3b79bfa838ffa1ca52f75ad8f65ffc83794f91d8681dafc12"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",

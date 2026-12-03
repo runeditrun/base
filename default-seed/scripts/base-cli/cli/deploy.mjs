@@ -133,6 +133,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
     const plan = withSecretSources((await owner('local-plan')).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
     store.report(`Deploy plan: ${JSON.stringify(plan)}`, { logOnly: true });
     for (const line of deployPlanLines(plan, declaration)) store.report(line);
+    if (plan.pairingSettings?.length) store.report(`  Business pairing settings (set): ${plan.pairingSettings.join(', ')}`, { names: plan.pairingSettings });
     store.report(`Full plan: repeat this command with --json.${store.logPath ? ` Redacted capture log: ${relative(root, store.logPath)}` : ''}`);
     const { neededForRealDeploy } = ownerInput;
     return { dryRun: true, deployed: false, providerChecked: false, plan, ...(neededForRealDeploy ? { neededForRealDeploy } : {}) };

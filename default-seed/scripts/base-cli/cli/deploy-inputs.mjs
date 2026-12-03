@@ -4,6 +4,7 @@ import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
+import { pairingInputs } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets } from './deploy-secrets.mjs';
 import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
@@ -120,6 +121,11 @@ async function runWithDeployEnvironment(project, options, out, run) {
  const { createRedaction } = await shared('redaction.mjs');
  const { declaredSettings, settingKinds, undeclaredNotice } = await import('./deploy-settings.mjs');
  const declared = await declaredSettings(project), kinds = await settingKinds(declared);
+ if (declared.declaration && project.adapter?.deploy?.managesHostedOwner &&
+     !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
+  const kept = pairingInputs(await savedSecrets(project.root, options.environment ?? 'production'));
+  for (const [name, value] of Object.entries(kept)) if (env[name] === undefined) env[name] = value;
+ }
  await applyPublicAssignments(env, options, declared.declaration ?? {}, declared.setupManifest);
  const redaction = createRedaction();
  const supplied = Object.entries(env).filter(([key, value]) => saved[key] !== value);

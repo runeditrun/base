@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.190
+
+- Owner deploys carry supplied Business pairing and import-door settings from
+  `--env-file` or the deployment's saved settings. Dry runs list their names
+  and withhold their values.
+
 ## 0.2.189
 
 Signed: Run Edit Run fleet, 2026-12-03.
