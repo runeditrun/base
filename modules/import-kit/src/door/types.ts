@@ -1,6 +1,6 @@
 import type { D1Database, D1Sql, D1TargetAdapter } from '../d1/types.ts';
 import type { D1ReversalPolicy } from '../d1/undo-types.ts';
-import type { ImportMapping, ImportPlan, Json, ParsedRecord, ReaderLimits } from '../types.ts';
+import type { ImportMapping, ImportPlan, Json, TargetRow, ParsedRecord, ReaderLimits } from '../types.ts';
 import type { DoorGrant } from './protocol.ts';
 import type { ImportDoorIntake } from './intake/types.ts';
 export type { ImportDoorIntake, IntakeFormat } from './intake/types.ts';
@@ -15,7 +15,11 @@ export interface ImportDoorRawUpload {
 /** One decoded source; existing adapters may keep the mount's format. */
 export interface ImportDoorSource {
   mapping: ImportMapping;
-  parse(value: Json, index: number): ParsedRecord | ParsedRecord[];
+  /** The adopter has installed the indexed lineage migration and can consume
+   * paged lineage answers. Snapshots from earlier releases stay readable. */
+  indexedLineage?: boolean;
+
+  parse: import('../types.ts').FileSourceInput['parse'];
   ownerPrincipalId?: string;
   format?: 'json' | 'ndjson';
   /** Project declared fields before the first persistent byte. Shared by both mounts. */
@@ -44,6 +48,8 @@ export interface ImportDoorRuntimeOptions extends ImportDoorSource {
    * `preparePreservedUndo` selects 'preserve-conflicts'; other adapters select
    * 'strict'. Existing jobs always keep the policy they were created with. */
   reversalPolicy?: D1ReversalPolicy;
+  /** Native rows witnessed for this report page, for a seed's own read facts. */
+  observeReportRows?(rows: TargetRow[]): void;
 }
 export type ImportDoorRawRuntimeOptions = Omit<ImportDoorRuntimeOptions, 'format' | 'parse' | 'intake'> & ImportDoorRawSource;
 export type ImportDoorRuntime = ImportDoorRuntimeOptions | ImportDoorRawRuntimeOptions;
@@ -110,12 +116,16 @@ export interface DoorSnapshot {
   id: string; namespace: string; bundleSha256: string; kitNamespace: string;
   previous: string | null; records: DoorRecord[]; sourceCount: number;
   plan: ImportPlan; differences: DoorDifferences;
+  /** Indexed snapshots keep only this part's records and count prior absences. */
+  indexed?: { records: number; gone: number };
   standingApproval: { id: string; at: string } | null;
 }
 export interface DoorPlanRow {
   id: string; installation_id: string; namespace: string; bundle_sha256: string;
   fingerprint: string; previous_id: string | null; job_id: string | null;
   complete: number; snapshot_hash: string;
+  record_delta?: number; record_count?: number | null;
+  record_source_count?: number | null; record_mapping?: string | null;
 }
 export interface DoorRequest {
   options: ImportDoorRuntime; access: Readonly<DoorAccess>;

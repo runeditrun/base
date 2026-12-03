@@ -18,3 +18,5 @@ export function createImportDoorHandler(options: ImportDoorOptions): (request: R
   return createDoorHandler('/api/rer/import/', options.database, (request, action, database) => admit({...options, database}, request, action),
     undefined, async database => !!options.claim?.publicKeys && Object.keys(options.claim.publicKeys).length > 0 && await enabled({...options, database}));
 }
+
+export { importDoorRecordSchema } from './record-schema.ts';
