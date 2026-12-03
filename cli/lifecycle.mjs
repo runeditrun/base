@@ -99,7 +99,6 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    stage('prepare');
    const { recoverInterrupted } = await shared('local/recovery.mjs');
    if (operation) await recoverInterrupted(project.root, operation);
-   if (project.ownerReplacement) await replaceOwner(project, options, out);
   }
   const { createCommands } = await shared('commands.mjs');
   const { privateDirectory } = await shared('private-files.mjs');
@@ -193,11 +192,16 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   const run = () => adapter.run(project.root, input ?? { [emailKey]: options.ownerEmail ?? selected?.vars[emailKey] }, store,
    child => { app = child; }, signal,
    { verb: options.verb, ownerKey: emailKey, selectedOrigin: selected?.url, runtimePort: proxy?.runtimePort, setRuntimePort: port=>proxy.setRuntimePort(port), helperPort: options.verb === 'setup' ? helperPorts(selected) : undefined, operationToken: operation?.token, dev: adapter.dev, privateSettings, devKey: devKey ?? undefined,
+    beforeStart: project.ownerReplacement ? async context => {
+     await replaceOwner(project, options, out);
+     context.vars[emailKey] = project.ownerReplacement.to;
+    } : undefined,
     onStartupPhase: options.verb === 'setup' && options.json ? (phase,message) => out.event('startup',{phase,message}) : undefined });
   stage('app');
+  let appContext;
   // A production build never sees the checkout's local settings, whatever the seed's build runs.
   if (options.verb === 'build') await withoutLocalSettings(project.root, { settings: privateSettings, operationToken: operation?.token }, run);
-  else await run();
+  else appContext = await run();
   if (['setup', 'build'].includes(options.verb)) await refuseDevLayerOutput(project.root, adapter.devIdentity);
   if (options.verb === 'build') await refuseLocalEnvOutput(project.root, adapter.devIdentity?.output);
   const url = selected?.url;
@@ -219,7 +223,9 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    const committed = commitSetupWrites(project.root, untouched);
    const deployNeeds = await hostedNeeds(project);
    const company = project.company?.summary;
-   if (options.json) out.event('setup-ready', { url, setupUrl: url+'/setup', ...(committed ? { committed } : {}), ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}), ...(company ? { company: { applied: company.lines.applied, assumed: company.assumed, notTaken: company.notTaken, ...(company.opens ? { opens: company.opens } : {}) } } : {}) });
+   const setupDestination = appContext?.setupDestination;
+   const setupPath = typeof setupDestination === 'string' && /^\/(?![\/\\])/.test(setupDestination) ? setupDestination : '/setup';
+   if (options.json) out.event('setup-ready', { url, setupUrl: url+setupPath, ...(committed ? { committed } : {}), ...(deployNeeds.length ? { neededForDeploy: deployNeeds } : {}), ...(company ? { company: { applied: company.lines.applied, assumed: company.assumed, notTaken: company.notTaken, ...(company.opens ? { opens: company.opens } : {}) } } : {}) });
    else {
     const { checkoutPath } = await shared('step-failure.mjs');
     // One write, so the command-not-found guidance closes it once.
@@ -229,7 +235,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
      ...(committed ? [setupCommitLine(committed, rerInvocation())] : []),
      // What this run proved, so nobody starts it a second time to prove it again before a deploy.
      `This proved it on this computer: it built, its database is migrated, it started and answered its health check, and its first owner was claimed. If you have not changed its code, nothing more needs to run here before ${rerInvocation()} deploy, which builds it again, applies its migrations there and checks its health live.`,
-     `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner. For editions with their own first-run form, use the company's answers at ${url}/setup before handing over. ${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
+     `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner. ${setupPath === '/setup' ? `For editions with their own first-run form, use the company's answers at ${url}/setup before handing over. ` : ''}${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
      ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
    }
   } else if (options.verb !== 'build') throw refuse('The requested first-party capability is unavailable.');
@@ -295,8 +301,8 @@ async function installStepError(error, store, root) {
  return new RerError(error instanceof RerError ? error.code : 'install_step_failed', `${stepFailureText(step)}${cause}`, error instanceof RerError ? error.exitCode : 1, { step, ...(Number.isInteger(step.exitCode) ? { childExitCode: step.exitCode, signal: step.signal } : {}) });
 }
 
-// Under the local operation, before the app starts: the zero-setup owner's
-// row and saved owner setting become the real owner's, and one line says so.
+// Replace the trial owner only after the adapter has accepted its inputs and
+// prepared its build and migrations, while setup still owns the checkout lock.
 async function replaceOwner(project, options, out) {
  const { from, to, displayName } = project.ownerReplacement, { replaceLocalOwner } = await shared('local/owner.mjs');
  await replaceLocalOwner(project.root, from, to, message => refuse(message), displayName);
