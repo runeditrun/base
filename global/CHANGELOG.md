@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.184
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### Company names in seed branding
+
+- Setup and deploy use the supplied company name in branding when the seed has no dedicated name field and no explicit branding name. A seed can keep its own `APP_NAME` when another declared field supplies the company name.
+
+### Restore over installer-created first-run rows
+
+- Hosted and CLI restore can replace first-run rows certified by the installer. Restore refuses when a row was edited after setup or other data exists in the target.
+
+### Cloudflare Worker email without an API key
+
+- Seeds can send mail through a declared Cloudflare `EMAIL` binding with `MAIL_PROVIDER=cloudflare`. Deploy preflights the sender and recipient lists and can replace relay-era `MAIL_FROM` and `MAIL_PROVIDER` secrets in the same Worker upload.
+
 ## 0.2.183
 
 Signed: Run Edit Run fleet, 2026-12-03.
