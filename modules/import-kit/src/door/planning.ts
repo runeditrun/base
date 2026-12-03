@@ -105,10 +105,8 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   const prior = index?.records ?? new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
   const previousMapping = index?.mappingVersion ?? previous?.plan.mappingVersion;
   const revisions = new Map<string,{revision:string;matches:boolean}>();
-  // Only overlapping records can be replaced. Unchanged overlaps still check
-  // that their original attribution exists, as they did in full snapshots.
-  const incoming = new Set(source.records.map(recordKey));
-  const priorTargets = [...prior].filter(([key])=>incoming.has(key)).flatMap(([,record])=>record.targets);
+  // The index returns just the overlap. Legacy mounts retain their full check.
+  const priorTargets = [...prior.values()].flatMap(record=>record.targets);
   const found = await importedTargets(request,priorTargets);
   priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches}));
   const snapshot: DoorSnapshot = {id:planId,namespace:request.access.namespace,bundleSha256:upload.bundle_sha256,kitNamespace,

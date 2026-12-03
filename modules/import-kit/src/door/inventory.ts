@@ -32,7 +32,9 @@ async function readImportedTargets(request: DoorRequest, targets: DoorTarget[]):
   const context = {destination,namespace:request.access.namespace,mappingVersion:request.options.mapping.version,
     storage:{database:request.options.database,targets:request.options.targets},
     authorization:{principalId:request.options.ownerPrincipalId,predicate:(action: string)=>action==='read'?request.authority:{sql:'0'}}};
-  const persisted = request.options.targets.listSelected
+  const selected = request.options.indexedLineage && request.options.targets.listSelected
+    && (request.options.reversalPolicy==='strict' || !request.options.targets.preparePreservedUndo);
+  const persisted = selected
     ? await readD1SelectedImport(context, {targets}) : await readD1PersistedImport(context);
   const live = new Map<string, ProvenanceRow>();
   for (const p of persisted.provenance) {

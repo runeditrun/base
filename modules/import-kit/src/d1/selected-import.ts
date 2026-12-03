@@ -11,7 +11,8 @@ type Held = Record<string, any> & { job_id: string; custody_revision: number | n
 const keyed = (target: TargetKey) => JSON.stringify([target.kind, target.id]);
 
 /** A scoped native and provenance read. Active provenance is unique by native
- * target, so neither a dormant job nor an unrelated import can widen this set. */
+ * target, so neither a dormant job nor an unrelated import can widen this set.
+ * Intended for strict adapters: cross-job preserved history needs its own closure. */
 export async function readD1SelectedImport(input: D1ImportContext, selection: Selection): Promise<PersistedImport> {
   const context = requestContext(input), { database: db, targets } = context.storage;
   if (!targets.listSelected) throw new Error('IMPORT_SELECTED_TARGETS_REQUIRED');

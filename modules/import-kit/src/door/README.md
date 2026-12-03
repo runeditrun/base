@@ -366,7 +366,7 @@ JSON bodies are limited to 100,000 bytes; intake streams use their source and
 grant byte/record quotas instead. The 1,024-chunk bound limits one bundle to
 64 MiB even if a grant's byte quota is larger. A smaller grant quota wins.
 
-An adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
+A strict-undo adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
 implement `D1TargetAdapter.listSelected` to keep plans and reports bounded.
 The index keeps the current record per source key and the previous pointers
 needed for undo. A legacy head seeds the index from its verified snapshot on
