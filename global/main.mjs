@@ -114,7 +114,12 @@ export async function main(argv) {
   return typeof error.exitCode === 'number' ? error.exitCode : 1;
  }
  const target = locate(argv);
- if (target.profile === 'unsupported') { process.stderr.write(unsupportedMessage(target.root, target.version) + '\n'); return 2; }
+ if (target.profile === 'unsupported') {
+  const message = unsupportedMessage(target.root, target.version);
+  if (argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: 'unsupported_operations', message, exitCode: 2 }, { version: 1, verb, event: 'result', ok: false, exitCode: 2 }]) process.stdout.write(JSON.stringify(event) + '\n');
+  else process.stderr.write(message + '\n');
+  return 2;
+ }
  if (verb === 'release' && target.args.includes('--cwd')) {
   try { target.args = ['release', ...(await import('../cli/release.mjs')).releasePaths(target.args.slice(1))]; }
   catch (error) { process.stderr.write(error.message + '\n'); return error.exitCode; }
@@ -145,14 +150,22 @@ export async function main(argv) {
     const options = parse(publicArgs, target.root);
     if (verb === 'preview') previewOptions = options;
    }
-   catch (error) { process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n'); return error.exitCode ?? 2; }
+   catch (error) {
+    const code = error.exitCode ?? 2;
+    if (verb === 'smoke' && argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: error.code ?? 'invalid_invocation', message: error.message, exitCode: code }, { version: 1, verb, event: 'result', ok: false, exitCode: code }]) process.stdout.write(JSON.stringify(event) + '\n');
+    else process.stderr.write((argv.includes('--json') ? error.message : humanError(error)) + '\n');
+    return code;
+   }
    const { ensureProjectPnpm } = await import('../cli/project-pnpm.mjs');
    const { RerError } = await import('../cli/errors.mjs');
    try { await ensureProjectPnpm(target.root, { report: text => process.stderr.write(text + '\n') }); }
    catch (error) {
     if (!(error instanceof RerError)) throw error;
-    const message = argv.includes('--json') ? error.message : humanError(error);
-    process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    if (verb === 'smoke' && argv.includes('--json')) for (const event of [{ version: 1, verb, event: 'error', code: error.code ?? 'command_failed', message: error.message, exitCode: error.exitCode }, { version: 1, verb, event: 'result', ok: false, exitCode: error.exitCode }]) process.stdout.write(JSON.stringify(event) + '\n');
+    else {
+     const message = argv.includes('--json') ? error.message : humanError(error);
+     process.stderr.write((verb === 'dev' ? `Dev startup failed during install.\n${message}` : message) + '\n');
+    }
     return error.exitCode;
    }
   }

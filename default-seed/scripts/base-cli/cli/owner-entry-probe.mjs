@@ -62,10 +62,13 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
   });
   phase = 'loading the entry';
   try { await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last = 'entry document did not finish loading'; }
+  lastReload = performance.now();
   if (browser.isConnected()) phase = 'waiting for the owner page to render';
   while (!stopped && !bounded.aborted && browser.isConnected()) {
-   destination = new URL(page.url() === 'about:blank' ? entry.href : page.url());
-   const state = await page.evaluate(() => {
+   const currentUrl = page.url();
+   const unloaded = currentUrl === 'about:blank' || currentUrl.startsWith('chrome-error://');
+   destination = new URL(unloaded ? entry.href : currentUrl);
+   const state = unloaded ? null : await page.evaluate(() => {
     const visible = element => !!(element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
     const area = document.querySelector('main') ?? document.body, text = area?.innerText.trim() ?? '';
     const retry = /the workspace is busy|trying again in a few seconds/i.test(text);
@@ -98,9 +101,20 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
    last = `HTTP ${status ?? 'unknown'} (${failed.join('; ')}). Readiness: exchanged=${exchanged}, documents=${documents}, usable=${observed?.usable ?? 'unknown'}, busy=${observed?.busy ?? 'unknown'}, refresh=${observed?.refresh ?? 'unknown'}, fragment=${!!destination.hash}, sameOrigin=${destination.origin === entry.origin}`;
    if (observed) last += `. Last seen: HTTP ${observed.status ?? 'unknown'} (${conditions.join('; ') || 'rendered owner content'})`;
    if (!failed.length && !stopped && !bounded.aborted && browser.isConnected()) return { ready: true };
-   // A server interstitial needs another GET. Client navigation/loading gets
-   // time to finish on its own rather than being restarted on every poll.
-   if (status && (status >= 400 || state?.retry || state?.refresh) && performance.now() - lastReload > 1000) {
+   // Retry an initial entry load that failed (about:blank, chrome-error://, no status)
+   // or an unexchanged entry that hit an error/interstitial by navigating to `link`
+   // again so the fragment is re-sent. Server interstitials on a loaded destination
+   // get a reload; client navigation/loading gets time to finish on its own.
+   const retryEntry = unloaded || status === undefined || (!exchanged && entry.hash && (status >= 400 || state?.retry || state?.refresh));
+   const retryAfter = unloaded || status === undefined ? 250 : 1000;
+   if (retryEntry && performance.now() - lastReload > retryAfter) {
+    lastReload = performance.now();
+    phase = 'loading the entry';
+    try {
+     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) });
+     if (browser.isConnected()) phase = 'waiting for the owner page to render';
+    } catch { last = 'entry document did not finish loading'; }
+   } else if (status && (status >= 400 || state?.retry || state?.refresh) && performance.now() - lastReload > 1000) {
     lastReload = performance.now();
     try { await page.reload({ waitUntil: 'domcontentloaded', timeout: Math.min(pageMs, remaining()) }); } catch { last += '; the next destination document did not finish loading'; }
    }

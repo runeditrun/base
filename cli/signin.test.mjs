@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { signinCommand } from './signin.mjs';
+import { smokeCommand } from './smoke.mjs';
+import { resolveProject } from './project.mjs';
+import { ownEntry } from '../global/checkout.mjs';
 import { main } from './main.mjs';
 import { ownerProvider } from '../modules/deploy-kit/tests/owner-provider.mjs';
 import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
@@ -447,8 +450,31 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
   assert.match(refused.error.message, refusal);
  }
  assert.deepEqual(seen, []);
- // A seed with no declaration gets the generic checks and says so.
+ // A seed with no declaration gets the generic checks and says so, both in --json and human output.
  await writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ ...JSON.parse(await readFile(join(h.root, 'OPERATIONS.json'), 'utf8')), smoke: undefined }));
- const plain = await run();
- assert.deepEqual([plain.exit, plain.result.coreJob.declared], [0, false]);
+ const plain = await run('--company-name', 'Fixture Co');
+ assert.deepEqual([plain.exit, plain.result.ok, plain.result.coreJob.declared, plain.result.coreJob.ran], [0, true, false, false]);
+ assert.deepEqual(plain.result.ran, ['health', 'signed-out entry', 'company name']);
+ assert.match(plain.result.coreJob.detail, /declares no smoke.*only the generic checks ran/);
+ // Human output always prints what it ran and that no smoke was declared.
+ const humanLines = [];
+ const humanNet = t.mock.method(globalThis, 'fetch', fetch);
+ const humanOut = t.mock.method(process.stdout, 'write', text => { humanLines.push(String(text)); return true; });
+ let humanExit;
+ try { humanExit = await main(['smoke', '--cwd', h.root, '--company-name', 'Fixture Co']); }
+ finally { humanOut.mock.restore(); humanNet.mock.restore(); }
+ assert.equal(humanExit, 0);
+ assert.match(humanLines.join(''), /NOT DECLARED core job: this seed declares no smoke/);
+ assert.match(humanLines.join(''), /ran: health, signed-out entry, company name/);
+ // With no declared operation and no applicable generic checks, smoke fails saying the seed declares no smoke.
+ const emptyLines = [];
+ const empty = await smokeCommand(await resolveProject(h.root), { environment: 'production', json: false }, { human: line => emptyLines.push(line) }, { fetch, genericChecks: false });
+ assert.deepEqual([empty.ok, empty.result.ran, empty.result.coreJob.declared, empty.result.coreJob.ok], [false, [], false, false]);
+ assert.match(empty.result.coreJob.detail, /declares no smoke/);
+ assert.match(emptyLines.join('\n'), /FAIL core job: this seed declares no smoke/);
+ // A checkout pinned to an older @runeditrun/rer package routes smoke to the current launcher's dispatcher.
+ await mkdir(join(h.root, 'node_modules/@runeditrun/rer'), { recursive: true });
+ await writeFile(join(h.root, 'package.json'), JSON.stringify({ devDependencies: { '@runeditrun/rer': '0.2.178' } }));
+ await writeFile(join(h.root, 'node_modules/@runeditrun/rer/package.json'), JSON.stringify({ name: '@runeditrun/rer', version: '0.2.178' }));
+ assert.match(await ownEntry(h.root, ['smoke', '--json']) ?? '', /bin\/rer\.mjs$/);
 });

@@ -128,5 +128,8 @@ export async function refuseLegacyProcess(project,{reset=false,verb='dev',operat
   }
   return {lockProof:true};
  }
- if(conflict)throw refuse(`A local process holds ${conflict.reason}: PID ${conflict.pid} (${conflict.command}). Close the program holding it, then retry.`);
+ if(conflict) {
+  const retry = verb === 'dev' && selected?.port ? `${rerInvocation()} dev --port ${selected.port}` : `${rerInvocation()} ${verb}`;
+  throw refuse(`A local process holds ${conflict.reason}: PID ${conflict.pid} (${conflict.command}). Stop it with: kill ${conflict.pid}, then run: ${retry}`);
+ }
 }
