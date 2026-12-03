@@ -54,6 +54,7 @@ export async function doorSmoke(entry) {
   assert.deepEqual(JSON.parse(native.prepare('SELECT value_json FROM records').get().value_json), { id: 'p1', name: 'Rene, 次😀' });
   assert.equal((await json('reconcile', { planId: plan.body.planId })).body.ok, true);
   assert.equal((await json('apply', input)).body.job.id, applied.body.job.id);
+  await standingCatchup({ door, options, native, call, json, baselinePlanId: plan.body.planId });
   const undone = await json('undo', { planId: plan.body.planId });
   assert.equal(undone.status, 200, JSON.stringify(undone.body));
   assert.equal(undone.body.job.state, 'undone', JSON.stringify(undone.body));
@@ -61,6 +62,68 @@ export async function doorSmoke(entry) {
   for (const { name } of native.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()) {
    assert.ok(!JSON.stringify(native.prepare('SELECT * FROM "' + name.replaceAll('"', '""') + '"').all()).includes('excluded-release-value'), 'excluded intake value persisted in ' + name);
   }
-  return { formats: samples.map(([format]) => format), normalized: true, typedRefusals: true, apply: 'completed', reconcile: true, replay: true, undo: 'undone', excludedValuesAbsent: true };
+  return { formats: samples.map(([format]) => format), normalized: true, typedRefusals: true, apply: 'completed', reconcile: true, replay: true, standingCatchup: true, undo: 'undone', excludedValuesAbsent: true };
  } finally { native.close(); }
+}
+
+async function standingCatchup({ door, options, native, call, json, baselinePlanId }) {
+ const { appOrigin, installationId, ownerEmail, namespace, mapping, parse, intake } = options;
+ const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+ const kid = 'release-test-key', issuer = 'https://business.example.test';
+ const claim = { appOrigin, installationId, expectedEmail: ownerEmail, issuer,
+  publicKeys: { [kid]: await crypto.subtle.exportKey('jwk', key.publicKey) } };
+ const mount = fullSizeCatchupNamespaces => door.createImportDoorHandler({ ...options, claim,
+  mapping: undefined, parse: undefined, intake: undefined, fullSizeCatchupNamespaces,
+  source: name => name === namespace ? { mapping, parse, intake } : null });
+ const defaultDoor = mount(['other-source']), approvedDoor = mount([namespace]);
+ const approvedAt = new Date().toISOString();
+ const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+ async function grantRequest(handler, action, body, overrides = {}) {
+  const iat = Math.floor(Date.now() / 1000);
+  const claims = { v: 1, iss: issuer, aud: appOrigin, installationId, email: ownerEmail, action, namespace,
+   iat, exp: iat + 60, jti: crypto.randomUUID(), maxBytes: 2048, maxChunks: 1, maxRecords: 2,
+   catchup: 'bounded', approvalRecordId: 'standing-approval', approvedAt, ...overrides };
+  const data = encode({ typ: 'rer-import-grant+jwt', alg: 'ES256', kid }) + '.' + encode(claims);
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, Buffer.from(data));
+  const response = await handler(new Request(appOrigin + '/api/rer/import/' + action, { method: 'POST',
+   headers: { Authorization: 'Bearer ' + data + '.' + Buffer.from(signature).toString('base64url'), 'Content-Type': 'application/json' },
+   body: JSON.stringify(body) }));
+  assert.ok(response);
+  return { status: response.status, body: await response.json() };
+ }
+ const incoming = [{ id: 'p1', name: 'Updated' }, { id: 'p2', name: 'Added' }];
+ const upload = await call('uploads', JSON.stringify(incoming), { 'Content-Type': 'application/octet-stream', 'X-Import-Format': 'json', 'X-Import-Name': 'catch-up' });
+ assert.equal(upload.status, 200, JSON.stringify(upload.body));
+ const planInput = { uploadId: upload.body.uploadId, catchup: true };
+ const standard = await grantRequest(defaultDoor, 'plan', planInput);
+ assert.equal(standard.status, 409, JSON.stringify(standard.body));
+ assert.match(standard.body.error, /^catchup_requires_proposal:/);
+ const wrongInstallation = await grantRequest(approvedDoor, 'plan', planInput, { installationId: 'another-installation' });
+ assert.equal(wrongInstallation.status, 403, JSON.stringify(wrongInstallation.body));
+ const overQuota = await grantRequest(approvedDoor, 'plan', planInput, { maxRecords: 1 });
+ assert.equal(overQuota.body.error, 'source_record_limit');
+ const saved = native.prepare('SELECT value_json FROM records WHERE id=?').get('p1').value_json;
+ const setValue = native.prepare('UPDATE records SET value_json=? WHERE id=?');
+ const edited = JSON.stringify({ id: 'p1', name: 'Owner edit' });
+ setValue.run(edited, 'p1');
+ const conflict = await grantRequest(approvedDoor, 'plan', planInput);
+ assert.equal(conflict.body.error, 'catchup_requires_proposal:native_or_mapping_conflict');
+ assert.equal(native.prepare('SELECT value_json FROM records WHERE id=?').get('p1').value_json, edited);
+ setValue.run(saved, 'p1');
+ const plan = await grantRequest(approvedDoor, 'plan', planInput);
+ assert.equal(plan.status, 200, JSON.stringify(plan.body));
+ const { planId, fingerprint } = plan.body;
+ const input = { planId, reviewedFingerprint: fingerprint };
+ const wrongApproval = await grantRequest(approvedDoor, 'apply', input, { fingerprint, approvalRecordId: 'another-approval' });
+ assert.equal(wrongApproval.body.error, 'standing_approval_mismatch');
+ const apply = () => grantRequest(approvedDoor, 'apply', input, { fingerprint });
+ let applied = await apply();
+ if (applied.body.job?.state === 'queued') applied = await apply();
+ assert.equal(applied.body.job?.state, 'completed', JSON.stringify(applied.body));
+ assert.deepEqual(native.prepare('SELECT value_json FROM records ORDER BY id').all().map(row => JSON.parse(row.value_json)), incoming);
+ const superseded = await json('undo', { planId: baselinePlanId });
+ assert.equal(superseded.body.error, 'import_superseded');
+ const undone = await json('undo', { planId });
+ assert.equal(undone.body.job?.state, 'undone', JSON.stringify(undone.body));
+ assert.deepEqual(native.prepare('SELECT value_json FROM records ORDER BY id').all().map(row => row.value_json), [saved]);
 }
