@@ -4455,7 +4455,7 @@
     },
     "modules/mail/README.md": {
       "source": "modules/mail/README.md",
-      "sha256": "61fed58c102b5925c00d5245969bdf4e7356340ba347693087c3e982a1744916"
+      "sha256": "5e88e1a0976266bd7e1c4e2b09fdafa5db88b0c0b499980e407f5cda78d47412"
     },
     "modules/mail/doctor.mjs": {
       "source": "modules/mail/doctor.mjs",
@@ -4535,7 +4535,7 @@
     },
     "modules/mail/src/adapters/rer/contract.mjs": {
       "source": "modules/mail/src/adapters/rer/contract.mjs",
-      "sha256": "b5daebf8e3b3e0a8cb9482d93af021db74e5202d75d1d414a98259841fa35ac3"
+      "sha256": "3dbf1d7f47ee767ed1740fddf927d6732ce361c07deb3cde499c3632430f036a"
     },
     "modules/mail/src/adapters/rer/index.mjs": {
       "source": "modules/mail/src/adapters/rer/index.mjs",
@@ -4547,7 +4547,7 @@
     },
     "modules/mail/src/adapters/rer/owner.mjs": {
       "source": "modules/mail/src/adapters/rer/owner.mjs",
-      "sha256": "2bc6966d74ea883f7b5f42616e8ec932f4166b1367d4c778e93b14b47dcfe6de"
+      "sha256": "18e1d6d055f9f30eceb112586605ba5abd2cebc4aef2f652bb55822138563979"
     },
     "modules/mail/src/adapters/resend/README.md": {
       "source": "modules/mail/src/adapters/resend/README.md",
@@ -4583,7 +4583,7 @@
     },
     "modules/mail/src/core/errors.mjs": {
       "source": "modules/mail/src/core/errors.mjs",
-      "sha256": "0f66a480703ef6a4c5a70fc8d30178c9155d949318f02819f0cc3242abb66b50"
+      "sha256": "6e41f62527a624817fb1c9e90dc6b36122fcff31154ee8a96911dd6c62e0ce84"
     },
     "modules/mail/src/core/transport.mjs": {
       "source": "modules/mail/src/core/transport.mjs",
