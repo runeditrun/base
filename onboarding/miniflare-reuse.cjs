@@ -43,6 +43,8 @@ function withReuse(miniflare) {
     return kept.instance;
    }
    const instance = new Original(options);
+   const getD1Database = instance.getD1Database.bind(instance);
+   instance.getD1Database = async (...args) => keepStatements(await getD1Database(...args));
    if (key === undefined) return instance;
    if (kept?.idle) void release(kept);
    const entry = { key, instance, idle: false, dispose: instance.dispose.bind(instance) };
@@ -57,4 +59,20 @@ function withReuse(miniflare) {
   }
  }
  return { ...miniflare, Miniflare };
+}
+
+// Miniflare's Node proxies release their remote objects on garbage collection.
+// Wrangler passes freshly prepared statements directly to batch(). Keep those
+// proxies reachable until workerd has consumed them, including on a slow batch.
+function keepStatements(database) {
+ return new Proxy(database, {
+  get(target, name, receiver) {
+   if (name !== 'batch') return Reflect.get(target, name, receiver);
+   return async statements => {
+    const retained = new Set(statements);
+    try { return await target.batch(statements); }
+    finally { retained.clear(); }
+   };
+  },
+ });
 }

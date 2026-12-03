@@ -8,6 +8,8 @@
 // some errors (a SQL syntax error is just its message), so the view names the
 // first migration of the list that never showed a check mark when an error came.
 
+import { stripVTControlCharacters } from 'node:util';
+
 const TABLE_LINE = /^[┌├└│─]/;
 const STEP = 10;
 // Wrangler's per-migration "🚣 37 commands executed successfully." differs every time, so repeats are not caught.
@@ -32,17 +34,18 @@ export function isWranglerMigrationApply(command, args = [], { localOnly = false
 // One view per command: write(text) returns the text to show, end() the rest.
 // The summary names the log that keeps wrangler's full output: { log }.
 export function wranglerMigrationView({ log } = {}) {
- let pending = '', total = 0, announced = 0, failed = false, errored = false, transient = false, otherError = false;
+ let pending = '', announced = 0, stoppedOn, transient = false, otherError = false;
  const applied = new Set(), seen = new Set(), names = [];
  const shown = [];
- const progress = () => `Applying migrations ${applied.size}/${Math.max(total, applied.size)}`;
- const line = text => {
+ const progress = () => `Applying migrations ${applied.size}/${Math.max(names.length, applied.size)}`;
+ const line = raw => {
+  const text = stripVTControlCharacters(raw);
   if (TABLE_LINE.test(text)) {
    if (!text.startsWith('│')) return;
    const cells = text.split('│').slice(1, -1).map(cell => cell.trim());
    if (cells[0] === 'name') return;
-   if (cells.length === 1) { total += 1; if (!names.includes(cells[0])) names.push(cells[0]); return; }
-   if (cells[1].includes('❌')) { failed = true; shown.push(`Migration ${cells[0]} failed.`); return; }
+   if (cells.length === 1) { if (!names.includes(cells[0])) names.push(cells[0]); return; }
+   if (cells[1].includes('❌')) { stoppedOn ??= cells[0]; return; }
    if (cells[1].includes('✅') && !applied.has(cells[0])) {
     applied.add(cells[0]);
     if (applied.size % STEP === 0 && applied.size > announced) { announced = applied.size; shown.push(progress()); }
@@ -51,7 +54,6 @@ export function wranglerMigrationView({ log } = {}) {
   }
   const trimmed = text.trim();
   if (/\[ERROR\]/.test(trimmed)) {
-   errored = true;
    if (/^(?:✘\s+)?\[ERROR\] internal error; reference = [a-z\d]+$/i.test(trimmed)) transient = true;
    else if (!/^✘ \[ERROR\] Migration .+ failed with the following errors:$/.test(trimmed)) otherError = true;
   }
@@ -67,13 +69,15 @@ export function wranglerMigrationView({ log } = {}) {
    for (const item of lines) line(item);
    return drain();
   },
-  end() {
+  end({ code, signal } = {}) {
    if (pending) { line(pending); pending = ''; }
-   if (errored && !failed && names[applied.size]) shown.push(`Migration ${names[applied.size]} failed.`);
+   if (code !== 0 || signal) stoppedOn ??= names.find(name => !applied.has(name));
+   if (stoppedOn) shown.push(`Migration ${stoppedOn} failed.`);
    if (applied.size) shown.push(`Applied ${applied.size} migration${applied.size === 1 ? '' : 's'}.${log ? ` Full output: ${log}` : ''}`);
    return drain();
   },
   facts: () => ({ migrationsApplied: applied.size }),
+  stoppedOn: () => stoppedOn,
   retryable: () => transient && !otherError,
  };
 }
