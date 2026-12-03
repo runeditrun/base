@@ -18,7 +18,7 @@ import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from '../modules/operator-auth/m
 // rer signin against the fake Cloudflare account (the only fake, at the network
 // edge) whose D1 query API reads and writes the hosted Worker's real D1 in workerd.
 
-async function hosted(t, { claimed = true, mailProof = false } = {}) {
+async function hosted(t, { claimed = true, mailProof = false, relay = false } = {}) {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-signin-'))); t.after(() => rm(root, { recursive: true, force: true }));
  for (const path of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, path), { recursive: true });
  await writeFile(join(root, 'dist/server/wrangler.json'), JSON.stringify({ main: 'index.js', no_bundle: true, rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }] }));
@@ -40,7 +40,8 @@ async function hosted(t, { claimed = true, mailProof = false } = {}) {
  // The hosted Worker: Base operator-auth over its own D1, with the owner claimed.
  const { receipt } = JSON.parse(await readFile(join(root, '.rer/deploy/production.json'), 'utf8'));
  const app = await runtime(mailProof ? { origin: receipt.origin } : {}, mailProof ? { mailProofDeployment: {
-  MAIL_PROVIDER: 'cloudflare',
+  MAIL_PROVIDER: relay ? 'rer' : 'cloudflare',
+  ...(relay ? { MAIL_RELAY_URL: 'https://relay.example.test/api/managed-mail/send' } : {}),
   RER_DEPLOY_FINGERPRINT: receipt.fingerprint, RER_VERSION: { id: receipt.provider.versionId },
  } } : {});
  t.after(() => app.close());
@@ -78,6 +79,51 @@ async function hosted(t, { claimed = true, mailProof = false } = {}) {
  const use = value => app.call('/auth/owner-signin', { method: 'POST', input: { token: value } });
  return { root, app, db, calls, requests, provider, signin, token, use, keep, ownerCookie, fetch, credentials, setLiveWorker: worker => { liveWorker = worker; } };
 }
+
+async function verifyFixtureOwner(db) {
+ for (const path of ['owner-claim.sql', 'idp.sql']) {
+  const sql = await readFile(new URL(`../modules/owner-claim/schema/${path}`, import.meta.url), 'utf8');
+  for (const statement of sql.replace(/^--.*$/gm, '').match(/CREATE TABLE[\s\S]*?;/g)) await db.prepare(statement).run();
+ }
+ await db.prepare("INSERT INTO oc_owner_claims SELECT 1,'claim','sector',email,1,3,2,id,'session',1 FROM oa_operators WHERE role='owner'").run();
+ await db.prepare("INSERT INTO oc_idp_grants VALUES('issuer','client','claim','subject','sector')").run();
+}
+
+test('rer smoke reports the production relay acceptance and refusal for one verified owner recipient', async t => {
+ const h = await hosted(t, { mailProof: true, relay: true });
+ const { receipt } = JSON.parse(await readFile(join(h.root, '.rer/deploy/production.json'), 'utf8'));
+ const { origin, worker } = receipt;
+ const project = { root: h.root, profile: 'first-party', adapter: { deploy: Object.assign(async () => {}, { declaration: 'deploy.json' }), signInPath: '/signin' } };
+ const report = [];
+ const fetch = async (input, init = {}) => {
+  const url = new URL(input);
+  assert.equal(url.origin, origin);
+  const { pathname: path } = url;
+  if (path === MAIL_PROOF_PATH) {
+   const proofProtocol = new Headers(init.headers).get('rer-mail-proof');
+   return h.app.call(path, { method: init.method, headers: { 'rer-mail-proof': proofProtocol }, ...(init.body ? { input: JSON.parse(init.body) } : {}) });
+  }
+  if (path === '/health') return Response.json({ ok: true, deployment: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint } });
+  return new Response('<html><body>Fixture Co</body></html>', { headers: { 'content-type': 'text/html' } });
+ };
+ t.mock.method(globalThis, 'fetch', fetch);
+ const run = () => smokeCommand(project, { environment: 'production', companyName: 'Fixture Co' }, { human: line => report.push(line) });
+ const mail = outcome => outcome.result.checks.find(item => item.name === 'owner mail');
+ // The older CLI's capability probe is answered before it could request a send.
+ const legacy = await h.app.call(MAIL_PROOF_PATH, { method: 'HEAD' });
+ assert.equal(legacy.headers.get('rer-mail-proof-availability'), 'unverifiable');
+ assert.equal((await run()).ok, false);
+ assert.deepEqual(await h.app.mails(), []);
+
+ await verifyFixtureOwner(h.db);
+ const accepted = await run();
+ assert.deepEqual([accepted.ok, mail(accepted).status, mail(accepted).mode, mail(accepted).worker], [true, 'accepted', 'rer', worker], mail(accepted).detail);
+ const refused = await run();
+ assert.deepEqual([refused.ok, mail(refused).status, mail(refused).mode, mail(refused).worker], [false, 'rejected', 'rer', worker]);
+ assert.deepEqual((await h.app.mails()).map(message => message.to), ['owner@example.com', 'owner@example.com']);
+ assert.ok(report.some(line => line.startsWith('PASS owner mail') && line.includes('accepted')));
+ assert.ok(report.some(line => line.startsWith('FAIL owner mail') && line.includes('refused')));
+});
 
 async function files(directory) {
  const out = [];
@@ -444,12 +490,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
 
  // Represent a completed IdP claim from the auth database and exercise the same
  // deployed Worker handler through smoke, with only the mail network edge faked.
- for (const path of ['owner-claim.sql', 'idp.sql']) {
-  const sql = await readFile(new URL(`../modules/owner-claim/schema/${path}`, import.meta.url), 'utf8');
-  for (const statement of sql.replace(/^--.*$/gm, '').match(/CREATE TABLE[\s\S]*?;/g)) await h.db.prepare(statement).run();
- }
- await h.db.prepare("INSERT INTO oc_owner_claims SELECT 1,'claim','sector',email,1,3,2,id,'session',1 FROM oa_operators WHERE role='owner'").run();
- await h.db.prepare("INSERT INTO oc_idp_grants VALUES('issuer','client','claim','subject','sector')").run();
+ await verifyFixtureOwner(h.db);
  const mailed = (await run()).result.checks.at(-1);
  assert.deepEqual([mailed.ok, mailed.worker, mailed.versionId, mailed.mode, mailed.providerMessageId], [true, record.receipt.worker, record.receipt.provider.versionId, 'cloudflare', 'fixture']);
  const post = input => h.app.call(MAIL_PROOF_PATH, { method: 'POST', input });
