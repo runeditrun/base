@@ -523,6 +523,15 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const companyBrand = await seed.run(brandArgs, 3);
  assert.equal(defaultsWarning(companyBrand), undefined);
  assert.match(error(companyBrand).message, /CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required/);
+ // A company time zone the deploy sends from its --env-file is not the seed's default.
+ brandedManifest.fields.push({ name: 'WORKSPACE_TIMEZONE', label: 'Workspace timezone', kind: 'text', default: 'UTC' });
+ await writeFile(manifestPath, JSON.stringify(brandedManifest));
+ await writeFile(join(seed.root, 'deploy.json'), JSON.stringify({ ...declaration, secrets: [...declaration.secrets, { binding: 'WORKSPACE_TIMEZONE', environment: 'WORKSPACE_TIMEZONE' }] }));
+ assert.deepEqual(defaultsWarning(await seed.run(brandArgs, 3)).names, ['WORKSPACE_TIMEZONE']);
+ await writeFile(join(seed.root, 'production.env'), 'MAIL_API_KEY=test-only-mail-credential\nWORKSPACE_TIMEZONE=Australia/Brisbane\n', { mode: 0o600 });
+ assert.equal(defaultsWarning(await seed.run(brandArgs, 3)), undefined);
+ await writeFile(join(seed.root, 'production.env'), 'MAIL_API_KEY=test-only-mail-credential\n', { mode: 0o600 });
+ await writeFile(join(seed.root, 'deploy.json'), JSON.stringify(declaration));
  await rm(brandPath);
  await writeFile(manifestPath, manifest);
  const guide='https://guide.example.test/docs/operations#what-you-need-first';

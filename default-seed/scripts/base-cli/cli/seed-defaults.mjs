@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { firstRunPath } from './company-files.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { invalid, RerError } from './errors.mjs';
+import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 
 // The company setup requirements a seed declares. Production deploy checks
 // them, and rer clone marks them among the setup questions. They cover:
@@ -120,10 +121,29 @@ function seedDefaultsMessage(found, again, warning) {
    `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`])].join('\n');
 }
 
+// The company fields this deploy itself sends from the environment and --env-file, read as deploy reads them
+// (deploy-inputs.mjs): a field the declaration binds as a secret, by its environment name; and under a seed's own
+// deploy hook, which builds and uploads from that environment, any field by its own name. Under rer's controller a
+// declared var is uploaded as declared, so the environment does not set it.
+async function deployedAnswers(project, options) {
+ const { adapter, root } = project;
+ if (typeof adapter?.deploy !== 'function') return {};
+ const env = { ...process.env };
+ // A --env-file that does not read is refused, with its own reason, by the deploy that follows.
+ if (options.envFile) Object.assign(env, await readDeployEnvFile(root, options.envFile, adapter.localOnlyKeys ?? []).catch(() => ({})));
+ const { declarationFor } = await import('./deploy-command.mjs');
+ const secrets = (await declarationFor(root, adapter)).value.secrets;
+ const hook = !adapter.deploy.managesHostedOwner;
+ return Object.fromEntries((await companyFields(project.setupSeed.manifest.fields)).flatMap(({ field }) => {
+  const key = (Array.isArray(secrets) ? secrets : []).find(item => item?.binding === field.name)?.environment ?? (hook ? field.name : undefined);
+  return key && typeof env[key] === 'string' && env[key].trim() ? [[field.name, env[key]]] : [];
+ }));
+}
+
 export async function refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact }) {
  if ((options.environment ?? 'production') !== 'production' || options.allowSeedDefaults || !project.setupSeed) return;
  const { deployAgain } = await import('./deploy-inputs.mjs');
- const answers = { ...await heldAnswers(project, project.setupSeed), ...answerInput?.answers };
+ const answers = { ...await heldAnswers(project, project.setupSeed), ...await deployedAnswers(project, options), ...answerInput?.answers };
  const input = `${options.envFile}.brand.json`;
  const display = brand ? (await companyFields(project.setupSeed.manifest.fields)).filter(({ role }) => role === 'name').map(({ field }) => field.name) : [];
  for (const name of display) answers[name] = brand.name;
