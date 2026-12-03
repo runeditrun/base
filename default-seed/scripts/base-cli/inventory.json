@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.186-dev.g57becf95",
+  "cliVersion": "0.2.186",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1183,7 +1183,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "4499b64b141f5599a9f033119bd8ea0232153b398fe307086c9592678d652d4b"
+      "sha256": "441283a1c47eca63428302c878fdbbd040ff7d10ff0507bb862c718c4a984685"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
