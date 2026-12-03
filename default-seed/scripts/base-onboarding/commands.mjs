@@ -210,7 +210,9 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   ownCleanup(scope,action){const actions=cleanups.get(scope)??[];actions.push(action);cleanups.set(scope,actions);},
   setCommandSignal(value){signal=value;},
   spawn:spawnCommand,
-  async stop(child){await stopCommand(child);await captures.get(child)?.closed;const scope=captures.get(child)?.scope;if(![...managed].some(other=>captures.get(other).scope===scope)){const actions=cleanups.get(scope)??[];cleanups.delete(scope);for(const action of actions)await action();}},
+  // keepCleanups: a child replaced in the same attempt (a startup retry) keeps its scope's
+  // cleanups, such as the installer's checkout lock, for the child that replaces it.
+  async stop(child,{keepCleanups=false}={}){await stopCommand(child);await captures.get(child)?.closed;const scope=captures.get(child)?.scope;if(!keepCleanups&&![...managed].some(other=>captures.get(other).scope===scope)){const actions=cleanups.get(scope)??[];cleanups.delete(scope);for(const action of actions)await action();}},
   async run(label,command,args=[],options={}) {
    const local = isWranglerMigrationApply(command,args,{localOnly:true});
    // A local migration command, the seed's own or Wrangler's, keeps one workerd for all its migrations (miniflare-reuse.cjs).

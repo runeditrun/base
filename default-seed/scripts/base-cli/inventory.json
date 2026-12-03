@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.185-dev.gdda1b9e8",
+  "cliVersion": "0.2.185-dev.gdbd9e256",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -29,7 +29,7 @@
     },
     "adapter.mjs": {
       "source": "onboarding/adapter.mjs",
-      "sha256": "c54221cd8ee37dfdb963bdbb4eed83ea210adfa0e3fa29245a17d84ff9c36265"
+      "sha256": "f4d86380f427a5c664f5aaac37df8c2d4f32772286323e617a94e280e95563b1"
     },
     "agent-handoff.mjs": {
       "source": "onboarding/agent-handoff.mjs",
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "b7206e4f0d6ffd889a24c16841aeb0104933a6d1a41c5599030565cec1d38e17"
+      "sha256": "cf584773f0ad2fbaf29f092574cf755f6b3b57dc9a155d402f04a94ad2b6e907"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",

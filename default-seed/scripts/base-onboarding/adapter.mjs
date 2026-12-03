@@ -320,7 +320,7 @@ async function start(context, hooks) {
    if(runtimePortHandshake&&!announcement){
     const prior=approvedFailure(error);
     if(attempt+1<maxAttempts&&transientRuntimeStartupDrop(prior)){
-     await store.stop(child);
+     await store.stop(child,{keepCleanups:true});
      context.app=undefined;
      store.report('The local Workers runtime closed its startup connection before listening; retrying startup with existing local state kept.');
      await new Promise(resolve=>setTimeout(resolve,250));
