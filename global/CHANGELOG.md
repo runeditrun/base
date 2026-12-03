@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.188
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### Deploy reads company fields from the selected env file
+
+- Deploy reads `--env-file` before warning that a company field still uses the seed default.
+
+### Managed relay proof in `rer smoke`
+
+- Smoke reports whether the deployment's managed relay accepted or refused the owner mail test.
+
+### Email proof for moved Spool members
+
+- A pending roster member can use the normal email sign-in flow. The hook admits the member and creates the session together after the member confirms the link.
+
+### Lamp catch-ups under standing approval
+
+- An opted-in source can apply larger batches of additions and replacements up to the signed grant's quotas. Conflicts and missing source records still require review.
+
+### Native demo builds resolve deploy-kit mail imports
+
+- The demo host includes the mail module that deploy-kit imports. `rer deploy --demo --dry-run` bundles the host with Wrangler without uploading it, so it catches missing imports before deploy.
+
+### Local startup over restored state
+
+- Setup and dev ignore delayed file events when private settings still match what the server loaded. Real settings edits still restart the local runtime.
+
 ## 0.2.187
 
 Signed: Run Edit Run fleet, 2026-12-03.
