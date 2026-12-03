@@ -350,6 +350,19 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   await writeFile(config, configBytes);
  }
 
+ // The build hides .dev.vars and links it back just before the start; on a
+ // loaded Mac the watcher reports that seconds into Vite's startup, mid-request.
+ // The same bytes never restart the starting server: setup starts once, no retry.
+ const lateEvent = `import { normalizePath as _np } from 'vite';\nconst lateSettingsEvent = () => { let server, fired = false; return { name: 'late-settings-event', configureServer(value) { server = value; }, transform() { if (!fired && server && process.env.RER_DEV_ORIGIN && this.environment?.name === 'ssr') { fired = true; server.watcher.emit('change', _np(process.cwd() + '/.dev.vars')); } } }; };\n`;
+ const withLateEvent = configBytes.replace('plugins: [seedIcons(),', 'plugins: [lateSettingsEvent(), seedIcons(),');
+ assert.notEqual(withLateEvent, configBytes);
+ await writeFile(config, lateEvent + withLateEvent);
+ try {
+  const lateStart = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json']));
+  assert.ok(lateStart.some(event => event.event === 'setup-ready'), 'a late unchanged .dev.vars event does not stop setup');
+  assert.doesNotMatch(await readFile(join(f.root, '.seed/installer', (await setupLogs()).at(-1)), 'utf8'), /retrying startup|other side closed/);
+ } finally { await writeFile(config, configBytes); }
+
  // A corrupt SQLite file in restored .wrangler/state is refused cleanly at
  // stage answers without moving or deleting the owner's local state.
  const corruptDb = join(f.root, '.wrangler/state/v3/d1/miniflare-D1DatabaseObject/corrupt-restored.sqlite');
