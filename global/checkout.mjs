@@ -118,7 +118,7 @@ export function fileDispatcher(root, args, selected = dispatcher(root)) {
 // given, this package's own dispatcher runs that invocation. Install, setup,
 // deploy, dev (dev --as on older pins is persona-pin.mjs's) and every other
 // invocation stay the pin's. undefined: the pin runs it.
-const newerVerbs = new Set(['signin', 'size', 'refresh-base']);
+const newerVerbs = new Set(['signin', 'size', 'refresh-base', 'browser-install']);
 export async function ownEntry(root, args) {
  if (!newerVerbs.has(args[0])) return undefined;
  const pin = root ? pinnedPackage(root) : undefined;

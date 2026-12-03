@@ -427,7 +427,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "c7250e5e9bb260c310c2d0d01eabe6d8a1a926d13a1cd86c2a6caacc72904578"
+      "sha256": "2897e412a1775b7eb4b1fe52132ebd93bb846c2b4f9ff29f787c17f0a6bd9245"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -536,6 +536,10 @@
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
       "sha256": "f26c8ff912e2fe5e32d60bfadbc7fcb756f7451e84a81558092f572ad7a9802e"
+    },
+    "cli/browser-install.mjs": {
+      "source": "cli/browser-install.mjs",
+      "sha256": "61abe09acd423e4ee62be4fa2530191db7941734b86a3a4e8f8e124b89e5de54"
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
@@ -859,7 +863,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "d78b3f3cea82d05372899b797ae095b5d68860dcd79617037030b52a460b01e5"
+      "sha256": "52cc55e37917439253b5ff1eb8d7a799332e57fc380697f9e783e3b1e2f25acc"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1167,7 +1171,7 @@
     },
     "cli/inspect.mjs": {
       "source": "cli/inspect.mjs",
-      "sha256": "ef9ec21a0bede658e8d4ca622dbba63f349ef63d0b98ddb364da3ec2364dee81"
+      "sha256": "c3c6b48488f324998e7d2d931cf5feb9b49fdc3ab619de251b51facf54a3445d"
     },
     "cli/jsonc.mjs": {
       "source": "cli/jsonc.mjs",
@@ -1215,7 +1219,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "44295d78c18c3c9f06348b167be4d3c635765fc0c93025d6fe89de0668816ee7"
+      "sha256": "3033d61f241483fa96dc7dab4fb44d984532c2d2146e319df25d03e94b81906f"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
@@ -1279,11 +1283,11 @@
     },
     "cli/package-mode.mjs": {
       "source": "cli/package-mode.mjs",
-      "sha256": "611f030ffe3bf9079929a0417fbb915d850301e4039d501bc69679040b815193"
+      "sha256": "ededc1b04eb8c0717405e4ecfa2299bc1e07e1de986749bb965921d7b07e22ff"
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "2b62df91078713caf834a04d62feaaef10fe7280571d307ff46f8951dc86d933"
+      "sha256": "2a49fc51314d6df23302d0f4b434c7c16f7ee8bcc5ebede44d647f2f41fff504"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",

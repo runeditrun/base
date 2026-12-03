@@ -20,6 +20,16 @@ export const commandArgv = (verb, packaged, { legacyVendored = false } = {}) => 
 ];
 export const commandLine = (verb, packaged, options) => commandArgv(verb, packaged, options).join(' ');
 
+// The lines under a key at a given indentation in a pnpm-lock.yaml file.
+export function pnpmLockBlock(lines, from, to, key, depth) {
+ const indent = line => line.length - line.trimStart().length;
+ const start = lines.findIndex((line, index) => index >= from && index < to && indent(line) === depth && line.trim() === key);
+ if (start < 0) return undefined;
+ let end = start + 1;
+ while (end < to && (!lines[end].trim() || indent(lines[end]) > depth)) end++;
+ return [start + 1, end];
+}
+
 // The importer entry pnpm-lock.yaml holds for the package: { group,
 // specifier, version, locked } (locked: the packages section resolves that
 // version with a sha512 integrity), or undefined. pnpm writes lockfile
@@ -27,15 +37,8 @@ export const commandLine = (verb, packaged, options) => commandArgv(verb, packag
 export async function lockedPackage(root) {
  let text;
  try { text = await readFile(resolve(root, 'pnpm-lock.yaml'), 'utf8'); } catch { return undefined; }
- const lines = text.split('\n'), indent = line => line.length - line.trimStart().length;
- // The lines under a key at a given indentation, up to the next line at or above it.
- const block = (from, to, key, depth) => {
-  const start = lines.findIndex((line, index) => index >= from && index < to && indent(line) === depth && line.trim() === key);
-  if (start < 0) return undefined;
-  let end = start + 1;
-  while (end < to && (!lines[end].trim() || indent(lines[end]) > depth)) end++;
-  return [start + 1, end];
- };
+ const lines = text.split(/\r?\n/);
+ const block = (from, to, key, depth) => pnpmLockBlock(lines, from, to, key, depth);
  const importers = block(0, lines.length, 'importers:', 0), own = importers && block(...importers, '.:', 2);
  if (!own) return undefined;
  for (const group of ['devDependencies', 'dependencies']) {
