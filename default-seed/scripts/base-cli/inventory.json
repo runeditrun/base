@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.188-dev.ge7a5f1d7",
+  "cliVersion": "0.2.189-dev.g5abc5d80",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1243,7 +1243,7 @@
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
-      "sha256": "3714bbfc27ad5428db55d312e7098529014d5f70979c880fde8634a84ffdd8a8"
+      "sha256": "4d5c499042c3e97c0d92e66ea1214bad9482fc0b143f269820996a6f922560e2"
     },
     "cli/node-runtime-cache.mjs": {
       "source": "cli/node-runtime-cache.mjs",
