@@ -45,7 +45,9 @@ export async function readDeployAnswers(project, options, callerEnv) {
  if (company || brandName || answers.PRIMARY_COLOR) {
   await contained(project.root, brandingPath, { optional: true });
   ({ files } = await companyFiles(project.root, details?.company, details?.assumed ?? [], {
-   ...companyFileInputs(project, company?.given, effective), brandingName: brandName, primaryColor: answers.PRIMARY_COLOR,
+   ...await companyFileInputs(project, company?.given, effective),
+   ...(answers.APP_NAME ? { brandingName: answers.APP_NAME, forceBrandingName: true } : {}),
+   primaryColor: answers.PRIMARY_COLOR,
   }));
  }
  return { answers, email, name, callerEnv, inside, accepted, files, brandName, postalAddress, company: company?.given };

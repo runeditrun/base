@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.183-dev.g24dbedd1",
+  "cliVersion": "0.2.183-dev.g02ecfd8b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -831,11 +831,11 @@
     },
     "cli/company-files.mjs": {
       "source": "cli/company-files.mjs",
-      "sha256": "de2c6d42ac3b6ce5f98dffa46574d4ff503a4b01f7f0abe9b2b4fd8efe9e7da1"
+      "sha256": "a18de358542796df1486fa7e97e5247709baed3c6ffd74978231a3ac852f4065"
     },
     "cli/company-setup.mjs": {
       "source": "cli/company-setup.mjs",
-      "sha256": "42b5261bb2e1efe9b9cb96fb920a3a868368f17e022089c425ad54fd57b6c009"
+      "sha256": "750e3c4b721a4320e2efeca9f6c7fbea647956dcc27bcff55bd39df8bbfce8f4"
     },
     "cli/company.mjs": {
       "source": "cli/company.mjs",
@@ -907,7 +907,7 @@
     },
     "cli/deploy-answers.mjs": {
       "source": "cli/deploy-answers.mjs",
-      "sha256": "9e07af8db67d50040151dc285ef7ca624d81ce896a25006dbb541e46ca63c329"
+      "sha256": "5d89070cec9b4cab1f92eb39e04853642133b844722c76d46ec43d6ecafeef7d"
     },
     "cli/deploy-brand.mjs": {
       "source": "cli/deploy-brand.mjs",

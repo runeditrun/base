@@ -229,6 +229,30 @@ test('rer deploy refuses missing production sign-in before building and accepts 
    const { content } = JSON.parse(await readFile(firstRunPath, 'utf8'));
    assert.equal(content.name, expected);
   });
+  const brandingFile = join(seed.root, 'src/branding.json');
+  const brandingBefore = await readFile(brandingFile, 'utf8');
+  await t.test('branding name follows company.name only when the seed declares no name field and holds no explicit brand', async () => {
+   await rm(firstRunPath, { force: true });
+   const resetBranding = name => writeFile(brandingFile, JSON.stringify({ name, primaryColor: '#1d1c1a' }, null, 2) + '\n');
+   await resetBranding(title);
+   const applied = await applyCompany({ root: seed.root, setupManifest, company: { given: { name: 'Kestrel Bay Career Coaching' }, fieldApplied: [] } }, {}, { step() {} });
+   assert.equal(JSON.parse(await readFile(brandingFile, 'utf8')).name, 'Kestrel Bay Career Coaching');
+   assert.ok(applied.applied.includes('name "Kestrel Bay Career Coaching"'));
+   // An already-set company brand name in src/branding.json is never overwritten.
+   await resetBranding('Kestrel Bay Studio');
+   const keptExplicit = await applyCompany({ root: seed.root, setupManifest, company: { given: { name: 'Kestrel Bay Career Coaching' }, fieldApplied: [] } }, {}, { step() {} });
+   assert.equal(JSON.parse(await readFile(brandingFile, 'utf8')).name, 'Kestrel Bay Studio');
+   assert.ok(!keptExplicit.applied.some(line => line.startsWith('name ')));
+   // Seeds declaring APP_NAME or WORKSPACE_NAME keep their own name field answer.
+   for (const fieldName of ['APP_NAME', 'WORKSPACE_NAME']) {
+    await resetBranding(title);
+    const withField = { ...setupManifest, fields: [...setupManifest.fields, { name: fieldName, label: 'Name', kind: 'text', default: title }] };
+    const keptSeed = await applyCompany({ root: seed.root, setupManifest: withField, company: { given: { name: 'Kestrel Bay Career Coaching' }, fieldApplied: [] } }, { [fieldName]: 'Custom Name' }, { step() {} });
+    assert.equal(JSON.parse(await readFile(brandingFile, 'utf8')).name, title);
+    assert.ok(!keptSeed.applied.some(line => line.startsWith('name ')));
+   }
+   await writeFile(brandingFile, brandingBefore);
+  });
  }
  const seed = await portabilityFixture(t, { generated: false });
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false',...args], {cwd:seed.root,stdio:'pipe'});
