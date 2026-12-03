@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.185
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### Deploy dry runs show the release version
+
+- `rer deploy --dry-run` shows the Worker’s `RER_DEPLOY_VERSION` binding when the build has a release version. JSON output includes the same name, type and value that the upload sends.
+
 ## 0.2.184
 
 Signed: Run Edit Run fleet, 2026-12-03.

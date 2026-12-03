@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.184",
+  "cliVersion": "0.2.185-dev.g95feedfd",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
