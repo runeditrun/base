@@ -1,5 +1,5 @@
 import { redact } from './errors.mjs';
-import { refusalData, serverSaid } from './refusal.mjs';
+import { refusalData } from './refusal.mjs';
 
 const refusalHandled = new Set(['status', 'code', 'action', 'message']);
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
@@ -33,8 +33,11 @@ export function refusalText(data, ownerPage) {
  const message = data.message || null;
  if (data?.status === 'not_built') return `Not built yet: ${message ?? 'Business has not built this yet.'}`;
  if (data?.status === 'action_not_granted') {
+  // The platform's own message names where this grant lives (Setup's tick for the move-in, say); the Computers page
+  // is only the fallback when Business gave no reason.
+  if (message) return message;
   const action = typeof data.action === 'string' ? clean(data.action, 80) : 'this action';
-  return `The owner has not let this computer do "${action}". The owner grants it in Business, under Computers: ${ownerPage}${serverSaid(message)}`;
+  return `The owner has not let this computer do "${action}". The owner grants it in Business, under Computers: ${ownerPage}`;
  }
  const code = typeof data?.code === 'string' ? ` (${clean(data.code, 80)})` : '';
  const extra = Object.entries(data).filter(([key]) => !refusalHandled.has(key)).map(([key, value]) => `\n${key}: ${clean(value, 500)}`).join('');

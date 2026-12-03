@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.183
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### `rer signin --as` on older pins and on seeds with their own accounts
+
+- `rer signin --as operator|EMAIL` now works in a checkout whose pinned rer predates the flag: when the launcher is newer than an exact installed pin and the pin's contract lacks the verb or a flag given, the launcher's own dispatcher runs `signin`, `size` or `refresh-base`. Before, the pin refused with "Unsupported flag --as for signin". Every other verb, `dev --as` included, still runs the pin's code as before.
+- A seed with its own accounts can offer a member door: an `oa_member_signins` table and `/auth/member-signin`. rer writes a single-use grant naming the email (only its digest), checks that the door confirms it, and prints the link. A seed with no door is still refused with one line, and nothing is written. `rer smoke` still signs in only through operator-auth's own links.
+
+### A verb the owner has not granted prints Business's own reason first
+
+- `rer business` printed every `action_not_granted` refusal as "The owner grants it in Business, under Computers: <page>" and put Business's own reason after it, so a move-in refusal sent the owner to Computers when the platform's message named Setup's Move data in tick and the seed's importer. Business's message is now the whole line; the Computers line is printed only when Business gave no reason.
+
+### Production redeploys can keep seed defaults
+
+- If supplied first-run content misses a required answer, an existing production Worker redeploys with one warning. A first deploy and its offline dry run still name the missing inputs and stop.
+- A company can keep the seed's own `APP_NAME` when another setup field supplies its name. Empty or default public company name and time-zone fields still use the preflight notice.
+
 ## 0.2.182
 
 Signed: Run Edit Run fleet, 2026-12-02.

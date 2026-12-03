@@ -6,15 +6,16 @@
 // The dispatcher sets process.exitCode itself.
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { dispatcher, pinnedPackage, fileDispatcher } from './checkout.mjs';
+import { dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
  if (target.root) process.chdir(target.root);
  const selected = target.profile === 'first-party' ? fileDispatcher(target.root, args) : dispatcher(target.root);
- const useLauncher = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args);
- const entry = useLauncher ? join(ownRoot, 'bin/rer.mjs') : selected.launcher ?? selected.entry;
- if (!useLauncher && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
+ const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
+  ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
+ const entry = own ?? selected.launcher ?? selected.entry;
+ if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
  process.argv = [process.argv[0], entry, ...args];
  await import(pathToFileURL(entry).href);
 }

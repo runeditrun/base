@@ -27,8 +27,9 @@ answer unless it is optional or has a default. Each group lists at least two dis
 and needs one non-empty value in `content`. A non-empty default meets that requirement once setup writes it
 to `content`. The seed's own name that setup supplies when the company name is missing does not satisfy `name`.
 With no `content`, production preflight does not refuse and the deploy proceeds with the seed's own defaults.
-When `content` is supplied and a requirement is missing, both production deploy and its dry run stop before
-building and name each missing requirement.
+When `content` is supplied and a requirement is missing, the first production deploy and its dry run stop
+before building and name each missing requirement. A redeploy to a Worker with an active production
+deployment reports the missing requirements in a warning and continues.
 For compatibility with Spool's original label-only manifest, its `projectName`, `website`
 and `name` form one group. An explicit `requiresAny` declaration takes precedence.
 
