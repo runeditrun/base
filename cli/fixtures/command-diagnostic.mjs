@@ -1,5 +1,13 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+// The installer's capture and the newest setup attempt's own log (each rer
+// setup writes its own setup-*.log beside install.log).
+export async function installerLogs(root) {
+ const directory = join(root, '.seed/installer');
+ const setup = (await readdir(directory).catch(() => [])).filter(name => /^setup-.*\.log$/.test(name)).sort().slice(-1);
+ return (await Promise.all(['install.log', ...setup].map(name => readFile(join(directory, name), 'utf8').catch(() => '')))).join('\n');
+}
 
 // Public classifications only: never copy child messages, URLs or credentials.
 export function commandDiagnostic(child) {
@@ -26,7 +34,7 @@ export async function retainStartupFailure(root, child) {
   try { const row = JSON.parse(line); return row?.event === 'error' ? [`${row.code}: ${row.message}`] : []; }
   catch { return []; }
  });
- const log = await readFile(join(root, '.seed/installer/install.log'), 'utf8').catch(() => '');
+ const log = await installerLogs(root);
  await writeFile(join(evidence, 'failure.log'), [
   ...messages, `CLI exit: ${child.exitCode}; signal: ${child.signalCode}`, log,
  ].join('\n'), {mode: 0o600});

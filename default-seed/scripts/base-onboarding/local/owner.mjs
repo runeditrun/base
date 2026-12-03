@@ -1,6 +1,6 @@
 import { rerInvocation } from '../rer-invocation.mjs';
 import {readdir,lstat,realpath} from 'node:fs/promises';
-import {basename,join} from 'node:path';
+import {basename,join,relative} from 'node:path';
 
 // Importing the owner-name helper must not load the database engine or emit
 // its runtime warning before the launcher registers its worker.
@@ -22,6 +22,11 @@ async function databases(root){
  }
  return (await readdir(directory,{withFileTypes:true})).filter(file=>file.isFile()&&file.name.endsWith('.sqlite')).map(file=>join(directory,file.name));
 }
+function unreadableLocalDatabase(root,path,error){
+ const location=relative(root,path)||'.wrangler/state';
+ const detail=String(error?.errstr||error?.message||error?.code||'SQLite error').split('\n')[0];
+ return Object.assign(new Error(`Local database at ${location} could not be read (${detail}). Existing local state in .wrangler/state was kept. Repair or re-restore the database, or back up .wrangler/state and run ${rerInvocation()} reset --yes before retrying.`),{code:'unreadable_local_database',cause:error});
+}
 // Read only the canonical local D1 files, before settings/build/migrations can
 // mutate anything. An unrelated database does not establish an owner claim.
 export async function localOwners(root){
@@ -31,6 +36,8 @@ export async function localOwners(root){
   try{db=await openDatabase(path,{readOnly:true});
    const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
    if(tables.has('oa_operators'))owners=db.prepare("SELECT email FROM oa_operators WHERE role='owner' AND status='active'").all();
+  }catch(error){
+   throw unreadableLocalDatabase(root,path,error);
   }finally{db?.close();}
   found.push(...owners.map(owner=>owner.email).filter(email=>typeof email==='string'));
  }
@@ -39,7 +46,9 @@ export async function localOwners(root){
 // Returns the existing owners, and `placeholder` when the canonical database's
 // only owner is still this checkout's zero-setup owner: setup replaces it.
 export async function assertLocalOwner(root,email,failure=message=>Error(message),inspect,setting='private owner email setting'){
- const owners=inspect?await inspect(root):await localOwners(root);
+ let owners;
+ try{owners=inspect?await inspect(root):await localOwners(root);}
+ catch(error){if(error?.code==='unreadable_local_database')throw failure(error.message);throw error;}
  if(!Array.isArray(owners)||owners.some(owner=>typeof owner!=='string'))throw failure('The localOwner hook must return existing owner email addresses without changing state.');
  const placeholder=!inspect&&owners.length===1&&owners[0].toLowerCase()===zeroSetupOwner(await realpath(root))?owners[0]:undefined;
  if(placeholder)return {owners,placeholder};

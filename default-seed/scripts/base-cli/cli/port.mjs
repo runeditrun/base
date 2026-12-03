@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { readJson } from '../modules/job-queue/storage.mjs';
 import { serversDirectory, stopInstruction } from './server-registry.mjs';
 import { refuse } from './errors.mjs';
+import { claimPort } from './port-claim.mjs';
 
 export const defaultPort = 8787;
 
@@ -14,9 +15,20 @@ export const defaultPort = 8787;
 // alone does not notice. Only a port in use is skipped; the search never gives
 // up for time or load, only after every candidate was refused.
 export async function firstFreePort(host, from = defaultPort) {
+ return (await searchFree(host, from)).port;
+}
+
+// A fresh setup claims the port it chooses until it ends: a setup started at
+// the same moment in another checkout finds the claim and takes the next port,
+// instead of both choosing one port and the later bind refusing.
+export async function claimFreePort(host) {
+ return await searchFree(host, defaultPort, port => claimPort(port));
+}
+
+async function searchFree(host, from, claim) {
  const { searchPort } = await shared('port-probe.mjs');
- const found = await searchPort({ host, from, verb: 'setup' });
- if (found.port !== undefined) return found.port;
+ const found = await searchPort({ host, from, verb: 'setup', ...(claim ? { claim } : {}) });
+ if (found.port !== undefined) return found;
  throw refuse(`No free port from ${found.range[0]} to ${found.range[1]}: all ${found.tried} ports tried were in use. Stop something that holds one, or run ${rerInvocation()} dev --port PORT with a free port.`);
 }
 

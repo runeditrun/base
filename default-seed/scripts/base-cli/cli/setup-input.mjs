@@ -52,7 +52,9 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   answers[names.email] = savedEmail || process.env[names.email];
   if (!answers[names.email]) {
    const inspect = project.adapter.hooks?.localOwner;
-   const retained = await (inspect ?? localOwners)(project.root);
+   let retained;
+   try { retained = await (inspect ?? localOwners)(project.root); }
+   catch (error) { if (error?.code === 'unreadable_local_database') throw refuse(error.message); throw error; }
    if (retained.length === 1) answers[names.email] = retained[0];
    else if (!retained.length && !inspect) answers[names.email] = zeroSetupOwner(await realpath(project.root));
   }
