@@ -8,9 +8,10 @@ import { invalid, RerError } from './errors.mjs';
 // them, and rer clone marks them among the setup questions. They cover:
 // - a public setup field Base's Business-field table maps to the company's name
 //   (APP_NAME, BUSINESS_NAME, ...) or time zone (WORKSPACE_TIMEZONE, TIMEZONE, ...):
-//   a name left empty or equal to the seed's own name, a zone left empty;
-// - a required key src/first-run.json takes: its content left empty, or every
-//   member of a requiresAny group left empty.
+//   empty or default names and zones. A separate company name lets an
+//   installation keep the seed's own APP_NAME;
+// - a required key src/first-run.json takes when company content has been
+//   supplied: its content left empty, or every member of a requiresAny group left empty.
 const roles = { display_name: 'name', timezone: 'time zone' };
 
 export async function companyFields(fields) {
@@ -50,7 +51,8 @@ export const firstRunTakes = async (root, staged) => {
    (!alternatives.has(key) || field?.required === true);
  });
  const nameAssumed = typeof firstRun?.contentNameAssumed === 'boolean' ? firstRun.contentNameAssumed : undefined;
- return { takes, required, requiresAny, nameAssumed, content: firstRun?.content && typeof firstRun.content === 'object' ? firstRun.content : {} };
+ const hasContent = Boolean(firstRun?.content && typeof firstRun.content === 'object' && !Array.isArray(firstRun.content));
+ return { takes, required, requiresAny, nameAssumed, hasContent, content: hasContent ? firstRun.content : {} };
 };
 export const seedName = async root => (await readJson(join(root, 'seed.json')))?.name;
 
@@ -63,15 +65,26 @@ const plain = value => String(value ?? '').trim().toLowerCase();
 // holds (declared defaults, then its committed brand, then saved setup answers).
 export async function seedDefaults(root, manifest, answers, active = () => true, staged) {
  const own = await seedName(root), found = [], company = await companyFields(manifest?.fields ?? []);
- for (const { field, role } of company) {
-  if (!active(field.name)) continue;
+ const visible = company.filter(({ field }) => active(field.name));
+ const isProductName = field => field.name.toUpperCase() === 'APP_NAME';
+ const isNameDefault = (field, value) => [own, field.default].some(name => name && plain(name) === plain(value));
+ const hasCompanyName = visible.some(({ field, role }) => {
+  const value = answers[field.name];
+  return role === 'name' && !isProductName(field) && !empty(value) && !isNameDefault(field, value);
+ });
+ for (const { field, role } of visible) {
   const value = answers[field.name];
   const label = `${field.name} (${field.label ?? role})`;
-  if (empty(value)) found.push({ name: field.name, line: `${label} is empty`, set: `{"${field.name}": "<the company's ${role}>"}` });
-  else if (role === 'name' && [own, field.default].some(name => name && plain(name) === plain(value)))
-   found.push({ name: field.name, line: `${label} is the seed's own name`, set: `{"${field.name}": "<the company's name>"}` });
+  const set = `{"${field.name}": "<the company's ${role}>"}`;
+  const keepsProductName = hasCompanyName && isProductName(field) && own && plain(own) === plain(value);
+  if (empty(value)) found.push({ name: field.name, line: `${label} is empty`, set });
+  else if (role === 'name' && isNameDefault(field, value) && !keepsProductName)
+   found.push({ name: field.name, line: `${label} is the seed's own name`, set });
+  else if (role === 'time zone' && field.default && plain(field.default) === plain(value))
+   found.push({ name: field.name, line: `${label} is the seed's default`, set });
  }
- const { takes, required, requiresAny, content, nameAssumed } = await firstRunTakes(root, staged);
+ const { takes, required, requiresAny, content, nameAssumed, hasContent } = await firstRunTakes(root, staged);
+ if (!hasContent) return found;
  const seedNames = [own, manifest?.title].filter(Boolean).map(plain);
  // Older setup runs did not record whether the saved name was assumed.
  const seedNameUsed = (key, value) => key === 'name' && (nameAssumed ?? seedNames.includes(plain(value)));
@@ -107,7 +120,7 @@ function seedDefaultsMessage(found, again, warning) {
    `To deploy the seed's defaults on purpose, add --allow-seed-defaults. Nothing was built or uploaded.`])].join('\n');
 }
 
-export async function refuseSeedDefaults(project, options, out, brand, answerInput) {
+export async function refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact }) {
  if ((options.environment ?? 'production') !== 'production' || options.allowSeedDefaults || !project.setupSeed) return;
  const { deployAgain } = await import('./deploy-inputs.mjs');
  const answers = { ...await heldAnswers(project, project.setupSeed), ...answerInput?.answers };
@@ -123,10 +136,15 @@ export async function refuseSeedDefaults(project, options, out, brand, answerInp
  }
  if (!found.length) return;
  const warning = !found.some(item => item.firstRunKeys);
- const message = seedDefaultsMessage(found, deployAgain({ ...options, answers: options.answers ?? 'FILE' }), warning);
  const names = found.flatMap(item => item.firstRunKeys ?? item.name);
+ const warn = message => options.json ? out.event('warning', { code: 'seed_defaults', names, message }) : out.progress(`${message}\n`);
+ if (!warning && !options.dryRun && await (await import('./deploy-command.mjs')).hasProductionDeployment(project, { signal, redact })) {
+  warn(`Redeploying the existing production Worker with seed defaults in ${names.join(', ')}.`);
+  return;
+ }
+ const message = seedDefaultsMessage(found, deployAgain({ ...options, answers: options.answers ?? 'FILE' }), warning);
  if (!warning) throw new RerError('seed_defaults', message, 4, { seedDefaults: names });
- if (options.json) out.event('warning', { code: 'seed_defaults', names, message }); else out.progress(`${message}\n`);
+ warn(message);
 }
 
 // Wrangler (and the Cloudflare Vite plugin through it) reads .dev.vars and .env

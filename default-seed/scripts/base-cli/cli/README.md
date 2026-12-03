@@ -365,13 +365,18 @@ or `.env` (Wrangler would hand it to the Worker and lift the owner's fences).
 `dev --demo` is the seed's demo, and says that its owner fences are lifted.
 
 A production deploy (`rer deploy`, or `--environment production`) and its dry run
-report an empty public company name or time zone, or a company name equal to the
-seed's own name, and continue. The notice names the setup answers that change them.
+report empty or default public company names and time zones and continue. The
+notice names the setup answers that change them. A company can keep the seed's
+own `APP_NAME` when another setup field such as `BUSINESS_NAME` gives its name.
 
-Production also checks the requirements in `src/first-run.json`. A seed can
-accept alternatives, require individual answers, mark inputs optional and
-supply defaults. Both production deploy and its dry run stop before building
-and name the missing inputs. `--allow-seed-defaults` bypasses this preflight and
+When company content has been supplied (`src/first-run.json` carries `content`,
+or `--answers` passes a `company` object), production also checks the
+requirements in `src/first-run.json`. A seed can accept alternatives, require
+individual answers, mark inputs optional and supply defaults. The first production
+deploy and the offline dry run stop before building and name any missing inputs.
+A redeploy to a Worker with an active production deployment names the missing
+inputs in one warning and continues. With no company content supplied, the
+deploy proceeds with the seed's own defaults. `--allow-seed-defaults` bypasses this preflight and
 suppresses the notice. Other environments bypass these checks. See [First run](../modules/first-run/README.md).
 
 Production deployment requires outbound email configured in the actual declared
@@ -604,6 +609,10 @@ release version; a build from a commit not tagged `rer-v<version>` is stamped
 its vendored `scripts/rer.mjs` in process, else its own bundled `bin/rer.mjs`. A
 pinned package that `node_modules` does not hold yet is installed by `rer install`
 and `rer dev` first (the frozen `pnpm install`).
+When a verb takes `--cwd DIR`, its relative file and directory options resolve from
+`DIR`. Each input still follows that verb's file requirements. To call the
+vendored script directly, use `node -- scripts/rer.mjs VERB [FLAGS]` so Node
+passes `--env-file` through to rer.
 Global verbs: `rer cli status|install|uninstall`, `rer list [DIR]`, `rer update`,
 and the zero-setup `rer dev`, which composes the pinned dispatcher's public verbs so it
 works on every pin. `global/README.md` is the package's own README; the package

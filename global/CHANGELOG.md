@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.2.183
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### `rer signin --as` on older pins and on seeds with their own accounts
+
+- `rer signin --as operator|EMAIL` now works in a checkout whose pinned rer predates the flag: when the launcher is newer than an exact installed pin and the pin's contract lacks the verb or a flag given, the launcher's own dispatcher runs `signin`, `size` or `refresh-base`. Before, the pin refused with "Unsupported flag --as for signin". Every other verb, `dev --as` included, still runs the pin's code as before.
+- A seed with its own accounts can offer a member door: an `oa_member_signins` table and `/auth/member-signin`. rer writes a single-use grant naming the email (only its digest), checks that the door confirms it, and prints the link. A seed with no door is still refused with one line, and nothing is written. `rer smoke` still signs in only through operator-auth's own links.
+
+### A verb the owner has not granted prints Business's own reason first
+
+- `rer business` printed every `action_not_granted` refusal as "The owner grants it in Business, under Computers: <page>" and put Business's own reason after it, so a move-in refusal sent the owner to Computers when the platform's message named Setup's Move data in tick and the seed's importer. Business's message is now the whole line; the Computers line is printed only when Business gave no reason.
+
+### Production redeploys can keep seed defaults
+
+- If supplied first-run content misses a required answer, an existing production Worker redeploys with one warning. A first deploy and its offline dry run still name the missing inputs and stop.
+- A company can keep the seed's own `APP_NAME` when another setup field supplies its name. Empty or default public company name and time-zone fields still use the preflight notice.
+
+## 0.2.182
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### An existing installation keeps deploying after its seed adds first-run content
+
+- rer's production preflight required every `src/first-run.json` take without `optional` or a default, so an installation that already existed (with no first-run content) was refused on its next production `rer deploy` once its seed added first-run takes (Mallet: `company.about`, `offers`, `hours`). A take is now required only when the installer supplied first-run content.
+
+### Deploy env files and setup answers resolve against the checkout
+
+- Relative file options (`--env-file`, `--answers` and the like) resolve against the checkout `--cwd` names, not the shell's folder, and an absolute private answers file is accepted by `rer setup` on pins older than 0.2.169 through this launcher's own reader. A pinned dispatcher that re-executes Node no longer lets Node read the deploy env file as its own `--env-file`.
+
+## 0.2.181
+
+Signed: Run Edit Run fleet, 2026-12-02.
+
+### A targeted Base refresh records exactly what it delivered
+
+- `rer refresh-base --copy` now records the Base bytes it delivered into the seed, with their file mode and the Base pin, so the seed's inventory matches its files. A seed whose inventory had gone stale was refused at publication (scratch Lodge); a refresh reconciles it and the scan passes. A seed's own Verify runs the offline inventory check in warning mode, because released seeds already carry drift.
+
 ## 0.2.180
 
 Signed: Run Edit Run fleet, 2026-12-02.

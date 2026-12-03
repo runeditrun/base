@@ -49,8 +49,9 @@ export async function grantChildChecks(root) {
  await symlink(checkout, alias);
  await mkdir(env.RER_JOBS_DIR);
  await writeFile(join(env.RER_JOBS_DIR, 'config.json'), JSON.stringify({ pollMs: 20, loadThreshold: 1e6, minFreeMemoryBytes: 0 }));
- const args = ['deploy', '--dry-run', '--cwd', checkout], version = '0.0.1', spec = '@runeditrun/rer@' + version;
- const cache = join(root, 'npm cache'), command = ['npx', '-y', '--cache', cache, spec, ...args];
+ const args = ['deploy', '--dry-run', '--cwd', checkout, '--env-file', 'checkout.env'];
+ const version = '0.0.1', spec = '@runeditrun/rer@' + version;
+ const cache = join(root, 'npm cache'), command = ['npx', '-y', '--cache', cache, '--', spec, ...args];
  const hash = createHash('sha512').update(spec).digest('hex').slice(0, 16);
  const pkg = join(cache, '_npx', hash, 'node_modules', '@runeditrun', 'rer');
  const manifest = { name: '@runeditrun/rer', version, bin: { rer: 'global/rer.mjs' } };
@@ -63,7 +64,9 @@ export async function grantChildChecks(root) {
  await writeFile(join(pkg, 'package.json'), JSON.stringify(manifest));
  assert.deepEqual((await pinnedNpx(command, env, root)).command, command, 'an unexecutable entry stays with npm');
  await chmod(join(pkg, 'global/rer.mjs'), 0o700);
- assert.deepEqual((await pinnedNpx(command, env, root)).command, [process.execPath, join(pkg, 'global/rer.mjs'), ...args]);
+ const direct = [process.execPath, '--', join(pkg, 'global/rer.mjs'), ...args];
+ assert.deepEqual((await pinnedNpx(command, env, root)).command, direct);
+ assert.deepEqual((await pinnedNpx(['npx', '-y', '--cache', cache, spec, ...args], env, root)).command, direct);
  let stdout = '', stderr = '';
  const lease = { kind: 'cloudflare', credential_expires_at: new Date(Date.now() + 30000).toISOString() };
  const expired = await runChild(command, { ...lease, credential_expires_at: new Date(0).toISOString() }, { source: env });

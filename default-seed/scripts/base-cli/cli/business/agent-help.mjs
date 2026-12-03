@@ -2,7 +2,7 @@ import { rerInvocation } from '../shared.mjs';
 import { rows, families } from './agent-table.mjs';
 
 const verb = name => name.split(' ')[1];
-const exits = `Exits 0 done, 1 refused or failed (the server's message is printed), 2 usage, 3 not built yet, 75 still working when\n--timeout ran out. A verb the owner has not granted this computer names where the owner grants it: Business, under Computers.`;
+const exits = `Exits 0 done, 1 refused or failed (the server's message is printed), 2 usage, 3 not built yet, 75 still working when\n--timeout ran out. A verb the owner has not granted this computer prints Business's own reason, which names where the owner grants it;\nwith no reason given, it names Business, under Computers.`;
 const flags = `
   --app ID, --installation-id ID   The installed app (from ${rerInvocation()} business installations list)
   --FLAG VALUE                     Any other flag is an argument of the tool: --change-id, --preparation-id,

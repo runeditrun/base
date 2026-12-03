@@ -6,7 +6,7 @@ import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // settings are never changed. An install or setup this launcher started and
 // that did not finish runs again on the next launch.
 import { realpath } from 'node:fs/promises';
-import { dispatcher, pinnedPackage } from '../checkout.mjs';
+import { dispatcher, pinnedPackage, fileDispatcher } from '../checkout.mjs';
 import { liveServers } from '../registry.mjs';
 import { checkCapacity, personEnvironment, pinPolicy } from './capacity.mjs';
 import { bringBackDoor, doorPlan } from './door.mjs';
@@ -43,7 +43,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
   await recorded(directory, installState, () => installPinned(root, { env, output: text => log(text.trimEnd()), children, signal }));
   installed = true;
  }
- const checkout = await realpath(root), { mode, entry } = dispatcher(root);
+ const checkout = await realpath(root), selected = dispatcher(root), { mode, entry } = selected;
  const described = await describeCheckout(root, entry, env, signal);
  const pin = await pinPolicy(root, mode, described);
  const added = personEnvironment(env, args, pin), childEnv = { ...env, ...added };
@@ -53,7 +53,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const capacity = await checkCapacity(checkout, childEnv, pin);
  if (capacity.own) { await bringBackDoor(plan, env, report); return { entry, added, own: capacity.own }; }
  const note = (message, phase = 'note') => report({ phase, message });
- const step = (record, args, fields, env = childEnv) => recorded(directory, record, () => runVerb(entry, args, { root, env, note, log, children, signal }), fields);
+ const step = (record, args, fields, env = childEnv) => recorded(directory, record, () => runVerb(fileDispatcher(root, args, selected).entry, args, { root, env, note, log, children, signal }), fields);
  // Only this setup fills the seed's declared local defaults.
  const setupEnv = { ...childEnv, [localDefaults]: '1' };
  // Repository setup can supply the same owner/answer inputs as checkout setup.

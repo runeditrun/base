@@ -202,6 +202,23 @@ Inside a checkout `rer` acts on the nearest `OPERATIONS.json` at or above the
 working directory; `--cwd DIR` names the project root itself, exactly as
 `node scripts/rer.mjs` reads it.
 
+From the parent of several seeds, use each checkout as the base for relative
+file and directory options. These commands read a private answers file outside
+the checkout and a deploy file inside it.
+
+```sh
+rer setup --cwd run-lamp --answers "$PWD/answers/lamp.json" --non-interactive
+rer deploy --cwd run-lamp --env-file .rer/local/deploy.env --dry-run
+```
+
+Both files must be owned private regular files (mode 0600). A relative answers
+path stays inside the checkout. When an older first-party pin cannot read an
+absolute answers path, the launcher runs setup with the checkout's adapter. For release with an env
+file, it also supplies the publication scanner for older first-party pins.
+On Node 22.20, use a `--` separator before the package or script so Node leaves
+`--env-file` for rer. Use `npx -y -- @runeditrun/rer@VERSION deploy …`,
+`pnpm exec -- rer deploy …`, or `node -- scripts/rer.mjs deploy …`.
+
 Without a terminal (an agent's shell tool) it returns as soon as the app is ready
 and leaves it running, printing the server's private log path; in a terminal it
 stays in the foreground and Ctrl-C stops it. `--detach` and `--foreground`
@@ -301,6 +318,15 @@ then run it; commands started at once share that one install. Help, version,
 read-only `doctor`, and `release sign`, `release receipt` and `release keygen`
 do not install dependencies. The release producer still bootstraps before it
 runs project build or verification scripts.
+
+A checkout pinned to an older rer would refuse a verb or flag added after its
+pin (`Unsupported flag`), such as `rer signin --as` (0.2.173) or `signin --mail`
+(0.2.155). For rer's own verbs that never run the seed's build, deploy or data
+controller (`signin`, `size`, `refresh-base`), when the launcher is newer than
+the pin and the pin's command contract lacks the verb or a flag given, the
+launcher runs that invocation with its own dispatcher. Install, setup, deploy,
+dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
+`dev --as` on a pin from 0.2.123 to 0.2.168 is `launch/persona-pin.mjs`'s.
 
 On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain

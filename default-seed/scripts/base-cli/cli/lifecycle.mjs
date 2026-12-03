@@ -125,7 +125,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    }
   }
   if (dryRunTarget || options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
-   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, brand, answerInput);
+   await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
   if (options.site) return await (await import('./site.mjs')).siteCommand(project, options, store, signal, out);
