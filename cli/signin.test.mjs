@@ -89,7 +89,7 @@ async function verifyFixtureOwner(db) {
  await db.prepare("INSERT INTO oc_idp_grants VALUES('issuer','client','claim','subject','sector')").run();
 }
 
-test('rer smoke reports the production relay acceptance and refusal for one verified owner recipient', async t => {
+async function proveProductionRelaySmoke(t) {
  const h = await hosted(t, { mailProof: true, relay: true });
  const { receipt } = JSON.parse(await readFile(join(h.root, '.rer/deploy/production.json'), 'utf8'));
  const { origin, worker } = receipt;
@@ -123,7 +123,7 @@ test('rer smoke reports the production relay acceptance and refusal for one veri
  assert.deepEqual((await h.app.mails()).map(message => message.to), ['owner@example.com', 'owner@example.com']);
  assert.ok(report.some(line => line.startsWith('PASS owner mail') && line.includes('accepted')));
  assert.ok(report.some(line => line.startsWith('FAIL owner mail') && line.includes('refused')));
-});
+}
 
 async function files(directory) {
  const out = [];
@@ -572,4 +572,5 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  await writeFile(join(h.root, 'package.json'), JSON.stringify({ devDependencies: { '@runeditrun/rer': '0.2.178' } }));
  await writeFile(join(h.root, 'node_modules/@runeditrun/rer/package.json'), JSON.stringify({ name: '@runeditrun/rer', version: '0.2.178' }));
  assert.match(await ownEntry(h.root, ['smoke', '--json']) ?? '', /bin\/rer\.mjs$/);
+ await proveProductionRelaySmoke(t);
 });
