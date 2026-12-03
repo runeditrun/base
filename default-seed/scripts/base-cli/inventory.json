@@ -5139,7 +5139,7 @@
     },
     "modules/operator-auth/mail-proof.mjs": {
       "source": "modules/operator-auth/mail-proof.mjs",
-      "sha256": "c2bf6e6957af50d079ecb379e8733649b6bf5469b081bc16502b933748ea3e09"
+      "sha256": "826fab48e86ad25cf736c81dbe3be7c965259229fc6e7f793ca5779b3d4a93e2"
     },
     "modules/operator-auth/owner-signin-grant.mjs": {
       "source": "modules/operator-auth/owner-signin-grant.mjs",
