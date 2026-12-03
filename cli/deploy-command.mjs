@@ -162,6 +162,10 @@ async function deployScoped(context) {
   const uncommitted = uncommittedNotice(root);
   if (!context[deferDryRunSummary]) {
    if (mailOff) store.report(mailOffNotice(mailOff, options.environment ?? 'production'), { names: mailOff.credentialNames });
+   if (plan?.deployVersion) {
+    const { name, type, text } = plan.deployVersion;
+    store.report(`  ${name} = ${text} (${type})`);
+   }
    // The one completion line: rer's own plan step (or its deliberate skip) succeeded. A hook's own line says only that the hook finished.
    store.report('deploy: local dry run complete; no credentials were needed, no Cloudflare requests were made and nothing was changed remotely. Target secrets and remote readiness were not checked.');
    if (uncommitted) store.report(uncommitted.line);

@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, hexId } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
 import { packageBuild } from './prepare.mjs';
+import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
 import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
@@ -105,14 +106,16 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const worker = ownerWorkerName(declaration.project,values.environment);
     const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateMigrations(item.migrations);
-    // Print names only: configuration values and migration SQL stay local.
+    const deployVersion = deployVersionBinding(artifact.source);
+    // Show the released version beside the names. Other settings and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
     if (command === 'local-plan') return {ok:true,dryRun:true,deployed:false,plan:{
       worker:plan.worker,
       d1:plan.d1.map(({binding,name,migrations}) => ({binding,name,migrations:migrations.map(item => item.name)})),
       r2:plan.r2,kv:plan.kv ?? [],queues:plan.queues,durableObjects:plan.durableObjects,services:plan.services ?? [],
       secrets:plan.secrets.map(({binding,optional}) => ({binding,optional:optional ?? false})),
-      vars:Object.keys(plan.vars),crons:plan.crons,
+      vars:[...Object.keys(plan.vars), ...(deployVersion ? [deployVersion.name] : [])],crons:plan.crons,
+      ...(deployVersion ? {deployVersion} : {}),
       ...(plan.send_email ? {send_email:plan.send_email.map(({name}) => name)} : {}),
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),
     }};

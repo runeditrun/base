@@ -72,8 +72,13 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  for (const name of ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY', 'PUBLIC_ORIGIN']) delete process.env[name];
  const origin = 'https://business.example.test', keyFor = count => String(count).padStart(43, 'k'), key = keyFor(1), door = businessDoor(origin, keyFor);
  let discardScheduleWrite = false;
- globalThis.fetch.mock.mockImplementation((input, init = {}) => {
+ let uploadedVersion;
+ globalThis.fetch.mock.mockImplementation(async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
+  if (init.method === 'PUT' && url.searchParams.get('bindings_inherit') === 'strict') {
+   const { bindings } = JSON.parse(await init.body.get('metadata').text());
+   uploadedVersion = bindings.find(binding => binding.name === 'RER_DEPLOY_VERSION');
+  }
   if (discardScheduleWrite && init.method === 'PUT' && url.pathname.endsWith('/schedules'))
    return Response.json({ success: true, errors: [], result: { schedules: JSON.parse(init.body) } });
   return url.origin === origin ? door.fetch(url, init) : f.provider.fetch(input, init);
@@ -312,6 +317,10 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  await writeFile(declarationPath, JSON.stringify(declaration));
  const listedSender = await dryRun();
  assert.equal(listedSender.code, 0, listedSender.text);
+ const { plan } = listedSender.text.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line)).find(event => event.event === 'result');
+ assert.ok(uploadedVersion);
+ assert.deepEqual(plan.deployVersion, uploadedVersion);
+ assert.ok(plan.vars.includes(uploadedVersion.name));
  // Any other var that shares a binding's name is refused before any request, naming the variable, the binding it collides
  // with and where both are declared, never the value.
  const note = 'synthetic-public-note';
