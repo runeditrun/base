@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.187
+
+Signed: Run Edit Run fleet, 2026-12-03.
+
+### The rer mail relay names what it refuses
+
+- The `rer` mail adapter and the owner relay sender fail with `unsupported_provider_setting` naming the refused field (`cc`, `bcc`, `replyTo`, `attachments`) or header, never its value, instead of a bare failure; the owner relay logs the same detail.
+
+### `rer deploy --dry-run` names the secrets rer supplies
+
+- The dry-run plan counts only the required secrets you still give and lists, under "Supplied by rer, so do not put these in --env-file", each one rer supplies with its source: your setup answers, generated once and kept in `.rer/deploy/<environment>.secrets.env`, or the one-time setup token retired after the owner claims the app. `--json` marks each such secret with `suppliedByRer` and adds a `secretsNote`.
+
+### Local setup checks inputs before replacing the trial owner
+
+- Setup adopts the real owner after validating inputs and preparing the build and migrations. The JSON result reports the app's setup destination when it supplies one.
+
 ## 0.2.186
 
 Signed: Run Edit Run fleet, 2026-12-03.
