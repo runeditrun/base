@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.186-dev.g9c22152b",
+  "cliVersion": "0.2.186-dev.gc461206b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1735,7 +1735,7 @@
     },
     "cli/smoke-mail.mjs": {
       "source": "cli/smoke-mail.mjs",
-      "sha256": "f2eff3564464674f933165c3e5c8c685879fc92d7cf06d7768eb8a8792606c0c"
+      "sha256": "14ef7def73aa11e0650af716f61fc4db539d4dbdc0fbfae5104be3ffd4de5678"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
