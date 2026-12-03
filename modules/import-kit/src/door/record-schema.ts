@@ -4,6 +4,7 @@ export const importDoorRecordSchema = [
   'ALTER TABLE ik_door_namespaces ADD COLUMN record_head TEXT',
   'ALTER TABLE ik_door_plans ADD COLUMN record_delta INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE ik_door_plans ADD COLUMN record_count INTEGER',
+  'ALTER TABLE ik_door_plans ADD COLUMN record_order INTEGER',
   'ALTER TABLE ik_door_plans ADD COLUMN record_source_count INTEGER',
   'ALTER TABLE ik_door_plans ADD COLUMN record_mapping TEXT',
   `CREATE TABLE ik_door_records (

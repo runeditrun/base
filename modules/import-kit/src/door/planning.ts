@@ -187,6 +187,9 @@ async function retire(request: DoorRequest, head: DoorPlanRow, plan: ImportPlan)
     reason:'An earlier import of this source, whose snapshot an erasure withdrew, still holds records this plan would write. Undo the earlier import first, then plan again.'});
   await transact(db,request.authority,[
     assertion(sql('NOT EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?)',head.id)),
+    ...request.options.indexedLineage ? [sql(`DELETE FROM ik_door_live_records WHERE installation_id=? AND namespace=?
+      AND EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL)`,
+      request.access.installationId,request.access.namespace,request.access.installationId,request.access.namespace,head.id)] : [],
     sql(`UPDATE ik_door_namespaces SET head_id=NULL${request.options.indexedLineage?',record_head=NULL':''} WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL`,request.access.installationId,request.access.namespace,head.id),
   ]);
 }

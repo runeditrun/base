@@ -11,7 +11,7 @@ const keyRows = (snapshot: DoorSnapshot) => snapshot.records.map((r,i) => [recor
 
 function liveWrites(request: DoorRequest, planId: string): D1Sql {
   return sql(`INSERT INTO ik_door_live_records(installation_id,namespace,record_key,plan_id,plan_order,ordinal)
-    SELECT ?,?,r.record_key,p.id,p.rowid,r.ordinal FROM ik_door_plans p JOIN ik_door_records r ON r.plan_id=p.id
+    SELECT ?,?,r.record_key,p.id,p.record_order,r.ordinal FROM ik_door_plans p JOIN ik_door_records r ON r.plan_id=p.id
     WHERE p.id=? ON CONFLICT(installation_id,namespace,record_key)
     DO UPDATE SET plan_id=excluded.plan_id,plan_order=excluded.plan_order,ordinal=excluded.ordinal`, ...recordScope(request),planId);
 }
@@ -25,8 +25,9 @@ export function stageRecords(request: DoorRequest, snapshot: DoorSnapshot): D1Sq
 }
 
 function recordMeta(snapshot: DoorSnapshot): D1Sql {
-  return sql('UPDATE ik_door_plans SET record_delta=?,record_count=?,record_source_count=?,record_mapping=? WHERE id=?',
-    Number(!!snapshot.indexed),snapshot.indexed?.records ?? snapshot.records.length,snapshot.sourceCount,snapshot.plan.mappingVersion,snapshot.id);
+  return sql(`UPDATE ik_door_plans SET record_delta=?,record_count=?,record_source_count=?,record_mapping=?,
+    record_order=1+coalesce((SELECT p.record_order FROM ik_door_plans p WHERE p.id=?),0) WHERE id=?`,
+    Number(!!snapshot.indexed),snapshot.indexed?.records ?? snapshot.records.length,snapshot.sourceCount,snapshot.plan.mappingVersion,snapshot.indexed?snapshot.previous:null,snapshot.id);
 }
 
 /** The old format embedded all retained records in the current verified snapshot.
