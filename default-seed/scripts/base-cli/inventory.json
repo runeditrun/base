@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.185-dev.g95feedfd",
+  "cliVersion": "0.2.185-dev.gc68c31d2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "5f59c2be7d995686a3c6f2f778572dff298b00b4f5c41a3b6e87aa9fad484313"
+      "sha256": "2a50b0ef5abc6d9cda94b409e9762bde3152906a22882d1ab3fb3590d2c998ee"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -189,11 +189,11 @@
     },
     "migration-progress.mjs": {
       "source": "onboarding/migration-progress.mjs",
-      "sha256": "9787ad7117794dced3b0c284b61c2acd2b9934964b914c5ece078c586cba5882"
+      "sha256": "af126a2891ed4146efd37915093e7746a6b1f3b49612d95713d220858e92fdfd"
     },
     "miniflare-reuse.cjs": {
       "source": "onboarding/miniflare-reuse.cjs",
-      "sha256": "cd92b57a4fe0a58305f7d6222829df9fbf217d04f5e9b887097ef4ccba8b3273"
+      "sha256": "25e11a2d8e591443b7de748aa1d21ac7aa87f47f8efb17d2e39c1dc63ca4eecd"
     },
     "miniflare-reuse.mjs": {
       "source": "onboarding/miniflare-reuse.mjs",
@@ -535,7 +535,7 @@
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
-      "sha256": "b34fbe72b91b998048f58db94f5de73d843ff884459800366a7d0ed38f33cf26"
+      "sha256": "f26c8ff912e2fe5e32d60bfadbc7fcb756f7451e84a81558092f572ad7a9802e"
     },
     "cli/browser-runtime.mjs": {
       "source": "cli/browser-runtime.mjs",
@@ -1179,7 +1179,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "6f194ba728a2190449bc175c7a9a4e8f016ae8445b576cbd51ef55cdf4bd73b2"
+      "sha256": "eb37fb0162caea7a4817dc792762137ecc9fe05c3cee5335c042c68fddbdf295"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1500,6 +1500,10 @@
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
       "sha256": "3d2f67abc7b6e38b0b862dc0dfcf9bb485b2d0a632df327494d5b1b4dfa64049"
+    },
+    "cli/setup-migration-failure.mjs": {
+      "source": "cli/setup-migration-failure.mjs",
+      "sha256": "d7ba898a3109aed19097ecef9ab5daf48bff45c46165013eadd7b1ced7a4eba3"
     },
     "cli/setup-postal-address.mjs": {
       "source": "cli/setup-postal-address.mjs",

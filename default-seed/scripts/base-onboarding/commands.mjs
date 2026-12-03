@@ -5,7 +5,7 @@ import { writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRedaction, credentialValues } from './redaction.mjs';
 import { openPrivateLog } from './private-files.mjs';
-import { commandFailure } from './failures.mjs';
+import { approvedFailure, commandFailure } from './failures.mjs';
 import { checkoutPath, stepDiagnostic } from './step-failure.mjs';
 import { waitForReadiness } from './readiness.mjs';
 import { commandCustody } from './command-custody.mjs';
@@ -16,7 +16,7 @@ import { labels } from './adapter-labels.mjs';
 import { miniflareReuseEnv } from './miniflare-reuse.mjs';
 import { isWranglerQuery, wranglerQueryView, viteDiagnosticsView, archiveReceiptView } from './command-diagnostics-view.mjs';
 
-export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,filterViteWarnings=false,filterArchiveReceipts=false}={}) {
+export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,onLocalMigrationFailure,filterViteWarnings=false,filterArchiveReceipts=false}={}) {
  const logPath=join(directory,'install.log'), log=await openPrivateLog(logPath);
  let policy=queuePolicy?await commandPolicy().catch(async error=>{
   await log.close().catch(()=>{});
@@ -210,19 +210,32 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   spawn:spawnCommand,
   async stop(child){await stopCommand(child);await captures.get(child)?.closed;const scope=captures.get(child)?.scope;if(![...managed].some(other=>captures.get(other).scope===scope)){const actions=cleanups.get(scope)??[];cleanups.delete(scope);for(const action of actions)await action();}},
   async run(label,command,args=[],options={}) {
+   const local = isWranglerMigrationApply(command,args,{localOnly:true});
    // A local migration command, the seed's own or Wrangler's, keeps one workerd for all its migrations (miniflare-reuse.cjs).
-   if(label===labels.migrate||isWranglerMigrationApply(command,args,{localOnly:true}))options={...options,env:miniflareReuseEnv(options.env??process.env)};
+   if(label===labels.migrate||local)options={...options,env:miniflareReuseEnv(options.env??process.env)};
    if(options.view)return runOnce(label,command,args,options);
    const log=redaction.redact(checkoutPath(options.cwd??process.cwd(),logPath));
    if(isWranglerQuery(command,args))return runOnce(label,command,args,{...options,view:()=>wranglerQueryView({log})});
    if(!isWranglerMigrationApply(command,args))return runOnce(label,command,args,options);
+   // The progress view consumes the table. Even a seed that suppresses
+   // Wrangler's table needs its migration names and completed rows on failure.
+   if(local && onLocalMigrationFailure) options={...options,env:{...options.env,WRANGLER_LOG:'log'},display:options.display??'wrangler d1 migrations apply --local'};
 
    let migration;
-   const apply=()=>runOnce(label,command,args,{...options,view:()=>{migration=wranglerMigrationView({log});return migration;}});
+   const apply=async()=>{
+    const result=await runOnce(label,command,args,{...options,view:()=>{migration=wranglerMigrationView({log});return migration;}});
+    if(local)onLocalMigrationFailure?.();
+    return result;
+   };
+   const retainFailure=error=>{
+    const diagnostic=approvedFailure(error);
+    if(local && diagnostic?.step && !signal?.aborted && !options.signal?.aborted)onLocalMigrationFailure?.(diagnostic,migration?.stoppedOn());
+    throw error;
+   };
    try { return await apply(); }
    catch(error) {
-    if(!retryLocalMigrations||!isWranglerMigrationApply(command,args,{localOnly:true})||
-     error.childExitCode!==1||error.signal||signal?.aborted||options.signal?.aborted||!migration?.retryable())throw error;
+    if(!retryLocalMigrations||!local||
+     error.childExitCode!==1||error.signal||signal?.aborted||options.signal?.aborted||!migration?.retryable())return retainFailure(error);
    }
    // Local Wrangler batches each migration with its d1_migrations INSERT in
    // one Miniflare transaction. The new process rereads that ledger before applying.
@@ -230,7 +243,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
    const message='Wrangler reported an internal error. Retrying local database migrations once.';
    report(message,{logOnly:Boolean(onMigrationRetry)});
    onMigrationRetry?.(message);
-   const result=await apply();
+   const result=await apply().catch(retainFailure);
    state.migrationsApplied+=first;
    return result;
   },

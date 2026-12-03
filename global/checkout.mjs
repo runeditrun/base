@@ -87,23 +87,26 @@ export function dispatcher(root) {
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }
 
-// Before 0.2.169 the dispatcher refused absolute answers. Use the launcher's
-// private-file reader with the checkout's own adapter for that invocation.
-// The outside file (which can hold secrets) never needs staging in a build.
+// Setup with answers uses the launcher's migration diagnostics and the seed's
+// own adapter. Older vendored dispatchers also need its absolute-file reader.
 export function fileDispatcher(root, args, selected = dispatcher(root)) {
  if (selected.mode === 'bundled') return selected;
  const index = args.indexOf('--answers');
- const setup = args[0] === 'setup' && index > 0 && isAbsolute(args[index + 1] ?? '');
+ const setup = args[0] === 'setup' && index > 0;
  // Released publication scanners through 0.2.178 start Node without --.
  const release = args[0] === 'release' && args.includes('--env-file');
  if (!setup && !release) return selected;
  let version;
- if (selected.mode === 'package') version = pinnedPackage(root).installed;
+ if (selected.mode === 'package') {
+  version = pinnedPackage(root).installed;
+  if (setup && exactVersion.test(version) && compareVersions(version, ownManifest().version) < 0) return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
+ }
  else {
   const inventory = join(root, 'scripts/base-cli/inventory.json');
   if (existsSync(inventory)) version = JSON.parse(readFileSync(inventory, 'utf8')).cliVersion;
   else if (!existsSync(join(root, 'scripts/base-cli/cli/main.mjs'))) return selected;
  }
+ if (setup && !isAbsolute(args[index + 1] ?? '')) return selected;
  if (version && (setup ? compareVersions(version, '0.2.169') >= 0 : compareVersions(version, '0.2.178') > 0)) return selected;
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }

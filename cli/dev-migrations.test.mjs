@@ -292,4 +292,16 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(message, /rer\.mjs['"]? setup\b/);
  await assert.rejects(fetch(ready.url + '/health'), 'failed migration never serves the app');
  assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='9999_broken_upgrade.sql'"))[0].results, []);
+
+ // Setup consumes the same answers on continuation and keeps the actual
+ // Wrangler failure even when the seed wraps the command in its installer.
+ const failedSetup = events(await f.run(['setup', '--answers', companyAnswers, '--non-interactive', '--json'], 1));
+ assert.ok(!failedSetup.some(event => event.event === 'setup-ready'));
+ const failure = failedSetup.find(event => event.event === 'error');
+ assert.equal(failure?.code, 'local_migration_failed');
+ assert.equal(failure.step.migration, '9999_broken_upgrade.sql');
+ assert.equal(failure.step.exitCode, 1);
+ assert.match(failure.step.output.join('\n'), /missing_upgrade_table/);
+ assert.ok(failure.step.continuation.includes(`--answers '${companyAnswers}' --non-interactive --json`));
+ assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
 });
