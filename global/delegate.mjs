@@ -29,7 +29,7 @@ export async function delegate(target, args) {
 // pin's child invocations. Independent commands own everything after --.
 function protectPinnedEnvFile(args) {
  const file = args.indexOf('--env-file');
- if (!['deploy', 'signin'].includes(args[0]) || file < 0 || !args[file + 1] || args[file + 1].startsWith('--')) return args;
+ if (!['deploy', 'signin', 'smoke'].includes(args[0]) || file < 0 || !args[file + 1] || args[file + 1].startsWith('--')) return args;
  const separator = args.indexOf('--');
  if (separator >= 0 && separator < file) return args;
  const protectedArgs = [...args];

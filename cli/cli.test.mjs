@@ -16,6 +16,7 @@ import { authoringVerbs, verbs, commonFlags } from './contract.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { applyRerHome } from './rer-home.mjs';
 import { createCommands } from '../onboarding/commands.mjs';
+import { ownerEntryReady } from './owner-entry-ready.mjs';
 import { pidExists } from '../modules/job-queue/processes.mjs';
 import { rewriteTestLaunches } from '../scripts/export-cli/test-launches.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
@@ -366,6 +367,73 @@ async function managedDevStartup(t) {
   const {port}=holder.address();
   assert.match(failure(dev(['--port',String(port)]),4,'bind'),new RegExp(`Port ${port} .*use`));
  } finally { await new Promise(resolve=>holder.close(resolve)); }
+
+ // A port still held by this checkout's setup server names the holder and the exact next command.
+ const setupHolder=spawn(process.execPath,['-e','import("node:net").then(({createServer})=>{const s=createServer();s.listen(0,"127.0.0.1",()=>console.log(s.address().port));setInterval(()=>{},60000);})'],{cwd:p.root,stdio:['ignore','pipe','ignore']});
+ const setupPort=Number((await once(setupHolder.stdout,'data'))[0].toString().trim());
+ await mkdir(join(p.root,'.wrangler/local-operation'),{recursive:true,mode:0o700});
+ const setupLock=join(p.root,'.wrangler/local-operation/active.json');
+ try {
+  // busyPortMessage identifies a setup server while its lock is active (as settleSavedPort sees it).
+  await writeFile(setupLock,JSON.stringify({action:'setup',checkout:await realpath(p.root),startedAt:new Date().toISOString(),pid:setupHolder.pid,token:'test-setup'}));
+  const {busyPortMessage}=await import('./port.mjs');
+  const heldBySetup=await busyPortMessage({port:setupPort,host:'127.0.0.1',root:p.root,saved:true});
+  assert.match(heldBySetup,new RegExp(`setup server.*PID ${setupHolder.pid}`));
+  assert.match(heldBySetup,new RegExp(`kill ${setupHolder.pid}.*dev --port ${setupPort}`));
+  // Once setup's lock is gone, an earlier process still running in this checkout names the holder and next command too.
+  await rm(setupLock,{force:true});
+  const heldByLeftover=await busyPortMessage({port:setupPort,host:'127.0.0.1',root:p.root,saved:true});
+  assert.match(heldByLeftover,new RegExp(`PID ${setupHolder.pid}.*kill ${setupHolder.pid}.*dev --port ${setupPort}`));
+ } finally {
+  await rm(setupLock,{force:true});
+  setupHolder.kill('SIGTERM');
+  await once(setupHolder,'exit');
+ }
+
+ // Owner-entry readiness keeps probing across early browser launch failures until ready or the budget runs out.
+ const fakePw=join(p.root,'node_modules/playwright-core');
+ await mkdir(join(fakePw,'lib/server/registry'),{recursive:true});
+ await writeFile(join(fakePw,'package.json'),JSON.stringify({name:'playwright-core',version:'1.0.0',main:'index.js'}));
+ await writeFile(join(fakePw,'index.js'),'module.exports={chromium:{}};');
+ await writeFile(join(fakePw,'lib/server/registry/index.js'),`module.exports={registry:{findExecutable:()=>({executablePath:()=>${JSON.stringify(process.execPath)}})}};`);
+ const savedBudget=process.env.RER_OWNER_READY_TIMEOUT_MS;
+ process.env.RER_OWNER_READY_TIMEOUT_MS='900';
+ try {
+  let recoveredCalls=0;
+  await ownerEntryReady(p.root,'http://127.0.0.1:47910/__dev/key#rer-dev=test',undefined,undefined,{
+   probe:async()=>{recoveredCalls++;return recoveredCalls===1?{result:{destination:'http://127.0.0.1:47910/__dev/key',last:'browser did not open the entry',client:'Phase: launch',stopped:'Chromium launch failed',observedAt:25,exchanged:false},browserExit:''}:{result:{ready:true},browserExit:''};},
+  });
+  assert.equal(recoveredCalls,2,'transient early probe failure retries and succeeds within the readiness budget');
+
+  let persistentCalls=0;
+  const startedAt=performance.now();
+  await assert.rejects(
+   () => ownerEntryReady(p.root,'http://127.0.0.1:47910/__dev/key#rer-dev=test',undefined,undefined,{
+    probe:async()=>{persistentCalls++;return {result:{destination:'http://127.0.0.1:47910/__dev/key',last:'browser did not open the entry',client:'Phase: launch',stopped:'Chromium launch failed',observedAt:20,exchanged:false},browserExit:''};},
+   }),
+   error => {
+    assert.equal(error.code,'owner_entry_not_ready');
+    assert.match(error.message,/within 900 ms/);
+    assert.match(error.message,/probe attempts/);
+    return true;
+   }
+  );
+  assert.ok(persistentCalls>=2 && performance.now()-startedAt>=850,`expected probing across the full 900 ms budget (calls=${persistentCalls})`);
+
+  const aborted=new AbortController();
+  let abortedCalls=0;
+  await assert.rejects(
+   () => ownerEntryReady(p.root,'http://127.0.0.1:47910/__dev/key#rer-dev=test',aborted.signal,undefined,{
+    probe:async()=>{abortedCalls++;aborted.abort(new Error('app exited'));return {result:{stopped:'Chromium disconnected',observedAt:10},browserExit:''};},
+   }),
+   /app exited/
+  );
+  assert.equal(abortedCalls,1,'an aborted signal stops probing at once');
+ } finally {
+  if(savedBudget===undefined)delete process.env.RER_OWNER_READY_TIMEOUT_MS;
+  else process.env.RER_OWNER_READY_TIMEOUT_MS=savedBudget;
+  await rm(join(p.root,'node_modules'),{recursive:true,force:true});
+ }
 
  await writeFile(join(p.root,'runtime.mjs'),`
   process.send({type:'rer-startup-phase',phase:'build'});

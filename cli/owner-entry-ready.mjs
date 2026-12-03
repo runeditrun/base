@@ -1,6 +1,7 @@
 import { rerInvocation } from './shared.mjs';
 import { Worker } from 'node:worker_threads';
 import { createInterface } from 'node:readline';
+import { setTimeout as pause } from 'node:timers/promises';
 import { userInfo } from 'node:os';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -14,7 +15,7 @@ const personaLinkBudget = 14 * 60000;
 
 // Use the browser protocol itself: fragment exchange, cookies, server and
 // client redirects, and rendered content. No application destination is fixed.
-export async function ownerEntryReady(root, link, signal, store, { persona = false, startupLog = store?.logPath } = {}) {
+export async function ownerEntryReady(root, link, signal, store, { persona = false, startupLog = store?.logPath, probe = runProbe } = {}) {
  // A busy computer stretches every step, so the default budget is the allowance
  // the launch prints ("Allow up to N minutes"), one number from one source; an
  // explicit RER_OWNER_READY_TIMEOUT_MS is taken as given. A fresh dev server can
@@ -31,36 +32,58 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  }
  const log = startupLog ? `Startup log: ${store?.redact(startupLog) ?? startupLog}. ` : '';
  // A cold download (or its queue wait) must not spend the page's render budget.
- if (store) {
-  const setupTimeout = AbortSignal.timeout(browserSetupTimeout);
-  try {
-   await (await import('./preview-chromium.mjs')).reusePreviewChromium(root);
-   await ensureChromium(root, store, AbortSignal.any([signal, setupTimeout].filter(Boolean)));
-  } catch (error) {
-   signal?.throwIfAborted();
-   if (!setupTimeout.aborted) throw error;
-   throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${browserSetupTimeout / 1000} seconds.${scale.busy ? ` ${slowNote(scale)}` : ''} No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
+ const provisionBrowser = async limitMs => {
+  if (store) {
+   const setupTimeout = AbortSignal.timeout(limitMs);
+   try {
+    await (await import('./preview-chromium.mjs')).reusePreviewChromium(root);
+    await ensureChromium(root, store, AbortSignal.any([signal, setupTimeout].filter(Boolean)));
+   } catch (error) {
+    signal?.throwIfAborted();
+    if (!setupTimeout.aborted) throw error;
+    throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${limitMs / 1000} seconds.${scale.busy ? ` ${slowNote(scale)}` : ''} No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
+   }
+  } else if (!await browsersPresent(root)) {
+   throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ${rerInvocation()} verify to provision it, then run the command again.`);
   }
- } else if (!await browsersPresent(root)) {
-  throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ${rerInvocation()} verify to provision it, then run the command again.`);
- }
+ };
+ await provisionBrowser(browserSetupTimeout);
  // macOS Chromium expects the account's system home for keychain services.
  // Playwright still creates a temporary profile for every launch. Cache and
  // project lookup take place in the worker with the installer's original HOME.
  const browserHome = homeOverride ?? (process.platform === 'darwin' ? userInfo().homedir : undefined);
- const entry = new URL(link), began = performance.now();
- const { result, browserExit } = await runProbe({ root, link, timeout, browserHome, pageMs: scaled(5000, scale) }, signal);
+ const entry = new URL(link), began = performance.now(), deadline = began + timeout;
+ const pageMs = scaled(5000, scale);
+ let result, browserExit, attempts = 0, backoff = 250;
+ // Keep probing until ready or the readiness budget runs out: an early browser
+ // launch/disconnect blip must not abort a multi-minute readiness budget on its
+ // first failure while the server is still alive (an app exit aborts `signal`).
+ while (!signal?.aborted) {
+  const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+  attempts++;
+  ({ result, browserExit } = await probe({ root, link, timeout: remaining, browserHome, pageMs }, signal));
+  signal?.throwIfAborted();
+  if (result?.ready) return;
+  const left = deadline - performance.now();
+  if (left <= 0) break;
+  await pause(Math.min(backoff, left), undefined, { signal }).catch(() => {});
+  signal?.throwIfAborted();
+  backoff = Math.min(backoff * 2, 2000);
+  if (store && /browser file or executable missing/i.test(browserExit ?? '') && !await browsersPresent(root)) {
+   const repairLeft = Math.floor(deadline - performance.now());
+   if (repairLeft > 0) await provisionBrowser(Math.min(browserSetupTimeout, repairLeft));
+  }
+ }
  signal?.throwIfAborted();
- if (result?.ready) return;
  const entryName = entry.origin + entry.pathname;
  const last = result ? `${result.destination}: ${result.last}. ${result.client}.` : `${entryName}: browser did not open the entry.`;
+ const tries = attempts > 1 ? ` (${attempts} probe attempts)` : '';
  const diagnostics = result?.stopped || !result
-  ? ` ${result?.stopped ?? 'Owner-entry browser probe stopped'}${browserExit ? ` (${browserExit})` : ''}.`
+  ? ` ${result?.stopped ?? 'Owner-entry browser probe stopped'}${browserExit ? ` (${browserExit})` : ''}${tries}.`
   : '';
- // A browser that stopped early is reported at the time it stopped, never as the whole budget.
- const stoppedAt = result ? (result.stopped ? result.observedAt : timeout) : Math.round(performance.now() - began);
- const when = stoppedAt < timeout
-  ? `after ${stoppedAt} ms (readiness budget ${timeout} ms)`
+ const elapsed = Math.round(performance.now() - began);
+ const when = elapsed < timeout
+  ? `after ${elapsed} ms (readiness budget ${timeout} ms)`
   : `within ${timeout} ms`;
  const message = `Owner entry ${entryName} did not become ready ${when}. Destination ${last}${diagnostics}${slow} No ready link was announced. ${log}Check startup output, then run the command again.`;
  // The entry page reads account-bound links, but the server did not redeem one.

@@ -1207,7 +1207,7 @@
     },
     "cli/local.mjs": {
       "source": "cli/local.mjs",
-      "sha256": "e4fb6570bc337d692e428a92e301a6869eaa950f0aad630dcb13efafad656a1b"
+      "sha256": "fef8fadc608b999fa844fada4024f05306990accb9246e70235cb4bb077c93c4"
     },
     "cli/mail-settings.mjs": {
       "source": "cli/mail-settings.mjs",
@@ -1267,11 +1267,11 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "43ba9fafb4d48ad54b6dc34c790412e5aaa7277122002edeeae459cdb32307a2"
+      "sha256": "5b0e0fa6e1018803d05a004b5f2b897ced37aa2bd247e945acde276ff9dfeec9"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
-      "sha256": "df271151b1330b90310034020a1f8823bfe1fe4ff914a4979904df48a16fa80a"
+      "sha256": "7411a8e4a99316c904be15987c5db843eaaa27ece6b65075d7b7ec826127e486"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",
@@ -1307,7 +1307,7 @@
     },
     "cli/port.mjs": {
       "source": "cli/port.mjs",
-      "sha256": "e1662071b8a8ec05886777cab9c02d32ec0cc33800bb2fec75f53e2f396080f7"
+      "sha256": "aeb2aa805250aa1bee234d873bca9812a9c543815a1ae6bd5f28879cdb6f9fe4"
     },
     "cli/portability-empty.mjs": {
       "source": "cli/portability-empty.mjs",
@@ -1731,7 +1731,7 @@
     },
     "cli/smoke.mjs": {
       "source": "cli/smoke.mjs",
-      "sha256": "b2a9de634f40d19015664e3060d29fd442425260ba1cfcb60f4d9860b1c810aa"
+      "sha256": "beea92628ccb0e9641aa401b4edd523c0400e7f393f455ef17fc4793332ea37f"
     },
     "cli/sqlite-notice.mjs": {
       "source": "cli/sqlite-notice.mjs",
