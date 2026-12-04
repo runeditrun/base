@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g004b4032",
+  "cliVersion": "0.2.191-dev.g1587beff",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2563,7 +2563,7 @@
     },
     "modules/agent-door/conformance/review-pages.mjs": {
       "source": "modules/agent-door/conformance/review-pages.mjs",
-      "sha256": "9e085c0dcb747b7a49d33cbf4eb3cf47c586fa70ede96004f7d632399de9a457"
+      "sha256": "e7dbae88f54226babe8b5d8f60f53b451979c4aaa2eddd9b7d431a409503ccdd"
     },
     "modules/agent-door/conformance/schema.mjs": {
       "source": "modules/agent-door/conformance/schema.mjs",
