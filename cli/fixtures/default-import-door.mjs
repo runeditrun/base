@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { hash } from '../../modules/deploy-kit/validation.mjs';
 import { main as owner } from '../../modules/deploy-kit/owner-cli.mjs';
 import { deployProviderFixture } from './deploy-provider.mjs';
 
@@ -61,4 +62,79 @@ export async function checkDefaultDoor(t, operation) {
   assert.equal(state.writes.length, settled);
   assert.deepEqual((await record()).receipt.provider, receipt.provider);
  });
+}
+
+
+export async function checkLegacyDoor(t) {
+ const declaration = {...switchable, vars:{[door]:'on'}};
+ const f = await deployProviderFixture(t, declaration);
+ const file = join(f.root, '.rer/deploy/production.json');
+ const record = async () => JSON.parse(await readFile(file));
+ const {state} = f.provider;
+ f.provider.fail('PUT', /^\/workers\/scripts\/fixture-production$/, {afterApply:true});
+ process.env[door] = 'off';
+ assert.notEqual(await f.run(), 0);
+ const pending = await record();
+ assert.equal(pending.receipt, null);
+ assert.equal(pending.pendingUpload.importDoor, 'off');
+ assert.equal(shown(state.version.resources.bindings).text, 'off');
+ delete pending.pendingUpload.importDoor; // Historical first upload saved only its fingerprint.
+ await writeFile(file, JSON.stringify(pending));
+ delete process.env[door];
+ state.settings.bindings = state.settings.bindings.filter(row => row.name !== door);
+ state.version.resources.bindings = state.version.resources.bindings.filter(row => row.name !== door);
+ const writes = state.writes.length;
+ assert.notEqual(await f.run(), 0);
+ assert.equal(state.writes.length, writes);
+ assert.equal((await record()).pendingUpload.fingerprint, pending.pendingUpload.fingerprint);
+ process.env[door] = 'off';
+ assert.equal(await f.run(), 0);
+ assert.equal((await record()).receipt.config.vars[door], 'off');
+
+ // Read an older receipt through independent health. Its declaration list
+ // included the switch, while config.vars omitted the public default.
+ const old = await record();
+ old.receipt.secrets.push(door);
+ delete old.receipt.config.vars[door];
+ old.receipt.configSha256 = hash(old.receipt.config);
+ await writeFile(file, JSON.stringify(old));
+ delete process.env[door];
+ const health = () => owner(['health','--environment','production','--declaration','deploy.json'], process.env, {cwd:f.root});
+ const before = state.writes.length;
+ await health();
+ const settings = state.settings.bindings;
+ state.settings.bindings = settings.filter(row => row.name !== door);
+ await assert.rejects(health(), /binding-readback-mismatch/);
+ state.version.resources.bindings = state.version.resources.bindings.filter(row => row.name !== door);
+ await assert.rejects(health(), /binding-readback-mismatch/);
+ assert.equal(state.writes.length, before);
+}
+
+export async function checkChangedDoor(t) {
+ const other = 'OTHER_SETTING';
+ const f = await deployProviderFixture(t, {...switchable, vars:{[door]:'on'},
+  secrets:[...switchable.secrets, {binding:other, environment:other, optional:true}]});
+ const {state} = f.provider;
+ const receipt = async () => JSON.parse(await readFile(join(f.root, '.rer/deploy/production.json'))).receipt;
+ const health = () => owner(['health','--environment','production','--declaration','deploy.json'], process.env, {cwd:f.root});
+ delete process.env[door];
+ assert.equal(await f.run(), 0);
+ assert.equal((await receipt()).config.vars[door], 'on');
+ await writeFile(join(f.root, 'deploy.env'), door + '=off\n' + other + '=fixture-setting\n', {mode:0o600});
+ assert.equal(await f.run('--env-file','deploy.env','--set-secret',door + ',' + other), 0);
+ const changed = await receipt();
+ assert.equal(changed.provider.versionId, state.version.id);
+ assert.equal(changed.config.vars[door], undefined);
+ assert.ok(changed.secrets.includes(door));
+ assert.equal(state.secrets.find(row => row.name === door).value, 'off');
+ await health();
+ const original = state.version.resources.bindings;
+ state.version.resources.bindings = original.filter(row => row.name !== door);
+ const writes = state.writes.length;
+ await assert.rejects(health(), /binding-readback-mismatch/);
+ assert.equal(state.writes.length, writes);
+ state.version.resources.bindings = original;
+ assert.equal(await f.run('--unset-secret', door), 0);
+ assert.equal((await receipt()).config.vars[door], 'on');
+ await health();
 }

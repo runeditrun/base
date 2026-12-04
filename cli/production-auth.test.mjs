@@ -1,7 +1,7 @@
 import { checkFirstRestrictedClaim } from './fixtures/first-restricted-claim.mjs';
 import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
 import { checkGrantReadback, checkPendingGrantRecovery } from './fixtures/domain-mail-custody.mjs';
-import { checkDefaultDoor } from './fixtures/default-import-door.mjs';
+import { checkDefaultDoor, checkLegacyDoor, checkChangedDoor } from './fixtures/default-import-door.mjs';
 import { checkPinnedDomainMail } from './fixtures/pinned-domain-mail.mjs';
 import { checkSelectedDeploy } from './fixtures/selected-deploy.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
@@ -199,6 +199,8 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  const lastPlan = () => output.join('').trim().split('\n').map(JSON.parse).findLast(event => event.event === 'result').plan;
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
  await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
+ await t.test('a legacy first upload keeps its switch and independent health requires both reads', checkLegacyDoor);
+ await t.test('a grouped explicit switch change and reset keep health on the active version', checkChangedDoor);
  await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
  for (const operation of ['deploy','health']) {
   await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));

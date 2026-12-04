@@ -1,3 +1,4 @@
+import { recordChangedDoor, readImportDoor } from './import-door-receipt.mjs';
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
 import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
@@ -307,7 +308,13 @@ export async function workerSettings(api, worker) {
  * its secrets are now retired (a removed declared secret stays out of later plans).
  * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
  * first-claim proof moves with it. Any other change leaves the proof on its own version. */
-export function recordSecretChange(state, current, {bindings, present, mailOff}, renewedClaim = false) {
+export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor}, renewedClaim = false) {
+  if (bindings.includes(importDoor)) {
+    // Earlier pending changes did not save the public default restored by an unset.
+    const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
+    assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
+    recordChangedDoor(state.receipt, current, expected);
+  }
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);

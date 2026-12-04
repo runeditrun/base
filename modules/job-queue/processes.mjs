@@ -26,6 +26,11 @@ export function noteRefusal() {
 function linuxFields(stat) {
   const end = stat.lastIndexOf(') ');
   const fields = stat.slice(end + 2).trim().split(/\s+/);
+  // During release_task Linux can still return a stat line after detaching
+  // the task from its PID group. This snapshot identifies no live member.
+  if (end >= 0 && fields[2] === '-1' && fields[17] === '0' && /^\d+$/.test(fields[19])) {
+    throw Object.assign(new Error('Linux process was reaped during inspection'), {code:'ESTALE'});
+  }
   if (end < 0 || !/^[A-Za-z]$/.test(fields[0]) || !/^\d+$/.test(fields[19]) || !/^[1-9]\d*$/.test(fields[17])) throw Error('Invalid Linux process stat');
   return fields;
 }
@@ -37,7 +42,7 @@ export function pidExists(pid) {
   if (process.platform === 'linux') {
     try { return !exited(linuxFields(readFileSync(`/proc/${pid}/stat`, 'utf8'))); }
     catch (error) {
-      if (!['ENOENT', 'ESRCH', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      if (!['ENOENT', 'ESRCH', 'ESTALE', 'EPERM', 'EACCES'].includes(error.code)) throw error;
       // Restricted procfs: keep an existing holder until exit can be proved.
     }
   }
@@ -71,7 +76,7 @@ export async function processInfo(pid, { quiet = false } = {}) {
     } catch (error) {
       // ENOENT can mean hidden procfs, including boot_id, rather than a freed PID.
       // A zombie still reserves its group ID, so use the kernel allocation probe.
-      if (['ENOENT', 'ESRCH'].includes(error.code) && !pidAllocated(pid)) return null;
+      if (['ENOENT', 'ESRCH', 'ESTALE'].includes(error.code) && !pidAllocated(pid)) return null;
       throw unread(error);
     }
   }
@@ -122,17 +127,16 @@ export function linuxGroupPids(pgid) {
   const listed = readdirSync('/proc');
   for (const name of listed) {
     if (!/^\d+$/.test(name)) continue;
-    let stat;
-    try { stat = readFileSync(`/proc/${name}/stat`, 'utf8'); }
+    let fields;
+    try { fields = linuxFields(readFileSync(`/proc/${name}/stat`, 'utf8')); }
     catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ESRCH') continue;
-      if (error.code === 'EACCES' || error.code === 'EPERM') {
+      if (['EACCES', 'EPERM', 'ESTALE'].includes(error.code)) {
         unreadable = true;
         continue;
       }
       throw error;
     }
-    const fields = linuxFields(stat);
     if (Number(fields[2]) !== pgid) continue;
     if (exited(fields)) sawExited = true;
     else pids.push(Number(name));
