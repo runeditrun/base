@@ -10,10 +10,19 @@ const activeOwner = `FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=
 
 // The currently claimed mailbox can change after bootstrap. Read only from the
 // recorded Worker's auth database; never mint a sign-in grant for preflight.
-export async function claimedOwnerEmail(api, state) {
+function boundDatabases(state, live, planned) {
+  const held = new Set(Object.values(state.owned.d1).filter(row => row.status === 'created').map(row => row.id));
+  const configured = state.receipt?.config;
+  return (live?.version?.resources?.bindings ?? []).filter(row => row.type === 'd1' && held.has(row.id) &&
+    (!planned || planned.some(binding => binding.binding === row.name && state.owned.d1[binding.name]?.id === row.id)) &&
+    live.settings?.bindings?.some(binding => binding.type === 'd1' && binding.name === row.name && binding.id === row.id) &&
+    (!configured || configured.d1_databases?.some(binding => binding.binding === row.name && binding.database_id === row.id))
+  ).map(row => row.id);
+}
+
+export async function claimedOwnerEmail(api, state, live, planned) {
   const databases = [];
-  for (const { id, status } of Object.values(state.owned.d1)) {
-    if (status !== 'created' || !id) continue;
+  for (const id of boundDatabases(state, live, planned)) {
     const [tables] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name='oa_bootstrap'");
     if (tables.results.length) databases.push(id);
   }
@@ -39,8 +48,8 @@ export async function ownerSignin({ api: provider, target, statePath, clock = Da
 export async function deployedAuth({api,target,statePath,notice,table,unsupported,ambiguous}) {
   const state = await readOwnerState(statePath, target);
   assertSettledReceipt(state);
-  await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath,state), {adoptSettings:true,notice});
-  const ids = Object.values(state.owned.d1).filter(entry => entry.status === 'created' && entry.id).map(entry => entry.id);
+  const live = await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath,state), {adoptSettings:true,notice});
+  const ids = boundDatabases(state, live);
   const names = [table].flat(), held = new Map(), origin = state.receipt.origin ?? target.origin;
   for (const id of ids) held.set(id, new Set((await query(api, id, `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${names.map(literal).join(',')})`))[0].results.map(row => row.name)));
   const name = names.find(candidate => [...held.values()].some(set => set.has(candidate)));

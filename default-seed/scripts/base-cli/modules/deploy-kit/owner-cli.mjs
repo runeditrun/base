@@ -18,6 +18,7 @@ import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
+import { directOwnerEmailField } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
@@ -27,7 +28,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
-import { checkDomainMailReplacement } from './domain-mail-input.mjs';
+import { checkDomainMailReplacement, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
 import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
@@ -69,7 +70,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, inspectMailbox = false, automaticMail = false} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, inspectMailbox = false, automaticMail = false, ownerEmailField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -98,10 +99,24 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Base's mail inputs the owner gives are bound as given, listed in deploy.json or not (mail-inputs.mjs).
   // Only the secrets the seed lists are reported as optional and unset; the mail inputs it does not list stay quiet.
   const listed = new Set(Array.isArray(declaration.secrets) ? declaration.secrets.map(item => item?.binding) : []);
-  if (['deploy','health','dry-run'].includes(command) || command === 'address' && checkMail) {
-    declaration = await recordedDomainMail(root, values.environment, values.state, declaration, env);
+  env = domainMailEnvironment(declaration, env);
+  const providerInput = mailSetting(declaration, env, 'MAIL_PROVIDER');
+  const planMail = ['deploy','health','dry-run','local-plan'].includes(command) || command === 'address' && checkMail;
+  let publicOff = planMail && !automaticMail && providerInput === 'none';
+  if (planMail && command !== 'local-plan') {
+    const recorded = await recordedDomainMail(root, values.environment, values.state, declaration, env);
+    declaration = recorded.declaration;
+    publicOff ||= recorded.publicOff;
+    if (recorded.retainedOff) env = {...env, ...recorded.retainedOff};
   }
   declaration = withMailInputs(declaration, env);
+  if (publicOff && declaration.secrets?.some(item => item?.binding === 'MAIL_PROVIDER')) {
+    // Replace an opaque held provider in the same version. Keeping it by
+    // inheritance would discard the owner's explicit off selection.
+    declaration = {...declaration, vars:{...declaration.vars, MAIL_PROVIDER:'none'},
+      secrets:declaration.secrets.filter(item => item.binding !== 'MAIL_PROVIDER'),
+      publicSettings:declaration.publicSettings?.filter(name => name !== 'MAIL_PROVIDER')};
+  }
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
@@ -159,7 +174,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
     const target = await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath});
     const settings = await workerSettings(api,target.worker);
-    if (checkMail) checkDomainMailReplacement(settings, declaration, env);
+    const state = await readOwnerState(statePath, target);
+    if (checkMail && settings && (declaration.send_email || state.receipt?.config?.send_email || settings.bindings?.some(row => row.type === 'send_email'))) {
+      const live = await activeWorker(api, target.worker);
+      checkDomainMailReplacement(settings, declaration, env, false, {receipt:state.receipt, version:live?.version, providerInput});
+    }
     const exists = settings !== null;
     const rows = exists ? await api.request(`/workers/scripts/${target.worker}/secrets`) : [];
     assert(Array.isArray(rows), 'invalid-secret-list');
@@ -169,7 +188,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       assert(typeof subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain),'invalid-account-subdomain');
       origin = `https://${target.worker}.${subdomain}.workers.dev`;
     }
-    return {ok:true,origin,exists,liveSecrets:rows.map(row => row.name)};
+    // Older receipts do not distinguish an automatic fallback from a deliberate off.
+    const provider = settings?.bindings?.find(row => row.name === 'MAIL_PROVIDER');
+    const unknownDecision = state.mailOff === undefined && (rows.some(row => row.name === 'MAIL_PROVIDER') || provider?.text === 'none');
+    return {ok:true,origin,exists,keepMail:state.mailOff === true || Boolean(state.pendingUpload || state.pendingSecret) || unknownDecision,liveSecrets:rows.map(row => row.name)};
   }
   // Every follow-up uses the app record's resolved name, including native
   // uploaders' prefixes. Removal needs no routable origin or completed receipt.
@@ -188,7 +210,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const undeclared = named.filter(binding => !declared.some(entry => entry?.binding === binding));
     if (undeclared.length) { const error = new Error('undeclared-secret'); error.resource = undeclared.map(binding => `secret:${binding}`).join(', '); throw error; }
     const changes = named.map(binding => ({binding, value:values.set === undefined ? undefined : env[declared.find(entry => entry?.binding === binding).environment], ...(values.unset !== undefined && Object.hasOwn(publicDefaults,binding) ? {publicDefault:publicDefaults[binding]} : {})}));
-    return {ok:true,...await ownerSecret({api,target,statePath,changes,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,automaticMail,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.
   // A dry run only reads state: settling an interrupted change may write it.
@@ -219,7 +241,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state)} : {}), liveSecrets:rows.map(row => row.name)};
+    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state,live)} : {}), liveSecrets:rows.map(row => row.name)};
   }
   const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);
@@ -245,7 +267,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,planOptions).secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
-  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  if (!ownerEmailField && plan.send_email?.[0]?.allowed_destination_addresses) ownerEmailField = await directOwnerEmailField(root);
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,providerInput,ownerEmailField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
