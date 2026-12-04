@@ -26,7 +26,7 @@ export async function recoverLegacyArchive({db,buckets,policy:input,migrations,m
     // Normal import/finalize retain their v2 checks and erasure fence.
     manifest={...record,version:2};integrity=new ArchiveVerifier(manifest);
     id=await createImport(context,manifest,'legacy-v1',{
-     event:'legacy_v1_unverified_restore',acknowledgedUnverifiedMetadata:true,
+     event:'legacy_v1_unverified_restore',acknowledgedUnverifiedMetadata:acknowledged,
      sourceIdentity:record.sourceIdentity,exportedAt:record.exportedAt,
      recoveryOutput:output,...target,
     },ledger.ledgers());

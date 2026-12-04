@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { buildPackage } from '../scripts/rer-package.mjs';
 import { D1 } from '../modules/container/adapters/d1.mjs';
 import { ArchiveVerifier } from '../modules/portability/format.mjs';
+import { checkLegacyRecovery } from './fixtures/legacy-restore.mjs';
 import { portabilityFixture } from './fixtures/portability.mjs';
 
 const base = resolve(import.meta.dirname, '..');
@@ -23,13 +24,13 @@ after(async () => {
  if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-async function installedSeed(t, core) {
+async function installedSeed(t, core, adapterPolicy = "policy: { product: 'synthetic/restore' }") {
  const seed = await portabilityFixture(t, { generated: false, entry: join(pkg, 'global/rer.mjs') });
  await rm(join(seed.root, 'scripts/rer.mjs'));
  const adapter = join(seed.root, 'scripts/installer/local.mjs');
  await writeFile(adapter, (await readFile(adapter, 'utf8'))
   .replace("'../base-cli/cli/portability.mjs'", JSON.stringify(pathToFileURL(join(pkg, 'cli/portability.mjs')).href))
-  .replace('policy: portabilityPolicy', "policy: { product: 'synthetic/restore' }"));
+  .replace('policy: portabilityPolicy', adapterPolicy));
  const migrations = join(seed.root, 'migrations/core');
  for (const file of await readdir(migrations)) await rm(join(migrations, file));
  for (const [name, sql] of core) await writeFile(join(migrations, name), sql);
@@ -58,7 +59,7 @@ async function writeHistoryVariant(seed, bytes, file, migrations) {
  await writeFile(join(seed.root, file), [manifest, ...parts, closing].map(record => JSON.stringify(record)).join('\n') + '\n', { mode: 0o600 });
 }
 
-async function restoreOverHTTP(seed, bytes, files) {
+async function restoreOverHTTP(t, seed, file, files) {
  const load = path => import(pathToFileURL(join(pkg, path)).href);
  const [{ createPortabilityHandler }, { generateMigrationEvidence }, { workerMigrations }] = await Promise.all([
   load('modules/portability/index.mjs'), load('cli/portability-evidence.mjs'), load('modules/portability/worker-history.mjs'),
@@ -70,15 +71,23 @@ async function restoreOverHTTP(seed, bytes, files) {
   const evidence = await generateMigrationEvidence(seed.root), origin = 'https://restore.test';
   const handler = await createPortabilityHandler({ db, policy, appOrigin: origin, authorize: () => 'owner',
    migrations: () => workerMigrations(db, policy, evidence) });
-  const send = (path, method, data) => handler(new Request(origin + '/api/portability/' + path, {
-   method, headers: { Origin: origin }, body: JSON.stringify(data),
-  }));
-  const [manifest, ...parts] = bytes.trimEnd().split('\n').map(JSON.parse);
-  const created = await send('imports', 'POST', { confirmed: true, manifest });
-  assert.equal(created.status, 201);
-  const path = 'imports/' + (await created.json()).id;
-  for (const part of parts.slice(0, -1)) assert.equal((await send(path + '/parts/' + part.index, 'PUT', part)).status, 200);
-  assert.equal((await send(path + '/finalize', 'POST', parts.at(-1))).status, 200);
+  const { main } = await load('modules/portability/cli.mjs');
+  const session = join(seed.root, 'fixture-session');
+  await writeFile(session, 'fixture=synthetic', { mode: 0o600 });
+  const args = ['import', '--origin', origin, '--session-file', session, '--from', file];
+  let requests = 0;
+  const edge = t.mock.method(globalThis, 'fetch', async (url, init) => {
+   requests++;
+   const res = await handler(new Request(url, init));
+   assert.equal(res.status, url.endsWith('/imports') ? 201 : 200);
+   return res;
+  });
+  try {
+   await assert.rejects(main(args), { code: 'confirmation_required' });
+   await assert.rejects(main([...args, '--resume', 'fixture-job']), { code: 'confirmation_required' });
+   assert.equal(requests, 0);
+   await main([...args, '--yes']);
+  } finally { edge.mock.restore(); }
   assert.deepEqual((await db.prepare('SELECT id FROM restore_records').all()).results, [retainedRow]);
  } finally { await db.close(); }
 }
@@ -113,7 +122,7 @@ test('the installed CLI restores a hosted deployment history into a newer Wrangl
  // after existing ones. A complete prefix retains that source chronology.
  const prior = 'exports/older-order.rer';
  await writeHistoryVariant(seed, bytes, prior, [recordsFile[0], historical[0], auxiliary[0]]);
- await restoreOverHTTP(seed, await readFile(join(seed.root, prior), 'utf8'), [...ordered, additive]);
+ await restoreOverHTTP(t, seed, join(seed.root, prior), [...ordered, additive]);
 
  await rename(seed.state, seed.state + '-restored');
  const interior = ['030_interior.sql', 'CREATE TABLE interior (id TEXT PRIMARY KEY);'];
@@ -148,12 +157,24 @@ test('the installed CLI restores a hosted deployment history into a newer Wrangl
  assert.equal((await seed.data("SELECT count(*) AS n FROM rer_portability_jobs WHERE kind='import'"))[0].results[0].n, 0);
 });
 
-test('the installed CLI completes import with an unchecked process inspection', { timeout: 240_000 }, async t => {
- const seed = await installedSeed(t, [recordsFile]);
+test('the installed CLI recovers an acknowledged v1 archive and imports its v2 backup with an unchecked process inspection', { timeout: 360_000 }, async t => {
+ const members = ['030_members.sql', 'CREATE TABLE members(id TEXT PRIMARY KEY, role TEXT NOT NULL);'];
+ const seed = await installedSeed(t, [recordsFile, members], "policyModule: 'fixture-policy.mjs'");
+ await writeFile(join(seed.root, 'fixture-policy.mjs'), `export default {
+  product: 'synthetic/restore',
+  importSafety: { members: { role: ['member'] } },
+  importRow(_table, row) { return { ...row, role: 'member' }; },
+ };`);
  await seed.text(['export', '--output', 'exports/empty.rer']);
- await seed.data(insert);
- await seed.text(['export', '--output', 'exports/backup.rer']);
+ await seed.data(insert + " INSERT INTO members VALUES('a','owner'),('b','admin');");
+ await seed.text(['export', '--output', 'exports/source.rer']);
  await rename(seed.state, seed.state + '-source');
+ await checkLegacyRecovery(seed, 'exports/source.rer', 'exports/backup.rer');
+ const membersAfterRestore = async () => (await seed.data('SELECT id,role FROM members ORDER BY id'))[0].results;
+ const expectedMembers = [{ id: 'a', role: 'member' }, { id: 'b', role: 'member' }];
+ assert.deepEqual(await membersAfterRestore(), expectedMembers);
+ assert.deepEqual(await records(seed), [retainedRow]);
+ await rename(seed.state, seed.state + '-recovered');
 
  const held = join(seed.root, 'held-inspection.log');
  const result = await seed.text(restore, 0, {
@@ -162,5 +183,6 @@ test('the installed CLI completes import with an unchecked process inspection', 
  });
  assert.match(await readFile(held, 'utf8'), /^\d+ SIGKILL$/m);
  assert.match(result.stdout + result.stderr, /process inspection did not answer/i);
+ assert.deepEqual(await membersAfterRestore(), expectedMembers);
  assert.deepEqual(await records(seed), [retainedRow]);
 });

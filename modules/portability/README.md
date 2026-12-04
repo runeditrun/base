@@ -893,11 +893,11 @@ existing installation data. Remote and container recovery are not supported.
 2. Read the verification limits below, then run from that empty checkout:
 
    ```sh
-   rer import --input exports/backup-v1.rer --legacy-v1 --output exports/recovered-v2.rer
+   rer import --input exports/backup-v1.rer --legacy-v1 --acknowledge-unverified-metadata --output exports/recovered-v2.rer
    ```
 
-   `--legacy-v1` selects recovery with the missing v1 metadata binding.
-   The receipt records that limitation. `--output` must name a new
+   `--legacy-v1` selects recovery. The separate `--acknowledge-unverified-metadata`
+   flag records your acceptance that v1 cannot authenticate its manifest metadata. `--output` must name a new
    safe archive path, inside `exports/` or an absolute path outside the checkout.
    The command verifies the input before destination migrations, restores it,
    and finishes by writing and verifying a fresh owner-only v2 export. An
@@ -1095,7 +1095,7 @@ job for resume.
 
 ```sh
 node vendor/base/modules/portability/cli.mjs export --origin https://app.example.com --session-file /absolute/session.cookie --out /absolute/archive.jsonl
-node vendor/base/modules/portability/cli.mjs import --origin https://app.example.com --session-file /absolute/session.cookie --from /absolute/archive.jsonl
+node vendor/base/modules/portability/cli.mjs import --yes --origin https://app.example.com --session-file /absolute/session.cookie --from /absolute/archive.jsonl
 node vendor/base/modules/portability/cli.mjs status --origin https://app.example.com --session-file /absolute/session.cookie --resume JOB_ID
 node vendor/base/modules/portability/cli.mjs abort --origin https://app.example.com --session-file /absolute/session.cookie --resume JOB_ID
 ```

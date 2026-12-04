@@ -23,7 +23,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
   if (direction === 'export') {
    if (await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw refuse('Export requires a new archive path.');
   }
-  if(legacyRecovery && (!legacyRecovery.acknowledged || await lstat(legacyRecovery.output).catch(error=>{if(error.code==='ENOENT')return null;throw error;})))throw refuse('Legacy recovery requires acknowledgement and a new output archive path.');
+  if(legacyRecovery && (legacyRecovery.acknowledged !== true || await lstat(legacyRecovery.output).catch(error=>{if(error.code==='ENOENT')return null;throw error;})))throw refuse('Legacy recovery requires acknowledgement and a new output archive path.');
   let unverifiedSchemaRecovery=false;
   if (direction === 'import') {
    // Refuse damaged or unverifiable archives before migrations open the
@@ -38,7 +38,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
     if (error.message === 'archive_json') throw new RerError('invalid_archive', `Restore refused: the archive is damaged or incomplete. ${reExport}`, 2);
     if (!(error instanceof PortabilityError)) throw error;
     const message = error.code === 'legacy_archive_unverifiable'
-     ? `Restore refused (legacy_archive_unverifiable): version 1 metadata cannot be authenticated. Upgrade the original installation and re-export, or use ${rerInvocation()} import --legacy-v1 --input FILE --output exports/recovered-v2.rer in an empty installation. See modules/portability/README.md#backup-only-v1-recovery.`
+     ? `Restore refused (legacy_archive_unverifiable): version 1 metadata cannot be authenticated. Upgrade the original installation and re-export, or use ${rerInvocation()} import --legacy-v1 --acknowledge-unverified-metadata --input FILE --output exports/recovered-v2.rer in an empty installation. See modules/portability/README.md#backup-only-v1-recovery.`
      : `Restore refused (${error.code}): archive verification failed. ${reExport}`;
     const refused = error.status === 409;
     throw new RerError(refused ? 'restore_refused' : 'transfer_failed', message, refused ? 4 : 1);
