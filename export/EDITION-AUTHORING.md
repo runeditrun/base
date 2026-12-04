@@ -54,8 +54,33 @@ selected copies need a file that belongs to another copy, refresh refuses and
 names the `--copy` to add, because one copy never mixes revisions:
 
 ```sh
-rer refresh-base --ref FULL_40_HEX_BASE_COMMIT --base ../base --copy src/modules/agent-door
+rer refresh-base --copy PATH --base ../base
 ```
+
+Use the seed's recorded destination for `PATH`. Without `--ref` a Git-backed
+refresh uses the Base tag named `rer-vVERSION` for the seed's exact package
+pin. An explicit `--ref` selects a different immutable commit.
+
+### Move the rer pin and agent door
+
+Use a Base checkout that includes the pin-move script and target release tag.
+From the seed root, run:
+
+```sh
+node ../base/foundation/pin-move.mjs --to 0.2.190
+```
+
+The script updates the exact package pin and pnpm lock, refreshes the recorded
+agent-door copies to the tag's commit, and runs the seed's edition source lock
+command last. Add repeatable `--copy PATH` for other recorded dependencies.
+Review each schema step before passing its repeatable `--edition-migration ID`.
+Add owed migrations as new files and verify on restored data. Install from
+the frozen pnpm lock and run the seed's typecheck and door conformance before
+committing. Stage file additions and removals for older source-check tools.
+After further seed-side edits, run `node scripts/edition-authoring/cli.mjs lock`
+again once the edits are complete.
+
+### Acquire Base source for refresh
 
 Without `--base`, the helper clones the declared Base source as a temporary bare
 Git repository and reads committed blobs. The default publisher identity

@@ -10,9 +10,11 @@ For a first-party Worker deploy that uses an older pin’s built-in owner deploy
 the launcher supplies the deploy controller. Custom deploy hooks use their pin.
 
 For source authors, `rer adopt-edition` adds a recipe and lock to existing tracked
-seed source while preserving copy/composition provenance. `rer refresh-base
---ref FULL_COMMIT` refreshes recorded Base copies with the seed's pinned package;
-no vendored authoring CLI is needed. Base source comes from a temporary clone of
+seed source while preserving copy/composition provenance.
+`rer refresh-base --ref FULL_COMMIT` refreshes recorded Base copies. In a Git-backed refresh,
+`rer refresh-base --copy PATH` uses the Base tag for the exact rer pin in
+`package.json` when you omit `--ref`. Use the destination recorded in
+`base-copies.json`. Base source comes from a temporary clone of
 `https://github.com/runeditrun/base.git` unless the seed declares another source
 or you pass `--base CHECKOUT`. Offline refresh requires `--offline --base CHECKOUT`.
 Both verbs have effect-free `--help` and newline-delimited `--json` events.
@@ -328,6 +330,7 @@ the pin and the pin's command contract lacks the verb or a flag given, the
 launcher runs that invocation with its own dispatcher. Install, setup, deploy,
 dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
 `dev --as` on a pin from 0.2.123 to 0.2.168 is `launch/persona-pin.mjs`'s.
+A newer launcher also handles `refresh-base --copy` without `--ref`.
 
 On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain

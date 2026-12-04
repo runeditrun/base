@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A seed's AGENTS.md is Base's sections (launch, run, adapt, set up), rendered
+// A seed's AGENTS.md is Base's sections, rendered
 // from foundation/template/AGENTS.md with the seed's own name, repository and
 // run site domain, followed by the seed's own sections, kept as they are.
 //
@@ -7,18 +7,17 @@
 //   node foundation/seed-agents.mjs --check-base
 //
 // Without --write it only reports. --check-base (Base's CI) checks the
-// template's own sections against Base's reference seed, in both command modes. Either way it refuses a seed whose result
-// names a file the repository lacks, another seed's repository or the empty
-// foundation, naming each one, and exits 1.
+// template's own sections against Base's reference seed. Either way it refuses a seed whose result
+// names a missing file or another seed, or has seed notes over 40 lines.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { rewritePackageMarkdown } from '../scripts/export-cli/markdown.mjs'
 
 export const templatePath = resolve(import.meta.dirname, 'template/AGENTS.md')
 // The line that ends Base's sections in a rendered AGENTS.md.
 const marker = "<!-- The sections above are Base's"
+const seedLineLimit = 40
 
 const readJson = (root, path) => { try { return JSON.parse(readFileSync(join(root, path), 'utf8')) } catch { return undefined } }
 
@@ -126,21 +125,21 @@ export function regenerate(root, { write = false, repository, template = readFil
   const before = existsSync(path) ? readFileSync(path, 'utf8') : ''
   const rendered = renderAgents(template, identity, root)
   const end = rendered.indexOf('\n', rendered.indexOf(marker)) + 1
-  let base = rendered.slice(0, end)
-  const pkg = readJson(root, 'package.json')
-  if (pkg?.devDependencies?.['@runeditrun/rer'] ?? pkg?.dependencies?.['@runeditrun/rer']) base = rewritePackageMarkdown('AGENTS.md', base)
+  const base = rendered.slice(0, end)
   const own = seedSections(before, identity.name) || rendered.slice(end).trim()
   const doc = `${base}\n${own}\n`
   const missing = missingPaths(root, doc), foreign = foreignNames(doc, identity)
-  const refused = missing.length > 0 || foreign.length > 0
+  const seedLines = own.split(/\r?\n/).length
+  const refused = missing.length > 0 || foreign.length > 0 || seedLines > seedLineLimit
   if (write && !refused) writeFileSync(path, doc)
-  return { identity, doc, changed: doc !== before, missing, foreign, refused }
+  return { identity, doc, changed: doc !== before, missing, foreign, seedLines, refused }
 }
 
 function report(root, result) {
   const problems = [
     ...result.missing.map(path => `names ${path}, which the repository lacks`),
     ...result.foreign.map(text => `names "${text}", which is not ${result.identity.name}`),
+    ...(result.seedLines > seedLineLimit ? [`has ${result.seedLines} seed lines (limit ${seedLineLimit}). Move detailed instructions to the seed's maintained docs and link them here`] : []),
   ]
   return problems.length
     ? `REFUSED ${root}: AGENTS.md ${problems.join('; ')}. Fix the seed's own sections (below the Base marker), then run this again.`
@@ -152,13 +151,16 @@ function report(root, result) {
 export function checkBase() {
   // Any real public repository serves; the check is about the seed's name and site.
   const identity = { name: 'Lantern', repository: 'runeditrun/base', domain: 'run-lantern.com' }
-  const rendered = renderAgents(readFileSync(templatePath, 'utf8'), identity)
-  const sections = rendered.slice(0, rendered.indexOf(marker))
   const reference = resolve(import.meta.dirname, '../default-seed')
+  const rendered = renderAgents(readFileSync(templatePath, 'utf8'), identity, reference)
+  const end = rendered.indexOf(marker)
+  const sections = rendered.slice(0, end)
   return [
+    ...(end < 0 ? ['the missing seed section marker'] : []),
+    ...(seedSections(rendered, identity.name).split(/\r?\n/).length > seedLineLimit ? [`more than ${seedLineLimit} seed lines`] : []),
     ...(rendered.includes('{{') ? ['an unrendered {{placeholder}}'] : []),
     ...foreignNames(sections, identity).map(text => `"${text}"`),
-    ...[sections, rewritePackageMarkdown('AGENTS.md', sections)].flatMap(text => missingPaths(reference, text)),
+    ...missingPaths(reference, sections),
   ]
 }
 

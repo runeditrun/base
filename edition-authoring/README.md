@@ -358,11 +358,14 @@ Physical spelling is checked for every destination and dependency refresh relies
 on. An unrecorded workflow or guide with a physical case alias is preserved with
 one notice; a recorded path or relied-on helper alias refuses before any write.
 It refuses undeclared local edits that differ from both the recorded and incoming
-Base bytes; declare intentional adaptations as described below. To move one copy,
-copy its files from Base at the new commit over the old copy, deleting files
-Base removed, and run `record-base` with the new commit. Then run `verify-base`
-and the edition's own tests, and commit the copies with the record. To review
-what changed upstream first, read `git -C BASE diff OLD NEW -- modules/mail`.
+Base bytes; declare intentional adaptations as described below. To move one
+copy, use `rer refresh-base --copy PATH` with the destination in
+`base-copies.json`. A Git-backed refresh defaults to the Base release tag for
+the exact rer pin in `package.json`; pass `--ref FULL_COMMIT` for another
+revision. To move both the rer pin and the copied agent door, use
+[the pin-move script](../export/EDITION-AUTHORING.md#move-the-rer-pin-and-agent-door).
+Then run `verify-base` and the edition's tests, and commit the copies with
+the record.
 
 **Keep seed adaptations.** Before refreshing, explicitly declare each adapted file:
 
