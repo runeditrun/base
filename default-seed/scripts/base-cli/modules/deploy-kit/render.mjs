@@ -38,19 +38,35 @@ export function bindingsFor(config, resources, plan) {
 export function verifyBindings(actual, expected) {
   assert(Array.isArray(actual),'invalid-provider-bindings');
   const names = new Set();
-  const services = new Set(expected.filter(x => x.type === 'service').map(x => x.name));
+  const grants = expected.filter(x => x.type === 'service' || x.type === 'send_email');
   for (const binding of actual) {
     assert(binding && typeof binding.name === 'string' && binding.name.length && !names.has(binding.name), 'binding-readback-mismatch');
     names.add(binding.name);
     // Provider-added secrets and ordinary bindings can be legitimate, but every service
     // binding grants authority and must be explicitly declared by the caller.
-    assert(binding.type !== 'service' || services.has(binding.name), 'binding-readback-mismatch');
+    if (binding.type === 'service' || binding.type === 'send_email') {
+      assert(grants.some(x => x.type === binding.type && x.name === binding.name), 'binding-readback-mismatch');
+    }
   }
   for (const desired of expected) {
     const rows = actual.filter(x => x.name === desired.name); assert(rows.length === 1,'binding-readback-mismatch');
+    if (desired.type === 'send_email') assert(Object.keys(rows[0]).every(key => Object.hasOwn(desired, key)), 'binding-readback-mismatch');
     if (desired.type === 'service') {
       assert(Object.keys(rows[0]).every(key => Object.hasOwn(desired, key) || key === 'environment' && rows[0][key] === 'production'), 'binding-readback-mismatch');
     }
     for (const [key,value] of Object.entries(desired)) assert(stable(rows[0][key]) === stable(value),'binding-readback-mismatch');
   }
+}
+
+// Worker settings and the version actually serving traffic must both confirm
+// every EMAIL restriction, including the absence of an undeclared grant.
+export function verifyWorkerBindings(worker, expected) {
+  verifyBindings(worker.settings.bindings, expected);
+  const domain = expected.some(row => row.type === 'send_email');
+  const grantBindings = expected.filter(row => row.type === 'send_email' ||
+    domain && ['MAIL_FROM','MAIL_PROVIDER'].includes(row.name));
+  const names = new Set(grantBindings.map(row => row.name));
+  const version = worker.version.resources.bindings;
+  assert(Array.isArray(version), 'invalid-provider-bindings');
+  verifyBindings(version.filter(row => row.type === 'send_email' || names.has(row.name)), grantBindings);
 }

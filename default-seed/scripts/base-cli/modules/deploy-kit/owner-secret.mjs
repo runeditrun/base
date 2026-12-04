@@ -6,7 +6,7 @@ import { secretNames, validSecretNames } from './owner-secret-names.mjs';
 import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
-import { uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { keepsMailGrant, uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
@@ -22,7 +22,7 @@ import { importDoor, importDoorValue } from './pairing-inputs.mjs';
  * deployment is still live. An ambiguous one-secret rotation
  * re-PUTs the value before accepting its successor as proof of the rotation.
  * A removed declared secret is retired: later plans omit it until it is set again. */
-export async function ownerSecret({api: provider, target, statePath, changes, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
+export async function ownerSecret({api: provider, target, statePath, changes, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
   // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
   // writing a Turnstile widget's secret: rer records it as pending first and adopts the immediate successor as its own.
@@ -48,13 +48,16 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
     if (!live) throw refuse('owned-resource-missing', 'worker', target.worker);
     if (!sameDeployment(live, state.receipt.provider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
     if (state.pendingSecret) throw unsettledSecret(state);
+    if (automaticMail && state.mailOff) throw new Error('explicit-mail-off');
     const path = `/workers/scripts/${target.worker}/secrets`;
     const names = secretNames(await api.request(path));
     assert(names, 'invalid-secret-list');
     // Removing secrets the Worker does not hold changes nothing; the rest of a removal still runs.
     const writes = present ? changes : changes.filter(change => names.includes(change.binding));
     const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined);
-    state.pendingSecret = {bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
+    if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
+    const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
+    state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false;
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});

@@ -91,6 +91,7 @@ export function dispatcher(root) {
 // own adapter. Older vendored dispatchers also need its absolute-file reader.
 export function fileDispatcher(root, args, selected = dispatcher(root)) {
  if (selected.mode === 'bundled') return selected;
+ if (selected.mode === 'vendored' && args[0] === 'signin' && args.includes('--mail')) return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
  const index = args.indexOf('--answers');
  const setup = args[0] === 'setup' && index > 0;
  // Released publication scanners through 0.2.178 start Node without --.
@@ -122,9 +123,13 @@ const newerVerbs = new Set(['signin', 'smoke', 'size', 'refresh-base', 'browser-
 export async function ownEntry(root, args) {
  if (!newerVerbs.has(args[0])) return undefined;
  const pin = root ? pinnedPackage(root) : undefined;
- if (!pin?.ready || !exactVersion.test(pin.installed) || compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
+ if (!pin?.ready || !exactVersion.test(pin.installed)) return undefined;
  const location = realpathSync(join(root, 'node_modules', packageName));
  if (location === ownRoot) return undefined;
+ // The old mail command can issue an ordinary member link on a stale owner input.
+ if (args[0] === 'signin' && args.includes('--mail') &&
+     compareVersions(pin.installed.split('-')[0], ownManifest().version.split('-')[0]) <= 0) return join(ownRoot, 'bin/rer.mjs');
+ if (compareVersions(pin.installed, ownManifest().version) >= 0) return undefined;
  if (args[0] === 'smoke') return join(ownRoot, 'bin/rer.mjs');
  return await postdatesPin(location, args) ? join(ownRoot, 'bin/rer.mjs') : undefined;
 }

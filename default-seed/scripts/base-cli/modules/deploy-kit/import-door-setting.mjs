@@ -1,19 +1,30 @@
-import { importDoor, importDoorSource, importDoorValue } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource, importDoorValue, ownerPairingSettings } from './pairing-inputs.mjs';
 import { assert, uuid, validatePlan } from './validation.mjs';
 
 const doorFrom = bindings => bindings?.find(({name}) => name === importDoor);
 const closedDoor = {type:'plain_text',text:'off'};
 
-async function interruptedDoor(api, worker, existing, pending, receipt) {
+async function interruptedDoor(api, plan, existing, pending, receipt) {
   const versionId = receipt?.provider?.versionId ?? pending?.previous?.versionId;
   if (!pending || !versionId || !existing || existing.versionId === versionId) return;
   if (existing.versionId !== pending.provider?.versionId && existing.versionId !== pending.previous?.versionId) return;
   assert(uuid(versionId),'invalid-prior-worker-version');
-  const previous = await api.request(`/workers/scripts/${worker}/versions/${versionId}`);
+  const previous = await api.request(`/workers/scripts/${plan.worker}/versions/${versionId}`);
   assert(previous.id === versionId && Array.isArray(previous.resources?.bindings),'invalid-prior-worker-bindings');
   // A confirmed prior version can have an incomplete binding list. Respect its recorded disable.
   if (receipt?.provider?.versionId === versionId && receipt.config?.vars?.[importDoor] === 'off') return closedDoor;
-  return doorFrom(previous.resources.bindings) ?? closedDoor;
+  const prior = doorFrom(previous.resources.bindings);
+  if (prior) return prior;
+  // An interrupted deployment of an unpaired Worker has no import switch to
+  // repair. Keep its fingerprint when both identities, the plan and the receipt
+  // have no import switch or pairing trust. Any sign of pairing stays fail-closed.
+  if (receipt?.provider?.versionId === versionId && receipt.config?.vars && Array.isArray(receipt.secrets)) {
+    const observed = [...previous.resources.bindings, ...existing.settings.bindings, ...existing.version.resources.bindings];
+    const names = [...Object.keys(receipt.config.vars), ...receipt.secrets, ...Object.keys(plan.vars),
+      ...plan.secrets.map(row => row.binding), ...observed.map(row => row.name)];
+    if (!names.some(name => ownerPairingSettings.includes(name))) return;
+  }
+  return closedDoor;
 }
 
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
@@ -24,7 +35,7 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
   const liveOff = live?.type === 'plain_text' && live.text === 'off';
-  const held = liveOff ? live : await interruptedDoor(api, plan.worker, existing, pending, receipt) ?? live;
+  const held = liveOff ? live : await interruptedDoor(api, plan, existing, pending, receipt) ?? live;
   if (held?.type === 'secret_text' && held === live) {
     if (!Object.hasOwn(vars,importDoor)) return plan;
     delete vars[importDoor];

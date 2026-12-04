@@ -7,7 +7,7 @@ import { boundedJSON } from './provider.mjs';
 import { activeWorker, workerOrigin, durableNamespaces, verifyScheduledHandler } from './worker.mjs';
 import { reconcileResources, reconcileTriggers } from './resources.mjs';
 import { migrate } from './migrations.mjs';
-import { bindingsFor, verifyBindings } from './render.mjs';
+import { bindingsFor, verifyWorkerBindings } from './render.mjs';
 import { waitHealth } from './health-request.mjs';
 
 function healthError(message, code, lastResult) {
@@ -66,7 +66,8 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
   assert(origin === receipt.origin,'health-origin-mismatch');
   const resources = await reconcileResources(api,plan,{create:false});
   assert(stable(resources) === stable(receipt.resources),'resource-identity-drift');
-  verifyBindings(current.settings.bindings,bindingsFor(receipt.config,resources,plan));
+  const bindings = bindingsFor(receipt.config,resources,plan);
+  verifyWorkerBindings(current,bindings);
   await reconcileTriggers(api,plan,resources,{mutate:false});
   const namespaces = await durableNamespaces(api,plan,{requireAll:true});
   assert(stable(namespaces) === stable(receipt.durableObjects),'durable-object-identity-drift');
@@ -106,6 +107,7 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
   if (asset && origin) health.asset = await servedAsset(origin,asset,request,timeoutMs,readiness ? {signal,window:readiness.window,windowMs:60000,...(readiness.clock ? {clock:readiness.clock} : {}),...(readiness.sleep ? {sleep:readiness.sleep} : {})} : {signal});
   const after = await activeWorker(api,plan.worker);
   assert(after.versionId === current.versionId && after.deploymentId === current.deploymentId && after.etag === current.etag,'deployment-changed-during-health');
+  verifyWorkerBindings(after,bindings);
   await verifyServiceGrants(api, plan);
   return health;
 }

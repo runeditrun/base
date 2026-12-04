@@ -152,7 +152,7 @@ export interface AuthOptions<R extends string = Role> {
   deferredEmailSignIn?: DeferredEmailSignIn;
   /** The runtime's fetch for provider discovery, JWKS and token calls (it must honour redirect: 'manual' and AbortSignal). */
   fetch?: typeof globalThis.fetch;
-  /** The Worker's waitUntil, so a hidden provider is re-checked after the page answers. */
+  /** The Worker's waitUntil for owner-only link delivery and background provider checks. */
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 /** A person as the identity layer sees them through an accounts adapter. */
@@ -192,6 +192,7 @@ export interface IdentityProviders {
   readonly callbackPaths?: Readonly<Record<string, string>>;
   begin(request: Request, id: string, input?: { returnTo?: string }): Promise<Response>;
   callback(request: Request, id: string): Promise<Response>;
+  registrationEnabled?(issuer: string): Promise<boolean>;
   list(): Promise<ProviderEntry[]>;
   relink(id: string): Promise<ProviderLink | null>;
   unlink(id: string): Promise<void>;
@@ -230,6 +231,7 @@ export interface OperatorAuth<R extends string = Role> {
   readonly accounts: AccountsAdapter<R>;
   bootstrap(request: Request, input: { token: string; displayName: string; returnTo?: string }): Promise<CompletedSession<R>>;
   /** requiredProvider names the provider the address's domain must use, whoever asks. */
+  requestOwnerMagicLink?(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   requestMagicLink(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   previewLink(request: Request, token: string | null): Promise<LinkPreview | null>;
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
