@@ -230,6 +230,7 @@ export interface OperatorAuth<R extends string = Role> {
   readonly accounts: AccountsAdapter<R>;
   bootstrap(request: Request, input: { token: string; displayName: string; returnTo?: string }): Promise<CompletedSession<R>>;
   /** requiredProvider names the provider the address's domain must use, whoever asks. */
+  requestOwnerMagicLink?(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   requestMagicLink(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   previewLink(request: Request, token: string | null): Promise<LinkPreview | null>;
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
