@@ -140,7 +140,7 @@ async function deployScoped(context) {
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(uncommitted?.paths.length ? { uncommitted: uncommitted.paths } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
  const deploy = routed
-  ? ownerDeploy(adapter.deploy.declaration, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
+  ? ownerDeploy(path, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
   : adapter.deploy.bind(adapter);
  const runHook = hookContext => options.dryRun ? withLocalDeployPlan(async () => {
   try { return await deploy({ ...hookContext, [deferDryRunSummary]: true }); }

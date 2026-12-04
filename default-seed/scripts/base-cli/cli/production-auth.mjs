@@ -49,7 +49,7 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
    return [];
   }
  })();
- const canReadLive = !options.dryRun && declarationPath;
+ const canReadLive = options.platform !== 'container' && !options.dryRun && declarationPath;
  if (mail.senderIssue && options.verb === 'deploy' && !(options.dryRun && mail.fixtureSender)) throw refuse(`${mail.senderIssue} Nothing was built or uploaded.`);
  // A blank MAIL_PROVIDER is the value this deploy would bind, and the Worker would have no sender, so mail
  // cannot sign anyone in: unless the Worker already holds the setting, which the deploy keeps.
