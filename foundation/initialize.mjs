@@ -66,6 +66,8 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
         ['dependencies','schema/approval-attempt.sql','0012_dependency_approval'],
         ['dependencies','schema/keys-sealed.sql','0016_sealing'],
         ['operator-auth','accounts/schema/owner-signin.sql','0014_owner_signin'],
+        ['operator-auth','accounts/schema/owner-mailboxes.sql','0017_owner_mailboxes'],
+        ['operator-auth','accounts/schema/local-mail-authority.sql','0018_local_mail_authority'],
       ].map(([component,file,name])=>({component,repository:'base',source:`modules/${component}/${file}`,target:`migrations/core/${name}.sql`})),
       { component: 'operator-auth', repository: 'base', source: 'modules/operator-auth/accounts/schema/operator-auth.sql', target: 'migrations/core/0001_owner.sql' },
       { component: 'operator-auth', repository: 'base', source: 'modules/operator-auth/identity/oidc/schema/oidc.sql', target: 'migrations/core/0005_identity_providers.sql' },

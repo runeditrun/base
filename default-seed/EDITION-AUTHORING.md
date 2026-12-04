@@ -113,11 +113,23 @@ Rebuild the Worker and refresh the seed's source lock after editing its entry.
 Deploy supplies the fingerprint, release version and Worker version metadata.
 Smoke uses the deploying checkout's session secret. The proof uses the bound
 owner address and the sender's acceptance receipt. A production relay needs
-a verified owner mailbox or completed installation IdP claim. A plain owner
-bootstrap supplies neither. Editions adopting verified-mailbox persistence
-also need the matching verified sign-in writer and the additive
-`modules/operator-auth/accounts/schema/owner-mailboxes.sql` migration with an
-unused local number. Mounting the route alone needs no schema change.
+a mailbox verified on this installation. Cloudflare sender tests additionally
+require the local witness from its verified IdP owner claim. Keep the claim
+and grant ledgers for replay prevention. Their history cannot mint mail
+authority during migration or restore.
+
+Apply the owner-mailbox schema for the edition's physical owner table, then
+`modules/operator-auth/accounts/schema/local-mail-authority.sql`, each with an
+unused migration number. The new authority table starts empty on upgrades too.
+Use the current `verifiedOwnerMailboxStatements` in the guarded native
+confirmation or verified-provider session batch. Refresh the verified sign-in writer, IdP claim
+transaction and proof reader together. Existing owners can confirm their
+normal sign-in email on the destination for managed relay. A local IdP
+witness is written only when a verified installation grant is consumed.
+Keep `oa_owner_mailboxes` and `oa_local_mail_authority` outside every archive.
+Custom restore adapters must also clear destination copies of both in the
+successful restore transaction. Preserve consumed JTIs and existing replay
+constraints. Apply the same rule in native projections and archive manifests.
 
 In a disposable Worker, run public `rer smoke --company-name NAME` against
 the built app. An explicit `MAIL_PROVIDER=none` reports owner mail as unrun.

@@ -1,11 +1,26 @@
-// Used inside the transaction that issues the session from a verified address.
-// The bootstrap record, active role, operator revision and mailbox must all
-// agree at the write, even if the account changed during provider verification.
-export async function recordOwnerMailbox(store, sessionId, email) {
-  if (!email || !await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_owner_mailboxes'")) return [];
+// Run both writes inside the session transaction. The same guarded selection
+// must still identify the current owner when the local authority is issued.
+function mailboxWrites(select, args, claimJti) {
   return [[`INSERT INTO oa_owner_mailboxes(operator_id,operator_version,email)
-    SELECT o.id,o.version,o.email FROM oa_sessions s
+    ${select}
+    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version,email=excluded.email`, args],
+  [`INSERT INTO oa_local_mail_authority(operator_id,operator_version,claim_jti)
+    SELECT id,version,? FROM (${select}) WHERE true
+    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version,
+      claim_jti=COALESCE(excluded.claim_jti,CASE WHEN operator_version=excluded.operator_version THEN claim_jti END)`, [claimJti, ...args]]];
+}
+
+export async function recordOwnerMailbox(store, sessionId, email, claimJti = null) {
+  if (!email || !await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_local_mail_authority'")) return [];
+  return mailboxWrites(`SELECT o.id,o.version,o.email FROM oa_sessions s
     JOIN oa_mail_proof_owner o ON o.id=s.operator_id AND o.version=s.operator_version
-    WHERE s.id=? AND o.email=?
-    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version,email=excluded.email`, [sessionId, email]]];
+    WHERE s.id=? AND o.email=?`, [sessionId, email], claimJti);
+}
+
+// Native adapters call this after checking and consuming the owner's proof in
+// the same D1 batch. Only verified installation-grant admission can set a JTI.
+export function verifiedOwnerMailboxStatements(db, { id, version }, verifiedOwnerEmail) {
+  if (!verifiedOwnerEmail) return [];
+  return mailboxWrites('SELECT id,version,email FROM oa_mail_proof_owner WHERE id=? AND version=? AND email=?',
+    [id, version, verifiedOwnerEmail], null).map(([sql,args]) => db.prepare(sql).bind(...args));
 }

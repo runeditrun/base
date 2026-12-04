@@ -83,12 +83,17 @@ async function hosted(t, { claimed = true, mailProof = false, relay = false } = 
 }
 
 async function verifyFixtureOwner(db) {
+ for (const path of ['owner-mailboxes.sql', 'local-mail-authority.sql']) {
+  await applySql(db, await readFile(new URL(`../modules/operator-auth/accounts/schema/${path}`, import.meta.url), 'utf8'));
+ }
  for (const path of ['owner-claim.sql', 'idp.sql']) {
   const sql = await readFile(new URL(`../modules/owner-claim/schema/${path}`, import.meta.url), 'utf8');
   for (const statement of sql.replace(/^--.*$/gm, '').match(/CREATE TABLE[\s\S]*?;/g)) await db.prepare(statement).run();
  }
  await db.prepare("INSERT INTO oc_owner_claims SELECT 1,'claim','sector',email,1,3,2,id,'session',1 FROM oa_operators WHERE role='owner'").run();
  await db.prepare("INSERT INTO oc_idp_grants VALUES('issuer','client','claim','subject','sector')").run();
+ await db.prepare("INSERT INTO oa_owner_mailboxes SELECT id,version,email FROM oa_mail_proof_owner").run();
+ await db.prepare("INSERT INTO oa_local_mail_authority SELECT id,version,'claim' FROM oa_mail_proof_owner").run();
 }
 
 async function proveProductionRelaySmoke(t) {
@@ -129,7 +134,9 @@ async function proveProductionRelaySmoke(t) {
 
  // A bootstrap claim, and even a CLI owner link, can establish a session
  // without witnessing that the configured mailbox belongs to the owner.
- await applySql(h.db, await readFile(new URL('../modules/operator-auth/accounts/schema/owner-mailboxes.sql', import.meta.url), 'utf8'));
+ for (const path of ['owner-mailboxes.sql','local-mail-authority.sql']) {
+  await applySql(h.db, await readFile(new URL(`../modules/operator-auth/accounts/schema/${path}`, import.meta.url), 'utf8'));
+ }
  await unverified();
  const ownerLink = await h.signin();
  assert.equal((await h.use(h.token(ownerLink.lines))).status, 303);
@@ -538,11 +545,6 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal((await post({ ...proofRequest, signature: '0'.repeat(64) })).status, 403);
  assert.equal((await post(proofRequest)).status, 403, 'a signed request is spent once');
  assert.deepEqual((await h.app.mails()).map(message => message.to), [['owner@example.com']]);
- await h.db.prepare("UPDATE oa_operators SET email='member-reassigned@example.com' WHERE role='owner'").run();
- const changed = await run();
- assert.equal(changed.exit, 1, 'the changed address has no matching verified claim');
- assert.ok(changed.result.checks.at(-1).detail.includes(record.receipt.worker));
- assert.equal((await h.app.mails()).length, 1);
  // A broken route is caught and said plainly, and cleanup still removes what was created.
  broken = true;
  const failed = await run();
@@ -574,9 +576,6 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.deepEqual(seen, []);
  // A seed with no declaration gets the generic checks and says so, both in --json and human output.
  await writeFile(join(h.root, 'OPERATIONS.json'), JSON.stringify({ ...JSON.parse(await readFile(join(h.root, 'OPERATIONS.json'), 'utf8')), smoke: undefined }));
- const plainUnverified = await run();
- assert.deepEqual([plainUnverified.exit, plainUnverified.result.coreJob.declared], [1, false]);
- await h.db.prepare("UPDATE oa_operators SET email='owner@example.com' WHERE role='owner'").run();
  const plain = await run('--company-name', 'Fixture Co');
  assert.deepEqual([plain.exit, plain.result.ok, plain.result.coreJob.declared, plain.result.coreJob.ran], [0, true, false, false]);
  assert.deepEqual(plain.result.ran, ['health', 'signed-out entry', 'company name', 'owner mail']);
@@ -601,6 +600,17 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal(notRunExit, 0);
  assert.match(notRunLines.join(''), /Smoke had no failures but did not run company name/);
  assert.doesNotMatch(notRunLines.join(''), /Smoke passed/);
+ const beforeChange = (await h.app.mails()).length;
+ await h.db.prepare("UPDATE oa_operators SET email='member-reassigned@example.com' WHERE role='owner'").run();
+ const changed = await run();
+ assert.equal(changed.exit, 1, 'the changed address has no matching verified claim');
+ assert.ok(changed.result.checks.at(-1).detail.includes(record.receipt.worker));
+ assert.equal((await h.app.mails()).length, beforeChange);
+ const plainUnverified = await run();
+ assert.deepEqual([plainUnverified.exit, plainUnverified.result.coreJob.declared], [1, false]);
+ await h.db.prepare("UPDATE oa_operators SET email='owner@example.com' WHERE role='owner'").run();
+ assert.equal((await run()).exit, 1, 'returning to the old address requires fresh local verification');
+ assert.equal((await h.app.mails()).length, beforeChange);
  // With no declared operation and no applicable generic checks, smoke fails saying the seed declares no smoke.
  const emptyLines = [];
  const empty = await smokeCommand(await resolveProject(h.root), { environment: 'production', json: false }, { human: line => emptyLines.push(line) }, { fetch, genericChecks: false });
