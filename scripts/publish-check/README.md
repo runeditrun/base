@@ -23,6 +23,13 @@ clone and includes its message in the same full source scan. `annotationInspecti
 is the staged annotation subset of that result; no second history walk is needed.
 `gitleaks.py` runs the pinned scanner in git, directory and stdin modes and keeps
 its report private until translating it into the value-free v3 envelope.
+With a fetched public base, Git patch and commit-message inspection use the
+selected revision minus the fetched branch and tag ancestry. `delta_blobs.py`
+also gives Gitleaks the complete changed blobs, including intermediate files
+without a text patch. Each hit is classified against its originating tree.
+`tree_delta.py` compares candidate entries with the public branch tip and
+rechecks policy that depends on tree context. `public_history.py` retains
+the public history completeness checks and batches known-environment checks.
 Hexadecimal credential assignments also use a Gitleaks rule without generic
 entropy or English stopword filters. Both assignment rules go through the same
 location-bound Source/module identity classification; provider and environment findings
