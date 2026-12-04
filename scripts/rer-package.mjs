@@ -25,7 +25,7 @@ const npmControlFiles = new Set(['.gitignore', '.npmignore', '.npmrc']);
 // The dispatcher's portable sources, its one onboarding copy at the package's
 // own (Base) layout, and the global launcher. Test sources are excluded.
 export async function packageFiles(base) {
- const files = [...await inventory(base), ...await inventory(base, ['onboarding']), ...await inventory(base, ['global'])];
+ const files = [...await inventory(base), ...await inventory(base, ['onboarding']), ...await inventory(base, ['global']), 'patches/miniflare@5.20260907.0-alpha.patch'];
  return [...new Set(files)].filter(path => path !== manifestPath && path !== installerPath && !npmControlFiles.has(path.split('/').pop())).sort();
 }
 

@@ -170,6 +170,8 @@ export async function siteCommand(project, options, store, signal, out) {
 export async function devSite(project, store, signal, { host, port }) {
  const built = await buildSite(project, store, signal);
  const { sitePreview } = await import('./site-preview.mjs');
- return { ...await sitePreview(built.folder, { host, ports: Array.from({ length: 50 }, (_, index) => port + 1 + index).filter(value => value <= 65535) }), folder: relative(project.root, built.folder) };
+ const { localPorts } = await shared('local-ports.mjs');
+ const assigned = localPorts();
+ return { ...await sitePreview(built.folder, { host, ports: assigned ? [assigned.site] : Array.from({ length: 50 }, (_, index) => port + 1 + index).filter(value => value <= 65535) }), folder: relative(project.root, built.folder) };
 }
 

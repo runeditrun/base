@@ -1,3 +1,4 @@
+import { localPorts } from './local-ports.mjs';
 import { rerInvocation } from './rer-invocation.mjs';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
@@ -46,7 +47,7 @@ async function chooseOrigin(context, hooks) {
  }
  const host = context.store?.host ?? '127.0.0.1';
  if (!['127.0.0.1', 'localhost', '::1'].includes(host)) throw new Error(`The seed adapter declares host ${JSON.stringify(String(host)).slice(0, 80)}; it must be exactly 127.0.0.1, localhost or ::1.`);
- return `http://${host === '::1' ? '[::1]' : host}:${await freePort(host)}`;
+ return `http://${host === '::1' ? '[::1]' : host}:${localPorts()?.public ?? await freePort(host)}`;
 }
 
 async function readSettings(root, { file = '.dev.vars', format = 'dotenv' }) {

@@ -2,6 +2,7 @@ import { createServer } from 'node:net';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { shared } from './shared.mjs';
 import { trafficProxy } from './server-proxy.mjs';
 
 // All public serving, including setup's bounded runtime, uses this listener.
@@ -10,9 +11,12 @@ import { trafficProxy } from './server-proxy.mjs';
 // In door mode (`door`) the listener is 127.0.0.1 on a port the OS assigns,
 // and only the machine's front door reaches it.
 export async function runtimeFrontDoor({ host, port, activity, door, devKey, origin, ownerEntry }) {
- let runtimePort = await runtimeLoopbackPort(port);
+ const { localPorts } = await shared('local-ports.mjs');
+ const assigned = localPorts();
+ if (assigned && port !== assigned.public) throw Error(`Use the assigned public port ${assigned.public}.`);
+ let runtimePort = assigned?.runtime ?? await runtimeLoopbackPort(port);
  const observer = activity ?? { begin: () => () => {}, touch: () => {} };
- const proxy = await trafficProxy({ host, port, target: runtimePort, activity: observer, door, devKey, origin, ownerEntry });
+ const proxy = await trafficProxy({ host, port, target: assigned ? undefined : runtimePort, activity: observer, door, devKey, origin, ownerEntry });
  return { ...proxy, get runtimePort(){return runtimePort;}, setRuntimePort(port){runtimePort=port;proxy.setTarget(port);} };
 }
 

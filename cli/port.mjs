@@ -64,6 +64,8 @@ export async function busyPortMessage({ port, host, root, saved, env = process.e
  const { inspectionContext, uncheckedInspection } = await shared('process-diagnostics.mjs');
  context ??= inspectionContext();
  const holder = await portHolder(port, host, root, env, context, listener).catch(error => { if (!uncheckedInspection(error)) throw error; });
+ const { localPorts } = await shared('local-ports.mjs');
+ if (localPorts(env)) return `Assigned port ${port} is in use on ${host}. Stop its owner or assign this tool a free RER_LOCAL_PORTS block.`;
  // Let the OS select and prove the recovery port by binding it. Optional
  // ownership inspection must never consume the budget for this instruction.
  const socket = createServer();
