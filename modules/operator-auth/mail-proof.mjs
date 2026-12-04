@@ -27,9 +27,9 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
   const { RER_DEPLOY_FINGERPRINT: fingerprint, RER_VERSION: { id: versionId }, RER_DEPLOY_VERSION: version } = deployment;
   const mode = deliveryMode(deployment);
   const provider = deployment.MAIL_PROVIDER?.trim();
-  // 'none': this Worker sends no real mail (a demo, or no provider). 'unverifiable': it sends
-  // mail, but not through a sender the proof can confirm, so smoke fails and names the Worker.
-  const configured = deployment.RER_DEMO === '1' || !provider || ['none', 'development'].includes(provider) ? 'none'
+  // Only an explicit non-delivering mode can skip the send. An incomplete
+  // production binding must stay visible to the checkout running smoke.
+  const configured = deployment.RER_DEMO === '1' || ['none', 'development'].includes(provider) ? 'none'
     : mode && mailSender && config.MAIL_FROM ? 'available' : 'unverifiable';
   // Older smoke clients cannot read a production relay receipt. They must stop before sending.
   const availability = request => configured === 'available' && mode === 'rer' && request.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL
