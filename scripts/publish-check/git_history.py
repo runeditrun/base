@@ -41,8 +41,9 @@ class History:
         self.revisions = [self.commit, *public_revisions] if public_base else ['--all', self.commit]
         from history_hydration import prepare
         self.hydration = prepare(self)
-        self.commits = self.run('rev-list', *self.revisions).decode().splitlines()
         self.public_commits = set(self.run('rev-list', *public_revisions).decode().splitlines()) if public_base else set()
+        self.candidate_revisions = [self.commit, '--not', *public_revisions] if public_base else self.revisions
+        self.commits = self.run('rev-list', *self.candidate_revisions).decode().splitlines()
         self.trees = {}
         self.tree_ids = dict(line.split() for line in self.run('log', '--format=%H %T', *self.revisions).decode().splitlines())
         self.reader = subprocess.Popen(['git', '-C', self.repo, 'cat-file', '--batch'],
@@ -57,12 +58,6 @@ class History:
             return result.stdout
         except (OSError, subprocess.TimeoutExpired):
             raise InspectionError('history.git-unavailable') from None
-
-    def public_objects(self):
-        if self.public_commit is None:
-            return set()
-        listing = self.run('rev-list', '--objects', *self.public_revisions)
-        return {line.split(b' ', 1)[0].decode() for line in listing.splitlines()}
 
     def commit_tree(self, commit):
         known = getattr(self, 'tree_ids', {}).get(commit)
@@ -87,39 +82,55 @@ class History:
     def root_entries(self, commit):
         return self.entries(commit, False)
 
-    def blob(self, oid):
+    def read_object(self, oid, kind):
         if not oid or any(c not in '0123456789abcdef' for c in oid):
             raise InspectionError('history.invalid-object')
         self.reader.stdin.write(oid.encode() + b'\n')
         self.reader.stdin.flush()
         header = self.reader.stdout.readline().split()
-        if len(header) != 3 or header[1] != b'blob':
+        if len(header) == 3 and header[:2] == [oid.encode(), kind]:
+            size = int(header[2])
+            data = self.reader.stdout.read(size)
+            if len(data) == size and self.reader.stdout.read(1) == b'\n':
+                return data
+        if kind == b'blob':
             from history_hydration import missing_blob
             raise missing_blob(self, oid)
-        size = int(header[2])
-        data = self.reader.stdout.read(size)
-        if len(data) != size or self.reader.stdout.read(1) != b'\n':
-            from history_hydration import missing_blob
-            raise missing_blob(self, oid)
-        return data
+        raise InspectionError('history.git-failed')
+
+    def blob(self, oid):
+        return self.read_object(oid, b'blob')
 
     def selected(self, path):
         entry = next((e for e in self.entries(self.commit) if e['path'] == path), None)
         return self.blob(entry['oid']) if entry and entry['kind'] == 'blob' else None
 
-    def messages(self):
-        records = self.run('log', '-z', '--format=%H%x00%B', *self.revisions).split(b'\0')
-        for index in range(0, len(records) - 1, 2):
-            if records[index]:
-                yield 'commit', records[index].decode().strip(), records[index + 1]
+    def messages(self, include_public=False):
+        for commit in self.commits:
+            yield 'commit', commit, self.read_object(commit, b'commit').partition(b'\n\n')[2]
+        if include_public:
+            for commit in sorted(self.public_commits):
+                yield 'commit', commit, self.read_object(commit, b'commit').partition(b'\n\n')[2]
+
         seen = set()
-        for record in self.run('for-each-ref', '--format=%(objecttype) %(objectname)', 'refs/tags',
-                               'refs/publish-check/public/tags').splitlines():
-            kind, oid = record.decode().split()
-            if kind == 'tag' and oid not in seen:
-                seen.add(oid)
-                raw = self.run('cat-file', 'tag', oid)
-                yield 'tag', oid, raw.partition(b'\n\n')[2]
+        # Walk the fetched annotations first. An annotation inside a tag of
+        # tags has the same public status as the outer published tag.
+        for namespace in ('refs/publish-check/public/tags', 'refs/tags'):
+            published = self.public_commit is not None and namespace != 'refs/tags'
+            for record in self.run('for-each-ref', '--format=%(objecttype) %(objectname)', namespace).splitlines():
+                kind, oid = record.decode().split()
+                while kind == 'tag' and oid not in seen:
+                    seen.add(oid)
+                    raw = self.read_object(oid, b'tag')
+                    header, _, message = raw.partition(b'\n\n')
+                    if published:
+                        self.public_tags.add(oid)
+                    if not published or include_public:
+                        yield 'tag', oid, message
+                    target, typ = header.split(b'\n', 2)[:2]
+                    if not target.startswith(b'object ') or not typ.startswith(b'type '):
+                        raise InspectionError('history.invalid-object')
+                    oid, kind = target[7:].decode(), typ[5:].decode()
 
     def close(self):
         if self.reader:

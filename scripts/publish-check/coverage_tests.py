@@ -255,6 +255,24 @@ class HygieneTests(RepositoryFixture, unittest.TestCase):
         self.assertEqual({(finding['path'], finding['rule']) for finding in report['findings']},
                          {('GUIDE.md', 'hygiene.github-missing'), ('PROSE.md', 'hygiene.github-missing')})
 
+        # Removing the local target exposes a formerly local reference in an
+        # unchanged public README, even if the target is restored at the tip.
+        self.write('README.md', 'See `sample-owner/guide`.')
+        self.write('sample-owner/guide', 'Public documentation')
+        self.commit()
+        with tempfile.TemporaryDirectory() as directory:
+            public = Path(directory) / 'public.git'
+            subprocess.run(['git', 'clone', '-q', '--bare', str(self.repo), public], check=True)
+            self.git('rm', '-q', 'sample-owner/guide')
+            middle = self.commit()
+            self.write('sample-owner/guide', 'Public documentation')
+            self.commit()
+            with resolving('private') as asked:
+                report = self.report(public_base=public.as_uri() + '#main')
+            self.assertEqual(asked, {'sample-owner/guide'})
+            self.assertEqual([(f['path'], f['commit'], f['scope']) for f in report['findings']],
+                             [('README.md', middle, 'newly-public')])
+
     def test_intended_public_references_do_not_allow_other_private_or_missing_repositories(self):
         from publication_config import intended_public_repositories
         intended = sorted(intended_public_repositories())

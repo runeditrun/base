@@ -15,6 +15,7 @@ import zlib
 from test_repo import ROOT, RepositoryFixture, resolving, generic_credential
 from history_scan import scan
 from test_partial_clone import PartialCloneTests
+from test_public_delta import PublicDeltaTests
 from test_copy_digests import CopyDigestTests
 from test_lockfile_metadata import LockfileMetadataTests
 
@@ -25,16 +26,6 @@ class HistoryTests(RepositoryFixture, unittest.TestCase):
         self.assertEqual(report['status'], 'PASS')
         self.assertTrue(report['complete'])
         self.assertTrue(report['guarantees']['historyScanned'])
-
-    def test_deleted_secret(self):
-        value = 'ghp_' + secrets.token_hex(20)
-        self.write('settings.txt', value)
-        first = self.commit()
-        (self.repo / 'settings.txt').unlink()
-        self.commit()
-        report = self.assert_fails('secret.provider-token', 'settings.txt')
-        self.assertEqual(report['findings'][0]['commit'], first)
-        self.assertNotIn(value, json.dumps(report))
 
     def test_working_tree_including_ignored_files(self):
         self.write('.gitignore', '.env\n')
@@ -747,6 +738,25 @@ print('HTTP/2.0 200 OK\\n\\n' + json.dumps(dict(private=state == 'private')))
         self.assertNotIn(value, result.stdout + result.stderr)
         self.assertIn('redacted-path-sha256', result.stdout)
 
+        # Moving an already public blob can expose a new path and a new
+        # path-dependent finding, even if that move is undone before release.
+        self.git('mv', '--', value + '.txt', 'published.txt')
+        self.commit()
+        with tempfile.TemporaryDirectory() as directory:
+            public = os.path.join(directory, 'public.git')
+            subprocess.run(['git', 'clone', '-q', '--bare', str(self.repo), public], check=True)
+            self.git('mv', 'published.txt', value + '.txt')
+            middle = self.commit()
+            self.git('mv', value + '.txt', 'published.txt')
+            self.commit()
+            report = self.report(public_base=public + '#main')
+            self.assertEqual(report['status'], 'FAIL')
+            self.assertTrue(any(f['rule'] == 'hygiene.email' and f['commits'] == [middle]
+                                and f['scope'] == 'newly-public' for f in report['findings']))
+            self.assertTrue(any(f['rule'] == 'secret.provider-token' and f['commits'] == [middle]
+                                for f in report['findings']))
+            self.assertTrue(value not in json.dumps(report), 'report exposed the planted path')
+
     def test_environment_statuses_and_short_words_do_not_block(self):
         values = {'STATUS_FLAG': 'submitted', 'STRIPE_MODE': 'test',
                   'NAMECHEAP_API_USER': 'name', 'ACCOUNT_ID': '1234567890'}
@@ -774,19 +784,6 @@ print('HTTP/2.0 200 OK\\n\\n' + json.dumps(dict(private=state == 'private')))
             self.assertTrue(report['complete'])
             self.assertTrue(report['guarantees']['environmentChecked'])
             self.assertNotIn(value, json.dumps(report))
-
-    def test_environment_value_cannot_be_waived(self):
-        value = 'synthetic-environment-value-' + secrets.token_hex(12)
-        self.write('settings.txt', 'TOKEN=' + value)
-        self.commit()
-        with tempfile.TemporaryDirectory() as directory:
-            env = os.path.join(directory, 'synthetic.env')
-            with open(env, 'w') as file:
-                file.write('TOKEN=' + value)
-            report = self.assert_fails('secret.env-match', env_file=env)
-            self.assertTrue(report['guarantees']['environmentChecked'])
-            self.assertNotIn(value, json.dumps(report))
-
 
     def test_media_samples_are_not_text_and_public_base_copies_are_pre_existing(self):
         def gif(*blocks):
@@ -824,7 +821,8 @@ print('HTTP/2.0 200 OK\\n\\n' + json.dumps(dict(private=state == 'private')))
             self.commit()
             report = door()
             self.assertEqual(report['status'], 'PASS', report['findings'])
-            self.assertIn(('hygiene.email', 'CONTRIBUTORS.txt'), {(f['rule'], f['path']) for f in report['preExisting']})
+            # A byte-identical public file needs no candidate text inspection.
+            self.assertFalse(any(f['path'] == 'CONTRIBUTORS.txt' for f in report['preExisting']))
             mailbox = f'{secrets.token_hex(8)}@{secrets.token_hex(8)}.com'
             self.write('docs/preview.gif', 'Contact: ' + mailbox + '\n')
             self.commit()

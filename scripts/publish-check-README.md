@@ -208,13 +208,26 @@ parity are not covered.
 
 An explicit `--public-base` is fetched with system Git into
 `refs/publish-check/public/base`, with published tags fetched into
-`refs/publish-check/public/tags/`. It scopes the history scan to the selected
-release and public branch/tag ancestry. Exact public tag annotations and
-already-public commit messages, including the selected commit's message, move to
-`preExisting`. Historical already-public findings move to
-`preExisting`, and so does a selected-tree or working-tree file byte-identical
-to the same path at the public base's tip; other selected-tree and working-tree
-findings and every known environment match still block. A newly public historical missing licence is a warning only when
+`refs/publish-check/public/tags/`. The scanner inspects every commit reachable
+from the release outside that fetched ancestry, including merge parents,
+intermediate messages and files removed before the tip. Local tag annotations
+and the staged release annotation are checked unless their exact objects are
+already public. The selected tree and actual working files are compared with
+the public branch tip by path, mode and content. A rename or copy to a new path
+is inspected even when its blob is already public. Changes to applicable
+same-tree policy inputs also trigger inspection of unchanged content.
+
+Already-public text findings can be absent from the report. Inherited SEC-3
+lines still appear in `preExisting`. Public history is checked for missing
+objects, submodules, LFS pointers and invalid project identities. Known
+environment matches still block in public files, paths and messages.
+`history.commits` counts commits in the candidate range, `history.trees`
+counts distinct candidate and selected root trees, and `history.blobs` counts
+distinct Git blobs inspected for candidate text policy. `preExistingCommits`
+lists the public ancestry and `publicBlobsChecked` counts its distinct blobs
+checked for completeness and eligible environment values. The native directory
+pass still covers the working tree, including untracked and ignored files.
+A newly public historical missing licence is a warning only when
 the selected licence passes. No checkout, history rewrite, visibility change or
 push occurs. The command scans local available history; it does not inventory
 unreachable objects or reflogs.
