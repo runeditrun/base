@@ -18,7 +18,7 @@ import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { importDoorSource, ownerPairingInputs, ownerPairingSettings } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource, importDoorValue, ownerPairingInputs, ownerPairingSettings } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -193,6 +193,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const declared = entries(declaration,'secrets');
   const pairing = ownerPairingInputs(env, declared);
   const vars = {...(declaration.vars ?? {}), ...pairing.vars};
+  if (Object.hasOwn(vars,importDoor)) importDoorValue(vars[importDoor]);
   for (const name of Object.keys(publicDefaults)) if (!Object.hasOwn(pairing.vars,name) && declared.some(item => item.binding === name)) delete vars[name];
   const origin = publicOrigin(declaration, env);
   if (declaration.originVar !== undefined) {

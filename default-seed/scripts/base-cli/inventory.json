@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.ge9ebaa51",
+  "cliVersion": "0.2.190-dev.gfa635fb5",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3195,7 +3195,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "562d3435fcd2b32156940bbecac3c680b2d76162197954f40b63726bd7bb9870"
+      "sha256": "c73b26829f7eba532115083370e178652231a75449d62426805abe5ceecbde69"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3271,7 +3271,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "2e3d78342c409a10d475d3850b3e016cb91ccb496e5a9fb17a2d234746762f16"
+      "sha256": "11aa208bd6a053ec127c8f50a31d09d057e9df9b8b4d76109a6a0cfa8832e833"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "1b48af67187bff5a59a66327321befb8cc8267bd349c496563c427942f484ba9"
+      "sha256": "e6308b435e60e69eacc1da2115b33a3835ea822118d48b767d2bd6e5b9d66250"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",
