@@ -53,68 +53,70 @@ async function installed(t) {
   return {cf, statePath, first, common, update};
 }
 
-test('an installed Worker updates to one exact version, puts it back on the same D1, and its record still proves the serving Worker', async t => {
-  const {cf, statePath, first, common, update} = await installed(t);
-  const prepared = [];
-  const receipt = await update('fp-next-0002', {prepare:async served => prepared.push(served.versionId)});
-  assert.deepEqual(prepared, [first]);
-  assert.equal(cf.deployments.length, 2);
-  assert.notEqual(receipt.provider.versionId, first);
-  assert.equal(receipt.previous.provider.versionId, first);
-  assert.equal(receipt.source.sha, '2'.repeat(40));
-  const state = await readOwnerState(statePath, target);
-  assert.equal(state.versionUpdate, undefined);
-  // The custody check rer signin and later deploys run accepts the serving Worker.
-  assert.equal((await checkWorkerIdentity(cf.api, worker, state, async () => {})).versionId, receipt.provider.versionId);
+test('an existing installation updates in place, settles interruptions, puts back on the same D1 and refuses another installation', async t => {
+  await t.test('an installed Worker updates to one exact version, puts it back on the same D1, and its record still proves the serving Worker', async t => {
+    const {cf, statePath, first, common, update} = await installed(t);
+    const prepared = [];
+    const receipt = await update('fp-next-0002', {prepare:async served => prepared.push(served.versionId)});
+    assert.deepEqual(prepared, [first]);
+    assert.equal(cf.deployments.length, 2);
+    assert.notEqual(receipt.provider.versionId, first);
+    assert.equal(receipt.previous.provider.versionId, first);
+    assert.equal(receipt.source.sha, '2'.repeat(40));
+    const state = await readOwnerState(statePath, target);
+    assert.equal(state.versionUpdate, undefined);
+    // The custody check rer signin and later deploys run accepts the serving Worker.
+    assert.equal((await checkWorkerIdentity(cf.api, worker, state, async () => {})).versionId, receipt.provider.versionId);
 
-  const back = await nativePutBack(common);
-  assert.equal(back.provider.versionId, first);
-  assert.notEqual(back.provider.deploymentId, receipt.previous.provider.deploymentId);
-  assert.equal(back.source.sha, '1'.repeat(40));
-  assert.equal(back.previous.provider.versionId, receipt.provider.versionId);
-  assert.deepEqual(cf.writes.map(body => body.versions), [[{version_id:receipt.provider.versionId, percentage:100}], [{version_id:first, percentage:100}]]);
-  const after = await readOwnerState(statePath, target);
-  assert.equal((await checkWorkerIdentity(cf.api, worker, after, async () => {})).versionId, first);
-});
+    const back = await nativePutBack(common);
+    assert.equal(back.provider.versionId, first);
+    assert.notEqual(back.provider.deploymentId, receipt.previous.provider.deploymentId);
+    assert.equal(back.source.sha, '1'.repeat(40));
+    assert.equal(back.previous.provider.versionId, receipt.provider.versionId);
+    assert.deepEqual(cf.writes.map(body => body.versions), [[{version_id:receipt.provider.versionId, percentage:100}], [{version_id:first, percentage:100}]]);
+    const after = await readOwnerState(statePath, target);
+    assert.equal((await checkWorkerIdentity(cf.api, worker, after, async () => {})).versionId, first);
+  });
 
-test('an interrupted update is settled by the next run: an activation that landed is recorded, one that did not starts again', async t => {
-  const {cf, statePath, first, update} = await installed(t);
-  // The activation lands, its response is lost and the readback is refused: the run stops.
-  cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
-  await assert.rejects(update('fp-next-0002'), /injected/);
-  const journal = (await readOwnerState(statePath, target)).versionUpdate;
-  assert.equal(journal.previous.provider.versionId, first);
-  const serving = cf.deployments[0].versions[0].version_id;
-  assert.equal(journal.versionId, serving);
-  // Rerun with the same build: the landed activation is adopted; nothing new is uploaded or activated.
-  const uploads = cf.versions.size, writes = cf.writes.length;
-  const adopted = await update('fp-next-0002');
-  assert.equal(adopted.unchanged, true);
-  assert.equal(adopted.provider.versionId, serving);
-  assert.equal(cf.versions.size, uploads);
-  assert.equal(cf.writes.length, writes);
+  await t.test('an interrupted update is settled by the next run: an activation that landed is recorded, one that did not starts again', async t => {
+    const {cf, statePath, first, update} = await installed(t);
+    // The activation lands, its response is lost and the readback is refused: the run stops.
+    cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
+    await assert.rejects(update('fp-next-0002'), /injected/);
+    const journal = (await readOwnerState(statePath, target)).versionUpdate;
+    assert.equal(journal.previous.provider.versionId, first);
+    const serving = cf.deployments[0].versions[0].version_id;
+    assert.equal(journal.versionId, serving);
+    // Rerun with the same build: the landed activation is adopted; nothing new is uploaded or activated.
+    const uploads = cf.versions.size, writes = cf.writes.length;
+    const adopted = await update('fp-next-0002');
+    assert.equal(adopted.unchanged, true);
+    assert.equal(adopted.provider.versionId, serving);
+    assert.equal(cf.versions.size, uploads);
+    assert.equal(cf.writes.length, writes);
 
-  // Stopped after the upload, before activation: the next run starts from the version that serves.
-  await assert.rejects(update('fp-third-0003', {upload:async () => { cf.version('fp-third-0003'); throw new Error('stopped'); }}), /stopped/);
-  assert.equal(cf.deployments[0].versions[0].version_id, serving);
-  const done = await update('fp-third-0003');
-  assert.equal(done.previous.provider.versionId, serving);
-  assert.equal(cf.deployments[0].versions[0].version_id, done.provider.versionId);
-});
+    // Stopped after the upload, before activation: the next run starts from the version that serves.
+    await assert.rejects(update('fp-third-0003', {upload:async () => { cf.version('fp-third-0003'); throw new Error('stopped'); }}), /stopped/);
+    assert.equal(cf.deployments[0].versions[0].version_id, serving);
+    const done = await update('fp-third-0003');
+    assert.equal(done.previous.provider.versionId, serving);
+    assert.equal(cf.deployments[0].versions[0].version_id, done.provider.versionId);
+  });
 
-test('a Worker this record did not deploy, or a version on another D1, is refused before any write', async t => {
-  const {cf, statePath, update, common} = await installed(t);
-  const stranger = cf.version('fp-other-9999'); cf.deploy(stranger);
-  const before = await readFile(statePath, 'utf8'), uploads = cf.versions.size;
-  await assert.rejects(update('fp-next-0002'), error => error.code === 'owned-resource-replaced');
-  await assert.rejects(nativePutBack(common), error => error.code === 'owned-resource-replaced');
-  assert.equal(await readFile(statePath, 'utf8'), before);
-  assert.equal(cf.versions.size, uploads);
+  await t.test('a Worker this record did not deploy, or a version on another D1, is refused before any write', async t => {
+    const {cf, statePath, update, common} = await installed(t);
+    const stranger = cf.version('fp-other-9999'); cf.deploy(stranger);
+    const before = await readFile(statePath, 'utf8'), uploads = cf.versions.size;
+    await assert.rejects(update('fp-next-0002'), error => error.code === 'owned-resource-replaced');
+    await assert.rejects(nativePutBack(common), error => error.code === 'owned-resource-replaced');
+    assert.equal(await readFile(statePath, 'utf8'), before);
+    assert.equal(cf.versions.size, uploads);
 
-  const fresh = await installed(t);
-  await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
-  assert.equal(fresh.cf.writes.length, 0);
-  await assert.rejects(nativePutBack(fresh.common), error => error.code === 'no-recorded-version');
-  await writeFile(fresh.statePath, '{}');
-  await assert.rejects(fresh.update('fp-next-0002'), /invalid-owner-state/);
+    const fresh = await installed(t);
+    await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
+    assert.equal(fresh.cf.writes.length, 0);
+    await assert.rejects(nativePutBack(fresh.common), error => error.code === 'no-recorded-version');
+    await writeFile(fresh.statePath, '{}');
+    await assert.rejects(fresh.update('fp-next-0002'), /invalid-owner-state/);
+  });
 });
