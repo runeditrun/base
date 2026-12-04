@@ -26,6 +26,7 @@ import { legacyEmptyGuards, legacyAuditStatements, requireLegacyEmpty } from './
 import { checkReferences } from './references.mjs';
 import { rebuildDerivedStatements } from './derived.mjs';
 import { restoredStaffHold, withTriggers } from './restored-staff.mjs';
+import { sealedRowsToReopen, unverifySealedColumns } from './installation-seals.mjs';
 const acceptedUpgrade=(config,manifest)=>manifest.migrationLedger?.origin==='d1_migrations'?undefined:config.acceptedSchemas[manifest.schema];
 // ledgers: the rows of each migration ledger table the archive carries, as the
 // caller read them from it ({table:rows}); uploadPart binds them to its parts.
@@ -215,6 +216,9 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     const read=async table=>{insist(row.metadata.copies[table],'staged_table:'+table);const target=row.metadata.targets.find(t=>t.name===table);return (await readCopy(db,target,row.metadata.copies[table],0,row.metadata.manifest.tables.find(t=>t.name===table)?.count??0)).map(x=>x.row);};
     insist(await config.validateStaged({db,tables:{...row.metadata.copies},read,manifest})!==false,'staged_validation');
   }
+  // Restored ciphertext from another installation-key era is kept and named.
+  const reopen=await sealedRowsToReopen(db,row.metadata.targets,row.metadata.copies);
+  if(reopen.length)row.metadata.installationKeyReopen=reopen;else delete row.metadata.installationKeyReopen;
   row.phase='applying';
   await db.batch([guard(db,'(SELECT import_job FROM rer_portability_state WHERE id=1)=?',id),db.prepare('UPDATE rer_portability_state SET applying=1 WHERE id=1'),save(db,row),db.prepare('DELETE FROM rer_portability_guard')]);
   // Grouped objects often share a part. Keep one immutable part during this
@@ -244,7 +248,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
       ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...retire,
-      ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),save(db,row),...replayStatements(db,row),
+      ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),...unverifySealedColumns(db,reopen),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
       // Publication and removal of this import's scratch commit together. A lost
       // acknowledgement still finds a complete job with no staging left behind.
@@ -265,7 +269,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
 // Upload receipts stay idempotent; the status door exposes the moving lease.
 export async function importStatus(context,id,{includeLease=true}={}) {
   const row=await job(context.db,id,'import');return {id,kind:'import',phase:row.phase,completed:row.completed,total:row.metadata.manifest.partCount,...(includeLease?await importLeaseStatus(context.db,row):{}),
-    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{})};
+    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{}),...(row.phase==='complete'&&row.metadata.installationKeyReopen?{installationKeyReopen:row.metadata.installationKeyReopen}:{})};
 }
 export async function activeImport(context,actor='direct') {
   const id=(await state(context.db)).import_job;

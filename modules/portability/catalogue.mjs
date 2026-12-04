@@ -2,6 +2,7 @@ import { all, insist, quote, PortabilityError } from './storage.mjs';
 import { canonicalJson, base64, unbase64, utf8 } from './hash.mjs';
 import { schemaIdentityOf } from './schema-identity.mjs';
 import { platformTables, platformTable, identifier, matches } from './bookkeeping.mjs';
+import { sealGuardObject } from './installation-seals.mjs';
 /** Platform bookkeeping is mandatory; operator identity remains a seed choice. */
 export const excludedTables=Object.freeze([...platformTables,'oa_%','oc_owner_claims','oc_idp_grants']);
 const fields=['product','excludeTables','includeTables','derivedTables','secretColumns','exportRow','importSafety','importRow','replaceableTables','requiredConfiguration','validateStaged','restoredStaffAdmission','acceptedSchemas','buckets','extraPayloads','partBytes'];
@@ -76,7 +77,8 @@ function archivedInventory({objects:input,kinds},config) {
   objects.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:a.type<b.type?-1:a.type>b.type?1:0);
   // Row exclusions never erase behavioral schema evidence, even for objects
   // attached to excluded tables. Only literal engine-internal names are exempt.
-  const schemaObjects=objects.filter(x=>['index','view','trigger'].includes(x.type)).map(({name,type,tbl_name,sql})=>({name,type,table:tbl_name,sql}));
+  // Installation-key write fences are installation-local schema; a restore still drops and recreates them as live triggers.
+  const schemaObjects=objects.filter(x=>['index','view','trigger'].includes(x.type)).map(({name,type,tbl_name,sql})=>({name,type,table:tbl_name,sql})).filter(object=>!sealGuardObject(object));
   return {objects,kinds,excluded,schemaObjects,entries:objects.filter(x=>x.type==='table' && !excluded.some(y=>y.name===x.name))};
 }
 // The archive schema identity alone, for databases that need not satisfy the policy.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { copyFile } from 'node:fs/promises';
 import { DatabaseSync } from '../../container/adapters/d1-sqlite.mjs';
 import { installationKeyId } from '../../dependencies/sealing.mjs';
 import { ownerDeploy } from '../owner.mjs';
@@ -10,6 +10,7 @@ import { ownerRekey } from '../owner-rekey.mjs';
 import { rotateInstallationKey, reopenInstallationKey } from '../../../cli/deploy-installation-key.mjs';
 import { savedSecrets, saveSecrets } from '../../../cli/deploy-secrets.mjs';
 import { openInstallationValue, sealInstallationValue } from '../../dependencies/installation-seals/index.mjs';
+import { installationSchema, sealedPortability } from './installation-rotation-portability.mjs';
 
 export async function installationRotation(t, setup, base) {
  const current = 'INSTALLATION_KEY', previous = 'INSTALLATION_KEY_PREVIOUS';
@@ -22,8 +23,7 @@ export async function installationRotation(t, setup, base) {
  const root = dirname(args.statePath);
  await saveSecrets(root,'production',{[current]:old});
  const sqlite = state.databases[0].db;
- for (const file of ['dependencies','keys-sealed']) sqlite.exec(await readFile(new URL(`../../dependencies/schema/${file}.sql`,import.meta.url),'utf8'));
- sqlite.exec('CREATE TABLE enrollments(person TEXT PRIMARY KEY,sealed TEXT NOT NULL,used_step INTEGER NOT NULL)');
+ await installationSchema(sqlite);
  const read = person => sqlite.prepare('SELECT sealed FROM enrollments WHERE person=?').get(person).sealed;
  const people = Array.from({length:34},(_,i)=>'person-'+String(i).padStart(2,'0'));
  for (const person of people) {
@@ -33,6 +33,7 @@ export async function installationRotation(t, setup, base) {
  const before = read(people[0]);
  const snapshot = join(root,'prior.sqlite');
  sqlite.prepare('VACUUM INTO ?').run(snapshot);
+ await copyFile(snapshot,join(root,'before-rotation.sqlite'));
  let fault, drops = 0;
  const api = {...args.api, async request(path, options) {
   const updates = options?.body?.batch?.some(s=>s.sql.startsWith('UPDATE "enrollments"'));
@@ -59,7 +60,7 @@ export async function installationRotation(t, setup, base) {
  const rotate = () => rotateInstallationKey({root,environment:'production',declaration,env:{[current]:next},
   owner,report(){},addSecrets(){}});
  for (fault of ['ignored-write','lost-reply','omitted-store','lost-verification','different-store','changed-receipt']) {
-  await assert.rejects(rotate(),/rekey-failed|readback is incomplete|owned-resource-replaced/);
+  await assert.rejects(rotate(),/rekey-failed|readback is incomplete|owned-resource-replaced|registered-installation-seal-missing/);
   assert.equal(drops,0);
   assert.ok((await savedSecrets(root,'production'))[previous] === old);
   assert.ok(state.settings.bindings.some(b=>b.name===previous));
@@ -90,4 +91,6 @@ export async function installationRotation(t, setup, base) {
  const restoredRow = restored.prepare('SELECT sealed,used_step FROM enrollments WHERE person=?').get(people[0]);
  assert.equal(restoredRow.used_step,17);
  assert.ok(await openInstallationValue({[current]:next},store.domain,people[0],restoredRow.sealed) === 'fixture-'+people[0]);
+ await sealedPortability(t,{root,state,owner,declaration,store,people,old,next,snapshot,
+  setFault:value => { fault = value; },drops:() => drops});
 }

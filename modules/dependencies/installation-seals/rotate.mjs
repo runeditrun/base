@@ -9,6 +9,9 @@ async function* pages(db, {table, id, column}) {
  // A SQLite TEXT PRIMARY KEY can admit NULL unless declared NOT NULL.
  if (await db.prepare(`SELECT 1 AS invalid FROM "${table}" WHERE typeof("${id}") <> 'text' LIMIT 1`).first())
   throw new Error('invalid-installation-seal-row');
+ // The write fence admits only TEXT envelopes; a NULL or other value has no key to rotate.
+ if (await db.prepare(`SELECT 1 AS invalid FROM "${table}" WHERE typeof("${column}") <> 'text' LIMIT 1`).first())
+  throw new Error('invalid-installation-seal-value');
  const select = `SELECT "${id}" AS row_id, "${column}" AS envelope FROM "${table}"`;
  const order = ` ORDER BY "${id}" COLLATE BINARY LIMIT ${pageSize}`;
  let cursor;

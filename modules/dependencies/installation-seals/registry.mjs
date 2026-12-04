@@ -10,18 +10,20 @@ async function checkColumn(db, {table, id, column}) {
 
 // Old Workers can finish an in-flight write after the controller has scanned
 // its page. Fence legacy and retired-key envelopes at the actual write boundary.
-function writerGuards(db, {table, column}) {
+// Portability treats exactly these definitions as installation-local objects.
+export function sealGuards({table, column}) {
  const value = `NEW."${column}"`, kid = `substr(${value}, -43)`;
  const guard = `typeof(${value}) <> 'text' OR substr(${value}, -44, 1) <> '.' OR
   length(${value}) - length(replace(${value}, '.', '')) <> 2 OR ${kid} GLOB '*[^A-Za-z0-9_-]*' OR
   EXISTS(SELECT 1 FROM ${retired} WHERE kid=${kid})`;
- return ['INSERT', `UPDATE OF "${column}"`].flatMap((event, i) => {
-  const trigger = `"rer_seal$${table}$${column}$${i}"`;
-  return [db.prepare('DROP TRIGGER IF EXISTS ' + trigger),
-   db.prepare(`CREATE TRIGGER ${trigger} BEFORE ${event} ON "${table}" WHEN ${guard}
-    BEGIN SELECT RAISE(ABORT,'installation-seal-write-refused'); END`)];
+ return ['INSERT', `UPDATE OF "${column}"`].map((event, i) => {
+  const name = `rer_seal$${table}$${column}$${i}`;
+  return {name, table, sql:`CREATE TRIGGER "${name}" BEFORE ${event} ON "${table}" WHEN ${guard}
+    BEGIN SELECT RAISE(ABORT,'installation-seal-write-refused'); END`};
  });
 }
+const writerGuards = (db, store) => sealGuards(store).flatMap(({name, sql}) =>
+ [db.prepare(`DROP TRIGGER IF EXISTS "${name}"`), db.prepare(sql)]);
 
 export async function prepareSealedColumns(db, stores, current, previous) {
  const exists = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(registry).first();

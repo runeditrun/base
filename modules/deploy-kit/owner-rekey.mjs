@@ -66,7 +66,10 @@ export async function ownerRekey({ api, target, statePath, declaration, env, not
     },
    });
    verifiedSealedColumns = await rotateSealedColumns(db, declaration, config, [...retired.values()], api.reserveRekeyRequests);
-  } catch { throw new Error('dependency-rekey-failed'); }
+  } catch (error) {
+   // Name a declared column the controller refuses; other causes stay generic.
+   throw new Error(/^(?:invalid-installation-seal(?:s|-column|-row|-value)|registered-installation-seal-missing)$/.test(error?.message) ? error.message : 'dependency-rekey-failed');
+  }
   await owned();
   return { ok: true, provider: state.receipt.provider, resealed: result.resealed, verifiedSealedColumns, verifiedKeyId: await installationKeyId(config.INSTALLATION_KEY) };
  });

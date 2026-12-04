@@ -1,4 +1,5 @@
 import { rerInvocation } from './shared.mjs';
+import { sealedRowsLine } from '../modules/portability/installation-seals.mjs';
 // Only declared safe replacement values and aggregate counts reach the terminal.
 export function importSummary(details = {}) {
  const { input, tables, target = 'local', objects, captureLog, nextCommand = `${rerInvocation()} setup` } = details;
@@ -6,7 +7,7 @@ export function importSummary(details = {}) {
  const rows = tables.reduce((sum, table) => sum + (Number.isSafeInteger(table?.count) ? table.count : 0), 0);
  return [
   `Restored ${target === 'local' ? 'the local copy' : 'the hosted install'} from ${input}: ${count(tables.length, 'table')}, ${count(rows, 'row')}${Number.isSafeInteger(objects) ? `, ${count(objects, 'file')}` : ''}.`,
-  importSafetySummary(details),
+  importNotices(details),
   staffSummary(details),
   captureLog && `Full output: ${captureLog}`,
   `Next: ${nextCommand}${target === 'local' ? `, then ${rerInvocation()} dev to open the restored app` : ''}.`,
@@ -19,9 +20,13 @@ function staffSummary({ tables, heldStaff }) {
 }
 const count = (value, noun) => `${value.toLocaleString('en-US')} ${noun}${value === 1 ? '' : 's'}`;
 
-export function importSafetySummary({safetyChanges}={}) {
+function importSafetySummary({safetyChanges}={}) {
  if(!safetyChanges?.length)return undefined;
  return safetyChanges.map(({table,column,value,rows})=>
   `${rows.toLocaleString('en-US')} ${table} imported with ${column}=${JSON.stringify(value)}`
  ).join('\n');
+}
+// Row-safety replacements and restored ciphertext from another installation-key era.
+export function importNotices(details={}) {
+ return [importSafetySummary(details),sealedRowsLine(details.installationKeyReopen,rerInvocation())].filter(Boolean).join('\n') || undefined;
 }
