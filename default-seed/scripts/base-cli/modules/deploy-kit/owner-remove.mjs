@@ -1,37 +1,53 @@
 import { pause } from './cancellation.mjs';
 import { checkBucket, requireBucketIdentity, removeOwnedBucket } from './r2-remove.mjs';
 import { rm } from 'node:fs/promises';
-import { assert, hexId, uuid } from './validation.mjs';
+import { assert } from './validation.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
-import { deleteWorker, workerSchedules } from './teardown.mjs';
+import { deleteWorker } from './teardown.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
+import { listRemovalResources, recordedRow, receiptBindings, queueConsumers, removalNamespaces, removalResources } from './removal-inventory.mjs';
 import { query } from './migrations.mjs';
 import { KINDS, readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, workerSettings, checkWorkerIdentity, deploymentIdentity, resourceId, checkResourceIdentity, refuse, settlePendingSecret, unsettledSecret } from './owner.mjs';
 
-const remove = {
-  d1: (api, id) => api.request(`/d1/database/${id}`, {method:'DELETE'}),
-  kv: (api, id) => api.request(`/storage/kv/namespaces/${id}`, {method:'DELETE'}),
-  queues: (api, id) => api.request(`/queues/${id}`, {method:'DELETE'}),
+const resourcePath = {
+  d1:'/d1/database',
+  kv:'/storage/kv/namespaces',
+  queues:'/queues',
 };
 
 /** A resource whose create response was lost (still `pending` in the state file) may be
  * rer's or someone else's. It is removed only under this environment's derived name and
  * once it is confirmed empty: a D1 with no tables or a KV namespace with no keys. R2 always
  * requires a confirmed creation identity. A queue's backlog cannot be read, so an uncertain queue refuses with its own code. */
-async function confirmEmpty(api, worker, kind, name, id, dryRun) {
+async function confirmEmpty(api, worker, kind, name, id, dryRun, signal) {
   if (!name.startsWith(`${worker}-`)) throw refuse('uncertain-resource-create', kind, name);
   if (kind === 'queues') throw refuse('uncertain-resource-unverifiable', kind, name);
   if (kind === 'd1') {
     // D1 exposes its tables through POST /query. Preview uses GETs only.
     if (dryRun) throw refuse('uncertain-resource-unverifiable', kind, name);
-    const [{results}] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name NOT LIKE '~_cf~_%' ESCAPE '~'");
-    if (results.length) throw refuse('uncertain-resource-not-empty', kind, name);
+    const statements = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name NOT LIKE '~_cf~_%' ESCAPE '~'", signal);
+    assert(statements.length === 1, 'd1-query-failed');
+    if (statements[0].results.length) throw refuse('uncertain-resource-not-empty', kind, name);
   }
   if (kind === 'kv') {
-    const keys = await api.request(`/storage/kv/namespaces/${id}/keys?limit=10`);
+    const keys = await api.request(`/storage/kv/namespaces/${id}/keys?limit=10`, {signal});
     assert(Array.isArray(keys), 'invalid-kv-key-list');
     if (keys.length) throw refuse('uncertain-resource-not-empty', kind, name);
   }
+}
+
+async function removeById(api, worker, {kind, name, id, entry}, signal) {
+  const path = `${resourcePath[kind]}/${id}`;
+  let beforeRetry;
+  if (entry.status === 'pending') {
+    beforeRetry = async checkSignal => {
+      const row = await api.request(path, {signal:checkSignal});
+      if (row?.[resourceKinds[kind].key] !== name || resourceId(kind, row) !== id) throw refuse('uncertain-resource-create', kind, name);
+      await confirmEmpty(api, worker, kind, name, id, false, checkSignal);
+    };
+    await beforeRetry(signal);
+  }
+  await api.request(path, {method:'DELETE', signal, beforeRetry});
 }
 
 // The preflight already verified the version and its etag. Send one fresh read of
@@ -56,41 +72,6 @@ async function recheckWorker(api, worker, expected, signal) {
  * the purge and bucket delete. `expectedResources` ({kind: [name]}) names resources a native
  * adapter's own record expects: one present but absent from this state file refuses
  * (`unrecorded-resource`); a name grants no deletion authority. */
-async function queueConsumers(api, queue) {
-  const consumers = await api.list(`/queues/${queue.id}/consumers`, {pagination:'single'});
-  assert(consumers.every(row => hexId(row?.consumer_id)), 'invalid-consumer-id');
-  return consumers;
-}
-
-async function listRemovalResources(api, kind) {
-  const rows = await resourceKinds[kind].list(api);
-  if (kind === 'd1') assert(rows.every(row => typeof row?.name === 'string' && row.name.trim() && uuid(row.uuid)), 'invalid-d1-identity');
-  return rows;
-}
-
-async function removalResources(api, worker, workerPresent, doomed) {
-  const resources = [];
-  if (workerPresent) {
-    resources.push({kind:'worker', name:worker});
-    for (const {cron} of await workerSchedules(api, worker)) resources.push({kind:'cron', name:cron});
-  }
-  // Namespace listing is account-scoped and can outlive the script.
-  for (const row of await api.list('/workers/durable_objects/namespaces')) {
-    assert(typeof row?.script === 'string' && row.script.trim(), 'invalid-durable-object-identity');
-    if (row.script !== worker) continue;
-    assert(hexId(row.id) && typeof row.class === 'string' && row.class.trim(), 'invalid-durable-object-identity');
-    resources.push({kind:'durable-object', name:row.class, id:row.id, ...(!workerPresent ? {status:'residual'} : {})});
-  }
-  for (const {kind, name, id, entry} of doomed) {
-    resources.push({kind, name, ...(kind === 'r2' ? {} : {id}), ...(entry.status === 'pending' ? {status:'pending-create'} : {})});
-    if (kind === 'queues') {
-      for (const consumer of await queueConsumers(api, {id}))
-        resources.push({kind:'queue-consumer', name, id:consumer.consumer_id});
-    }
-  }
-  return resources;
-}
-
 export async function ownerRemove({api: provider, target, statePath, clock, sleep, signal, dryRun = false, expectedResources = {}, onProgress = () => {}}) {
   const api = withSettledLists(withScopeHints(provider),{signal});
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -110,26 +91,39 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         workerIdentity = deploymentIdentity(live);
       } else remaining.delete(`worker:${target.worker}`);
       if (state.pendingSecret) throw unsettledSecret(state);
-      const listed = {}, doomed = [];
+      const listed = new Set(), doomed = [];
+      const inventory = kind => listRemovalResources(api, kind, state.owned[kind], receiptBindings(state, kind));
       for (const kind of KINDS) {
         const expected = expectedResources[kind] ?? [];
-        if (!owned.some(item => item.kind === kind) && !expected.length) continue;
-        listed[kind] = await listRemovalResources(api, kind);
+        if (!owned.some(item => item.kind === kind) && !expected.length && !receiptBindings(state, kind).length) continue;
+        const rows = await inventory(kind);
+        listed.add(kind);
         // A missing creation record never proves the resource is absent or ours.
-        for (const name of expected) if (!state.owned[kind][name] && findResource(listed[kind], kind, name)) throw refuse('unrecorded-resource', kind, name);
+        for (const name of expected) if (!state.owned[kind][name] && findResource(rows, kind, name)) throw refuse('unrecorded-resource', kind, name);
         for (const {name, entry} of owned.filter(item => item.kind === kind)) {
-          if (kind === 'd1') assert(name.trim() && (entry.status === 'pending' || uuid(entry.id)), 'invalid-d1-identity');
-          const row = findResource(listed[kind], kind, name);
+          const row = recordedRow(rows, kind, name, entry);
           if (!row) { remaining.delete(`${kind}:${name}`); continue; }
           if (kind === 'r2') requireBucketIdentity(name, entry);
-          if (entry.status === 'pending') await confirmEmpty(api, target.worker, kind, name, resourceId(kind, row), dryRun);
-          else checkResourceIdentity(kind, name, row, entry);
+          const liveName = row[resourceKinds[kind].key];
+          if (entry.status === 'pending') {
+            if (liveName !== name) throw refuse('uncertain-resource-create', kind, name);
+            await confirmEmpty(api, target.worker, kind, name, resourceId(kind, row), dryRun, signal);
+          } else checkResourceIdentity(kind, name, row, entry);
           if (kind === 'r2' && entry.status === 'created' && entry.id) await checkBucket(api, name, entry);
-          doomed.push({kind, name, entry, id:resourceId(kind, row)});
+          doomed.push({kind, name, liveName, entry, id:resourceId(kind, row)});
         }
       }
-      if (dryRun) return {resources:await removalResources(api, target.worker, Boolean(workerIdentity), doomed)};
-      if (!state.owned.worker && !owned.length) throw new Error('nothing-to-remove');
+      const recordedNamespaces = state.receipt?.durableObjects;
+      const namespaces = await removalNamespaces(api, target.worker, recordedNamespaces);
+      if (dryRun) return {resources:await removalResources(api, target.worker, Boolean(workerIdentity), namespaces, doomed)};
+      if (!state.owned.worker && !owned.length && !state.receipt) throw new Error('nothing-to-remove');
+      // Keep the observed ID through readback and retries, even if a pending
+      // resource is renamed. The pending status still requires proof of emptiness.
+      const pending = doomed.filter(item => item.entry.status === 'pending' && item.entry.id === undefined);
+      if (pending.length) {
+        for (const {entry, id} of pending) entry.id = id;
+        await save();
+      }
       const worker = workerIdentity ? target.worker : null;
       let preparationFailed = false;
       const checkIdentity = async ({signal: checkSignal = signal, retryingDelete = false} = {}) => {
@@ -172,14 +166,16 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         try {
           if (item.kind === 'r2') await removeOwnedBucket(api, item, {signal});
           else {
-            await remove[item.kind](api, item.id, item.name);
+            await removeById(api, target.worker, item, signal);
             if (item.kind === 'queues') await waitForQueueRemoval(api,item,{clock,sleep,signal});
           }
         }
         catch (error) { failed.push({resource:`${item.kind}:${item.name}`, code:error.message, error}); }
       }
-      // Only complete, successful reads prove absence. Keep every unverified
-      // resource recorded even when its DELETE returned success.
+      // Preflight absence is not final evidence. A failed final list leaves
+      // every entry it was meant to verify in the retry record.
+      for (const {kind, name} of owned) remaining.add(`${kind}:${name}`);
+      if (state.owned.worker) remaining.add(`worker:${target.worker}`);
       let readFailure;
       const readback = async read => { try { await read(); } catch (error) { readFailure ??= error; } };
       await readback(async () => {
@@ -188,18 +184,17 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       });
       let namespacesKnown = false;
       await readback(async () => {
-        const namespaces = await api.list('/workers/durable_objects/namespaces');
-        for (const row of namespaces) if (row.script === target.worker) remaining.add(`durable-object:${row.class}`);
+        const surviving = await removalNamespaces(api, target.worker, [...(recordedNamespaces ?? []), ...namespaces]);
+        for (const row of surviving) remaining.add(`durable-object:${row.class}`);
         namespacesKnown = true;
       });
       // Missing namespace readback cannot establish that the Worker's data is gone.
       if (!namespacesKnown && state.owned.worker) remaining.add(`worker:${target.worker}`);
-      for (const kind of KINDS) {
-        if (!listed[kind]) continue;
+      for (const kind of listed) {
         await readback(async () => {
-          const rows = await listRemovalResources(api, kind);
-          for (const {name} of owned.filter(item => item.kind === kind)) {
-            if (findResource(rows, kind, name)) remaining.add(`${kind}:${name}`);
+          const rows = await inventory(kind);
+          for (const {name, entry} of owned.filter(item => item.kind === kind)) {
+            if (recordedRow(rows, kind, name, entry)) remaining.add(`${kind}:${name}`);
             else remaining.delete(`${kind}:${name}`);
           }
         });
@@ -210,13 +205,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         if (!remaining.has(resource)) removed.push(resource);
       }
       if (remaining.size || readFailure) {
-        // Keep proof for every survivor or resource whose absence is unverified.
-        for (const kind of KINDS) for (const name of Object.keys(state.owned[kind])) if (!remaining.has(`${kind}:${name}`)) delete state.owned[kind][name];
-        if (!remaining.has(`worker:${target.worker}`) && ![...remaining].some(name => name.startsWith('durable-object:'))) {
-          state.owned.worker = null; state.receipt = null; delete state.pendingUpload;
-          delete state.ownerClaim; delete state.retiredSecrets;
-        }
-        await writeOwnerState(statePath, state);
+        // Keep the complete receipt until every independent absence check passes.
         if (readFailure) throw readFailure;
         const workerFailure = failed.find(item => item.resource === `worker:${target.worker}` && remaining.has(item.resource));
         if (workerFailure) throw workerFailure.error;
@@ -225,6 +214,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       await rm(statePath, {force:true});
       return {worker:target.worker, removed, remaining:[]};
     } catch (error) {
+      if (error.resource) remaining.add(error.resource);
       error.remaining = [...remaining];
       error.failed = failed.filter(item => remaining.has(item.resource));
       error.removed = removed.filter(resource => !remaining.has(resource));
