@@ -118,6 +118,17 @@ export function withDeployEnvironment(project, options, out, run) {
 async function runWithDeployEnvironment(project, options, out, run) {
  const saved = { ...process.env };
  const { env } = await deployEnvironment({ root: project.root, options, declaration: {} });
+ // An adapter may select its credential mappings from values in --env-file.
+ // Use that selection for redaction as well as for the deployment itself.
+ Object.assign(process.env, env);
+ try { return await runSelectedEnvironment(project, options, out, run, env, saved); }
+ finally {
+  for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
+  Object.assign(process.env, saved);
+ }
+}
+
+async function runSelectedEnvironment(project, options, out, run, env, saved) {
  const { createRedaction } = await shared('redaction.mjs');
  const { declaredSettings, settingKinds, undeclaredNotice } = await import('./deploy-settings.mjs');
  const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
@@ -142,10 +153,6 @@ async function runWithDeployEnvironment(project, options, out, run) {
  Object.assign(process.env, env);
  try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved)); }
  catch (error) { if (typeof error?.message === 'string') error.message = redaction.redact(error.message); throw error; }
- finally {
-  for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
-  Object.assign(process.env, saved);
- }
 }
 
 export function deployAgain(options, command = 'deploy') {

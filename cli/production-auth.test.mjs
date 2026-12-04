@@ -1,3 +1,4 @@
+import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
 import { checkSelectedDeploy } from './fixtures/selected-deploy.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import test from 'node:test';
@@ -547,13 +548,14 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.match(error(await seed.run(['deploy','--dry-run'],2)).message,/deployGuide must be an https URL/);
 });
 
-test('rer deploy resolves deferred mail from the product packaging contract before its custom deploy hook', async t => {
+test('rer deploy checks deferred mail and honors the custom hook’s selected offline inputs', async t => {
  const seed = await portabilityFixture(t, { generated: false });
  // A real product adapter may wrap the shared deploy hook to resolve its own
  // declaration later. The public command must validate its source inputs first.
  const descriptorPath = join(seed.root, 'OPERATIONS.json');
  const descriptor = JSON.parse(await readFile(descriptorPath, 'utf8'));
- await writeFile(join(seed.root, 'product-adapter.mjs'), `import {commandAdapter as seed} from './${descriptor.seedContract.adapter}';
+ const seedAdapter = descriptor.seedContract.adapter;
+ await writeFile(join(seed.root, 'product-adapter.mjs'), `import {commandAdapter as seed} from './${seedAdapter}';
 export const commandAdapter = {...seed, deploy: context => seed.deploy(context)};\n`);
  descriptor.seedContract.adapter = 'product-adapter.mjs';
  await writeFile(descriptorPath, JSON.stringify(descriptor));
@@ -614,6 +616,7 @@ export const commandAdapter = {...seed, deploy: context => seed.deploy(context)}
  assert.match(await error('PRODUCT_MAIL_TOKEN=test-only-provider-credential\n'), /not committed/);
  assert.match(await error('SENDGRID_API_KEY=test-only-provider-credential\n'), /SENDGRID_API_KEY/, 'native key cannot bypass the declared environment mapping');
  await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
+ await checkHookPreflight(seed, seedAdapter);
 });
 
 test('rer deploy accepts an explicit MAIL_PROVIDER=none only for a seed that declares a sign-in without mail', async t => {

@@ -3,7 +3,7 @@ import { mailOffSignInCommand } from './production-mail.mjs';
 import { relayDeclarations } from './deploy-mail-sender.mjs';
 import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
-import { declarationFor, readDeployDeclaration } from './deploy-declaration.mjs';
+import { declarationFor } from './deploy-declaration.mjs';
 export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
 import { join } from 'node:path';
 import { invalid, refuse, RerError } from './errors.mjs';
@@ -100,9 +100,8 @@ async function deployScoped(context) {
  validateDeployOptions(options);
  try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
  // Check the selected file itself after lifecycle preflight and tool checks.
- const { path, value: declaration } = context.declarationPath === undefined
-  ? await declarationFor(root, {...adapter, localOnlyKeys}, options)
-  : await readDeployDeclaration(root, context.declarationPath, {environment:options.environment, localOnlyKeys});
+ const { path, value: declaration, hookPreflight } = await declarationFor(root, adapter, options, context);
+ context = { ...context, declarationPath: path };
  const routed = await pinnedOwnerController(root, adapter.deploy);
  if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
@@ -147,7 +146,7 @@ async function deployScoped(context) {
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
-   if (!(error instanceof RerError) || error.code !== 'missing_input') throw error;
+   if (hookPreflight || !(error instanceof RerError) || error.code !== 'missing_input') throw error;
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
@@ -183,7 +182,10 @@ async function deployScoped(context) {
  // A hook keeping the kit's record in its own state file named it; every kit
  // step after the hook (inspect, secret, record-owner) reads that record.
  let hookRecord = await hookState(root, environment);
- const command = async (verb, extra = [], values = env, more = {}) => owner([verb, '--declaration', path, '--environment', environment, ...(hookRecord ? ['--state', hookRecord] : []), ...(['dry-run', 'local-plan', 'deploy', 'health'].includes(verb) ? await deployProductArguments(root, productDirectory) : []), ...extra], values, { cwd: root, localOnlyKeys, signal: context.signal, ...more });
+ const command = async (verb, extra = [], values = env, more = {}) => {
+  if (hookPreflight) throw invalid(`${path}: invalid-owner-declaration. A custom hook preflight cannot be used for a kit operation (${verb}).`);
+  return owner([verb, '--declaration', path, '--environment', environment, ...(hookRecord ? ['--state', hookRecord] : []), ...(['dry-run', 'local-plan', 'deploy', 'health'].includes(verb) ? await deployProductArguments(root, productDirectory) : []), ...extra], values, { cwd: root, localOnlyKeys, signal: context.signal, ...more });
+ };
  // A hook that deployed through the kit's standard record lets rer issue and
  // retire the setup token; a hook keeping an unnamed record of its own keeps its token.
  let recorded, hookReturned = false;
@@ -224,6 +226,7 @@ async function deployScoped(context) {
    if (options.dryRun) {
     step = 'plan the deploy locally';
     // A hook that returned no kit state validated its own plan, and the declaration it names may be a stand-in a real deploy never plans against.
+    if (hookPreflight && deployed?.deployed) throw invalid(`${path}: the custom hook reported a deployment during its offline preflight.`);
     const plan = deployed?.state ? (await command('local-plan')).plan : deployed?.plan;
     return dryRun({ ...deployed, plan }, ownerInput, { planned: false });
    }
