@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g75c59904",
+  "cliVersion": "0.2.190-dev.gc613f705",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1123,7 +1123,7 @@
     },
     "cli/hosted-output.mjs": {
       "source": "cli/hosted-output.mjs",
-      "sha256": "e2658b92d4acb9e76aedeb4a3fb27f22fa7b0440b64fb7ff138b423ee063e525"
+      "sha256": "f4446d9c3f596b0d1fe222c7bb8861121ed8cfa9cc222fed8a07d249ccf22eb6"
     },
     "cli/hosted-owner.mjs": {
       "source": "cli/hosted-owner.mjs",

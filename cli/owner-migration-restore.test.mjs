@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, rename, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -52,9 +52,42 @@ test('the installed CLI restores Platform data into an upgraded native checkout 
  const alter = "ALTER TABLE restore_records ADD COLUMN owner_note TEXT NOT NULL DEFAULT 'default-note';";
  await mkdir(ownerDirectory);
  await writeFile(ownerFile, alter);
- await writeFile(join(seed.root, 'rer-packaging.json'), JSON.stringify({
-  artifact: { specInputs: { extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext', prefix: 'ext-' }] } },
+ // The native owner and core ledgers are independent. The hosted ledger must
+ // use deployment's prefixed identity when they contain the same filename.
+ const duplicateName = core[0][0];
+ const duplicateFile = join(ownerDirectory, duplicateName);
+ await rename(ownerFile, duplicateFile);
+ const hostedPackaging = JSON.stringify({
+  artifact: { specInputs: { migrationPrefix: 'core-', extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext' }] } },
+ });
+ await writeFile(join(seed.root, 'rer-packaging.json'), hostedPackaging);
+ await writeFile(join(seed.root, 'packaging.json'), hostedPackaging);
+ const build = join(seed.root, 'dist/server');
+ await mkdir(build, { recursive: true });
+ await writeFile(join(build, 'wrangler.json'), JSON.stringify({
+  main: 'index.js', compatibility_date: '2026-09-08',
+  d1_databases: [{ binding: 'DB', database_name: 'owner-migrations', migrations_dir: '../../migrations/core' }],
  }));
+ await writeFile(join(build, 'index.js'), `
+  export default { async fetch(_request, env) {
+   const records = await env.DB.prepare('SELECT id,owner_note FROM restore_records').all();
+   const migrations = await env.DB.prepare('SELECT name FROM _rer_deploy_migrations ORDER BY rowid').all();
+   return Response.json({ records: records.results, migrations: migrations.results.map(row => row.name) });
+  }};
+ `);
+ const { serveHosted } = await import(pathToFileURL(join(pkg, 'cli/hosted-output.mjs')).href);
+ const hosted = await serveHosted(await realpath(seed.root));
+ try {
+  const response = await hosted.fetch('');
+  assert.equal(response.status, 200, 'hosted Worker reads its owner-added column on a fresh installation');
+  assert.deepEqual(await response.json(), { records: [], migrations: [...core.map(([file]) => 'core-' + file), duplicateName] });
+ } finally { await hosted.close(); }
+ await rename(duplicateFile, ownerFile);
+ const nativePackaging = JSON.stringify({
+  artifact: { specInputs: { extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext', prefix: 'ext-' }] } },
+ });
+ await writeFile(join(seed.root, 'rer-packaging.json'), nativePackaging);
+ await writeFile(join(seed.root, 'packaging.json'), nativePackaging);
  const { name } = JSON.parse(await readFile(join(seed.root, 'package.json'), 'utf8'));
  const ledger = name.split('/').at(-1).replaceAll('-', '_') + '_ext_migrations';
  await seed.data(`${alter}
