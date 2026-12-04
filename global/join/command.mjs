@@ -7,6 +7,7 @@ import { fileCredentialStore } from '../../cli/business/credential-file.mjs';
 import { deviceName, operatingSystem, workingFolder } from '../../cli/business/device.mjs';
 import { redact } from '../../cli/business/errors.mjs';
 import { readSecret } from '../../cli/business/keychain.mjs';
+import { businessUuid, joinFolderName, joinServiceId } from '../../cli/business/join-state.mjs';
 import { revokedByServer } from '../../cli/business/local-commands.mjs';
 import { checkJoinService, installService } from '../../cli/business/service.mjs';
 import { loadJoinPending, loadState, loadStarterWakes, lockPairing, saveJson, saveState, stateDirectory, credentialHandle } from '../../cli/business/state.mjs';
@@ -17,8 +18,7 @@ import { ownRoot } from '../package-info.mjs';
 import { checkPython, companyFolder, privateDirectory, signedInAgent } from './runtime.mjs';
 import { installHarness } from './harness.mjs';
 
-const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-const codePattern = new RegExp(`^bz_join_(${uuid})_[a-f0-9-]{72}$`);
+const codePattern = new RegExp(`^bz_join_(${businessUuid})_[a-f0-9-]{72}$`);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const usage = 'Usage: rer join [--origin URL]\nEnter the one-use code from your Business Setup page at the hidden prompt.';
 
@@ -46,6 +46,7 @@ async function recoverOrRedeem({ code, origin, businessId, agent, folder, store,
    throw Error('This folder already holds a Business connection. Disconnect from that folder before joining again.');
   }
   await confirmDevice(state, current);
+  if (!state.joinCodeHash) throw Error('This computer used an earlier join command. Disconnect in the company folder, then use a new code.');
   if (state.joinCodeHash !== codeHash) throw Error('This computer is already connected. The new code was not used.');
   return state;
  }
@@ -54,7 +55,7 @@ async function recoverOrRedeem({ code, origin, businessId, agent, folder, store,
  if (previous && previous.codeHash !== codeHash) throw Error('An earlier join is still pending here. Run rer business disconnect in the company folder before trying a new code.');
  // Record the credential's identity first so disconnect can revoke it even
  // if the server commits the pairing and the response never reaches rer.
- if (!previous) await saveJson('join-pending.json', { codeHash, origin, businessId, credentialVersion: 2, joinService });
+ if (!previous?.origin) await saveJson('join-pending.json', { codeHash, origin, businessId, credentialVersion: 2, joinService });
  const credential = current ?? 'bz_device_' + randomBytes(32).toString('base64url');
  if (!current) await store.set(handle, credential);
  const name = deviceName();
@@ -83,8 +84,8 @@ async function joinBusiness(code, origin, businessId) {
  await checkJoinService();
  const agent = await signedInAgent();
  await checkPython(agent.env);
- const joinService = digest(JSON.stringify([origin, businessId])).slice(0, 24);
- const folder = await companyFolder(businessId + (origin === originUrl() ? '' : '-' + joinService));
+ const joinService = joinServiceId(origin, businessId);
+ const folder = await companyFolder(joinFolderName(origin, businessId, joinService));
  const home = join(folder, '.rer-home');
  const env = { ...agent.env, RER_HOME: home, PLAYWRIGHT_BROWSERS_PATH: join(folder, '.pw-browsers') };
  applyRerHome(env, folder);

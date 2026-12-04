@@ -1,6 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { randomUUID } from 'node:crypto';
-import { Api, ApiError, identifier } from './api.mjs';
+import { ApiError, identifier } from './api.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
 import { paired } from './local-commands.mjs';
 import { runChild, signalCode } from './run-child.mjs';
@@ -51,7 +51,7 @@ export async function cleanupCommand(args) {
  if (args.length < 1 || args.length > 3 || flags.some(flag => !['--status', '--github'].includes(flag)) || new Set(flags).size !== flags.length || !/^[a-f0-9-]{36}$/.test(args[0])) {
   process.stderr.write(`Usage: ${rerInvocation()} business cleanup LEASE [--github] [--status]\n`); return 2;
  }
- const {state, credential} = await paired(), api = new Api(state.origin, credential), id = args[0];
+ const {api} = await paired(), id = args[0];
  const kind = flags.includes('--github') ? 'github' : 'cloudflare', statusOnly = flags.includes('--status');
  try {
   const value = statusOnly ? await api.request('GET', `${routes[kind]}/${id}`, undefined, { quiet: true }) : null;
@@ -63,7 +63,7 @@ export async function cleanupCommand(args) {
 export async function grantCommand(args) {
  if (args[0] !== '--grant' || !args[1] || args[2] !== '--' || !args[3]) { process.stderr.write(usage); return 2; }
  try { identifier(args[1]); } catch { process.stderr.write(usage); return 2; }
- const {state, credential} = await paired(), api = new Api(state.origin, credential), id = randomUUID(), kind = kindOf(args[1]);
+ const {state, credential, api} = await paired(), id = randomUUID(), kind = kindOf(args[1]);
  const stop = new AbortController(), handlers = new Map();
  for (const signal of ['SIGINT','SIGTERM','SIGHUP']) {
   const handler = () => { if (!stop.signal.aborted) stop.abort({signal}); };

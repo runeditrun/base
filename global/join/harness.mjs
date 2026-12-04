@@ -12,7 +12,7 @@ export const harnessPath = folder => join(folder, '.rer', 'agent-harness');
 const starterPath = 'starter/main.mjs';
 
 function git(cwd, ...args) {
- return exec('git', ['-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', ...args], {
+ return exec('git', ['--no-replace-objects', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', ...args], {
   cwd, env: { HOME: homedir(), PATH: process.env.PATH, GIT_TERMINAL_PROMPT: '0' }, timeout: 120_000, maxBuffer: 1_048_576,
  });
 }
