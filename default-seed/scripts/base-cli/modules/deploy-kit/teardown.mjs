@@ -2,6 +2,12 @@ import { pause } from './cancellation.mjs';
 import { assert, hexId, uuid } from './validation.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
 
+export async function workerSchedules(api, worker) {
+  const result = await api.request(`/workers/scripts/${worker}/schedules`);
+  assert(result && !Array.isArray(result) && Array.isArray(result.schedules) && result.schedules.every(row => typeof row?.cron === 'string' && row.cron.trim()), 'invalid-cron-list');
+  return result.schedules;
+}
+
 function checked(rows, key, valid) {
   assert(Array.isArray(rows) && rows.every(row => row && valid(row[key])),'teardown-invalid-list-identity');
   assert(new Set(rows.map(row => row[key])).size === rows.length,'teardown-duplicate-list-identity');
@@ -85,11 +91,7 @@ export async function verifyTeardown({api,plan,receipt,prefix=plan?.worker,maxAt
 export async function deleteWorker({api,worker,maxWaitMs=60000,clock=()=>performance.now(),sleep,signal,checkIdentity,releaseConsumers}) {
   assert(name(worker),'teardown-invalid-worker-name');
   const schedules = `/workers/scripts/${worker}/schedules`;
-  const readSchedules = async () => {
-    const result = await api.request(schedules);
-    assert(result && !Array.isArray(result) && Array.isArray(result.schedules),'invalid-cron-list');
-    return result.schedules;
-  };
+  const readSchedules = () => workerSchedules(api, worker);
   if (!checkIdentity || (await readSchedules()).length) {
     await checkIdentity?.();
     await api.request(schedules,{method:'PUT',body:[],beforeRetry:checkIdentity && (signal => checkIdentity({signal}))});

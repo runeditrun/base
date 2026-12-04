@@ -35,10 +35,10 @@ function credentialHelp(declaration) {
  return [`Create an account API token at ${tokenPage} with these account permissions: ${deployPermissions(declaration).join(', ')}. Copy your account ID from the Cloudflare dashboard.`];
 }
 
-export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn } = {}) {
+export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn, removalPreview = false } = {}) {
  const absent = cloudflareCredentials.filter(name => !env[name]?.trim());
  return [...(dryRun ? ['Dry run cannot read the target secret bindings without Cloudflare credentials.'] : []),
-  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to deploy to your Cloudflare account. Nothing was deployed.`,
+  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to ${removalPreview ? 'preview removal from your Cloudflare account. Nothing was changed.' : 'deploy to your Cloudflare account. Nothing was deployed.'}`,
   ...credentialHelp(declaration),
   'Set them in your environment or an owned 0600 --env-file, then run the same deploy command again.',
   ...(dryRun ? ['Needed for a real deploy (the dry run could not check the target):', ...neededForRealDeploy({declaration,env,signIn}).map(item => `  - ${item}`)] : [])].join('\n');

@@ -33,7 +33,7 @@ import { keptSecrets, keepSecrets, forgetSecrets } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
-import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
+import { deployPlanLines, removalPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
@@ -54,7 +54,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
   const retry = options.remove ? `${again} --remove` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
-  if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+  if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
@@ -120,7 +120,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
-  if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
+  if ((!options.dryRun || options.remove) && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {signIn, removalPreview: options.remove && options.dryRun}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
   const crons = change.length ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
@@ -135,7 +135,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const created = [];
   let step = 'deploy', deployed;
   try {
-   if (options.dryRun) {
+   if (options.dryRun && !options.remove) {
     const state = await hookState(root, environment);
     const plan = withSecretSources((await owner('local-plan', state ? ['--state', state] : [])).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
     store.report(`Deploy plan: ${JSON.stringify(plan)}`, { logOnly: true });
@@ -148,8 +148,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // A custom hook's own state file, when its deploy named one.
    const state = change.length ? recordedState : await hookState(root, environment);
    if (options.remove) {
-    step = 'remove';
-    const result = await owner('remove', state ? ['--state', state] : []);
+    step = options.dryRun ? 'remove-plan' : 'remove';
+    const result = await owner(options.dryRun ? 'remove-plan' : 'remove', state ? ['--state', state] : []);
+    if (options.dryRun) {
+     for (const line of removalPlanLines(result.resources)) store.report(line);
+     return { dryRun: true, deployed: false, providerChecked: true, resources: result.resources };
+    }
     await forgetHookState(root, environment);
     await forgetMailBusiness(root, environment);
     await forgetSecrets(root, environment);
@@ -291,6 +295,11 @@ function secretChangeInputs(declaration, options, env, again) {
 // The failing step, its redacted cause, what this run created and the command that continues.
 function failureText({ error, step, created, again, retry, secretChange, deployed, redact }) {
  if (ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
+ if (step === 'remove-plan') {
+  const cause = deployDiagnostic(error, redact);
+  const detail = providerFailure(error, redact);
+  return redact(`Removal preview stopped (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} Check the deployment record and Cloudflare access, then run ${retry} again.`);
+ }
  if (step === 'remove') {
   const remaining = error.remaining;
   if (error.message === 'nothing-to-remove') return `There are no recorded resources to remove; nothing was removed.`;

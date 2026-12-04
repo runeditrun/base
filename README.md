@@ -198,16 +198,18 @@ The public runner also exposes these operations:
 | Back up this installation | `rer export --output exports/installation.rer` |
 | Restore this installation into an empty destination | `rer import --input exports/installation.rer --non-interactive` |
 | Build and validate a local deploy plan | `rer deploy --dry-run` |
+| Preview removal of a hosted installation | `rer deploy --remove --dry-run` |
 | Inspect supported commands and effects | `rer describe` |
 
 Review the inventory before `rer reset --yes`. The archive commands above are
 how to back up and restore this installation, separate from bringing records
 in through the reviewed import door. Preserve a backup before a reset if domain
 data should be restored; archive restore requires an empty destination and has
-no door plan or Undo. An application dry run builds and validates locally and prints target names,
+no door plan or Undo. A plain deploy dry run builds and validates locally and prints target names,
 bindings and migration names. It needs no Cloudflare credentials, makes no
 Cloudflare requests and changes nothing remotely. A real deploy checks target
-secrets, permissions and remote readiness. See
+secrets, permissions and remote readiness. The removal preview uses Cloudflare
+credentials to read and list the live resources the deployment record owns. See
 [run it on your computer](export/RUN-LOCALLY.md) for transfer and recovery
 steps, bounded local ports, queued-work progress and the runnable queue-status
 command. Bounded waits immediately explain the reason and numeric one-based

@@ -18,7 +18,7 @@ import { isWranglerQuery, wranglerQueryView, viteDiagnosticsView, archiveReceipt
 
 export async function createCommands(directory,state,{terminal=text=>writeSync(1,text),spawn=spawnChild,queue:queuePolicy,custodyToken,onWaiting,retryLocalMigrations=false,onMigrationRetry,onLocalMigrationFailure,filterViteWarnings=false,filterArchiveReceipts=false,logName='install.log'}={}) {
  const logPath=join(directory,logName), log=await openPrivateLog(logPath);
- let policy=queuePolicy?await commandPolicy().catch(async error=>{
+ let policy=queuePolicy?await commandPolicy(queuePolicy.cwd).catch(async error=>{
   await log.close().catch(()=>{});
   throw error;
  }):{environment:{},close:async()=>{}};
@@ -205,7 +205,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
    return child;
  };
  return {
-  async configureQueue(value){if(!queuePolicy){queuePolicy=value;policy=await commandPolicy();registerCustody(policy.environment);}},
+  async configureQueue(value){if(!queuePolicy){queuePolicy=value;policy=await commandPolicy(value.cwd);registerCustody(policy.environment);}},
   addSecrets:redaction.addSecrets, redact:redaction.redact, redactionStream:redaction.stream, report, logPath, track, stopCommands,
   ownCleanup(scope,action){const actions=cleanups.get(scope)??[];actions.push(action);cleanups.set(scope,actions);},
   setCommandSignal(value){signal=value;},

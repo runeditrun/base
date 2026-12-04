@@ -51,9 +51,15 @@ async function usesLauncherInstall(target, args) {
 }
 
 // A normal hosted deploy can use a newer controller from the launcher with
-// the seed's pinned adapter and build dependencies.
+// the seed's pinned adapter and build dependencies, including its saved-answer
+// preflight when the adapter declares it.
 async function usesLauncherDeploy(target, args) {
  if (args[0] !== 'deploy' || target.profile !== 'first-party') return false;
+ const { parse } = await import('../cli/parse.mjs');
+ let options;
+ try { options = parse(args, target.root); } catch { return false; }
+ // The launcher can preview removal without running the seed's pinned hook.
+ if (options.remove && options.dryRun && options.platform !== 'container') return true;
  const pin = pinnedPackage(target.root);
  if (!pin?.ready) return false;
  const { exactVersion } = await import('../cli/package-mode.mjs');
@@ -63,9 +69,7 @@ async function usesLauncherDeploy(target, args) {
  // version but different mail-input capabilities.
  const version = ownManifest().version;
  if (compareVersions(pin.installed.split('-')[0], version.split('-')[0]) > 0) return false;
- const { parse } = await import('../cli/parse.mjs');
  try {
-  const options = parse(args, target.root);
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.remove || options.reopenInstallationKey) return false;
@@ -86,7 +90,7 @@ async function usesLauncherDeploy(target, args) {
   const { resolveProject } = await import(pathToFileURL(join(dirname(pinnedDispatcher.entry), '../cli/project.mjs')));
   const { pinnedOwnerController } = await import('../cli/deploy-controller.mjs');
   const { adapter } = await resolveProject(target.root);
-  return await pinnedOwnerController(target.root, adapter?.deploy);
+  return adapter?.deploySetupAnswers !== undefined || await pinnedOwnerController(target.root, adapter?.deploy);
  } catch {
   // Let the checkout's command handle its own adapter and input errors.
   return false;

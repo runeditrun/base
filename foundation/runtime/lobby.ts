@@ -11,7 +11,7 @@ import { checkIdentity, type EditionIdentity } from './identity'
 import { admitted, baseOwnerClaim, setupState, type ClaimRead, type SetupState } from './setup-state'
 import { ink } from './theme-frame'
 
-interface LobbyBindings { DB: D1Database; AUTH_ORIGIN: string }
+interface LobbyBindings { DB: D1Database; AUTH_ORIGIN: string; APP_NAME?: string }
 
 // Every face and radius is the seed's declared --rer-* token, each with a
 // readable neutral when the theme cannot load. The button is the installation's
@@ -100,6 +100,10 @@ export async function lobbyResponse(request: Request, bindings: LobbyBindings, i
     state = await setupState(bindings.DB, claimed)
     signedIn = state === 'claimed' && request.headers.has('cookie') && !!await session?.(request)
   } catch { return Response.json({ error: 'setup_unavailable' }, { status: 503, headers: base }) }
+  // A deployment can bind its saved public setup name at runtime. Otherwise
+  // the edition identity carries the name from its saved, built branding.
+  const deployment = typeof bindings.APP_NAME === 'string' ? bindings.APP_NAME.trim() : '';
+  if (deployment && deployment !== identity.product) identity = { ...identity, deployment };
   const style = accentStyle(identity) + STYLE
   if (!hashes.has(style)) hashes.set(style, digest(style))
   const imageOrigins = identity.logoUrl ? ` ${new URL(identity.logoUrl).origin}` : ''

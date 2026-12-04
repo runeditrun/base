@@ -6,14 +6,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile, readFile, access, chmod, mkdir, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { applyCompany } from './company-setup.mjs';
 import { withDefaults } from './company.mjs';
 
-test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
- const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],d1:[{binding:'DB'}],secrets:[
+test('hosted deploy keeps declared mail settings and previews owned teardown without writes', async t => {
+ const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},
+  d1:[{binding:'DB'}, {binding:'OTHER_DB'}], kv:[{binding:'CACHE'}], queues:[{binding:'JOBS'}], secrets:[
   {binding:'MAIL_FROM',environment:'PRODUCT_MAIL_FROM',optional:true},
   {binding:'SENDGRID_API_KEY',environment:'PRODUCT_MAIL_KEY',optional:true},
  ]});
@@ -197,8 +199,65 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
  await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
  for (const operation of ['deploy','health']) await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
-
+ await checkRemovalPreview(f, output, progress);
 });
+
+async function checkRemovalPreview(f, output, progress) {
+ const {state, foreign} = f.provider;
+ const worker = 'fixture-production', record = join(f.root, '.rer/deploy/production.json');
+ const bytes = await readFile(record);
+ const databases = state.databases.map(({name, uuid}) => ({kind:'d1', name, id:uuid}));
+ const [bucket] = state.buckets, [kv] = state.kv, [queue] = state.queues;
+ const consumerId = randomUUID().replaceAll('-', ''), namespaceId = randomUUID().replaceAll('-', '');
+ state.schedules.push({cron:'* * * * *'});
+ state.namespaces.push({script:worker, class:'Counter', id:namespaceId});
+ queue.consumers.push({type:'worker', consumer_id:consumerId, script_name:worker});
+ state.objects.set(bucket.name, new Map([['test-record', 'content']]));
+ foreign.d1('someone-elses-database');
+ foreign.r2('someone-elses-bucket');
+ foreign.kv('someone-elses-kv');
+ foreign.queues('someone-elses-queue');
+ const writes = state.writes.length, calls = state.calls.length;
+ output.length = progress.length = 0;
+ assert.equal(await f.run('--remove', '--dry-run', '--yes'), 0, output.join('') + progress.join(''));
+ const preview = JSON.parse(output.join('').trim().split('\n').at(-1));
+ assert.equal(preview.dryRun, true);
+ assert.deepEqual(preview.resources, [
+  {kind:'worker', name:worker}, {kind:'cron', name:'* * * * *'}, {kind:'durable-object', name:'Counter', id:namespaceId},
+  ...databases, {kind:'r2', name:bucket.name}, {kind:'kv', name:kv.title, id:kv.id},
+  {kind:'queues', name:queue.queue_name, id:queue.queue_id}, {kind:'queue-consumer', name:queue.queue_name, id:consumerId},
+ ]);
+ for (const {name, id} of databases) assert.ok(progress.join('').includes(`D1 database: ${name} (${id})`));
+ assert.ok(state.calls.length > calls && state.calls.slice(calls).every(call => call.method === 'GET'));
+ assert.equal(state.writes.length, writes);
+ assert.deepEqual(await readFile(record), bytes);
+ assert.equal(state.objects.get(bucket.name).size, 1);
+
+ // A lost create response can only authorize removal after a read-only check of
+ // the database. A database containing a table must keep the whole plan blocked.
+ const pending = JSON.parse(bytes);
+ pending.owned.d1[databases[0].name] = {status:'pending'};
+ const pendingBytes = Buffer.from(JSON.stringify(pending));
+ await writeFile(record, pendingBytes);
+ state.databases[0].db.exec('CREATE TABLE keep_me (id INTEGER)');
+ output.length = progress.length = 0;
+ assert.equal(await f.run('--remove', '--dry-run'), 1, output.join('') + progress.join(''));
+ assert.match(output.join(''), /uncertain-resource-not-empty/);
+ assert.equal(state.writes.length, writes);
+ assert.deepEqual(await readFile(record), pendingBytes);
+ await writeFile(record, bytes);
+
+ output.length = progress.length = 0;
+ assert.equal(await f.run('--remove'), 0, output.join('') + progress.join(''));
+ assert.equal(state.settings, null);
+ assert.deepEqual(state.schedules, []);
+ assert.deepEqual(state.namespaces, []);
+ assert.deepEqual(state.databases.map(row => row.name), ['someone-elses-database']);
+ assert.deepEqual(state.buckets.map(row => row.name), ['someone-elses-bucket']);
+ assert.deepEqual(state.kv.map(row => row.title), ['someone-elses-kv']);
+ assert.deepEqual(state.queues.map(row => row.queue_name), ['someone-elses-queue']);
+ await assert.rejects(access(record), {code:'ENOENT'});
+}
 
 // Public commands on the real exported seed. Deliberately dirty source stops a
 // configured deployment before its build or any provider request.
