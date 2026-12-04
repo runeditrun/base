@@ -1,5 +1,6 @@
 import { metadataJson, loadInventory, clearInventory } from './object-inventory.mjs';
 import { canonicalJson } from './hash.mjs';
+import { editionSchemaMismatch, racedEditionSchema } from './edition-schema-error.mjs';
 // Installed helpers and copied runtimes can coexist in one Worker. Share only
 // constructor-issued identities, so arbitrary objects with code/status fields
 // never become PortabilityError instances across that boundary.
@@ -13,6 +14,13 @@ export class PortabilityError extends Error {
   constructor(code, status=400) { super(code); this.code=code; this.status=status; errorCodes.set(this,code); }
 }
 export function insist(condition, code, status=400) { if (!condition) throw new PortabilityError(code,status); }
+export async function editionSchemaBatch(db, schemaGuards, statements) {
+  try { return await db.batch([...schemaGuards, ...statements]); }
+  catch (error) {
+    if (schemaGuards.length && racedEditionSchema(error)) throw new PortabilityError(editionSchemaMismatch, 409);
+    throw error;
+  }
+}
 export const quote = name => '"'+name.replaceAll('"','""')+'"';
 export const statement = (db,sql,...values) => values.length ? db.prepare(sql).bind(...values) : db.prepare(sql);
 export const all = async (db,sql,...values) => (await statement(db,sql,...values).all()).results;

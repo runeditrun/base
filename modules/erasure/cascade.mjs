@@ -1,4 +1,4 @@
-import { statement, quote, guard, insist, ErasureError } from './sql.mjs';
+import { statement, quote, guard, insist, ErasureError, erasureBatch } from './sql.mjs';
 import { rootStatements } from './root.mjs';
 import { readScope, scopeStatements } from './scope.mjs';
 import { verificationStatements, childAbsenceStatements } from './verification.mjs';
@@ -80,7 +80,7 @@ async function sliceStep(ctx, d, op, entries, { first = null, rest = null } = {}
   if (rest) batch.push(...queueStatements(db, id, rest));
   else batch.push(consumeStatement(db, id, entries.at(-1).seq));
   batch.push(progressStatement(db, id, op.step, deleted), db.prepare('DELETE FROM rer_erasure_guard'));
-  try { await db.batch(batch); }
+  try { await erasureBatch(db, batch); }
   catch (error) {
     if (/erasure_scope_changed/.test(String(error?.message ?? error))) { await clearQueue(db, id).run(); return 'changed'; }
     return lost(error);
@@ -123,7 +123,7 @@ export async function step(ctx, d, id, { rows = 500 } = {}) {
   batch.push(...await deletionStatements(ctx, d, plan, take, id, deleted));
   batch.push(...await finalStatements(ctx, d, plan, id, op.label, now, deleted));
   batch.push(clearQueue(db, id), progressStatement(db, id, op.step, deleted), db.prepare('DELETE FROM rer_erasure_guard'));
-  try { await db.batch(batch); }
+  try { await erasureBatch(db, batch); }
   catch (error) {
     if (/erasure_scope_changed/.test(String(error?.message ?? error))) return 'changed';
     return lost(error);

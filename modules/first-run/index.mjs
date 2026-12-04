@@ -1,3 +1,4 @@
+import { firstRun } from '../portability/runtime-tables.mjs';
 import { captureFirstRun } from './capture.mjs';
 
 // A seed's first-run hook: the company's first content, applied once.
@@ -16,8 +17,6 @@ import { captureFirstRun } from './capture.mjs';
 // An error is not swallowed: the request that ran the hook fails, and the next one
 // tries again, so a broken hook shows up at rer setup's own first start.
 
-const table = 'CREATE TABLE IF NOT EXISTS rer_first_run (hash TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)';
-
 async function digest(text) {
  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -29,7 +28,7 @@ export function withFirstRun(worker, { content, apply, binding = 'DB' }) {
  async function once(env) {
   if (applied || env.RER_DEMO === '1') return;
   const db = env[binding], hash = await digest(JSON.stringify(content));
-  await db.prepare(table).run();
+  await db.prepare(firstRun).run();
   if (!await db.prepare('SELECT 1 FROM rer_first_run WHERE hash = ?').bind(hash).first()) {
    const capture = captureFirstRun(db);
    await apply({...env, [binding]: capture.binding}, content);
