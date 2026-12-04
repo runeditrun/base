@@ -1,7 +1,7 @@
 import { checkAdditivePutback } from './fixtures/additive-putback.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { portabilityFixture } from './fixtures/portability.mjs';
@@ -109,8 +109,16 @@ test('an archive made before later additive migrations restores into the upgrade
  assert.deepEqual((await seed.data(settings))[0].results, [{ key: 'currency', value: 'USD' }, { key: 'locale', value: 'en-AU' }, defaults[1]]);
 
  // Put the reviewed policy on an already migrated checkout. This path checks
- // a private SQLite copy before starting the workerd import.
- const editionSchema = await editionSchemaIdentity({prepare:sql=>({first:async()=>(await seed.data(sql))[0].results[0]})});
+ // a private SQLite copy before starting the workerd import. Reuse the clean
+ // migrated installation that the refused newer archive leaves behind.
+ await refused('exports/newer.rer', /migration_ledger:unknown:1001_index\.sql/);
+ const directory = join(seed.root,'.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+ const stores = (await readdir(directory)).filter(name=>/^[a-f0-9]{64}\.sqlite$/.test(name));
+ assert.equal(stores.length,1);
+ const measured = new D1(join(directory,stores[0]));
+ let editionSchema;
+ try { editionSchema = await editionSchemaIdentity(measured); }
+ finally { await measured.close(); }
  const policyPath = join(seed.root,'src/core/platform/portability-policy.mjs');
  await writeFile(policyPath, (await readFile(policyPath,'utf8')) + `
 portabilityPolicy.editionSchema = ${JSON.stringify(editionSchema)};
