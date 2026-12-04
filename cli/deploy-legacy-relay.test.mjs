@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isolatedQueue } from './fixtures/queue.mjs';
@@ -82,19 +82,38 @@ async function checkCheckoutFiles(t, root) {
  const cwd = ['--cwd', relative(caller, root)], answers = join(caller, 'company answers.json');
  const declaration = JSON.parse(await readFile(join(root, 'deploy.json'), 'utf8'));
  declaration.publicSettings.push('CHECKOUT_NOTE');
+ declaration.secrets.push({ binding: 'SETUP_TOKEN', environment: 'SETUP_TOKEN' });
  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
- await cp(new URL('../default-seed/rer-setup.json', import.meta.url), join(root, 'rer-setup.json'));
- await writeFile(join(root, 'adapter.mjs'), `import { writeFile } from 'node:fs/promises';
+ const setupManifest = JSON.parse(await readFile(new URL('../default-seed/rer-setup.json', import.meta.url), 'utf8'));
+ setupManifest.fields.push({ name: 'WORKSPACE_LABEL', label: 'Workspace label', kind: 'text', required: true });
+ await writeFile(join(root, 'rer-setup.json'), JSON.stringify(setupManifest));
+ await writeFile(join(root, 'adapter.mjs'), `import { readFile, writeFile } from 'node:fs/promises';
  export const commandAdapter = {
   product: 'Fixture', setup: { manifestFile: 'rer-setup.json' }, settings: [],
   run: (root, input) => writeFile(root + '/received-owner', input.OWNER_EMAIL),
-  mailOffSignIn: 'rer signin',
-  deploy: Object.assign(async () => ({ dryRun: true, note: process.env.CHECKOUT_NOTE }), { managesHostedOwner: true, declaration: 'deploy.json' })
+  mailOffSignIn: 'rer signin', deploySetupAnswers: ['WORKSPACE_LABEL'],
+  deploy: Object.assign(async ({ root }) => {
+   const saved = JSON.parse(await readFile(root + '/.seed/installer/setup-answers.json', 'utf8'));
+   return { dryRun: true, note: process.env.CHECKOUT_NOTE, workspace: saved.WORKSPACE_LABEL };
+  }, { managesHostedOwner: true, declaration: 'deploy.json' })
  };`);
- await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test' }), { mode: 0o600 });
+ const file = 'checkout-only.env';
+ const deploy = (...flags) => run('deploy', '--env-file', file, ...cwd, '--json', ...flags);
+ await writeFile(join(root, file), 'MAIL_PROVIDER=none\nCHECKOUT_NOTE=checkout-value\n', { mode: 0o600 });
+ for (const flags of [[], ['--dry-run']]) {
+  const needsSetup = deploy(...flags);
+  assert.equal(needsSetup.code, 3, needsSetup.output);
+  assert.match(needsSetup.output, /rer generates SETUP_TOKEN.*You do not need to supply a value/);
+  assert.match(needsSetup.output, /saved setup answers for WORKSPACE_LABEL.*setup --answers FILE.*first/);
+ }
+ await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test', WORKSPACE_LABEL: 'Test workshop' }), { mode: 0o600 });
  const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive', '--json');
  const read = setup();
  assert.equal(read.code, 0, read.output);
+ const preflight = read.output.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
+  .find(event => event.event === 'setup-preflight');
+ assert.deepEqual(preflight.generated, ['SESSION_SECRET', 'INSTALLATION_KEY', 'SETUP_TOKEN']);
+ assert.match(preflight.message, /rer generates .*SETUP_TOKEN.*You do not need to supply values/);
  assert.equal(await readFile(join(root, 'received-owner'), 'utf8'), 'from-file@example.test');
  await chmod(answers, 0o644);
  const wide = setup();
@@ -107,19 +126,18 @@ async function checkCheckoutFiles(t, root) {
 
  // A file named only in the checkout reaches rer's env reader even across a
  // legacy queue re-exec. A namesake in the caller cannot satisfy the request.
- const file = 'checkout-only.env';
- const deploy = () => run('deploy', '--env-file', file, ...cwd, '--dry-run', '--json');
- await writeFile(join(root, file), 'MAIL_PROVIDER=none\nCHECKOUT_NOTE=checkout-value\n', { mode: 0o600 });
- const good = deploy();
+ const dryRun = () => deploy('--dry-run');
+ const good = dryRun();
  assert.equal(good.code, 0, good.output);
  assert.match(good.output, /"note":"checkout-value"/);
+ assert.match(good.output, /"workspace":"Test workshop"/);
  await writeFile(join(root, file), 'RER_DEMO=1\n');
- const localOnly = deploy();
+ const localOnly = dryRun();
  assert.equal(localOnly.code, 2, localOnly.output);
  assert.match(localOnly.output, /Local-only key RER_DEMO/, localOnly.output);
  await rm(join(root, file));
  await writeFile(join(caller, file), 'RER_DEMO=1\n', { mode: 0o600 });
- const missing = deploy();
+ const missing = dryRun();
  assert.equal(missing.code, 2, missing.output);
  assert.match(missing.output, /checkout-only\.env.*no such file/i);
 }

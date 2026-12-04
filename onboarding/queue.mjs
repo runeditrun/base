@@ -45,7 +45,7 @@ export async function queuedCommand(command, args, options) {
   }
   return null;
  }
- const queue = await createQueue(options.queueOptions);
+ const queue = await createQueue({ ...options.queueOptions, checkout: options.cwd });
  try {
   const result = await queue.run([command, ...args], { ...options, kind: 'heavy', maxWait: options.maxWait ?? maxWaitSeconds,
    onWaiting: (reason, detail) => {
@@ -60,4 +60,4 @@ export async function queuedCommand(command, args, options) {
  } finally { await queue.close(); }
 }
 
-export async function commandPolicy(){const {callerPolicy}=await import(new URL('policy.mjs',queueURL));return callerPolicy();}
+export async function commandPolicy(checkout){const {callerPolicy}=await import(new URL('policy.mjs',queueURL));return callerPolicy(process.env,checkout);}

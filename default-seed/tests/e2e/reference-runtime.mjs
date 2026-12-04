@@ -156,7 +156,7 @@ async function main() {
     const servingConfig = await listenerConfig(config, persistPath)
     const signer = await businessImportSigner()
     const cfg = JSON.parse(await readFile(servingConfig, 'utf8'))
-    cfg.vars = { ...cfg.vars, ...signer.bindings }
+    cfg.vars = { ...cfg.vars, ...signer.bindings, APP_NAME: 'Northwind & Company' }
     await writeFile(servingConfig, JSON.stringify(cfg), { mode: 0o600 })
     worker = spawnOwnedProcess('pnpm', [
       'exec', 'wrangler', 'dev', '--inspector-port', '0', '--config', servingConfig, '--local', '--persist-to', persistPath,
@@ -172,6 +172,10 @@ async function main() {
     const health = await fetch(`${baseUrl}/health`)
     assert.equal(health.status, 200)
     assert.equal(health.headers.get('x-reference-dispatch'), 'hono')
+
+    const lobby = await (await fetch(baseUrl)).text()
+    assert.match(lobby, /<title>Finish setup · Northwind &amp; Company<\/title>/)
+    assert.match(lobby, /<h1>.*data-rer-name>Northwind &amp; Company<\/span>.*<\/h1>/)
 
     const publicFeed = await fetch(`${baseUrl}/api/public/feed`)
     assert.equal(publicFeed.headers.get('x-reference-dispatch'), 'hono')
@@ -246,6 +250,11 @@ async function main() {
     assert.equal(firstRun.status, 303)
     assert.equal(firstRun.headers.get('location'), '/app')
     await completeFirstRun(baseUrl, cookie)
+
+    const claimedLobby = await (await fetch(baseUrl)).text()
+    assert.match(claimedLobby, /<title>Northwind &amp; Company<\/title>/)
+    assert.match(claimedLobby, /<h1>.*data-rer-name>Northwind &amp; Company<\/span>.*<\/h1>/)
+    assert.match(claimedLobby, /Powered by <a href="[^"]+">Default seed<\/a>/)
 
     await ownerClaimStatus(signer, baseUrl, email)
     const importDoor = await freshSeedImportDoor({ baseUrl, cookie, signedUpload: () => signer.upload(baseUrl, email) })

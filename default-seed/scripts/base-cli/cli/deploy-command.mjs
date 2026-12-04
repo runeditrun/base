@@ -29,6 +29,7 @@ import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, owne
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { deployGuide, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
+import { requireDeploySetup } from './setup-preflight.mjs';
 import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
@@ -41,7 +42,7 @@ const deferDryRunSummary = Symbol('defer dry-run summary');
 
 export function validateDeployOptions(options) {
  const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
- if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+ if (changes.length > 1 || changes.length && options.dryRun && !options.remove) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
 }
 
 // An explicit adapter declaration wins. Older hooks use a conventional root
@@ -136,6 +137,8 @@ async function deployScoped(context) {
    throw error;
   }
  }
+ // A removal preview must never run seed hooks or arbitrary deploy policy code.
+ if (options.remove && options.dryRun) return ownerDeploy(path, adapter)(context);
  const routed = await pinnedOwnerController(root, adapter.deploy);
  if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
@@ -194,6 +197,7 @@ async function deployScoped(context) {
  if (options.rotateSecret?.split(',').includes('INSTALLATION_KEY')) return ownerDeploy(path, adapter)(context);
  // A hook that deployed through the kit keeps what its Worker holds: rotate there as a secret change.
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
+ if (options.rotateSecret) await requireDeploySetup(context);
  if (adapter.deploy.managesHostedOwner) {
   if (!options.dryRun) return runHook(context);
   const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });

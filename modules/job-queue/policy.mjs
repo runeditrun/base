@@ -1,9 +1,7 @@
 import { createServer,createConnection } from 'node:net';
-import { chmod,mkdir,unlink } from 'node:fs/promises';
+import { chmod,unlink } from 'node:fs/promises';
 import { unlinkSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { jobsDirectory } from './config.mjs';
 import { identity,probeIdentity } from './identity.mjs';
 import { descendantOf } from './membership.mjs';
 import { socketPath } from './socket-path.mjs';
@@ -21,14 +19,11 @@ async function inherited(value) {
   });
  }catch{return null;}
 }
-export async function callerPolicy(env=process.env) {
+export async function callerPolicy(env=process.env, checkout) {
  const value=env.RER_JOB_POLICY, policy=await inherited(value);
  if(policy)return {ci:policy.ci,environment:{RER_JOB_POLICY:value},close:async()=>{}};
- const lifetime=await identity(),token=randomUUID();
- // In rer's own jobs folder (inside the working folder with a folder home), else rer's private socket folder where that
- // path would pass the socket path limit (socket-path.mjs). Removed on close and when the process exits.
- const jobs=jobsDirectory(env),path=socketPath(`rer-policy-${token}`,jobs);
- if(dirname(path)===jobs)await mkdir(jobs,{recursive:true,mode:0o700});
+ const token=randomUUID(),path=socketPath(`policy-${randomUUID()}`,checkout);
+ const lifetime=await identity({checkout});
  const gone=()=>{try{unlinkSync(path);}catch{}};
  // An invalid inherited claim fails closed even when the child changes CI.
  const ci=!value&&env.CI==='true';

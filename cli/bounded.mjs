@@ -22,7 +22,7 @@ export async function boundedCommand(project,options,argv,out){
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>cancellation.abort(name)]));
  for(const [name,handler] of handlers)process.on(name,handler);
  try{
-  policy=await commandPolicy();
+  policy=await commandPolicy(project.root);
   const {createCommands}=await shared('commands.mjs');
   store=await createCommands(directory,{logs:[]},{terminal:()=>{}});
   result=await queuedCommand(process.execPath,['--',fileURLToPath(new URL('../bin/rer.mjs',import.meta.url)),...childArgs],{
