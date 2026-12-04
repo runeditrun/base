@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
 import { decide } from '../policy/decide.ts'
 
-test('a Business token is refused before a policy envelope binds the Business, and a missing settings row stops Business authority', async t => {
+test('a Business token requires a bound policy, matching signed installation when present, and current Business settings', async t => {
  const local = await runtime({ paired: false })
  t.after(() => local.close())
  const token = { token: local.localToken }
@@ -48,6 +48,10 @@ test('a Business token is refused before a policy envelope binds the Business, a
  const bound = await listed()
  assert.equal(bound.status, 200)
  assert.deepEqual(bound.result.tools, [])
+ for (const [id, status] of [[r.c.signer.installationId, 200], [randomUUID(), 401], [null, 401]] as const) {
+  const signed = await r.token({ installation_id: id })
+  assert.equal((await r.mcp('tools/list', {}, { token: signed })).status, status)
+ }
  assert.equal(await pull(), 200)
  // An install with no settings row was never paired: a missing row is a stopped Business, not a running one.
  // The token also loses its subject mapping (owner_id lives in that row); the signed relay pull proves the stop reader.

@@ -1023,14 +1023,34 @@ same seed name, add `--installation-id ID`. The command uses stdio MCP
 revision 2025-11-25 and forwards the app’s `tools/list` and `tools/call`,
 including tool results and approval requests.
 
-Only the paired app bridge calls `app.access` through the computer’s approved
-Business pairing. It pins the installation and its `/mcp` URL on the first
-accepted grant. Retries keep that pin even if initialization failed. Restart
-the bridge to accept a changed address. It renews the bearer before sending a
-request near expiry. On HTTP 401 it gets a fresh bearer and retries once.
-The Business and app bearers for this command stay in rer’s memory. A
-`seed_token_unavailable` error points to pairing or owner verification, or
-asks for the installation ID when the seed name is ambiguous.
+The owner approves this computer, installation, canonical `/mcp` address and
+scopes in Business. `rer business call app.access` and the Business MCP expose
+the resulting `broker_required` consent metadata. A `seed_token_unavailable`
+refusal points to pairing, owner verification or a seed shared by several
+installations.
+
+The CLI connects to the Unix socket named by `RER_APP_BROKER_SOCKET` (default
+`/run/rer/app-broker.sock`). The fleet provisions this socket per computer.
+Its supervisor starts one `node /trusted/base/cli/business/app-broker.mjs`
+worker per accepted connection, under a dedicated OS identity, using a
+trusted runtime, code, working directory and environment outside the editable
+checkout. Restrict socket access to the approved agent. A service can attach
+the accepted socket to stdin and stdout, keep stderr for diagnostics, and
+open a broker-only credential file on fd 3 before executing Node. The file
+must contain one JSON object with `origin`, `businessId`, `deviceCredential`
+and `brokerSecret`. Keep the file, supervisor and worker process inaccessible
+to the agent and its shell. Supply only the socket path to the agent. Each
+executor needs an independent random 32-byte secret encoded as 64 lowercase
+hex characters. Platform stores the SHA-256 digest of those ASCII characters.
+
+The first socket line selects the app and scopes using the CLI argument array.
+Subsequent lines are MCP requests. The worker fixes the Business from its
+private configuration and pins the installation and resource on first issuance.
+It consumes the private HTTP 201 inside the worker, sends the app bearer only
+to that exact resource with redirects disabled, refreshes before expiry and
+retries once on HTTP 401. Pairing and owner consent also apply on renewal.
+Restart the bridge to accept a changed address. An unavailable broker prevents
+the app session from starting.
 
 ## Run a command with a Business grant
 

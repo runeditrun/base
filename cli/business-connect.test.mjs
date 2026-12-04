@@ -33,13 +33,14 @@ function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // the answer, and every later poll is refused with pairing_used.
 async function platform(t, { holdMs = 0, approve = true } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [];
- let consumed = false, answered, handleMcp;
+ let consumed = false, answered, handleMcp, handleIssue;
  const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
   const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
   const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
+  if (url !== '/api/business/executors/app-token') assert.ok(!request.headers['x-rer-app-broker'], 'only the private exchange receives broker proof');
   seen.push({ method, url, bearer });
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
   if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
@@ -55,11 +56,17 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
   });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
   if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
+  if (url === '/api/business/executors/app-token' && handleIssue) {
+   const { status, value } = await handleIssue({ method, bearer, proof: request.headers['x-rer-app-broker'], args: JSON.parse(body) });
+   response.setHeader('cache-control', 'no-store');
+   return json(status, value);
+  }
   if (url === '/api/business/mcp') {
+   assert.ok(bearer?.startsWith('Bearer bz_task_'), 'Business MCP receives the scoped MCP bearer');
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   const handled = handleMcp?.(rpc);
+   const handled = await handleMcp?.(rpc);
    if (handled?.httpError) return json(handled.httpError.status, handled.httpError.body);
    if (handled) return json(200, { jsonrpc: '2.0', id: rpc.id, ...handled });
    const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
@@ -70,7 +77,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
  const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, setMcpHandler: handler => { handleMcp = handler; } };
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, setIssuer: handler => { handleIssue = handler; }, setMcpHandler: handler => { handleMcp = handler; } };
 }
 
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
@@ -113,8 +120,18 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const legacy = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'l'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
  assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'legacy') }, run: legacy }).get(probe), 'bz_device_' + 'l'.repeat(43));
 
- await pairedAppMcpChecks(t, { cwd, env, entry: rer, stateDir, business });
- await businessMcpAccessChecks(business, (args, input) => rerBusiness(args, { cwd, env, input }));
+ for (const [entry, exported] of [[rer, false], [fileURLToPath(new URL('../default-seed/scripts/rer.mjs', import.meta.url)), true]]) {
+  const before = seen.length;
+  const offline = await rerBusiness(['app', 'mcp', '--app', 'uptime', '--scope', 'monitors:read'], {
+   cwd, entry, env: { ...env, RER_APP_BROKER_SOCKET: join(cwd, 'absent.sock') },
+  });
+  assert.equal(offline.code, 1);
+  assert.equal(offline.stdout, '');
+  assert.match(offline.stderr, /isolated app broker is unavailable/);
+  assert.equal(seen.length, before, 'a paired CLI cannot issue without its broker');
+  await pairedAppMcpChecks(t, { cwd, env, entry, stateDir, business, exported });
+  await businessMcpAccessChecks(business, (args, input) => rerBusiness(args, { cwd, env, input, entry }));
+ }
  const mcpHelp = await rerBusiness(['app', 'mcp', '--help'], { cwd, env });
  assert.equal(mcpHelp.code, 0);
  assert.match(mcpHelp.stdout, /business app mcp --app SEED_OR_ID --scope SCOPE/);

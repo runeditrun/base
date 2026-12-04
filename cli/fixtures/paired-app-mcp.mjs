@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { seedVerifier } from './app-token.mjs';
+import { openAppBridge, installationDiagnosticChecks } from './paired-app-client.mjs';
+import { brokerFixture } from './app-broker.mjs';
 import { readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const seed = 'uptime';
@@ -13,29 +14,41 @@ const version = '2025-11-25';
 const accessCode = 'seed_token_unavailable';
 const insufficientScope = { code: -32000, message: 'Insufficient scope', data: { code: 'insufficient_scope' } };
 
-export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, business }) {
+export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, business, exported = false }) {
  const grants = [], accesses = [], calls = [], lookups = [];
+ const proof = randomBytes(32).toString('hex'), consent = randomUUID();
+ const broker = await brokerFixture(t, cwd, business, proof, exported);
+ const marker = 'private-issuer-' + randomUUID();
+ const clientEnv = { ...env, RER_APP_BROKER_SOCKET: broker.path, RER_BUSINESS_STATE_DIR: cwd + '/never-paired' };
+ const clean = text => ![proof, business.credential, marker, ...grants.map(g => g.access_token)].some(secret =>
+  [secret, Buffer.from(secret).toString('base64')].some(value => text.includes(value)));
  const tool = {
   name: 'uptime.monitors.list', description: 'List monitors',
   inputSchema: { type: 'object', properties: {} }, _meta: { 'com.runeditrun/scope': scopes[0] },
  };
  const listing = { tools: [tool], nextCursor: 'page-2' };
- let rejectCurrent = false, refuseHandshake = false, grantOverride;
- let reflectPrevious = false;
+ let rejectCurrent = false, refuseHandshake = false, metaOverride, grantOverride, issuerStatus = 201;
+ let reflectPrevious = false, signedId;
+ const admissions = [];
+ const verifier = await seedVerifier(business.origin, installation, 'biz_1');
  const seedDoor = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
   const { method, id, params } = JSON.parse(body);
   const grant = grants.at(-1);
   assert.equal(request.url, '/mcp');
+  assert.ok(!request.headers['x-rer-app-broker']);
   assert.equal(request.headers['mcp-protocol-version'], version);
   assert.ok(request.headers.authorization === 'Bearer ' + grant.access_token, 'only the app bearer reaches its door');
   calls.push({ method, params, lease: grants.length });
-  if (rejectCurrent || Date.parse(grant.expires_at) <= Date.now()) {
+  const principal = await verifier.verify(resource, request.headers.authorization);
+  admissions.push(Boolean(principal));
+  if (rejectCurrent || !principal) {
    rejectCurrent = false;
    response.writeHead(401).end();
    return;
   }
+  assert.deepEqual([principal.agent.id, principal.consent, principal.scopes], ['exe_1', consent, scopes]);
   if (method === 'notifications/initialized') { response.writeHead(202).end(); return; }
   const rpc = (status, payload) => response.writeHead(status, { 'content-type': 'application/json' })
    .end(JSON.stringify({ jsonrpc: '2.0', id, ...payload }));
@@ -48,7 +61,7 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   } });
   if (method === 'tools/list') return rpc(200, { result: listing });
   if (reflectPrevious) return rpc(403, { error: { ...insufficientScope, data: {
-   prior: grants.at(-2).access_token, encoded: Buffer.from(grants.at(-2).access_token).toString('base64'), current: grant.access_token,
+   expired: Buffer.from(grants[1].access_token).toString('base64url'), prior: grants.at(-2).access_token, encoded: Buffer.from(grants.at(-2).access_token).toString('base64'), current: grant.access_token,
   } } });
   if (params.name === 'uptime.monitors.create') return rpc(403, { error: insufficientScope });
   return rpc(200, { result: {
@@ -69,45 +82,35 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   if (args.seed === 'ambiguous') return { error: { code: -32000, message: 'Refused', data: { code: accessCode, reason: 'ambiguous-target-installation' } } };
   assert.deepEqual(args.scopes, scopes);
   assert.equal(args.seed, seed);
-  const expiresAt = Date.now() + ([300_000, 2_000, 50_000][grants.length] ?? 300_000);
+  const metadata = { status: 'broker_required', business_id: 'biz_1', seed, installation_id: installation, resource,
+   scopes, consent_id: consent, consent_expires_at: new Date(Date.now() + 600_000).toISOString(), ...metaOverride };
+  return { result: { structuredContent: metadata, content: [{ type: 'text', text: JSON.stringify(metadata) }] } };
+ });
+ const request = { business_id: 'biz_1', seed, installation_id: installation, resource, scopes, consent_id: consent };
+ business.setIssuer(async ({ method, bearer, proof: header, args }) => {
+  assert.equal(method, 'POST');
+  if (bearer !== 'Bearer ' + business.credential) return { status: 401, value: { code: 'device_required' } };
+  if (header !== proof) return { status: 403, value: { code: 'app_broker_required', message: marker } };
+  assert.deepEqual(args, request);
+  const seconds = [300, 2, 50][grants.length] ?? 300;
   const grant = {
-   access_token: `test.seed-bearer-${grants.length + 1}.signature`, token_type: 'Bearer', expires_in: 300,
-   expires_at: new Date(expiresAt).toISOString(), business_id: 'biz_1', seed, installation_id: installation, scope: scopes.join(' '), resource, ...grantOverride,
+   ...await verifier.sign(request, seconds, signedId), consent_id: consent,
+   business_id: 'biz_1', seed, installation_id: installation, scope: scopes.join(' '), resource, marker, ...grantOverride,
   };
   grants.push(grant);
-  return { result: { structuredContent: grant } };
+  return { status: issuerStatus, value: grant };
  });
+ const noProof = await fetch(business.origin + '/api/business/executors/app-token', { method: 'POST',
+  headers: { Authorization: 'Bearer ' + business.credential }, body: JSON.stringify(request) });
+ assert.equal(noProof.status, 403);
+ assert.equal((await noProof.json()).code, 'app_broker_required');
+ const noDevice = await fetch(business.origin + '/api/business/executors/app-token', { method: 'POST',
+  headers: { 'X-RER-App-Broker': proof }, body: JSON.stringify(request) });
+ assert.equal(noDevice.status, 401);
  const args = scopes.flatMap(scope => ['--scope', scope]);
  const filesBefore = (await readdir(stateDir, { recursive: true })).sort();
 
- function start(app) {
-  const child = spawn(process.execPath, [entry, 'business', 'app', 'mcp', '--app', app, ...args],
-   { cwd, env, stdio: 'pipe', signal: AbortSignal.timeout(25_000) });
-  const closed = once(child, 'close');
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  let stderr = '';
-  child.stderr.on('data', chunk => { stderr += chunk; });
-  t.after(() => { if (child.exitCode === null) child.kill(); });
-  let id = 0;
-  return {
-   async rpc(method, params = {}) {
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
-    const { value } = await lines.next();
-    assert.ok(value, 'expected one MCP reply on stdout');
-    assert.ok(grants.every(grant => !value.includes(grant.access_token)), 'stdout omits all app bearers');
-    const response = JSON.parse(value);
-    assert.equal(response.id, id);
-    return response;
-   },
-   async close() {
-    child.stdin.end();
-    assert.deepEqual(await closed, [0, null]);
-    assert.ok(grants.every(grant => !stderr.includes(grant.access_token)), 'stderr omits all app bearers');
-    return stderr;
-   },
-  };
- }
-
+ const start = app => openAppBridge(t, { app, entry, args, cwd, clientEnv, clean });
  const app = start(seed);
  assert.deepEqual((await app.rpc('initialize', { protocolVersion: version })).result,
   { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: 'uptime', version: '1' } });
@@ -131,7 +134,7 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
  reflectPrevious = true;
  const denied = await app.rpc('tools/call', { name: 'uptime.monitors.create', arguments: {} });
  assert.ok(Date.parse(grants[2].expires_at) > Date.now(), 'the reflected prior bearer is still live');
- assert.deepEqual(denied.error.data, { prior: '[credential]', encoded: '[credential]', current: '[credential]' });
+ assert.deepEqual(denied.error.data, { expired: '[credential]', prior: '[credential]', encoded: '[credential]', current: '[credential]' });
  reflectPrevious = false;
  assert.deepEqual(accesses.slice(1), Array.from({ length: 3 }, () => ({ installation_id: installation, seed, scopes })));
  assert.equal(await app.close(), '');
@@ -155,51 +158,41 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   refuseHandshake = true;
   assert.match((await retry.rpc('initialize')).error.message, /did not initialize/);
   const initialCalls = calls.length;
-  grantOverride = target === seed ? { installation_id: 'other-installation' } : { resource: resource.replace('127.0.0.1', 'localhost') };
+  metaOverride = target === seed ? { installation_id: 'other-installation' } : { resource: resource.replace('127.0.0.1', 'localhost') };
   const changed = await retry.rpc('tools/list');
   assert.match(changed.error.message, target === seed ? /invalid access/ : /address changed/);
   assert.equal(accesses.at(-1).installation_id, installation);
   assert.equal(calls.length, initialCalls, 'a changed target receives no request');
-  grantOverride = undefined;
+  metaOverride = undefined;
   assert.deepEqual((await retry.rpc('tools/list')).result, listing);
   assert.equal(accesses.at(-1).installation_id, installation);
   await retry.close();
  }
- await installationDiagnosticChecks(business, start);
- assert.deepEqual((await readdir(stateDir, { recursive: true })).sort(), filesBefore, 'paired app MCP adds no credential files');
-}
-
-async function installationDiagnosticChecks(business, start) {
- const row = { id: installation, business_id: 'biz_1', settings_json: '{}' };
- const status = (fields, result = {}) => ({ result: { structuredContent: { installation: { ...row, ...fields } }, ...result } });
- const detail = `private fixture detail ${business.credential}`;
- const pairedSettings = JSON.stringify({ business: { target: seed } });
- const cases = [
-  ['unpaired', status({})],
-  ['RPC refusal', { error: { code: -32000, message: detail } }],
-  ['tool refusal', status({ settings_json: pairedSettings }, { isError: true, content: [{ type: 'text', text: detail }] })],
-  ['HTTP refusal', { httpError: { status: 403, body: { error: detail } } }],
-  ['other Business', status({ business_id: 'biz_2', settings_json: pairedSettings })],
-  ['other installation', status({ id: 'other-installation', settings_json: pairedSettings })],
- ];
- for (const [scenario, reply] of cases) {
-  const requests = [];
-  business.setMcpHandler(({ params }) => { requests.push(params); return reply; });
-  const bridge = start(installation);
-  const rpc = await bridge.rpc('initialize');
-  const stderr = await bridge.close();
-  const output = JSON.stringify(rpc) + stderr;
-  assert.ok(!output.includes('private fixture detail') && !output.includes(business.credential), scenario);
-  assert.equal(rpc.error.code, -32000, scenario);
-  assert.equal(stderr, rpc.error.message + '\n', scenario);
-  if (scenario === 'unpaired') {
-   assert.match(stderr, /seed_token_unavailable/);
-   assert.match(stderr, /call installations\.list.*installation_id.*app ID.*call app\.pair.*deploy.*trust configuration.*call app\.verify_owner/i);
-   assert.ok(stderr.includes(installation));
-  } else {
-   assert.match(stderr, /installation\.status.*check.*access/i, scenario);
-   assert.doesNotMatch(stderr, /seed_token_unavailable|app\.pair/, scenario);
-  }
-  assert.deepEqual(requests, [{ name: 'installation.status', arguments: { installation_id: installation } }], scenario);
+ signedId = randomUUID();
+ const sibling = start(seed);
+ const priorAdmissions = admissions.length;
+ assert.match((await sibling.rpc('initialize')).error.message, /app refused its bearer .*401/);
+ await sibling.close();
+ assert.deepEqual(admissions.slice(priorAdmissions), [false, false], 'seed refused both signed sibling-installation tokens');
+ signedId = undefined;
+ const before = calls.length;
+ broker.useProof(randomBytes(32).toString('hex'));
+ const unauthorized = start(seed);
+ assert.match((await unauthorized.rpc('initialize')).error.message, /private app exchange .*403/);
+ await unauthorized.close();
+ broker.useProof(proof);
+ for (const override of [{ installation_id: randomUUID() }, { resource: resource + '/' }, { consent_id: randomUUID() }, { expires_in: 301 }]) {
+  grantOverride = override;
+  const invalid = start(seed);
+  assert.match((await invalid.rpc('initialize')).error.message, /invalid access/);
+  await invalid.close();
  }
+ grantOverride = undefined;
+ issuerStatus = 200;
+ const unexpected = start(seed);
+ assert.match((await unexpected.rpc('initialize')).error.message, /private app exchange .*200/);
+ await unexpected.close();
+ assert.equal(calls.length, before, 'no seed request followed a refused or invalid private exchange');
+ await installationDiagnosticChecks(business, start, seed, installation);
+ assert.deepEqual((await readdir(stateDir, { recursive: true })).sort(), filesBefore, 'paired app MCP adds no credential files');
 }

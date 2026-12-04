@@ -1,4 +1,5 @@
 import { rerInvocation } from '../shared.mjs';
+import { publicAppAccess, containsAccessToken } from './app-access.mjs';
 import { randomUUID } from 'node:crypto';
 import { Api, identifier } from './api.mjs';
 import { sensitive } from './detector.mjs';
@@ -26,16 +27,15 @@ export async function mcpClient(api, state, { taskId, signal, appBridge = false 
   return result;
  }
  async function exchange(method, params, notification = false) {
-  if (method === 'tools/call' && params?.name === 'app.access') {
-   throw Error(`app.access is reserved for the paired app bridge. Use ${businessCommand('app mcp --app SEED_OR_ID --scope SCOPE')}.`);
-  }
-  const response = await request(method, params, notification);
-  if (method === 'tools/list' && Array.isArray(response?.result?.tools)) {
-   response.result.tools = response.result.tools.filter(tool => tool?.name !== 'app.access');
-  }
-  if (method === 'tools/call' && Object.hasOwn(response?.result?.structuredContent ?? {}, 'access_token')) {
+  const access = method === 'tools/call' && params?.name === 'app.access';
+  const response = await request(method, params, notification).catch(error => {
+   if (access) throw Error('Business could not confirm app.access.');
+   throw error;
+  });
+  if (method === 'tools/call' && containsAccessToken(response)) {
    throw Error('Business returned a credential-bearing tool result. Use the paired app bridge.');
   }
+  if (access && response) return publicAppAccess(response, state.businessId, params.arguments);
   return response;
  }
  async function rpc(method, params, notification = false) {
@@ -55,9 +55,7 @@ export async function mcpClient(api, state, { taskId, signal, appBridge = false 
   const result = await call(name, args);
   if (result?.isError || !result?.structuredContent) throw Error(`Business task action is unavailable. Use the browser to check its requirements.${serverSaid(toolRefusal(result).message)}`);
   return result.structuredContent;
- }, { call, exchange, initialized, ...(appBridge ? {
-  requestAppAccess: args => request('tools/call', { name: 'app.access', arguments: args }),
- } : {}) });
+ }, { call, exchange, initialized });
 }
 
 export async function nextQuestions(api, state, signal) {

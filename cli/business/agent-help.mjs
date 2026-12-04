@@ -38,7 +38,8 @@ Serve the paired app’s tools/list and tools/call over stdio MCP (revision 2025
 Pass the pairing’s seed name or its installation UUID. To disambiguate a seed name,
 also pass --installation-id ID. Repeat --scope for each scope the seed requires.
 Connect this computer to Business first, then pair the app and verify its owner.
-rer obtains and renews access through app.access and keeps the credentials in memory.
+The owner approves the computer, app and scopes. Set RER_APP_BROKER_SOCKET to the
+provisioned Unix socket. Its isolated broker obtains and renews access in memory.
 Claude Code: claude mcp add paired-app -- ${rerInvocation({ forExec: true })} business app mcp --app SEED_OR_ID --scope SCOPE
 Codex: add [mcp_servers.paired_app] with command = "sh" and args = ["-c", ${JSON.stringify(appMcpUsage)}]
 Only protocol messages go to stdout. Diagnostics go to stderr.

@@ -7,17 +7,18 @@ import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
 
 const forwarded = /^(tools|resources|prompts|completion|logging)\//;
 
+async function businessConnection() {
+ const { state, credential } = await paired();
+ return mcpClient(new Api(state.origin, credential), state);
+}
+
 /** A local stdio MCP server for an agent (Claude Code, Codex): newline-delimited JSON-RPC in, the same out. Calls go to the
  * Business or a paired app. Only protocol messages are written to stdout; diagnostics go to stderr. */
-export async function bridge({ app, input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
- const grants = app && (await import('./app-grants.mjs')).appGrants(app);
+export async function bridge({ app = false, connect = app ? undefined : businessConnection, safe = redact,
+ input = process.stdin, lines = createInterface({ input, crlfDelay: Infinity }), output = process.stdout, errors = process.stderr } = {}) {
+ if (!connect) throw Error('The paired app requires its isolated broker.');
  let session;
- const connection = () => session ??= (async () => {
-  const { state, credential } = await paired();
-  const business = await mcpClient(new Api(state.origin, credential), state, { appBridge: Boolean(app) });
-  return app ? (await import('./app-mcp.mjs')).appMcpClient(business, state, grants) : business;
- })().catch(error => { session = undefined; throw error; });
- const safe = text => redact(grants ? grants.mask(text) : text);
+ const connection = () => session ??= connect().catch(error => { session = undefined; throw error; });
  const send = message => output.write(safe(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
  const fail = (id, code, text) => send({ id, error: { code, message: text } });
 
@@ -53,7 +54,6 @@ export async function bridge({ app, input = process.stdin, output = process.stdo
  }
 
  const pending = new Set();
- const lines = createInterface({ input, crlfDelay: Infinity });
  for await (const line of lines) {
   if (!line.trim()) continue;
   let message;

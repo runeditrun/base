@@ -121,9 +121,9 @@ export async function agentCommand(argv) {
   return (await import('./mcp-bridge.mjs')).bridge();
  }
  if (first === 'app' && second === 'mcp') {
-  const options = (await import('./app-grants.mjs')).appMcpOptions(rest);
+  const options = (await import('./app-access.mjs')).appMcpOptions(rest);
   if (!options) { process.stderr.write(agentHelp.appMcp); return 2; }
-  return (await import('./mcp-bridge.mjs')).bridge({ app: options });
+  return (await import('./app-broker-client.mjs')).servePairedApp(rest);
  }
  let row, tail = rest;
  if (first === 'tools') { row = { name: 'tools' }; tail = [second, ...rest].filter(item => item !== undefined); }
