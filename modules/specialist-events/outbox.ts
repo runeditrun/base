@@ -31,7 +31,7 @@ async function deliver(pairing: Pairing, endpoint: string, body: string, eventId
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
   const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, utf8.encode(`POST\n${endpoint}\n${body}`))
   const encoded = btoa(String.fromCharCode(...new Uint8Array(signature))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-  const response = await fetch(endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+  const response = await fetch(endpoint, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000),
     headers: { 'Content-Type': 'application/json', 'RER-Event-Signature': encoded }, body })
   if (response.status !== 200 && response.status !== 202) {
     await response.body?.cancel()

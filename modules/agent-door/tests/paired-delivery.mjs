@@ -41,6 +41,7 @@ export async function provePairedDelivery(t, runtime) {
   async function receive(url, init) {
     assert.equal(url, endpoint)
     assert.equal(init.method, 'POST')
+    assert.equal(init.redirect, 'manual')
     assert.match(init.headers['RER-Event-Signature'], /^[A-Za-z0-9_-]{86}$/)
     const signature = Buffer.from(init.headers['RER-Event-Signature'], 'base64url')
     const bytes = Buffer.from(`POST\n${endpoint}\n${init.body}`)
@@ -63,7 +64,7 @@ export async function provePairedDelivery(t, runtime) {
     assert.deepEqual(bodies, [bodies[0], bodies[0]])
     assert.deepEqual(JSON.parse(bodies[0]), { ...event, installationId })
     const edited = bodies[0].replace('check-42', 'check-43')
-    assert.equal((await receive(endpoint, {method: 'POST', body: edited, headers: receivedHeaders})).status, 401)
+    assert.equal((await receive(endpoint, {method: 'POST', body: edited, headers: receivedHeaders, redirect: 'manual'})).status, 401)
     assert.equal(await db.prepare('SELECT count(*) AS n FROM rer_specialist_events').first('n'), 0)
     await db.prepare('INSERT INTO ik_door_revoked_keys(installation_id,kid) VALUES(?,?)').bind(installationId, kid).run()
     assert.equal((await answer()).status, 403)
