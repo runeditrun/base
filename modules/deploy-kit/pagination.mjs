@@ -65,6 +65,12 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
           assert(info.total_pages === undefined || morePages, 'provider-partial-list');
           next = true;
         } else {
+          // A full namespace page can contain only other Workers. Page-local
+          // counts alone cannot establish that the recorded Worker has none.
+          if (url.pathname === '/workers/durable_objects/namespaces' && rows.length === (info.per_page ?? perPage)) {
+            const cursorEnded = cursor && Object.hasOwn(info, 'cursor') && !info.cursor;
+            assert(total !== undefined || info.total_pages === page || info.is_truncated === false || cursorEnded, 'provider-incomplete-pagination');
+          }
           assert(total === undefined || count === total, 'provider-partial-list');
         }
         if (next) assert(rows.length > 0 || morePages || typeof next === 'string', 'provider-partial-list');

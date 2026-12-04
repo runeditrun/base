@@ -1,7 +1,7 @@
 import { pause } from './cancellation.mjs';
 import { checkBucket, requireBucketIdentity, removeOwnedBucket } from './r2-remove.mjs';
 import { rm } from 'node:fs/promises';
-import { assert, hexId } from './validation.mjs';
+import { assert, hexId, uuid } from './validation.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
 import { deleteWorker, workerSchedules } from './teardown.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
@@ -60,6 +60,12 @@ async function queueConsumers(api, queue) {
   return consumers;
 }
 
+async function listRemovalResources(api, kind) {
+  const rows = await resourceKinds[kind].list(api);
+  if (kind === 'd1') assert(rows.every(row => typeof row?.name === 'string' && row.name.trim() && uuid(row.uuid)), 'invalid-d1-identity');
+  return rows;
+}
+
 async function removalResources(api, worker, workerPresent, doomed) {
   const resources = [];
   if (workerPresent) {
@@ -106,10 +112,11 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       for (const kind of KINDS) {
         const expected = expectedResources[kind] ?? [];
         if (!owned.some(item => item.kind === kind) && !expected.length) continue;
-        listed[kind] = await resourceKinds[kind].list(api);
+        listed[kind] = await listRemovalResources(api, kind);
         // A missing creation record never proves the resource is absent or ours.
         for (const name of expected) if (!state.owned[kind][name] && findResource(listed[kind], kind, name)) throw refuse('unrecorded-resource', kind, name);
         for (const {name, entry} of owned.filter(item => item.kind === kind)) {
+          if (kind === 'd1') assert(name.trim() && (entry.status === 'pending' || uuid(entry.id)), 'invalid-d1-identity');
           const row = findResource(listed[kind], kind, name);
           if (!row) { remaining.delete(`${kind}:${name}`); continue; }
           if (kind === 'r2') requireBucketIdentity(name, entry);
@@ -188,7 +195,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       for (const kind of KINDS) {
         if (!listed[kind]) continue;
         await readback(async () => {
-          const rows = await resourceKinds[kind].list(api);
+          const rows = await listRemovalResources(api, kind);
           for (const {name} of owned.filter(item => item.kind === kind)) {
             if (findResource(rows, kind, name)) remaining.add(`${kind}:${name}`);
             else remaining.delete(`${kind}:${name}`);
