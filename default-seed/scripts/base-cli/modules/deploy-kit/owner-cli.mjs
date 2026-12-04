@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { assert, hexId } from './validation.mjs';
+import { assert, hexId, uuid } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
 import { parseOwnerDeclaration } from './declaration.mjs';
 import { packageBuild } from './prepare.mjs';
@@ -216,7 +216,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, ...(typeof state.receipt.source?.sha === 'string' ? {sourceSha:state.receipt.source.sha} : {}), retiredSecrets, ownerClaim:state.ownerClaim, liveSecrets:rows.map(row => row.name)};
+    const previousVersionId = state.receipt.previous?.provider?.versionId;
+    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof state.receipt.source?.sha === 'string' ? {sourceSha:state.receipt.source.sha} : {}), retiredSecrets, ownerClaim:state.ownerClaim, liveSecrets:rows.map(row => row.name)};
   }
   artifact ??= await ownerArtifact(root,values.product,signal);
   const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});

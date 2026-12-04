@@ -157,7 +157,7 @@ async function runSelectedEnvironment(project, options, out, run, env, saved) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ' --put-back' : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

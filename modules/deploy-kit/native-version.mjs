@@ -3,7 +3,7 @@ import { assert, uuid } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 
-/* Existing-installation updates for native adapters (`rer deploy --version-only` and `--put-back`).
+/* Existing-installation updates for native adapters (`rer deploy --version-only` and `--put-back VERSION_ID`).
  * A version-only update uploads a Worker version without deploying it, then deploys exactly that
  * version at 100%. A put-back deploys the version the ownership record held before the last
  * update. Neither changes the Worker's script-level triggers: its routes, custom domains, cron
@@ -106,9 +106,25 @@ async function activate(api, worker, version, {readbackMs, clock, sleep, signal,
     const served = await servedVersion(api, worker);
     if (served.versionId === version.versionId && served.etag === version.etag) return served;
     if (clock() - start + delay > readbackMs)
-      throw human('activation-unconfirmed', `Cloudflare did not show version ${version.versionId} of Worker ${worker} as the sole serving version within ${Math.round(readbackMs / 1000)} seconds. Run ${commands.again} again: it records the activation if it landed, or starts again from the version that serves.`);
+      throw human('activation-unconfirmed', `Cloudflare did not show version ${version.versionId} of Worker ${worker} as the sole serving version within ${Math.round(readbackMs / 1000)} seconds. Retry ${commands.again} for version ${version.versionId} to reconcile the recorded activation.`);
     await pause(delay, signal, sleep);
   }
+}
+
+// Other checkouts have independent locks. Re-read the full deployment identity after
+// preparation and journaling, immediately before posting the new deployment.
+async function activateAndRecord(api, worker, state, save, served, version, timing) {
+  const current = await servedVersion(api, worker);
+  if (!sameDeployment(current, served)) {
+    delete state.versionUpdate;
+    await save();
+    throw human('owned-resource-replaced', `Worker ${worker} moved from deployment ${served.deploymentId} to ${current.deploymentId} (version ${current.versionId}) before activation. Rer left that deployment serving.`);
+  }
+  const live = await activate(api, worker, version, timing);
+  state.receipt = {...state.versionUpdate.receipt, provider:identity(live), previous:state.versionUpdate.previous};
+  delete state.versionUpdate;
+  await save();
+  return state.receipt;
 }
 
 function options({api: provider, target, statePath, commands = {}, readbackMs = 60000, clock = () => performance.now(), sleep, signal, notice = console.error}) {
@@ -122,8 +138,8 @@ function options({api: provider, target, statePath, commands = {}, readbackMs = 
 /** `rer deploy --version-only` for a native adapter: settle and verify custody, journal the
  * update, `prepare` (the adapter's additive migrations on the installation's databases),
  * `upload` (a version upload that does not deploy, with both rer marks for `fingerprint`;
- * returns its version id), verify that version, activate it and record it. `check(version)`
- * refuses a version that is not this installation's (hosts, settings). `receipt` holds the
+ * returns its version id), verify that version, activate it and record it. `check(served)`
+ * verifies the installation; `check(candidate, served)` can compare its settings. `receipt` holds the
  * adapter's own receipt fields (origin, source). Returns the new receipt; `unchanged` when this
  * build already serves. */
 export async function nativeVersionUpdate({fingerprint, receipt = {}, check = () => {}, prepare = async () => {}, upload, ...rest}) {
@@ -145,28 +161,28 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     if (!carries(uploaded, fingerprint))
       throw human('upload-unmarked', `Uploaded version ${versionId} of Worker ${target.worker} does not carry RER_DEPLOY_FINGERPRINT ${fingerprint} and message ${uploadMessage(fingerprint)}, so rer did not activate it. Version ${served.versionId} still serves.`);
     assertSameDatabases(state, target.worker, served, uploaded);
-    await check(uploaded);
+    await check(uploaded, served);
     state.versionUpdate.versionId = versionId; await save();
-    const live = await activate(api, target.worker, uploaded, {...timing, commands});
-    state.receipt = {...state.versionUpdate.receipt, provider:identity(live), previous:state.versionUpdate.previous};
-    delete state.versionUpdate; await save();
-    return state.receipt;
+    return activateAndRecord(api, target.worker, state, save, served, uploaded, {...timing, commands});
   });
 }
 
-/** `rer deploy --put-back` for a native adapter: deploy again, at 100%, the exact version the
- * record held before its current one, on the same databases, and record it. The replaced
- * receipt becomes the recorded previous version, so a put-back can itself be put back. */
-export async function nativePutBack({check = () => {}, ...rest}) {
+/** Restore the named version on the installation's databases. It must be the recorded
+ * previous version or already serving, including after an interrupted activation. */
+export async function nativePutBack({versionId, check = () => {}, ...rest}) {
+  if (!uuid(versionId)) throw human('invalid-put-back-version', 'Supply the Worker version ID printed in the put-back command.');
   const {api, target, statePath, commands, notice, ...timing} = options(rest);
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     const save = () => writeOwnerState(statePath, state);
     const served = await settle(api, target, state, save, {commands, notice});
     await check(served);
+    if (served.versionId === versionId) return {...state.receipt, unchanged:true};
     const back = state.receipt.previous;
     if (!uuid(back?.provider?.versionId) || typeof back.fingerprint !== 'string')
       throw human('no-recorded-version', `This deployment record holds no version from before the current one of Worker ${target.worker}, so there is nothing to put back and rer changed nothing.`);
+    if (versionId !== back.provider.versionId)
+      throw human('unrecorded-version', `Worker ${target.worker} serves ${served.versionId}. Its recorded previous version is ${back.provider.versionId}. The requested version ${versionId} cannot be put back.`);
     let version;
     try { version = await readVersion(api, target.worker, back.provider.versionId); }
     catch (error) {
@@ -176,12 +192,9 @@ export async function nativePutBack({check = () => {}, ...rest}) {
     if (version.etag !== back.provider.etag || !fingerprinted(version, back.fingerprint))
       throw human('recorded-version-changed', `Version ${back.provider.versionId} of Worker ${target.worker} is not the version this record holds (its script etag or RER_DEPLOY_FINGERPRINT differs), so rer changed nothing.`);
     assertSameDatabases(state, target.worker, served, version);
-    await check(version);
+    await check(version, served);
     state.versionUpdate = {kind:'put-back', receipt:withoutPrevious(back), versionId:version.versionId, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
     await save();
-    const live = await activate(api, target.worker, version, {...timing, commands});
-    state.receipt = {...state.versionUpdate.receipt, provider:identity(live), previous:state.versionUpdate.previous};
-    delete state.versionUpdate; await save();
-    return state.receipt;
+    return activateAndRecord(api, target.worker, state, save, served, version, {...timing, commands});
   });
 }

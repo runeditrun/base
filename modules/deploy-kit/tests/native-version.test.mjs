@@ -26,7 +26,13 @@ function account() {
   const deploy = id => { deployments.unshift({id:randomUUID(), versions:[{version_id:id, percentage:100}]}); };
   const api = {accountId, async request(path, options = {}) {
     const method = options.method ?? 'GET';
-    if (fail[method + ' ' + path]) { const f = fail[method + ' ' + path]; delete fail[method + ' ' + path]; if (f.apply) deploy(options.body.versions[0].version_id); if (f.then) Object.assign(fail, f.then); throw Object.assign(new Error('injected'), f.error); }
+    if (fail[method + ' ' + path]) {
+      const f = fail[method + ' ' + path];
+      delete fail[method + ' ' + path];
+      if (f.apply) { writes.push(options.body); deploy(options.body.versions[0].version_id); }
+      if (f.then) Object.assign(fail, f.then);
+      throw Object.assign(new Error('injected'), f.error);
+    }
     if (path === `/workers/scripts/${worker}/deployments` && method === 'GET') return {deployments};
     if (path === `/workers/scripts/${worker}/deployments` && method === 'POST') { writes.push(options.body); deploy(options.body.versions[0].version_id); return {id:deployments[0].id}; }
     const read = path.match(/\/versions\/([0-9a-f-]+)$/);
@@ -54,7 +60,7 @@ async function installed(t) {
 }
 
 test('an existing installation updates in place, settles interruptions, puts back on the same D1 and refuses another installation', async t => {
-  await t.test('an installed Worker updates to one exact version, puts it back on the same D1, and its record still proves the serving Worker', async t => {
+  await t.test('an interrupted put-back keeps its named version serving on the same D1 across retries', async t => {
     const {cf, statePath, first, common, update} = await installed(t);
     const prepared = [];
     const receipt = await update('fp-next-0002', {prepare:async served => prepared.push(served.versionId)});
@@ -68,14 +74,38 @@ test('an existing installation updates in place, settles interruptions, puts bac
     // The custody check rer signin and later deploys run accepts the serving Worker.
     assert.equal((await checkWorkerIdentity(cf.api, worker, state, async () => {})).versionId, receipt.provider.versionId);
 
-    const back = await nativePutBack(common);
+    // The target serves, but we lose both the activation response and the first readback.
+    const restore = () => nativePutBack({...common, versionId:first});
+    cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
+    await assert.rejects(restore(), /injected/);
+    assert.equal((await readOwnerState(statePath, target)).versionUpdate.versionId, first);
+    assert.equal(cf.deployments[0].versions[0].version_id, first);
+    const count = cf.deployments.length;
+    const back = await restore();
+    assert.equal(back.unchanged, true);
     assert.equal(back.provider.versionId, first);
     assert.notEqual(back.provider.deploymentId, receipt.previous.provider.deploymentId);
     assert.equal(back.source.sha, '1'.repeat(40));
     assert.equal(back.previous.provider.versionId, receipt.provider.versionId);
+    // Even a retry after the journal has been cleared must leave the restored deployment intact.
+    assert.equal((await restore()).unchanged, true);
+    assert.equal(cf.deployments.length, count);
     assert.deepEqual(cf.writes.map(body => body.versions), [[{version_id:receipt.provider.versionId, percentage:100}], [{version_id:first, percentage:100}]]);
+    await assert.rejects(nativePutBack({...common, versionId:randomUUID()}), error => error.code === 'unrecorded-version');
     const after = await readOwnerState(statePath, target);
+    assert.equal(after.versionUpdate, undefined);
+    assert.equal(after.receipt.provider.deploymentId, cf.deployments[0].id);
     assert.equal((await checkWorkerIdentity(cf.api, worker, after, async () => {})).versionId, first);
+
+    // Switch back using the other ID. Lose the deployment read after journaling, before the POST.
+    const resume = check => nativePutBack({...common, versionId:receipt.provider.versionId, check});
+    await assert.rejects(resume((candidate, served) => {
+      if (served) cf.fail[`GET /workers/scripts/${worker}/deployments`] = {error:{status:400}};
+    }), /injected/);
+    assert.equal((await readOwnerState(statePath, target)).versionUpdate.versionId, receipt.provider.versionId);
+    assert.equal(cf.deployments.length, count);
+    assert.equal((await resume()).provider.versionId, receipt.provider.versionId);
+    assert.equal(cf.deployments.length, count + 1);
   });
 
   await t.test('an interrupted update is settled by the next run: an activation that landed is recorded, one that did not starts again', async t => {
@@ -108,14 +138,21 @@ test('an existing installation updates in place, settles interruptions, puts bac
     const stranger = cf.version('fp-other-9999'); cf.deploy(stranger);
     const before = await readFile(statePath, 'utf8'), uploads = cf.versions.size;
     await assert.rejects(update('fp-next-0002'), error => error.code === 'owned-resource-replaced');
-    await assert.rejects(nativePutBack(common), error => error.code === 'owned-resource-replaced');
+    await assert.rejects(nativePutBack({...common, versionId:stranger}), error => error.code === 'owned-resource-replaced');
     assert.equal(await readFile(statePath, 'utf8'), before);
     assert.equal(cf.versions.size, uploads);
 
     const fresh = await installed(t);
     await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
     assert.equal(fresh.cf.writes.length, 0);
-    await assert.rejects(nativePutBack(fresh.common), error => error.code === 'no-recorded-version');
+    await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), error => error.code === 'no-recorded-version');
+    // Another deployment of even the same version during upload must win.
+    await assert.rejects(fresh.update('fp-race-0003', {upload:async () => {
+      fresh.cf.deploy(fresh.first);
+      return fresh.cf.version('fp-race-0003');
+    }}), error => error.code === 'owned-resource-replaced');
+    assert.equal(fresh.cf.writes.length, 0);
+    assert.equal(fresh.cf.deployments[0].versions[0].version_id, fresh.first);
     await writeFile(fresh.statePath, '{}');
     await assert.rejects(fresh.update('fp-next-0002'), /invalid-owner-state/);
   });

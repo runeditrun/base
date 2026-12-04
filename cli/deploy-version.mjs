@@ -11,7 +11,7 @@ import { shared } from './shared.mjs';
 import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
 import { ownerTargetFailure, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 
-/* `rer deploy --version-only` and `rer deploy --put-back`: an existing installation changes only
+/* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID`: an existing installation changes only
  * the version that serves it. The deploy hook does the provider work through the kit's
  * native-version steps (modules/deploy-kit/native-version.mjs), which keep the ownership record.
  * rer then reads that record back against the serving Worker, waits until /health names the
@@ -21,7 +21,7 @@ import { ownerTargetFailure, providerFailure } from '../modules/deploy-kit/diagn
 export async function versionOnlyDeploy(context) {
  const { adapter, root, options, store, signal, setupManifest, settings, localOnlyKeys = [], declaration, declarationPath, operationToken } = context;
  const environment = options.environment ?? 'production';
- const putBack = Boolean(options.putBack);
+ const putBack = options.putBack;
  const again = deployAgain(options);
  // An update publishes this checkout's last commit; a put-back serves the commit its record names.
  const sourceSha = putBack ? undefined : committedSource(root, options);
@@ -50,6 +50,7 @@ export async function versionOnlyDeploy(context) {
   if (state.origin !== origin) throw new Error(`the deploy hook reported ${origin}, but the deployment record names ${state.origin}`);
   if (deployed.versionId !== undefined && deployed.versionId !== state.versionId) throw new Error(`the deploy hook reported Worker version ${deployed.versionId}, but version ${state.versionId} serves`);
   if (!putBack && state.sourceSha !== sourceSha) throw new Error(`the deployment record names commit ${state.sourceSha ?? 'none'}, not this checkout's ${sourceSha}`);
+  if (putBack && state.versionId !== putBack) throw new Error(`the requested put-back version is ${putBack}, but Worker version ${state.versionId} serves`);
   if (putBack && typeof state.sourceSha !== 'string') throw new Error('the deployment record names no commit for the version that serves');
   step = 'wait for the serving version';
   await waitForSource({ origin, sourceSha: state.sourceSha, versionId: state.versionId, again, signal });
@@ -58,13 +59,15 @@ export async function versionOnlyDeploy(context) {
   step = 'check browser entry pages';
   await checkHostedEntry({ origin, paths: await deployEntryPaths({ root, declaration, adapter, setupManifest }), options, signal, redact });
   const unchanged = deployed.unchanged === true;
-  store.report(`${putBack ? 'Put back' : unchanged ? 'Already serving' : 'Updated'} ${origin}: Worker version ${state.versionId} serves commit ${state.sourceSha.slice(0, 12)}. Routes, custom domains, schedules, queue consumers, secrets, the import setting and the D1 data were kept.${unchanged ? '' : ` To serve the version before it again: ${deployAgain({ ...options, versionOnly: false, putBack: true })}.`}`);
-  return { deployed: true, origin, versionId: state.versionId, sourceSha: state.sourceSha, ...(putBack ? { putBack: true } : { versionOnly: true }), ...(unchanged ? { unchanged } : {}) };
+  const previousVersionId = state.previousVersionId;
+  const restore = previousVersionId && adapter.deploy.acceptsPutBackVersion ? deployAgain({ ...options, versionOnly: false, putBack: previousVersionId }) : undefined;
+  store.report(`${unchanged ? 'Already serving' : putBack ? 'Put back' : 'Updated'} ${origin}: Worker version ${state.versionId} serves commit ${state.sourceSha.slice(0, 12)}. Routes, custom domains, schedules, queue consumers, secrets, the import setting and the D1 data were kept.${restore ? ` To restore the previous version, run ${restore}` : ''}`);
+  return { deployed: true, origin, versionId: state.versionId, sourceSha: state.sourceSha, ...(previousVersionId ? { previousVersionId } : {}), ...(putBack ? { putBack: true } : { versionOnly: true }), ...(unchanged ? { unchanged } : {}) };
  } catch (error) {
   if (error instanceof RerError && step === 'check browser entry pages') throw error;
   const { commandFailure } = await shared('failures.mjs');
   if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
   const refused = providerFailure(error, redact);
-  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `Fix the cause and run ${again} again; it settles what this run recorded.`}`));
+  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
  }
 }
