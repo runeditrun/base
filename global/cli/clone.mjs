@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runCommand } from './repository.mjs';
 import { companyFields, firstRunTakes } from '../../cli/seed-defaults.mjs';
+import { shellQuote } from '../../cli/node-runtime-cache.mjs';
 import { RerError } from '../../cli/errors.mjs';
 
 const git = promisify(execFile);
@@ -102,7 +103,7 @@ export async function cloneCommand(args, { env = process.env, cwd = process.cwd(
   const url = catalogueUrl(env), seed = release(await catalogue(url), positional[0], url);
   const root = resolve(cwd, positional[1] ?? seed.folder);
   const dot = dotFolder(root);
-  if (dot) throw new Refusal(`${shown(root, cwd)} is under the dot folder ${dot.folder}, where a seed's dev server can refuse its own source; clone into a plain folder: ${rerInvocation()} clone ${seed.id} ${shown(dot.plain, cwd)}`, 2);
+  if (dot) throw new Refusal(`${shown(root, cwd)} is under the dot folder ${dot.folder}, where a seed's dev server can refuse its own source; clone into a plain folder: ${rerInvocation()} clone ${seed.id} ${shellQuote(shown(dot.plain, cwd))}`, 2);
   if (!await emptyOrMissing(root)) throw new Refusal(`${shown(root, cwd)} is not an empty folder. Name another: ${rerInvocation()} clone ${seed.id} DIR`);
   const created = !await lstat(root).catch(() => undefined);
   // Every commit and tag arrives; file contents only for the release's checkout.
@@ -129,7 +130,9 @@ export async function cloneCommand(args, { env = process.env, cwd = process.cwd(
   write([`Cloned ${seed.name} ${seed.version} into ${folder}: ${seed.repository} at ${seed.tag}, commit ${seed.commit} (matches the catalogue).`,
    `The checkout sits on that release's commit with no branch: start your changes with git switch -c BRANCH.`,
    ...questions,
-   `Next: cd ${folder} && ${rerInvocation()} setup (add --answers FILE for company values from a mode-0600 file), then ${rerInvocation()} dev.`].join('\n') + '\n');
+   'To apply company values, add --answers FILE to setup with a private JSON file (chmod 600 FILE).',
+   'Run setup and open the app:',
+   `  ${rerInvocation()} setup --cwd ${shellQuote(folder)} && ${rerInvocation()} dev --cwd ${shellQuote(folder)}`].join('\n') + '\n');
   return 0;
  } catch (error) {
   process.stderr.write(`${rerInvocation()} clone: ${error.message}\n`);

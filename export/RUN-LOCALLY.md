@@ -455,6 +455,11 @@ stop it and opt this computer out.
 
 ## If hosted deployment stops
 
+Setup and deploy name the secrets that rer generates. Leave those fields out of
+your answers and deploy environment file. A deploy hook that requires saved local
+answers prompts for `rer setup --answers FILE` first and lists the fields to give
+it. The setup and deploy commands shown here can be run in macOS Bash 3.2.
+
 Deploy and removal errors name the failing Cloudflare method and path (without
 credentials or query values), its error code and message when supplied, and the
 command that continues with the same environment. Keep `.rer/deploy/` private:
@@ -481,6 +486,12 @@ cause. Correct that cause (for example, owner authorization or a supplied setup
 token that differs from the deployed token), then rerun the same deploy. Leave
 a stale supplied setup token unset so rer can issue a fresh token. A completed
 claim retires the one-time token; deploying again keeps an existing owner.
+
+Preview removal with `rer deploy --environment NAME --remove --dry-run`.
+It uses the deployment record and Cloudflare credentials to list the owned
+Worker, D1 database IDs, buckets and their contents, KV namespaces, queues and
+consumers, Cron Triggers and Durable Object namespaces that removal would delete.
+It makes read-only requests and preserves the deployment record and local secrets.
 
 `rer deploy --environment NAME --remove` deletes the hosted install's
 Worker and its databases and files. Save the hosted data first: `rer export`

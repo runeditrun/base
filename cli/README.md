@@ -259,7 +259,10 @@ integrated proof.
 
 Setup reads the declared `rer-setup.json` with the shared reader and validates
 answers against the shared manifest model. The manifest owns fields and managed
-secret generation. `--owner-email` maps to its owner-claim email field; private
+secret generation. Setup and deploy name the generated secrets they supply. A
+custom deploy hook that reads saved setup state declares the nonsecret fields
+it needs in `deploySetupAnswers`; preflight names any missing fields and asks
+for `rer setup --answers FILE` first. `--owner-email` maps to its owner-claim email field; private
 `--answers FILE` uses declared field names; FILE is relative to the checkout or an
 absolute path anywhere, a regular file you own with mode 0600, never a symlink.
 Existing owner, settings and data are kept.

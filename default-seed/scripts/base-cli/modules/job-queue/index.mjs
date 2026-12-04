@@ -13,7 +13,7 @@ import { sharedSlots } from './slots.mjs';
 const WAIT_REPORT_INTERVAL_MS = 15_000;
 
 export async function createQueue(options = {}) {
-  const config = await configuration(options), lifetime = await identity();
+  const config = await configuration(options), lifetime = await identity({ checkout: options.checkout });
   const sampler = options.sampler ?? sampleResources;
   const member = { owner: lifetime.info, slots: config.slots, directory: config.directory };
   let active = 0, closed = false, lastSlotNotice;

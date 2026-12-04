@@ -58,7 +58,7 @@ export function localInstaller(hooks = {}) {
   context.ownerClaim=context.manifest?.steps.find(step=>step.type==='owner-claim');
   options.onContext?.(context);
   const verb = options.verb ?? 'installer';
-  await store.configureQueue?.({verb});
+  await store.configureQueue?.({verb,cwd:root});
   await requirements(context, hooks);
   if (['installer', 'setup'].includes(verb) && hooks.prepare) await hooks.prepare(context);
   if (verb === 'installer' && hooks.dependencies !== false) await phase(context, hooks, 'dependencies', hooks.dependencies ?? ['pnpm', ['install', '--frozen-lockfile']]);

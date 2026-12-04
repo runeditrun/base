@@ -16,8 +16,8 @@ function compatibleStart() {
 
 // The owner writes its own start stamp. The lifetime socket proves which
 // owner holds it, including when two clients share one Node process.
-export async function identity({ socket, onPhase } = {}) {
-  const token = randomUUID(), path = socket ?? socketPath(`rer-job-${token}`);
+export async function identity({ socket, checkout, onPhase } = {}) {
+  const token = randomUUID(), path = socket ?? socketPath(`id-${randomUUID()}`, checkout);
   onPhase?.('opening the identity socket');
   // A prober that timed out or exited may close before the answer is written;
   // the prober reports that itself, so the answer's EPIPE or ECONNRESET is dropped.

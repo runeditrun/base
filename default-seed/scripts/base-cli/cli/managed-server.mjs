@@ -175,7 +175,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   const {createCommands}=await shared('commands.mjs');const state={logs:[]};
   store=await createCommands(directory,state,{terminal:text=>out.progress(text),onWaiting:options.json?details=>out.event('waiting',details):undefined,custodyToken:registry.custodyToken(),
    retryLocalMigrations:options.verb==='dev',onMigrationRetry:options.json?message=>out.event('migration-retry',{message}):undefined,
-   queue:{verb:options.verb,originalCI:process.env.CI==='true'}});
+   queue:{verb:options.verb,cwd:project.root,originalCI:process.env.CI==='true'}});
   store.state=state;store.step=async label=>store.report(label);store.phase=async phase=>{state.phase=phase;};store.setCommandSignal(controller.signal);
   store.setupManifest=seed?.manifest;if(devKey)store.addSecrets([devKey]);
   onStartupPhase('install','Checking the tools needed to start the app.');

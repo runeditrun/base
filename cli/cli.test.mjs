@@ -84,20 +84,28 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  const catalogue = async (revision, version = '1.0.0') => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version,
   releasePin: { repository: pathToFileURL(source).href, tag: `v${version}` }, releaseProvenance: { tag: `v${version}`, revision } }] })); };
  const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
-  env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href } });
+  env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href, npm_config_user_agent: 'npx/test', RER_LAUNCHER_VERSION: '0.0.0' } });
  await catalogue(commit);
  const dot = clone('shop', '.rer/shop');
  assert.equal(dot.status, 2, dot.stderr); assert.match(dot.stderr, /\.rer/); assert.deepEqual(await readdir(work), []);
- const done = clone('shop');
+ const destination = "owner's shop $(exit 19)";
+ const done = clone('shop', destination);
  assert.equal(done.status, 0, done.stderr);
- assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, 'shop'), encoding: 'utf8' }).stdout.trim(), commit);
+ assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, destination), encoding: 'utf8' }).stdout.trim(), commit);
  assert.match(done.stdout, /APP_NAME/); assert.doesNotMatch(done.stdout, /SESSION_SECRET/);
  assert.match(done.stdout, /For production, give at least one of company\.website, company\.name/);
  assert.match(done.stdout, /company\.note .*optional/);
  assert.match(done.stdout, /company\.open .*the seed has a default/);
+ const recipe = done.stdout.split('\n').find(line => line.includes('setup --cwd') && line.includes('&&'));
+ assert.ok(recipe);
+ const shell = process.env.RER_TEST_BASH ?? '/bin/bash';
+ const simulated = spawnSync(shell, ['-c', 'npx() { printf "%s\\n" "$@"; }\n' + recipe], { cwd: work, encoding: 'utf8' });
+ assert.equal(simulated.status, 0, simulated.stderr);
+ const prefix = ['-y', '--', '@runeditrun/rer@0.0.0'];
+ assert.deepEqual(simulated.stdout.trimEnd().split('\n'), [...prefix, 'setup', '--cwd', `./${destination}`, ...prefix, 'dev', '--cwd', `./${destination}`]);
  await catalogue('0'.repeat(40));
  const wrong = clone('shop', 'other');
- assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), ['shop']);
+ assert.equal(wrong.status, 4, wrong.stderr); assert.deepEqual((await readdir(work)).sort(), [destination]);
  await writeFile(join(source, 'src/first-run.json'), JSON.stringify({ takes: { website: {} }, requiresAny: [['website', 'typo']] }));
  git('add', '.'); assert.equal(git('commit', '-qm', 'invalid declaration [skip ci]').status, 0);
  assert.equal(git('tag', '-a', 'v1.0.1', '-m', 'v1.0.1').status, 0);
@@ -105,7 +113,7 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  const invalid = clone('shop', 'other');
  assert.equal(invalid.status, 2, invalid.stderr);
  assert.match(invalid.stderr, /requiresAny.*distinct keys declared in takes/);
- assert.deepEqual(await readdir(work), ['shop'], 'a refused clone leaves no new checkout');
+ assert.deepEqual(await readdir(work), [destination], 'a refused clone leaves no new checkout');
  await mkdir(join(work, 'other'));
  assert.equal(clone('shop', 'other').status, 2);
  assert.deepEqual(await readdir(join(work, 'other')), [], 'an existing empty destination is restored');
@@ -268,7 +276,7 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  });
 });
 
-test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
+test('parsing rejects invalid options and resolves the same checkout socket directory from each working directory', async t => {
  for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
  assert.equal(browserInstallVerb.bootstrap, 'never');
  for (const argv of [['dev', '--port'], ['dev', '--port', '0'], ['dev', '--port', '65536'], ['dev', '--port', '1.5'], ['setup', '--owner-email', 'owner name <a@b.test>'], ['check', '--profile', 'independent'], ['dev', '--json', '--json']]) assert.throws(() => parse(argv), error => error.exitCode === 2);
@@ -287,6 +295,7 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  assert.deepEqual(releasePaths(['--ref', 'main', '--cwd', 'checkout']), ['--ref', 'main']);
  assert.throws(() => releasePaths(['--cwd']), /directory is required/);
  assert.throws(() => releasePaths(['--repo', '--cwd', 'checkout', 'other']), /value is required for --repo/);
+ await checkoutSockets(t);
 });
 
 test('independent execution needs no package, edition, pnpm, installer or Base runtime and preserves raw argv for verify and dev', async t => {
@@ -392,6 +401,51 @@ async function childCheckoutLink(t) {
  const restarted = run(caller, ['verify', '--cwd', 'selected', '--json'], restart, { ...env, CI: 'true', PATH: `${dirname(process.execPath)}:${env.PATH}` });
  assert.ifError(restarted.error);
  assert.equal(restarted.status, 0, restarted.stdout + restarted.stderr);
+}
+
+async function checkoutSockets(t) {
+ const caller = await mkdtemp(join(tmpdir(), 'rer-sockets-'));
+ t.after(() => rm(caller, { recursive: true, force: true }));
+ const first = join(caller, 'x'.repeat(200)), second = join(caller, 'second');
+ const scratch = join(caller, 't'.repeat(190)), nested = join(first, 'nested');
+ await mkdir(scratch);
+ await mkdir(nested, { recursive: true });
+ await mkdir(second);
+ await symlink(first, join(caller, 'selected'), 'dir');
+ const script = join(caller, 'sockets.mjs');
+ await writeFile(script, `
+  import { parse } from ${JSON.stringify(new URL('./parse.mjs', import.meta.url).href)};
+  import { socketPath } from ${JSON.stringify(new URL('../modules/job-queue/socket-path.mjs', import.meta.url).href)};
+  import { callerPolicy } from ${JSON.stringify(new URL('../modules/job-queue/policy.mjs', import.meta.url).href)};
+  const { cwd } = parse(['verify', ...process.argv.slice(2)]);
+  const policy = await callerPolicy(process.env, cwd);
+  try {
+   const { path, owner } = JSON.parse(policy.environment.RER_JOB_POLICY);
+   console.log(JSON.stringify([socketPath('job-00000000-0000-0000-0000-000000000000', cwd), path, owner.socket]));
+  } finally { await policy.close(); }
+ `);
+ const paths = (root, flags, temp) => {
+  const result = run(root, flags, script, { ...environment(), TMPDIR: temp });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+ };
+ const outside = paths(caller, ['--cwd', 'selected'], scratch);
+ const inside = paths(first, [], scratch);
+ const child = paths(nested, ['--cwd', '..'], 'different-relative-tmp');
+ const other = paths(second, [], scratch);
+ assert.equal(outside[0], inside[0]);
+ assert.equal(outside[0], child[0]);
+ assert.notEqual(outside[0], other[0]);
+ for (const group of [outside, inside, child, other]) {
+  assert.ok(group.every(path => Buffer.byteLength(path) < 104));
+  const directory = dirname(group[0]);
+  assert.ok(group.every(path => dirname(path) === directory));
+  for (const folder of [directory, dirname(directory)]) {
+   const info = await stat(folder);
+   assert.equal(info.uid, process.getuid());
+   assert.equal(info.mode & 0o777, 0o700);
+  }
+ }
 }
 
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {

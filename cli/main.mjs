@@ -40,7 +40,7 @@ export async function main(argv) {
   if (options.verb === 'size') {
    // Building fixtures serves installs: that is heavy work, so it takes verify's job-queue slot.
    if ((await import('./size/grow.mjs')).growthRequested(options)) {
-    if (options.noQueue) {const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
+    if (options.noQueue) {const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy(options.cwd);try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
     const bounded = await (await import('./bounded.mjs')).boundedCommand({ root: await realpath(options.cwd), profile: 'independent' }, options, argv, out);
     if (bounded) return bounded.exitCode;
    }
@@ -65,7 +65,7 @@ export async function main(argv) {
     return refusal.exitCode;
    }
   }
-  if(options.noQueue){const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
+  if(options.noQueue){const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy(options.cwd);try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
   if (options.verb === 'verify') {
    const { checkoutProjectHashProblems } = await import('../edition-authoring/project-hashes.mjs');
    const problems = checkoutProjectHashProblems(options.cwd);
