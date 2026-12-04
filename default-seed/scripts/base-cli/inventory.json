@@ -1123,7 +1123,7 @@
     },
     "cli/hosted-output.mjs": {
       "source": "cli/hosted-output.mjs",
-      "sha256": "e2658b92d4acb9e76aedeb4a3fb27f22fa7b0440b64fb7ff138b423ee063e525"
+      "sha256": "33bba28397d45cb7c9fd2116d1efe0d313d12d3485c85b3aa5bb63f00c6ea7f6"
     },
     "cli/hosted-owner.mjs": {
       "source": "cli/hosted-owner.mjs",
