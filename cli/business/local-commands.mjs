@@ -1,6 +1,6 @@
 import { writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadState, loadPending, saveState, stateDirectory, removeStateDirectory, removeWorkFiles, deviceCredentialHandle, liveSupervisor } from './state.mjs';
+import { loadState, loadJoinPending, loadPending, lockPairing, saveState, stateDirectory, removeStateDirectory, removeWorkFiles, deviceCredentialHandle, liveSupervisor } from './state.mjs';
 import { createCredentialStore } from './keychain.mjs';
 import { credentialDirectory, credentialLocation, fileCredentialStore, osStorage } from './credential-file.mjs';
 import { removeService, serviceStatus, stopService } from './service.mjs';
@@ -25,7 +25,7 @@ export async function paired() {
 const leftoverWords = { credential: 'the local credential is still stored', vendorKeys: 'vendor keys are still stored', service: 'the background service is still installed', permissions: 'the added Claude Code rules are still in place' };
 export function revokedText(state, { cause = false } = {}) {
  const left = (state.revoked?.leftovers ?? []).filter(item => Object.hasOwn(leftoverWords, item));
- if (!left.length) return `revoked on the server. Finish with ${businessCommand('disconnect')}`;
+ if (!left.length) return state.joinService ? 'revoked on the server and disconnected here.' : `revoked on the server. Finish with ${businessCommand('disconnect')}`;
  return `revoked on the server; ${left.map(item => leftoverWords[item]).join(', ')}.${cause && state.revoked.cause ? `\n${state.revoked.cause}` : ''}\nRemove ${left.length === 1 ? 'it' : 'them'} with this one command, run outside the agent sandbox or in your own terminal:\n  ${businessCommand('disconnect')}`;
 }
 
@@ -46,11 +46,11 @@ export async function forgetLocally(state, { stopRun = true } = {}) {
  const refused = store ? await attempt('credential', () => store.delete(deviceCredentialHandle(state))) : undefined;
  await removeCarries();
  const unique = [...new Set(leftovers)];
- if (!unique.length) await removeStateDirectory();
+ if (!unique.length) await removeStateDirectory({ keep: joinId ? ['pairing.lock'] : [] });
  else {
   const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
   await saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: unique, ...(cause ? { cause } : {}) } });
-  await removeWorkFiles();
+  await removeWorkFiles(joinId ? ['state.json', 'permissions.json', 'service.json', 'pairing.lock'] : undefined);
  }
  if (joinId && !unique.includes('service')) await stopService({ joinId });
  return unique;
@@ -60,6 +60,10 @@ export async function forgetLocally(state, { stopRun = true } = {}) {
  * (or expired). Remove the credential if this session may, and record what
  * is left so status says revoked and disconnect finishes the rest. */
 export async function revokedByServer(state) {
+ if (state.joinService) {
+  const leftovers = await forgetLocally(state, { stopRun: false });
+  return await loadState() ?? { ...state, revoked: { leftovers } };
+ }
  const leftovers = [];
  let cause;
  try { await createCredentialStore().delete(deviceCredentialHandle(state)); }
@@ -101,7 +105,14 @@ async function revoke(origin, credential) {
  * say so, keep a record so status says revoked, name the one command that
  * finishes outside the sandbox, and exit 0. */
 export async function disconnect() {
- const state = await loadState();
+ const state = await loadState() ?? await loadJoinPending();
+ if (!state?.joinService) return disconnectState(state);
+ const unlock = await lockPairing();
+ try { return await disconnectState(await loadState() ?? await loadJoinPending()); }
+ finally { await unlock(); }
+}
+
+async function disconnectState(state) {
  const origin = state?.origin ?? (await loadPending())?.origin;
  const page = origin && (state?.businessId ? `${origin}/business/${encodeURIComponent(state.businessId)}/settings` : `${origin}/business`);
  const store = state?.origin ? createCredentialStore() : null;

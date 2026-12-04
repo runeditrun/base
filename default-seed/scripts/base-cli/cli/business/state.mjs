@@ -34,6 +34,8 @@ async function loadJson(name) {
 }
 
 export const loadState = () => loadJson('state.json');
+export const loadJoinPending = () => loadJson('join-pending.json');
+export const loadStarterWakes = () => loadJson('starter-wakes.json');
 export const loadPending = () => loadJson('pairing.json');
 export const savePending = pending => saveJson('pairing.json', pending);
 export async function clearPending() {
@@ -96,9 +98,9 @@ export async function removeWorkFiles(keep = ['state.json', 'permissions.json', 
  for (const name of entries) if (owned.test(name) && !keep.includes(name)) await rm(join(stateDirectory(), name), { recursive: true, force: true });
 }
 
-export async function removeStateDirectory() {
+export async function removeStateDirectory({ keep = [] } = {}) {
  const directory = stateDirectory();
- if (!chosenStateDirectory()) {
+ if (!chosenStateDirectory() && !keep.length) {
   await rm(directory, { recursive: true, force: true });
   // Remove only an empty parent; other rer commands may own it.
   await rmdir(dirname(directory)).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
@@ -106,7 +108,7 @@ export async function removeStateDirectory() {
  }
  let entries;
  try { entries = await readdir(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
- for (const name of entries) if (owned.test(name)) await rm(join(directory, name), { recursive: true, force: true });
+ for (const name of entries) if (owned.test(name) && !keep.includes(name)) await rm(join(directory, name), { recursive: true, force: true });
  // The credentials folder goes only once its credentials have been removed.
  await rmdir(join(directory, 'credentials')).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
  await rmdir(directory).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
