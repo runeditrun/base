@@ -490,8 +490,12 @@ claim retires the one-time token; deploying again keeps an existing owner.
 Preview removal with `rer deploy --environment NAME --remove --dry-run`.
 It uses the deployment record and Cloudflare credentials to list the owned
 Worker, D1 database IDs, buckets and their contents, KV namespaces, queues and
-consumers, Cron Triggers and Durable Object namespaces that removal would delete.
-It makes read-only requests and preserves the deployment record and local secrets.
+consumers, Cron Triggers and Durable Object namespaces. If the Worker has
+already disappeared, the inventory identifies any namespaces still listed for
+it. Their deletion is unconfirmed. An incomplete inventory read stops the preview.
+Use an account token with Workers Scripts read access and read access for each
+recorded resource kind. Preview preserves the deployment record, private settings
+and any files awaiting local recovery.
 
 `rer deploy --environment NAME --remove` deletes the hosted install's
 Worker and its databases and files. Save the hosted data first: `rer export`

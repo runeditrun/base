@@ -261,8 +261,9 @@ Setup reads the declared `rer-setup.json` with the shared reader and validates
 answers against the shared manifest model. The manifest owns fields and managed
 secret generation. Setup and deploy name the generated secrets they supply. A
 custom deploy hook that reads saved setup state declares the nonsecret fields
-it needs in `deploySetupAnswers`; preflight names any missing fields and asks
-for `rer setup --answers FILE` first. `--owner-email` maps to its owner-claim email field; private
+it needs in `deploySetupAnswers`. Preflight accepts answers from the checkout’s
+receipt and the adapter’s input defaults, including on installations without a
+receipt. It names any missing fields and asks for `rer setup --answers FILE`. `--owner-email` maps to its owner-claim email field; private
 `--answers FILE` uses declared field names; FILE is relative to the checkout or an
 absolute path anywhere, a regular file you own with mode 0600, never a symlink.
 Existing owner, settings and data are kept.
