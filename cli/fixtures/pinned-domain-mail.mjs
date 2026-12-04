@@ -210,6 +210,9 @@ export async function checkPinnedDomainMail(t, bindings, sender, lastPlan) {
  assert.ok(!bound().some(item => item.type === 'send_email'));
  await writeFile(envFile, '');
  const afterOff = f.provider.state.calls.length;
+ assert.equal(await f.run('--dry-run'), 0);
+ assert.equal(lastPlan().send_email, undefined);
+ assert.equal(f.provider.state.calls.length, afterOff);
  const credentials = {CLOUDFLARE_ACCOUNT_ID:process.env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN:process.env.CLOUDFLARE_API_TOKEN};
  for (const name of Object.keys(credentials)) delete process.env[name];
  try {

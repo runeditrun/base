@@ -30,4 +30,18 @@ export async function checkScopedRetry({f, git, declarationPath, declaration, gr
  assert.deepEqual(recovered.receipt.provider, pending.provider);
  assert.deepEqual(recovered.receipt.config.send_email, [renewed]);
  assert.equal(f.provider.state.versions.length, uploads);
+
+ // An older interrupted run saved only the fingerprint and its predecessor.
+ // Both upload marks and both grant readbacks still identify its version.
+ git('commit','--allow-empty','-qm','Update the Worker without changing mail');
+ f.provider.fail('GET', /\/workers\/scripts\/[^/]+\/subdomain$/, {status:403});
+ assert.equal(await f.run(), 1);
+ const legacy = JSON.parse(await readFile(statePath));
+ const uploaded = legacy.pendingUpload.provider;
+ delete legacy.pendingUpload.provider;
+ delete legacy.pendingUpload.domainMail;
+ await writeFile(statePath, JSON.stringify(legacy));
+ await runPackaged(['deploy']);
+ assert.deepEqual(JSON.parse(await readFile(statePath)).receipt.provider, uploaded);
+ assert.equal(f.provider.state.versions.length, uploads + 1);
 }
