@@ -6,6 +6,28 @@ Keep the edition's existing interface and authorization decisions authoritative.
 
 A review-disposition call that completes must retain its linked review; a native refusal must audit `refused` with the returned code, open no review, and preserve any bracketing native witness.
 
+## Declare a grant scope
+
+A Business can grant a call narrowed to its operation, native target, reviewed
+plan and bounded undo (README, policy). Operation and target need nothing new:
+the door uses the tool name and the tool's `target`. A tool whose writes execute
+a reviewed plan or offer a bounded recovery declares them with `grant`:
+
+```ts
+async grant(args, ctx) {
+  return { plan_sha256: reviewedPlanDigest(args), undo: { kind: 'archive_restore', archive_sha256 } }
+}
+```
+
+Return `plan_sha256` (64 lowercase hex) only when the native write refuses to
+execute any other plan, and `undo` only when that recovery is available for this
+call; return `null` or omit either otherwise. Derive both from the arguments and
+durable native state so a completed replay and an approval's execution answer the
+same. The hook must perform no effects. It is read only when the adopted policy
+has a rule for this tool binding `plan_sha256` or `undo`; a malformed answer
+refuses the call with `grant_invalid`. A call whose answer differs from the rule
+is not granted by it and takes the rest of the policy's answer.
+
 ## Declare a native company-policy decision
 
 A seed may pass `companyPolicy: { decide }` to `createAgentDoor`. Omit it to keep

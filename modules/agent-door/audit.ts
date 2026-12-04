@@ -1,7 +1,7 @@
 import { retire } from './retired-refs.ts'
 import { restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
-import { decide, scopeMatches } from './policy/decide.ts'
+import { decide, scopeMatches, type GrantFacts } from './policy/decide.ts'
 import type { Rule, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
@@ -22,7 +22,7 @@ export interface AuditRow {
   resources?: string[]; resource_count?: number
   classification_refusal?: string
 }
-export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown }
+export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown; grant?: GrantFacts }
 export function newAudit(rt: Runtime, principal: Principal, tool: string, door: AuditRow['door'], trace: unknown): AuditRow {
   const id = crypto.randomUUID()
   return { id, role: principal.person.role, operation_id: principal.operationId ?? id, scopes: [...principal.scopes], client_id: principal.clientId ?? null, at: new Date(rt.now()).toISOString(), door, agent: { ...principal.agent, specialist: principal.agent.specialist ?? null }, sponsor: { id: principal.person.id, name: principal.person.name }, label: preparedBy(principal).label,
@@ -90,7 +90,7 @@ export async function auditPage(rt: Runtime, url: URL) {
     if (url.searchParams.get('class') && !row.classes.some(item => item.class === url.searchParams.get('class'))) continue
     if (record.evidence) {
       const evidence: Evidence = JSON.parse(record.evidence)
-      const result = decide({ document: evidence.document, revision: row.revision, call: { seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
+      const result = decide({ document: evidence.document, revision: row.revision, call: { ...evidence.grant, seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
       const effective = restrictDecision(result, evidence.company_policy)
       if (canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
     }

@@ -89,6 +89,11 @@ export default {
     if (config.nativeTargets) for (const tool of tools.filter(tool => tool.name.startsWith('synthetic.records.') && tool.name !== 'synthetic.records.list')) {
       tool.target = async args => ({ kind: 'record', id: config.nativeTargets === 'invalid' ? '' : config.nativeTargets === 'mutable' ? (await read(String(args.id)))?.value ?? String(args.id) : `redacted:${String(args.id)}` })
     }
+    // The tool answers the reviewed plan its write executes (the value's digest) and the recovery it offers.
+    if (config.grants) tools.find(tool => tool.name === 'synthetic.records.write')!.grant = async args => ({
+      plan_sha256: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(args.value)))), byte => byte.toString(16).padStart(2, '0')).join(''),
+      undo: { kind: 'restore_value', receipt: `record:${String(args.id)}` },
+    })
     if (config.aggregateRead) tools.push(defineTool({
       name: 'synthetic.context.read', title: 'Read client context', description: 'Read the aggregate visible through the native client grant.',
       scope: 'records:read', readOnly: true, inputSchema: object({ required: { type: 'boolean' } }, []), outputSchema: object({ records: { type: 'array', items: { type: 'object' } } }),

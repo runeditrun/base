@@ -25,17 +25,15 @@ function database(t) {
   return db;
 }
 
-test('SQLite executes nested CASE triggers, multiple body statements and SQL after the trigger', t => {
-  const db = database(t);
-  const sql = `${schema}\n${trigger}\nINSERT INTO source VALUES (1);`;
-  validate(sql);
-  db.exec(sql);
-  assert.deepEqual({ ...db.prepare('SELECT * FROM audit').get() }, {
+test('SQLite executes nested CASE triggers, multiple body statements, SQL after the trigger, temporary and quoted trigger names, comments and an unterminated final statement', t => {
+  const nested = database(t);
+  const body = `${schema}\n${trigger}\nINSERT INTO source VALUES (1);`;
+  validate(body);
+  nested.exec(body);
+  assert.deepEqual({ ...nested.prepare('SELECT * FROM audit').get() }, {
     value: 11, message: "BEGIN; COMMIT; END; it's a string /* not a comment */",
   });
-});
 
-test('temporary and quoted trigger names, comments and unterminated-final-semicolon syntax execute', t => {
   const db = database(t);
   const sql = `${schema}
     -- BEGIN; COMMIT; ROLLBACK; _rer_deploy_migrations

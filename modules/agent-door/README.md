@@ -125,13 +125,31 @@ rules; scope-field count, stricter disposition and document order break ties.
 Every carried class needs a catch-all answer. Across classes, unset refuses;
 otherwise blocked, approval, review, autonomous is the order of strictness.
 
+A rule can be narrowed to exactly what a person reviewed. `operations` lists tool
+names as the door lists them; `targets` lists native targets (`{"kind","id"}`, as
+the tool's `target` resolves them); `plan_sha256` is the SHA-256 of the reviewed
+plan the tool executes; and `undo` is the call's bounded recovery,
+`{"kind","archive_sha256"}` for one exact archive or `{"kind","receipt"}` for a
+named native undo. `targets`, `plan_sha256` and `undo` require `operations`, and
+a rule with `operations` cannot carry `max_per_day`. These selectors count toward
+specificity and never answer a class on their own. A call matches only when the
+tool performing it resolves the same operation, target, plan and undo; any other
+call falls to the rest of the document, so a catch-all `approval` answers it. The
+plan and undo come from the tool's `grant(args, ctx)` hook (see ADOPTING.md), read
+only when a rule for that operation binds them. A receiver whose Base predates
+these selectors refuses the whole envelope as `policy_document_invalid` at the
+rule's path and keeps its last valid policy. A Business that sends the
+`Rer-Policy-Fields: 1` header with an adoption receives `door.rule_fields`, the
+rule selectors this receiver enforces; the field is omitted otherwise because
+earlier Business parsers close the answer.
+
 Signed policy adoption verifies the existing owner-claim issuer, app audience,
 installation subject, ring and revision signature. A greater sequence replaces
 the envelope; equal sequence with later issue time may change only `iat`/`exp`,
 retaining all authority and the exact revision signature. Before requests the
 verifier renews an envelope with less than 60 seconds left, keeping its 300-second lifetime. The closed
 answer is `{"adopted":{"seq":n,"revision":r},"door":{"classes":[{"class":"standard","tools":["seed.area.verb"]}]}}`,
-where `revision` can be null. Resources also contribute declared classes. A
+where `revision` can be null; `door.rule_fields` is added only on request (above). Resources also contribute declared classes. A
 Business rule with `max_per_day` must name a `seed`; unscoped daily limits are
 refused as `policy_document_invalid` with the rule's `.seed` path, because this
 installation cannot reserve company-wide usage. A named `person:` ref must

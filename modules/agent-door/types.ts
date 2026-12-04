@@ -2,7 +2,8 @@ import type { Capability } from './capabilities.mjs'
 import type { ClassFacts, ClassId } from './policy/catalogue.ts'
 import type { Decision } from './policy/decide.ts'
 import type { ApproverRef } from './policy/document.ts'
-import type { PolicyDocument } from './policy/document.ts'
+import type { PolicyDocument, Undo } from './policy/document.ts'
+export interface GrantAnswer { plan_sha256?: string | null; undo?: Undo | null }
 
 export type JsonSchema = boolean | { [key: string]: unknown }
 export interface JsonSchemaObject { type: 'object'; properties?: Record<string, JsonSchema>; required?: string[]; [key: string]: unknown }
@@ -69,6 +70,9 @@ export interface ToolDefinition {
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
   target?(args: Record<string, unknown>, ctx: ToolContext): NativeTarget | null | Promise<NativeTarget | null>
+  /** The reviewed plan this call executes and its bounded recovery, as the tool enforces them. Read only when a
+   * grant-scoped rule for this tool binds `plan_sha256` or `undo`; it must answer the same for a completed replay. */
+  grant?(args: Record<string, unknown>, ctx: ToolContext): GrantAnswer | Promise<GrantAnswer>
   /** Resolve persisted native queue identity, bound to its originating admission. */
   continuationItem?(args: Record<string, unknown>, ctx: ToolContext): { id: string; operationId: string } | null | Promise<{ id: string; operationId: string } | null>
   undo?(saved: unknown, ctx: UndoContext): Promise<void>

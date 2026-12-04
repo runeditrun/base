@@ -1,14 +1,20 @@
 import {classIds,type ClassFacts,type ClassId} from './catalogue.ts'
-import {answered,durationSeconds,monetary,scopeFields,type ApproverRef,type Disposition,type PolicyDocument,type Rule,type Threshold} from './document.ts'
-export interface PolicyCall {seed:string;specialist:string|null;agent:string;classes:Array<{class:ClassId;facts:ClassFacts}>}
+import {answered,canonical,durationSeconds,monetary,scopeFields,type ApproverRef,type Disposition,type PolicyDocument,type Rule,type TargetRef,type Threshold,type Undo} from './document.ts'
+/** Facts only the tool performing the call resolves. Absent facts match no grant-scoped rule. */
+export interface GrantFacts {operation?:string;target?:TargetRef|null;plan_sha256?:string|null;undo?:Undo|null}
+export interface PolicyCall extends GrantFacts {seed:string;specialist:string|null;agent:string;classes:Array<{class:ClassId;facts:ClassFacts}>}
 export interface Decision {
  result:Disposition|'unset';revision:number|null;classes:Array<{class:ClassId;rule:string|null;do:Disposition|'unset'}>
  deciding:{class:ClassId;rule:string}|null;approvers?:ApproverRef[];wait?:string;unset?:ClassId[]
 }
 const strictness={autonomous:0,review:1,approval:2,blocked:3,unset:4}
-export function scopeMatches(rule:Rule,call:Pick<PolicyCall,'seed'|'specialist'|'agent'>,facts:ClassFacts):boolean {
+export function scopeMatches(rule:Rule,call:Pick<PolicyCall,'seed'|'specialist'|'agent'>&GrantFacts,facts:ClassFacts):boolean {
  return (['seed','specialist','agent'] as const).every(key=>rule[key]===undefined||rule[key]===call[key])
   && (['counterparty','direction'] as const).every(key=>rule[key]===undefined||rule[key]===facts[key])
+  && (rule.operations===undefined||typeof call.operation==='string'&&rule.operations.includes(call.operation))
+  && (rule.targets===undefined||!!call.target&&rule.targets.some(target=>target.kind===call.target!.kind&&target.id===call.target!.id))
+  && (rule.plan_sha256===undefined||call.plan_sha256===rule.plan_sha256)
+  && (rule.undo===undefined||!!call.undo&&canonical(call.undo)===canonical(rule.undo))
 }
 function within(max:Threshold,measure:number,cls:ClassId,facts:ClassFacts) {
  if(!Number.isSafeInteger(measure)||measure<0)return false

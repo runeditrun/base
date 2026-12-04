@@ -17,6 +17,7 @@ import { acquireDecision, releaseDecision, startExecution, startPending } from '
 import { preparedBy } from './people.ts'
 import type { ToolDefinition } from './types.ts'
 import { nativeTarget } from './target.ts'
+import { grantFacts } from './grant.ts'
 import { nativeProof } from './native-proof.ts'
 import { narrowPrincipal } from './principal.ts'
 import { continuationItem, operationKey, resumeOperation, UnfinishedOperation } from './operation.ts'
@@ -190,11 +191,12 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       }
     }
     const sums = await usage(rt, state.document!, principal)
-    let decision = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+    const grant = await grantFacts(tool, name, args, ctx, typeof row.resource === 'object' ? row.resource : null, state.document)
+    let decision = decide({ document: state.document, revision: state.revision, call: { ...grant, seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
       classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
     result.decision = meta
-    evidence = { document: state.document!, usage: sums, classes, result: decision.result, rules: decision.classes }
+    evidence = { document: state.document!, usage: sums, classes, result: decision.result, rules: decision.classes, grant }
     if (decision.result === 'unset') return refuse('policy_unset', { unanswered: decision.unset, setup_url: setupUrl(rt, state) })
     if (decision.result === 'blocked') return refuse('policy_blocked', { class: decision.deciding!.class, rule: decision.deciding!.rule, revision: state.revision })
     const company = await companyDecision(rt, name, args, classes, typeof row.resource === 'object' ? row.resource : null, decision, ctx)

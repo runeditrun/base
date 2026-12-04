@@ -1,7 +1,7 @@
 import { retiredMarker, retire } from './retired-refs.ts'
 import { verifyJws } from './credentials.ts'
 import { offers } from './capabilities.mjs'
-import { SCHEMA, type PolicyDocument, answered, canonical, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
+import { SCHEMA, type PolicyDocument, answered, canonical, completeness, document_sha256, scopeFields, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
 import { error, json } from './errors.ts'
 import type { PolicyState, Runtime } from './types.ts'
@@ -86,7 +86,10 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
     const expired = pending.filter(row => { const { principal } = JSON.parse(row.saved); return revoked.agents.includes(principal.agent.id) || principal.consent && revoked.consents.includes(principal.consent) })
     if (expired.length) await db.batch(expired.map(row => db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(row.id)))
   }
-  return json({ adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } })
+  // A Business that asks learns which rule selectors this receiver enforces, before it signs a document using them.
+  // Older Business parsers close the answer, so the field appears only on request.
+  const fields = request.headers.get('rer-policy-fields') === '1' ? { rule_fields: [...scopeFields] } : {}
+  return json({ adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })), ...fields } })
 }
 export async function localPolicy(rt: Runtime, request: Request): Promise<Response> {
   if (rt.options.trust) return error('policy_managed_by_business', 409)

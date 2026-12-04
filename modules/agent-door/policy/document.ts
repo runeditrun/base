@@ -3,17 +3,26 @@ export const SCHEMA='rer-agent-policy/1'
 export type Disposition='autonomous'|'review'|'approval'|'blocked'
 export type ApproverRef='sponsor'|'role:owner'|'role:editor'|`person:${string}`
 export type Threshold=number|{amount:number;currency:string}
+/** A native identity exactly as the tool's door resolves it for a call. */
+export interface TargetRef {kind:string;id:string}
+/** The bounded recovery a tool declares for a call: restore one exact archive, or a named native undo receipt. */
+export type Undo={kind:string;archive_sha256:string}|{kind:string;receipt:string}
 export interface Rule {
  id:string; class:ClassId|'*'; do:Disposition; seed?:string; specialist?:string; agent?:string
  counterparty?:'internal'|'known'|'new'|'public'; direction?:'widens'|'narrows'
- max?:Threshold; max_per_day?:Threshold; approver?:ApproverRef[]; wait?:string
+ max?:Threshold; max_per_day?:Threshold
+ /** Grant scope: tool names as the door lists them; targets, plan and undo bind each call the tool performs. */
+ operations?:string[]; targets?:TargetRef[]; plan_sha256?:string; undo?:Undo
+ approver?:ApproverRef[]; wait?:string
 }
 export interface SpendCap {seed:string;specialist:string;agent?:string;microusd_per_day:number}
 export interface PolicyDocument {
  schema:typeof SCHEMA; catalogue:typeof CATALOGUE; rules:Rule[]; reviewers?:ApproverRef[]
  spend?:{none:true}|{caps:SpendCap[]}
 }
-export const scopeFields=['seed','specialist','agent','counterparty','direction','max','max_per_day'] as const
+export const scopeFields=['seed','specialist','agent','counterparty','direction','max','max_per_day','operations','targets','plan_sha256','undo'] as const
+/** Selectors only the tool performing the write can resolve; a call they do not match falls to the rest of the document. */
+export const grantFields=['operations','targets','plan_sha256','undo'] as const
 export class DocumentInvalid extends Error {
  readonly code='policy_document_invalid'
  readonly path:string
@@ -30,6 +39,36 @@ export function closed(value:Record<string,unknown>,keys:readonly string[],path:
 const identifier=(value:unknown,path:string)=>{
  if(typeof value!=='string'||!value.trim()||value.length>200||/[\x00-\x1f]/.test(value))invalid(path)
 }
+const sha256=(value:unknown,path:string)=>{if(!isSha256(value))invalid(path)}
+function identifiers(value:unknown,path:string) {
+ if(!Array.isArray(value)||!value.length||value.length>50)invalid(path)
+ for(const [i,item] of (value as unknown[]).entries())identifier(item,`${path}[${i}]`)
+ if(new Set(value as string[]).size!==(value as string[]).length)invalid(path)
+}
+function grantScope(rule:Record<string,unknown>,path:string) {
+ if(!('operations' in rule)){for(const field of grantFields)if(field in rule)invalid(path+'.'+field);return}
+ identifiers(rule.operations,path+'.operations')
+ // An exact grant needs no daily total, and a usage row cannot replay the tool's plan or undo.
+ if('max_per_day' in rule)invalid(path+'.max_per_day')
+ if('targets' in rule){
+  const targets=rule.targets
+  if(!Array.isArray(targets)||!targets.length||targets.length>50)invalid(path+'.targets')
+  for(const [i,raw] of (targets as unknown[]).entries()){
+   const target=object(raw,`${path}.targets[${i}]`);closed(target,['kind','id'],`${path}.targets[${i}]`)
+   identifier(target.kind,`${path}.targets[${i}].kind`);identifier(target.id,`${path}.targets[${i}].id`)
+  }
+  if(new Set((targets as TargetRef[]).map(canonical)).size!==(targets as unknown[]).length)invalid(path+'.targets')
+ }
+ if('plan_sha256' in rule)sha256(rule.plan_sha256,path+'.plan_sha256')
+ if('undo' in rule)validateUndo(rule.undo,path+'.undo')
+}
+export function validateUndo(value:unknown,path:string):asserts value is Undo {
+ const undo=object(value,path)
+ if(typeof undo.kind!=='string'||!/^[a-z][a-z0-9_]{0,39}$/.test(undo.kind))invalid(path+'.kind')
+ if('archive_sha256' in undo){closed(undo,['kind','archive_sha256'],path);sha256(undo.archive_sha256,path+'.archive_sha256')}
+ else{closed(undo,['kind','receipt'],path);identifier(undo.receipt,path+'.receipt')}
+}
+export const isSha256=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)
 const natural=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0
 export interface ValidationContext {members?:ReadonlyMap<string,string>;seeds?:readonly string[]}
 export function approverRefs(value:unknown,path:string,context:ValidationContext):asserts value is ApproverRef[] {
@@ -86,6 +125,7 @@ export function validateDocument(value:unknown,context:ValidationContext={}):Pol
   if('counterparty' in rule&&(!['*','external','money','commitment'].includes(String(rule.class))||(typeof rule.counterparty!=='string'||!['internal','known','new','public'].includes(rule.counterparty))))invalid(path+'.counterparty')
   if('direction' in rule&&(!['*','access'].includes(String(rule.class))||(typeof rule.direction!=='string'||!['widens','narrows'].includes(rule.direction))))invalid(path+'.direction')
   for(const field of ['max','max_per_day'] as const)if(field in rule)threshold(rule[field],rule.class as Rule['class'],path+'.'+field)
+  grantScope(rule,path)
   if(rule.do==='approval'){
    approverRefs(rule.approver,path+'.approver',context)
    if(durationSeconds(rule.wait)===null)invalid(path+'.wait')

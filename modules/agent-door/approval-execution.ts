@@ -14,6 +14,7 @@ import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
 import { nativeTarget } from './target.ts'
+import { grantFacts } from './grant.ts'
 import { savedPrincipal } from './principal.ts'
 
 /** This person request executes once and has an audit separate from the held call. */
@@ -88,10 +89,11 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           row.classes = classes
         }
         const sums = await usage(rt, state.document!, principal)
-        let fresh = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+        const grant = await grantFacts(tool, saved.tool, saved.args, ctx, saved.tool === 'resources/read' ? null : target, state.document)
+        let fresh = decide({ document: state.document, revision: state.revision, call: { ...grant, seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
         const company = fresh.result === 'blocked' || fresh.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args, classes, target, fresh, ctx)
         fresh = restrictDecision(fresh, company)
-        evidence = { document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
+        evidence = { document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, grant, ...(company ? { company_policy: company } : {}) }
         result.decision = { ...(company ? { company_policy: company } : {}), id: saved.decision_id, disposition: fresh.result, revision: state.revision, classes: fresh.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
         recordDecision(row, result.decision)
         if (!sameFacts(saved.classes, classes) || await digest({ ...await summary(tool, saved.args, ctx, target), ...(company ? { company_policy: company } : {}) }) !== saved.summary_sha256 || canonical(fresh.classes) !== canonical(saved.evidence.rules) || canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval') throw new Error('approval_evidence_changed')

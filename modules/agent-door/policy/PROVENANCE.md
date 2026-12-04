@@ -13,4 +13,9 @@ The only source edits are explicit `.ts` extensions on relative imports in
 parameter property into an explicit readonly property and assignment. Policy
 behavior, the eleven classes, validation and decision precedence are unchanged.
 
+Base 2026-12-05 adds grant-scoped rule selectors to `document.ts` (`operations`,
+`targets`, `plan_sha256`, `undo`, `grantFields`, `validateUndo`, `isSha256`) and
+their matching to `decide.ts` (`GrantFacts` on `PolicyCall` and `scopeMatches`).
+Platform mirrors them; `vectors.json` carries the shared decision cases.
+
 `SHA256SUMS` records the actual hashes of the three ported files in this directory.
