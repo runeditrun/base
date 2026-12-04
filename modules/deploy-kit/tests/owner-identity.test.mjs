@@ -18,13 +18,13 @@ import { localOperation } from '../../../onboarding/local/operation.mjs';
 const build = text => ({ version:1, source:{sha:hash(text).slice(0,40),tree:'6'.repeat(40)},run:{id:'0',attempt:'1'},main:'index.js',
   modules:[{path:'index.js',base64:Buffer.from(text).toString('base64'),sha256:hash(text)}],assets:[],migrations:[] });
 const declaration = {version:1,project:'runeditrun/penny',compatibilityDate:'2026-09-08',r2:[{binding:'FILES'}],crons:['* * * * *']};
-async function setup(t, declared = declaration) {
+async function setup(t, declared = declaration, {maxRequests} = {}) {
   const provider = ownerProvider({creationDates:true}); t.after(() => provider.close());
   const dir = await realpath(await mkdtemp(join(tmpdir(),'owner-identity-'))); t.after(() => rm(dir,{recursive:true,force:true}));
   // Cloudflare can take longer than the 90 s readiness window to turn a new Worker's route on (walk h's rig took 26.5 s).
   let now = 0;
   const fetch = async (input, init = {}) => { if (init.method === 'POST' && new URL(input).pathname.endsWith('/subdomain')) now += 95_000; return provider.fetch(input, init); };
-  const api = cloudflare({...provider,fetch});
+  const api = cloudflare({...provider,fetch,maxRequests});
   const target = await ownerTarget(api,{project:declaration.project,environment:'production'});
   const artifact = build('export default {scheduled() {},fetch(){return new Response("first")}}');
   const args = {api,target,artifact,plan:ownerPlan(target,declared,artifact),statePath:join(dir,'state.json'),fetch:provider.fetch,
@@ -36,7 +36,7 @@ function change(args) {
   return {...args,artifact,plan:ownerPlan(args.target,declaration,artifact)};
 }
 
-async function recoverInterruptedPairing(t, oldType) {
+async function recoverInterruptedPairing(t, oldType, staleOn) {
   const setting = {RER_IMPORT_DOOR:'off'};
   const legacy = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',optional:true}]};
   const {args,state} = await setup(t,oldType === 'secret_text' ? legacy : declaration);
@@ -53,12 +53,22 @@ async function recoverInterruptedPairing(t, oldType) {
       state.secrets = state.secrets.filter(other);
       state.settings.bindings = state.settings.bindings.filter(other);
       state.version.resources.bindings = state.version.resources.bindings.filter(other);
+      if (staleOn) {
+        const stale = {type:'plain_text',name:'RER_IMPORT_DOOR',text:'on'};
+        state.settings.bindings.push(stale);
+        state.version.resources.bindings.push(stale);
+      }
       if (oldType === 'secret_text') throw new Error('fixture lost the upload response');
     }
     return result;
   }};
   await assert.rejects(ownerDeploy({...deploy,api:staleUploader}),/fixture lost the upload response|binding-readback-mismatch/);
   assert.ok(JSON.parse(await readFile(args.statePath,'utf8')).pendingUpload);
+  const refusingRepair = {...args.api, async request(path, options) {
+    if (options?.method === 'PUT' && path.endsWith('?bindings_inherit=strict')) throw new Error('fixture refused the first repair upload');
+    return args.api.request(path,options);
+  }};
+  await assert.rejects(ownerDeploy({...deploy,api:refusingRepair}),/fixture refused the first repair upload/);
   assert.equal((await ownerDeploy(deploy)).receipt.changed,true);
   assert.deepEqual(state.settings.bindings.find(({name}) => name === 'RER_IMPORT_DOOR'),{type:'plain_text',name:'RER_IMPORT_DOOR',text:'off'});
   assert.equal((await ownerDeploy(deploy)).receipt.changed,false);
@@ -66,11 +76,11 @@ async function recoverInterruptedPairing(t, oldType) {
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
   const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
-  const {args,state} = await setup(t,legacy);
+  const {args,state} = await setup(t,legacy,{maxRequests:Infinity});
   const previous = {...Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`])),RER_IMPORT_DOOR:'off'};
   await ownerDeploy({...args,env:previous});
 
-  const setPairing = (env, declared = declaration) => ({...args,env,plan:ownerPlan(args.target,declared,args.artifact,{env})});
+  const setPairing = (env, declared = declaration, publicDefaults) => ({...args,env,plan:ownerPlan(args.target,declared,args.artifact,{env,publicDefaults})});
 
   // A replacement claim ring omits the old Business settings trust.
   const replacement = {
@@ -106,6 +116,19 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
   await ownerDeploy(setPairing(replacement,optionalSwitch));
   assert.ok(switchSetting('off'),'legacy declarations keep an installed plain switch');
+  const plainDefault = {...declaration,vars:{RER_IMPORT_DOOR:'on'}};
+  await ownerDeploy(setPairing(replacement,plainDefault));
+  assert.ok(switchSetting('off'),'a declaration default cannot open an installed door');
+  const publicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'on'}};
+  await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'on'},publicDefault,{RER_IMPORT_DOOR:'on'}));
+  assert.ok(switchSetting('on'));
+  await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'off'},publicDefault,{RER_IMPORT_DOOR:'on'}));
+  assert.ok(switchSetting('off'),'explicit off takes precedence over optional public transport');
+  const alias = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'FIXTURE_IMPORT_DOOR',optional:true}]};
+  await ownerDeploy(setPairing({...replacement,FIXTURE_IMPORT_DOOR:'on'},alias));
+  assert.ok(switchSetting('on'));
+  await ownerDeploy(setPairing({...replacement,FIXTURE_IMPORT_DOOR:'off'},alias));
+  assert.ok(switchSetting('off'),'an explicit environment alias can close the installed door');
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
   for (const [name,text] of Object.entries(replacement)) {
     assert.deepEqual(state.settings.bindings.find(binding => binding.name === name),{type:'plain_text',name,text});
@@ -128,7 +151,9 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 
-  for (const oldType of ['secret_text','plain_text']) await recoverInterruptedPairing(t,oldType);
+  for (const oldType of ['secret_text','plain_text']) {
+    for (const staleOn of [false,true]) await recoverInterruptedPairing(t,oldType,staleOn);
+  }
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {
