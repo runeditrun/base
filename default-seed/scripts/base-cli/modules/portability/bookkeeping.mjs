@@ -1,5 +1,6 @@
 import { schemaIdentityOf, rawSchemaIdentityOf } from './schema-identity.mjs';
 import { insist } from './storage.mjs';
+import { sealGuardObject } from './installation-seals.mjs';
 
 // Installation authority and transient working state, never product data.
 // Keep exact names except for SQLite/Cloudflare internals and portability's
@@ -31,7 +32,7 @@ export async function restorableManifest(manifest,{canonical=false}={}) {
   for(const table of manifest.tables)if(identifier(table.name)==='ik_d1_assertions')
     insist(table.count===0,'invalid_bookkeeping_rows:'+table.name,409);
   const tables=manifest.tables.filter(table=>!platformTable(table.name));
-  const schemaObjects=manifest.schemaObjects?.filter(object=>!manifest.tables.some(table=>platformTable(table.name) && table.name===object.table));
+  const schemaObjects=manifest.schemaObjects?.filter(object=>!sealGuardObject(object) && !manifest.tables.some(table=>platformTable(table.name) && table.name===object.table));
   const raw=!canonical && manifest.schemaObjects!==undefined && manifest.schema===await rawSchemaIdentityOf(manifest.tables);
   return {...manifest,tables,...(schemaObjects?{schemaObjects}:{}),schema:await (raw?rawSchemaIdentityOf(tables):schemaIdentityOf(tables,schemaObjects)),
     excludedColumns:Object.fromEntries(Object.entries(manifest.excludedColumns).filter(([name])=>!platformTable(name)))};

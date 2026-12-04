@@ -869,7 +869,11 @@ and the file's owned 0600 permissions. There is no per-key removal command;
 reopening a removed ID refuses before provider writes unless its custody is restored.
 
 A D1 backup or Time Travel restore from before a rotation can restore ciphertext
-that needs retired keys. Select a retained key explicitly:
+that needs retired keys. So can a portability restore (`rer import`) of an archive
+made in an earlier key era. That restore completes and keeps the rows. For each
+declared sealed column the destination has rotated, its output and receipt
+(`installationKeyReopen`) name the rows the verified current key cannot open,
+with their public key IDs. Select a retained key explicitly:
 
 ```sh
 rer deploy --reopen-installation-key KID
