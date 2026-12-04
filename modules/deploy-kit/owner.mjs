@@ -515,6 +515,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       await checkSavedResourceIdentities(api, state);
       const current = await checkOwnedWorker(api, plan.worker, state, save);
       if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
+      checkDomainMailReplacement(current?.settings, plan, env, automaticMail);
       beginUpload(state, await uploadFingerprint(options.body), current); await save();
     }
     const result = await api.request(path, options);

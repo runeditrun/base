@@ -112,6 +112,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | Path | Method | Input / result |
 | --- | --- | --- |
 | `/auth/bootstrap` | POST | token, displayName, returnTo?; 303 with cookie and safe Location |
+| `/auth/owner-magic-link` | POST | `{email}`; the owner-only door used by `rer signin --mail`. Returns the same 202 for another valid address. Only the current active installation owner may receive a link here. |
 | `/auth/magic-link` | POST | email, returnTo?; 202 `{status:'accepted', requiredProvider?}` for admitted/unknown/disallowed address. A native HTML form post (URL-encoded) gets a 303 back to the sign-in page with `notice=sent` instead. |
 | `/auth/confirm?token=…` | GET/HEAD | 200 confirmation form, or 400 expired/invalid; **no writes, no session cookie** |
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
