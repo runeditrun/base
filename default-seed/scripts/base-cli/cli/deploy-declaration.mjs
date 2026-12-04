@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { parseOwnerDeclaration } from '../modules/deploy-kit/declaration.mjs';
+import { basename } from 'node:path';
+import { parseHookPreflight, parseOwnerDeclaration } from '../modules/deploy-kit/declaration.mjs';
 import { parseJsonc } from '../modules/deploy-kit/jsonc.mjs';
 import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 import { contained } from './project.mjs';
@@ -22,8 +23,8 @@ export function deploymentWorker(declaration, options) {
  }
 }
 
-async function checked(source, path, environment, localOnlyKeys) {
- try { return await parseOwnerDeclaration(source, {declarationPath:path, environment, localOnlyKeys}); }
+async function checked(source, path, environment, localOnlyKeys, parse = parseOwnerDeclaration) {
+ try { return await parse(source, {declarationPath:path, environment, localOnlyKeys}); }
  catch (error) {
   if (error instanceof RerError) throw error;
   if (['duplicate-deploy-binding-field','duplicate-import-door-binding','invalid-import-door-value'].includes(error.code))
@@ -50,24 +51,40 @@ function looksLikeDeclaration(source) {
   keys.has('project') && keys.has('version') && ['d1','r2','kv','services','queues','durableObjects','originVar','secrets'].some(key => keys.has(key));
 }
 
-export async function declarationFor(root, adapter = {}, {environment} = {}) {
- const explicit = adapter.deployDeclaration ?? adapter.deploy?.declaration;
- if (explicit !== undefined) return readDeployDeclaration(root, explicit, {environment, localOnlyKeys:adapter.localOnlyKeys});
+const ownerFilename = path => ['deploy.json', 'deploy-owner.json'].includes(basename(path));
+
+export async function declarationFor(root, adapter = {}, options = {}, {declarationPath, hookPreflight, localOnlyKeys = adapter.localOnlyKeys} = {}) {
+ const {environment} = options;
+ // Reopen the exact file selected before tool checks. An owner declaration
+ // must still be complete even if the hook could use a projection.
+ const explicit = declarationPath ?? adapter.deployDeclaration ?? adapter.deploy?.declaration;
+ if (explicit !== undefined) {
+  const customDryRun = options.verb === 'deploy' && options.dryRun === true && !options.site && !options.demo
+   && (options.platform ?? 'workers') === 'workers' && typeof adapter.deploy === 'function' && !adapter.deploy.managesHostedOwner;
+  const allowProjection = customDryRun && (declarationPath === undefined || hookPreflight) && typeof explicit === 'string' && !ownerFilename(explicit);
+  const parse = allowProjection ? parseHookPreflight : parseOwnerDeclaration;
+  return readSelection(root, explicit, {environment, localOnlyKeys}, parse);
+ }
  const paths = (await readdir(root)).filter(path => path.endsWith('.json') && path !== adapter.site?.declaration);
  const matches = [];
  for (const path of paths) {
-  const required = path === 'deploy.json' || path === 'deploy-owner.json';
+  const required = ownerFilename(path);
   let source;
   try { source = await readFile(await contained(root, path), 'utf8'); }
   catch (error) { if (required) throw error; continue; }
   if (required || looksLikeDeclaration(source))
-   matches.push({path, value:await checked(source, path, environment, adapter.localOnlyKeys)});
+   matches.push({path, value:await checked(source, path, environment, localOnlyKeys)});
  }
  if (matches.length !== 1) throw refuse('A single owner-account deploy declaration is required. Declare deployDeclaration on the adapter; missing or ambiguous declarations cannot be used safely.');
  return matches[0];
 }
 
-export async function readDeployDeclaration(root, path, {environment, localOnlyKeys} = {}) {
+export function readDeployDeclaration(root, path, options) {
+ return readSelection(root, path, options, parseOwnerDeclaration);
+}
+
+async function readSelection(root, path, {environment, localOnlyKeys} = {}, parse) {
  const source = await readFile(await contained(root, path), 'utf8');
- return {path, value:await checked(source, path, environment, localOnlyKeys)};
+ const value = await checked(source, path, environment, localOnlyKeys, parse);
+ return Object.hasOwn(value, 'version') ? {path, value} : {path, value, hookPreflight:true};
 }

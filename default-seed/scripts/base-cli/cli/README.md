@@ -666,6 +666,18 @@ upload.
 
 The owner deployment declaration may set top-level `"productDirectory": ".rer/deploy/product"` for a product staged by the build or deploy hook. It must name a normalized checkout-relative subdirectory: no absolute path, backslash, empty, `.` or `..` segment. The directory must exist after the build or hook, with no symlink on its path. rer reads this field and passes `--product` only to the kit's packaging commands (`local-plan`, `deploy` and `health`). A public dry run passes `options.dryRun` to the seed deploy hook for offline preflight; without a custom hook, the owner deployer runs the build lifecycle. Both paths return `dryRun: true`, `deployed: false` and `providerChecked: false` while listing missing real-deploy inputs. Hooks must keep this preflight offline; the wrapper validates the artifacts of a legacy hook that returned a kit `state` with the local plan without contacting Cloudflare. A hook that returns no `state` has validated its own plan, and the declaration it names may be a stand-in a real deploy never plans against, so the wrapper skips that plan. Either way rer prints one `deploy: local dry run complete` line after its own plan step (or its skip) succeeds; a failure in that step names it. A hook that invokes the kit itself still supplies `--product` on its own invocation; the wrapper reads the declaration for its own steps. Omitting the field keeps packaging at the checkout root. State, root ownership, secret changes and removal keep their existing locations and behavior; dry run needs no credentials and never reads target secrets.
 
+For an offline Workers dry run, a custom hook may explicitly select a separate
+input file through `deployDeclaration` or `deploy.declaration`. The file names
+the `project` and may list `vars`, `publicSettings`, `secrets` and `d1` bindings.
+It may include a string `$comment` and a valid `compatibilityDate`. rer validates
+the fields as written, including secret aliases, public defaults and import-door
+values. When selection depends on `--env-file`, the selected file also governs
+which inputs rer redacts. The hook checks its build offline and returns without
+kit state. A versioned file, either standard owner filename (`deploy.json` or
+`deploy-owner.json`), discovery, and every operation that needs kit authority
+require a complete owner declaration. An incomplete selection fails in those
+paths even when the checkout contains another valid declaration.
+
 For a hosted owner claim, deploy looks for `--owner-name`, the adapter's declared
 owner-name field in the environment or `--env-file`, the name saved by `rer setup`,
 the connected Business and the installer’s defaults. It then derives a name from the designated owner’s mailbox or uses `Owner`. Names use the

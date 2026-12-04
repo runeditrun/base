@@ -177,7 +177,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
    const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed ? { ...await savedSetupAnswers(project, project.setupSeed.model), ...answerInput?.answers } : undefined,origin,store,signal,appSetupToken,signin});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, brand, answerInput });
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, hookPreflight: deployTarget?.hookPreflight, brand, answerInput });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);

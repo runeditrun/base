@@ -45,8 +45,23 @@ function validateContainer(config) {
 // defaults, domain mail, installed pairing settings or retired secrets.
 export function validateOwnerFields(declaration) {
   assert(record(declaration) && declaration.version === 1 && Object.keys(declaration).every(key => declarationKeys.includes(key)), 'invalid-owner-declaration');
-  const {compatibilityDate, compatibilityFlags, publicSettings, vars, crons, workersDev} = declaration;
-  assert(validCompatibilityDate(compatibilityDate), 'invalid-owner-declaration');
+  assert(validCompatibilityDate(declaration.compatibilityDate), 'invalid-owner-declaration');
+  return validateFields(declaration);
+}
+
+// A custom hook can check its own build offline using just its input bindings.
+// A versioned document always declares an owner deployment, even for that hook.
+export function validateHookPreflightFields(declaration) {
+  if (!record(declaration) || Object.hasOwn(declaration, 'version')) return validateOwnerFields(declaration);
+  const keys = ['project', 'vars', 'publicSettings', 'secrets', 'd1', '$comment', 'compatibilityDate'];
+  assert(Object.keys(declaration).every(key => keys.includes(key))
+    && (declaration.$comment === undefined || typeof declaration.$comment === 'string')
+    && (declaration.compatibilityDate === undefined || validCompatibilityDate(declaration.compatibilityDate)), 'invalid-owner-declaration');
+  return validateFields(declaration);
+}
+
+function validateFields(declaration) {
+  const {compatibilityFlags, publicSettings, vars, crons, workersDev} = declaration;
   assert(compatibilityFlags === undefined || Array.isArray(compatibilityFlags) && compatibilityFlags.every(flag => typeof flag === 'string'), 'invalid-owner-declaration');
   assert(publicSettings === undefined || Array.isArray(publicSettings) && new Set(publicSettings).size === publicSettings.length && publicSettings.every(settingName), 'invalid-public-settings');
   assert(workersDev === undefined || workersDev === false, 'invalid-owner-declaration');

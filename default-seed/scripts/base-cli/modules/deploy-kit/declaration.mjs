@@ -1,5 +1,5 @@
 import { parseJsonc } from './jsonc.mjs';
-import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
+import { validateHookPreflightFields, validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { localOnlyBinding, ownerResources, ownerWorkerName, refuse } from './owner.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
@@ -7,8 +7,16 @@ import { publicOrigin } from './public-origin.mjs';
 import { bindingNames, validateResources } from './validation.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 
+export function parseOwnerDeclaration(source, options) {
+  return parseDeclaration(source, options, validateOwnerFields);
+}
+
+export function parseHookPreflight(source, options) {
+  return parseDeclaration(source, options, validateHookPreflightFields);
+}
+
 // Inspect binding fields before strict JSON parsing discards repeated keys.
-export async function parseOwnerDeclaration(source, {environment = 'production', declarationPath, localOnlyKeys} = {}) {
+async function parseDeclaration(source, {environment = 'production', declarationPath, localOnlyKeys} = {}, validateFields) {
   const text = String(source);
   const fields = new Set();
   parseJsonc(text, path => {
@@ -18,7 +26,7 @@ export async function parseOwnerDeclaration(source, {environment = 'production',
   });
   const declaration = JSON.parse(text);
   try {
-    const listedBindings = validateOwnerFields(declaration);
+    const listedBindings = validateFields(declaration);
     const worker = ownerWorkerName(declaration.project, environment);
     validateResources(ownerResources({worker,environment}, declaration));
 

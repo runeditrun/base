@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.ge60ffa87",
+  "cliVersion": "0.2.191-dev.g57661d38",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -431,7 +431,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "2897e412a1775b7eb4b1fe52132ebd93bb846c2b4f9ff29f787c17f0a6bd9245"
+      "sha256": "1f812cf076e1ccbe984024414a5896cbfdae77ea1779a29f5e84e1e7ec96c099"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -939,7 +939,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "1c804ecd7cca1cc6afa89edfaad235876d6960197d93a39dc6245b33d735b853"
+      "sha256": "f0dd89f5abcaeaed40d81d7ab77ffa233a3986a73a626960e2bbf127a09c4ea4"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -951,7 +951,7 @@
     },
     "cli/deploy-declaration.mjs": {
       "source": "cli/deploy-declaration.mjs",
-      "sha256": "8f7831612480100801a8f455285cb543f127b26a7948fade474333c9def2ae3b"
+      "sha256": "e00178d1487a06b16d317981fe9671fe248b5f14a6c8982b113953242569ff87"
     },
     "cli/deploy-entry.mjs": {
       "source": "cli/deploy-entry.mjs",
@@ -971,7 +971,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "8f7fc5853efb10b5d95d251643de86df5949567f18e72034cea2cc2dbc901b6c"
+      "sha256": "93c6924645e8d78f529a4c2960d934ba73384836298d0c013b6f811c571ed85d"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1195,7 +1195,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "fee989392d2ccb8d453c11fdd220fc681b5b4af5102de2044f5526e5dc15bfbe"
+      "sha256": "f4ffc18f596f7977ac1f7bd2365acfb984d3ef3f8865b3eba7b8426a6e8ec006"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -3175,7 +3175,7 @@
     },
     "modules/deploy-kit/declaration.mjs": {
       "source": "modules/deploy-kit/declaration.mjs",
-      "sha256": "5ac7240d040e8b750c482c48560a96a7fd6faff2056bea00d2193bfabda38bb6"
+      "sha256": "f38dc229dcf72c327be72b2d8068798080ad25aca577417d31b46602c249e0e0"
     },
     "modules/deploy-kit/default-stage.mjs": {
       "source": "modules/deploy-kit/default-stage.mjs",
@@ -3263,7 +3263,7 @@
     },
     "modules/deploy-kit/owner-schema.mjs": {
       "source": "modules/deploy-kit/owner-schema.mjs",
-      "sha256": "156c6a8f7459dac3ce5bbfb8f1e1f8a2680292d38f4ea003bcaead1485cffb26"
+      "sha256": "7b06bf32a14dafb83af849b40723aa802222c7d2d4a3e58c0ba9b8673f1a739d"
     },
     "modules/deploy-kit/owner-secret-copy.mjs": {
       "source": "modules/deploy-kit/owner-secret-copy.mjs",
