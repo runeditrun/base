@@ -52,9 +52,12 @@ export async function declarationFor(root, adapter) {
  const paths = declared ? [declared] : (await readdir(root)).filter(path => path.endsWith('.json') && path !== adapter.site?.declaration);
  const matches = [];
  for (const path of paths) {
-  let value;
-  try { value = parseOwnerDeclaration(await readFile(await contained(root, path), 'utf8')); }
-  catch (error) { if (declared) throw error; continue; }
+  let source, value;
+  try {
+   source = await readFile(await contained(root, path), 'utf8');
+   value = JSON.parse(source);
+  } catch (error) { if (declared) throw error; continue; }
+  if (declared || value && ['project','compatibilityDate','version'].every(key => Object.hasOwn(value,key))) value = parseOwnerDeclaration(source);
   if (declared || value?.version === 1 && typeof value.project === 'string' && typeof value.compatibilityDate === 'string') matches.push({ path, value });
  }
  if (matches.length !== 1) throw refuse('A single owner-account deploy declaration is required. Declare deployDeclaration on the adapter; missing or ambiguous declarations cannot be used safely.');

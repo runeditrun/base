@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g88cdeb36",
+  "cliVersion": "0.2.191-dev.g27bb895e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -939,7 +939,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "a463b3ec6103d05a72690f2bfe9c753851a790b6be74c61bba5a451bdd372597"
+      "sha256": "cc266a8910debc73320265854e555f683d864a502f66ba40f13c206165393776"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -3171,7 +3171,7 @@
     },
     "modules/deploy-kit/declaration.mjs": {
       "source": "modules/deploy-kit/declaration.mjs",
-      "sha256": "9662bd5a58cd3edcf54fa888a5935d60dffdee240807720122e103880bfa9edb"
+      "sha256": "222e97752ec914a5eb976fce861f4c2955b8601b26897304669d1b982b891ff2"
     },
     "modules/deploy-kit/default-stage.mjs": {
       "source": "modules/deploy-kit/default-stage.mjs",
@@ -3247,7 +3247,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "72e4704a0234ce45efaec5f3a17647f577d47d53fe4f41a89e728584653503b9"
+      "sha256": "621d96681d8e85d55ec09ee3b7bc8c7a9c734067b297dfda4ee6dc94401ad1ce"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3287,7 +3287,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "86321bd8c0b174c3a4503eb7c11aa3381b41f2174c0b8ad12f58642fcd27ceec"
+      "sha256": "fe684a0d2a681bd865f2f2c8fec866536641c9c30faafe86b397b48bf722c115"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",

@@ -91,7 +91,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   let declaration;
   try { declaration = parseOwnerDeclaration(await regularBytes(resolve(root,values.declaration),256 * 1024)); }
   catch (error) {
-    if (error.code === 'duplicate-deploy-binding-field') throw error;
+    if (['duplicate-deploy-binding-field','duplicate-import-door-binding','invalid-import-door-value'].includes(error.code)) throw error;
     throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration');
   }
   assert(typeof declaration?.project === 'string','missing-owner-project');
