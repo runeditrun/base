@@ -120,7 +120,7 @@ async function runWithDeployEnvironment(project, options, out, run) {
  const { env } = await deployEnvironment({ root: project.root, options, declaration: {} });
  const { createRedaction } = await shared('redaction.mjs');
  const { declaredSettings, settingKinds, undeclaredNotice } = await import('./deploy-settings.mjs');
- const declared = await declaredSettings(project), kinds = await settingKinds(declared);
+ const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
  let savedDoor = false;
  if (declared.declaration && project.adapter?.deploy?.managesHostedOwner &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {

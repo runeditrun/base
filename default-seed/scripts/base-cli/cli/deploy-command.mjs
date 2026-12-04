@@ -3,10 +3,9 @@ import { mailOffSignInCommand } from './production-mail.mjs';
 import { relayDeclarations } from './deploy-mail-sender.mjs';
 import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
-import { parseOwnerDeclaration } from '../modules/deploy-kit/declaration.mjs';
-import { readFile, readdir } from 'node:fs/promises';
+import { declarationFor, readDeployDeclaration } from './deploy-declaration.mjs';
+export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
 import { join } from 'node:path';
-import { contained } from './project.mjs';
 import { invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
@@ -23,13 +22,13 @@ import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, hookState } from './deploy-hook-record.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
-import { localOnlyBinding, ownerStateTarget, ownerWorkerName, withScopeHints } from '../modules/deploy-kit/owner.mjs';
+import { ownerStateTarget, withScopeHints } from '../modules/deploy-kit/owner.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
-import { deployGuide, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
+import { neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
 import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
@@ -43,25 +42,6 @@ const deferDryRunSummary = Symbol('defer dry-run summary');
 export function validateDeployOptions(options) {
  const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
  if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
-}
-
-// An explicit adapter declaration wins. Older hooks use a conventional root
-// declaration; discover it by its schema, never by seed identity or hook source.
-export async function declarationFor(root, adapter) {
- const declared = adapter.deployDeclaration ?? adapter.deploy?.declaration;
- const paths = declared ? [declared] : (await readdir(root)).filter(path => path.endsWith('.json') && path !== adapter.site?.declaration);
- const matches = [];
- for (const path of paths) {
-  let source, value;
-  try {
-   source = await readFile(await contained(root, path), 'utf8');
-   value = JSON.parse(source);
-  } catch (error) { if (declared) throw error; continue; }
-  if (declared || value && ['project','compatibilityDate','version'].every(key => Object.hasOwn(value,key))) value = parseOwnerDeclaration(source);
-  if (declared || value?.version === 1 && typeof value.project === 'string' && typeof value.compatibilityDate === 'string') matches.push({ path, value });
- }
- if (matches.length !== 1) throw refuse('A single owner-account deploy declaration is required. Declare deployDeclaration on the adapter; missing or ambiguous declarations cannot be used safely.');
- return matches[0];
 }
 
 // Look up only the active deployment of the Worker this checkout targets.
@@ -115,31 +95,14 @@ export function deployCommand(context) {
  return withOwnerDeploySignal(context.signal, () => deployScoped(context));
 }
 
-export function deploymentWorker(declaration, options) {
- try { return ownerWorkerName(declaration.project, options.environment ?? 'production'); }
- catch (error) {
-  const message = {
-   'invalid-owner-environment': 'Invalid deployment environment: use at most 32 characters, starting with a lowercase letter, with lowercase letters or digits separated by single hyphens.',
-   'invalid-owner-project': 'Invalid deployment project in the deploy declaration: use a lowercase project name, optionally preceded by its owner and a slash.',
-   'owner-name-too-long': 'The project and environment produce a Worker name longer than 63 characters.',
-  }[error.message];
-  if (!message) throw error;
-  throw invalid(`${message} Nothing was uploaded.`);
- }
-}
-
 async function deployScoped(context) {
  const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [], answerInput } = context;
  validateDeployOptions(options);
  try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
- const { path, value: declaration } = context.dryRunTarget ?? await declarationFor(root, adapter);
- if (!context.dryRunTarget) {
-  try { deploymentWorker(declaration, options); }
-  catch (error) {
-   if (error instanceof RerError) store.report(error.message);
-   throw error;
-  }
- }
+ // Check the selected file itself after lifecycle preflight and tool checks.
+ const { path, value: declaration } = context.declarationPath === undefined
+  ? await declarationFor(root, {...adapter, localOnlyKeys}, options)
+  : await readDeployDeclaration(root, context.declarationPath, {environment:options.environment, localOnlyKeys});
  const routed = await pinnedOwnerController(root, adapter.deploy);
  if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
@@ -147,9 +110,6 @@ async function deployScoped(context) {
   throw refuse('This deploy hook does not accept --answers. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  // Check the selected environment's custody before policy, builds or hooks run.
  if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
- const local = localOnlyBinding(declaration, localOnlyKeys);
- if (local) throw refuse(`${path} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
- deployGuide(declaration);
  const settings = adapter.hooks?.secrets ?? adapter.settings;
  await enforceDeployPolicy({ ...context, declaration, declarationPath: path, settings });
  // Required secrets have been checked; retain the production sign-in guidance.

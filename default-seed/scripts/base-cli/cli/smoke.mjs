@@ -20,7 +20,7 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} smoke needs a seed with an owner-account deploy declaration.`);
  const started = performance.now(), environment = options.environment ?? 'production';
  const { root, adapter, setupManifest } = project;
- const { value: declaration } = await declarationFor(root, adapter);
+ const { value: declaration } = await declarationFor(root, adapter, options);
  const { origin, receipt } = await deployedTarget(root, options, declaration, environment, 'smoke');
  const smoke = smokeDeclaration(project.descriptor);
  const say = line => { if (!options.json) out.human(line); };

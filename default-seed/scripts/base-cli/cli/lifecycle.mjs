@@ -118,12 +118,14 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (options.verb === 'doctor') return await doctor(project, store, signal);
   if (project.profile === 'independent') return await executeDeclared(project, options, store, signal);
   const adapter = project.adapter;
-  let dryRunTarget;
-  if (options.verb === 'deploy' && options.dryRun && !options.site && !options.demo && typeof adapter.deploy === 'function') {
-   const { declarationFor, deploymentWorker } = await import('./deploy-command.mjs');
-   dryRunTarget = await declarationFor(project.root, adapter);
-   const worker = deploymentWorker(dryRunTarget.value, options);
-   store.report(`Worker: ${worker} (${dryRunTarget.value.project}, environment ${options.environment ?? 'production'})`);
+  let deployTarget;
+  if (options.verb === 'deploy' && !options.site && !options.demo && typeof adapter.deploy === 'function') {
+   const { declarationFor, deploymentWorker } = await import('./deploy-declaration.mjs');
+   deployTarget = await declarationFor(project.root, adapter, options);
+   if (options.dryRun) {
+    const worker = deploymentWorker(deployTarget.value, options);
+    store.report(`Worker: ${worker} (${deployTarget.value.project}, environment ${options.environment ?? 'production'})`);
+   }
   }
   if (options.answers && options.verb === 'deploy') {
    const { readDeployAnswers, answerValues } = await import('./deploy-answers.mjs');
@@ -134,7 +136,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
    }
   }
-  if (dryRunTarget || options.verb === 'deploy' && !options.dryRun && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
   await tools(project.root, store, signal);
@@ -175,7 +177,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
    const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed ? { ...await savedSetupAnswers(project, project.setupSeed.model), ...answerInput?.answers } : undefined,origin,store,signal,appSetupToken,signin});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, dryRunTarget, brand, answerInput });
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, brand, answerInput });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);
