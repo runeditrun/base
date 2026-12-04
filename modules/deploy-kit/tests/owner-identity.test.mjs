@@ -158,13 +158,14 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   assert.ok(switchSetting('off'),'a saved on value cannot undo the installed off switch');
   const unsafeSecretDefault = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off '}]};
   const unsafePublicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'off '}};
+  const duplicateDoor = {...declaration,secrets:[{...unsafeSecretDefault.secrets[0],default:'off'},...unsafeSecretDefault.secrets]};
   const beforeInvalidDefaults = state.writes.length;
-  for (const invalid of [unsafeSecretDefault,unsafePublicDefault]) {
+  for (const [invalid,code] of [[unsafeSecretDefault,'invalid-import-door-value'],[unsafePublicDefault,'invalid-import-door-value'],[duplicateDoor,'duplicate-import-door-binding']]) {
     await writeFile(join(root,'deploy.json'),JSON.stringify(invalid));
     await assert.rejects(withDeployEnvironment(project,{environment:'production'},{progress() {}},() => {
       assert.equal(process.env.RER_IMPORT_DOOR,'on');
       return ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:process.env.RER_IMPORT_DOOR},invalid));
-    }),{code:'invalid-import-door-value'});
+    }),{code});
   }
   assert.equal(state.writes.length,beforeInvalidDefaults);
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
