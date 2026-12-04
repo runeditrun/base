@@ -155,9 +155,15 @@ export async function stopService(input = {}) {
   if (code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
   else if (code !== 113) throw Error('Could not check whether the Business background service stopped.');
  } else {
-  const { code } = await o.run('systemctl', ['--user', 'is-active', '--quiet', o.unit]);
-  if (code === 0) await checkedRun(o.run, 'systemctl', ['--user', '--no-block', 'stop', o.unit], 'stop');
-  else if (code !== 3 && code !== 4) throw Error('Could not check whether the Business background service stopped.');
+  const stopped = await o.run('systemctl', ['--user', '--no-block', 'stop', o.unit]);
+  if (stopped.code !== 0) {
+   // is-active also fails for a service that is starting or restarting.
+   const state = await o.run('systemctl', ['--user', 'show', '--property=LoadState', '--property=ActiveState', o.unit]);
+   const properties = new Set(state.stdout?.split('\n'));
+   if (!(state.code === 0 || properties.has('LoadState=not-found')) || !properties.has('ActiveState=inactive')) {
+    throw Error('Could not stop the Business background service. Check your user service manager and retry.');
+   }
+  }
  }
 }
 

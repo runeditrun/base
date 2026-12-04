@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.gb533e384",
+  "cliVersion": "0.2.191-dev.g27c8f887",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -607,7 +607,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "1e5a68cd05c21b3c3e66cadb74e7a2a2d7f020e7631a31ade231b8f1b9c41990"
+      "sha256": "b09845d958873d262aa16e5035a4aabc2238a7017e5baa2d5b820948a90da234"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
@@ -743,7 +743,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "1b8c34eaca10ff500d33d15fdb87b4f03cb93eb29c8a2e638720b11384b92b3b"
+      "sha256": "00711fb21768d7173d1e17d1921bfd0d1c77ddd9e718624cded8c2f45342d1e5"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",
@@ -927,7 +927,7 @@
     },
     "cli/deploy-business.mjs": {
       "source": "cli/deploy-business.mjs",
-      "sha256": "fb44beb0cce6592fcac5b72787fa95730895cb7c46b424140f038002dcd36503"
+      "sha256": "3eac0e5f7787c6556619a98161de441e8d17eebeb4f5b4eecc19f78bf3900fdc"
     },
     "cli/deploy-claim-request.mjs": {
       "source": "cli/deploy-claim-request.mjs",
