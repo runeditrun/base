@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, hexId } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
+import { parseOwnerDeclaration } from './declaration.mjs';
 import { packageBuild } from './prepare.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
@@ -88,8 +89,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   const root = resolve(cwd);
   let declaration;
-  try { declaration = JSON.parse(await regularBytes(resolve(root,values.declaration),256 * 1024)); }
-  catch (error) { throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration'); }
+  try { declaration = parseOwnerDeclaration(await regularBytes(resolve(root,values.declaration),256 * 1024)); }
+  catch (error) {
+    if (error.code === 'duplicate-deploy-binding-field') throw error;
+    throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration');
+  }
   assert(typeof declaration?.project === 'string','missing-owner-project');
   // A declaration that names no crons deploys the Cron Triggers the seed's own Worker configuration declares (`crons`, read by rer).
   if (crons !== undefined && declaration.crons === undefined) declaration = {...declaration,crons:[...crons]};

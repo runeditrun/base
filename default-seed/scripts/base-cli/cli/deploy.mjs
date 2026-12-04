@@ -5,6 +5,7 @@ import { deployMailSender } from './deploy-mail-sender.mjs';
 import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readFile } from 'node:fs/promises';
+import { parseOwnerDeclaration } from '../modules/deploy-kit/declaration.mjs';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
@@ -42,7 +43,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
  return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, brand, answerInput }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
   const path = await contained(root, declarationPath);
-  let declaration; try { declaration = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Malformed owner-account deploy declaration.'); }
+  let declaration;
+  try { declaration = parseOwnerDeclaration(await readFile(path, 'utf8')); }
+  catch (error) { throw invalid(error.code === 'duplicate-deploy-binding-field' ? error.message : 'Malformed owner-account deploy declaration.'); }
   // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.
   declaration = withMailInputs(declaration);
   const local = localOnlyBinding(declaration, localOnlyKeys);
