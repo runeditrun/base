@@ -31,7 +31,9 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
  try {
   bounded.throwIfAborted();
   browser = await playwright.chromium.launch({
-   headless: true, timeout: remaining(),
+   // Keep Playwright's normal launch limit inside the overall readiness budget.
+   // A stuck browser process must leave time for the next owner-entry probe.
+   headless: true, timeout: Math.min(30000, remaining()),
    ...(browserHome === undefined ? {} : { env: { ...process.env, HOME: browserHome } }),
    args: ['--use-mock-keychain', '--password-store=basic'],
   });

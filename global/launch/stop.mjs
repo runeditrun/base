@@ -104,6 +104,9 @@ function said({ checkout, record, started, server, holder, launch }) {
  if (server.length) {
   const pid = record?.owner?.pid ?? started?.pid ?? server[0].pid;
   lines.push(`Stopped the dev server${record?.url ? ` at ${record.url}` : ''} for ${checkout} (PID ${pid})${more(server.length - 1)}.`);
+ } else if (record?.mode === 'dev') {
+  // The authenticated control socket can confirm a server where ps is restricted.
+  lines.push(`Finished the stop request for the registered dev server for ${checkout} (PID ${record.owner.pid}).`);
  }
  if (holder) {
   const own = launch.filter(item => !server.some(entry => sameBirth(item, entry)));
