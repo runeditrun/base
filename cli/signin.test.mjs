@@ -14,6 +14,7 @@ import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
 import { runtime, SECRET } from '../modules/operator-auth/tests/runtime.mjs';
 import { applySql } from '../modules/operator-auth/tests/apply-sql.mjs';
 import { ownerSigninDigest } from '../modules/operator-auth/owner-signin-grant.mjs';
+import { createOwnerMailProofHandler } from '../modules/operator-auth/index.mjs';
 import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from '../modules/operator-auth/mail-proof.mjs';
 
 // rer signin against the fake Cloudflare account (the only fake, at the network
@@ -112,6 +113,15 @@ async function proveProductionRelaySmoke(t) {
  const mail = outcome => outcome.result.checks.find(item => item.name === 'owner mail');
  const unverified = async () => assert.match(mail(await run()).detail, /has no verified company owner mailbox/);
  // The older CLI's capability probe is answered before it could request a send.
+ // An edition can mount only the packaged proof in front of its older auth routes.
+ const standalone = createOwnerMailProofHandler(deployment => ({ db: h.db, config: h.app.config, mailProofDeployment: deployment }));
+ const head = path => new Request(new URL(path, origin), { method: 'HEAD' });
+ const deploymentIdentity = { RER_DEPLOY_FINGERPRINT: receipt.fingerprint, RER_VERSION: { id: receipt.provider.versionId } };
+ assert.equal(await standalone(head('/signin'), undefined), null);
+ for (const [provider, expected] of [['none', 'none'], ['', 'unverifiable'], ['rer', 'unverifiable']]) {
+  const capability = await standalone(head(MAIL_PROOF_PATH), { ...deploymentIdentity, MAIL_PROVIDER: provider });
+  assert.equal(capability.headers.get('rer-mail-proof-availability'), expected);
+ }
  const legacy = await h.app.call(MAIL_PROOF_PATH, { method: 'HEAD' });
  assert.equal(legacy.headers.get('rer-mail-proof-availability'), 'unverifiable');
  assert.equal((await run()).ok, false);
@@ -460,8 +470,13 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
   if (url.pathname === MAIL_PROOF_PATH && method === 'POST') proofRequest = JSON.parse(init.body);
   // Published Workers as smoke meets them: one with no proof route (Balm or Pane today), one whose
   // sender the proof cannot verify, and one with mail off.
-  if (published && url.pathname === MAIL_PROOF_PATH) return published === 'legacy' ? new Response(null, { status: 404 })
-   : new Response(null, { headers: { 'rer-mail-proof': MAIL_PROOF_PROTOCOL, 'rer-mail-proof-availability': published } });
+  if (published && url.pathname === MAIL_PROOF_PATH) {
+   if (published === 'legacy') return new Response(null, { status: 404 });
+   if (published === 'changed' && method === 'POST') return Response.json({ protocol: MAIL_PROOF_PROTOCOL,
+    status: 'none', version: record.receipt.source.version, versionId: record.receipt.provider.versionId });
+   return new Response(null, { status: published === 'missing-with-headers' ? 404 : 200, headers: {
+    'rer-mail-proof': MAIL_PROOF_PROTOCOL, 'rer-mail-proof-availability': published === 'missing-with-headers' ? 'none' : published === 'changed' ? 'available' : published } });
+  }
   if (url.pathname.startsWith('/auth/')) return h.app.call(url.pathname + url.search, { method, cookie, ...(init.body ? { input: JSON.parse(init.body) } : {}) });
   if (url.pathname === '/health') return Response.json({ ok: true, deployment: { sourceSha: record.receipt.source.sha, fingerprint: record.receipt.fingerprint } });
   if (url.pathname === '/signin') return new Response('<html><body><h1>Fixture Co</h1></body></html>', { headers: { 'content-type': 'text/html' } });
@@ -490,7 +505,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  };
  const account = () => h.db.prepare("SELECT o.role, o.status, (SELECT count(*) FROM oa_sessions s WHERE s.operator_id=o.id AND s.revoked_at IS NULL) AS live FROM oa_operators o WHERE o.email='smoke@rer.invalid'").first();
 
- for (const kind of ['legacy', 'unverifiable', 'none']) {
+ for (const kind of ['legacy', 'missing-with-headers', 'unverifiable', 'none']) {
   published = kind;
   const { exit, result } = await run(), mail = result.checks.at(-1);
   assert.deepEqual([exit, mail.ok, mail.ran], kind === 'none' ? [0, true, false] : [1, false, undefined], kind);
@@ -498,6 +513,9 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  }
  published = undefined;
  assert.equal(proofRequest, undefined, 'a Worker the proof cannot verify is never asked to send');
+ published = 'changed';
+ assert.equal((await run()).exit, 1, 'an available sender must confirm the signed request');
+ published = undefined;
  const initial = await run('--company-name', 'Fixture Co');
  assert.equal(initial.exit, 1, 'the ordinary setup-token claim carries no verified address');
  assert.deepEqual(initial.result.checks.map(check => [check.name, check.ok]), [['health', true], ['signed-out entry', true], ['company name', true], ['owner mail', false]]);

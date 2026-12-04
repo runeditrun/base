@@ -16,9 +16,9 @@ export async function smokeMail({ project, options, declaration, environment, or
   catch { return fail(method === 'POST' ? 'did not confirm the send. Check the owner inbox or recorder before trying again' : 'did not answer the mail capability check'); }
  };
  const capability = await request('HEAD');
- if (capability.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL) {
+ if (!capability.ok || capability.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL) {
   if (capability.status >= 500) return fail(`answered HTTP ${capability.status} to the mail capability check`);
-  return fail('does not expose a mail proof that can verify its sender');
+  return fail(`does not expose a mail proof that can verify its sender at ${MAIL_PROOF_PATH}. Mount the shared owner-mail route in the Worker (Base edition authoring guide)`);
  }
  const availability = capability.headers.get('rer-mail-proof-availability');
  if (availability === 'none') return off();
@@ -36,7 +36,7 @@ export async function smokeMail({ project, options, declaration, environment, or
   return fail(`did not confirm the mail proof (HTTP ${response.status})`);
  }
  if (answer.protocol !== MAIL_PROOF_PROTOCOL || answer.versionId !== versionId || answer.version !== source.version) return fail('did not answer for the recorded Worker version');
- if (answer.status === 'none') return off();
+ if (answer.status === 'none') return fail('advertised an available sender but answered the signed mail proof with mail off');
  if (answer.status === 'unverifiable') return fail('cannot verify its configured mail sender');
  if (answer.status === 'unverified') return fail('has no verified company owner mailbox');
  const providers = { recorder: 'walk recorder', cloudflare: 'Cloudflare', rer: 'RER managed relay' };
