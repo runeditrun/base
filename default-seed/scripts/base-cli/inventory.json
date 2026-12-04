@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g65c84db0",
+  "cliVersion": "0.2.192-dev.g77e56990",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4099,7 +4099,7 @@
     },
     "modules/import-kit/src/door/README.md": {
       "source": "modules/import-kit/src/door/README.md",
-      "sha256": "5a6397fbec9fded4a1f093f17054bdcea156b3ebef10d72185420b9ba7b90fad"
+      "sha256": "9534633a6ac8b79db7c5493710352eee5401525642eaae19eac8b7881f0ffa5e"
     },
     "modules/import-kit/src/door/admission.ts": {
       "source": "modules/import-kit/src/door/admission.ts",
@@ -4159,7 +4159,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "02d6054c25219db9f13a339d5bad0e51aa062f4121039bbc517e80cbdb7bfe9d"
+      "sha256": "bee07a042a8b42b97e33276736902659a1d0386b9358fd440666cc8e91f731cc"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4171,7 +4171,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "547549b679b89968508c6517e328787f1d97076de5690cd8afe2c239507bfb54"
+      "sha256": "36b526edf632772158e1facfc13b0df6c6d3a07066b6af3ba4fa6ac16f29f937"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4181,21 +4181,33 @@
       "source": "modules/import-kit/src/door/raw.ts",
       "sha256": "bd1717c736d62367081ef57601b3dedb72dba9cb7afb770b45b9fa330573e3c1"
     },
+    "modules/import-kit/src/door/record-chain.ts": {
+      "source": "modules/import-kit/src/door/record-chain.ts",
+      "sha256": "b93e3f42890c3968a2ce6c68beb97dfdd35af51697e83fe32a3627f0e1d87148"
+    },
     "modules/import-kit/src/door/record-custody.ts": {
       "source": "modules/import-kit/src/door/record-custody.ts",
-      "sha256": "0f8c46cd49166dfd400ef11c155b5bfa8f023dc6cecea49ea7bbd231b3463e93"
+      "sha256": "76f8125eb101529f81312255ac841f9e0daf0cde0e85da70ebf812dfc148a509"
+    },
+    "modules/import-kit/src/door/record-head.ts": {
+      "source": "modules/import-kit/src/door/record-head.ts",
+      "sha256": "e19d9418233e66c7cbdc1de1d7ce5b31ce4ff8aa30f674d4d66f081c82179ad0"
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "822e437a0a9b706f2b73a0a9c0ae3213bec5eea56ccedf4ccc60086c58ad41dd"
+      "sha256": "373036ab1e05e42d98096ade660b85b0d4bcb4e312322653ce31f26296fdb394"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
       "sha256": "30ca21de5ac9741a444d331e354c70603519e589a00f91d3e4cfcd8e72fbfdb6"
     },
+    "modules/import-kit/src/door/record-view.ts": {
+      "source": "modules/import-kit/src/door/record-view.ts",
+      "sha256": "b5d887993db32a9bc768c5ebb9658f2918796b715dcd5a257caa96667feeb2da"
+    },
     "modules/import-kit/src/door/record-writes.ts": {
       "source": "modules/import-kit/src/door/record-writes.ts",
-      "sha256": "66dca647c0319c9ea8c6d0ec11f9a42c5d1f3ed8144cfa18ec468e78c8d70d0c"
+      "sha256": "057e036caef84f7e46356be8dad435482c0066b6ed6729fed67c1203890c6476"
     },
     "modules/import-kit/src/door/refusals.ts": {
       "source": "modules/import-kit/src/door/refusals.ts",
@@ -4207,7 +4219,7 @@
     },
     "modules/import-kit/src/door/store.ts": {
       "source": "modules/import-kit/src/door/store.ts",
-      "sha256": "75027ec8e56e0e37d6be818e69309062f56c37a6abd019584a95edf26dd354e7"
+      "sha256": "7b33024859a9b2648a3df5041d3ca1ef2b6b99c91647191d3aae56fb0a53bde2"
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
