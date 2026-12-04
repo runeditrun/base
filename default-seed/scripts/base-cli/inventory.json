@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g2fde6780",
+  "cliVersion": "0.2.190-dev.g8bd08657",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -583,7 +583,7 @@
     },
     "cli/business/app-grants.mjs": {
       "source": "cli/business/app-grants.mjs",
-      "sha256": "128c38326f4c63f07aa489a12def2af9b885da33997189d170845e7d3d4c4024"
+      "sha256": "4eb11b69a6bfc9b29f6831ecf87e0bdc72c58c88edc168cbc7b44f7786875c51"
     },
     "cli/business/app-mcp.mjs": {
       "source": "cli/business/app-mcp.mjs",

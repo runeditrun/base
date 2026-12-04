@@ -24,12 +24,18 @@ export function appMcpOptions(args) {
 
 async function targetOf(business, state, { app, installation }) {
  if (!uuid.test(app)) return { seed: app, installation };
- const response = await business.exchange('tools/call', { name: 'installation.status', arguments: { installation_id: app } });
- const found = response.result?.structuredContent?.installation;
+ // Keep broker refusal bodies out of both the MCP reply and stderr.
+ const response = await business.exchange('tools/call', { name: 'installation.status', arguments: { installation_id: app } }).catch(() => null);
+ const found = response?.result?.structuredContent?.installation;
+ if (response?.error || response?.result?.isError || found?.id !== app || found.business_id !== state.businessId) {
+  throw Error('Business could not confirm this installation via installation.status. Check the installation UUID and this computer’s access in Business.');
+ }
  let seed;
- try { seed = JSON.parse(found?.settings_json)?.business?.target; } catch { /* There is no recorded seed. */ }
- if (found?.id === app && found.business_id === state.businessId && typeof seed === 'string' && seedName.test(seed)) return { seed, installation: app };
- throw Error('This installation has no paired seed in this Business. Use --app SEED with the app’s pairing name (seed_token_unavailable).');
+ try { seed = JSON.parse(found.settings_json)?.business?.target; } catch { /* There is no recorded seed. */ }
+ if (typeof seed === 'string' && seedName.test(seed)) return { seed, installation: app };
+ throw Error(`This installation has no paired seed in this Business (seed_token_unavailable). Run ${businessCommand('call installations.list --json')}. `
+  + `Find installation_id ${app} and use that row’s app ID (the app field) with ${businessCommand('call app.pair')}. `
+  + `Deploy the returned trust configuration to this installation, then run ${businessCommand('call app.verify_owner')} for the same app.`);
 }
 
 function accessRefusal(detail) {
