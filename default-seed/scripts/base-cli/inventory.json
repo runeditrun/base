@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g8bd08657",
+  "cliVersion": "0.2.190-dev.gb57a132e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -431,7 +431,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "3e8915f0d7a86c751830b281b19146cde7805040fec6cd68c77ec807a4e124dd"
+      "sha256": "779a76de9bca35b795c68f1517a562df67adb275e1625939eba5b8665ebbdd27"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -559,7 +559,7 @@
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
-      "sha256": "7a74d4e4dd8b2f72e7b457bdef1d181179162cdc8fd9f11a11e244cb948daee5"
+      "sha256": "fe3a0cd05dd5d7d4cbe5aae8731fe1333eed96219d67337b1e63053bf4f4ec9f"
     },
     "cli/business/agent-output.mjs": {
       "source": "cli/business/agent-output.mjs",
@@ -571,7 +571,7 @@
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "e9bcb7e1c52576b93247884d6430c89c638183713c348b79e22d2d4e490e04a7"
+      "sha256": "d6393fe0f93c01a7094a3648e00314affe4f65815d4c74992c05e0bb36841f11"
     },
     "cli/business/agent-wait.mjs": {
       "source": "cli/business/agent-wait.mjs",
@@ -581,13 +581,25 @@
       "source": "cli/business/api.mjs",
       "sha256": "b116925f17254bb92250a616f5bbcae8204b3e9747d1585173be62a7c31fd431"
     },
+    "cli/business/app-access.mjs": {
+      "source": "cli/business/app-access.mjs",
+      "sha256": "995c4915984f100d90a12ec9ef4fba3253c449a995442ff278f75f0d39b3b439"
+    },
+    "cli/business/app-broker-client.mjs": {
+      "source": "cli/business/app-broker-client.mjs",
+      "sha256": "5621ffd8da160898a1b8551ee908860683cce884d9b460c39b478e2bed10c157"
+    },
+    "cli/business/app-broker.mjs": {
+      "source": "cli/business/app-broker.mjs",
+      "sha256": "8f2cd13a236e4406a296530597a1df325f16e85fe707ec9c6aa2b5522a608a3e"
+    },
     "cli/business/app-grants.mjs": {
       "source": "cli/business/app-grants.mjs",
-      "sha256": "4eb11b69a6bfc9b29f6831ecf87e0bdc72c58c88edc168cbc7b44f7786875c51"
+      "sha256": "f163c767ff942a4c5326aed631b23818106ecc7daf13efbd23fb5aa313bb73cd"
     },
     "cli/business/app-mcp.mjs": {
       "source": "cli/business/app-mcp.mjs",
-      "sha256": "40b121a30c4b223b950b3969199e9b201aad587d9eb045a3f3b49414e47a5530"
+      "sha256": "ed6448a2bad53d81d913aa3a6bd58b5d4283b9068492998645158d53c84b2510"
     },
     "cli/business/carry-files.mjs": {
       "source": "cli/business/carry-files.mjs",
@@ -659,7 +671,7 @@
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
-      "sha256": "6bb7c119b63ebf09cbc261dad5212b231c4df7967c90cb21e1088572dbac9090"
+      "sha256": "c5e8741cb76b96aa7560bcbad69ce271d2737116e3051db2896d6353591a0ad8"
     },
     "cli/business/mcp-token-cache.mjs": {
       "source": "cli/business/mcp-token-cache.mjs",
@@ -715,7 +727,7 @@
     },
     "cli/business/questions.mjs": {
       "source": "cli/business/questions.mjs",
-      "sha256": "533597936fdaa1f6de25c3f351455bd61013562f75ea0c97f0171c654edbe66b"
+      "sha256": "3fc64772e8b302a1ef7bcbb8c5eb75c0c8b5bf5f5ad4a2026d12ab9990043097"
     },
     "cli/business/refusal.mjs": {
       "source": "cli/business/refusal.mjs",

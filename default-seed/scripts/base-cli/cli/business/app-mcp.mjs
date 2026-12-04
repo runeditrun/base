@@ -26,7 +26,7 @@ export async function appMcpClient(business, state, grants) {
     const text = await response.text();
     if (text.length > 2_000_000) throw Error();
     const received = JSON.parse(text);
-    rpc = JSON.parse(grants.mask(JSON.stringify(received), token));
+    rpc = JSON.parse(grants.mask(JSON.stringify(received)));
    } catch { throw invalid(); }
    if (rpc?.jsonrpc !== '2.0' || rpc.id !== id) throw invalid();
    if (Object.hasOwn(rpc, 'error')) {
