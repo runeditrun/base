@@ -170,6 +170,8 @@ const ref=git(base,'rev-parse','HEAD')
 await initialize({baseRepo:base,ref,family:'future',edition:'first',repository:'just-every/run-orbit',output:family})
 git(family,'init');git(family,'add','.');git(family,'-c','user.name=Test','-c','user.email=base-test@example.invalid','commit','-qm','verification fixture')
 execFileSync(process.execPath,[root+'/composition/cli.mjs','first','--family-repo',family,'--base-repo',base,'--output',output],{stdio:'inherit'})
+const agents = await readFile(resolve(output, 'AGENTS.md'), 'utf8')
+assert.match(agents, /`node scripts\/rer\.mjs VERB`/, 'A fresh vendored edition tells agents how to run rer.')
 execFileSync(process.execPath, ['scripts/rer.mjs', 'describe'], { cwd: output, stdio: 'inherit' })
 // The v2 descriptor now declares owner-account deploy inputs. Inspector checks
 // remain local: prove missing inputs, then supply fictional fixture values.

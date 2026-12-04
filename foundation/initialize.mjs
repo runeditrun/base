@@ -92,7 +92,7 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
     const guide = files.find(f => f.relative === 'AGENTS.md')
     const publicRepository = `just-every/run-${edition}`
     const identity = { name: edition[0].toUpperCase() + edition.slice(1), repository: publicRepository, domain: siteDomain }
-    await put(`editions/${edition}/AGENTS.md`, renderAgents(guide.bytes.toString(), identity) + `\nPinned reference: https://github.com/runeditrun/base/blob/${revision}/TANSTACK-START-MIGRATION.md\nNative-session/runtime evidence: https://github.com/runeditrun/base/tree/${revision}/default-seed\n`, guide.path)
+    await put(`editions/${edition}/AGENTS.md`, renderAgents(guide.bytes.toString(), identity, resolve(target, 'editions', edition)) + `\nPinned reference: https://github.com/runeditrun/base/blob/${revision}/TANSTACK-START-MIGRATION.md\nNative-session/runtime evidence: https://github.com/runeditrun/base/tree/${revision}/default-seed\n`, guide.path)
     const pkg = JSON.parse(files.find(f => f.relative === 'package.json').bytes)
     pkg.name = `@${family}/${edition}`
     await json(`editions/${edition}/package.json`, pkg)

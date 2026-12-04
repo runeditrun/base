@@ -27,28 +27,36 @@ npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
 
-Never install `rer` or change PATH for this. Every `rer` in this file means
-`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, run from the project folder (Node 22 or later;
-with none, that is your first fix), so `rer dev` is that line followed by `dev`.
-`VERSION` is one rer version for the whole session: the newest npm has listed for at least
-10 minutes (for minutes after each publish, `@latest` can name a version npm cannot install yet).
-Print it once with the first line of the launch block and write that number into every
-command, as rer's own messages do.
-A person who wants a bare `rer` can run `npx -y @runeditrun/rer cli install` themselves.
+Use Node 22 or later. The review launch and its stop command use the
+`VERSION` selected above. That picker allows 10 minutes for a newly published
+package to become installable. For the company setup, update and backup
+commands below, use `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`
+from the checkout root, with the exact `PIN` in that checkout's `package.json`.
+If the seed vendors the launcher, use `node scripts/rer.mjs VERB`.
 
 ## Set up for a company
 
-To set this seed up for a company (its name, brand and data, a deploy to its own
-Cloudflare account, or a connection to the company's own agent), do not use the
-review launch above. Follow
-[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
-its `README.md`, then `skills/bring-it-up`. Use the company's records, supplied answers and declared defaults to finish setup.
+Start from a fresh checkout of the chosen public release. Read `rer-setup.json`
+and the seed's setup notes. Fill in the declared answers from approved company
+records, including the owner's mailbox, and use the seed's defaults where
+appropriate. Keep the JSON answers file outside the checkout with mode 0600.
+Let rer generate fields the manifest marks as generated.
+
+```sh
+rer install
+rer setup --answers PATH --non-interactive
+rer dev
+```
+
+Check the local owner session using `RER_OPEN` and complete the seed's
+first-run setup and initial content from the approved answers. Share
+`RER_READY` and the verified handover steps with the owner. Share `RER_OPEN`
+only privately with the owner. Keep private answers, credentials and links
+out of Git and logs. Check source changes from setup for approved public
+branding and content. Obtain owner approval before connecting live accounts,
+granting agent access, sending real messages, incurring charges or deploying.
 
 ## Run it locally
-
-To install for a real owner instead of a review launch, run the verbs yourself
-from this edition's checkout root. `rer` runs each verb with the rer version this
-checkout pins.
 
 Before installing for a company, check `regionalSetup` in `seed.json` for the
 supported address countries, workspace currencies, tax profiles and limits.
@@ -57,12 +65,6 @@ Follow its `path` for in-app settings or supply the declared `rer-setup.json`
 fields with `rer setup --answers`. Seek an adaptation when the required
 configuration falls outside the declaration. Check with the seed when its
 regional support is undeclared.
-
-```sh
-rer install
-rer setup --owner-email you@example.com
-rer dev
-```
 
 Commands that run project work select the exact Node version declared by the
 project. They use an exact matching installed runtime or a checksum-verified
@@ -105,9 +107,7 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-Supply the designated owner mailbox in the private answers file or with `--owner-email`. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
-signed in as the owner; `dev --as THEIR_EMAIL` signs in an invited member on the running checkout.
-Local dev and demo silently suppress mail. Stop `dev`
+Stop `dev`
 with `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
@@ -124,20 +124,94 @@ rer deploy
 rer describe
 ```
 
-To back up and restore this installation, use:
-
-```sh
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer
-```
-
-These commands save and restore a supported installation archive. They do not
-use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination. Use
-the signed-in import door when bringing records in.
-
 Run `rer describe` to inspect the supported flags and effects before using
 other options.
+
+## Take an update
+
+Read the target tag's release notes (RELEASE.json and CHANGELOG.md in a
+published seed) and confirm its provenance. Record the current
+commit, back up the installation and rehearse restore as described below.
+Commit the owner's source changes before creating a separate update worktree.
+Replace `UPSTREAM_URL` with the seed's public Git URL and `vX.Y.Z`
+with the exact seed release tag:
+
+```sh
+git worktree add -b review-update ../seed-update HEAD
+cd ../seed-update
+git fetch UPSTREAM_URL refs/tags/vX.Y.Z
+git merge-base HEAD FETCH_HEAD && git merge FETCH_HEAD
+```
+
+Merge when the release and checkout share Git history. For a managed copy
+with separate history, use its documented updater, or review the diff between
+the previous and target release and apply it on the candidate. Preserve owner
+changes and settings. Keep applied migration files byte-for-byte and add
+schema changes in new numbered files. Rehearse a schema change by
+restoring at the old revision first, then switching to the candidate in that
+disposable checkout. Run the candidate's `rer install` and `rer setup` with
+the same local owner and origin to apply pending migrations. Check the
+restored data, sign-in, owner requirements and affected journeys. Stop the app,
+refresh the edition source lock if present, then run `rer verify`. Keep the
+pre-update source and tested backup together for rollback.
+
+Once the owner approves the cutover, stop the app and take a fresh backup.
+For a local install, return to the original checkout and run
+`git merge --ff-only review-update`, then repeat the tested install, setup
+and sign-in checks there. If the owner branch has changed, reconcile the
+candidate and rehearse again. For hosted cutover, follow the seed's
+deployment procedure with the approved environment and credentials.
+
+A seed release may already carry its new rer pin. For a separate pin move
+with recorded agent-door copies, use a public Base checkout. From the seed
+root, run:
+
+```sh
+git clone https://github.com/runeditrun/base.git ../base
+node ../base/foundation/pin-move.mjs --to VERSION
+```
+
+Use the target rer version for `VERSION`. Review the reported edition
+migrations and pass `--edition-migration ID` for the ones the owner approves.
+Run the seed's door tests. For an edition with a source lock, stage the
+reviewed source changes and run `rer run source:lock` if declared, or use
+the seed's documented lock command. Run its source check after locking.
+
+## Back up and restore
+
+Stop running dev and preview servers before taking a local backup.
+
+```sh
+rer export --output exports/before-change.rer
+```
+
+Keep the archive private, encrypted and separate from the installation.
+Record its checksum, source revision and rer pin. For a restore drill, make
+a separate empty checkout at the recorded revision. Use local-only setup
+answers for the drill. Stage a mode-0600 copy of the archive under its
+`exports/` and run:
+
+```sh
+rer install
+rer import --input exports/before-change.rer --yes
+rer setup --answers PATH --non-interactive
+rer dev
+```
+
+Check records, attachments and owner access. Sessions and credentials stay
+outside the archive. Before a real cutover, confirm how staff will receive
+fresh invites and which provider connections and agent grants require
+renewed approval. Keep private settings separately. If recovering an older
+archive, follow the seed's erasure policy and use a later erasure journal
+with `--journal` when available. Keep the live installation intact during
+the drill.
+
+Plain `rer export` backs up the local copy. For a hosted install, use the
+seed's documented hosted backup and restore for the correct environment.
+Run `rer describe` to inspect the seed's capabilities. Some seeds support
+`rer export --target remote` through their adapter.
+Verify coverage of databases, files and other durable data before relying
+on a hosted backup. A database-only dump leaves object storage behind.
 
 ## Bring existing data in
 
@@ -243,13 +317,6 @@ Run the edition's documented verification and exercise the affected journeys on
 the real local app or a preview. Report uncovered or failing guarantees plainly.
 A clean build or passing upstream tests alone does not prove owner intent survived.
 No production mocks, hidden failures or semantic fallbacks.
-
-Read the release changes, provenance and recorded intent before updating. Prepare
-a candidate away from the live installation. Use update tooling only when the
-edition supplies it; choose merge, rebase, reapplication or rewriting as appropriate.
-Never regenerate over the owner's fork or discard conflicting work wholesale.
-Verify applicable product guarantees, declared overrides and local intent tests
-before adoption. Record what changed, what passed and any remaining limitation.
 
 The owner may keep and change the MIT source independently of management services.
 Use documented, verified export and restore procedures for data portability;

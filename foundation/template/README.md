@@ -1,6 +1,8 @@
 # Run it locally
 
-To set this seed up for a company (its name, brand and data, or a deploy to its own Cloudflare account), follow [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness): its `README.md`, then `skills/bring-it-up`.
+For a company installation, follow [Set up for a company](AGENTS.md#set-up-for-a-company)
+with the approved company details and owner mailbox. The same guide covers
+[release updates](AGENTS.md#take-an-update) and [backup and restore](AGENTS.md#back-up-and-restore).
 
 ## In a checkout of this repository
 
