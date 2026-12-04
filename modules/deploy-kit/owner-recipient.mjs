@@ -1,5 +1,9 @@
 import { regularBytes } from './artifact.mjs';
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { resolveProject } from '../../cli/project.mjs';
+import { localSettingKeys } from '../../cli/settings.mjs';
+import { shared } from '../../cli/shared.mjs';
 import { secretBinding } from './worker.mjs';
 import { normalizeEmail } from '../operator-auth/policy.mjs';
 import { readJson } from '../operator-auth/identity/oidc/network.mjs';
@@ -9,6 +13,19 @@ import { assertSettledReceipt } from './owner.mjs';
 
 // Standalone kit invocations use the seed bootstrap field when it is declared.
 export async function directOwnerEmailField(root) {
+ const descriptor = await lstat(join(root, 'OPERATIONS.json')).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+ });
+ if (descriptor) {
+  const project = await resolveProject(root);
+  if (project.adapter) {
+   if (project.adapter.setup) {
+    const { loadInstallerSeed } = await shared('setup-manifest.mjs');
+    project.setupSeed = await loadInstallerSeed(root, project.adapter);
+   }
+   return localSettingKeys(project).email;
+  }
+ }
  let bytes;
  try { bytes = await regularBytes(join(root, 'rer-setup.json'), 256 * 1024); }
  catch (error) { if (error.code === 'ENOENT') return 'OWNER_EMAIL'; throw error; }
