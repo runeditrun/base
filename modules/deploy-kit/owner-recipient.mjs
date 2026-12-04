@@ -8,8 +8,8 @@ import { secretBinding } from './worker.mjs';
 import { normalizeEmail } from '../operator-auth/policy.mjs';
 import { readJson } from '../operator-auth/identity/oidc/network.mjs';
 import { refuse } from '../../cli/errors.mjs';
-import { claimedOwnerEmail } from './owner-signin.mjs';
-import { assertSettledReceipt } from './owner.mjs';
+import { claimedOwnerEmail, retainsSsoDatabase } from './owner-signin.mjs';
+import { assertSettledReceipt, matchesPendingUpload, sameDeployment } from './owner.mjs';
 
 // Standalone kit invocations use the seed bootstrap field when it is declared.
 export async function directOwnerEmailField(root) {
@@ -52,13 +52,22 @@ export async function hostedSso(fetch, origin, issuer) {
  return {linked: Boolean(link), enabled: link?.signInEnabled === true};
 }
 
-export async function checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, fetch}) {
+// Only deploy preflight can inspect an interrupted upload. Sign-in and secret
+// commands still require a settled receipt.
+export function assertRecipientDeployment(state, live) {
+ if (!state.pendingSecret && matchesPendingUpload(state.pendingUpload, live)) return;
+ assertSettledReceipt(state);
+ if (!live || !sameDeployment(live, state.receipt.provider)) throw new Error('owned-resource-replaced');
+}
+
+export async function checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin, fetch}) {
  const destinations = plan.send_email?.[0]?.allowed_destination_addresses;
  if (!destinations && !ssoIssuer) return;
  let email;
  if (live || state.pendingUpload || state.receipt) {
-  assertSettledReceipt(state);
-  if (ssoIssuer && live && (await hostedSso(fetch, state.receipt.origin, ssoIssuer)).enabled) return;
+  assertRecipientDeployment(state, live);
+  if (ssoIssuer && await retainsSsoDatabase(api, state, live, plan.d1, ssoIssuer)
+      && (await hostedSso(fetch, origin, ssoIssuer)).enabled) return;
   if (destinations && live) email = await claimedOwnerEmail(api, state, live, plan.d1);
  } else {
   email = bootstrapMailbox(plan, env, ownerEmailField);

@@ -44,6 +44,14 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
     verifyBindings(existing.settings.bindings,bindings);
   }
+  // Owner mode already authenticated this pending version against its saved
+  // intent. Finish its routing/triggers/receipt instead of publishing it twice.
+  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch
+    && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
+    && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
+  if (resumedUpload && plan.send_email) {
+    verifyBindings(existing.version.resources.bindings.filter(row => row.type === 'send_email'), bindings.filter(row => row.type === 'send_email'));
+  }
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.
   for (const item of plan.d1) {
@@ -57,11 +65,6 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     migrations.push({binding:item.binding,...result});
   }
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
-  // Owner mode already authenticated this pending version against its saved
-  // intent. Finish its routing/triggers/receipt instead of publishing it twice.
-  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch
-    && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
-    && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');
   if (!unchanged && !resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint});

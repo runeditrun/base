@@ -38,12 +38,27 @@ export function withDomainMailInput(declaration, env) {
  return { ...declaration, send_email, vars };
 }
 
+// Called only for the authenticated pending version. Older records omitted
+// the grant: both readbacks must then explicitly show both restrictions.
+export function pendingMailGrant(pending, live) {
+ const grants = bindings => bindings?.filter(row => row.type === 'send_email');
+ const active = grants(live.version.resources?.bindings);
+ const saved = pending.domainMail?.send_email?.[0];
+ if (!saved && !active?.[0]?.allowed_destination_addresses?.length) return;
+ const expected = saved ? [{type:'send_email', ...saved}] : active;
+ if (expected.length !== 1 || expected[0].name !== 'EMAIL' || !expected[0].allowed_sender_addresses?.length ||
+     !isDeepStrictEqual(active, expected) || !isDeepStrictEqual(grants(live.settings.bindings), expected)) {
+  throw refuse('The pending EMAIL grant could not be verified on the active Worker version and settings.');
+ }
+ return expected[0];
+}
+
 // A deploy that omits the binding would delete the live grant. Only an explicit
 // provider input can authorize that switch; a seed default or automatic relay cannot.
-export function checkDomainMailReplacement(settings, declaration, env, automaticMail = false, {receipt, version, providerInput = mailSetting(declaration, env, 'MAIL_PROVIDER')} = {}) {
+export function checkDomainMailReplacement(settings, declaration, env, automaticMail = false, {receipt, pendingGrant, version, providerInput = mailSetting(declaration, env, 'MAIL_PROVIDER')} = {}) {
  if (!settings) return;
  const live = settings.bindings?.find(item => item.type === 'send_email' && item.name === 'EMAIL');
- const confirmed = receipt?.config?.send_email?.[0];
+ const confirmed = pendingGrant || receipt?.config?.send_email?.[0];
  const active = version?.resources?.bindings?.find(item => item.name === 'EMAIL' && item.type === 'send_email');
  const desired = declaration.send_email?.[0];
  if (desired) {

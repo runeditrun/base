@@ -73,11 +73,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    businessConnection = deployBusiness(signal);
    production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
    production.env = domainMailEnvironment(sourceDeclaration, production.env);
-   if (!options.dryRun) {
-    const recorded = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env);
-    sourceDeclaration = recorded.declaration;
-    Object.assign(production.env, recorded.retainedOff);
-   }
+   const recorded = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env, {offline:options.dryRun});
+   sourceDeclaration = recorded.declaration;
+   Object.assign(production.env, recorded.retainedOff);
    declaration = withMailInputs(sourceDeclaration, production.env);
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
@@ -143,7 +141,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   let step = 'deploy', deployed;
   try {
    if (options.dryRun) {
-    const plan = withSecretSources((await owner('local-plan')).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
+    const state = await hookState(root, environment);
+    const plan = withSecretSources((await owner('local-plan', state ? ['--state', state] : [])).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
     store.report(`Deploy plan: ${JSON.stringify(plan)}`, { logOnly: true });
     for (const line of deployPlanLines(plan, declaration)) store.report(line);
     if (plan.pairingSettings?.length) store.report(`  Business pairing settings (set): ${plan.pairingSettings.join(', ')}`, { names: plan.pairingSettings });

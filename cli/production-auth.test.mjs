@@ -191,7 +191,8 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await writeFile(envFile,'');
  execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Keep an existing domain mail declaration'],{cwd:f.root});
  assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
- await checkPinnedDomainMail(t, domain.send_email, senders[0]);
+ const lastPlan = () => output.join('').trim().split('\n').map(JSON.parse).findLast(event => event.event === 'result').plan;
+ await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
 
 });
 

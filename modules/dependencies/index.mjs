@@ -100,7 +100,7 @@ export function createDependencies({db,origin,name,provider,interfaces=[{interfa
    if(path==='/auth/dependencies/status' && request.method==='GET') {
     const links=(await db.prepare('SELECT interface,issuer,needs_relink FROM rer_dependency_link').all()).results;
     const link=links.find(row => row.interface === INTERFACE);
-    const enabled = Boolean(link && !link.needs_relink) && await auth?.accounts?.identityEnabled?.() === true;
+    const enabled = Boolean(link && !link.needs_relink) && await auth?.providers?.registrationEnabled?.(link.issuer) === true;
     return Response.json({linked:!!link && !link.needs_relink,needsRelink:!!link?.needs_relink,
      links:links.map(r=>({interface:r.interface,issuer:r.issuer,linked:!r.needs_relink,...(r.interface === INTERFACE ? {signInEnabled:enabled} : {})}))});
    }

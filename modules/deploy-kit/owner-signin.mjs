@@ -17,12 +17,32 @@ function boundDatabases(state, live, planned) {
     (!planned || planned.some(binding => binding.binding === row.name && state.owned.d1[binding.name]?.id === row.id)) &&
     live.settings?.bindings?.some(binding => binding.type === 'd1' && binding.name === row.name && binding.id === row.id) &&
     (!configured || configured.d1_databases?.some(binding => binding.binding === row.name && binding.database_id === row.id))
-  ).map(row => row.id);
+  );
+}
+
+// Status belongs to the serving Worker. Identify its linked database before
+// trusting that status for a different plan. Read no private registration data.
+export async function retainsSsoDatabase(api, state, live, planned, issuer) {
+  const bound = boundDatabases(state, live);
+  const version = live.version.resources.bindings.filter(row => row.type === 'd1');
+  const settings = live.settings.bindings.filter(row => row.type === 'd1');
+  if (!bound.length || bound.length !== version.length || bound.length !== settings.length) return false;
+  const retained = boundDatabases(state, live, planned);
+  let found = false;
+  for (const {name, id} of bound) {
+    const [tables] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name='rer_dependency_link'");
+    if (!tables.results.length) continue;
+    const [links] = await query(api, id, `SELECT 1 FROM rer_dependency_link WHERE interface='oidc-provider@1' AND issuer=${literal(issuer)} AND needs_relink=0`);
+    if (!links.results.length) continue;
+    if (found || !retained.some(row => row.name === name && row.id === id)) return false;
+    found = true;
+  }
+  return found;
 }
 
 export async function claimedOwnerEmail(api, state, live, planned) {
   const databases = [];
-  for (const id of boundDatabases(state, live, planned)) {
+  for (const {id} of boundDatabases(state, live, planned)) {
     const [tables] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name='oa_bootstrap'");
     if (tables.results.length) databases.push(id);
   }
@@ -49,7 +69,7 @@ export async function deployedAuth({api,target,statePath,notice,table,unsupporte
   const state = await readOwnerState(statePath, target);
   assertSettledReceipt(state);
   const live = await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath,state), {adoptSettings:true,notice});
-  const ids = boundDatabases(state, live);
+  const ids = boundDatabases(state, live).map(row => row.id);
   const names = [table].flat(), held = new Map(), origin = state.receipt.origin ?? target.origin;
   for (const id of ids) held.set(id, new Set((await query(api, id, `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${names.map(literal).join(',')})`))[0].results.map(row => row.name)));
   const name = names.find(candidate => [...held.values()].some(set => set.has(candidate)));

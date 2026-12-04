@@ -1,3 +1,4 @@
+import { checkScopedRetry } from './domain-deploy-retry.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { main as owner } from '../../modules/deploy-kit/owner-cli.mjs';
 import { deployProviderFixture } from './deploy-provider.mjs';
 
 // Exercise the packaged launcher with the actual released hook and no API key for mail.
-export async function checkPinnedDomainMail(t, bindings, sender) {
+export async function checkPinnedDomainMail(t, bindings, sender, lastPlan) {
  const f = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, secrets: [...['ALPHA','BETA'].map(binding => ({binding,environment:binding,optional:true})), {binding:'OWNER_EMAIL', environment:'OWNER_EMAIL', optional:true}, {binding:'MAIL_PROVIDER', environment:'PRODUCT_MAIL_MODE', optional:true}], r2: [], d1: [{ binding: 'DB' }] });
  const bundle = await mkdtemp(join(tmpdir(), 'rer-domain-launcher-'));
  t.after(() => rm(bundle, { recursive: true, force: true }));
@@ -155,7 +156,18 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
   assert.equal(await buildLog(), beforeRefusal);
   assert.equal(f.provider.state.writes.length, writes);
   enabled = true;
+  db.exec("CREATE TABLE rer_dependency_link(interface TEXT PRIMARY KEY, issuer TEXT, needs_relink INTEGER)");
+  db.prepare("INSERT INTO rer_dependency_link VALUES('oidc-provider@1',?,0)").run(issuer);
   assert.equal(await f.run('--env-file', 'deploy.env', '--answers', 'sso.json'), 0);
+  const path = join(f.root, 'deploy.json'), original = await readFile(path);
+  for (const d1 of [[], [{binding:'NEW_DB'}]]) {
+   await writeFile(path, JSON.stringify({...JSON.parse(original), d1}));
+   git('commit','-qam','Change the candidate database');
+   assert.equal(await f.run(...args), 4, 'SSO on the previous database cannot admit the new plan');
+   assert.equal(f.provider.state.writes.length, writes);
+  }
+  await writeFile(path, original);
+  git('commit','-qam','Retain the linked database');
  } finally { globalThis.fetch = savedFetch; }
  assert.ok(statusChecks >= 3);
  const afterSsoBuild = await buildLog();
@@ -196,6 +208,16 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  assert.ok(plan.plan.vars.includes('MAIL_PROVIDER'));
  assert.equal(await f.run('--env-file','deploy.env'), 0, 'explicit off removes a committed grant');
  assert.ok(!bound().some(item => item.type === 'send_email'));
+ await writeFile(envFile, '');
+ const afterOff = f.provider.state.calls.length;
+ const credentials = {CLOUDFLARE_ACCOUNT_ID:process.env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN:process.env.CLOUDFLARE_API_TOKEN};
+ for (const name of Object.keys(credentials)) delete process.env[name];
+ try {
+  await runPackaged(['deploy','--dry-run']);
+  assert.equal(lastPlan().send_email, undefined);
+  assert.equal((await kit('local-plan', {})).plan.send_email, undefined);
+  assert.equal(f.provider.state.calls.length, afterOff);
+ } finally { Object.assign(process.env, credentials); }
  assert.equal(await f.run(), 0, 'a committed grant stays off on a plain deploy');
  assert.ok(!bound().some(item => item.type === 'send_email'));
  assert.deepEqual(bound().find(item => item.name === 'MAIL_PROVIDER'), { name: 'MAIL_PROVIDER', type: 'plain_text', text: 'none' });
@@ -208,4 +230,6 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  await writeFile(envFile, answer);
  assert.equal(await f.run('--env-file', 'deploy.env'), 0);
  await checkDomainSecretCopy(kit, f.provider);
+
+ await checkScopedRetry({f, git, declarationPath, declaration, grant, envFile, answer, bindings, db, ownerEmail, changedOwner, statePath, runPackaged});
 }
