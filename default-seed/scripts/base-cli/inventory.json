@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g8979ca28",
+  "cliVersion": "0.2.192-dev.g65c84db0",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4099,11 +4099,11 @@
     },
     "modules/import-kit/src/door/README.md": {
       "source": "modules/import-kit/src/door/README.md",
-      "sha256": "4d48f07410b520321c118935c0b36dd018da3110f0eb0cf61f3cff742b4eeb8c"
+      "sha256": "5a6397fbec9fded4a1f093f17054bdcea156b3ebef10d72185420b9ba7b90fad"
     },
     "modules/import-kit/src/door/admission.ts": {
       "source": "modules/import-kit/src/door/admission.ts",
-      "sha256": "68966006c2e9fe57a34e8307f9cb5f86be6ac88c5b3968460821b3f87aa69769"
+      "sha256": "84b50321a2cfdbd358c5d7cfbcde3cc910e3bb80db171f6126e72f9098d96775"
     },
     "modules/import-kit/src/door/archive.ts": {
       "source": "modules/import-kit/src/door/archive.ts",
@@ -4123,7 +4123,7 @@
     },
     "modules/import-kit/src/door/handler.ts": {
       "source": "modules/import-kit/src/door/handler.ts",
-      "sha256": "f58528fe6523b63625491afcd5bb638d2a99185a5ab9eec852b32cfddd80bd8f"
+      "sha256": "15809738e6a66adbdf1f117f525afab78bb19500d4ba248e0772aa9e46d19520"
     },
     "modules/import-kit/src/door/index.ts": {
       "source": "modules/import-kit/src/door/index.ts",
@@ -4159,7 +4159,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "df2a042523a0a81b26d864a52ab4d6dadfd6ebe143923e4bb0026117da024984"
+      "sha256": "02d6054c25219db9f13a339d5bad0e51aa062f4121039bbc517e80cbdb7bfe9d"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4181,9 +4181,13 @@
       "source": "modules/import-kit/src/door/raw.ts",
       "sha256": "bd1717c736d62367081ef57601b3dedb72dba9cb7afb770b45b9fa330573e3c1"
     },
+    "modules/import-kit/src/door/record-custody.ts": {
+      "source": "modules/import-kit/src/door/record-custody.ts",
+      "sha256": "0f8c46cd49166dfd400ef11c155b5bfa8f023dc6cecea49ea7bbd231b3463e93"
+    },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "6c05cd5efce273325b8bcaf1dd274e9c3f1521b280f393a9779c0bfa6f7056c4"
+      "sha256": "822e437a0a9b706f2b73a0a9c0ae3213bec5eea56ccedf4ccc60086c58ad41dd"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
@@ -4203,7 +4207,7 @@
     },
     "modules/import-kit/src/door/store.ts": {
       "source": "modules/import-kit/src/door/store.ts",
-      "sha256": "d691b2e15a9b3d269ef2445a4f793b73e1877b9613bba5a98b95567f126e2b34"
+      "sha256": "75027ec8e56e0e37d6be818e69309062f56c37a6abd019584a95edf26dd354e7"
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
