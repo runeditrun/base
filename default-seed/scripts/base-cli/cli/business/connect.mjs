@@ -1,14 +1,13 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Api, originUrl, identifier, pause } from './api.mjs';
-import { loadState, saveState, credentialHandle, deviceCredentialHandle, loadPending, savePending, clearPending, checkStateWritable, lockPairing } from './state.mjs';
+import { loadState, saveState, credentialHandle, deviceCredentialHandle, loadJoinPending, loadPending, savePending, clearPending, checkStateWritable, lockPairing } from './state.mjs';
 import { createCredentialStore } from './keychain.mjs';
-import { credentialLocation } from './credential-file.mjs';
 import { applyChoices } from './choices.mjs';
 import { businessCommand } from './invocation.mjs';
 import { Stopped } from './errors.mjs';
 import { agentKind, deviceName, workingFolder, operatingSystem } from './device.mjs';
-import { revokedText } from './local-commands.mjs';
+import { pairedApi, pairingStore, revokedText } from './local-commands.mjs';
 import { serverSaid } from './refusal.mjs';
 
 // Approval moves the server's pairing expiry to ten minutes after approval, and
@@ -26,6 +25,7 @@ export async function connect(options = {}) {
  if (pending?.flow === 'device') return connectDevice(options);
  const stored = await loadState();
  if (stored) return connectDevice({ ...options, business: stored.businessId });
+ if (await loadJoinPending()) return connectDevice(options);
  const origin = originUrl(options.origin ?? pending?.origin);
  throw Error(`Set up your business: open ${origin}/business and take the prompt from the Business Connect page. It names the ID for ${businessCommand('connect --business ID')}.`);
 }
@@ -60,16 +60,18 @@ async function connectDevice({ business, origin, timeout } = {}) {
   await checkStateWritable();
   unlock = await lockPairing(stop.signal);
   const stored = await loadState();
+  if (!stored && await loadJoinPending()) throw Error(`A Business join is still pending here. Retry rer join with the same code, or run ${businessCommand('disconnect')} in the company folder before pairing again.`);
   pending = await loadPending();
   origin = originUrl(origin ?? stored?.origin ?? pending?.origin);
   business = identifier(business ?? pending?.businessId);
   if (stored) {
    if (stored.revoked) throw Error(`This computer was ${revokedText(stored)}`);
    if (stored.origin !== origin || stored.businessId !== business) throw Error(`This state folder is connected to Business ${identifier(stored.businessId)} at ${originUrl(stored.origin)}. Run ${businessCommand('disconnect')}, or use another RER_BUSINESS_STATE_DIR.`);
-   const credential = await createCredentialStore().get(deviceCredentialHandle(stored));
-   if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run ${businessCommand('disconnect')}, then pair again.`);
+   const store = pairingStore(stored);
+   const credential = await store.get(deviceCredentialHandle(stored));
+   if (!credential) throw Error(`This computer's Business credential is missing from ${store.location}. Run ${businessCommand('disconnect')}, then pair again.`);
    await unlock(); unlock = undefined;
-   return await connected(new Api(origin, credential), stored, { reconnecting: true });
+   return await connected(pairedApi(stored, credential), stored, { reconnecting: true });
   }
   if (pending && Date.parse(pending.flow === 'device' ? pending.keep_until : pending.expires_at) <= Date.now()) { await clearPending(); pending = null; }
   if (pending && (pending.flow !== 'device' || pending.origin !== origin || pending.businessId !== business)) throw Error(`Business is already waiting for another pairing. Resume that command, or run ${businessCommand('disconnect')} before joining another Business.`);
