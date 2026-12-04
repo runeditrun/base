@@ -37,6 +37,8 @@ import { deployCrons } from './scheduled.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
 
+export { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
+
 export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
  return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, brand, answerInput }) => {
@@ -87,8 +89,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    let heldMail = [], live;
    const liveSecrets = async () => {
     const state = await hookState(root, environment);
-    try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal })).liveSecrets; }
-    catch (error) { signal?.throwIfAborted(); throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+    try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal, checkMail: true })).liveSecrets; }
+    catch (error) { signal?.throwIfAborted(); if (error instanceof RerError) throw error; throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
    };
    const reachable = !options.dryRun && cloudflareCredentials.every(name => production.env[name]?.trim());
    if (reachable && !Object.keys(relayMail).length) {
@@ -196,7 +198,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
-   deployed = await owner('deploy', [], env, { notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
+   deployed = await owner('deploy', [], env, { automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
