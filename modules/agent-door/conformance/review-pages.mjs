@@ -4,12 +4,17 @@ const reviewPath = '/agents/api/reviews';
 const maxPages = 100;
 
 async function readPage(c, path, after) {
- const response = await c.personRequest(path);
+ let response;
+ try { response = await c.personRequest(path); }
+ catch { throw new Error('Signed review page request failed'); }
  if (!response.ok) {
-  await response.body?.cancel();
-  throw new Error(`Reviews API: HTTP ${response.status}`);
+  try { await response.body?.cancel(); }
+  catch { throw new Error('Reviews API response body cleanup failed'); }
+  throw new Error('Reviews API returned an unsuccessful response');
  }
- const body = await response.json().catch(() => null);
+ let body;
+ try { body = await response.json(); }
+ catch { throw new Error('Reviews API response body could not be read as JSON'); }
  if (!Array.isArray(body?.reviews)) throw new Error('Reviews API must return reviews');
  if (body.reviews.length > 200) throw new Error('Reviews API must return at most 200 reviews per page');
  const link = response.headers.get('link');
@@ -37,7 +42,10 @@ async function isUnsignedRefusal(response) {
 }
 
 async function verifyContinuation(c, path, after, result, page) {
- const refused = await isUnsignedRefusal(await c.request(path));
+ let response;
+ try { response = await c.request(path); }
+ catch { throw new Error('Unsigned review continuation request failed'); }
+ const refused = await isUnsignedRefusal(response);
  const suffix = page === 1 ? '' : `.${page}`;
  c.add(`BASE-AGENT-009.4.review-page-session${suffix}`, refused, 'An unsigned continuation must return 401 with a readable empty body or the unauthenticated refusal.');
  const replay = await readPage(c, path, after);

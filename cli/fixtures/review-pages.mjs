@@ -7,6 +7,7 @@ const path = cursor => `${reviews}?after=${cursor}`;
 const page = (ids, next) => Response.json({ reviews: ids.map(id => ({ id })) }, {
  headers: next === undefined ? {} : { Link: `<${path(next)}>; rel="next"` },
 });
+const rejectRequest = async () => { throw new Error('synthetic request failure'); };
 
 async function checkContinuationProof(reviewPages) {
  const older = path(2);
@@ -73,6 +74,8 @@ async function checkContinuationProof(reviewPages) {
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.with(0, { ...rows[0], state: 'flagged' }) }) }), unstable);
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.toReversed() }) }), unstable);
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows }, { headers: { Link: `<${path(1)}>; rel="next"` } }) }), unstable);
+ await assert.rejects(run({ unsigned: rejectRequest }), { message: 'Unsigned review continuation request failed' });
+ await assert.rejects(run({ replay: rejectRequest }), { message: 'Signed review page request failed' });
 }
 
 export async function checkExportedReviewPages(root) {
@@ -92,6 +95,23 @@ export async function checkExportedReviewPages(root) {
  });
 
  await checkContinuationProof(reviewPages);
+ await assert.rejects(reviewPages({ personRequest: rejectRequest }), { message: 'Signed review page request failed' });
+ const unsuccessful = new Response('synthetic unsuccessful response', { status: 503 });
+ await assert.rejects(read([unsuccessful]), { message: 'Reviews API returned an unsuccessful response' });
+ let cancelled = false;
+ const failedCleanup = new Response(new ReadableStream({
+  async cancel() {
+   cancelled = true;
+   throw new Error('synthetic cleanup failure');
+  },
+ }), { status: 503 });
+ await assert.rejects(read([failedCleanup]), { message: 'Reviews API response body cleanup failed' });
+ assert.equal(cancelled, true);
+ const failedRead = new Response(new ReadableStream({
+  start(controller) { controller.error(new Error('synthetic read failure')); },
+ }));
+ await assert.rejects(read([failedRead]), { message: 'Reviews API response body could not be read as JSON' });
+
  const oversized = Array.from({ length: 201 }, (_, i) => `row-${i}`);
  await assert.rejects(read([page(oversized)]), /at most 200 reviews/);
  await assert.rejects(read([page([], 201), page(oversized)]), /at most 200 reviews/);
