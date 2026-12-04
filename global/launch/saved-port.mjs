@@ -2,6 +2,7 @@
 // pin runs `rer dev`, so every pin (a pinned package hands the whole start to
 // its own launcher) gets the same port rules and the same recovery line:
 // `~/.local/bin/rer dev --port N` moves the checkout, keeping owner and data.
+import { localPorts } from '../../onboarding/local-ports.mjs';
 import { realpath } from 'node:fs/promises';
 import { busyPortMessage } from '../../cli/port.mjs';
 import { dispatcher } from '../checkout.mjs';
@@ -32,7 +33,7 @@ function refusesBusySaved(version) {
 // as `rer setup --port` does: owner and data stay. One that has started keeps
 // its port; so does an explicit --port, --door or --direct.
 export async function moveFirstStart(port, { root, checkout, args, env, report, setup }) {
- if (!port || flagValue(args, '--port') || args.includes('--door') || args.includes('--direct') || await devStarted(root) || !await portTaken(port)) return undefined;
+ if (env.RER_LOCAL_PORTS !== undefined || !port || flagValue(args, '--port') || args.includes('--door') || args.includes('--direct') || await devStarted(root) || !await portTaken(port)) return undefined;
  const held = [...(await liveServers(env)).map(record => record.port), ...await savedPorts(checkout, env)];
  const found = await freePort(held, next => claimPort(next, env), { ...env, RER_DEV_PORT_FROM: String(port + 1) });
  report({ phase: 'note', message: `port ${port} was taken by another process before this checkout first started; moving it to port ${found.port}, keeping its owner and data` });
@@ -56,6 +57,8 @@ export async function settleSavedPort(root, args, { env = process.env, note }) {
  const host = new URL(described.local.origin).hostname.replace(/^\[|\]$/g, ''), hostArgs = flagValue(args, '--host') ? ['--host', flagValue(args, '--host')] : [];
  const explicit = flagValue(args, '--port') === undefined ? undefined : Number(flagValue(args, '--port')), port = explicit ?? saved;
  const setup = (to, chosen = false) => runVerb(entry, ['setup', '--port', String(to), ...hostArgs], { root, env: { ...env, [localDefaults]: '1', ...(chosen ? { [launcherChosePort]: '1' } : {}) }, note, log: () => {}, children: new Set() });
+ const assigned = localPorts(env);
+ if (assigned && port !== assigned.public) throw new LaunchFailure(4, `The checkout uses port ${port}. Use --port ${assigned.public} to move it to its assigned block.`);
  if (await portTaken(port)) {
   if (explicit === undefined && await moveFirstStart(saved, { root, checkout, args, env, report: ({ message }) => note(message), setup: to => setup(to, true) })) return;
   if (explicit !== undefined || refusesBusySaved(described.cliVersion)) throw new LaunchFailure(4, await busyPortMessage({ port, host, root, saved: port === saved, env }));

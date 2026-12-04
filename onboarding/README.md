@@ -247,3 +247,23 @@ bundles. Preserve applied migration history and use verified forward
 migrations for schema changes. Keep files focused and choose shared source
 placement for maintainability; a seed may adapt its stack and integration to
 its real product requirements.
+
+### Local tools with a host-assigned port block
+
+For setup, dev and preview on a host that only allows assigned listeners, dedicate a contiguous
+block of at least seven ports to each tool. Export `RER_LOCAL_PORTS=LOW-HIGH` in that tool's
+start environment, with both endpoints inside the company's allocation. Use `--port LOW` and
+the loopback host. The first port is the application's public origin. The next six, in order,
+are its run site, private application listener, Miniflare entry, Miniflare loopback service,
+workerd debug service and dev registry proxy. A seed's additional `context.helperPort()`
+listeners each use one more port. The block stays assigned across starts and stops.
+
+The tested Cloudflare stack uses Wrangler 4.129.1, Cloudflare Vite plugin 1.54.5 with
+`inspectorPort: false`, and Miniflare 5.20260907.0-alpha. For this version install the
+version-matched patch shipped in `@runeditrun/rer/patches/miniflare@5.20260907.0-alpha.patch`
+through the project's pnpm `patchedDependencies`, and regenerate its lockfile. This applies
+to the seed's dependencies, including Wrangler's local D1 migration runtime. Keep the tool's
+rer pin and its launcher's pin on a release containing assigned-port support. Use company-private
+rer state, queue, registry and cache directories, and a short private `TMPDIR` writable by
+the supervised processes for Unix sockets. Stop with the same environment and `rer dev --stop`
+or `rer preview --stop`.

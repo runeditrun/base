@@ -14,7 +14,7 @@ const has = (args, flag) => args.includes(flag);
 
 export async function doorPlan(described, args, env) {
  const capable = described?.door?.protocol === doorProtocol;
- const direct = has(args, '--direct') || has(args, '--port') || has(args, '--host');
+ const direct = env.RER_LOCAL_PORTS !== undefined || has(args, '--direct') || has(args, '--port') || has(args, '--host');
  const state = await readDoorState(env).catch(() => undefined), door = state?.door;
  const running = door?.enabled ? await runningDoor(env).catch(() => undefined) : undefined;
  const protocol = running?.protocol ?? door?.protocol;

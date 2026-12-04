@@ -1,3 +1,4 @@
+import { localPorts } from './local-ports.mjs';
 import { rerInvocation } from './rer-invocation.mjs';
 import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
@@ -237,7 +238,9 @@ async function start(context, hooks) {
  const { health = '/health', ready, timeoutMs, softAfterMs, intervalMs, runtimePortHandshake, ...spawnOptions } = options;
  const url = new URL(health, context.origin), probeUrl = store.redact(url.origin + url.pathname);
  const reportProbe=()=>context.onStartupPhase?.('ready probe',`Checking GET ${probeUrl}.`);
- if(runtimePortHandshake)reportBind(0);
+ const assigned = localPorts();
+ const handshakePort = runtimePortHandshake ? assigned?.runtime ?? 0 : expectedPort;
+ if(runtimePortHandshake)reportBind(handshakePort);
  if (hooks.guard) await hooks.guard(context);
  // Only explicit application bindings are candidates for a port mismatch. A
  // descendant's open socket alone says nothing about its protocol or purpose.
@@ -259,6 +262,7 @@ async function start(context, hooks) {
  };
  for(let attempt=0;attempt<maxAttempts;attempt++){
   announcement=undefined;detectedMismatch=undefined;lastStatus=undefined;
+  let connected = false;
   try { child = store.spawn(labels.start, command, args, { cwd: context.root, signal, ...spawnOptions }); } catch (error) {
    if (signal?.aborted) throw error;
    throw Object.assign(installationFailure('command_failed', { step: 'start', diagnostic: error }), {cause:error});
@@ -266,7 +270,7 @@ async function start(context, hooks) {
   const announced=message=>{
    if(message?.type==='rer-listening')announcement=message;
    if(message?.type==='rer-startup-phase'&&message.phase==='build')context.onStartupPhase?.('build','Preparing the Vite configuration and application modules.');
-   if(message?.type==='rer-startup-phase'&&message.phase==='bind')reportBind(runtimePortHandshake?0:expectedPort);
+   if(message?.type==='rer-startup-phase'&&message.phase==='bind')reportBind(handshakePort);
   };
   child.on('message',announced);
   context.app = child;
@@ -278,12 +282,22 @@ async function start(context, hooks) {
      if(!announcement)return {ready:false,message:'Waiting for the application listener handshake'};
      const {port,requestedPort}=announcement;
      if(!Number.isInteger(port)||port<1||port>65535)return {fatal:'The application reported an invalid listener port.'};
-     if(requestedPort!==0)return mismatch(port);
-     if(context.runtimePort!==port){
+     if(requestedPort!==handshakePort || handshakePort!==0 && (port!==expectedPort || port!==handshakePort))return mismatch(port);
+     if(!assigned && context.runtimePort!==port){
       const ownership=await listenerOwnership(child.pid,port,'127.0.0.1',inspectionContext({port,signal:probeSignal,budgetMs:3000}));
       if(ownership.status!=='owned')return {fatal:'The application listener handshake did not identify an owned socket.'};
       context.setRuntimePort(port);context.runtimePort=port;expectedPort=port;
      }
+    }
+    // A predictable internal port could already be occupied. Open the public
+    // proxy only after the managed group owns the exact loopback listener.
+    if (assigned && !connected && context.setRuntimePort) {
+     const owner = await listenerOwnership(child.pid, expectedPort, '127.0.0.1', inspectionContext({port:expectedPort,signal:probeSignal,budgetMs:3000}));
+     if (owner.status === 'other') return {fatal:'Another process owns the assigned runtime listener.'};
+     if (owner.status !== 'owned') return {ready:false,message:'Waiting for the assigned runtime listener.'};
+     connected = true;
+     context.setRuntimePort(expectedPort);
+     child.once('exit', () => context.setRuntimePort(undefined));
     }
     reportProbe();
     let result;

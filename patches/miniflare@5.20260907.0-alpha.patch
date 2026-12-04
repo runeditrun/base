@@ -1,8 +1,7 @@
 diff --git a/dist/src/index.js b/dist/src/index.js
-index 432e2bae751f20e225804831d0830203f3ba055e..cd45d8c24922781d28b9151de0c032bfbd70096c 100644
 --- a/dist/src/index.js
 +++ b/dist/src/index.js
-@@ -67499,9 +67499,10 @@ var SynchronousFetcher = class {
+@@ -67499,9 +67499,10 @@
        /* value */
        0
      );
@@ -16,3 +15,67 @@ index 432e2bae751f20e225804831d0830203f3ba055e..cd45d8c24922781d28b9151de0c032bf
      (0, import_node_assert13.default)(message?.id === id);
      if ("response" in message) {
        const { status: status2, headers: rawHeaders, body } = message.response;
+@@ -81107,5 +81108,14 @@
+ // src/index.ts
+ var DEFAULT_HOST = "127.0.0.1";
++function assignedLocalPort(name, otherwise) {
++  const value = process.env["RER_MINIFLARE_" + name + "_PORT"];
++  if (value === void 0) return otherwise;
++  const port = Number(value);
++  if (!/^\d{4,5}$/.test(value) || port < 1024 || port > 65535) {
++    throw new Error("Invalid assigned Miniflare " + name + " port");
++  }
++  return port;
++}
+ function getURLSafeHost(host) {
+   return import_node_net2.default.isIPv6(host) ? `[${host}]` : host;
+ }
+@@ -82375,7 +82385,7 @@
+     if (hostname3 === "*") {
+       hostname3 = "::";
+     }
+-    return new Promise((resolve5) => {
++    return new Promise((resolve5, reject) => {
+       const server = (0, import_stoppable.default)(
+         import_node_http2.default.createServer(this.#handleLoopback),
+         /* grace */
+@@ -82383,7 +82393,11 @@
+       );
+       server.keepAliveTimeout = 0;
+       server.on("upgrade", this.#handleLoopbackUpgrade);
+-      server.listen(0, hostname3, () => resolve5(server));
++      server.once("error", reject);
++      server.listen(assignedLocalPort("LOOPBACK", 0), hostname3, () => {
++        server.off("error", reject);
++        resolve5(server);
++      });
+     });
+   }
+   #stopLoopbackServer() {
+@@ -82708,7 +82722,7 @@
+       });
+       sockets.push({
+         name: SOCKET_DEV_REGISTRY,
+-        address: "127.0.0.1:0",
++        address: `127.0.0.1:${assignedLocalPort("REGISTRY", 0)}`,
+         service: { name: getUserServiceName(SERVICE_DEV_REGISTRY_PROXY) },
+         http: {}
+       });
+@@ -82829,7 +82843,7 @@
+       SOCKET_ENTRY,
+       this.#previousSharedOpts?.port,
+       configuredHost,
+-      this.#sharedOpts.port,
++      this.#sharedOpts.port || assignedLocalPort("ENTRY", this.#sharedOpts.port),
+       reusePorts
+     );
+     let runtimeInspectorAddress;
+@@ -82860,7 +82874,7 @@
+       loopbackAddress,
+       requiredSockets,
+       inspectorAddress: runtimeInspectorAddress,
+-      debugPortAddress: this.#devRegistry.isEnabled() ? "127.0.0.1:0" : void 0,
++      debugPortAddress: this.#devRegistry.isEnabled() ? `127.0.0.1:${assignedLocalPort("DEBUG", 0)}` : void 0,
+       verbose: this.#sharedOpts.verbose,
+       handleStructuredLogs: this.#sharedOpts.handleStructuredLogs,
+       onWorkerdCrashRestart: () => this.#handleWorkerdCrash(),

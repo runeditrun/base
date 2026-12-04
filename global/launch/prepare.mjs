@@ -19,6 +19,7 @@ import { claimPort } from '../../cli/port-claim.mjs';
 import { runVerb } from './steps.mjs';
 import { localDefaults } from './local-defaults.mjs';
 import { launcherChosePort } from '../../cli/helper-port.mjs';
+import { localPorts } from '../../onboarding/local-ports.mjs';
 import { installPinned } from './install-pinned.mjs';
 
 // The value given for a flag in the user's dev arguments.
@@ -85,7 +86,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
   // An interrupted setup resumes on the port it chose while that port is free.
   // A port another process takes between choosing it and setup refusing it is
   // passed over for the next free one; a port the person passed is kept.
-  const owner = flagValue(setupArgs, '--owner-email') ?? zeroSetupOwner(checkout), explicit = flagValue(args, '--port');
+  const owner = flagValue(setupArgs, '--owner-email') ?? zeroSetupOwner(checkout), explicit = flagValue(args, '--port') ?? localPorts(env)?.public;
   let from = last?.port;
   for (let attempt = 1; ; attempt++) {
    const held = explicit ? [] : [...(await liveServers(childEnv)).map(record => record.port), ...await savedPorts(checkout, childEnv)];
