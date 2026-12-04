@@ -235,9 +235,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(held().MAIL_PROVIDER, 'none');
  assert.equal(held().MAIL_RELAY_URL, undefined);
  const recordPath = join(f.root, '.rer/deploy/production.json');
- const savedDecision = await readFile(recordPath, 'utf8'), legacy = JSON.parse(savedDecision);
- delete legacy.mailOff;
- await writeFile(recordPath, JSON.stringify(legacy));
+ const savedDecision = await readFile(recordPath, 'utf8'), oldRecord = JSON.parse(savedDecision);
+ delete oldRecord.mailOff;
+ await writeFile(recordPath, JSON.stringify(oldRecord));
  try {
   await deploy(); // The old opaque provider cannot prove that automatic acquisition is wanted.
   assert.equal(issued(), senders);
