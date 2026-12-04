@@ -4,7 +4,7 @@ import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
-import { omittedPairingBindings } from './pairing-inputs.mjs';
+import { importDoor, importDoorValue, omittedPairingBindings } from './pairing-inputs.mjs';
 
 export async function activeWorker(api, worker) {
   let settings;
@@ -45,15 +45,19 @@ export function durableMigration(namespaces, current) {
   return {old_tag:old,new_tag:`rer-${hash({old,classes:missing.map(x => x.className)}).slice(0,24)}`,new_sqlite_classes:missing.map(x => x.className)};
 }
 const supplied = (item, env) => typeof env[item.environment] === 'string' && Boolean(env[item.environment].trim());
+function writtenBinding(type, name, text) {
+  if (name === importDoor) importDoorValue(text);
+  return {type,name,text};
+}
 // What a deploy binds for one declared secret: the secret the Worker already holds, the supplied value,
 // the declaration's default (written as the secret, so later deploys inherit it), an unset optional
 // secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
 // through this same rule (cli/production-mail.mjs), so it judges the value this deploy will bind.
 export function secretBinding(item, env, held = []) {
   if (held.includes(item.binding)) return {type:'inherit',name:item.binding};
-  if (supplied(item, env)) return {type:'secret_text',name:item.binding,text:env[item.environment]};
-  if (item.default !== undefined) return {type:'secret_text',name:item.binding,text:item.default};
-  if (item.optional && item.publicDefault !== undefined) return {type:'plain_text',name:item.binding,text:item.publicDefault};
+  if (supplied(item, env)) return writtenBinding('secret_text',item.binding,env[item.environment]);
+  if (item.default !== undefined) return writtenBinding('secret_text',item.binding,item.default);
+  if (item.optional && item.publicDefault !== undefined) return writtenBinding('plain_text',item.binding,item.publicDefault);
   return undefined;
 }
 export async function secretBindings(api, worker, plan, env, exists) {

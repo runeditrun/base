@@ -2,6 +2,7 @@ import { importDoor, importDoorSource, importDoorValue } from './pairing-inputs.
 import { assert, uuid, validatePlan } from './validation.mjs';
 
 const doorFrom = bindings => bindings?.find(({name}) => name === importDoor);
+const closedDoor = {type:'plain_text',text:'off'};
 
 async function interruptedDoor(api, worker, existing, pending, receipt) {
   const versionId = receipt?.provider?.versionId ?? pending?.previous?.versionId;
@@ -11,8 +12,8 @@ async function interruptedDoor(api, worker, existing, pending, receipt) {
   const previous = await api.request(`/workers/scripts/${worker}/versions/${versionId}`);
   assert(previous.id === versionId && Array.isArray(previous.resources?.bindings),'invalid-prior-worker-bindings');
   // A confirmed prior version can have an incomplete binding list. Respect its recorded disable.
-  if (receipt?.provider?.versionId === versionId && receipt.config?.vars?.[importDoor] === 'off') return {type:'plain_text',text:'off'};
-  return doorFrom(previous.resources.bindings);
+  if (receipt?.provider?.versionId === versionId && receipt.config?.vars?.[importDoor] === 'off') return closedDoor;
+  return doorFrom(previous.resources.bindings) ?? closedDoor;
 }
 
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
@@ -27,7 +28,7 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
   // A successful disable may reach the Worker before its receipt is written.
   const liveOff = live?.type === 'plain_text' && live.text === 'off';
   const held = liveOff ? live : await interruptedDoor(api, plan.worker, existing, pending, receipt) ?? live;
-  if (held?.type === 'secret_text' && live?.type === 'secret_text') {
+  if (held?.type === 'secret_text' && held === live) {
     if (!Object.hasOwn(vars,importDoor)) return plan;
     delete vars[importDoor];
     return validatePlan({...plan,vars});
