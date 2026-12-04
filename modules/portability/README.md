@@ -110,7 +110,7 @@ on the supported paths. The measurement covers stored SQL for edition tables
 engine internals, the runner ledgers, Base's optional transfer sidecars and
 per-job transfer copies. The migration runner still owns verification of the
 applied files and ledger. The fingerprint contains no evidence of data-only
-changes. Computing the expected value from the installation being operated on
+changes. A schema too large for a D1 value or binding also refuses. Computing the expected value from the installation being operated on
 would approve unexplained drift.
 
 The catalogue checks the fingerprint at construction. Export checks it again
