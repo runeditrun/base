@@ -3515,7 +3515,7 @@
     },
     "modules/import-kit/src/d1/apply.ts": {
       "source": "modules/import-kit/src/d1/apply.ts",
-      "sha256": "361b671805d3fb08db5af59fba06cf28dde3938a82e23c9c12aee115797a9c9f"
+      "sha256": "f87d549b866bcaac3969e3d797c60363cd688099e71ba0cc3a7454579bf65466"
     },
     "modules/import-kit/src/d1/atomic-prefix.ts": {
       "source": "modules/import-kit/src/d1/atomic-prefix.ts",
@@ -4087,7 +4087,7 @@
     },
     "modules/import-kit/src/door/authority.ts": {
       "source": "modules/import-kit/src/door/authority.ts",
-      "sha256": "1ce2dc859d114e076bc2ad9a731565b18527bde20109ee1ff83e3342c0c9ca6a"
+      "sha256": "7827a5e96758d2b68c6721482b7fd4f4d1f4c840406c5f38fb34f3f0a81b7e4a"
     },
     "modules/import-kit/src/door/failures.ts": {
       "source": "modules/import-kit/src/door/failures.ts",
@@ -4135,7 +4135,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "cb6ffde6109c755b0b28437f256fb701717d4ddbb32da70e3a60b62387810911"
+      "sha256": "f124bb99470f5c8d1e01d6231f067eb2695234d145c37e1990b442c6281285f5"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4147,7 +4147,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "f5f32793240254668c7490d87612adf50e3593da2af9cc888510a6cb36d7cf77"
+      "sha256": "698015ca4e3af3cc1057adf63a8180066a2f0625f662c1e73ae705a6788453ad"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4179,11 +4179,11 @@
     },
     "modules/import-kit/src/door/store.ts": {
       "source": "modules/import-kit/src/door/store.ts",
-      "sha256": "c7aa7d6f3826accdd948f509b5c3b4933473f64795739cd19396794a64513c1c"
+      "sha256": "d691b2e15a9b3d269ef2445a4f793b73e1877b9613bba5a98b95567f126e2b34"
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
-      "sha256": "b6d68f8e81e4eaaaa28e31ac2bd659c88ab6d979d41efefb41244c7c046917bd"
+      "sha256": "583d2e3169b3c9e4e7c09ea7b4c65b1163bb1d9a8de05fbda891a8bfa20c0d9b"
     },
     "modules/import-kit/src/door/uploads.ts": {
       "source": "modules/import-kit/src/door/uploads.ts",
