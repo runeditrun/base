@@ -11,7 +11,7 @@ import { applyCompany } from './company-setup.mjs';
 import { withDefaults } from './company.mjs';
 
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
- const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],secrets:[
+ const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],d1:[{binding:'DB'}],secrets:[
   {binding:'MAIL_FROM',environment:'PRODUCT_MAIL_FROM',optional:true},
   {binding:'SENDGRID_API_KEY',environment:'PRODUCT_MAIL_KEY',optional:true},
  ]});
@@ -162,7 +162,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  // Deploy a mail.domain answer over the old sender. The same upload selects the new provider
  // and carries the restrictions exactly as given; no key for Cloudflare is supplied.
  const senders = [productionSender, other], recipients = ['owner@workspace.example', 'recorder@workspace.example'];
- process.env.OWNER_EMAIL = recipients[0];
+ const db = f.provider.state.databases[0].db;
+ db.exec("CREATE TABLE oa_operators(id TEXT, role TEXT, status TEXT, email TEXT, created_at INTEGER); CREATE TABLE oa_bootstrap(claim_id TEXT)");
+ db.prepare("INSERT INTO oa_operators VALUES('owner','owner','active',?,1)").run(recipients[0]);
+ db.exec("INSERT INTO oa_bootstrap VALUES('owner')");
  const domain = {...declaration, vars:{MAIL_PROVIDER:'cloudflare', MAIL_FROM:senders[0]},
   send_email:[{name:'EMAIL', allowed_sender_addresses:senders, allowed_destination_addresses:recipients}]};
  await writeFile(declarationPath,JSON.stringify({...domain,vars:{...domain.vars, MAIL_FROM:'outside@workspace.example'}}));
@@ -424,13 +427,12 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.match(await scopedMail(undefined), /not committed/);
  scoped.vars.IDENTITY_PROVIDER = 'https://auth.example.test';
  await writeFile(declarationPath,JSON.stringify(scoped));
- assert.match(await scopedMail([recorder]), /not committed/, 'configured SSO passes with the recorder-only mail grant');
- // Auth SSO remains an independent way to satisfy the preflight; the existing
- // dependency-link flow owns approval before any real deployment can proceed.
+ assert.match(await scopedMail([recorder]), /link approval/, 'an issuer alone cannot replace owner mail');
+ // An unapproved issuer alone cannot satisfy the sign-in preflight.
  const sso=JSON.parse(originalDeclaration);sso.vars={AUTH_LOCAL:'false',IDENTITY_PROVIDER:'https://auth.example.test'};
  sso.secrets=sso.secrets.filter(item=>!item.binding.startsWith('MAIL_'));
  await writeFile(declarationPath,JSON.stringify(sso));
- assert.match(error(await seed.run(['deploy'],4)).message,/not committed/);
+ assert.match(error(await seed.run(['deploy'],4)).message,/link approval/);
  sso.vars.IDENTITY_PROVIDER='http://auth.example.test';
  await writeFile(declarationPath,JSON.stringify(sso));
  assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);

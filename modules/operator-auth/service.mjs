@@ -62,7 +62,7 @@ export function createOperatorAuth(options) {
       || !await rolePolicy({ actor: issuer, action: 'operators:invite', role: link.role })) return null;
     return { link, issuer };
   }
-  const email = createEmailLinkLifecycle({ config, clock, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm,
+  const email = createEmailLinkLifecycle({ config, clock, waitUntil, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm,
     deferred: deferredEmailSignIn && {
       issue: input => deferredEmailSignIn.issue(input),
       revoke: digest => deferredEmailSignIn.revoke(digest),
@@ -75,7 +75,7 @@ export function createOperatorAuth(options) {
     },
     persistence: {
       authenticate, requiredProvider: value => accounts.requiredProvider(value),
-      limits: (...args) => store.limits(...args), owner: () => accounts.owner(), byEmail: value => store.byEmail(value), token: value => store.token(value),
+      limits: (...args) => store.limits(...args), owner: () => accounts.owner(), byEmail: value => store.byEmail(value), token: value => store.token(value), ownerToken: value => store.token(value, undefined, true),
       authorizedLink, stepUpPreview: (...args) => store.stepUpPreview(...args), consumeStepUp: (...args) => store.consumeStepUp(...args),
       stepUpChallenge: (...args) => store.stepUpChallenge(...args), steppedUp: (...args) => store.steppedUp(...args),
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),

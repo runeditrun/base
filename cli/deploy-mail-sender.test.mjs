@@ -226,15 +226,26 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  // The relay URL alone beside the owner's key would rebuild that shape: refused.
  assert.equal((await change('url.env', { MAIL_RELAY_URL: answer.MAIL_RELAY_URL }, 'MAIL_RELAY_URL')).code, 4);
  assert.equal(held().MAIL_RELAY_URL, undefined);
- // Mail off on a Worker that holds no relay URL retires nothing: once its sender and key are gone, a connected deploy
- // binds the relay whole, URL included.
+ // An explicit off survives removal of the sender and key, even on a connected computer.
  assert.equal((await change('off.env', { MAIL_PROVIDER: 'none' }, 'MAIL_PROVIDER')).code, 0);
  f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => !['MAIL_FROM', 'MAIL_API_KEY'].includes(name));
- const relayAgain = await deploy();
- assert.equal(relayAgain.code, 0, relayAgain.text);
- assert.equal(issued(), senders + 1);
+ const stillOff = await deploy();
+ assert.equal(stillOff.code, 0, stillOff.text);
+ assert.equal(issued(), senders);
+ assert.equal(held().MAIL_PROVIDER, 'none');
+ assert.equal(held().MAIL_RELAY_URL, undefined);
+ const recordPath = join(f.root, '.rer/deploy/production.json');
+ const savedDecision = await readFile(recordPath, 'utf8'), legacy = JSON.parse(savedDecision);
+ delete legacy.mailOff;
+ await writeFile(recordPath, JSON.stringify(legacy));
+ try {
+  await deploy(); // The old opaque provider cannot prove that automatic acquisition is wanted.
+  assert.equal(issued(), senders);
+  assert.equal(held().MAIL_PROVIDER, 'none');
+ } finally { await writeFile(recordPath, savedDecision); }
+ const selected = await change('relay.env', answer, relayNames);
+ assert.equal(selected.code, 0, selected.text);
  assert.equal(held().MAIL_PROVIDER, 'rer');
- assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
  // The switch after the upload fails: the new key is only on the Worker, so the printed way on is revoke, then deploy.
  f.provider.state.secrets = [{ name: 'MAIL_PROVIDER', value: 'none' }];
  f.provider.fail('PUT', /\/secrets$/, { status: 400 });

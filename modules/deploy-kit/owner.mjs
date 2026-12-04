@@ -1,4 +1,5 @@
-import { checkDomainMailReplacement } from './domain-mail-input.mjs';
+import { checkOwnerRecipient } from './owner-recipient.mjs';
+import { checkDomainMailReplacement, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
 import { shared } from '../../cli/shared.mjs';
@@ -17,7 +18,7 @@ import { validateMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
-import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
+import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
@@ -247,6 +248,8 @@ export async function readOwnerState(path, target) {
     && (pending.repeatVersionId === undefined || uuid(pending.repeatVersionId))
     && (pending.copy === undefined || /^[0-9a-f]{32}$/.test(pending.copy))
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name))), 'invalid-owner-state');
+  assert(state.mailOff === undefined || typeof state.mailOff === 'boolean', 'invalid-owner-state');
+  assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
   if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
@@ -315,7 +318,8 @@ async function uploadFingerprint(body) {
 }
 /** Record a secret change's outcome on the receipt: the Worker version it made, and whether
  * its secrets are now retired (a removed declared secret stays out of later plans). */
-export function recordSecretChange(state, current, {bindings, present}) {
+export function recordSecretChange(state, current, {bindings, present, mailOff}) {
+  if (mailOff !== undefined) state.mailOff = mailOff;
   state.receipt.provider = {versionId:current.versionId, deploymentId:current.deploymentId, etag:current.etag};
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
@@ -384,6 +388,7 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (!priorNames || priorNames.length !== otherNames.length || !priorNames.every(name => otherNames.includes(name))) return false;
   if (confirm && !repeatVersionId) { await confirm(live); return false; }
   const start = copy ? await api.request(`/workers/scripts/${worker}/versions/${versionId}`).catch(error => { if (error.status === 404) return null; throw error; }) : null;
+  if (copy && (!keepsMailGrant(live.version, state.receipt) || !keepsOtherBindings(live.version, start, new Set(bindings)))) return false;
   const drift = start?.id === versionId ? settingsDrift(live.version, start) : [];
   recordSecretChange(state, live, state.pendingSecret);
   const other = drift.filter(key => key !== 'limits');
@@ -463,7 +468,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -473,10 +478,10 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, providerInput, ownerEmailField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, providerInput, ownerEmailField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   const state = await readOwnerState(statePath, target);
   const save = () => writeOwnerState(statePath, state);
@@ -484,12 +489,18 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
   if (state.pendingSecret) throw unsettledSecret(state);
-  checkDomainMailReplacement(priorWorker?.settings, plan, env, automaticMail);
+  const checkMail = async live => {
+    if (state.mailOff && (automaticMail || !providerInput && plan.send_email)) throw new Error('explicit-mail-off');
+    checkDomainMailReplacement(live?.settings, plan, env, automaticMail, {receipt:state.receipt, version:live?.version, providerInput});
+    await checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, fetch});
+  };
+  await checkMail(priorWorker);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
   if (exists) await checkCronOwnership(api, plan);
   // The declared secrets this run uploads; every other one is inherited unchanged.
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = await secretBindings(api, plan.worker, plan, env, exists);
+  const recordsProvider = !automaticMail && providerInput && (plan.vars.MAIL_PROVIDER === providerInput || sentSecrets.includes('MAIL_PROVIDER'));
   // Record intent before each create. A failed or lost response leaves it pending:
   // absent on resume means create again; present means an uncertain outcome to inspect.
   if (create.length) onProgress?.('Provisioning Cloudflare resources');
@@ -515,7 +526,8 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       await checkSavedResourceIdentities(api, state);
       const current = await checkOwnedWorker(api, plan.worker, state, save);
       if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
-      checkDomainMailReplacement(current?.settings, plan, env, automaticMail);
+      await checkMail(current);
+      if (recordsProvider && providerInput === 'none') state.mailOff = true;
       beginUpload(state, await uploadFingerprint(options.body), current); await save();
     }
     const result = await api.request(path, options);
@@ -532,7 +544,17 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
     createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress,
-    onReceipt: async candidate => { if (candidate.changed || !state.receipt) { state.receipt = candidate; delete state.pendingUpload; delete state.pendingSecret; await save(); } },
+    onReceipt: async candidate => {
+      const decision = recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
+      const offChanged = state.mailOff !== decision;
+      if (offChanged) state.mailOff = decision;
+      if (candidate.changed || !state.receipt) {
+        state.receipt = candidate;
+        delete state.pendingUpload;
+        delete state.pendingSecret;
+        await save();
+      } else if (offChanged) await save();
+    },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
   return {receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
