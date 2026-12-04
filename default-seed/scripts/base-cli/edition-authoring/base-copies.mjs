@@ -19,6 +19,7 @@ import {editionMigrations} from './edition-migrations.mjs';
 import {adoptWorkflowTemplates, completeWorkflowHelpers} from './workflow-copies.mjs';
 import {archiveReader} from './archive-source.mjs';
 import {apiReader} from './api-source.mjs';
+import {rerPin, resolveRelease} from './rer-pin.mjs';
 
 export const RECORD = 'base-copies.json';
 export const MIGRATION_IGNORE_GUIDE = 'https://github.com/runeditrun/base/blob/main/modules/catalogue-ordering/ADOPTING.md#fresh-schema-and-populated-cutover';
@@ -97,7 +98,8 @@ export function options(args, count) {
     result.positional.push(result.ref);
   }
   if (result.base && result.baseArchive) throw Error('Choose either --base or --base-archive');
-  if (result.positional.length !== count) throw Error('Usage: verify-base [--record <file>] [--base <checkout>] [--offline] | record-base <path> <origin-path> <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api|--offline --base <checkout>] | adapt-base <file> [--record <file>] | refresh-base <revision>|--ref <revision> [--copy <recorded-path>]... [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api]');
+  const selectedRefresh = count === 1 && result.positional.length === 0 && result.copy.length && !result.baseArchive && !result.fromApi;
+  if (!selectedRefresh && result.positional.length !== count) throw Error('Usage: verify-base [--record <file>] [--base <checkout>] [--offline] | record-base <path> <origin-path> <revision>|--ref <revision> [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api|--offline --base <checkout>] | adapt-base <file> [--record <file>] | refresh-base [--ref <revision>] [--copy <recorded-path>]... [--record <file>] [--base <checkout>|--base-archive <directory>|--from-api]');
   if (result.fromApi && ![1, 3].includes(count)) throw Error('--from-api is supported by record-base and refresh-base');
   if (result.copy.length && count !== 1) throw Error('--copy is supported by refresh-base');
   result.copy.forEach(safe);
@@ -292,6 +294,12 @@ function recordFile(root, recordPath) {
   return filename;
 }
 
+export function readCopyRecord(root, recordPath = RECORD) {
+  const filename = recordFile(root, recordPath);
+  if (!filename) throw Error(`No ${recordPath} found; run record-base <path> <origin-path> <commit> first`);
+  return validate(JSON.parse(fs.readFileSync(filename, 'utf8')));
+}
+
 export function verifyCopies(root, {record: recordPath, base, baseArchive, offline}) {
   if (baseArchive) throw Error('--base-archive is supported by record-base and refresh-base; use verify-base --offline to check recorded local bytes');
   const filename = recordFile(root, recordPath);
@@ -431,24 +439,29 @@ export function adaptCopy(root, {positional: [name], record: recordPath, baseArc
 // entirely, just as absent files are dropped from directory copies. Local edits
 // are refused, never overwritten, as is any change to an existing file under a
 // migrations folder.
-export function refreshCopies(root, {positional: [revision], record: recordPath, base, baseArchive, offline, fromApi, editionMigration = [], copy: selection = []}) {
-  if (!commit.test(revision)) throw Error('Refresh requires an immutable full 40-character Base commit. Resolve the release tag with git -C <base-checkout> rev-parse <tag>^{commit}, then repeat with --ref <commit> --base <base-checkout>.');
+export function refreshCopies(root, {positional: [revision], record: recordPath, base, baseArchive, offline, fromApi, editionMigration = [], copy: selection = []}, {beforeWrite} = {}) {
+  if (revision === undefined ? !selection.length || baseArchive || fromApi : !commit.test(revision)) throw Error('Provide --ref with an immutable full 40-character Base commit, or use --copy with the exact rer pin in package.json and a Git Base source.');
   if (fromApi && (base || baseArchive || offline)) throw Error('--from-api cannot be combined with --base, --base-archive or --offline');
   if (offline && !base && !baseArchive) throw Error('Offline refresh needs a Base checkout or archive. Repeat rer refresh-base --ref <commit> --offline --base <checkout> containing that commit, or use --base-archive <directory>.');
-  const filename = recordFile(root, recordPath);
-  if (!filename) throw Error(`No ${recordPath} found; run record-base <path> <origin-path> <commit> first`);
-  const record = validate(JSON.parse(fs.readFileSync(filename, 'utf8')));
+  const record = readCopyRecord(root, recordPath);
+  const filename = path.join(root, recordPath);
+  const version = revision === undefined ? rerPin(root).version : null;
   // --copy narrows the refresh to the named recorded copies (one module, such
   // as src/modules/agent-door). Every other copy keeps its revision and bytes.
-  const unknown = selection.filter(name => !record.copies.some(copy => copy.path === name));
+  const known = new Set(record.copies.map(copy => copy.path));
+  // Prefer an exact recorded path, including paths with a comma. Older rer
+  // callers can also supply a comma-separated selection.
+  selection = [...new Set(selection.flatMap(name => known.has(name) ? [name] : name.split(',')))];
+  const unknown = selection.filter(name => !known.has(name));
   if (unknown.length) throw Error(`No recorded Base copy at ${unknown.join(', ')}. --copy takes a copy path recorded in ${recordPath}, such as ${record.copies.find(copy => copy.path.includes('/modules/'))?.path ?? record.copies[0]?.path ?? 'src/modules/agent-door'}.`);
   const frozen = copy => selection.length > 0 && !selection.includes(copy.path);
   const files = seedFiles(root);
   requireMaterializedCopies(root, record, files);
   const origin = fromApi ? apiSource(record, root, revision) : open(record, base, root, offline, baseArchive, revision);
-  origin.refresh = {revision, recordPath, editionMigration, copy: selection};
   let writing = false, notices = [];
   try {
+    if (version) revision = resolveRelease((...args) => origin.source ? origin.source.git(...args) : git(origin.repository, ...args), version);
+    origin.refresh = {revision, recordPath, editionMigration, copy: selection};
     const read = reader(origin);
     const next = read.tree(revision);
     const migrations = editionMigrations({...record, copies: record.copies.filter(copy => !frozen(copy))}, {tree: next, read, revision, base: base ? origin.repository : null, recordPath, offline, fromApi, consent: editionMigration, copy: selection});
@@ -574,6 +587,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
     delete record.repository;
     validate(record);
     preflightRefresh(root, plans, recordPath, files);
+    beforeWrite?.(writes);
     writing = true;
     for (const {copy, sources, removed} of plans.filter(plan => !plan.frozen)) {
       for (const name of removed) { noLinks(root, name); fs.rmSync(path.join(root, name), {force: true}); }

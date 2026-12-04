@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gbaae856e",
+  "cliVersion": "0.2.190-dev.g58255cc2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -535,7 +535,7 @@
     },
     "cli/authoring.mjs": {
       "source": "cli/authoring.mjs",
-      "sha256": "c4d4a1ff679dc2fedb47d065a22214538fca259d415c832599297c6256624376"
+      "sha256": "3d3d7127a3d1cf9d2d8979bdc5c3d779dd3ccfc4c49dab8cacab223cf26e4d09"
     },
     "cli/bounded.mjs": {
       "source": "cli/bounded.mjs",
@@ -867,7 +867,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "8ed727e8f3864850ac41cfc6d9fe0e26ea77c4be52cc728218c812c15922de73"
+      "sha256": "4b7eb4847430a0cd28ee1a2d2a4f7447ade75343224c2d7263632261ded08645"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1095,7 +1095,7 @@
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
-      "sha256": "feda71b250a2763faa3af27c35bca4c493bd4cde0991f1cc02bcfc9b2bd1c348"
+      "sha256": "5687bba46d6bd9e58e6ef18d524585a2b03f2d5135e79399522408da8066c3e0"
     },
     "cli/font-cache.mjs": {
       "source": "cli/font-cache.mjs",
@@ -1291,7 +1291,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "2a49fc51314d6df23302d0f4b434c7c16f7ee8bcc5ebede44d647f2f41fff504"
+      "sha256": "10dd0013c38d81da6feb13b3cbe29fd95fe62f2ef43641f420af359047bb0d75"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -1835,7 +1835,7 @@
     },
     "edition-authoring/base-copies.mjs": {
       "source": "edition-authoring/base-copies.mjs",
-      "sha256": "7bf93cfa5f5fcb22d1bce5d5395b3b90bf37f17f9cdc79f80cb1d30b95d5b59a"
+      "sha256": "261f1fec1832ecb0d7ab73c1fad9155e75c9ebc1d734c0d44b46ffe8021f67c3"
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
@@ -1912,6 +1912,10 @@
     "edition-authoring/release.mjs": {
       "source": "edition-authoring/release.mjs",
       "sha256": "40acdb670edbde2eafa731f535bbe7403360a3327b576ed47355936bcc4a543a"
+    },
+    "edition-authoring/rer-pin.mjs": {
+      "source": "edition-authoring/rer-pin.mjs",
+      "sha256": "ef50835c78b3cb8815f2c2a3f222ac4814e89a41b1fc44e1f9625913004801ee"
     },
     "edition-authoring/runtime-dependencies.mjs": {
       "source": "edition-authoring/runtime-dependencies.mjs",
