@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { assert, hash, resourceName } from '../deploy-kit/validation.mjs';
+import { assert, hash, resourceName, validCompatibilityDate } from '../deploy-kit/validation.mjs';
 import { ownerWorkerName } from '../deploy-kit/owner.mjs';
 import { siteDeclaration } from '../deploy-kit/site.mjs';
 import { demoRunUrl } from '../demo/run-url.mjs';
@@ -25,7 +25,7 @@ export function demoDeclaration(value, originVar) {
 
 /** The demo Worker's name and its Wrangler configuration; no provider request. */
 export function demoPlan({ project, environment, compatibilityDate, originVar, hostVariables = [], declaration, turnstileSiteKey }) {
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(compatibilityDate ?? '') && /^[A-Z][A-Z0-9_]{0,63}$/.test(originVar ?? ''), 'invalid-plan');
+  assert(validCompatibilityDate(compatibilityDate) && /^[A-Z][A-Z0-9_]{0,63}$/.test(originVar ?? ''), 'invalid-plan');
   const { domain, name, runUrl, maxInstances, ownerEmail, settings } = demoDeclaration(declaration, originVar);
   // Keep the historical container name in the ownership hash for released hosts.
   const worker = `${ownerWorkerName(project, environment)}--demo`, hostname = `demo.${domain}`, container = worker.replace(/-+/g, '-');

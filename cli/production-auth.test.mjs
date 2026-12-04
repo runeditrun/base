@@ -1,3 +1,4 @@
+import { checkSelectedDeploy } from './fixtures/selected-deploy.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -299,6 +300,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  git('init','-q');git('add','package.json');git('commit','-qm','fixture');
  await writeFile(join(seed.root,'package.json'),(await readFile(join(seed.root,'package.json'),'utf8'))+'\n');
  const error = events => events.find(event => event.event === 'error');
+ await checkSelectedDeploy(seed);
  const demoBuild=spawnSync(process.execPath,['scripts/rer.mjs','build','--json'],{cwd:seed.root,env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_NODE_AUTO:'0',RER_DEMO:'1'},encoding:'utf8',timeout:15000});
  assert.equal(demoBuild.status,4);
  assert.match(demoBuild.stdout,/local-only RER_DEMO/);

@@ -1,5 +1,5 @@
 import { pause } from './cancellation.mjs';
-import { validateOwnerFields } from './owner-schema.mjs';
+import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
@@ -175,19 +175,21 @@ export function ownerResources(target, declaration, migrations = []) {
 
 /** A seed declares bindings, never names. Migrations come from the packaged artifact. */
 /** `declarationPath` and `listedSecrets` (the secret bindings the file lists) let a refusal name where an entry is declared. */
-export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], env = {}, publicDefaults = {}, declarationPath, listedSecrets } = {}) {
-  validateOwnerFields(declaration, {retiredSecrets:true});
+export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], env = {}, publicDefaults = {}, declarationPath, listedSecrets, retiredSecrets = [] } = {}) {
+  const bindings = validateOwnerFields(declaration);
+  try { validateOwnerVariables(declaration, bindings, publicDefaults); }
+  catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse('local-only-binding', 'binding', local);
   assert(declaration.project === undefined || declaration.project === target.project, 'owner-project-mismatch');
-  const declared = declaration.secrets ?? [];
+  const declared = (declaration.secrets ?? []).filter(item => !retiredSecrets.includes(item.binding));
   if (Object.hasOwn(publicDefaults,importDoor)) validateImportDoorDefaults(declared, publicDefaults);
   const pairing = ownerPairingInputs(env, declared);
   const vars = {...(declaration.vars ?? {}), ...pairing.vars};
   for (const name of Object.keys(publicDefaults)) if (!Object.hasOwn(pairing.vars,name) && declared.some(item => item.binding === name)) delete vars[name];
   const origin = publicOrigin(declaration, env);
   if (declaration.originVar !== undefined) {
-    assert(identifier(declaration.originVar) && !Object.hasOwn(vars,declaration.originVar), 'invalid-owner-origin-variable');
+    assert(!Object.hasOwn(pairing.vars,declaration.originVar), 'invalid-owner-origin-variable');
     vars[declaration.originVar] = origin ?? target.origin;
   }
   try { return Object.defineProperty(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],

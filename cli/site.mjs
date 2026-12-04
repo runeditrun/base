@@ -11,6 +11,7 @@ import { privateSitePaths } from './site-inputs.mjs';
 import { redactHomePaths } from './redact-home.mjs';
 import { siteRuntime, buildSiteRuntime, runtimeSummary } from './site-runtime.mjs';
 import { deployDiagnostic, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { declarationFor } from './deploy-declaration.mjs';
 import { siteHosting } from './site-hosting.mjs';
 
 // The run site: a seed's static marketing pages, /run and docs, built from
@@ -52,7 +53,7 @@ async function privateValues(project) {
 }
 
 /** Render the run site into its declared folder, check it and replace the previous build. */
-export async function buildSite(project, store, signal, { prepare = false, deployment } = {}) {
+export async function buildSite(project, store, signal, { prepare = false, deployment, app } = {}) {
  const site = declaredSite(project);
  await contained(project.root, site.entry);
  if (site.config) await contained(project.root, site.config);
@@ -65,7 +66,7 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
  await rm(staging, { recursive: true, force: true });
  try {
   await mkdir(staging);
-  const { hosting } = await siteHosting(project);
+  const { hosting } = await siteHosting(project, app);
   try { await store.run('Building the run site', process.execPath, [fileURLToPath(new URL('./site-render.mjs', import.meta.url)), project.root, site.entry, staging, site.config ?? '', JSON.stringify({entries:site.clients ?? {}, config:site.clientConfig, privatePaths:privateSitePaths(project.adapter), hosting, ...(site.runtime ? {runtime:site.runtime, corpus:`${staging}.corpus.json`} : {})})], { cwd: project.root, signal, heavy: false }); }
   catch (error) {
    const code = await readFile(`${staging}.refusal`, 'utf8').catch(() => '');
@@ -95,10 +96,10 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
  } finally { await Promise.all([staging, `${staging}.render`, `${staging}.refusal`, `${staging}.corpus.json`].map(path => rm(path, { recursive: true, force: true }))); }
 }
 
-async function siteDeployment(project, options, folder, runtime) {
+async function siteDeployment(project, options, app, folder, runtime) {
  const site = declaredSite(project), environment = options.environment ?? 'production';
  const read = async path => { try { return JSON.parse(await readFile(await contained(project.root, path), 'utf8')); } catch (error) { if (error instanceof RerError) throw error; throw invalid(`Malformed ${path}.`); } };
- const app = await read(project.adapter.deploy?.declaration ?? 'deploy.json'), declaration = await read(site.declaration);
+ const declaration = await read(site.declaration);
  const { sitePlan } = await import('../modules/deploy-kit/site.mjs');
  try { return sitePlan({ project: app.project, environment, compatibilityDate: app.compatibilityDate, declaration, assets: folder, runtime }); }
  catch (error) { throw invalid(`The run site deploy declaration is invalid (${error.message}). ${site.declaration} holds {"version": 1, "domain": "<apex hostname>"}.`); }
@@ -106,11 +107,12 @@ async function siteDeployment(project, options, folder, runtime) {
 
 /** `rer build --site` and `rer deploy --site [--dry-run]`. */
 export async function siteCommand(project, options, store, signal, out) {
+ const app = options.verb === 'deploy' ? await declarationFor(project.root, project.adapter, options) : undefined;
  const prepare = options.verb !== 'build' && !options.dryRun;
  if (prepare && declaredSite(project).runtime && ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].some(name => !process.env[name]?.trim())) throw missing('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required, with the run site token permissions in the deploy-kit README.');
  const declaration = declaredSite(project);
- const deployment = prepare && declaration.runtime ? await siteDeployment(project, options, '/') : undefined;
- const built = await buildSite(project, store, signal, {prepare, deployment});
+ const deployment = prepare && declaration.runtime ? await siteDeployment(project, options, app.value, '/') : undefined;
+ const built = await buildSite(project, store, signal, {prepare, deployment, app});
  if (!options.json && built.references.unresolved.length) {
   out.human(`Run site references: ${built.references.unresolved.length} runtime resource target(s) could not be resolved statically:`);
   for (const {asset, kind} of built.references.unresolved) out.human(`  ${asset}: ${kind}`);
@@ -125,7 +127,7 @@ export async function siteCommand(project, options, store, signal, out) {
   }
   return { site: { folder: built.folder, path, pages: built.pages, files: built.files, references:built.references, ...(built.runtime ? {runtime:runtimeSummary(built.runtime)} : {}) } };
  }
- const plan = await siteDeployment(project, options, built.folder, built.runtime);
+ const plan = await siteDeployment(project, options, app.value, built.folder, built.runtime);
  const assets = relative(project.root, plan.assets);
  const human = [`Run site plan: site Worker ${plan.worker}, Base-generated, ${built.runtime ? 'docs-search runtime with ASSETS and AI' : 'its only binding the assets'} (the app's Worker ${plan.appWorker} is not touched)`, `  assets: ${assets} (${built.files} files; HTML ${plan.assetsConfig.html_handling}, not found ${plan.assetsConfig.not_found_handling}; the Worker runs first)`,
   `  custom domains: ${plan.hostnames.join(', ')}; workers.dev off`, ...plan.redirects.map(rule => `  redirect in the Worker: ${rule.from} -> ${rule.to} (${rule.status}, keeps ${rule.keeps.join(' and ')})`)];

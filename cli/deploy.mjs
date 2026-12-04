@@ -35,9 +35,9 @@ import { deployCrons } from './scheduled.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
 
-export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender = true } = {}) {
+export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
- return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, brand, answerInput }) => {
+ return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, declarationPath = adapter.deployDeclaration ?? defaultPath, brand, answerInput }) => {
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
   let {value: declaration} = await readDeployDeclaration(root, declarationPath, {environment:options.environment, localOnlyKeys});
   // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.
@@ -244,7 +244,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, redact: redaction.redact }),
     d1Import ? {d1Import} : {});
   }
- }, { declaration: declarationPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
+ }, { declaration: defaultPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
 }
 
 // The replace step failed after the upload: say the exact command that finishes it. The relay's settings are public; the

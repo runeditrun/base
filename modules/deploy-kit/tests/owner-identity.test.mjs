@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
 import { providerFailure } from '../diagnostics.mjs';
-import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
+import { ownerTarget, ownerPlan, ownerDeploy } from '../index.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
 import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
@@ -140,6 +140,9 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const requests = t.mock.fn(() => { throw new Error('unexpected dispatch'); });
   for (const [fields, rule] of [
     [{version:2}, 'invalid-owner-declaration'],
+    [{compatibilityDate:'2024-02-30'}, 'invalid-owner-declaration'],
+    [{compatibilityDate:'1900-02-29'}, 'invalid-owner-declaration'],
+    [{r2:[{binding:'FILES',locationHint:'unknown'}]}, 'invalid-r2-location-hint'],
     [{publicSettings:'MAIL_PROVIDER'}, 'invalid-public-settings'],
     [{queues:[{binding:'JOBS', consumer:{batch_size:'ten'}}]}, 'invalid-consumer-setting'],
     [{secrets:[{...doorSecret,environment:123}]}, 'invalid-secret-environment'],
@@ -147,6 +150,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
     [{secrets:[{...doorSecret,extra:true}]}, 'invalid-owner-declaration'],
   ]) {
     await writeFile(join(root,'deploy.json'),JSON.stringify({...declaration,...fields}));
+    assert.throws(() => ownerPlan(args.target, {...declaration,...fields}, args.artifact), new RegExp(rule));
     await assert.rejects(declarationFor(root,{}), new RegExp(rule));
     for (const command of [['deploy'], ['secret','--unset','RER_IMPORT_DOOR']]) {
       await assert.rejects(ownerCli([...command,...cliTarget],cliEnv,{cwd:root,fetch:requests}), new RegExp(rule));
@@ -161,6 +165,10 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const customPath = join(root,'owner-settings.json');
   await writeFile(customPath,JSON.stringify({...declaration,compatibilityDate:null}));
   await assert.rejects(declarationFor(root,{}), /invalid-owner-declaration/);
+  for (const kind of ['kv','services']) {
+    await writeFile(customPath, JSON.stringify({version:1, project:declaration.project, [kind]:[]}));
+    await assert.rejects(declarationFor(root,{}), /owner-settings\.json.*invalid-owner-declaration/);
+  }
   await writeFile(customPath,JSON.stringify(declaration));
   await assert.rejects(declarationFor(root,{}), /ambiguous/);
   await rm(customPath);
@@ -183,6 +191,10 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
     RER_OWNER_CLAIM_APP_ORIGIN:'https://app.example.test',
     RER_OWNER_CLAIM_PUBLIC_KEYS:'{}',
   };
+  const invalidTrust = {...declaration,vars:{RER_OWNER_CLAIM_ISSUER:42}};
+  assert.throws(() => setPairing(replacement, invalidTrust), /invalid-public-variable/);
+  const invalidDefault = {...declaration,vars:{PUBLIC_MODE:42}, secrets:[{binding:'PUBLIC_MODE',environment:'PUBLIC_MODE',optional:true}]};
+  assert.throws(() => setPairing({}, invalidDefault, {PUBLIC_MODE:'auto'}), /invalid-public-variable/);
   const deployment = setPairing(replacement);
   await ownerDeploy(deployment);
   assert.deepEqual(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR'),{name:'RER_IMPORT_DOOR',value:'off'});
