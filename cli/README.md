@@ -1005,6 +1005,31 @@ SQL and bound parameters and carry diagnostic flow summaries. Missing work never
 produces a passing growth verdict. See the size section of
 [the command contract](../export/SEED-COMMAND-CONTRACT.md#statement-size-and-growth-sc-15).
 
+## Serve a paired app to an MCP client
+
+Connect the computer with `rer business connect --business ID`. In Business,
+pair the tool with `app.pair` and complete `app.verify_owner`. Use the seed
+name from that pairing, or the installation UUID the pairing returned.
+
+```sh
+rer business app mcp --app uptime --scope monitors:read
+```
+
+Set the MCP client’s command to `rer` and its arguments to
+`["business", "app", "mcp", "--app", "uptime", "--scope", "monitors:read"]`.
+Get the scopes from the seed’s documentation and repeat `--scope` for each one.
+The seed also lists each tool’s scope at `_meta["com.runeditrun/scope"]`. When several installations use the
+same seed name, add `--installation-id ID`. The command uses stdio MCP
+revision 2025-11-25 and forwards the app’s `tools/list` and `tools/call`,
+including tool results and approval requests.
+
+rer uses the computer’s approved Business pairing to call `app.access`. It
+opens the returned `/mcp` resource and renews its bearer before sending a
+request near expiry. On HTTP 401 it gets a fresh bearer and retries once.
+The Business and app bearers for this command stay in rer’s memory. A
+`seed_token_unavailable` error points to pairing or owner verification, or
+asks for the installation ID when the seed name is ambiguous.
+
 ## Run a command with a Business grant
 
 Pair with the Business using `rer business connect --business ID`. The owner
