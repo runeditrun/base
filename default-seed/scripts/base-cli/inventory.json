@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g36279b8c",
+  "cliVersion": "0.2.190-dev.gc22d4966",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5727,7 +5727,7 @@
     },
     "scripts/publish-check/README.md": {
       "source": "scripts/publish-check/README.md",
-      "sha256": "fb7e6702507415a424c12211ab35cf01471876704694f8dd8bed4c53ea0928f8"
+      "sha256": "20d354182fa4ef0593860179c1636aac6e37215395a35ae345cae6f10384288f"
     },
     "scripts/publish-check/assignment.py": {
       "source": "scripts/publish-check/assignment.py",
@@ -5793,6 +5793,10 @@
       "source": "scripts/publish-check/credential_syntax.mjs",
       "sha256": "95d7a281de62ac484b226792c62b4c88ff40174de001b0583d7695ac081ff44f"
     },
+    "scripts/publish-check/delta_blobs.py": {
+      "source": "scripts/publish-check/delta_blobs.py",
+      "sha256": "4b7af884f67bea6da8ab641c61d70f17d7665eeaec5d456c990c8d95fe032a07"
+    },
     "scripts/publish-check/der.py": {
       "source": "scripts/publish-check/der.py",
       "sha256": "1debcbeec1caa149c979e06979c8f34885264e61e21f0cccf25728674ccfc3d8"
@@ -5815,15 +5819,15 @@
     },
     "scripts/publish-check/git_history.py": {
       "source": "scripts/publish-check/git_history.py",
-      "sha256": "156cab0b2e297adb6f8995695d3d1a4bde8da6e05f31f017a8d8a5e7c1d7d523"
+      "sha256": "60c5cd32c48151449f61441a278f03fdd5d5aed770fdd165a5ce250409e80dae"
     },
     "scripts/publish-check/github_refs.py": {
       "source": "scripts/publish-check/github_refs.py",
-      "sha256": "2cdf8b05242aacb508d8d0131063782eea85ab710b9dd510b7b052c2cdf2bab7"
+      "sha256": "3a34e344bef8aba9085fc958da20aa94ae302abb7be824f8d5795a41d837a3c0"
     },
     "scripts/publish-check/gitleaks.py": {
       "source": "scripts/publish-check/gitleaks.py",
-      "sha256": "168d83bec763908a6a0e0b5c239ebb3c554b4b4b6cc4b8f97842613d4070ff54"
+      "sha256": "60c25b0380f02369e08fa903b0db9f7d3216103f36b3ca0b3b9f577f9ba1f13d"
     },
     "scripts/publish-check/gitleaks.toml": {
       "source": "scripts/publish-check/gitleaks.toml",
@@ -5835,7 +5839,7 @@
     },
     "scripts/publish-check/history_scan.py": {
       "source": "scripts/publish-check/history_scan.py",
-      "sha256": "0e452e35eee7c1d7ed12277c4dbe8d0b0e791e4deae916c9b748191c5e97e2d9"
+      "sha256": "814a49ee3641c3edfae16c69266312cf5c2f4143f6d41e04715b28a451caf0ba"
     },
     "scripts/publish-check/hit_location.py": {
       "source": "scripts/publish-check/hit_location.py",
@@ -5877,6 +5881,14 @@
       "source": "scripts/publish-check/media.py",
       "sha256": "e954cd52e94c9c055a5c855d09c3d7bbad7a5d14746d49dcb9582649e29ac5e5"
     },
+    "scripts/publish-check/message_scan.py": {
+      "source": "scripts/publish-check/message_scan.py",
+      "sha256": "ff3e19e8023432a5652d26a98f36ab20230f2a77d54d4c256777b60b8bb0e383"
+    },
+    "scripts/publish-check/native_findings.py": {
+      "source": "scripts/publish-check/native_findings.py",
+      "sha256": "86f0bb67e960a2dfbc241b1af319c116edd6a7c19197addbff9f193ed3caebaa"
+    },
     "scripts/publish-check/png_text.py": {
       "source": "scripts/publish-check/png_text.py",
       "sha256": "9d54e109c80761fee250d12ab69aaf345754c7b20224f918f6cde96ac4ff944e"
@@ -5903,7 +5915,7 @@
     },
     "scripts/publish-check/public_history.py": {
       "source": "scripts/publish-check/public_history.py",
-      "sha256": "7dc1f47221a83c28e6fdba0c8c6e787bc81ec8c24b835c7da3b21d907d8fee7d"
+      "sha256": "d57bb7360e25cd27efb5797aac125348b644673d819a13fbd0d0cefc1e29d28f"
     },
     "scripts/publish-check/public_hygiene.py": {
       "source": "scripts/publish-check/public_hygiene.py",
@@ -5951,7 +5963,7 @@
     },
     "scripts/publish-check/staged_annotation.py": {
       "source": "scripts/publish-check/staged_annotation.py",
-      "sha256": "120c643c81389df1b10bec2c1609c44d14b3ea3fe2d48888b38a5ccb918ec130"
+      "sha256": "5c9594000eb222876b360aa9933e75e118e5374743aa47928a720b8518a84b94"
     },
     "scripts/publish-check/third-party-notices.json": {
       "source": "scripts/publish-check/third-party-notices.json",
@@ -5969,9 +5981,13 @@
       "source": "scripts/publish-check/timeout.mjs",
       "sha256": "39ac7bfb62214c5fb408783c6b93f09540942f4a04003cfe80c97d0f5195a4f2"
     },
+    "scripts/publish-check/tree_delta.py": {
+      "source": "scripts/publish-check/tree_delta.py",
+      "sha256": "71e31ffd6c8763c84e840573abbd00d948b78025baa18ab128cbc1f3f18f39ad"
+    },
     "scripts/publish-check/tree_scan.py": {
       "source": "scripts/publish-check/tree_scan.py",
-      "sha256": "16f329721c9b31276ae7f6e1b7bba2732d039713ab0d80cb6980e150659d62f2"
+      "sha256": "c5475aadd0b3e883ce131939ce5a8dbd635cb4c89e0c692b481bf0998257fccd"
     },
     "scripts/publish-check/trust_bundle.py": {
       "source": "scripts/publish-check/trust_bundle.py",
