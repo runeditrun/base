@@ -289,7 +289,7 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
       include(dependency, destination);
       const owner = recorded.get(destination);
       if (dependency && (retained || !planned.has(destination) && (index.has(destination) || owner?.copy.adapted?.[destination]))) {
-        exportChecks.push({target, destination, dependency, specifier, imports, oldBindings, typeImports, oldTypes,
+        exportChecks.push({target, destination, dependency, specifier, imports, oldBindings, typeImports, oldTypes, owned: Boolean(owner),
           ancestor: owner?.copy.adapted?.[destination] ?? owner?.copy.revision ?? plan?.copy.revision ?? revision});
       }
     }
@@ -298,12 +298,12 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
   // Validate against the complete effective graph, including dependencies just
   // planned through a retained file's re-exports. Unknown exports must not mask
   // a genuinely absent name merely because those dependencies were missing.
-  for (const {target, destination, dependency, specifier, imports, oldBindings, typeImports, oldTypes, ancestor} of exportChecks) {
+  for (const {target, destination, dependency, specifier, imports, oldBindings, typeImports, oldTypes, ancestor, owned} of exportChecks) {
     for (const [types, current, previous] of [[false, imports, oldBindings], [true, typeImports, oldTypes]]) {
       const exported = exportsAt(destination, types);
       for (const name of current.get(specifier) ?? []) if (exported && !exported.has(name) && !previous.get(specifier)?.has(name)) {
         const key = JSON.stringify([target, destination, name, types]);
-        missingExports.set(key, {target, destination, dependency, name, ancestor});
+        missingExports.set(key, {target, destination, dependency, name, ancestor, owned});
       }
     }
   }
@@ -329,7 +329,23 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
   if (missingExports.size) {
     refusals.push('No files were refreshed. Reconcile each retained dependency in this order:');
     const retained = new Map([...missingExports.values()].map(item => [item.destination, item]));
-    for (const {destination, dependency, ancestor} of retained.values()) {
+    for (const {destination, dependency, ancestor, owned} of retained.values()) {
+      if (owned && !baseArchive) {
+        // A file a recorded copy already owns (an acknowledged adaptation) needs no record-base, which would overlap
+        // its copy: merge Base's new version into the seed's bytes, acknowledge, and refresh again.
+        const original = destination + '.ancestor', comparison = destination + '.base';
+        const record = recordPath === 'base-copies.json' ? '' : ` --record ${quote(recordPath)}`;
+        refusals.push(
+          `Merge Base's new ${quote(dependency)} into the seed's adapted ${quote(destination)} (use unused backup paths):`,
+          `git -C ${quote(base)} show ${quote(ancestor + ':' + dependency)} > ${quote(original)}`,
+          `git -C ${quote(base)} show ${quote(revision + ':' + dependency)} > ${quote(comparison)}`,
+          `git merge-file ${quote(destination)} ${quote(original)} ${quote(comparison)}`,
+          'Resolve any conflicts, review the merged bytes and mode, then acknowledge this adaptation:',
+          acknowledgementCommand(root, destination, recordPath),
+          `Remove ${quote(comparison)} and ${quote(original)}, then repeat the refresh (rer refresh-base --ref ${quote(revision)} --base ${quote(base)}${record}, or the same pin-move command).`,
+        );
+        continue;
+      }
       const comparison = destination + '.base', saved = destination + '.seed', original = destination + '.ancestor';
       const extract = baseArchive ? `cp ${quote(path.join(baseArchive, dependency))} ${quote(comparison)}` :
         `git -C ${quote(base)} show ${quote(revision + ':' + dependency)} > ${quote(comparison)}`;
