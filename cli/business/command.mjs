@@ -132,6 +132,7 @@ export async function businessCommand(argv) {
   try { const commands = await import('./run-grant.mjs'); return await (argv[0] === 'cleanup' ? commands.cleanupCommand(argv.slice(1)) : commands.grantCommand(argv.slice(1))); }
   catch (error) { process.stderr.write(describe(error) + '\n'); return 1; }
  }
+ if (argv[0] === 'app' && argv[1] === 'mcp' && argv.some(arg => ['--help', '-h'].includes(arg))) { process.stdout.write(agentHelp.appMcp); return 0; }
  if (Object.hasOwn(verbHelp, argv[0]) && argv.some(arg => ['--help', '-h'].includes(arg))) { process.stdout.write(verbHelp[argv[0]]); return 0; }
  if (argv[0] === 'setup') return setupCommand(argv.slice(1));
  if (agentFamilies.has(argv[0])) return (await import('./agent-verbs.mjs')).agentCommand(argv);
