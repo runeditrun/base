@@ -8,7 +8,7 @@ import { refuseProviderData } from './provider-data.mjs';
 import { refusePolicyApprovals } from './policy-data.mjs';
 import { refuseDevData } from './dev-data.mjs';
 import { catalogue, validateRow, bindCell, writableColumns } from './catalogue.mjs';
-import { platformTable, restorableManifest } from './bookkeeping.mjs';
+import { localMailTables, platformTable, restorableManifest } from './bookkeeping.mjs';
 import { withoutAbsentExcludedObjects } from './snapshot-objects.mjs';
 import { canonicalJson, unbase64 } from './hash.mjs';
 import { checkManifest, checkPart, ContentVerifier, ArchiveVerifier } from './format.mjs';
@@ -202,7 +202,10 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   if(row.metadata.legacyRecovery)await requireLegacyEmpty(context,row.metadata.legacyRecovery);
   const {seeded,replaceable,replaced,retire}=await destinationState(context,row);
   const empty=row.metadata.targets.filter(t=>!replaceable.includes(t.name) && !seeded.some(s=>s.name===t.name));
-  const dependentGuards=await excludedDependentGuards(db,row.metadata.targets,replaced);
+  // Include local mail authority in the same guarded replacement transaction.
+  // Keep consumed claim history and protect unrelated cascading dependents.
+  const localMail = await all(db, "SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN (?,?) ORDER BY name", ...localMailTables);
+  const dependentGuards=await excludedDependentGuards(db,[...row.metadata.targets,...localMail],[...replaced,...localMail.map(t=>t.name)]);
   await bucketsEmpty(context,row);
   await refuseDevData(db,row.metadata.copies,row.metadata.targets);
   await refuseProviderData(db,row.metadata.copies,row.metadata.targets);
@@ -243,6 +246,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
+      ...localMail.map(t=>db.prepare(`DELETE FROM ${quote(t.name)}`)),
       ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...retire,
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),

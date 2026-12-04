@@ -142,7 +142,15 @@ including a later change back. The `oa_mail_proof_owner` view checks the
 current bootstrap, role and status. The migration leaves existing rows intact.
 The same migration creates the shipped empty `oc_idp_grants` ledger if it
 is absent. It preserves a seed's existing grants and one-use constraints.
-A fresh Base reference already has these objects.
+The generator also installs `oa_local_mail_authority`. This table starts empty
+on upgrade. It binds the owner revision to a verified mailbox on this
+installation and records an optional verified installation-claim JTI.
+If the edition has already applied the earlier generated migration, leave it
+unchanged and add `modules/operator-auth/accounts/schema/local-mail-authority.sql`
+under its next unused number. Deploy the matching writers and reader together.
+Fresh Base reference migrations are `0046_owner_mailboxes.sql` and
+`0047_local_mail_authority.sql`. New foundation compositions use `0017` and
+`0018` for the same SQL.
 
 For Base accounts, use the packaged operator-auth session writer, or refresh
 the seed's recorded auth copy. For native accounts, adopt the packaged native
@@ -162,9 +170,9 @@ Base supplies that email on a hosted owner’s confirmed magic link or a trusted
 provider proof of that same address. The write rechecks the ID, version and
 mailbox against the live owner projection. A bootstrap, CLI sign-in, dev
 identity or configured provider association alone grants no mailbox proof.
-Existing owners establish proof on their next verified sign-in. A managed
-production relay requires this record or a completed installation IdP claim.
-Cloudflare mail uses the installation IdP claim.
+Existing owners establish proof on their next verified sign-in. Managed relay requires the local
+authority record. Cloudflare also requires the exact installation grant
+verified locally in the IdP claim transaction.
 
 #### Claim adapters, mailbox authority and linked sign-in
 
@@ -185,6 +193,13 @@ preserve those verification and transaction fences. A Business claim, an
 ordinary IdP login, a session or a new migration must never insert an IdP
 grant. Existing claimed installations can establish mailbox proof by
 confirming an owner email without repeating setup.
+
+Keep `oc_owner_claims` and `oc_idp_grants` as replay history wherever edition
+policy carries them. The Base archive engine excludes `oa_owner_mailboxes` and
+`oa_local_mail_authority` from archives and clears both on the destination in
+the successful restore transaction. Custom archive formats must enforce both
+rules. Never backfill authority from a consumed claim. Restored owners can
+establish managed-relay authority through their normal verified sign-in.
 
 Qualify both routes on separate empty local databases with synthetic owners.
 Exercise the signed claim, then confirm the actual link captured at the mail

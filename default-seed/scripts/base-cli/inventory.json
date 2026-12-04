@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.ge60ffa87",
+  "cliVersion": "0.2.191-dev.g263b87ed",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4863,7 +4863,7 @@
     },
     "modules/operator-auth/accounts/owner-mailbox.mjs": {
       "source": "modules/operator-auth/accounts/owner-mailbox.mjs",
-      "sha256": "7846e38135d8800712e65e78d25d257f03f42c0deaa72f25ac955dbc439a8d68"
+      "sha256": "9b1622464e7df87abc2a08235e997ee5dc93490280605ce3aa7c2d6dafa1f466"
     },
     "modules/operator-auth/accounts/owner-signin.mjs": {
       "source": "modules/operator-auth/accounts/owner-signin.mjs",
@@ -4907,7 +4907,11 @@
     },
     "modules/operator-auth/accounts/schema/legacy-mail-proof.mjs": {
       "source": "modules/operator-auth/accounts/schema/legacy-mail-proof.mjs",
-      "sha256": "e552efc71918f44d2f0fbc0d400a68bf40ba7780502c3836a0580f237e8bfe04"
+      "sha256": "5d2007cb992ffebac01168c6b7b30575f4e2cf024d6aaef2f7bc5812cdace272"
+    },
+    "modules/operator-auth/accounts/schema/local-mail-authority.sql": {
+      "source": "modules/operator-auth/accounts/schema/local-mail-authority.sql",
+      "sha256": "59092bc93f37cebfbdb9c94c0de479973d34c1d909062d1ca44d2859fdb99187"
     },
     "modules/operator-auth/accounts/schema/operator-auth.sql": {
       "source": "modules/operator-auth/accounts/schema/operator-auth.sql",
@@ -5171,11 +5175,11 @@
     },
     "modules/operator-auth/index.d.mts": {
       "source": "modules/operator-auth/index.d.mts",
-      "sha256": "4992523fad970d0cab6fe595c1e73e65ae1cce4e2af73f35c3f3440902df71fc"
+      "sha256": "829005e518469279b4d7b56843e2c9467574f7e0e2115f1c001233b91c1f0fa1"
     },
     "modules/operator-auth/index.mjs": {
       "source": "modules/operator-auth/index.mjs",
-      "sha256": "4286c6880e8eb2f0b1bba5369006b4814565bc8c31c3f68fec87cffcc042d10c"
+      "sha256": "e105f2b0c47d9c8bed9b864dd3717d3e99fa7185435e3ef6e9103532dde53d4f"
     },
     "modules/operator-auth/input.mjs": {
       "source": "modules/operator-auth/input.mjs",
@@ -5189,13 +5193,17 @@
       "source": "modules/operator-auth/loopback.mjs",
       "sha256": "13b32a076bce23a3124be1745202c18eda553f298fad3d9f5cb93ac61aee3115"
     },
+    "modules/operator-auth/mail-proof-reservation.mjs": {
+      "source": "modules/operator-auth/mail-proof-reservation.mjs",
+      "sha256": "261cc8a37dc18231bf5cb4e544bdfaeed43c0f70767066fe01864e9236ec4e12"
+    },
     "modules/operator-auth/mail-proof-route.mjs": {
       "source": "modules/operator-auth/mail-proof-route.mjs",
       "sha256": "a5db19841d0442c37ab120148bcf6a202ab58fbc55d4b4929d9add5ae5f7031c"
     },
     "modules/operator-auth/mail-proof.mjs": {
       "source": "modules/operator-auth/mail-proof.mjs",
-      "sha256": "501fa39169dc54993bfb19e0eeb3abd33340f0c2942cfb05680f21aa16f075b1"
+      "sha256": "5f964290a4fd468b91c06bc4f868f5536f7b1f0b37249bbd2698f48ea9f067cc"
     },
     "modules/operator-auth/owner-signin-grant.mjs": {
       "source": "modules/operator-auth/owner-signin-grant.mjs",
@@ -5289,6 +5297,10 @@
       "source": "modules/owner-claim/index.mjs",
       "sha256": "e28664eff0a52a5fa12f3c0bdbd9301ed6beaf5c49b09204877352660965ee54"
     },
+    "modules/owner-claim/mail-authority.mjs": {
+      "source": "modules/owner-claim/mail-authority.mjs",
+      "sha256": "6e23f08a1beb713ff6161b20cf3062cd29d22d166925f9bfc7b75ffebda378bd"
+    },
     "modules/owner-claim/page.mjs": {
       "source": "modules/owner-claim/page.mjs",
       "sha256": "f1ba29327ceefd0447fd0a708fdaf65d475bbfa8ef0f93cd84a7b2b1f69d4503"
@@ -5303,7 +5315,7 @@
     },
     "modules/owner-claim/transaction.mjs": {
       "source": "modules/owner-claim/transaction.mjs",
-      "sha256": "56f9cf605a5a4afae2be22012e84035e661fb38c07612ec7d4f8cdc39526aa54"
+      "sha256": "61f570e89ec590c1291ebd078ba192ef2515bb6e107b2dcfb6254b14e7b39d5a"
     },
     "modules/owner-claim/verify.d.mts": {
       "source": "modules/owner-claim/verify.d.mts",
@@ -5315,7 +5327,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "57b4f94091a53acf4495681b521d0acb0ddd926b101cb535cd31d2174c8fffad"
+      "sha256": "8a3e36290ef63c7b85f6e23a3a9027b30e7fc25d6d24404928a4918d8103dbfd"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5327,7 +5339,7 @@
     },
     "modules/portability/bookkeeping.mjs": {
       "source": "modules/portability/bookkeeping.mjs",
-      "sha256": "2506a1276180b316af9ab5a98a668ecafca9be56fe9dece1432ffc819832e45c"
+      "sha256": "50640f6c24e6fda96b6a327120d915261e981522d10899700a9683392128b383"
     },
     "modules/portability/bridge.mjs": {
       "source": "modules/portability/bridge.mjs",
@@ -5423,7 +5435,7 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "c4e5c32b4b3755e39fae740f1e7b16d8a2f6a1d25624606359c29f4de718fb08"
+      "sha256": "19ee777fddb9105b56a3aa4c4cc40b22b478bea19fe13278280a984cb870c97e"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
