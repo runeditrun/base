@@ -273,6 +273,10 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  assert.equal(parse(['dev', '--host', '::1']).host, '::1');
  assert.equal(parse(['deploy', '--demo', '--remove']).remove, true);
  assert.throws(() => parse(['deploy', '--demo', '--remove', '--env-file', 'file']), /takes only --environment, --dry-run and --remove:/);
+ assert.deepEqual(parse(['refresh-base', '--copy', 'vendor,legacy/door', '--copy', 'vendor/business']).copy,
+  ['vendor,legacy/door', 'vendor/business']);
+ assert.throws(() => parse(['refresh-base']), /Provide --ref/);
+ assert.throws(() => parse(['refresh-base', '--copy', 'vendor/door', '--base-archive', '../archive']), /Provide --ref/);
  for (const flag of ['--repo', '--output', '--env-file', '--artifact', '--key-file', '--anchors', '--anchor-out']) {
   assert.deepEqual(releasePaths([flag, 'some file', '--cwd', 'checkout']), [flag, resolve('checkout', 'some file')]);
  }

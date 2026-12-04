@@ -141,5 +141,6 @@ async function postdatesPin(location, [verb, ...args]) {
  catch { return false; }
  if (!theirs) return false;
  if (!theirs[verb]) return true;
+ if (verb === 'refresh-base' && args.includes('--copy') && !args.includes('--ref')) return true;
  return args.some(arg => mine.includes(arg) && !(theirs[verb].flags ?? []).includes(arg));
 }
