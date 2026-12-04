@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g8b22220a",
+  "cliVersion": "0.2.192-dev.g040a8317",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5363,7 +5363,7 @@
     },
     "modules/portability/edition-schema.mjs": {
       "source": "modules/portability/edition-schema.mjs",
-      "sha256": "3238ba56245715e6c4d7ee01541ad41320c9e929fb6c2882fd14ce9ddfd05545"
+      "sha256": "8e0876e47f21fd924ab367a752c8cd96eea59d3fe8827f3853797155d0b462e9"
     },
     "modules/portability/export.mjs": {
       "source": "modules/portability/export.mjs",
