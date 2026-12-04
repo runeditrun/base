@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { contained } from './project.mjs';
 import { RerError } from './errors.mjs';
-import { declarationFor } from './deploy-command.mjs';
+import { declarationFor } from './deploy-declaration.mjs';
 import { deployGuide, deployPermissions } from './deploy-needs.mjs';
 import { deliveryDeclarationSources } from './delivery-declarations.mjs';
 import { ownerPlatforms, ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
@@ -25,18 +25,26 @@ async function json(root, path) {
 }
 
 /** { hosting } for /docs/hosting, or { hosting: null, reason } when the seed does not deploy to Workers from its declarations. */
-export async function siteHosting({ root, adapter }) {
+export async function siteHosting({ root, adapter }, app) {
  if (typeof adapter?.deploy !== 'function') return { hosting: null, reason: 'the command adapter has no deploy' };
- try { return { hosting: await read(root, adapter) }; }
+ // A local site can explain a missing hosting setup. Deploy supplies the
+ // declaration it already validated for the requested environment.
+ if (!app) {
+  try { app = await declarationFor(root, adapter); }
+  catch (error) {
+   if (error instanceof RerError) return { hosting: null, reason: error.message };
+   throw error;
+  }
+ }
+ try { return { hosting: await read(root, adapter, app) }; }
  catch (error) {
-  // rer deploy's own refusals of the declaration (missing, ambiguous, invalid) are gaps too.
-  if (error instanceof Gap || error instanceof RerError || /^[a-z]+(?:-[a-z0-9]+)+$/.test(error?.message ?? '')) return { hosting: null, reason: error.message };
+  // Hosting docs describe production even when the site is for a shorter environment name.
+  if (error instanceof Gap || error.message === 'owner-name-too-long') return { hosting: null, reason: error.message };
   throw error;
  }
 }
 
-async function read(root, adapter) {
- const { path, value: declaration } = await declarationFor(root, adapter);
+async function read(root, adapter, { path, value: declaration }) {
  if (!ownerPlatforms(declaration).includes('workers')) throw new Gap(`${path} does not deploy to Workers`);
  const guide = deployGuide(declaration);
  const manifest = await json(root, adapter.setup?.manifestFile ?? 'rer-setup.json') ?? {};

@@ -57,7 +57,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  await writeFile(join(f.root, 'adapter.mjs'), `
  import {ownerDeploy} from ${JSON.stringify(new URL('./deploy.mjs', import.meta.url).href)};
  const lifecycle = {run: async () => {}, settings: {}, hooks: {}};
- export const commandAdapter = {...lifecycle, mailOffSignIn: 'rer signin', deploy: ownerDeploy('deploy.json', lifecycle)};
+ export const commandAdapter = {...lifecycle, mailOffSignIn: 'rer signin', deployDeclaration: 'deploy.json', deploy: ownerDeploy('factory-default.json', lifecycle)};
  `);
  // Source config still works when the build lacks a triggers declaration.
  const crons = ['*/15 * * * *', '0 8 * * *'], schedules = () => f.provider.state.schedules.map(item => item.cron).sort();
@@ -370,7 +370,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  await writeFile(join(g.root, 'adapter.mjs'), `
  import { ownerDeploy } from '@runeditrun/rer/deploy';
  const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
- export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };
+ export const commandAdapter = { ...lifecycle, deployDeclaration: 'deploy.json', deploy: ownerDeploy('factory-default.json', lifecycle) };
  `);
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'pinned built-in deploy'], { cwd: g.root });
  const routed = async version => {

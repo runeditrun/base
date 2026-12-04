@@ -47,7 +47,8 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  })();
  const project = { root, setupManifest, setupSeed, adapter };
  const input = await deployDependencyInputs(project, answerInput, declaration, env);
- const ssoIssuer = declarationPath && !options.dryRun && dependencies.length && await selectedSso({
+ const canReadLive = options.platform !== 'container' && !options.dryRun && declarationPath;
+ const ssoIssuer = canReadLive && dependencies.length && await selectedSso({
   project, input, dependencies, inspect, address: () => owner(['address', '--declaration', declarationPath, '--environment', options.environment ?? 'production'], env, {cwd:root}),
  });
  if (mailOffSignIn) {
@@ -55,7 +56,6 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
   return { mailOff: { signIn: mailOffSignIn, credentialNames: mail.credentialNames, turnOn: mailSwitch(declaration), explicitOff: !automaticMail } };
  }
  const liveSecrets = async () => (await inspect()).liveSecrets;
- const canReadLive = !options.dryRun && declarationPath;
  if (mail.senderIssue && options.verb === 'deploy' && !(options.dryRun && mail.fixtureSender)) throw refuse(`${mail.senderIssue} Nothing was built or uploaded.`);
  // A blank MAIL_PROVIDER is the value this deploy would bind, and the Worker would have no sender, so mail
  // cannot sign anyone in: unless the Worker already holds the setting, which the deploy keeps.

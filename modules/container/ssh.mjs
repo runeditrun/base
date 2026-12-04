@@ -14,8 +14,11 @@ export function sshTarget(value){
  if(process.env.RER_SSH_KNOWN_HOSTS)args.push('-o','UserKnownHostsFile='+resolve(process.env.RER_SSH_KNOWN_HOSTS));
  if(url.port)args.push('-p',url.port);args.push(url.username+'@'+url.hostname.replace(/^\[|\]$/g,''));return args;
 }
-export async function deploySSH({root,host,image,envFile,environment='production',localOnlyKeys=[],dryRun=false,ingress}) {
- const ssh=sshTarget(host),{declaration,settings,encoded}=await deployInputs({root,envFile,localOnlyKeys});
+export async function deploySSH({root,host,image,envFile,environment='production',localOnlyKeys,adapter,prepareImage,dryRun=false,ingress}) {
+ const inputs = await deployInputs({root,envFile,environment,adapter,localOnlyKeys});
+ const ssh = sshTarget(host);
+ await prepareImage?.(inputs);
+ const {declaration,settings,encoded} = inputs;
  const {stdout:digestText}=await execute('docker',['image','inspect','--format','{{.Id}}',image]);
  const plan=deploymentPlan({declaration,settings,environment,digest:digestText.trim(),ingress});
  const directory=join(root,'.rer/container/deploy');await mkdir(directory,{recursive:true,mode:0o700});

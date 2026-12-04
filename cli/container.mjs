@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { shared } from './shared.mjs';
 import { selectedOrigin } from './local.mjs';
 import { refuse, refuseLocalOperation, missing } from './errors.mjs';
+import { contained } from './project.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { CloudflareEnvFileError } from '../modules/deploy-kit/env-file.mjs';
-import { deployInputs } from '../modules/container/deploy-input.mjs';
 import { ingressBindings } from '../modules/container/ssh-plan.mjs';
-import { deploySSH, sshTarget } from '../modules/container/ssh.mjs';
+import { deploySSH } from '../modules/container/ssh.mjs';
 const execute=promisify(execFile);
 async function run(command,args,options={}) {
  const child=spawn(command,args,{...options,stdio:'inherit'}),abort=()=>child.kill('SIGTERM');
@@ -39,27 +39,49 @@ export async function containerCommand(project,options,out) {
    action: options.verb, platform: 'container', progress: (text, details) => out.localOperationWait(text, details),
   });
  } catch (error) { if (error.code === 'LOCAL_OPERATION_BUSY') throw refuseLocalOperation(error); throw error; }
- try{await recoverInterrupted(project.root,operation);return await runContainer(project,options,out,operation);}catch(error){if(error.code==='SSH_HOST_REFUSAL'||error instanceof CloudflareEnvFileError)throw refuse(error.message);throw error;}finally{await operation.release();}
+ try {
+  await recoverInterrupted(project.root, operation);
+  return await runContainer(project, options, out, operation);
+ } catch (error) {
+  if (error.message === 'local-only-models-file') throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.');
+  if (error.code === 'SSH_HOST_REFUSAL' || error instanceof CloudflareEnvFileError) throw refuse(error.message);
+  throw error;
+ } finally { await operation.release(); }
+}
+function requireContainer(config) {
+ if (!(config.platforms ?? ['workers']).includes('container')) throw refuse('This seed does not declare container support.');
 }
 async function runContainer(project,options,out,operation) {
  const {root}=project;
  if(['build','deploy'].includes(options.verb)&&process.env.RER_DEMO)throw refuse('Production build and deploy refuse the local-only RER_DEMO environment binding. Unset it before retrying.');
- if(options.verb==='deploy'){try{await refuseLocalModels(root);}catch{throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.');}}
- const config=JSON.parse(await readFile(join(root,'deploy.json'),'utf8'));
- if(!(config.platforms??['workers']).includes('container'))throw refuse('This seed does not declare container support.');
  const name='rer-local-'+createHash('sha256').update(root).digest('hex').slice(0,16),image=name+':candidate';
- if(options.stop){await execute('docker',['stop','-t','10',name]);return{stopped:true};}
- if(['build','deploy'].includes(options.verb)){
-  if(options.verb==='deploy'){if(!options.host)throw missing('Container deploy requires --host ssh://user@host.');sshTarget(options.host);const production=await deployInputs({root,envFile:options.envFile,localOnlyKeys:project.adapter?.localOnlyKeys});
-   const {loadInstallerSeed}=await shared('setup-manifest.mjs');
-   const setupSeed=project.adapter?.setup?await loadInstallerSeed(root,project.adapter):undefined;
-   await requireProductionAuth({root,declaration:config,env:production.settings,setupManifest:setupSeed?.manifest,setupSeed,adapter:project.adapter,options});}
-  const ingress={...(options.bindAddress?{address:options.bindAddress}:{}),...(options.httpPort?{httpPort:options.httpPort}:{}),...(options.httpsPort?{httpsPort:options.httpsPort}:{})};
+ const ingress={...(options.bindAddress?{address:options.bindAddress}:{}),...(options.httpPort?{httpPort:options.httpPort}:{}),...(options.httpsPort?{httpsPort:options.httpsPort}:{})};
+ const buildImage = async config => {
   ingressBindings({...config.container?.ingress,...ingress});
-  if(!options.image){await imageFolder(project,operation,config);await run('docker',['build','--tag',image,join(root,'.rer/container/image')],{cwd:root});}
-  if(options.verb==='build')return{platform:'container',image};
-  if(!options.host)throw missing('Container deploy requires --host ssh://user@host.');
-  return deploySSH({root,image:options.image??image,ingress,host:options.host,envFile:options.envFile,environment:options.environment,localOnlyKeys:project.adapter?.localOnlyKeys,dryRun:options.dryRun});
+  if (options.image) return;
+  await imageFolder(project,operation,config);
+  await run('docker',['build','--tag',image,join(root,'.rer/container/image')],{cwd:root});
+ };
+ if (options.verb === 'deploy') {
+  if (!options.host) throw missing('Container deploy requires --host ssh://user@host.');
+  return deploySSH({root, image:options.image ?? image, ingress, host:options.host, envFile:options.envFile,
+   adapter:project.adapter, environment:options.environment, dryRun:options.dryRun,
+   async prepareImage({path, declaration, settings}) {
+    requireContainer(declaration);
+    const {loadInstallerSeed} = await shared('setup-manifest.mjs');
+    const setupSeed = project.adapter?.setup ? await loadInstallerSeed(root, project.adapter) : undefined;
+    await requireProductionAuth({root, declaration, declarationPath:path, env:settings, setupManifest:setupSeed?.manifest, setupSeed, adapter:project.adapter, options});
+    await buildImage(declaration);
+    await refuseLocalModels(root);
+   }});
+ }
+ const path = project.adapter?.deployDeclaration ?? project.adapter?.deploy?.declaration ?? 'deploy.json';
+ const config = JSON.parse(await readFile(await contained(root, path), 'utf8'));
+ requireContainer(config);
+ if(options.stop){await execute('docker',['stop','-t','10',name]);return{stopped:true};}
+ if (options.verb === 'build') {
+  await buildImage(config);
+  return {platform:'container',image};
  }
  if(['dev','preview'].includes(options.verb)){
   const selected=await selectedOrigin(project,options),env=join(root,'.rer/container/local.env');

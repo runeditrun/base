@@ -20,7 +20,11 @@ export function publicVariableRule(key, value, bindings) {
   if (bindings.has(key)) return { rule: 'binding', with: bindings.get(key), detail: `Public variable ${key}: ${bindings.get(key) === 'rer' ? 'rer binds that name itself' : `a ${bindings.get(key)} binding has the same name`}, and a Worker binding name is used once.` };
   if (typeof value !== 'string') return { rule: 'value', detail: `Public variable ${key}: its value is ${value === null ? 'null' : `a ${Array.isArray(value) ? 'list' : typeof value}`}, not text; a public variable is a string.` };
 }
-export const validCompatibilityDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+export function validCompatibilityDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 export const identifier = value => typeof value === 'string' && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value);
 export const resourceName = value => typeof value === 'string' && /^[a-z][a-z0-9-]{2,62}$/.test(value);
 export const uuid = value => typeof value === 'string' && /^(?!00000000-0000-0000-0000-000000000000)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
@@ -84,6 +88,7 @@ export function validateResources(plan) {
     const names = entries.map(x => x.name);
     for (const entry of entries) check(names.indexOf(entry.name) === names.lastIndexOf(entry.name), 'duplicate-resource-name', kind, entry.binding);
   }
+  for (const entry of plan.r2) check(entry.locationHint === undefined || ['apac','eeur','enam','weur','wnam','oc'].includes(entry.locationHint), 'invalid-r2-location-hint', 'r2', entry.binding);
   for (const entry of plan.d1) check(Array.isArray(entry.migrations), 'invalid-migrations', 'd1', entry.binding);
   for (const entry of plan.durableObjects) check(identifier(entry.className) && ['sqlite','classic'].includes(entry.storage), 'invalid-durable-object', 'durableObjects', entry.binding);
   for (const item of plan.services ?? []) check(Object.keys(item).every(k => ['binding','service','entrypoint','props','grant'].includes(k)) && resourceName(item.service) && item.service !== plan.worker

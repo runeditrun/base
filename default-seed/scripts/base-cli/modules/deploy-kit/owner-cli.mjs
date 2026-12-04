@@ -251,9 +251,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     // Native uploaders record their configured app origin with the deployment identity.
     return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state,live)} : {}), liveSecrets:rows.map(row => row.name)};
   }
-  const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);
-  const plan = ownerPlan(target,current,artifact,planOptions);
+  const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});
   if (command === 'dry-run') {
     const checked = withScopeHints(api);
     const limits = await limitsForAccount(checked, plan.limits, signal);
@@ -272,7 +271,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
   if (plan.crons.length) notice(cronNotice);
   // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
-  const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,planOptions).secrets;
+  const declaredSecrets = retiredSecrets.length ? ownerPlan(target,declaration,artifact,planOptions).secrets : plan.secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
   if (!state.receipt && !ownerEmailField && plan.send_email?.[0]?.allowed_destination_addresses) ownerEmailField = await directOwnerEmailField(root);

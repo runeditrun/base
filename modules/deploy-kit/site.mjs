@@ -1,6 +1,6 @@
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { assert, hash, resourceName } from './validation.mjs';
+import { assert, hash, resourceName, validCompatibilityDate } from './validation.mjs';
 import { ownerWorkerName } from './owner.mjs';
 import { uploadAssets, workerOrigin } from './worker.mjs';
 import { readinessWindow, readinessAPI } from './readiness-window.mjs';
@@ -63,7 +63,7 @@ export function siteWorkerName(project, environment) {
 /** Everything a site deploy will do, with no provider request. */
 export function sitePlan({ project, environment, compatibilityDate, declaration, assets, runtime }) {
   const { domain } = siteDeclaration(declaration);
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(compatibilityDate ?? ''), 'invalid-plan');
+  assert(validCompatibilityDate(compatibilityDate), 'invalid-plan');
   assert(typeof assets === 'string' && assets.startsWith('/'), 'invalid-site-assets');
   runtime = siteRuntime(runtime);
   return { version: 1, worker: siteWorkerName(project, environment), appWorker: ownerWorkerName(project, environment), module: SITE_MODULE, assets, compatibilityDate,

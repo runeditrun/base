@@ -1,4 +1,7 @@
-import { assert, bindingNames, validCompatibilityDate, validateSecretFields } from './validation.mjs';
+import { assert, bindingNames, identifier, validCompatibilityDate, validateSecretFields, validateVariables } from './validation.mjs';
+import { importDoor, ownerPairingSettings } from './pairing-inputs.mjs';
+import { deployProductDirectory } from '../../cli/deploy-product.mjs';
+import { deployGuide } from '../../cli/deploy-needs.mjs';
 import { ingressBindings } from './container-config.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
 
@@ -26,7 +29,7 @@ export function ownerPlatforms({platforms = ['workers']}) {
 
 function validateContainer(config) {
   assert(record(config) && Object.keys(config).every(key => ['engine','cacheContract','runner','hostVariables','ingress'].includes(key))
-    && ['node','workerd'].includes(config.engine), 'invalid-container');
+    && (config.engine === undefined || ['node','workerd'].includes(config.engine)), 'invalid-container');
   if (config.ingress !== undefined) ingressBindings(config.ingress);
   assert(config.hostVariables === undefined || Array.isArray(config.hostVariables) && config.hostVariables.every(settingName), 'invalid-container-host-variables');
   assert(config.cacheContract === undefined || config.cacheContract === 'lamp-retained-v1', 'invalid-container-cache');
@@ -40,7 +43,7 @@ function validateContainer(config) {
 
 // Check the fields as written, including entries later replaced by public
 // defaults, domain mail, installed pairing settings or retired secrets.
-export function validateOwnerFields(declaration, {retiredSecrets = false} = {}) {
+export function validateOwnerFields(declaration) {
   assert(record(declaration) && declaration.version === 1 && Object.keys(declaration).every(key => declarationKeys.includes(key)), 'invalid-owner-declaration');
   const {compatibilityDate, compatibilityFlags, publicSettings, vars, crons, workersDev} = declaration;
   assert(validCompatibilityDate(compatibilityDate), 'invalid-owner-declaration');
@@ -58,8 +61,23 @@ export function validateOwnerFields(declaration, {retiredSecrets = false} = {}) 
   for (const {verifyStandIn} of secrets) {
     assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in');
   }
+  deployProductDirectory(declaration);
+  deployGuide(declaration);
   ownerPlatforms(declaration);
-  turnstileNeed(declaration, {declared:!retiredSecrets});
+  turnstileNeed(declaration);
   if (declaration.container !== undefined) validateContainer(declaration.container);
   return bindingNames(declaration);
+}
+
+/** Check the written variables before a public default or owner pairing can replace one. */
+export function validateOwnerVariables(declaration, bindings, defaults) {
+  const { originVar, vars } = declaration;
+  if (originVar !== undefined) {
+    assert(identifier(originVar) && originVar !== importDoor && !bindings.has(originVar)
+      && !Object.hasOwn(vars ?? {}, originVar), 'invalid-owner-origin-variable');
+  }
+  for (const name of [...Object.keys(defaults), ...ownerPairingSettings]) {
+    if (bindings.get(name) === 'secret') bindings.delete(name);
+  }
+  validateVariables(vars, bindings);
 }

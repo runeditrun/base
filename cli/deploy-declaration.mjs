@@ -31,7 +31,7 @@ async function checked(source, path, environment, localOnlyKeys) {
   if (error.message === 'local-only-binding') throw refuse(`${path} names the local-only key ${error.resource.slice('binding:'.length)} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
   const target = targetError(error);
   if (target) throw invalid(`${target} Nothing was uploaded.`);
-  const rule = /^[a-z][a-z-]+$/.test(error.message) ? ` ${error.message}` : '';
+  const rule = /^[a-z][a-z0-9-]+$/.test(error.message) ? ` ${error.message}` : '';
   throw invalid(`Malformed owner-account deploy declaration in ${path}.${rule}${error.resource ? ' (' + error.resource + ')' : ''}${error.detail ? ' ' + error.detail : ''}`);
  }
 }
@@ -47,10 +47,10 @@ function looksLikeDeclaration(source) {
   try { parseJsonc(source, path => { if (path.length === 1) keys.add(path[0]); }); } catch {}
  }
  return keys.has('compatibilityDate') && (keys.has('project') || keys.has('version')) ||
-  keys.has('project') && keys.has('version') && ['d1','r2','queues','durableObjects','originVar','secrets'].some(key => keys.has(key));
+  keys.has('project') && keys.has('version') && ['d1','r2','kv','services','queues','durableObjects','originVar','secrets'].some(key => keys.has(key));
 }
 
-export async function declarationFor(root, adapter, {environment} = {}) {
+export async function declarationFor(root, adapter = {}, {environment} = {}) {
  const explicit = adapter.deployDeclaration ?? adapter.deploy?.declaration;
  if (explicit !== undefined) return readDeployDeclaration(root, explicit, {environment, localOnlyKeys:adapter.localOnlyKeys});
  const paths = (await readdir(root)).filter(path => path.endsWith('.json') && path !== adapter.site?.declaration);
