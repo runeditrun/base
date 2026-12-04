@@ -37,13 +37,10 @@ function change(args) {
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
   const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
   const {args,state} = await setup(t,legacy);
-  const previous = Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`]));
+  const previous = {...Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`])),RER_IMPORT_DOOR:'off'};
   await ownerDeploy({...args,env:previous});
 
-  // Changing only the door switch keeps the trust group.
   const setPairing = env => ({...args,env,plan:ownerPlan(args.target,declaration,args.artifact,{env})});
-  await ownerDeploy(setPairing({RER_IMPORT_DOOR:'off'}));
-  assert.ok(state.secrets.some(({name}) => name === 'RER_BUSINESS_TRUST'));
 
   // A replacement claim ring omits the old Business settings trust.
   const replacement = {
@@ -54,6 +51,17 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   };
   const deployment = setPairing(replacement);
   await ownerDeploy(deployment);
+  assert.deepEqual(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR'),{name:'RER_IMPORT_DOOR',value:'off'});
+  assert.ok(!state.settings.bindings.some(({name}) => name === 'RER_BUSINESS_TRUST'));
+
+  // The switch can be changed explicitly, and its new plain binding survives
+  // subsequent deployments that leave the switch out of their local settings.
+  const switchSetting = text => state.settings.bindings.some(binding => binding.name === 'RER_IMPORT_DOOR' && binding.type === 'plain_text' && binding.text === text);
+  await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'on'}));
+  assert.ok(switchSetting('on'));
+  await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'off'}));
+  assert.ok(switchSetting('off'));
+  assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
   for (const [name,text] of Object.entries(replacement)) {
     assert.deepEqual(state.settings.bindings.find(binding => binding.name === name),{type:'plain_text',name,text});
@@ -65,6 +73,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   state.secrets.push({name:'RER_BUSINESS_TRUST',value:previous.RER_BUSINESS_TRUST});
   state.settings.bindings.push({name:'RER_BUSINESS_TRUST',type:'secret_text'});
   assert.equal((await ownerDeploy(deployment)).receipt.changed,true);
+  assert.ok(switchSetting('off'));
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
 
   const bytes = await readFile(args.statePath), writes = state.writes.length;
