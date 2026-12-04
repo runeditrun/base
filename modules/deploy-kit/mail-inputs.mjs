@@ -19,11 +19,12 @@ const present = value => typeof value === 'string' && Boolean(value.trim());
  * SENDGRID_API_KEY) takes the name as given when only that one is supplied. Returns the same object when nothing changes. */
 export function withMailInputs(declaration, env) {
  if (!declaration || typeof declaration !== 'object' || declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return declaration;
+ const committedDomain = declaration.send_email !== undefined;
  declaration = withDomainMailInput(declaration, env);
  const secrets = declaration.secrets ?? [], vars = declaration.vars && typeof declaration.vars === 'object' ? declaration.vars : {};
  // A mail.domain answer declares its public settings with the binding. Upload these as variables in
  // the same version as EMAIL, replacing any previously held settings with the same names.
- if (declaration.send_email !== undefined) {
+ if (committedDomain || declaration.send_email !== undefined) {
   const domainSettings = ['MAIL_PROVIDER', 'MAIL_FROM'];
   return {
    ...declaration,

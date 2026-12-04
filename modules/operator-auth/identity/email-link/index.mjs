@@ -91,34 +91,37 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (proof && emailAllowed(proof.email, config.allowList) && !await store.requiredProvider(proof.email)) return proof;
     return null;
   }
+  async function issueMagicLink(request, { email: raw, returnTo }, ownerOnly) {
+    requirePost(request, config);
+    const email = normalizeEmail(raw);
+    await limit(request, email, 'magic');
+    // Configuration failure is uniform for all addresses; unknown addresses
+    // otherwise have the same successful public response as admitted ones.
+    if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
+    // A domain rule is said for the whole domain, whoever asks.
+    const required = await store.requiredProvider(email);
+    const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
+    const operator = ownerOnly ? await store.owner?.() : await store.byEmail(email);
+    if (ownerOnly && (!operator || operator.email !== email || !(operator.owner || operator.role === 'owner'))) return accepted;
+    if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
+      const token = await newToken('magic', safeReturnTo(returnTo));
+      if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
+        await sendLink(email, token, () => deferred.revoke(token.hash));
+      }
+      return accepted;
+    }
+    if (!isActiveOperator(operator, config.allowList)) return accepted;
+    if (required && !operator.owner && operator.role !== 'owner') return accepted;
+    if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
+    const token = await newToken('magic', safeReturnTo(returnTo));
+    const { token: _secret, ...record } = token;
+    if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
+    return accepted;
+  }
   return {
     limit, newToken, sendLink, requireFreshProof,
-    async requestMagicLink(request, { email: raw, returnTo }) {
-      requirePost(request, config);
-      const email = normalizeEmail(raw);
-      await limit(request, email, 'magic');
-      // Configuration failure is uniform for all addresses; unknown addresses
-      // otherwise have the same successful public response as admitted ones.
-      if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
-      // A domain rule is said for the whole domain, whoever asks.
-      const required = await store.requiredProvider(email);
-      const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
-      const operator = await store.byEmail(email);
-      if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
-        const token = await newToken('magic', safeReturnTo(returnTo));
-        if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
-          await sendLink(email, token, () => deferred.revoke(token.hash));
-        }
-        return accepted;
-      }
-      if (!isActiveOperator(operator, config.allowList)) return accepted;
-      if (required && !operator.owner && operator.role !== 'owner') return accepted;
-      if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
-      const token = await newToken('magic', safeReturnTo(returnTo));
-      const { token: _secret, ...record } = token;
-      if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
-      return accepted;
-    },
+    requestMagicLink: (request, input) => issueMagicLink(request, input, false),
+    requestOwnerMagicLink: (request, input) => issueMagicLink(request, input, true),
     async previewLink(request, token) {
       requireOrigin(request, config);
       if (!['GET', 'HEAD'].includes(request.method)) deny('method_not_allowed', 405);

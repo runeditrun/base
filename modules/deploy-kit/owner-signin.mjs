@@ -5,6 +5,24 @@ import { literal } from './migration-ledger.mjs';
 import { assertSettledReceipt, checkWorkerIdentity, readOwnerState, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { OWNER_SIGNIN_PATH, OWNER_SIGNIN_SECONDS, ownerSigninDigest } from '../operator-auth/owner-signin-grant.mjs';
 
+const activeOwner = `FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id WHERE o.role='owner' AND o.status='active'
+    ORDER BY b.claim_id IS NULL, o.created_at, o.id LIMIT 1`;
+
+// The currently claimed mailbox can change after bootstrap. Read only from the
+// recorded Worker's auth database; never mint a sign-in grant for preflight.
+export async function claimedOwnerEmail(api, state) {
+  const databases = [];
+  for (const { id, status } of Object.values(state.owned.d1)) {
+    if (status !== 'created' || !id) continue;
+    const [tables] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name='oa_bootstrap'");
+    if (tables.results.length) databases.push(id);
+  }
+  if (!databases.length) return;
+  assert(databases.length === 1, 'owner-signin-ambiguous');
+  const [owners] = await query(api, databases[0], `SELECT o.email ${activeOwner}`);
+  return owners.results[0]?.email;
+}
+
 /** `rer signin`: with the same Cloudflare credentials that deployed this Worker, write a
  * one-time grant for the claimed owner into the deployment's own auth D1 and return the
  * link. Only the token's SHA-256 reaches the database; the token itself exists only in
@@ -38,8 +56,7 @@ async function signinLocked({api,target,statePath,clock,notice}) {
   // The recorded owner: the claimed (bootstrap) owner first, as operator-auth's own owner() reads it.
   await query(api, database, `INSERT INTO oa_owner_signins(id,token_hash,operator_id,operator_version,created_at,expires_at)
     SELECT ${literal(id)},${literal(await ownerSigninDigest(token))},o.id,o.version,${now},${now + OWNER_SIGNIN_SECONDS * 1000}
-    FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id WHERE o.role='owner' AND o.status='active'
-    ORDER BY b.claim_id IS NULL, o.created_at, o.id LIMIT 1`);
+    ${activeOwner}`);
   const [owner] = (await query(api, database, `SELECT o.email FROM oa_owner_signins g JOIN oa_operators o ON o.id=g.operator_id WHERE g.id=${literal(id)}`))[0].results;
   assert(owner, 'owner-not-claimed');
   // A deployment on a custom domain records the origin it serves; the account's workers.dev one is the fallback.

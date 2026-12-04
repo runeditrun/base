@@ -226,7 +226,7 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  };
  const sent = await mail();
  assert.equal(sent.error, undefined);
- assert.deepEqual([sent.result.status, sent.result.owner, asked[0].url], [202, 'owner@example.com', `${origin}/auth/magic-link`]);
+ assert.deepEqual([sent.result.status, sent.result.owner, asked[0].url], [202, 'owner@example.com', `${origin}/auth/owner-magic-link`]);
  assert.match(sent.lines.join('\n'), /answered 202: accepted/);
  const [message] = await tool.mails();
  assert.deepEqual(message.to, ['owner@example.com']);

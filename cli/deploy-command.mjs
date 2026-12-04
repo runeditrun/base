@@ -91,7 +91,7 @@ export async function hostedDeployNeeds(project) {
  if (typeof adapter?.deploy !== 'function') return [];
  const { path, value } = await declarationFor(root, adapter);
  const options = { dryRun: true }, settings = adapter.hooks?.secrets ?? adapter.settings;
- const { env } = await deployEnvironment({ root, options, declaration: value, setupManifest, settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+ const { env } = await deployEnvironment({ root, options, declaration: value, setupManifest, adapter, settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
  // An owner deploy binds Base's mail inputs the owner gives, listed in the declaration or not (mail-inputs.mjs).
  const declaration = adapter.deploy.managesHostedOwner ? withMailInputs(value, env) : value;
  // A seed that signs its owner in without mail accepts MAIL_PROVIDER=none. A seed that declares the relay's four
@@ -150,12 +150,12 @@ async function deployScoped(context) {
  await enforceDeployPolicy({ ...context, declaration, declarationPath: path, settings });
  // Required secrets have been checked; retain the production sign-in guidance.
  const dryRun = async (result, ownerInput, { planned = true } = {}) => {
-  const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+  const production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
   const plan = result?.plan ?? (!planned ? undefined : (await owner(['local-plan', '--declaration', path, '--environment', options.environment ?? 'production', ...await deployProductArguments(root, deployProductDirectory(declaration))], production.env, { cwd: root, localOnlyKeys })).plan);
   result = { ...result, dryRun: true, deployed: false, providerChecked: false, plan };
   // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
   const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
-  const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
+  const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options, answerInput }) ?? {};
   const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
   const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
   // This build was of the working tree; a real deploy publishes the last commit only.
@@ -196,17 +196,17 @@ async function deployScoped(context) {
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
  if (adapter.deploy.managesHostedOwner) {
   if (!options.dryRun) return runHook(context);
-  const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+  const { env } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
   const ownerInput = await deployOwnerInput({ ...context, declaration, env });
   const result = await runHook({ ...context, input: ownerInput.input });
   return dryRun(result, ownerInput);
  }
  const productDirectory = deployProductDirectory(declaration);
- const production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
- const { mailOff } = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options }) ?? {};
+ const production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
+ const { mailOff } = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options, answerInput }) ?? {};
  const sourceSha = options.dryRun ? undefined : committedSource(root, options);
  const ownerInput = await deployOwnerInput({ ...context, declaration, env: production.env });
- const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+ const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
  if (ownerInput.displayName !== undefined) env[adapter.input?.names?.name ?? 'displayName'] = ownerInput.displayName;
  const { createRedaction } = await shared('redaction.mjs');
  const redaction = createRedaction();
@@ -234,7 +234,7 @@ async function deployScoped(context) {
    const state = await inspect(origin);
    if (state?.origin && origin && state.origin !== origin) throw new Error('owner-claim-origin-mismatch');
    const signin = state ? () => command('signin', []) : deployed?.ownerSignin;
-   linkResult = await linkDependencies?.(state?.origin ?? origin, token, signin);
+   linkResult = await linkDependencies?.(state?.origin ?? origin, token, signin, declaration, env);
    linked = true;
   }
   return linkResult;

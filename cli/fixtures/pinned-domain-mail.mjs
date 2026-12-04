@@ -11,30 +11,49 @@ import { deployProviderFixture } from './deploy-provider.mjs';
 
 // Exercise the packaged launcher with the actual released hook and no API key for mail.
 export async function checkPinnedDomainMail(t, bindings, sender) {
- const f = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [] });
+ const f = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], d1: [{ binding: 'DB' }] });
  const bundle = await mkdtemp(join(tmpdir(), 'rer-domain-launcher-'));
  t.after(() => rm(bundle, { recursive: true, force: true }));
  const archive = await buildPackage(resolve(import.meta.dirname, '../..'), bundle);
- execFileSync('tar', ['-xzf', archive, '-C', bundle]);
+ const runPackaged = async args => {
+  // bin/rer.mjs is a process entry point. Each invocation gets a fresh module
+  // tree so its top-level dispatcher runs again, with fetch still at the fake edge.
+  const installation = await mkdtemp(join(bundle, 'invocation-'));
+  execFileSync('tar', ['-xzf', archive, '-C', installation]);
+  const argv = process.argv, cwd = process.cwd(), pwd = process.env.PWD, exitCode = process.exitCode;
+  try {
+   const { main } = await import(pathToFileURL(join(installation, 'package/global/main.mjs')));
+   await main([...args, '--cwd', f.root, '--json']);
+   assert.equal(process.exitCode, 0);
+  } finally { process.argv = argv; process.chdir(cwd); process.env.PWD = pwd; process.exitCode = exitCode; }
+ };
  const pin = dirname(fileURLToPath(import.meta.resolve('rer-domain-pin/package.json')));
  await mkdir(join(f.root, 'node_modules/@runeditrun'), { recursive: true });
  await symlink(pin, join(f.root, 'node_modules/@runeditrun/rer'));
  const manifest = join(f.root, 'package.json');
  await writeFile(manifest, JSON.stringify({ ...JSON.parse(await readFile(manifest)), devDependencies: { '@runeditrun/rer': '0.2.190' } }));
+ const setup = { schema: 1, title: 'Fixture', groups: [], fields: [{ name: 'IDENTITY_PROVIDER', kind: 'url', label: 'Identity provider', required: false }],
+  steps: [{ type: 'extension', id: 'workspace' }], dependencies: [{ interface: 'oidc-provider@1', optional: true, cardinality: 1,
+   address: 'IDENTITY_PROVIDER', paths: ['/auth/oidc/auth/callback', '/auth/oidc/auth/logout'] }] };
+ await writeFile(join(f.root, 'rer-setup.json'), JSON.stringify(setup));
+ execFileSync('git', ['add', 'rer-setup.json'], { cwd: f.root });
  await writeFile(join(f.root, 'adapter.mjs'), `import { ownerDeploy } from '@runeditrun/rer/deploy';
  import { appendFile } from 'node:fs/promises';
- const lifecycle = { run: root => appendFile(root + '/dist/builds', 'build\\n'), settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ const lifecycle = { setup: { manifestFile: 'rer-setup.json' }, run: root => appendFile(root + '/dist/builds', 'build\\n'), settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
  export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };`);
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'Use released built-in hook'], { cwd: f.root });
  const envFile = join(f.root, 'deploy.env');
  const answer = `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${sender}\nMAIL_SEND_EMAIL=${JSON.stringify(bindings)}\n`;
  await writeFile(envFile, answer, { mode: 0o600 });
- const argv = process.argv, cwd = process.cwd(), exitCode = process.exitCode;
- try {
-  const { main } = await import(pathToFileURL(join(bundle, 'package/global/main.mjs')));
-  await main(['deploy', '--cwd', f.root, '--env-file', 'deploy.env', '--json']);
-  assert.equal(process.exitCode, 0);
- } finally { process.argv = argv; process.chdir(cwd); process.exitCode = exitCode; }
+ const ownerEmail = 'owner@workspace.example';
+ delete process.env.OWNER_EMAIL;
+ assert.equal(await f.run('--env-file', 'deploy.env'), 4, 'an unresolved first owner needs SSO or an unrestricted destination');
+ process.env.OWNER_EMAIL = 'elsewhere@workspace.example';
+ assert.equal(await f.run('--env-file', 'deploy.env'), 4, 'the default owner field applies without an owner-claim step');
+ assert.equal(f.provider.state.writes.length, 0);
+ await assert.rejects(readFile(join(f.root, 'dist/builds')), { code: 'ENOENT' });
+ process.env.OWNER_EMAIL = ownerEmail;
+ await runPackaged(['deploy', '--env-file', 'deploy.env']);
  const bound = () => f.provider.state.settings.bindings.filter(item => ['EMAIL','MAIL_PROVIDER','MAIL_FROM'].includes(item.name));
  const expected = [
   { type: 'plain_text', name: 'MAIL_PROVIDER', text: 'cloudflare' },
@@ -42,21 +61,80 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
   { type: 'send_email', ...bindings[0] },
  ];
  assert.deepEqual(bound(), expected);
- const writes = f.provider.state.writes.length;
  const buildLog = () => readFile(join(f.root, 'dist/builds'), 'utf8');
- const builds = await buildLog();
- assert.equal(await f.run(), 4, 'an omitted choice cannot switch to the automatic relay or mail off');
- assert.equal(await buildLog(), builds);
- const direct = env => owner(['deploy', '--environment', 'production', '--declaration', 'deploy.json'], env, { cwd: f.root });
- await assert.rejects(direct(process.env), /already has an EMAIL binding/);
- await assert.rejects(direct({ ...process.env, MAIL_PROVIDER: 'cloudflare', MAIL_FROM: sender }), /already has an EMAIL binding/);
+ const kit = (verb, env, ...args) => owner([verb, '--environment', 'production', '--declaration', 'deploy.json', ...args], env, { cwd: f.root });
+ const db = f.provider.state.databases[0].db;
+ db.exec("CREATE TABLE oa_operators(id TEXT, role TEXT, status TEXT, email TEXT, created_at INTEGER); CREATE TABLE oa_bootstrap(claim_id TEXT)");
+ db.prepare("INSERT INTO oa_operators VALUES('owner','owner','active',?,2)").run(ownerEmail);
+ db.exec("INSERT INTO oa_bootstrap VALUES('owner')");
+ await kit('record-owner', process.env, '--outcome', 'claimed');
+ delete process.env.OWNER_EMAIL;
+ let writes = f.provider.state.writes.length;
+ assert.equal(await f.run(), 0, 'credentials alone keep the domain grant and resolve the claimed owner');
+ await kit('deploy', process.env);
+ assert.deepEqual(bound(), expected);
  assert.equal(f.provider.state.writes.length, writes);
- assert.deepEqual(bound(), expected);
- await checkDomainOwnerSignin(f.root, bound(), 'owner@workspace.example');
- assert.equal(await f.run('--env-file','deploy.env'), 0, 'retry with the same answer');
- assert.deepEqual(bound(), expected);
+ await assert.rejects(kit('deploy', { ...process.env, MAIL_PROVIDER: 'cloudflare', MAIL_FROM: sender }), /already has an EMAIL binding/);
+ await checkDomainOwnerSignin(f.root, bound(), ownerEmail, runPackaged);
+
+ // Even a matching local owner cannot stand in for a changed live owner.
+ const changedOwner = 'changed@workspace.example';
+ db.prepare("UPDATE oa_operators SET email=? WHERE id='owner'").run(changedOwner);
+ process.env.OWNER_EMAIL = ownerEmail;
+ const beforeRefusal = await buildLog();
+ assert.equal(await f.run('--env-file', 'deploy.env'), 4);
+ assert.equal(await buildLog(), beforeRefusal);
+ assert.equal(f.provider.state.writes.length, writes);
+ // An SSO selection from this deployment's answers is checked against the hosted link.
+ const issuer = 'https://sso.workspace.example';
+ await writeFile(join(f.root, 'sso.json'), JSON.stringify({ IDENTITY_PROVIDER: issuer }), { mode: 0o600 });
+ const savedFetch = globalThis.fetch;
+ let statusChecks = 0;
+ try {
+  globalThis.fetch = (url, init) => {
+   if (new URL(url).pathname !== '/auth/dependencies/status') return savedFetch(url, init);
+   statusChecks++;
+   return Response.json({ links: [{ interface: 'oidc-provider@1', issuer, linked: true }] });
+  };
+  assert.equal(await f.run('--env-file', 'deploy.env', '--answers', 'sso.json'), 0);
+ } finally { globalThis.fetch = savedFetch; }
+ assert.equal(statusChecks, 1);
+ const afterSsoBuild = await buildLog();
+ db.prepare("UPDATE oa_operators SET email=? WHERE id='owner'").run(ownerEmail);
+
+ const declarationPath = join(f.root, 'deploy.json');
+ const declaration = JSON.parse(await readFile(declarationPath));
+ const commitGrant = async grant => {
+  await writeFile(declarationPath, JSON.stringify({ ...declaration, vars: { MAIL_PROVIDER: 'cloudflare', MAIL_FROM: sender }, send_email: [grant] }));
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'Change committed grant'], { cwd: f.root });
+ };
+ const grant = bindings[0];
+ const broadSender = { ...grant, allowed_sender_addresses: [...grant.allowed_sender_addresses, 'extra@workspace.example'] };
+ const { allowed_destination_addresses, ...allDestinations } = grant;
+ for (const wider of [broadSender, { ...grant, allowed_destination_addresses: [...allowed_destination_addresses, changedOwner] }, allDestinations]) {
+  await commitGrant(wider);
+  assert.equal(await f.run(), 4, 'source alone cannot broaden either side of the live grant');
+  await assert.rejects(kit('deploy', process.env), /new EMAIL sending authority/);
+  assert.equal(await buildLog(), afterSsoBuild);
+  assert.deepEqual(bound(), expected);
+  assert.equal(f.provider.state.writes.length, writes);
+ }
+ await writeFile(envFile, answer.replace(JSON.stringify(bindings), JSON.stringify([allDestinations])));
+ assert.equal(await f.run('--env-file', 'deploy.env'), 0, 'a fresh complete answer authorizes the wider grant');
+ assert.deepEqual(bound().find(row => row.name === 'EMAIL'), { type: 'send_email', ...allDestinations });
+
  await writeFile(envFile, 'MAIL_PROVIDER=none\n');
- assert.equal(await f.run('--env-file','deploy.env'), 0, 'the owner can explicitly switch mail off');
- assert.ok(!bound().some(item => item.name === 'EMAIL'));
- assert.equal(f.provider.state.secrets.find(item => item.name === 'MAIL_PROVIDER')?.value, 'none');
+ const calls = f.provider.state.calls.length;
+ assert.equal(await f.run('--dry-run', '--env-file', 'deploy.env'), 0);
+ assert.equal(f.provider.state.calls.length, calls);
+ const plan = await kit('local-plan', { MAIL_PROVIDER: 'none' });
+ assert.equal(plan.plan.send_email, undefined);
+ assert.ok(plan.plan.vars.includes('MAIL_PROVIDER'));
+ assert.equal(await f.run('--env-file','deploy.env'), 0, 'explicit off removes a committed grant');
+ assert.ok(!bound().some(item => item.type === 'send_email'));
+ assert.deepEqual(bound().find(item => item.name === 'MAIL_PROVIDER'), { name: 'MAIL_PROVIDER', type: 'plain_text', text: 'none' });
+ writes = f.provider.state.writes.length;
+ f.provider.state.settings.bindings.push({ type: 'send_email', ...allDestinations });
+ await assert.rejects(kit('health', { ...process.env, MAIL_PROVIDER: 'none' }), /binding-readback-mismatch/);
+ assert.equal(f.provider.state.writes.length, writes);
 }
