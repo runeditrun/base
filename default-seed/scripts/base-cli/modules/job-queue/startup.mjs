@@ -30,7 +30,11 @@ export function supervisorStartup(child, socket, label, signal, report) {
     const timedOut = () => finish({ reason: performance.now() >= limit ? 'startup deadline exceeded' : 'startup stopped making progress' });
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(timedOut, Math.min(PHASE_TIMEOUT_MS, Math.max(1, Math.ceil(limit - performance.now()))));
+      // Before Node enters the child it cannot announce a phase. Give exec and
+      // module loading the remaining startup budget, while still reporting a
+      // slow launch. Once the child speaks, each identity step must progress.
+      const remaining = Math.max(1, Math.ceil(limit - performance.now()));
+      timer = setTimeout(timedOut, seen.size ? Math.min(PHASE_TIMEOUT_MS, remaining) : remaining);
     };
     const advance = next => {
       seen.add(next);

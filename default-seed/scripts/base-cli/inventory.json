@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g237a9ba0",
+  "cliVersion": "0.2.192-dev.g11679e0b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4499,7 +4499,7 @@
     },
     "modules/job-queue/startup.mjs": {
       "source": "modules/job-queue/startup.mjs",
-      "sha256": "4c404a57e6aa2bc23867bdcf2de41c2b33397e09c35714f267e0988d8ad9794f"
+      "sha256": "8a28de45e622807fa3177d1869929e29507edb24805ff583529371ac7137abcc"
     },
     "modules/job-queue/storage.mjs": {
       "source": "modules/job-queue/storage.mjs",
