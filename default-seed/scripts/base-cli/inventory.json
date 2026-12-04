@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g1c60e6cf",
+  "cliVersion": "0.2.190-dev.g0bbe5410",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3243,11 +3243,11 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "160d79c9ae84609d595ddfdcb8476f268ed4c189d4a2e25e1f49ee4858cd4765"
+      "sha256": "72f4a2dd7cc919ae2e4a811b13f4f6b8a407734d2813a4eaf9aa152a37d81a95"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
-      "sha256": "232a38c1529e08537d7553c6057b53737086097605e0120c628197cb493fdd5b"
+      "sha256": "78771be9405ed1052fe7d513c85bc04434cd493bb40fc15298c835836f61e54d"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
