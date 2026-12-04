@@ -58,6 +58,10 @@ export async function businessMcpAccessChecks(business, run) {
  const result = (await bridge('tools/call', grant)).result;
  assert.deepEqual(result.structuredContent, meta);
  assert.deepEqual(result.content.map(part => [part.type, JSON.parse(part.text)]), [['text', meta]]);
+ delete meta.consent_expires_at;
+ const lasting = (await bridge('tools/call', grant)).result;
+ assert.deepEqual(lasting.structuredContent, meta);
+ assert.deepEqual(lasting.content.map(part => [part.type, JSON.parse(part.text)]), [['text', meta]]);
  legacy = true;
  assert.match((await bridge('tools/call', grant)).error.message, /credential-bearing/);
  const denied = await run(['call', 'app.access', '--args', JSON.stringify(args), '--json']);

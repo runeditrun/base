@@ -44,12 +44,14 @@ export function appGrants(options, issue, privateValues) {
    const request = { business_id: state.businessId, seed, installation_id: meta.installation_id, resource: meta.resource, scopes, consent_id: meta.consent_id };
    const grant = await issue(request);
    const expiry = Date.parse(grant?.expires_at);
+   const now = Date.now();
    if (!grant || grant.business_id !== request.business_id || grant.seed !== seed || grant.scope !== scopes.join(' ')
     || grant.installation_id !== request.installation_id || grant.resource !== request.resource || grant.consent_id !== request.consent_id
     || typeof grant.token_id !== 'string' || !uuid.test(grant.token_id) || grant.token_type !== 'Bearer'
     || typeof grant.access_token !== 'string' || !/^[A-Za-z0-9._~+/-]+=*$/.test(grant.access_token)
     || !Number.isInteger(grant.expires_in) || grant.expires_in < 1 || grant.expires_in > 300
-    || !(expiry > Date.now()) || expiry > Date.now() + grant.expires_in * 1000 || expiry > Date.parse(meta.consent_expires_at)) {
+    || !(expiry > now) || expiry > now + grant.expires_in * 1000
+    || Object.hasOwn(meta, 'consent_expires_at') && expiry > Date.parse(meta.consent_expires_at)) {
     throw Error('Business returned invalid access for the paired app.');
    }
    pinned ??= { seed, installation: grant.installation_id, resource: grant.resource };

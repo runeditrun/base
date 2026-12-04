@@ -26,6 +26,8 @@ function mcpResource(value) {
 
 function metadata(value, businessId, args) {
  const scopes = args?.scopes;
+ const hasConsentExpiry = value != null && Object.hasOwn(value, 'consent_expires_at');
+ const consentExpiresAt = value?.consent_expires_at;
  if (value?.status !== 'broker_required' || value.business_id !== businessId
   || typeof args?.seed !== 'string' || !seedName.test(args.seed) || value.seed !== args.seed
   || typeof value.installation_id !== 'string' || !installationId.test(value.installation_id)
@@ -34,10 +36,10 @@ function metadata(value, businessId, args) {
   || !scopes.every(s => typeof s === 'string' && scopeName.test(s))
   || !Array.isArray(value.scopes) || value.scopes.length !== scopes.length || !scopes.every((s, i) => value.scopes[i] === s)
   || !mcpResource(value.resource) || typeof value.consent_id !== 'string' || !uuid.test(value.consent_id)
-  || !(Date.parse(value.consent_expires_at) > Date.now())
-  || new Date(value.consent_expires_at).toISOString() !== value.consent_expires_at) throw Error('Business returned invalid access metadata for the paired app.');
+  || hasConsentExpiry && (typeof consentExpiresAt !== 'string' || !(Date.parse(consentExpiresAt) > Date.now())
+   || new Date(consentExpiresAt).toISOString() !== consentExpiresAt)) throw Error('Business returned invalid access metadata for the paired app.');
  return { status: 'broker_required', business_id: businessId, seed: args.seed, installation_id: value.installation_id,
-  resource: value.resource, scopes, consent_id: value.consent_id, consent_expires_at: value.consent_expires_at };
+  resource: value.resource, scopes, consent_id: value.consent_id, ...(hasConsentExpiry ? { consent_expires_at: consentExpiresAt } : {}) };
 }
 
 const readinessReasons = new Set([

@@ -28,7 +28,7 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
  };
  const listing = { tools: [tool], nextCursor: 'page-2' };
  let rejectCurrent = false, refuseHandshake = false, metaOverride, grantOverride, issuerStatus = 201;
- let reflectPrevious = false, signedId;
+ let reflectPrevious = false, consentRevoked = false, signedId;
  const admissions = [];
  const verifier = await seedVerifier(business.origin, installation, 'biz_1');
  const seedDoor = createServer(async (request, response) => {
@@ -83,7 +83,7 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   assert.deepEqual(args.scopes, scopes);
   assert.equal(args.seed, seed);
   const metadata = { status: 'broker_required', business_id: 'biz_1', seed, installation_id: installation, resource,
-   scopes, consent_id: consent, consent_expires_at: new Date(Date.now() + 600_000).toISOString(), ...metaOverride };
+   scopes, consent_id: consent, ...metaOverride };
   return { result: { structuredContent: metadata, content: [{ type: 'text', text: JSON.stringify(metadata) }] } };
  });
  const request = { business_id: 'biz_1', seed, installation_id: installation, resource, scopes, consent_id: consent };
@@ -92,6 +92,7 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   if (bearer !== 'Bearer ' + business.credential) return { status: 401, value: { code: 'device_required' } };
   if (header !== proof) return { status: 403, value: { code: 'app_broker_required', message: marker } };
   assert.deepEqual(args, request);
+  if (consentRevoked) return { status: 403, value: { code: 'app_consent_required' } };
   const seconds = [300, 2, 50][grants.length] ?? 300;
   const grant = {
    ...await verifier.sign(request, seconds, signedId), consent_id: consent,
@@ -137,13 +138,39 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
  assert.deepEqual(denied.error.data, { expired: '[credential]', prior: '[credential]', encoded: '[credential]', current: '[credential]' });
  reflectPrevious = false;
  assert.deepEqual(accesses.slice(1), Array.from({ length: 3 }, () => ({ installation_id: installation, seed, scopes })));
- assert.equal(await app.close(), '');
+ consentRevoked = true;
+ rejectCurrent = true;
+ const beforeRevocation = { calls: calls.length, grants: grants.length };
+ const revoked = await app.rpc('tools/list');
+ assert.match(revoked.error.message, /private app exchange .*403/);
+ assert.equal(calls.length, beforeRevocation.calls + 1, 'the revoked bearer is refused without a replacement seed request');
+ assert.equal(grants.length, beforeRevocation.grants, 'lasting metadata cannot replace revoked consent');
+ consentRevoked = false;
+ assert.equal(await app.close(), revoked.error.message + '\n');
 
+ metaOverride = { consent_expires_at: new Date(Date.now() + 600_000).toISOString() };
  const byId = start(installation);
  assert.equal((await byId.rpc('initialize')).result.serverInfo.name, 'uptime');
  assert.deepEqual(lookups, [{ installation_id: installation }]);
  assert.deepEqual(accesses.at(-1), { installation_id: installation, seed, scopes });
  assert.equal(await byId.close(), '');
+ const beforeInvalidExpiry = { calls: calls.length, grants: grants.length };
+ for (const consent_expires_at of [new Date(Date.now() - 1000).toISOString(), 'invalid', null]) {
+  metaOverride = { consent_expires_at };
+  const invalid = start(seed);
+  const { error } = await invalid.rpc('initialize');
+  assert.equal(error.code, -32000);
+  assert.match(error.message, /invalid access metadata/);
+  await invalid.close();
+ }
+ assert.equal(grants.length, beforeInvalidExpiry.grants, 'invalid consent expiry is refused before the private exchange');
+ assert.equal(calls.length, beforeInvalidExpiry.calls);
+ metaOverride = { consent_expires_at: new Date(Date.now() + 60_000).toISOString() };
+ const beyondConsent = start(seed);
+ assert.match((await beyondConsent.rpc('initialize')).error.message, /invalid access for the paired app/);
+ assert.equal(calls.length, beforeInvalidExpiry.calls, 'a bearer outliving a timed consent stays at the broker');
+ await beyondConsent.close();
+ metaOverride = undefined;
 
  const unpaired = start('unpaired');
  const refused = await unpaired.rpc('initialize');
