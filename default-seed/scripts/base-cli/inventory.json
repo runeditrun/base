@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gb57a132e",
+  "cliVersion": "0.2.190-dev.gd51e3b6b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -583,7 +583,7 @@
     },
     "cli/business/app-access.mjs": {
       "source": "cli/business/app-access.mjs",
-      "sha256": "995c4915984f100d90a12ec9ef4fba3253c449a995442ff278f75f0d39b3b439"
+      "sha256": "dd94f949db09aabc688a33b184d8a3298db2782492188c2241c519e03f2c3357"
     },
     "cli/business/app-broker-client.mjs": {
       "source": "cli/business/app-broker-client.mjs",
@@ -595,7 +595,7 @@
     },
     "cli/business/app-grants.mjs": {
       "source": "cli/business/app-grants.mjs",
-      "sha256": "f163c767ff942a4c5326aed631b23818106ecc7daf13efbd23fb5aa313bb73cd"
+      "sha256": "fc18cbe365b10148606cdfdffe25fecbfe11d372ad5b4fd9a5da26f3a3f9c246"
     },
     "cli/business/app-mcp.mjs": {
       "source": "cli/business/app-mcp.mjs",
