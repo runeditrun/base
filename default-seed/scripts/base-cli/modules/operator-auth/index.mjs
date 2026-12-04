@@ -3,6 +3,7 @@
 // app and what they may do, dev/ is local only. See README.md.
 export { createOperatorAuth, STEP_UP_ACTIONS } from './service.mjs';
 export { createOwnerMailProofHandler } from './mail-proof-route.mjs';
+export { verifiedOwnerMailboxStatements } from './accounts/owner-mailbox.mjs';
 export { createAuthHandler } from './routes.mjs';
 export { createSignInHandler } from './signin/index.mjs';
 export { AuthError } from './errors.mjs';

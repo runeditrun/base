@@ -27,7 +27,7 @@ import { devAdmitted } from './dev-admission.mjs';
 import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
 import { ownerMailProof } from './mail-proof.mjs';
-import { demoEffectsEnabled } from '../demo/effects.mjs';
+import { verifiedLinkMailbox } from './accounts/owner-mailbox.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
@@ -84,8 +84,7 @@ export function createOperatorAuth(options) {
         const { link } = approval;
         await requireRoute({ email: link.email, role: link.role, status: link.kind === 'invite' ? 'invited' : 'active' });
         const session = await newSession();
-        const verifiedOwnerEmail = !config.local && !demoEffectsEnabled() && link.kind === 'magic' && !link.dev &&
-          link.role === 'owner' && link.email === config.OWNER_EMAIL ? link.email : undefined;
+        const verifiedOwnerEmail = verifiedLinkMailbox(config, link, link.role === 'owner');
         const record = await store.consume(digest, now, session, config.allowList, approval.issuer, null, verifiedOwnerEmail);
         return completed(session, record, record?.returnTo);
       },

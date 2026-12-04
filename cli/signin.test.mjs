@@ -461,12 +461,13 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  // The seed's own Worker at the network edge: Base operator-auth for /auth, its /health and
  // sign-in page, and a small item store that admits only a live admin session.
  const items = new Map(), seen = [];
- let broken = false, proofRequest, published;
+ let broken = false, proofRequest, published, failedPath;
  const fetch = async (input, init = {}) => {
   const url = new URL(input);
   if (url.origin !== origin) return h.fetch(input, init);
   const method = init.method ?? 'GET', cookie = new Headers(init.headers).get('cookie') ?? undefined;
   seen.push(`${method} ${url.pathname}`);
+  if (url.pathname === failedPath) return new Response(null, { status: 500 });
   if (url.pathname === MAIL_PROOF_PATH && method === 'POST') proofRequest = JSON.parse(init.body);
   // Published Workers as smoke meets them: one with no proof route (Balm or Pane today), one whose
   // sender the proof cannot verify, and one with mail off.
@@ -531,6 +532,16 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  // Represent a completed IdP claim from the auth database and exercise the same
  // deployed Worker handler through smoke, with only the mail network edge faked.
  await verifyFixtureOwner(h.db);
+ for (const [path, name, args] of [['/health', 'health', []], ['/signin', 'signed-out entry', []], [undefined, 'company name', ['--company-name', 'Wrong company']]]) {
+  failedPath = path;
+  const before = seen.length;
+  const failure = await run(...args);
+  assert.equal(failure.exit, 1);
+  assert.equal(failure.result.checks.find(check => check.name === name).ok, false);
+  assert.equal(failure.result.checks.at(-1).ran, false);
+  assert.ok(seen.slice(before).every(request => !request.endsWith(MAIL_PROOF_PATH)));
+  assert.deepEqual(await h.app.mails(), []);
+ }
  const mailed = (await run()).result.checks.at(-1);
  assert.deepEqual([mailed.ok, mailed.worker, mailed.versionId, mailed.mode, mailed.providerMessageId], [true, record.receipt.worker, record.receipt.provider.versionId, 'cloudflare', 'fixture']);
  const post = input => h.app.call(MAIL_PROOF_PATH, { method: 'POST', input });
@@ -613,4 +624,6 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  await writeFile(join(h.root, 'node_modules/@runeditrun/rer/package.json'), JSON.stringify({ name: '@runeditrun/rer', version: '0.2.178' }));
  assert.match(await ownEntry(h.root, ['smoke', '--json']) ?? '', /bin\/rer\.mjs$/);
  await proveProductionRelaySmoke(t);
+ const { nativeMailAdoption } = await import('../modules/operator-auth/tests/native/mail-adoption.mjs');
+ await nativeMailAdoption(t);
 });

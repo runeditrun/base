@@ -1,5 +1,6 @@
 import { mintSignin } from './signin.mjs';
-import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
+import { localSmokeSignin } from '../modules/deploy-kit/member-signin.mjs';
+import { SMOKE_AS, shutSmokeAccount } from '../modules/deploy-kit/smoke-account.mjs';
 
 // The session a smoke's signed-in steps run as: rer smoke's own account
 // (smoke@rer.invalid, an admin, never the owner; modules/deploy-kit/smoke-account.mjs),
@@ -10,12 +11,16 @@ import { SMOKE_AS } from '../modules/deploy-kit/smoke-account.mjs';
 // either way the error carries smokeClosed, whether that close was confirmed.
 // close() signs out through /auth/signout, then sets the account inactive with its
 // sessions and unused links revoked, and returns { closed, note }.
-export async function smokeSession(project, options, origin, { fetch = globalThis.fetch, notice = () => {} } = {}) {
+export async function smokeSession(project, options, origin, { fetch = globalThis.fetch, notice = () => {}, local } = {}) {
  const quiet = { human() {} };
  const browser = { origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
  // Another rer command can hold this checkout's deployment record for a while (a deploy, a sign-in):
  // the close waits up to 120 s for it before it gives up.
  const shut = async () => {
+  if (local) {
+   try { return await shutSmokeAccount({ rows: local.rows, clock: Date.now }); }
+   catch { return { closed: false, note: 'could not close the local smoke account' }; }
+  }
   let waited = false;
   for (const deadline = Date.now() + 120000; ;) {
    try { return (await mintSignin(project, { ...options, json: true }, quiet, { fetch, close: true })); }
@@ -30,7 +35,7 @@ export async function smokeSession(project, options, origin, { fetch = globalThi
    }
   }
  };
- const minted = await mintSignin(project, { ...options, as: SMOKE_AS, json: true }, quiet, { fetch, origin });
+ const minted = local ? await localSmokeSignin({ ...local, origin, fetch }) : await mintSignin(project, { ...options, as: SMOKE_AS, json: true }, quiet, { fetch, origin });
  let cookie;
  try {
   const link = new URL(minted.link);

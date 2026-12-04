@@ -1,3 +1,4 @@
+import { verifiedOwnerMailboxStatements } from '../../accounts/owner-mailbox.mjs';
 // A minimal adopter fixture. Its D1 tables/cookies/roles are genuinely native;
 // fake data is confined to this suite. The production module owns identity.
 import { hashToken, opaqueToken } from '../../crypto.mjs';
@@ -8,6 +9,7 @@ import { dependencyAuthority } from './dependencies.mjs';
 export const WORKSPACE = 'workspace-a';
 const SECRET = ['fixture', 'native', 'session', 'secret', '32', 'bytes'].join('-');
 export function fixture(db, now, config = {}) {
+  const ownerMailbox = (person, verifiedEmail) => config.ownerMail ? verifiedOwnerMailboxStatements(db, person, verifiedEmail) : [];
   const query = (sql, ...args) => db.prepare(sql).bind(...args);
   const ownerRole=config.ownerRole??'owner';
   const ownerSelection="FROM people WHERE workspace=? AND role=? AND status='active' ORDER BY id LIMIT 1";
@@ -35,10 +37,11 @@ export function fixture(db, now, config = {}) {
     async findBinding({issuer,subject}) {return personOf(await query('SELECT p.* FROM people p JOIN bindings b ON b.person_id=p.id WHERE issuer=? AND subject=? AND workspace=?',issuer,subject,WORKSPACE).first());},
     async bind() {throw new Error('Use atomic binding and issuance');},
     async issueSession() {throw new Error('Use atomic binding and issuance');},
-    async bindAndIssueSession({person:p,principal,returnTo}) {
+    async bindAndIssueSession({person:p,principal,returnTo,verifiedOwnerEmail}) {
       if (!Number.isSafeInteger(principal.providerGeneration) || principal.providerGeneration < 0) return null;
       const pin=providerPinFence(principal.providerPin);
       return issue(p,'oidc',returnTo,[
+        ...ownerMailbox(p,verifiedOwnerEmail),
         guard('EXISTS(SELECT 1 FROM settings WHERE id=1 AND idp_sign_in=1 AND generation=?)',[principal.providerGeneration]),
         guard(pin.sql,pin.args),
         guard("(?=1 OR NOT EXISTS(SELECT 1 FROM domains WHERE domain=? AND provider!=?))",[Number(p.owner),p.email.split('@')[1],principal.provider??'']),
@@ -77,7 +80,7 @@ export function fixture(db, now, config = {}) {
     },
     async checkCredentialFence(c) {const p=await findById(c.personId);return p?.status==='active' && p.version===c.fence;},
   };
-  const helpers={db,query,guard,personFence,routeFence,actorFence,currentOwnerFence,findById,issue,now,accounts};
+  const helpers={db,query,ownerMailbox,guard,personFence,routeFence,actorFence,currentOwnerFence,findById,issue,now,accounts};
   if(config.bootstrap)accounts.bootstrap=async({email,returnTo})=>{
     const p={id:'native-claimed-owner',email,role:ownerRole,status:'active',version:1,owner:true,displayName:'Owner',createdAt:now()};
     const token=opaqueToken(),id=crypto.randomUUID(),createdAt=now(),expiresAt=createdAt+604800000;

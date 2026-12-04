@@ -23,6 +23,8 @@
       "hosted": true,
       "commands": [
         "pnpm run build",
+        "node scripts/rer.mjs smoke --local recorder",
+        "node scripts/rer.mjs smoke --local none",
         "node tests/e2e/reference-runtime.mjs"
       ]
     }
