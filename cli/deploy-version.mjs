@@ -1,0 +1,70 @@
+import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { committedSource } from './deploy-source.mjs';
+import { hookOrigin, waitForSource } from './deploy-hook.mjs';
+import { hookState } from './deploy-hook-record.mjs';
+import { checkHostedSetup } from './deploy-setup.mjs';
+import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
+import { settingKinds } from './deploy-settings.mjs';
+import { withoutLocalSettings } from './local-env.mjs';
+import { RerError } from './errors.mjs';
+import { shared } from './shared.mjs';
+import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
+import { ownerTargetFailure, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
+
+/* `rer deploy --version-only` and `rer deploy --put-back`: an existing installation changes only
+ * the version that serves it. The deploy hook does the provider work through the kit's
+ * native-version steps (modules/deploy-kit/native-version.mjs), which keep the ownership record.
+ * rer then reads that record back against the serving Worker, waits until /health names the
+ * recorded commit and version, and checks setup and the browser entry pages. No owner claim,
+ * setup token, secret or dependency link runs: the installation already has them. */
+
+export async function versionOnlyDeploy(context) {
+ const { adapter, root, options, store, signal, setupManifest, settings, localOnlyKeys = [], declaration, declarationPath, operationToken } = context;
+ const environment = options.environment ?? 'production';
+ const putBack = Boolean(options.putBack);
+ const again = deployAgain(options);
+ // An update publishes this checkout's last commit; a put-back serves the commit its record names.
+ const sourceSha = putBack ? undefined : committedSource(root, options);
+ const { env } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys });
+ const { createRedaction } = await shared('redaction.mjs');
+ const redaction = createRedaction();
+ for (const value of (await settingKinds({ declaration, setupManifest })).privateValues(env)) { redaction.addSecrets([value]); store.addSecrets?.([value]); }
+ const redact = value => store.redact?.(redaction.redact(value)) ?? redaction.redact(value);
+ let step = putBack ? 'put back the recorded version' : 'update the serving version';
+ try {
+  const saved = { ...process.env };
+  let deployed;
+  try {
+   Object.assign(process.env, env);
+   // The hook builds and uploads by itself: it never sees the checkout's local settings.
+   deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken },
+    () => withDeployProgress(line => store.report(line), () => adapter.deploy({ ...context, input: {} }), putBack ? 'Putting back the recorded application version' : 'Updating the application version'));
+  } finally {
+   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
+   Object.assign(process.env, saved);
+  }
+  const origin = hookOrigin(deployed, again);
+  step = 'verify the deployment record';
+  const record = await hookState(root, environment);
+  const state = await owner(['inspect', '--declaration', declarationPath, '--environment', environment, ...(record ? ['--state', record] : [])], env, { cwd: root, localOnlyKeys, signal });
+  if (state.origin !== origin) throw new Error(`the deploy hook reported ${origin}, but the deployment record names ${state.origin}`);
+  if (deployed.versionId !== undefined && deployed.versionId !== state.versionId) throw new Error(`the deploy hook reported Worker version ${deployed.versionId}, but version ${state.versionId} serves`);
+  if (!putBack && state.sourceSha !== sourceSha) throw new Error(`the deployment record names commit ${state.sourceSha ?? 'none'}, not this checkout's ${sourceSha}`);
+  if (putBack && typeof state.sourceSha !== 'string') throw new Error('the deployment record names no commit for the version that serves');
+  step = 'wait for the serving version';
+  await waitForSource({ origin, sourceSha: state.sourceSha, versionId: state.versionId, again, signal });
+  step = 'verify hosted setup';
+  await checkHostedSetup({ origin, claimed: state.ownerClaim?.outcome, signal });
+  step = 'check browser entry pages';
+  await checkHostedEntry({ origin, paths: await deployEntryPaths({ root, declaration, adapter, setupManifest }), options, signal, redact });
+  const unchanged = deployed.unchanged === true;
+  store.report(`${putBack ? 'Put back' : unchanged ? 'Already serving' : 'Updated'} ${origin}: Worker version ${state.versionId} serves commit ${state.sourceSha.slice(0, 12)}. Routes, custom domains, schedules, queue consumers, secrets, the import setting and the D1 data were kept.${unchanged ? '' : ` To serve the version before it again: ${deployAgain({ ...options, versionOnly: false, putBack: true })}.`}`);
+  return { deployed: true, origin, versionId: state.versionId, sourceSha: state.sourceSha, ...(putBack ? { putBack: true } : { versionOnly: true }), ...(unchanged ? { unchanged } : {}) };
+ } catch (error) {
+  if (error instanceof RerError && step === 'check browser entry pages') throw error;
+  const { commandFailure } = await shared('failures.mjs');
+  if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
+  const refused = providerFailure(error, redact);
+  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `Fix the cause and run ${again} again; it settles what this run recorded.`}`));
+ }
+}
