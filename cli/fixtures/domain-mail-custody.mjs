@@ -56,6 +56,12 @@ export async function checkPendingGrantRecovery(t) {
   {uploads:0, grant:[expanded]}, 'retry must complete the serving grant without another upload');
  assert.equal(recovered.receipt.provider.versionId, serving);
  assert.equal(recovered.pendingUpload, undefined);
+ await writeFile(f.statePath, JSON.stringify(lost));
+ await writeFile(join(f.root,'deploy.env'), 'MAIL_PROVIDER=cloudflare\n');
+ assert.equal(await f.run('--env-file','deploy.env'), 0);
+ assert.deepEqual((await f.read()).receipt.config.send_email,[expanded]);
+ assert.equal(state.versions.length,uploads);
+
 
  // Replay the same lost response with incomplete provider evidence. Even two
  // agreeing readbacks cannot authorize a grant that differs from the fingerprint.
@@ -65,12 +71,23 @@ export async function checkPendingGrantRecovery(t) {
  state.settings.bindings = rewrite(state.settings.bindings);
  state.version.resources.bindings = rewrite(state.version.resources.bindings);
  assert.notEqual(await f.run(), 0);
+ assert.notEqual(await f.run('--env-file','deploy.env'), 0);
  const refused = await f.read();
  assert.deepEqual(refused.receipt, previous);
  assert.equal(refused.pendingUpload.fingerprint, lost.pendingUpload.fingerprint);
  assert.deepEqual(refused.pendingUpload.previous, previous.provider);
  assert.equal(state.version.id, serving);
  assert.equal(state.writes.length, writes);
+ // A complete new answer can supersede the interrupted choice. Interrupt only
+ // routing this time, then use the owner's explicit mail-off selection.
+ const updated = {...expanded, allowed_destination_addresses:[mailbox,'billing@workspace.example']};
+ await writeFile(join(f.root,'deploy.env'), `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${productionSender}\nMAIL_SEND_EMAIL=${JSON.stringify([updated])}\n`);
+ f.provider.fail('GET', /\/workers\/scripts\/[^/]+\/subdomain$/, {status:403});
+ assert.equal(await f.run('--env-file','deploy.env'),1);
+ assert.deepEqual((await f.read()).pendingUpload.domainMail.send_email,[updated]);
+ await writeFile(join(f.root,'deploy.env'), 'MAIL_PROVIDER=none\n');
+ assert.equal(await f.run('--env-file','deploy.env'),0);
+ assert.equal((await f.read()).receipt.config.send_email,undefined);
 }
 
 export async function checkGrantReadback(t, operation) {

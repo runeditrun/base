@@ -1,6 +1,7 @@
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
+import { firstClaimIntent } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
-import { checkDomainMailReplacement, DOMAIN_MAIL_INPUT, mailSetting } from './domain-mail-input.mjs';
+import { checkDomainMailReplacement, choosesMailProvider, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
 import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
@@ -301,18 +302,16 @@ export async function workerSettings(api, worker) {
   try { return await api.request(`/workers/scripts/${worker}/settings`); }
   catch (error) { if (error.status === 404) return null; throw error; }
 }
-/** The fingerprint an upload is about to write, read from its own metadata part. */
-async function uploadFingerprint(body) {
-  const metadata = JSON.parse(await body.get('metadata').text());
-  const fingerprint = deployedFingerprint(metadata);
-  assert(typeof fingerprint === 'string' && fingerprint, 'invalid-upload-metadata');
-  return fingerprint;
-}
 /** Record a secret change's outcome on the receipt: the Worker version it made, and whether
  * its secrets are now retired (a removed declared secret stays out of later plans). */
-export function recordSecretChange(state, current, {bindings, present, mailOff}) {
+export function recordSecretChange(state, current, {bindings, present, mailOff, renewFirstClaim}) {
   if (mailOff !== undefined) state.mailOff = mailOff;
-  state.receipt.provider = {versionId:current.versionId, deploymentId:current.deploymentId, etag:current.etag};
+  const first = state.receipt.firstClaim;
+  if (renewFirstClaim && first && present && bindings.length === 1 && bindings[0] === first.tokenField && sameDeployment(first.provider,state.receipt.provider)) {
+    // The controller can rotate the unspent setup token before retrying bootstrap.
+    first.provider = deploymentIdentity(current);
+  }
+  state.receipt.provider = deploymentIdentity(current);
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
   if (retired.size) state.retiredSecrets = [...retired].sort(); else delete state.retiredSecrets;
@@ -464,7 +463,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -475,10 +474,10 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
     Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   const state = await readOwnerState(statePath, target);
   const save = () => writeOwnerState(statePath, state);
@@ -486,18 +485,24 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
   if (state.pendingSecret) throw unsettledSecret(state);
+  const newMailChoice = !automaticMail && choosesMailProvider(plan, env, providerInput);
   const checkMail = async live => {
-    const pendingMail = matchesPendingUpload(state.pendingUpload, live) ? confirmedPendingMail(state.pendingUpload, live) : undefined;
+    const pendingMail = !newMailChoice && matchesPendingUpload(state.pendingUpload, live) ? confirmedPendingMail(state.pendingUpload, live) : undefined;
     if (state.mailOff && (automaticMail || !providerInput && plan.send_email && !pendingMail)) throw new Error('explicit-mail-off');
     checkDomainMailReplacement(live?.settings, plan, env, automaticMail, {receipt:state.receipt, pendingMail, version:live?.version, restoredDomain, providerInput});
-    await checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin:state.receipt?.origin ?? target.origin, fetch});
+    return checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin:state.receipt?.origin ?? target.origin, fetch});
   };
-  await checkMail(priorWorker);
+  const firstClaim = await checkMail(priorWorker);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
-  const resumeOnly = matchesPendingUpload(state.pendingUpload, priorWorker) && state.pendingUpload.domainMail === undefined
-    && env[DOMAIN_MAIL_INPUT] === undefined && (!providerInput || automaticMail);
-  if (resumeOnly && create.length) throw uncertainMail();
+  const pending = state.pendingUpload;
+  const authenticatedUpload = matchesPendingUpload(pending, priorWorker);
+  const reconstructingMail = pending && !newMailChoice && (restoredDomain || plan.send_email ||
+    pending.domainMail || pending.domainMail === undefined && authenticatedUpload);
+  if (reconstructingMail && !authenticatedUpload) throw uncertainMail();
+  const resumeOnly = reconstructingMail || firstClaim && Boolean(state.pendingUpload);
+  const repeatOnly = firstClaim && !state.pendingUpload;
+  if ((resumeOnly || repeatOnly) && create.length) throw uncertainMail();
   let preparedSecrets, recordsProvider;
   const provision = async (current,secrets) => {
     if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
@@ -530,7 +535,11 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
       await checkMail(current);
       if (recordsProvider && providerInput === 'none') state.mailOff = true;
-      beginUpload(state, await uploadFingerprint(options.body), current);
+      const metadata = JSON.parse(await options.body.get('metadata').text());
+      const fingerprint = deployedFingerprint(metadata);
+      assert(typeof fingerprint === 'string' && fingerprint, 'invalid-upload-metadata');
+      beginUpload(state, fingerprint, current);
+      if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
       state.pendingUpload.domainMail = domainMailConfig(plan);
       await save();
     }
@@ -545,7 +554,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     }
     return result;
   }};
-  const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly,
+  const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
     createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision,
     onReceipt: async candidate => {
@@ -553,6 +562,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       const offChanged = state.mailOff !== decision;
       if (offChanged) state.mailOff = decision;
       if (candidate.changed || !state.receipt) {
+        if (state.pendingUpload?.firstClaim) candidate.firstClaim = {...state.pendingUpload.firstClaim, provider:candidate.provider};
         state.receipt = candidate;
         delete state.pendingUpload;
         delete state.pendingSecret;

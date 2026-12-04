@@ -1,3 +1,4 @@
+import { checkFirstRestrictedClaim } from './fixtures/first-restricted-claim.mjs';
 import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
 import { checkGrantReadback, checkPendingGrantRecovery } from './fixtures/domain-mail-custody.mjs';
 import { checkPinnedDomainMail } from './fixtures/pinned-domain-mail.mjs';
@@ -196,6 +197,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
  const lastPlan = () => output.join('').trim().split('\n').map(JSON.parse).findLast(event => event.event === 'result').plan;
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
+ await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
  await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
  for (const operation of ['deploy','health']) await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
 

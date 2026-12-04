@@ -1,3 +1,4 @@
+import { firstClaimMailbox } from './first-owner-claim.mjs';
 import { regularBytes } from './artifact.mjs';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import { claimedOwnerEmail, retainsSsoDatabase } from './owner-signin.mjs';
 import { assertSettledReceipt, matchesPendingUpload, sameDeployment } from './owner.mjs';
 
 // Standalone kit invocations use the seed bootstrap field when it is declared.
-export async function directOwnerEmailField(root) {
+export async function directOwnerFields(root) {
  const descriptor = await lstat(join(root, 'OPERATIONS.json')).catch(error => {
   if (error.code !== 'ENOENT') throw error;
  });
@@ -23,14 +24,14 @@ export async function directOwnerEmailField(root) {
     const { loadInstallerSeed } = await shared('setup-manifest.mjs');
     project.setupSeed = await loadInstallerSeed(root, project.adapter);
    }
-   return localSettingKeys(project).email;
+   return {email:localSettingKeys(project).email, token:project.adapter.hooks?.owner?.tokenKey ?? project.setupSeed?.manifest.steps?.find(step => step.type === 'owner-claim')?.tokenField};
   }
  }
  let bytes;
  try { bytes = await regularBytes(join(root, 'rer-setup.json'), 256 * 1024); }
- catch (error) { if (error.code === 'ENOENT') return 'OWNER_EMAIL'; throw error; }
+ catch (error) { if (error.code === 'ENOENT') return {email:'OWNER_EMAIL'}; throw error; }
  const claim = JSON.parse(bytes).steps?.find(step => step.type === 'owner-claim');
- return claim?.emailField ?? 'OWNER_EMAIL';
+ return {email:claim?.emailField ?? 'OWNER_EMAIL', token:claim?.tokenField};
 }
 
 export function bootstrapMailbox(declaration, env, field) {
@@ -63,16 +64,21 @@ export function assertRecipientDeployment(state, live) {
 export async function checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin, fetch}) {
  const destinations = plan.send_email?.[0]?.allowed_destination_addresses;
  if (!destinations && !ssoIssuer) return;
- let email;
+ let email, firstClaim = false;
  if (live || state.pendingUpload || state.receipt) {
   assertRecipientDeployment(state, live);
   if (ssoIssuer && await retainsSsoDatabase(api, state, live, plan.d1, ssoIssuer)
       && (await hostedSso(fetch, origin, ssoIssuer)).enabled) return;
   if (destinations && live) email = await claimedOwnerEmail(api, state, live, plan.d1);
+  if (!email && destinations && live) {
+   email = await firstClaimMailbox(api, state, live, plan.d1, ownerEmailField, bootstrapMailbox(plan,env,ownerEmailField));
+   firstClaim = Boolean(email);
+  }
  } else {
   email = bootstrapMailbox(plan, env, ownerEmailField);
  }
  if (ssoIssuer && !destinations) throw refuse('The selected SSO issuer is no longer enabled.');
  const issue = recipientProblem(ownerEmailField, email, destinations);
  if (issue) throw refuse(issue);
+ return firstClaim;
 }

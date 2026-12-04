@@ -218,6 +218,21 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   });
   assert.equal(saved.receipt.changed,false);
   assert.ok(switchSetting('off'),'a saved on value cannot undo the installed off switch');
+  // Re-pair from saved settings while the settings read omits the installed switch.
+  const rePair = () => withDeployEnvironment(project,{environment:'production'},{progress() {}},() =>
+    ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:process.env.RER_IMPORT_DOOR},optionalSwitch)));
+  state.settings.bindings = state.settings.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
+  assert.equal((await rePair()).receipt.config.vars.RER_IMPORT_DOOR,'off');
+  assert.ok(switchSetting('off'));
+  state.settings.bindings = state.settings.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
+  state.version.resources.bindings = state.version.resources.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
+  assert.equal((await rePair()).receipt.config.vars.RER_IMPORT_DOOR,'off','the authenticated receipt preserves off');
+  state.version.resources.bindings.find(row => row.name === 'RER_IMPORT_DOOR').text = 'on';
+  const writesBeforeDecision = state.writes.length;
+  await assert.rejects(rePair(), /RER_IMPORT_DOOR evidence/);
+  assert.equal(state.writes.length,writesBeforeDecision);
+  await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'off'},optionalSwitch));
+  assert.ok(switchSetting('off'));
   const unsafeSecretDefault = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off '}]};
   const unsafePublicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'off '}};
   const duplicateDoor = {...declaration,secrets:[{...unsafeSecretDefault.secrets[0],default:'off'},...unsafeSecretDefault.secrets]};
