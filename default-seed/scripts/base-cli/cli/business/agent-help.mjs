@@ -20,6 +20,7 @@ export const agentUsage = `
 Agent verbs (Usage: ${rerInvocation()} business FAMILY VERB [--flags] [--json])
 Act on the company's installed apps from this computer, with no browser. Needs ${rerInvocation()} business connect first.
 ${Object.entries(rows).map(([name, row]) => `  ${name.padEnd(24)} ${row.about}`).join('\n')}
+  app mcp                  Serve one paired app’s tools over local stdio MCP
   tools                    List the tools the Business server offers
   call TOOL [--flags]      Call a tool that has no verb of its own yet (--args-file PATH or - keeps values off the command line)
   mcp                      A local stdio MCP server for Claude Code or Codex: add \`${rerInvocation()} business mcp\` as a server
@@ -31,13 +32,25 @@ ${exits}
 
 const family = name => Object.entries(rows).filter(([key]) => key.split(' ')[0] === name)
  .map(([key, row]) => `  ${verb(key).padEnd(22)} ${row.about}`).join('\n');
+const appMcpUsage = `${rerInvocation()} business app mcp --app SEED_OR_ID --scope SCOPE`;
+const appMcpHelp = `Usage: ${appMcpUsage} [--scope SCOPE ...] [--installation-id ID]
+Serve the paired app’s tools/list and tools/call over stdio MCP (revision 2025-11-25).
+Pass the pairing’s seed name or its installation UUID. To disambiguate a seed name,
+also pass --installation-id ID. Repeat --scope for each scope the seed requires.
+Connect this computer to Business first, then pair the app and verify its owner.
+rer obtains and renews access through app.access and keeps the credentials in memory.
+Claude Code: claude mcp add paired-app -- ${rerInvocation({ forExec: true })} business app mcp --app SEED_OR_ID --scope SCOPE
+Codex: add [mcp_servers.paired_app] with command = "sh" and args = ["-c", ${JSON.stringify(appMcpUsage)}]
+Only protocol messages go to stdout. Diagnostics go to stderr.
+`;
 const help = name => `Usage: ${rerInvocation()} business ${name} VERB [--flags] [--json]
 ${family(name)}
-${flags}
+${name === 'app' ? `  mcp                   Serve one paired app over stdio MCP. Run ${rerInvocation()} business app mcp --help for flags.\n` : ''}${flags}
 `;
 
 export const agentHelp = {
  ...Object.fromEntries(families.map(name => [name, help(name)])),
+ appMcp: appMcpHelp,
  tools: `Usage: ${rerInvocation()} business tools [--json]
 List the tools the Business server offers: name and a one-line description. Use ${rerInvocation()} business call TOOL to call one that has no verb.
 `,
