@@ -1,5 +1,5 @@
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
-import { firstClaimIntent, renewedFirstClaim } from './first-owner-claim.mjs';
+import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
@@ -25,7 +25,7 @@ import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings,
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
-import { uploadedDoor } from './import-door-setting.mjs';
+import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
 
 /* Owner-account mode: the owner's own Cloudflare account, token and account id.
  * Names are derived from the project id and the owner's environment. A local
@@ -412,9 +412,18 @@ export function matchesPendingUpload(pending, live) {
 export const deploymentIdentity = live => ({versionId:live.versionId,deploymentId:live.deploymentId,etag:live.etag});
 /** Record an upload's intent just before it is sent: its fingerprint, and the live identity this
  * record verified as its own right before it (if any), so a retry still recognizes that Worker
- * when the upload never landed. */
+ * when the upload never landed. An upload over a live Worker keeps an unresolved first-owner
+ * proof beside its intent; a Worker that does not exist has nothing to inherit. */
 export function beginUpload(state, fingerprint, current) {
-  state.pendingUpload = {fingerprint,...(current ? {previous:deploymentIdentity(current)} : {})};
+  const held = current ? heldFirstClaim(state) : undefined;
+  state.pendingUpload = {fingerprint,...(current ? {previous:deploymentIdentity(current)} : {}),...(held ? {heldFirstClaim:held} : {})};
+}
+/** The receipt that replaces this record's keeps an unresolved first-owner proof on the version
+ * that proved it, so it can never pass for the new version's own. */
+export function keepFirstClaim(state, receipt) {
+  const held = heldFirstClaim(state);
+  if (held) receipt.firstClaim = held;
+  return receipt;
 }
 /** A completed receipt or the exact identity of an interrupted successful upload proves ownership.
  * An upload whose response or readback was lost is this deploy's own when the live version carries
@@ -508,8 +517,10 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const repeatOnly = firstClaim && !state.pendingUpload;
   if ((resumeOnly || repeatOnly) && create.length) throw uncertainMail();
   let preparedSecrets, recordsProvider;
-  const provision = async (current,secrets) => {
+  const provision = async (current,secrets,{confirmOpen} = {}) => {
     if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
+    // A plan that needs new resources is not the pending upload's own, so it cannot confirm that upload's switch.
+    if (confirmOpen && create.length) throw unconfirmedImportDoor();
     preparedSecrets = secrets;
     recordsProvider = !automaticMail && providerInput && (plan.vars.MAIL_PROVIDER === providerInput || secrets.missing.includes('MAIL_PROVIDER'));
     // Record intent before each create so a failed or lost response can be inspected on retry.
@@ -579,7 +590,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         if (firstClaim) {
           assert(firstClaim.uploadVersionId === candidate.provider.versionId, 'first-upload-version-mismatch');
           candidate.firstClaim = {...firstClaim, provider:candidate.provider};
-        }
+        } else keepFirstClaim(state, candidate);
         state.receipt = candidate;
         delete state.pendingUpload;
         delete state.pendingSecret;

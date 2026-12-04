@@ -60,6 +60,14 @@ export async function firstClaimMailbox(api, state, live, planned, field, suppli
 
 export const unverifiedFirstClaim = () => Object.assign(refuse('The first owner claim cannot continue: the serving Worker version is not the upload that proved the owner mailbox, and the change after it could not be attributed to a setup-token renewal by rer alone. No owner was created. Remove this environment and deploy it again to claim the owner.'), {firstClaim:'unverified'});
 
+/** A mail setting cannot stand in for the upload that proved the owner mailbox. */
+export const unfinishedFirstClaim = () => Object.assign(refuse('The first owner claim is not finished, and this deploy changes the mail settings it was uploaded with. A mail setting is no evidence of who owns this environment\'s data. Nothing was uploaded and no owner was created. Deploy again with the first deploy\'s mail settings to finish the claim, or remove this environment and deploy it again.'), {firstClaim:'unfinished'});
+
+/** The first-owner proof this record still holds: only a recorded bootstrap outcome ends it.
+ * An upload that replaces the record carries it as `heldFirstClaim`, where it was proven. */
+export const heldFirstClaim = state => state.ownerClaim ? undefined
+ : state.pendingUpload?.firstClaim ?? state.pendingUpload?.heldFirstClaim ?? state.receipt?.firstClaim;
+
 /** The proof was left on an earlier version than the one the record now holds. */
 export const strandedFirstClaim = state => Boolean(!state.ownerClaim && !state.pendingUpload && state.receipt?.firstClaim
  && !sameDeployment(state.receipt.firstClaim.provider, state.receipt.provider));

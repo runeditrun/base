@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.ga7d82862",
+  "cliVersion": "0.2.192-dev.g4c2a1ae5",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3187,7 +3187,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "fcc40f431d74890a616dc85775c61cbdb4ea643d40fa9d3eb9c421043c5c92fc"
+      "sha256": "b9d15477190067849f1ec5042d431ed63456cfea09f770e1715f1fbe89cfa52c"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3207,7 +3207,7 @@
     },
     "modules/deploy-kit/first-owner-claim.mjs": {
       "source": "modules/deploy-kit/first-owner-claim.mjs",
-      "sha256": "fee5d63e5f53f685c1dedd392e7266ef1aee0a659d0f6e97abf064fe18731895"
+      "sha256": "74768c30650ec5cf375f5c4ada1ce5a9683a1be4b5a5992c48b7fbe3a041a728"
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",
@@ -3219,7 +3219,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "8f8bcd507b5a93d1803d86d443f29b8291a0a4ae98abe893eef8fa2f72cbee99"
+      "sha256": "000bcc0a20255b7a3dab3aeba7857de64afe9cc573e230a07f02dfca2b4e9088"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3259,15 +3259,15 @@
     },
     "modules/deploy-kit/native-upload.mjs": {
       "source": "modules/deploy-kit/native-upload.mjs",
-      "sha256": "4ae4f75cbc3f8341fd8cbe9228bb568efa742ab98a470a0e854119ca10cc72c0"
+      "sha256": "df665fc144caa812ad27a6e57bb86f98c67456c3018960e10de1044c0c13f029"
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "02efb62c6db7e247b8c0e86d2a312334219352f70ffdee093bf365a9f6f6c2fd"
+      "sha256": "bc918c6302d98a0cb7a4795ff11bc4450ae232c8c93363b1955756d42f07064a"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
-      "sha256": "88420f37956466d43fb956371feee58f4ffd607a7038402357dd705740cfb972"
+      "sha256": "e7b12d5c8bc6fd306fa9a00078c5ca4b2402d6b11bc305a9bf0b84e3403fb317"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3291,7 +3291,7 @@
     },
     "modules/deploy-kit/owner-secret.mjs": {
       "source": "modules/deploy-kit/owner-secret.mjs",
-      "sha256": "68d66a671a2663333548622240621b6c96464cdc234355d9a6fdd20c4980b1b8"
+      "sha256": "543a30bc67abf8cba5185c517c3d1d02ec793a8b21c357dc767dac2d260cd875"
     },
     "modules/deploy-kit/owner-settings.mjs": {
       "source": "modules/deploy-kit/owner-settings.mjs",
@@ -3303,7 +3303,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "a0feb492dcfacc46496757b0d8b31ee5268aba82e0a111ff93d5a4fcabe87a30"
+      "sha256": "00e292bbc908c005c3d515cc5c92146c55d911ff86b9e8a2cce978c8c83bd48f"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",

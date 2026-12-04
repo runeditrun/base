@@ -9,6 +9,7 @@ import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSet
 import { keepsMailGrant, uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
 import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
+import { claimedOwnerEmail } from './owner-signin.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
  * new Worker version, then record that version in the state file, so the next deploy
@@ -58,9 +59,13 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
     const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined);
     if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
     const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
-    const renewing = renewFirstClaim && present && !delegated && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField;
-    // A proof already left behind cannot be renewed: stop before the token is written.
-    if (renewing && strandedFirstClaim(state)) throw unverifiedFirstClaim();
+    let renewing = renewFirstClaim && present && !delegated && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField;
+    // A proof already left behind cannot be renewed: stop before the token is written. Only an
+    // owner the auth D1 already holds needs none, because bootstrap can then only keep that owner.
+    if (renewing && strandedFirstClaim(state)) {
+      if (!await claimedOwnerEmail(api, state, live)) throw unverifiedFirstClaim();
+      renewing = false;
+    }
     state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
     if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);

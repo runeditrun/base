@@ -250,13 +250,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assertRecipientDeployment(state, live);
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
-    let ownerEmail;
-    if (inspectMailbox) {
-      ownerEmail = await claimedOwnerEmail(api,state,live);
-      if (!ownerEmail && deployPreflight && ownerEmailField) {
-        ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
-        if (!ownerEmail && strandedFirstClaim(state)) throw unverifiedFirstClaim();
-      }
+    // Whatever mail this deploy selects, a proof left on an earlier version admits no bootstrap
+    // while nobody owns the auth D1: this read precedes every hosted owner claim.
+    const stranded = strandedFirstClaim(state);
+    let ownerEmail = inspectMailbox || stranded ? await claimedOwnerEmail(api,state,live) : undefined;
+    if (stranded && !ownerEmail) throw unverifiedFirstClaim();
+    if (inspectMailbox && !ownerEmail && deployPreflight && ownerEmailField) {
+      ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
     }
     // Native uploaders record their configured app origin with the deployment identity.
     return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
