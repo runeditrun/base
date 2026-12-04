@@ -14,3 +14,9 @@ export function installationSeals(stores = []) {
  }
  return stores;
 }
+
+// Fields are validated identifiers. Include the row identity and crypto domain
+// so a changed declaration with the same number of stores cannot retire a key.
+export function sealInventory(stores) {
+ return installationSeals(stores).map(s => [s.table,s.column,s.id,s.domain].join(':')).sort();
+}

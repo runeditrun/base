@@ -45,6 +45,7 @@ export async function installationRotation(t, setup, base) {
   if (cmd === 'rekey') {
    const selected = fault === 'omitted-store' ? {...declaration, installationSeals:[]} : declaration;
    const result = await ownerRekey({...args,api,declaration:selected,env,notice(){}});
+   if (fault === 'different-store') return {...result,verifiedSealedColumns:['other:column:id:domain']};
    if (fault === 'changed-receipt') return {...result,provider:{...result.provider,etag:'stale'}};
    return fault === 'lost-verification' ? {ok:true} : result;
   }
@@ -57,7 +58,7 @@ export async function installationRotation(t, setup, base) {
  };
  const rotate = () => rotateInstallationKey({root,environment:'production',declaration,env:{[current]:next},
   owner,report(){},addSecrets(){}});
- for (fault of ['ignored-write','lost-reply','omitted-store','lost-verification','changed-receipt']) {
+ for (fault of ['ignored-write','lost-reply','omitted-store','lost-verification','different-store','changed-receipt']) {
   await assert.rejects(rotate(),/rekey-failed|readback is incomplete|owned-resource-replaced/);
   assert.equal(drops,0);
   assert.ok((await savedSecrets(root,'production'))[previous] === old);

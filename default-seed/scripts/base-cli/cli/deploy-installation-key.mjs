@@ -1,5 +1,6 @@
 import { savedSecrets, saveSecrets, savedSecretsFile, liveSecretNames } from './deploy-secrets.mjs';
 import { refuse, RerError } from './errors.mjs';
+import { sealInventory } from '../modules/dependencies/installation-seals/declaration.mjs';
 import { installationKeyId } from '../modules/dependencies/sealing.mjs';
 import { retiredInstallationKeys as parseRetiredKeys } from '../modules/dependencies/custody.mjs';
 import { shared } from './shared.mjs';
@@ -69,7 +70,7 @@ async function resealAndRetire({root, environment, declaration, current, previou
  await owner('secret', ['--set', current.binding, '--set', previous.binding, ...extra], values);
  const verified = await owner('rekey', extra, {...values, INSTALLATION_KEY_RETIRED:serializeRetired(retired)}, {notice:report});
  if (!verified?.ok || !verified.provider?.versionId || verified.verifiedKeyId !== await installationKeyId(pair.INSTALLATION_KEY) ||
-     verified.verifiedSealedColumns !== (declaration.installationSeals?.length ?? 0)) throw refuse('Installation key reseal readback is incomplete. Resume with the saved key pair.');
+     JSON.stringify(verified.verifiedSealedColumns) !== JSON.stringify(sealInventory(declaration.installationSeals))) throw refuse('Installation key reseal readback is incomplete. Resume with the saved key pair.');
  await owner('secret', ['--unset', previous.binding, ...extra], values, {expectedProvider:verified.provider});
  // The retired key stays private after its binding is read back absent.
  const retained = await savedSecrets(root, environment);

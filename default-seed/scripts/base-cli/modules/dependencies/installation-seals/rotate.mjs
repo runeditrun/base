@@ -1,5 +1,5 @@
 import { installationKeyId } from '../sealing.mjs';
-import { installationSeals } from './declaration.mjs';
+import { installationSeals, sealInventory } from './declaration.mjs';
 import { resealedValue, verifyInstallationValue } from './envelope.mjs';
 import { prepareSealedColumns, completeSealedColumn } from './registry.mjs';
 
@@ -50,5 +50,5 @@ export async function rotateSealedColumns(db, declaration, config, retiredKeys =
   }
   await completeSealedColumn(db, store, current);
  }
- return stores.length;
+ return sealInventory(stores);
 }

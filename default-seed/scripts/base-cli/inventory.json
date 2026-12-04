@@ -975,7 +975,7 @@
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
-      "sha256": "5c1f8f441564f3ca88d0ab0042092be27384152d898faae97e21d7f59b011855"
+      "sha256": "997e3f2b439d5fa828bebb46ba80ed2cff2c2e459d640f75868f8652eb885baf"
     },
     "cli/deploy-mail-change.mjs": {
       "source": "cli/deploy-mail-change.mjs",
@@ -3103,7 +3103,7 @@
     },
     "modules/dependencies/installation-seals/declaration.mjs": {
       "source": "modules/dependencies/installation-seals/declaration.mjs",
-      "sha256": "2eef9afe0f4dd647eb5b398a13653213c01d35ca5afb23ee8814bdd87fa0e95a"
+      "sha256": "550ff9cd320f7a29e9b7fcbb3e528f868ea03f783c1559d296a317fc674afdff"
     },
     "modules/dependencies/installation-seals/envelope.mjs": {
       "source": "modules/dependencies/installation-seals/envelope.mjs",
@@ -3123,7 +3123,7 @@
     },
     "modules/dependencies/installation-seals/rotate.mjs": {
       "source": "modules/dependencies/installation-seals/rotate.mjs",
-      "sha256": "81b4cd2c2d6ce73e78648208385a5570f693f9bece4f3d8a424c92f47100e5a8"
+      "sha256": "e29c33db277fcbdbcfb70dedaa6ccb648afbb9cc85546609b0ea11036f2d5513"
     },
     "modules/dependencies/logout.mjs": {
       "source": "modules/dependencies/logout.mjs",
@@ -3159,7 +3159,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "ab4404dea6fa4ec47a5b0bde63ae8ecc1fc603998dc6b1fdc276828f2964d919"
+      "sha256": "35f117ccdd79651b25f8c7820a32dc4ccee71607978b546aecda545370a3d4dc"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
