@@ -350,6 +350,12 @@ before 0.2.153 the launcher also handles a secret change with literal
 Use the current launcher as the deploy child of `rer business run --grant … --`.
 The checkout’s `node_modules/.bin/rer` runs its installed pin.
 
+For Cloudflare Email Sending, give `rer deploy --env-file FILE` the
+`MAIL_PROVIDER` and `MAIL_FROM` settings from a ready `mail.domain` answer.
+Set `MAIL_SEND_EMAIL` to the answer's exact
+`binding.wrangler.send_email` array as one line of JSON. The deploy uses the
+sender and recipient restrictions together and needs no mail API key.
+
 For `business run --grant G -- npx -y --cache CACHE @runeditrun/rer@VERSION …`,
 rer checks the local install and the selected npm exec cache for that exact
 launcher when PATH selects npm's own `npx` and its Node interpreter is already

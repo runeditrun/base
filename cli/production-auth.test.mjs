@@ -166,8 +166,13 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await writeFile(declarationPath,JSON.stringify({...domain,vars:{...domain.vars, MAIL_FROM:'outside@workspace.example'}}));
  assert.match(said(await run()),/sender allowed by the EMAIL binding/);
  assert.equal(f.provider.state.writes.length,writes);
- await writeFile(declarationPath,JSON.stringify(domain));
- execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Configure domain mail'],{cwd:f.root});
+ await writeFile(declarationPath,JSON.stringify(declaration));
+ const domainInput = binding => `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${senders[0]}\nMAIL_SEND_EMAIL=${JSON.stringify(binding)}\n`;
+ await writeFile(envFile,domainInput([{...domain.send_email[0], allowed_sender_addresses:[other]}]));
+ assert.match(said(await run()),/sender allowed by the EMAIL binding/);
+ assert.equal(f.provider.state.writes.length,writes);
+ await writeFile(envFile,domainInput(domain.send_email));
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Use the deployment configuration without embedded mail settings'],{cwd:f.root});
  assert.ok(f.provider.state.secrets.some(secret=>secret.name==='MAIL_FROM'),'the relay-era Worker holds MAIL_FROM as a secret');
  const keyless=await run();
  assert.equal(keyless.code,0,JSON.stringify(keyless.events));
@@ -177,6 +182,11 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.deepEqual(live.find(binding=>binding.name==='MAIL_PROVIDER'),{type:'plain_text',name:'MAIL_PROVIDER',text:'cloudflare'});
  assert.deepEqual(live.find(binding=>binding.name==='MAIL_FROM'),{type:'plain_text',name:'MAIL_FROM',text:senders[0]});
  assert.ok(!live.some(binding=>binding.name==='MAIL_API_KEY'));
+ await writeFile(declarationPath,JSON.stringify(domain));
+ await writeFile(envFile,'');
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Keep an existing domain mail declaration'],{cwd:f.root});
+ assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
+
 });
 
 // Public commands on the real exported seed. Deliberately dirty source stops a

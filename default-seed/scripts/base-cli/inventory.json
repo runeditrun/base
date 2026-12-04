@@ -1031,7 +1031,7 @@
     },
     "cli/deploy-settings.mjs": {
       "source": "cli/deploy-settings.mjs",
-      "sha256": "c4fca9b73c8fe3af62f6fd2d9961c75e15d76941ad9044fda75805893003cbcf"
+      "sha256": "cb4f6ee19cd1641b35647f4979aef8873dcd9c5c39fc6ee02f9eb3fb6c5d29c7"
     },
     "cli/deploy-setup.mjs": {
       "source": "cli/deploy-setup.mjs",
@@ -1379,7 +1379,7 @@
     },
     "cli/production-mail.mjs": {
       "source": "cli/production-mail.mjs",
-      "sha256": "2e39d5b8766856dc27cda07d40fa34df2cd775d895e5cdef8726e3a4be431474"
+      "sha256": "1c925bd30d9269a093e3c4ac2bc8120787c69ba62e0cabf0fd55454615168536"
     },
     "cli/project-pnpm.mjs": {
       "source": "cli/project-pnpm.mjs",
@@ -3173,6 +3173,10 @@
       "source": "modules/deploy-kit/diagnostics.mjs",
       "sha256": "ae207d63d6a17e608c13915d5fd0d471da02ff49728780a471f1ba8ff5b6c76b"
     },
+    "modules/deploy-kit/domain-mail-input.mjs": {
+      "source": "modules/deploy-kit/domain-mail-input.mjs",
+      "sha256": "989e9b1b1d5d3e00f3d08e60b0e328ee2ec8676bc0e76f45791a1a99063cdb65"
+    },
     "modules/deploy-kit/domain-mail.mjs": {
       "source": "modules/deploy-kit/domain-mail.mjs",
       "sha256": "5c283a89e9984abedd8b68327f3d0bd9318d617ce3d8d7bbc9290c751bfe6c3d"
@@ -3203,7 +3207,7 @@
     },
     "modules/deploy-kit/mail-inputs.mjs": {
       "source": "modules/deploy-kit/mail-inputs.mjs",
-      "sha256": "084a567ecbbaaad01159570fc6165614271404aefa1ef402e840ca5ddf615f77"
+      "sha256": "c87d9bb538a85ae1c899674bc7bfeb0d538affdbb295df2f6553d89130abb7e0"
     },
     "modules/deploy-kit/member-signin.mjs": {
       "source": "modules/deploy-kit/member-signin.mjs",
