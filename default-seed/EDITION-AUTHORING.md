@@ -187,9 +187,12 @@ unclaimed installation, including the approved dependency callback's
 `claimOwner(token)`. Pass the provider pin from the verified callback when
 available. The handler verifies the pinned issuer's signature, audience,
 subject, installation sector, lifetime and fresh verified owner email. Its
-single D1 batch commits the completed owner claim, session and
-`oc_idp_grants` row together. A seed using a native claim adapter must
-preserve those verification and transaction fences. A Business claim, an
+single D1 batch commits the completed owner claim, session, consumed
+`oc_idp_grants` row, verified mailbox and installation-local authority.
+The authority row carries the JTI of that exact verified installation claim.
+A seed using a native claim adapter must preserve the signature checks,
+provider pin and atomic admission in `modules/owner-claim/transaction.mjs`,
+including its call to `localGrantStatements` with the newly issued session. A Business claim, an
 ordinary IdP login, a session or a new migration must never insert an IdP
 grant. Existing claimed installations can establish mailbox proof by
 confirming an owner email without repeating setup.
