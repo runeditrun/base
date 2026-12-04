@@ -473,8 +473,10 @@ there. Without it, `rer deploy` refuses to replace secrets the live Worker holds
 `provider-incomplete-pagination` means Cloudflare advertised another list page
 but rer could not read a valid continuation, or returned a full page with no
 pagination information. A short list without `result_info`, a missing or empty
-terminal cursor, and a reached `total_pages` are complete. No resource is assumed
-absent from an incomplete list. Check the named call in Cloudflare, resolve the
+terminal cursor, and a reached `total_pages` can establish completion. On a full
+Durable Object namespace page, the page number, size and row count alone leave
+the inventory uncertain. Removal preview stops if a D1 row lacks its name or
+valid UUID, or a recorded D1 creation lacks its identity. Check the named call in Cloudflare, resolve the
 provider error or incomplete response, then rerun the printed command with the
 same account and environment. Do not delete the deployment record.
 
