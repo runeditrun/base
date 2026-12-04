@@ -41,10 +41,10 @@ export async function settingKinds({ declaration = {}, setupManifest } = {}) {
 // redaction knows each value's kind. A project that cannot yield them yet
 // declares nothing, so every --env-file value stays redacted and the deploy
 // itself reports the real error.
-export async function declaredSettings(project) {
+export async function declaredSettings(project, options) {
  let declaration, path, setupManifest = project.setupManifest;
  if (!project.adapter) return {};
- try { ({ path, value: declaration } = await (await import('./deploy-command.mjs')).declarationFor(project.root, project.adapter)); } catch { return {}; }
+ try { ({ path, value: declaration } = await (await import('./deploy-command.mjs')).declarationFor(project.root, project.adapter, options)); } catch { return {}; }
  // An owner deploy binds Base's mail inputs as given (mail-inputs.mjs): they are declared, not undeclared --env-file settings.
  if (project.adapter.deploy?.managesHostedOwner) declaration = withMailInputs(declaration);
  if (!setupManifest && project.adapter.setup) {

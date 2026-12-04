@@ -132,7 +132,7 @@ async function deployedAnswers(project, options) {
  // A --env-file that does not read is refused, with its own reason, by the deploy that follows.
  if (options.envFile) Object.assign(env, await readDeployEnvFile(root, options.envFile, adapter.localOnlyKeys ?? []).catch(() => ({})));
  const { declarationFor } = await import('./deploy-command.mjs');
- const secrets = (await declarationFor(root, adapter)).value.secrets;
+ const secrets = (await declarationFor(root, adapter, options)).value.secrets;
  const hook = !adapter.deploy.managesHostedOwner;
  return Object.fromEntries((await companyFields(project.setupSeed.manifest.fields)).flatMap(({ field }) => {
   const key = (Array.isArray(secrets) ? secrets : []).find(item => item?.binding === field.name)?.environment ?? (hook ? field.name : undefined);

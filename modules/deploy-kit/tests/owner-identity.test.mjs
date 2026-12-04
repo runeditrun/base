@@ -137,6 +137,40 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const doorSecret = {binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off'};
   await writeFile(join(root,'deploy.json'),JSON.stringify({...declaration,vars:{RER_IMPORT_DOOR:'on'},secrets:[doorSecret]}));
   await assert.rejects(ownerCli(['secret',...cliTarget,'--set','RER_IMPORT_DOOR'],{...cliEnv,RER_IMPORT_DOOR:'on'},cliOptions),{code:'duplicate-import-door-binding'});
+  const requests = t.mock.fn(() => { throw new Error('unexpected dispatch'); });
+  for (const [fields, rule] of [
+    [{version:2}, 'invalid-owner-declaration'],
+    [{publicSettings:'MAIL_PROVIDER'}, 'invalid-public-settings'],
+    [{queues:[{binding:'JOBS', consumer:{batch_size:'ten'}}]}, 'invalid-consumer-setting'],
+    [{secrets:[{...doorSecret,environment:123}]}, 'invalid-secret-environment'],
+    [{vars:{RER_IMPORT_DOOR:'on'},secrets:[{binding:'RER_IMPORT_DOOR',environment:123,optional:true}]}, 'invalid-secret-environment'],
+    [{secrets:[{...doorSecret,extra:true}]}, 'invalid-owner-declaration'],
+  ]) {
+    await writeFile(join(root,'deploy.json'),JSON.stringify({...declaration,...fields}));
+    await assert.rejects(declarationFor(root,{}), new RegExp(rule));
+    for (const command of [['deploy'], ['secret','--unset','RER_IMPORT_DOOR']]) {
+      await assert.rejects(ownerCli([...command,...cliTarget],cliEnv,{cwd:root,fetch:requests}), new RegExp(rule));
+    }
+  }
+  await writeFile(join(root,'deploy.json'),'{');
+  await assert.rejects(declarationFor(root,{}), /Malformed owner-account deploy declaration/);
+  assert.equal((await declarationFor(root,{deployDeclaration:'unrelated-deployment.json'})).value.project,'runeditrun/other');
+  await rm(join(root,'deploy.json'));
+  await writeFile(join(root,'notes.json'),'{');
+  await writeFile(join(root,'metadata.json'),'{"version":1,"project":"unrelated","description":"ordinary metadata"}');
+  const customPath = join(root,'owner-settings.json');
+  await writeFile(customPath,JSON.stringify({...declaration,compatibilityDate:null}));
+  await assert.rejects(declarationFor(root,{}), /invalid-owner-declaration/);
+  await writeFile(customPath,JSON.stringify(declaration));
+  await assert.rejects(declarationFor(root,{}), /ambiguous/);
+  await rm(customPath);
+  assert.equal((await declarationFor(root,{})).path,'unrelated-deployment.json');
+  assert.equal(requests.mock.callCount(),0);
+  for (const defaults of [{secrets:[doorSecret]}, {vars:{RER_IMPORT_DOOR:'on'},
+    secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',optional:true}]}]) {
+    await writeFile(join(root,'deploy.json'),JSON.stringify({...declaration,...defaults}));
+    assert.equal((await ownerCli(['address',...cliTarget],cliEnv,cliOptions)).exists,true);
+  }
   assert.equal(state.writes.length,originalWrites);
   assert.equal(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR')?.value,'off');
 

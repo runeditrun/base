@@ -1,9 +1,8 @@
 import { pause } from './cancellation.mjs';
-import { turnstileNeed } from './turnstile-need.mjs';
+import { validateOwnerFields } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
-import { ingressBindings } from './container-config.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
@@ -31,17 +30,9 @@ import { declaredAt } from './plan-refusal.mjs';
 const segment = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const STATE_KIND = 'rer-deploy-owner-state';
 export const KINDS = ['d1','r2','kv','queues'];
-const DECLARATION_KEYS = ['version','project','compatibilityDate','compatibilityFlags','d1','r2','kv','queues','durableObjects','secrets','crons','vars','originVar','publicOriginSetting','publicSettings','services','workersDev','platforms','container','deployGuide','productDirectory','turnstile','send_email'];
-const ENTRY_KEYS = {d1:['binding'],r2:['binding','locationHint'],kv:['binding'],queues:['binding','consumer','deadLetterQueue'],durableObjects:['binding','className','storage'],secrets:['binding','environment','verifyStandIn','optional','default'],services:['binding','project','entrypoint','allowedHosts','grant']};
-
 export function refuse(code, kind, name) { const error = new Error(code); error.resource = `${kind}:${name}`; return error; }
 
-/** Where a declaration deploys: `platforms` when it lists them, else Workers alone. */
-export function ownerPlatforms(declaration) {
-  const platforms = declaration.platforms ?? ['workers'];
-  assert(Array.isArray(platforms) && platforms.length > 0 && new Set(platforms).size === platforms.length && platforms.every(item => ['workers','container'].includes(item)), 'invalid-platforms');
-  return platforms;
-}
+export { ownerPlatforms } from './owner-schema.mjs';
 
 export function ownerWorkerName(project, environment) {
   assert(typeof project === 'string' && /^(?:[a-z0-9][a-z0-9-]*\/)?[a-z0-9-]+$/.test(project) && segment.test(project.split('/').at(-1)), 'invalid-owner-project');
@@ -153,11 +144,6 @@ export async function recordedOwnerTarget(api, options) {
   return {...target,origin:state.receipt.origin ?? await workerOrigin(api,target.worker)};
 }
 
-function entries(declaration, key) {
-  const list = declaration[key] ?? [];
-  assert(Array.isArray(list) && list.every(item => item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).every(k => ENTRY_KEYS[key].includes(k))), 'invalid-owner-declaration');
-  return list;
-}
 /* RER_DEV_KEY opens local dev identity and RER_DEMO turns on demo mode (mocked
  * third-party effects, throwaway data); they and every key a seed adapter declares local-only
  * never become a deployed binding, secret or secret source. */
@@ -167,31 +153,34 @@ export function localOnlyBinding(declaration, localOnlyKeys = []) {
   const names = [...(Array.isArray(declaration?.send_email) ? declaration.send_email.map(item => item?.name) : []), ...Object.keys(declaration?.vars ?? {}), declaration?.originVar, declaration?.publicOriginSetting, ...(Array.isArray(declaration?.secrets) ? declaration.secrets.flatMap(item => [item?.binding, item?.environment]) : [])];
   return names.find(name => refused.has(name)) ?? null;
 }
+// Bindings derive the same resource names before dispatch and during upload.
+export function ownerResources(target, declaration, migrations = []) {
+  const name = binding => ownerResourceName(target.worker, binding);
+  const d1 = declaration.d1 ?? [];
+  assert(migrations.every(migration => d1.some(item => item.binding === migration.binding)), 'undeclared-migration-binding');
+  const queues = declaration.queues ?? [];
+  for (const item of queues) assert(item.deadLetterQueue === undefined || queues.some(other => other.binding === item.deadLetterQueue), 'invalid-dead-letter-queue');
+  const kv = (declaration.kv ?? []).map(({binding}) => ({binding,name:name(binding)}));
+  // A service binding names another project; its Worker name derives from the same environment.
+  const services = (declaration.services ?? []).map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
+    ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
+  return {worker:target.worker, crons:[...(declaration.crons ?? [])],
+    d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
+    r2:(declaration.r2 ?? []).map(item => ({...item,name:name(item.binding)})),
+    ...(kv.length ? {kv} : {}),
+    queues:queues.map(item => ({...item,name:name(item.binding),...(item.deadLetterQueue === undefined ? {} : {deadLetterQueue:name(item.deadLetterQueue)})})),
+    durableObjects:(declaration.durableObjects ?? []).map(item => ({...item})),
+    ...(services.length ? {services} : {})};
+}
+
 /** A seed declares bindings, never names. Migrations come from the packaged artifact. */
 /** `declarationPath` and `listedSecrets` (the secret bindings the file lists) let a refusal name where an entry is declared. */
 export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], env = {}, publicDefaults = {}, declarationPath, listedSecrets } = {}) {
-  assert(declaration?.version === 1 && typeof declaration === 'object' && Object.keys(declaration).every(key => DECLARATION_KEYS.includes(key)), 'invalid-owner-declaration');
-  assert(declaration.publicSettings === undefined || Array.isArray(declaration.publicSettings) && new Set(declaration.publicSettings).size === declaration.publicSettings.length && declaration.publicSettings.every(name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name)), 'invalid-public-settings');
-  ownerPlatforms(declaration);
-  turnstileNeed(declaration, {declared:false});
-  if (declaration.container !== undefined) {
-    const config=declaration.container;
-    assert(config&&typeof config==='object'&&!Array.isArray(config)&&Object.keys(config).every(key=>['engine','cacheContract','runner','hostVariables','ingress'].includes(key))&&['node','workerd'].includes(config.engine),'invalid-container');
-    if(config.ingress!==undefined)ingressBindings(config.ingress);
-    assert(config.hostVariables===undefined||Array.isArray(config.hostVariables)&&config.hostVariables.every(name=>/^[A-Z][A-Z0-9_]*$/.test(name)),'invalid-container-host-variables');
-    assert(config.cacheContract===undefined||config.cacheContract==='lamp-retained-v1','invalid-container-cache');
-    if(config.runner!==undefined){const runner=config.runner,relative=path=>typeof path==='string'&&!path.startsWith('/')&&path.split('/').every(part=>part&&!['.','..'].includes(part));assert(runner&&Object.keys(runner).every(key=>['entry','files'].includes(key))&&relative(runner.entry)&&Array.isArray(runner.files)&&runner.files.length>0&&runner.files.every(relative),'invalid-container-runner');}
-  }
+  validateOwnerFields(declaration, {retiredSecrets:true});
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse('local-only-binding', 'binding', local);
   assert(declaration.project === undefined || declaration.project === target.project, 'owner-project-mismatch');
-  const name = binding => ownerResourceName(target.worker, binding);
-  const d1 = entries(declaration,'d1');
-  assert(artifact.migrations.every(migration => d1.some(item => item.binding === migration.binding)), 'undeclared-migration-binding');
-  const queues = entries(declaration,'queues');
-  for (const item of queues) assert(item.deadLetterQueue === undefined || queues.some(other => other.binding === item.deadLetterQueue), 'invalid-dead-letter-queue');
-  const declared = entries(declaration,'secrets');
-  validateImportDoorDefaults(declared, declaration.vars ?? {});
+  const declared = declaration.secrets ?? [];
   if (Object.hasOwn(publicDefaults,importDoor)) validateImportDoorDefaults(declared, publicDefaults);
   const pairing = ownerPairingInputs(env, declared);
   const vars = {...(declaration.vars ?? {}), ...pairing.vars};
@@ -201,27 +190,18 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     assert(identifier(declaration.originVar) && !Object.hasOwn(vars,declaration.originVar), 'invalid-owner-origin-variable');
     vars[declaration.originVar] = origin ?? target.origin;
   }
-  const kv = entries(declaration,'kv').map(({binding}) => ({binding,name:name(binding)}));
-  // A service binding names another project; its Worker name derives from the same environment.
-  const services = entries(declaration,'services').map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
-    ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
-  assert(declaration.workersDev === undefined || declaration.workersDev === false, 'invalid-owner-declaration');
-  try { return Object.defineProperty(validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
+  try { return Object.defineProperty(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
-    d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:artifact.migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
-    r2:entries(declaration,'r2').map(item => ({...item,name:name(item.binding)})),
-    ...(kv.length ? {kv} : {}),
-    queues:queues.map(item => ({...item,name:name(item.binding),...(item.deadLetterQueue === undefined ? {} : {deadLetterQueue:name(item.deadLetterQueue)})})),
-    durableObjects:entries(declaration,'durableObjects').map(item => ({...item})),
+    ...ownerResources(target, declaration, artifact.migrations),
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
     // A required secret's `default` (a public neutral value, such as "[]") is written when the Worker holds none and none is supplied.
     secrets:declared.filter(({binding}) => !ownerPairingSettings.includes(binding) || !Object.hasOwn(vars,binding))
-      .map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
-    crons:[...(declaration.crons ?? [])],vars,
+      .map(({verifyStandIn,...item}) => Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item),
+    vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
+    ...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {

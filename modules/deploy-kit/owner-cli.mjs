@@ -88,13 +88,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assert(hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
   }
   const root = resolve(cwd);
+  let source;
+  try { source = await regularBytes(resolve(root,values.declaration),256 * 1024); }
+  catch (error) { throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration'); }
   let declaration;
-  try { declaration = parseOwnerDeclaration(await regularBytes(resolve(root,values.declaration),256 * 1024)); }
-  catch (error) {
-    if (['duplicate-deploy-binding-field','duplicate-import-door-binding','invalid-import-door-value'].includes(error.code)) throw error;
-    throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration');
-  }
-  assert(typeof declaration?.project === 'string','missing-owner-project');
+  try { declaration = await parseOwnerDeclaration(source, {declarationPath:values.declaration, environment:values.environment, localOnlyKeys}); }
+  catch (error) { if (error instanceof SyntaxError) throw new Error('invalid-owner-declaration'); throw error; }
   // A declaration that names no crons deploys the Cron Triggers the seed's own Worker configuration declares (`crons`, read by rer).
   if (crons !== undefined && declaration.crons === undefined) declaration = {...declaration,crons:[...crons]};
   // Base's mail inputs the owner gives are bound as given, listed in deploy.json or not (mail-inputs.mjs).

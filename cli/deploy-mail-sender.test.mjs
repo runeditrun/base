@@ -107,6 +107,18 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  // Connected: the deploy asks the door once for this tool's sender and the Worker holds the relay settings and key.
  await saveState({ version: 1, credentialVersion: 2, origin, businessId: 'biz_1', executorId: 'exe_1', vendorHandles: [], awakeConsent: false });
  await createCredentialStore().set(credentialHandle(origin, 'biz_1'), 'bz_device_' + 'd'.repeat(43));
+ // A malformed listed setting is rejected before asking the connected Business for a sender or touching the Worker.
+ const sourcePath = join(f.root, 'deploy.json'), beforeInvalid = await readFile(sourcePath, 'utf8');
+ const callsBeforeInvalid = globalThis.fetch.mock.callCount();
+ await writeFile(sourcePath, JSON.stringify({ ...JSON.parse(beforeInvalid), publicSettings: 'MAIL_FROM' }));
+ for (const flags of [[], ['--unset-secret', 'MAIL_FROM']]) {
+  const refused = await deploy(...flags);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.text, /invalid-public-settings/);
+ }
+ assert.equal(globalThis.fetch.mock.callCount(), callsBeforeInvalid);
+ assert.equal(door.calls.length, 0);
+ await writeFile(sourcePath, beforeInvalid);
  const on = await deploy();
  assert.equal(on.code, 0, on.text);
  const asked = door.calls.filter(call => call.name === 'mail.sender');

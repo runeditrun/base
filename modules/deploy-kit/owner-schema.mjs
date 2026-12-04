@@ -1,0 +1,65 @@
+import { assert, bindingNames, validCompatibilityDate, validateSecretFields } from './validation.mjs';
+import { ingressBindings } from './container-config.mjs';
+import { turnstileNeed } from './turnstile-need.mjs';
+
+const entryKeys = {
+  d1: ['binding'], r2: ['binding','locationHint'], kv: ['binding'],
+  queues: ['binding','consumer','deadLetterQueue'],
+  durableObjects: ['binding','className','storage'],
+  secrets: ['binding','environment','verifyStandIn','optional','default'],
+  services: ['binding','project','entrypoint','allowedHosts','grant'],
+};
+const declarationKeys = [
+  'version','project','compatibilityDate','compatibilityFlags',...Object.keys(entryKeys),'crons','vars',
+  'originVar','publicOriginSetting','publicSettings','workersDev','platforms','container','deployGuide',
+  'productDirectory','turnstile','send_email',
+];
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const settingName = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
+
+/** Where a declaration deploys: platforms when it lists them, else Workers alone. */
+export function ownerPlatforms({platforms = ['workers']}) {
+  assert(Array.isArray(platforms) && platforms.length > 0 && new Set(platforms).size === platforms.length
+    && platforms.every(item => ['workers','container'].includes(item)), 'invalid-platforms');
+  return platforms;
+}
+
+function validateContainer(config) {
+  assert(record(config) && Object.keys(config).every(key => ['engine','cacheContract','runner','hostVariables','ingress'].includes(key))
+    && ['node','workerd'].includes(config.engine), 'invalid-container');
+  if (config.ingress !== undefined) ingressBindings(config.ingress);
+  assert(config.hostVariables === undefined || Array.isArray(config.hostVariables) && config.hostVariables.every(settingName), 'invalid-container-host-variables');
+  assert(config.cacheContract === undefined || config.cacheContract === 'lamp-retained-v1', 'invalid-container-cache');
+  if (config.runner !== undefined) {
+    const runner = config.runner;
+    const relative = path => typeof path === 'string' && path.split('/').every(part => part && !['.','..'].includes(part));
+    assert(record(runner) && Object.keys(runner).every(key => ['entry','files'].includes(key))
+      && relative(runner.entry) && Array.isArray(runner.files) && runner.files.length > 0 && runner.files.every(relative), 'invalid-container-runner');
+  }
+}
+
+// Check the fields as written, including entries later replaced by public
+// defaults, domain mail, installed pairing settings or retired secrets.
+export function validateOwnerFields(declaration, {retiredSecrets = false} = {}) {
+  assert(record(declaration) && declaration.version === 1 && Object.keys(declaration).every(key => declarationKeys.includes(key)), 'invalid-owner-declaration');
+  const {compatibilityDate, compatibilityFlags, publicSettings, vars, crons, workersDev} = declaration;
+  assert(validCompatibilityDate(compatibilityDate), 'invalid-owner-declaration');
+  assert(compatibilityFlags === undefined || Array.isArray(compatibilityFlags) && compatibilityFlags.every(flag => typeof flag === 'string'), 'invalid-owner-declaration');
+  assert(publicSettings === undefined || Array.isArray(publicSettings) && new Set(publicSettings).size === publicSettings.length && publicSettings.every(settingName), 'invalid-public-settings');
+  assert(workersDev === undefined || workersDev === false, 'invalid-owner-declaration');
+  assert(crons === undefined || Array.isArray(crons), 'invalid-owner-declaration');
+  assert(vars === undefined || record(vars), 'invalid-owner-declaration');
+  for (const [kind, keys] of Object.entries(entryKeys)) {
+    const list = declaration[kind];
+    assert(list === undefined || Array.isArray(list) && list.every(item => record(item) && Object.keys(item).every(key => keys.includes(key))), 'invalid-owner-declaration');
+  }
+  const secrets = declaration.secrets ?? [];
+  validateSecretFields(secrets, vars);
+  for (const {verifyStandIn} of secrets) {
+    assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in');
+  }
+  ownerPlatforms(declaration);
+  turnstileNeed(declaration, {declared:!retiredSecrets});
+  if (declaration.container !== undefined) validateContainer(declaration.container);
+  return bindingNames(declaration);
+}

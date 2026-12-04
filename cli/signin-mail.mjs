@@ -18,7 +18,7 @@ export async function signinMailCommand(project, options, out, { fetch = globalT
  const { root, adapter, setupManifest } = project, environment = options.environment ?? 'production';
  const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
  const door = mailDoor(adapter.signInMailPath);
- const { value: declaration } = await declarationFor(root, adapter);
+ const { value: declaration } = await declarationFor(root, adapter, options);
  const { origin } = await deployedTarget(root, options, declaration, environment, 'signin --mail');
  const email = await ownerEmail(root, options, declaration, setupManifest, adapter, again);
  const url = new URL(door, origin);
