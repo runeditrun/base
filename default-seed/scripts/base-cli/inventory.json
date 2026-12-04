@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gbaae856e",
+  "cliVersion": "0.2.190-dev.ga7d67d5e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3167,7 +3167,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "269cbb1729d7d77a435c6e9a8f97dd0b76d026834c207acafe255c3af302faa2"
+      "sha256": "d961a268d8947d34915a3c5dd5258e720ae123437dcc697eafa19e9a58a1d7fd"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3271,7 +3271,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "7510cca72071820cf95f8d3ed818d5a8e7bbf4dcc71567a4dc05c425824da23e"
+      "sha256": "6f1736a7f3817f8348e58b18782421ec4dd6bf20d2af8837e559624f7011c246"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",
@@ -3387,7 +3387,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "8f3d669b99bfabaccb36cb9413ca436cb1c5ccac97bfab1fae9d97acfaed62ac"
+      "sha256": "8c48a6b86166b6ef616df5d9bc8cf2682cec98cef59378d1566d5395689b8cdd"
     },
     "modules/deploy-kit/write-readback.mjs": {
       "source": "modules/deploy-kit/write-readback.mjs",

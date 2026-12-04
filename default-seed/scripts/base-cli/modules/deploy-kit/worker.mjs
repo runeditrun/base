@@ -4,6 +4,7 @@ import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
+import { omittedPairingBindings } from './pairing-inputs.mjs';
 
 export async function activeWorker(api, worker) {
   let settings;
@@ -104,13 +105,13 @@ export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) 
 }
 export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint}) {
   const data = new FormData();
-  const sent = [...bindings,...secrets.bindings];
-  // keep_bindings keeps every held secret, and Cloudflare refuses a plain binding over a kept secret of the same name
-  // (10053). When this upload binds a held secret's name as a setting (mail.domain's MAIL_FROM and MAIL_PROVIDER over a
-  // relay-era secret), it inherits the other held secrets by name instead, so this one write replaces that secret.
-  const replaced = sent.filter(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name)).map(x => x.name);
-  const kept = replaced.length
-    ? {bindings:[...sent,...secrets.names.filter(name => !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
+  const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names));
+  const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name))];
+  // Explicit inheritance keeps unrelated secrets when a variable replaces a
+  // held secret, or when a new pairing omits one of the previous trust bindings.
+  const replacesSecret = sent.some(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name));
+  const kept = replacesSecret || omitted.size
+    ? {bindings:[...sent,...secrets.names.filter(name => !omitted.has(name) && !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
     : {bindings:sent,keep_bindings:['secret_text']};
   const metadata = {main_module:artifact.main,compatibility_date:plan.compatibilityDate,compatibility_flags:plan.compatibilityFlags ?? [],...kept,annotations:{'workers/message':`rer-deploy:${fingerprint}`}};
   if (plan.limits !== undefined) metadata.limits = plan.limits;
