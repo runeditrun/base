@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.gf9ab69a2",
+  "cliVersion": "0.2.192-dev.gd499d280",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4203,11 +4203,11 @@
     },
     "modules/import-kit/src/door/record-seal-schema.ts": {
       "source": "modules/import-kit/src/door/record-seal-schema.ts",
-      "sha256": "ebbef4c56b86df35d49d17369764e83ddc259cbd602d1dd5fcedb372278fdcd2"
+      "sha256": "3e7e9b21ba9bfab1906b15e7f4b39473c16e02658ebab6c75e19ac86fd3d5bbe"
     },
     "modules/import-kit/src/door/record-seals.ts": {
       "source": "modules/import-kit/src/door/record-seals.ts",
-      "sha256": "b6df2e6999ed7d5bac7ba423a8c219f6a7c6b9033774b849f1114f4e2dede475"
+      "sha256": "abb0ec44b1c6789d72f461452e383a49c8b5d7672e9356c17bc96907feb577b0"
     },
     "modules/import-kit/src/door/record-verification.ts": {
       "source": "modules/import-kit/src/door/record-verification.ts",
