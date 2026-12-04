@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g58255cc2",
+  "cliVersion": "0.2.190-dev.gc3a321ba",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1835,7 +1835,7 @@
     },
     "edition-authoring/base-copies.mjs": {
       "source": "edition-authoring/base-copies.mjs",
-      "sha256": "261f1fec1832ecb0d7ab73c1fad9155e75c9ebc1d734c0d44b46ffe8021f67c3"
+      "sha256": "982eaf5520bccf3ad206e50b8bdab5278c52b1301ac3d773fb523b419121ad6f"
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
@@ -1859,7 +1859,7 @@
     },
     "edition-authoring/files.mjs": {
       "source": "edition-authoring/files.mjs",
-      "sha256": "3b54cbd9d446dae8e099de99ed3e9eb178d920b6f7d32dd5e149e803794554c7"
+      "sha256": "b53773a79e0cfb1f6b5e208141a114ccbd661fa1e30bec5de3a7297b75042530"
     },
     "edition-authoring/lock.mjs": {
       "source": "edition-authoring/lock.mjs",
@@ -1891,7 +1891,7 @@
     },
     "edition-authoring/offline-git.mjs": {
       "source": "edition-authoring/offline-git.mjs",
-      "sha256": "ef86d89a1c7df9fef306b24032629c2e8e60b589376ccddbe9b4e3c91d11543c"
+      "sha256": "070eaa2b8a852faa2784ca621fe2eee0f71016d7f6703c7428b16e96bf086fae"
     },
     "edition-authoring/package-target.mjs": {
       "source": "edition-authoring/package-target.mjs",
@@ -1915,7 +1915,7 @@
     },
     "edition-authoring/rer-pin.mjs": {
       "source": "edition-authoring/rer-pin.mjs",
-      "sha256": "ef50835c78b3cb8815f2c2a3f222ac4814e89a41b1fc44e1f9625913004801ee"
+      "sha256": "89b80a5310a9d2e8f9c0b9bc15b6677f136150b4a3f7db1e35327262d8fdbb1c"
     },
     "edition-authoring/runtime-dependencies.mjs": {
       "source": "edition-authoring/runtime-dependencies.mjs",

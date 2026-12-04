@@ -30,7 +30,13 @@ export function gitReader(root, offline = false) {
       throw error;
     }
   };
-  return {git: (...args) => read(args).toString('utf8').trim(), raw: (...args) => read(args), batch: (input, ...args) => read(args, input), close: repository.close};
+  return {
+    git: (...args) => read(args).toString('utf8').trim(),
+    // Resolve the ref as metadata in the checkout, then peel its object in
+    // the isolated store so even a missing tag or commit cannot fetch offline.
+    commitAt: ref => read(['rev-parse', '--verify', `${offline ? repository.ref(ref) : ref}^{commit}`]).toString('utf8').trim(),
+    raw: (...args) => read(args), batch: (input, ...args) => read(args, input), close: repository.close,
+  };
 }
 export function safe(name) {
   if (typeof name !== 'string' || !name || name.includes('\\') || /[\x00-\x1f\x7f]/.test(name) || path.posix.isAbsolute(name) || name.split('/').some(p => !p || p === '.' || p === '..' || p === '.git')) {
