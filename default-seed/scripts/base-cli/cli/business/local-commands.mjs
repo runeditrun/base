@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadState, loadPending, saveState, stateDirectory, removeStateDirectory, removeWorkFiles, deviceCredentialHandle, liveSupervisor } from './state.mjs';
 import { createCredentialStore } from './keychain.mjs';
 import { credentialDirectory, credentialLocation, fileCredentialStore, osStorage } from './credential-file.mjs';
-import { removeService, serviceStatus } from './service.mjs';
+import { removeService, serviceStatus, stopService } from './service.mjs';
 import { removePermissions, permissionsAdded } from './permissions.mjs';
 import { Api, pause } from './api.mjs';
 import { loadProgress } from './progress.mjs';
@@ -31,23 +31,28 @@ export function revokedText(state, { cause = false } = {}) {
 
 /** After the server revoked this computer, remove what this session can and
  * keep a record of the rest, so status says revoked and a later disconnect
- * (outside an agent sandbox) finishes. Returns the leftovers. */
+ * (outside an agent sandbox) finishes. Returns the leftovers. A joined
+ * computer's service may be running this very command (its starter's
+ * business call), so its files go first and it is stopped last. */
 export async function forgetLocally(state, { stopRun = true } = {}) {
- const leftovers = [], store = state?.origin ? createCredentialStore() : null;
+ const leftovers = [], store = state?.origin ? createCredentialStore() : null, joinId = state?.joinService;
  const attempt = async (item, work) => { try { await work(); } catch (error) { leftovers.push(item); return error; } };
  const directory = stateDirectory();
  if (stopRun) await stopSupervisor(directory);
- await attempt('service', () => removeService({ joinId: state?.joinService }));
+ await attempt('service', () => removeService({ joinId, stop: !joinId }));
  await attempt('permissions', () => removePermissions());
  const vendorKeys = [];
  for (const handle of store ? state.vendorHandles ?? [] : []) if (await attempt('vendorKeys', () => store.delete(handle))) vendorKeys.push(handle);
  const refused = store ? await attempt('credential', () => store.delete(deviceCredentialHandle(state))) : undefined;
  await removeCarries();
- if (!leftovers.length) { await removeStateDirectory(); return []; }
  const unique = [...new Set(leftovers)];
- const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
- await saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: unique, ...(cause ? { cause } : {}) } });
- await removeWorkFiles();
+ if (!unique.length) await removeStateDirectory();
+ else {
+  const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
+  await saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: unique, ...(cause ? { cause } : {}) } });
+  await removeWorkFiles();
+ }
+ if (joinId && !unique.includes('service')) await stopService({ joinId });
  return unique;
 }
 
