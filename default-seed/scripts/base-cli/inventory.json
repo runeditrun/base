@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g11679e0b",
+  "cliVersion": "0.2.192-dev.gbf014e69",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1287,7 +1287,7 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "5b0e0fa6e1018803d05a004b5f2b897ced37aa2bd247e945acde276ff9dfeec9"
+      "sha256": "2700e89b858f28e415b77e1faa9831360eb6be1f6f301741c762a764a8f70f2d"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
