@@ -11,6 +11,7 @@ import { sourceMailSenders } from './deploy-variables.mjs';
 import { switchableDefaults } from './deploy-settings.mjs';
 import { domainMailIssue } from '../modules/deploy-kit/domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
+import { withDomainMailInput } from '../modules/deploy-kit/domain-mail-input.mjs';
 import { secretBinding } from '../modules/deploy-kit/worker.mjs';
 
 const providers = ['resend', 'sendgrid', 'cloudflare', 'rer'];
@@ -63,6 +64,7 @@ export function mailOffSignInCommand(adapter) {
 // `ownerUpload`: rer's own deploy uploads the Worker from the deploy declaration, so a Wrangler file's sender is one more
 // shipped default there. A seed's native uploader binds its Wrangler vars itself: a given sender never overrides those.
 export async function productionMail(root, declaration, env, declarationPath = 'deploy.json', adapter, mailOffSignIn = mailOffSignInCommand(adapter), notice = () => {}, ownerUpload = adapter?.deploy?.managesHostedOwner === true, again = `${rerInvocation()} deploy --dry-run`) {
+ declaration = withDomainMailInput(declaration, env);
  const mailIssue = domainMailIssue(declaration.send_email, declaration.vars);
  if (mailIssue) throw refuse(`${declarationPath}: ${mailIssue} Nothing was built or uploaded.`);
  const domainMail = declaration.send_email !== undefined;
