@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g351a13c7",
+  "cliVersion": "0.2.190-dev.gbaae856e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3847,7 +3847,7 @@
     },
     "modules/import-kit/src/d1/retirement-door.ts": {
       "source": "modules/import-kit/src/d1/retirement-door.ts",
-      "sha256": "970ddc2810e275a1be9c578868ee4293b97da4a67878c3afb9303238361ba4f9"
+      "sha256": "d8cb26a998550743496b94dc5983bab43b9ba01a8ff662aaf82d5126e16a2d63"
     },
     "modules/import-kit/src/d1/retirement-schema.ts": {
       "source": "modules/import-kit/src/d1/retirement-schema.ts",
@@ -4159,7 +4159,7 @@
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "ec39c747de1ea5d7e6aa0f19692908e3e9063929b3f0bb1877c4d5b69022d95c"
+      "sha256": "8adf02d3025d8f43772471dffda5d73646c6b75a69c9f9041ed34543d030127e"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
