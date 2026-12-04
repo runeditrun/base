@@ -1,4 +1,4 @@
-export function createProofs({db,query,guard,personFence,routeFence,actorFence,findById,issue}) {
+export function createProofs({db,query,ownerMailbox,guard,personFence,routeFence,actorFence,findById,issue}) {
   const preview = async (hash,t,kind) => {
     const p=await query("SELECT r.* FROM proofs r JOIN people p ON p.id=r.person_id WHERE hash=? AND kind=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>? AND p.workspace='workspace-a' AND p.status='active' AND p.version=r.version AND p.email=r.email",hash,kind,t).first();
     return p?{kind:p.kind,operatorId:p.person_id,version:p.version,email:p.email,expiresAt:p.expires_at,returnTo:p.return_to}:null;
@@ -8,10 +8,10 @@ export function createProofs({db,query,guard,personFence,routeFence,actorFence,f
     async token(r) {const p=await findById(r.operatorId);if(!p||p.version!==r.expectedVersion)return false;const f=personFence(p),route=routeFence(p);
       return (await query(`INSERT INTO proofs(id,hash,kind,person_id,version,email,return_to,expires_at) SELECT ?,?,'magic',?,?,?,?,? WHERE ${f.sql} AND ${route.sql}`,r.id,r.hash,p.id,p.version,p.email,r.returnTo,r.expiresAt,...f.args,...route.args).run()).meta.changes===1;},
     preview:(hash,t)=>preview(hash,t,'magic'),
-    async consumeLink({digest,person:p,now:t,returnTo}) {
+    async consumeLink({digest,person:p,now:t,returnTo,verifiedOwnerEmail}) {
       const route=routeFence(p);
       return issue(p,'native',returnTo,[guard(route.sql,route.args),
-        query("UPDATE proofs SET used_at=? WHERE hash=? AND kind='magic' AND person_id=? AND version=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?",t,digest,p.id,p.version,p.email,t),guard('changes()=1')]);
+        query("UPDATE proofs SET used_at=? WHERE hash=? AND kind='magic' AND person_id=? AND version=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?",t,digest,p.id,p.version,p.email,t),guard('changes()=1'),...ownerMailbox(p,verifiedOwnerEmail)]);
     },
     revokeLink:(id,t)=>query('UPDATE proofs SET revoked_at=? WHERE id=?',t,id).run(),
     stepUpPreview:(hash,t)=>preview(hash,t,'step_up'),

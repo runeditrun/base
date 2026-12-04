@@ -18,13 +18,23 @@ import { SMOKE_EMAIL } from '../modules/deploy-kit/smoke-account.mjs';
 // record that its cleanup removes. Returns { ok, result } for the caller to report.
 export async function smokeCommand(project, options, out, { fetch = globalThis.fetch, genericChecks = true } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} smoke needs a seed with an owner-account deploy declaration.`);
- const started = performance.now(), environment = options.environment ?? 'production';
- const { root, adapter, setupManifest } = project;
- const { value: declaration } = await declarationFor(root, adapter);
+ const environment = options.environment ?? 'production';
+ const { root, adapter } = project;
+ const { path, value: declaration } = await declarationFor(root, adapter);
+ if (options.local) {
+  const { localSmoke } = await import('./smoke-local.mjs');
+  return localSmoke(project, options, path, target => runSmoke(project, options, out, { ...target, declaration, genericChecks: true }));
+ }
  const { origin, receipt } = await deployedTarget(root, options, declaration, environment, 'smoke');
+ return runSmoke(project, options, out, { origin, receipt, declaration, fetch, genericChecks });
+}
+
+async function runSmoke(project, options, out, { origin, receipt, declaration, fetch, genericChecks, local }) {
+ const { root, adapter, setupManifest } = project;
+ const started = performance.now(), environment = local ? 'local' : options.environment ?? 'production';
  const smoke = smokeDeclaration(project.descriptor);
  const say = line => { if (!options.json) out.human(line); };
- say(`Smoke of the ${environment} deployment at ${origin}`);
+ say(`Smoke of the ${local ? 'isolated local Worker' : environment + ' deployment'} at ${origin}`);
  const checks = [];
  const check = async (name, body) => {
   const at = performance.now();
@@ -38,16 +48,16 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  };
 
  if (genericChecks) {
-  const healthCheck = await check('health', async () => {
+  await check('health', async () => {
    try { await waitHealth({ origin, receipt, expected: { sourceSha: receipt.source.sha, fingerprint: receipt.fingerprint }, request: fetch, timeoutMs: 10000, totalMs: 15000, single: true }); }
    catch (error) { throw new Error(`/health ${health(error)}; it should answer ok with commit ${receipt.source.sha.slice(0, 12)}`); }
    const version = await healthVersion(origin, fetch);
-   return { commit: receipt.source.sha, ...(version ? { version } : {}), detail: `/health answers ok with the deployed commit ${receipt.source.sha.slice(0, 12)}${version ? ` and version ${version}` : ' (it names no version)'}` };
+   return { commit: receipt.source.sha, ...(version ? { version } : {}), detail: `/health answers ok with the ${local ? 'fixture' : 'deployed'} commit ${receipt.source.sha.slice(0, 12)}${version ? ` and version ${version}` : ' (it names no version)'}` };
   });
   const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
   const pages = new Map();
   await check('signed-out entry', async () => {
-   await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages, verb: 'smoke' });
+   await checkHostedEntry({ origin, paths, options: { ...options, environment }, pages, verb: 'smoke', fetch });
    return { paths, detail: `${paths.map(path => `${path} ${pages.get(path)?.status ?? 'answered'}`).join(', ')}, no server error` };
   });
   if (options.companyName === undefined) await check('company name', async () => ({ ran: false, detail: `not checked: pass --company-name NAME to check that the signed-out entry shows it` }));
@@ -57,20 +67,21 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
    if (!visibleText(page.text).includes(options.companyName.trim())) throw new Error(`${page.url} (HTTP ${page.status}) does not show "${options.companyName.trim()}"`);
    return { page: page.url, detail: `${page.url} shows "${options.companyName.trim()}"` };
   });
-  await check('owner mail', () => healthCheck.ok ? smokeMail({ project, options, declaration, environment, origin, receipt, fetch })
-   : { ran: false, detail: 'deployment identity could not be verified' });
+  const failed = checks.find(item => !item.ok);
+  await check('owner mail', () => !failed ? smokeMail({ project, options, declaration, environment, origin, receipt, fetch, local })
+   : { ran: false, detail: `mail was skipped because the required ${failed.name} check failed` });
  }
 
  let steps;
- const ranChecks = checks.filter(item => item.ran !== false).map(item => item.name);
- const missingSmoke = !smoke && ranChecks.length === 0;
+ const missingSmoke = !smoke && !checks.some(item => item.ran !== false);
  if (!smoke) {
   say(missingSmoke
    ? `FAIL core job: this seed declares no smoke (OPERATIONS.json smoke) and no generic checks applied.`
    : `NOT DECLARED core job: this seed declares no smoke (OPERATIONS.json smoke), so only the generic checks ran.`);
- } else steps = await coreJob({ project, options, environment, origin, smoke, fetch, say });
+ } else steps = await coreJob({ project, options, environment, origin, smoke, fetch, local, say });
 
- const ran = [...ranChecks, ...(smoke ? ['core job'] : [])];
+ if (local) await check('local recorder', async () => local.verifyRecorder(checks.find(item => item.name === 'owner mail')));
+ const ran = [...checks.filter(item => item.ran !== false).map(item => item.name), ...(smoke ? ['core job'] : [])];
  const ok = checks.every(item => item.ok) && (steps?.ok ?? !missingSmoke);
  const notRun = checks.filter(item => item.ran === false).map(item => item.name);
  const result = { environment, origin, commit: receipt.source.sha, ok, seconds: seconds(started), ran, checks,
@@ -81,7 +92,7 @@ export async function smokeCommand(project, options, out, { fetch = globalThis.f
  return { ok, result };
 }
 
-async function coreJob({ project, options, environment, origin, smoke, fetch, say }) {
+async function coreJob({ project, options, environment, origin, smoke, fetch, local, say }) {
  const run = randomBytes(4).toString('hex');
  say(`Core job (${smoke.as}): ${smoke.job}`);
  const signedIn = [smoke.as, ...[...smoke.steps, ...(smoke.cleanup ?? [])].map(step => step.as)].includes('signed-in');
@@ -93,7 +104,7 @@ async function coreJob({ project, options, environment, origin, smoke, fetch, sa
  let outcome, interrupted;
  try {
   if (signedIn) {
-   try { session = await smokeSession(project, { ...options, environment }, origin, { fetch, notice: say }); }
+   try { session = await smokeSession(project, { ...options, environment }, origin, { fetch, local, notice: say }); }
    catch (error) {
     const detail = `rer's smoke account could not sign in: ${String(error?.message ?? error).replace(/\s+/g, ' ').slice(0, 500)}`;
     say(`FAIL sign-in: ${detail}`);

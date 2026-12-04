@@ -22,7 +22,7 @@ export async function deployEntryPaths({ root, declaration, adapter, setupManife
  return [...new Set(paths.length ? paths : ['/'])];
 }
 
-export async function checkHostedEntry({ origin, paths, options, signal, redact = String, pages, verb = 'deploy' }) {
+export async function checkHostedEntry({ origin, paths, options, signal, redact = String, pages, verb = 'deploy', fetch = globalThis.fetch }) {
  if (!origin) return; // Service-binding-only Workers have no browser destination.
  const fail = message => new RerError('command_failed', redact(verb === 'deploy' ? `Deploy smoke failed: ${message}. The Worker remains deployed. Fix the cause and run ${deployAgain(options)} again.` : `${message}.`), 1);
  for (const path of paths) {

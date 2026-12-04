@@ -16,6 +16,7 @@ import { fieldsThrough, readableActivity, refreshSafeCreate } from './people-pag
 import { agentDoorPages } from './agent-pages.mjs'
 import { businessImportSigner, freshSeedImportDoor } from './import-door.mjs'
 import { ownerClaimStatus } from './owner-claim-status.mjs'
+import { ownerMailAdoption } from './owner-mail-adoption.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -313,6 +314,7 @@ async function main() {
     const fields = await fieldsThrough({ baseUrl, cookie })
     const browser = await browserNavigationCheck(baseUrl, cookie)
     const agentPages = await agentDoorPages(root)
+    await ownerMailAdoption()
     const ownerRelay = await ownerRelaySignIn()
     console.log(JSON.stringify({
       status: 'passed',

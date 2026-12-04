@@ -360,6 +360,11 @@ complete remote import, as in the maintained references.
 ## Deployment and command inspection
 
 Real deployment uses the owner-account procedure and its private credentials.
+After building, use `rer smoke --local recorder --company-name NAME` to check
+the emitted Worker, its declared core job and one matching mail receipt on a
+disposable local D1. Use `--local none` to check explicit mail-off and zero
+deliveries. Both modes generate fixture settings and isolate outbound requests.
+
 Run `rer smoke` from the checkout that deployed the tool to check the deployed
 version and its entry pages. When the Worker supports owner mail proof, smoke
 authorizes one message through the tool's sender to the verified company owner.

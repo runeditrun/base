@@ -62,6 +62,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if (options.help) return options;
  if (deferTail) { options.cwd=resolve(cwd,options.cwd);return options; }
  if (verb === 'refresh-base' && !independent && !options.ref && (!options.copy || options.baseArchive || options.fromApi)) throw invalid(`Provide --ref with the full immutable Base commit or use --copy with the exact rer pin and a Git Base source. Run ${rerInvocation()} refresh-base --help.`);
+ if (verb === 'smoke' && options.local && (!['recorder', 'none'].includes(options.local) || options.envFile || options.environment)) throw invalid('--local takes recorder or none and uses only isolated settings. Omit --environment and --env-file.');
  if (options.detach && options.foreground) throw invalid('Choose one of --detach and --foreground.');
  if(options.stop && ['--port','--host','--idle-timeout','--detach','--foreground','--no-queue','--as','--models','--models-service','--door','--direct'].some(flag=>options.supplied.has(flag)))throw invalid('--stop cannot be combined with start-only flags.');
  // --port and --host always mean direct mode; --door and --direct pick a mode.

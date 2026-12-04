@@ -4,12 +4,12 @@ import { opaqueToken } from '../modules/operator-auth/crypto.mjs';
 import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL, mailProofSignature } from '../modules/operator-auth/mail-proof.mjs';
 import { safeProviderMessageId } from '../modules/mail/src/core/transport.mjs';
 
-export async function smokeMail({ project, options, declaration, environment, origin, receipt, fetch }) {
+export async function smokeMail({ project, options, declaration, environment, origin, receipt, fetch, local }) {
  const { root, adapter, setupManifest } = project;
  const { worker, fingerprint, provider: { versionId } = {}, source } = receipt;
  const identity = [worker ?? origin, source.version, versionId && `(${versionId})`].filter(Boolean).join(' ');
  const url = new URL(MAIL_PROOF_PATH, origin);
- const off = () => ({ ran: false, detail: `${identity} has mail off` });
+ const off = () => ({ ran: false, ...(local ? { status: 'none' } : {}), detail: `${identity} has mail off` });
  const fail = detail => { throw new Error(`${identity} ${detail}`); };
  const request = async (method, init) => {
   try { return await fetch(url, { ...init, headers: { ...init?.headers, 'rer-mail-proof': MAIL_PROOF_PROTOCOL }, method, redirect: 'manual', signal: AbortSignal.timeout(30000) }); }
@@ -24,8 +24,7 @@ export async function smokeMail({ project, options, declaration, environment, or
  if (availability === 'none') return off();
  if (availability !== 'available') return fail('cannot verify its configured mail sender');
  if (!worker || !fingerprint || !versionId) return fail('has no complete Worker identity in this checkout’s deployment record');
- const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
- const { value: secret } = await deployedSessionSecret({ root, environment, declaration, adapter, env });
+ const secret = local ? local.sessionSecret : await sessionSecret();
  if (!secret) return fail('needs the deployment session secret from the checkout that deployed it to authorize the mail proof');
  const nonce = opaqueToken(), expiresAt = Date.now() + 45_000;
  const signature = await mailProofSignature(secret, { origin, fingerprint, versionId, nonce, expiresAt });
@@ -52,4 +51,9 @@ export async function smokeMail({ project, options, declaration, environment, or
   detail: `${identity} · ${provider} did not confirm acceptance of the owner sender test. Check the owner inbox or recorder before trying again` };
  return { ...result, status: 'accepted', providerMessageId,
   detail: `${identity} · ${provider} accepted one owner sender test with message ID ${providerMessageId}` };
+
+ async function sessionSecret() {
+  const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+  return (await deployedSessionSecret({ root, environment, declaration, adapter, env })).value;
+ }
 }
