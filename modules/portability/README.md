@@ -80,6 +80,13 @@ regardless of policy, so export cannot include them. A seed's own table inventor
 which refuses tables it does not know, uses the same predicate, so it does not
 refuse a table Base created and never archives.
 
+A policy may preserve consumed claims and IdP grants to prevent replay.
+Owner mail authority is installation-local. Base excludes `oa_owner_mailboxes`
+and `oa_local_mail_authority` even from explicitly included data and clears
+their destination rows on successful restore. Editions with custom archive
+engines must enforce both rules in their own format and commit transaction.
+Migration and restore must never reconstruct these rows from grant history.
+
 These are specific exclusions, not a blanket exclusion of `rer_%` tables.
 Durable erasure receipts in `rer_erasure_operations`, installation identity in
 `rer_dependency_installation`, retained links in `rer_dependency_link`, and mail

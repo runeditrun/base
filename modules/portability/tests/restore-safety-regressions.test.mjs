@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { database,bundle,stage } from './regression-helpers.mjs';
 import { createPortability } from '../index.mjs';
 import { requireEmptyTables } from '../restore-empty.mjs';
+import { verifyMailRestore } from './restore-mail-authority.mjs';
 import { withFirstRun } from '../../first-run/index.mjs';
 
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
@@ -61,6 +62,7 @@ test('restore replaces installer rows while protecting owner changes',async t=>{
   await assert.rejects(requireEmptyTables({db:edited.db,policy}),/target_not_empty:tenants/);
   assert.equal((await lateEdit.imports.status(refused)).phase,'staging');
   assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
+  await verifyMailRestore(t);
 });
 
 test('transitive cascades cannot remove excluded auth rows through replaceable children',async t=>{

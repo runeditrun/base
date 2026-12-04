@@ -7,6 +7,7 @@ if (!accounts || extra.length || !/^[a-z][a-z0-9_]*$/.test(accounts)) {
 }
 // Use the same empty installation grant ledger as the signed IdP claim handler.
 const grants = readFileSync(new URL('../../../owner-claim/schema/idp.sql', import.meta.url), 'utf8');
+const authority = readFileSync(new URL('./local-mail-authority.sql', import.meta.url), 'utf8');
 process.stdout.write(`-- Replay reservations shared with Base operator-auth.
 CREATE TABLE IF NOT EXISTS oa_limits (
  key TEXT PRIMARY KEY, window INTEGER NOT NULL, count INTEGER NOT NULL
@@ -22,4 +23,4 @@ CREATE TRIGGER IF NOT EXISTS oa_owner_mailbox_address_changed AFTER UPDATE OF em
 CREATE VIEW IF NOT EXISTS oa_mail_proof_owner AS
  SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
  WHERE o.role='owner' AND o.status='active';
-${grants}`);
+${grants}${authority}`);

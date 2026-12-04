@@ -283,8 +283,9 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
+/** Append both local proof writes to an already verified, guarded native session transaction. */
+export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string): S[];
 /** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
-export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string): S[];
 export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
   Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
 ): (request: Request, env: Env) => Promise<Response | null>;

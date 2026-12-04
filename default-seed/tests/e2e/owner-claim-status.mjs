@@ -1,9 +1,11 @@
 import { loopbackFetch as fetch } from '../../scripts/base-onboarding/loopback-fetch.mjs'
 import assert from 'node:assert/strict'
+import { verifiedLocalOwnerGrant } from '../operator-auth/local-owner-grant.mjs'
 
 /** Run Edit Run's app.verify_owner read of a claimed installation: the exact answer platform claim.ts parses, and
  * each refused grant answered without owner data, all without a session or Origin. */
 export async function ownerClaimStatus(signer, baseUrl, email) {
+  await verifiedLocalOwnerGrant()
   const read = await signer.status(baseUrl, email)
   assert.equal(read.status, 200, JSON.stringify(read.body))
   assert.deepEqual(Object.keys(read.body).sort(), ['appOrigin', 'challenge', 'deployment', 'email', 'importDoor', 'installationId', 'owner', 'v'])
