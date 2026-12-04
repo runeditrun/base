@@ -1,3 +1,4 @@
+import { editionSchemaGuards } from './edition-schema.mjs';
 import { prepareInventory, metadataJson, inventoryStatements } from './object-inventory.mjs';
 import { libraryMigrations } from './library-history.mjs';
 import { all, statement, state, guard, job, save, partQueries, parts, readPart, dropCopyStatements, cleanCopyStatements, quote, stream, insist, run } from './storage.mjs';
@@ -83,10 +84,10 @@ export async function createImport(context,manifest,actor='direct',legacyRecover
     await abortImport(context,previous,{staleOnly:true});
   }
   const copies=Object.fromEntries(targets.map((t,i)=>[t.name,'rer_portability_stage_'+id.replaceAll('-','')+'_'+i]));
-  const row={id,kind:'import',actor,phase:'staging',completed:0,metadata:{manifest:original,...(unverified?{schemaUnverified:{reason:'acknowledged recovery of a version 2 archive without schemaObjects',sourceIdentity:original.sourceIdentity,exportedAt:original.exportedAt,acknowledgedAt:new Date().toISOString()}}:{}),...(skippedTables.length?{restoreManifest:manifest,skippedTables}:{}),copies,targets,triggers:cat.triggers,...(bridge.fromSchema?{bridge}:{}),...(replays?{replays}:{}),...(legacyRecovery?{legacyRecovery}: {}),...(ledgers?{ledgers}:{})}};
+  const row={id,kind:'import',actor,phase:'staging',completed:0,metadata:{manifest:original,...(config.editionSchema?{editionSchema:config.editionSchema}:{}),...(unverified?{schemaUnverified:{reason:'acknowledged recovery of a version 2 archive without schemaObjects',sourceIdentity:original.sourceIdentity,exportedAt:original.exportedAt,acknowledgedAt:new Date().toISOString()}}:{}),...(skippedTables.length?{restoreManifest:manifest,skippedTables}:{}),copies,targets,triggers:cat.triggers,...(bridge.fromSchema?{bridge}:{}),...(replays?{replays}:{}),...(legacyRecovery?{legacyRecovery}: {}),...(ledgers?{ledgers}:{})}};
   prepareInventory(row);
   try {
-    await db.batch([guard(db,'(SELECT import_job FROM rer_portability_state WHERE id=1) IS NULL'),
+    await db.batch([...cat.schemaGuards,guard(db,'(SELECT import_job FROM rer_portability_state WHERE id=1) IS NULL'),
       statement(db,'UPDATE rer_portability_state SET import_job=?,applying=? WHERE id=1',id,unverified?1:0),
       ...targets.flatMap(t=>createCopy(db,t,copies[t.name])),
       statement(db,'INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,?,?)',id,'import',actor,row.phase,metadataJson(row.metadata)),...inventoryStatements(db,row),createImportLease(db,id),db.prepare('DELETE FROM rer_portability_guard')]);
@@ -180,6 +181,8 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   const {db,config}=context,row=await job(db,id,'import');
   if(row.phase==='complete')return importStatus(context,id);
   insist(['staging','applying'].includes(row.phase),'import_phase',409);
+  insist(row.metadata.editionSchema===config.editionSchema,'schema_mismatch:edition',409);
+  const schemaGuards=await editionSchemaGuards(db,config);
   const manifest=row.metadata.manifest;insist(row.completed===manifest.partCount,'parts_missing');
   const verifier=new ContentVerifier(manifest),archive=new ArchiveVerifier(manifest),binaryIndexes=new Map();let index=0;
   // Rebuild from the fully verified parts on every finalize, including resume.
@@ -216,7 +219,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     insist(await config.validateStaged({db,tables:{...row.metadata.copies},read,manifest})!==false,'staged_validation');
   }
   row.phase='applying';
-  await db.batch([guard(db,'(SELECT import_job FROM rer_portability_state WHERE id=1)=?',id),db.prepare('UPDATE rer_portability_state SET applying=1 WHERE id=1'),save(db,row),db.prepare('DELETE FROM rer_portability_guard')]);
+  await db.batch([...schemaGuards,guard(db,'(SELECT import_job FROM rer_portability_state WHERE id=1)=?',id),db.prepare('UPDATE rer_portability_state SET applying=1 WHERE id=1'),save(db,row),db.prepare('DELETE FROM rer_portability_guard')]);
   // Grouped objects often share a part. Keep one immutable part during this
   // leased finalize, rather than rereading its bytes for every small object.
   let cached;
@@ -239,7 +242,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     const staff=config.restoredStaffAdmission==='seed'?null:await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
     row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;
     if(row.metadata.schemaUnverified)row.metadata.schemaUnverified.archiveHash=archiveHash;
-    await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'),...empty.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`)),...seeded.map(t=>guard(db,...(t.firstRun?firstRunCondition(t):seededCondition(t)))),...dependentGuards,...legacyEmptyGuards(db,row),
+    await db.batch([...schemaGuards,db.prepare('PRAGMA defer_foreign_keys=ON'),...empty.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`)),...seeded.map(t=>guard(db,...(t.firstRun?firstRunCondition(t):seededCondition(t)))),...dependentGuards,...legacyEmptyGuards(db,row),
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),

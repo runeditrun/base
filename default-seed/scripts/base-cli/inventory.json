@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.gaef8d2d7",
+  "cliVersion": "0.2.192-dev.g8399179b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5307,7 +5307,7 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "57b4f94091a53acf4495681b521d0acb0ddd926b101cb535cd31d2174c8fffad"
+      "sha256": "d612d6e30d60369e77ecbf3a91a4a6311936c7a5ae42aff55ad8f7c47f281fea"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
@@ -5327,7 +5327,7 @@
     },
     "modules/portability/catalogue.mjs": {
       "source": "modules/portability/catalogue.mjs",
-      "sha256": "5c1252b2786db238ee06754d7b17342fded587a8c4b1b7c32fbe9b90559ed63e"
+      "sha256": "f4817504ab94dbe99a94605817bc5fa98af994b528381cc21f7599cfd1d3682a"
     },
     "modules/portability/checkout-history.mjs": {
       "source": "modules/portability/checkout-history.mjs",
@@ -5361,9 +5361,13 @@
       "source": "modules/portability/diff.mjs",
       "sha256": "39535327c3aab2ca4231e26d086a8415f6ced81b4bf24a56b5a0b37eb8737e98"
     },
+    "modules/portability/edition-schema.mjs": {
+      "source": "modules/portability/edition-schema.mjs",
+      "sha256": "93b3e66e4c06edd5848577a4d4bf34fe0872486ad1abd12656cd138b8823bba0"
+    },
     "modules/portability/export.mjs": {
       "source": "modules/portability/export.mjs",
-      "sha256": "a00cdad3027bd22194f666cb2996b2cd1252b95ad8f48c4f0239286af1eb6e2e"
+      "sha256": "5a50389b93e9e745ba6ebda0e06ab2ef26c59196619dee767064844ef053d59d"
     },
     "modules/portability/files.mjs": {
       "source": "modules/portability/files.mjs",
@@ -5395,7 +5399,7 @@
     },
     "modules/portability/http-errors.mjs": {
       "source": "modules/portability/http-errors.mjs",
-      "sha256": "488a92c846792c8e48b4038c9de532bdfed1b03429e7a96c622d7b22b0e0d3db"
+      "sha256": "cf33ec3a222f5a3a167232da0b2e91ded1cd1debf59e78504029234c8e5f1a8c"
     },
     "modules/portability/http.mjs": {
       "source": "modules/portability/http.mjs",
@@ -5415,15 +5419,15 @@
     },
     "modules/portability/import.mjs": {
       "source": "modules/portability/import.mjs",
-      "sha256": "c4e5c32b4b3755e39fae740f1e7b16d8a2f6a1d25624606359c29f4de718fb08"
+      "sha256": "5f33b9a222793033dbe81511a4cffdab8ea411b3e53220241a899d6666d11692"
     },
     "modules/portability/index.d.mts": {
       "source": "modules/portability/index.d.mts",
-      "sha256": "a6013871e42bfa557ab3d4ef31a45f8093a181b4279bccde050dcaa00d3006f9"
+      "sha256": "ff15159b0250f1a5798704927bee68defc079d04a2fec213b86cc62e97760d6b"
     },
     "modules/portability/index.mjs": {
       "source": "modules/portability/index.mjs",
-      "sha256": "03c4a6cd4e4a0f03405c49e6590d17e166bb1be6c8721b4f20fe0daf354897db"
+      "sha256": "4ebbf62c90adc3d8a986870653d8de89bf39e305518042192fb705421af925df"
     },
     "modules/portability/journal.mjs": {
       "source": "modules/portability/journal.mjs",
