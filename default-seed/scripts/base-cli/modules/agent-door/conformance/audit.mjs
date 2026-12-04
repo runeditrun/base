@@ -94,7 +94,7 @@ export async function auditPhase(c) {
   c.add(`BASE-AGENT-009.erasure.${row.id}`, redactedAudit(row, original), 'Native erasure must retain the exact audit sequence and value-free decision/outcome while removing personal evidence.');
   return original ?? row;
  });
- const listedReviews = expected.some(call => call.decision?.disposition === 'review') ? await reviewPages(c) : [];
+ const listedReviews = expected.some(call => call.decision?.disposition === 'review') ? await reviewPages(c, { verify: true }) : [];
  const reviews = listedReviews.map(review => {
   if (!review.tombstone) return review;
   const original = c.erasureReviews?.get(review.id);

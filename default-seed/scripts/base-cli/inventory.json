@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g25285cad",
+  "cliVersion": "0.2.191-dev.g7227bad6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2479,7 +2479,7 @@
     },
     "modules/agent-door/conformance/audit.mjs": {
       "source": "modules/agent-door/conformance/audit.mjs",
-      "sha256": "52468701a1e68e4aa030ac66471791399d0e33839d03510b358c2291964d85bd"
+      "sha256": "3ed4d0577ed74616971da73f4dfe635b7c1933f9cc4a675e2bbda896c08a9ec8"
     },
     "modules/agent-door/conformance/authority.d.mts": {
       "source": "modules/agent-door/conformance/authority.d.mts",
@@ -2563,7 +2563,7 @@
     },
     "modules/agent-door/conformance/review-pages.mjs": {
       "source": "modules/agent-door/conformance/review-pages.mjs",
-      "sha256": "4d0af97701f7f279a9001adc00f30b23e03c6721b1c1301ad548206f930d868c"
+      "sha256": "fc0fcf2e59b66422c8ced81ff52689ae84c0325d0981147715f351115905112c"
     },
     "modules/agent-door/conformance/schema.mjs": {
       "source": "modules/agent-door/conformance/schema.mjs",
