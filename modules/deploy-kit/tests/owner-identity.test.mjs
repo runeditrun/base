@@ -119,8 +119,17 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const originalWrites = state.writes.length;
   await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',value:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
   await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',publicDefault:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
-  await assert.rejects(ownerCli(['secret','--declaration','deploy.json','--environment','production','--state',args.statePath,'--set','RER_IMPORT_DOOR'],
-    {CLOUDFLARE_ACCOUNT_ID:accountId,CLOUDFLARE_API_TOKEN:token},{cwd:root,fetch:args.fetch}),/missing-secret-RER_IMPORT_DOOR/);
+  const cliEnv = {CLOUDFLARE_ACCOUNT_ID:accountId,CLOUDFLARE_API_TOKEN:token};
+  const cliOptions = {cwd:root,fetch:args.fetch};
+  const cliTarget = ['--declaration','deploy.json','--environment','production','--state',args.statePath];
+  await assert.rejects(ownerCli(['secret',...cliTarget,'--set','RER_IMPORT_DOOR'],cliEnv,cliOptions),/missing-secret-RER_IMPORT_DOOR/);
+  const declarationPrefix = JSON.stringify(declaration).slice(0,-1);
+  for (const vars of ['"vars":{"RER_IMPORT_DOOR":"off ","RER_IMPORT_DOOR":"on"}',
+    '"vars":{"RER_IMPORT_DOOR":"off ","RER_IMPORT_\\u0044OOR":"on"}',
+    '"vars":{"RER_IMPORT_DOOR":"off "},"vars":{"RER_IMPORT_DOOR":"on"}']) {
+    await writeFile(join(root,'deploy.json'),`${declarationPrefix},${vars}}`);
+    await assert.rejects(ownerCli(['deploy',...cliTarget],cliEnv,cliOptions),{code:'duplicate-deploy-binding-field'});
+  }
   assert.equal(state.writes.length,originalWrites);
   assert.equal(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR')?.value,'off');
 
@@ -159,14 +168,17 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const unsafeSecretDefault = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off '}]};
   const unsafePublicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'off '}};
   const duplicateDoor = {...declaration,secrets:[{...unsafeSecretDefault.secrets[0],default:'off'},...unsafeSecretDefault.secrets]};
+  const mixedDoor = {...declaration,secrets:duplicateDoor.secrets.slice(0,1),vars:{RER_IMPORT_DOOR:'on'}};
   const beforeInvalidDefaults = state.writes.length;
-  for (const [invalid,code] of [[unsafeSecretDefault,'invalid-import-door-value'],[unsafePublicDefault,'invalid-import-door-value'],[duplicateDoor,'duplicate-import-door-binding']]) {
+  for (const [invalid,code] of [[unsafeSecretDefault,'invalid-import-door-value'],[unsafePublicDefault,'invalid-import-door-value'],
+    [duplicateDoor,'duplicate-import-door-binding'],[mixedDoor,'duplicate-import-door-binding']]) {
     await writeFile(join(root,'deploy.json'),JSON.stringify(invalid));
     await assert.rejects(withDeployEnvironment(project,{environment:'production'},{progress() {}},() => {
       assert.equal(process.env.RER_IMPORT_DOOR,'on');
       return ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:process.env.RER_IMPORT_DOOR},invalid));
     }),{code});
   }
+  assert.throws(() => setPairing(replacement,mixedDoor),{code:'duplicate-import-door-binding'});
   assert.equal(state.writes.length,beforeInvalidDefaults);
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
   await ownerDeploy(setPairing(replacement,optionalSwitch));

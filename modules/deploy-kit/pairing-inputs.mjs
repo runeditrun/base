@@ -27,7 +27,9 @@ export function validateImportDoorDefaults(secrets, vars = {}) {
   if (declarations.length > 1) throw Object.assign(new Error(`${importDoor} may be declared only once in secrets.`), {code:'duplicate-import-door-binding'});
   const [door] = declarations;
   for (const value of [door?.default, door?.publicDefault]) if (value !== undefined) importDoorValue(value);
-  if (Object.hasOwn(vars, importDoor)) importDoorValue(vars[importDoor]);
+  if (!Object.hasOwn(vars, importDoor)) return;
+  importDoorValue(vars[importDoor]);
+  if (door && door.optional !== true) throw Object.assign(new Error(`${importDoor} cannot be a public variable and a required secret.`), {code:'duplicate-import-door-binding'});
 }
 
 export function ownerPairingInputs(env, secrets) {

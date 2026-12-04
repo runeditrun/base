@@ -3,6 +3,7 @@ import { mailOffSignInCommand } from './production-mail.mjs';
 import { relayDeclarations } from './deploy-mail-sender.mjs';
 import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
+import { parseOwnerDeclaration } from '../modules/deploy-kit/declaration.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contained } from './project.mjs';
@@ -52,7 +53,7 @@ export async function declarationFor(root, adapter) {
  const matches = [];
  for (const path of paths) {
   let value;
-  try { value = JSON.parse(await readFile(await contained(root, path), 'utf8')); }
+  try { value = parseOwnerDeclaration(await readFile(await contained(root, path), 'utf8')); }
   catch (error) { if (declared) throw error; continue; }
   if (declared || value?.version === 1 && typeof value.project === 'string' && typeof value.compatibilityDate === 'string') matches.push({ path, value });
  }
