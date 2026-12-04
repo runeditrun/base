@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g017886e0",
+  "cliVersion": "0.2.191-dev.g1c843ef3",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -106,6 +106,14 @@
     "failures.mjs": {
       "source": "onboarding/failures.mjs",
       "sha256": "64e4edbd9002f0cb4eb084a49f32f84709c9b3f16c87a77a7614172ce96878e7"
+    },
+    "first-run-input.d.mts": {
+      "source": "onboarding/first-run-input.d.mts",
+      "sha256": "9e31fd2cd8468dce554b3ea6b8cce9c7754a9e791488c7f28a8c5b6eb21c861a"
+    },
+    "first-run-input.mjs": {
+      "source": "onboarding/first-run-input.mjs",
+      "sha256": "2c6a21660543f648015b5384bd09966fc676c80bf36d2d8d6cf897996c40a153"
     },
     "icon-files.d.mts": {
       "source": "onboarding/icon-files.d.mts",
@@ -1787,7 +1795,7 @@
     },
     "cli/verify-development.mjs": {
       "source": "cli/verify-development.mjs",
-      "sha256": "d1382a90c5cd7ecbcccef1ad0555780f2d5b1eace0630d713c328a01a56e455a"
+      "sha256": "f3ee24fcf995d4b7b466d968288119d84d1f771770004012e2dc3ada7bb694d7"
     },
     "cli/version.mjs": {
       "source": "cli/version.mjs",
@@ -3483,7 +3491,7 @@
     },
     "modules/first-run/README.md": {
       "source": "modules/first-run/README.md",
-      "sha256": "79b293cb6e6a2cda774b00bae2c092c461bcfdd8a79f9d3e53cb011519102cea"
+      "sha256": "b92ad1ac6083dc72a3167aceacdb2a29b3691bffa2c3faa0dbc681675e7ca6ba"
     },
     "modules/first-run/capture.mjs": {
       "source": "modules/first-run/capture.mjs",

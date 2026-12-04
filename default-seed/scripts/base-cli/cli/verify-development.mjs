@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dependencies } from '../edition-authoring/module-edges.mjs';
 import { withoutLocalSettings } from './local-env.mjs';
+import { firstRunPath } from './company-files.mjs';
 import { shared } from './shared.mjs';
 
 const sourceFile = /\.[cm]?[jt]sx?$/;
@@ -47,12 +48,21 @@ async function checkDevelopment(root, declaredEntry) {
    ...(devEntry ? [devEntry] : [])]);
   const pending = [], visited = new Set(), analyzed = new Map();
   let initialized;
-  const visit = async (file, importer) => {
+  const visit = async (id, importer) => {
+   const file = pathname(id);
    if (!isAbsolute(file) || file.split(sep).includes('node_modules')) return;
    const normalized = vite.normalizePath(file);
    // Vite marks resolved /@fs/ imports safe, while root-relative URLs are
    // subject to the checkout's own Vite import-analysis rules.
    const denied = config.server.fs.strict && config.fsDenyGlob(normalized);
+   if (importer && denied && options.consumer === 'server' && display(id) === firstRunPath) {
+    // The file server refuses this path. Verify that the Worker's own Vite
+    // environment can still load its JSON through the seed's server plugin.
+    initialized ??= environment.init();
+    await initialized;
+    await environment.transformRequest('/' + firstRunPath);
+    return;
+   }
    if (importer && denied) {
     failures.add(`${display(file)} matches Vite server.fs.deny (imported by ${display(importer)}).`);
     return;
@@ -77,7 +87,7 @@ async function checkDevelopment(root, declaredEntry) {
    for (const entry of entries) {
     if (!sourceFile.test(entry) || /[*?[\]{}]/.test(entry)) continue;
     const file = await resolveId(environment, resolve(config.root, entry));
-    if (file) await visit(pathname(file));
+    if (file) await visit(file);
     else if (entry === devEntry) failures.add(`Vite could not resolve the declared development entry ${display(devEntry)}.`);
    }
    while (pending.length) {
@@ -86,7 +96,7 @@ async function checkDevelopment(root, declaredEntry) {
      for (const { literal } of await scan(importer)) {
       if (isBuiltin(literal) || literal.startsWith('cloudflare:')) continue;
       const id = await resolveId(environment, literal.startsWith('file:') ? fileURLToPath(literal) : literal, importer);
-      if (id) await visit(pathname(id), importer);
+      if (id) await visit(id, importer);
       else if (localImport.test(literal)) failures.add(`Vite could not resolve ${JSON.stringify(literal)} imported by ${display(importer)}.`);
      }
     }));
