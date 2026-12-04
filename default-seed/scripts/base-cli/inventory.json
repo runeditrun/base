@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g2bd2e6ca",
+  "cliVersion": "0.2.190-dev.ge9ebaa51",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3171,7 +3171,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "48fb56a486add39d99ce5f22ec56e381c208dccfdeab2226952042ae44e62b17"
+      "sha256": "8c90864f7828941cdcae6b018cf4bdee4096371cb09764f17655e7fa8d774e6d"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3195,7 +3195,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "132d14788cc137e1280d29123e1528e530b51534f9dfe7c449fcf611181a041b"
+      "sha256": "562d3435fcd2b32156940bbecac3c680b2d76162197954f40b63726bd7bb9870"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3271,7 +3271,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "8a13b26e8966bb4d7860e86d371a46338200360f003a0aafbd1c968afc41d91e"
+      "sha256": "2e3d78342c409a10d475d3850b3e016cb91ccb496e5a9fb17a2d234746762f16"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "4d6d0512a1cb8b14c2cdf59e562443b4339786c6a768f96dd746d92162403638"
+      "sha256": "1b48af67187bff5a59a66327321befb8cc8267bd349c496563c427942f484ba9"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",

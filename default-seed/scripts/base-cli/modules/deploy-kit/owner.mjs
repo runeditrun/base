@@ -18,7 +18,7 @@ import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { ownerPairingSettings, pairingInputs } from './pairing-inputs.mjs';
+import { importDoorSource, ownerPairingInputs, ownerPairingSettings } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -190,8 +190,10 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   assert(artifact.migrations.every(migration => d1.some(item => item.binding === migration.binding)), 'undeclared-migration-binding');
   const queues = entries(declaration,'queues');
   for (const item of queues) assert(item.deadLetterQueue === undefined || queues.some(other => other.binding === item.deadLetterQueue), 'invalid-dead-letter-queue');
-  const vars = {...(declaration.vars ?? {}), ...pairingInputs(env)};
-  for (const name of Object.keys(publicDefaults)) if (declaration.secrets?.some(item => item.binding === name)) delete vars[name];
+  const declared = entries(declaration,'secrets');
+  const pairing = ownerPairingInputs(env, declared);
+  const vars = {...(declaration.vars ?? {}), ...pairing.vars};
+  for (const name of Object.keys(publicDefaults)) if (!Object.hasOwn(pairing.vars,name) && declared.some(item => item.binding === name)) delete vars[name];
   const origin = publicOrigin(declaration, env);
   if (declaration.originVar !== undefined) {
     assert(identifier(declaration.originVar) && !Object.hasOwn(vars,declaration.originVar), 'invalid-owner-origin-variable');
@@ -202,7 +204,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const services = entries(declaration,'services').map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
     ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
   assert(declaration.workersDev === undefined || declaration.workersDev === false, 'invalid-owner-declaration');
-  try { return validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
+  try { return Object.defineProperty(validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
     d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:artifact.migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
     r2:entries(declaration,'r2').map(item => ({...item,name:name(item.binding)})),
@@ -212,12 +214,12 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
     // A required secret's `default` (a public neutral value, such as "[]") is written when the Worker holds none and none is supplied.
-    secrets:entries(declaration,'secrets').filter(({binding}) => !ownerPairingSettings.includes(binding) || !Object.hasOwn(vars,binding))
+    secrets:declared.filter(({binding}) => !ownerPairingSettings.includes(binding) || !Object.hasOwn(vars,binding))
       .map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
     crons:[...(declaration.crons ?? [])],vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}); }
+    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {
@@ -473,6 +475,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
+    Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
     return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }

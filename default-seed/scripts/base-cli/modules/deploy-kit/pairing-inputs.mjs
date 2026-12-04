@@ -11,9 +11,20 @@ export const pairedBindings = Object.freeze([
 // The import door is an on/off switch, not trust: its value is shown, never masked.
 export const importDoor = 'RER_IMPORT_DOOR';
 export const ownerPairingSettings = Object.freeze([...pairedBindings, importDoor]);
-const savedImportDoor = new AsyncLocalStorage();
+// The CLI may call a seed adapter using the exported reference copy.
+const pairingInputContext = Symbol.for('runeditrun.deploy.pairing-input-context');
+const savedImportDoor = globalThis[pairingInputContext] ??= new AsyncLocalStorage();
+export const importDoorSource = Symbol.for('runeditrun.deploy.import-door-source');
 export const withSavedImportDoor = (suppliedBySavedSettings, run) => savedImportDoor.run(suppliedBySavedSettings, run);
-export const importDoorFromSavedSettings = () => savedImportDoor.getStore() === true;
+
+export function ownerPairingInputs(env, secrets) {
+  const vars = pairingInputs(env);
+  const alias = secrets.find(({binding,environment}) => binding === importDoor && environment !== importDoor)?.environment;
+  const savedDoor = savedImportDoor.getStore() === true;
+  if (Object.hasOwn(vars, importDoor) && !savedDoor) return {vars, doorSource:'explicit'};
+  if (alias && configured(env, alias)) return {vars:{...vars,[importDoor]:env[alias]}, doorSource:'explicit'};
+  return {vars, doorSource:'default'};
+}
 
 const configured = (settings, name) => typeof settings?.[name] === 'string' && Boolean(settings[name].trim());
 const hasPairingTrust = settings => pairedBindings.some(name => configured(settings, name));

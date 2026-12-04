@@ -25,7 +25,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
-  plan = await retainImportDoor(api,plan,existing,pendingUpload);
+  plan = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);

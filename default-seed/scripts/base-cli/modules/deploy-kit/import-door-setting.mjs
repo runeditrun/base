@@ -1,11 +1,12 @@
-import { importDoor, importDoorFromSavedSettings } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource } from './pairing-inputs.mjs';
 import { assert, uuid, validatePlan } from './validation.mjs';
 
 const doorFrom = bindings => bindings?.find(({name}) => name === importDoor);
 
-async function interruptedDoor(api, worker, existing, pending) {
-  const versionId = pending?.previous?.versionId;
-  if (!versionId || !existing || existing.versionId !== pending.provider?.versionId || existing.versionId === versionId) return;
+async function interruptedDoor(api, worker, existing, pending, receipt) {
+  const versionId = receipt?.provider?.versionId ?? pending?.previous?.versionId;
+  if (!pending || !versionId || !existing || existing.versionId === versionId) return;
+  if (existing.versionId !== pending.provider?.versionId && existing.versionId !== pending.previous?.versionId) return;
   assert(uuid(versionId),'invalid-prior-worker-version');
   const previous = await api.request(`/workers/scripts/${worker}/versions/${versionId}`);
   assert(previous.id === versionId && Array.isArray(previous.resources?.bindings),'invalid-prior-worker-bindings');
@@ -14,16 +15,16 @@ async function interruptedDoor(api, worker, existing, pending) {
 
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
  * An existing switch is independent of replacement of the signing trust. */
-export async function retainImportDoor(api, plan, existing, pending) {
+export async function retainImportDoor(api, plan, existing, pending, receipt) {
   const vars = {...plan.vars};
-  if (Object.hasOwn(vars,importDoor) && !importDoorFromSavedSettings()) return plan;
+  if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return plan;
   const live = doorFrom(existing?.settings.bindings);
-  if (live?.type === 'secret_text') {
+  const held = await interruptedDoor(api, plan.worker, existing, pending, receipt) ?? live;
+  if (held?.type === 'secret_text' && live?.type === 'secret_text') {
     if (!Object.hasOwn(vars,importDoor)) return plan;
     delete vars[importDoor];
     return validatePlan({...plan,vars});
   }
-  const held = live ?? await interruptedDoor(api, plan.worker, existing, pending);
   if (!held) return plan;
   // A prior version can recover a plain value. Its opaque secret cannot be
   // read after loss, so keep the door closed until the owner sets it again.
