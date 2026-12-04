@@ -31,7 +31,8 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  const bindings = { ...declaration.vars };
  for (const secret of declaration.secrets ?? []) if (env[secret.environment]?.trim()) bindings[secret.binding] = env[secret.environment];
  const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report, ownerUpload, again);
- if (!setupManifest?.steps?.some(step => step.type === 'owner-claim') && !dependencies.length && !mail.declared) return;
+ const claim = setupManifest?.steps?.find(step => step.type === 'owner-claim');
+ if (!claim && !dependencies.length && !mail.declared) return;
  // MAIL_PROVIDER=none is accepted only for a seed that declares how its owner signs in without mail.
  const mailOffSignIn = mail.off ? declaredSignIn : undefined;
  if (mailOffSignIn) {
@@ -54,8 +55,11 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  // A blank MAIL_PROVIDER is the value this deploy would bind, and the Worker would have no sender, so mail
  // cannot sign anyone in: unless the Worker already holds the setting, which the deploy keeps.
  const blank = mail.blankProvider() && !(mail.providerHeldPossible && canReadLive && !mail.blankProvider(await liveSecrets()));
- if (!blank && mail.configured()) return;
- if (!blank && mail.canInspect && canReadLive && mail.configured(await liveSecrets())) return;
+ const ownerAddress = bindings[claim?.emailField];
+ const mailbox = typeof ownerAddress === 'string' ? ownerAddress.trim().toLowerCase() : undefined;
+ const recipientIssue = claim && mail.allowedDestinations && !mail.allowedDestinations.includes(mailbox)
+  ? `the EMAIL binding's allowed_destination_addresses must include the resolved ${claim.emailField} to deliver owner sign-in mail` : undefined;
+ if (!blank && !recipientIssue && (mail.configured() || mail.canInspect && canReadLive && mail.configured(await liveSecrets()))) return;
  const answers = setupSeed ? await savedSetupAnswers({ root, adapter, setupManifest }, setupSeed.model) : undefined;
  // Link approval and live post-link status are checked by linkDependencies;
  // selecting an issuer never bypasses that existing setup requirement.
@@ -64,7 +68,8 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  })) return;
  // A dry run goes ahead without the mail inputs and lists them as needed for a real deploy.
  const choices = providerChoices(declaredSignIn);
- if (options.dryRun) return { signIn: `${blank ? `MAIL_PROVIDER (it resolves blank; set it to ${choices})` : mail.missing}${dependencies.length ? ', or an approved Auth SSO install' : ''}` };
+ const missingMail = [recipientIssue, mail.missing].filter(Boolean).join(', ');
+ if (options.dryRun) return { signIn: `${blank ? `MAIL_PROVIDER (it resolves blank; set it to ${choices})` : missingMail}${dependencies.length ? ', or an approved Auth SSO install' : ''}` };
  if (blank) throw refuse(`MAIL_PROVIDER resolves to a blank value, which this deploy would bind as the Worker's mail provider, leaving sign-in mail with no sender. Accepted values: ${choices}. Set ${mail.providerEnvironment ? `${mail.providerEnvironment} in your environment or --env-file, or ` : ''}vars.MAIL_PROVIDER in ${declarationPath ?? 'the deploy declaration'}. Nothing was built or uploaded.`);
- throw refuse(`Production sign-in is not configured. Configure outbound email; missing or invalid: ${mail.missing}. Mail settings (mail.sender's answer, as given, or your own provider's) go in an owned 0600 --env-file, not in ${declarationPath ?? 'the deploy declaration'}; once they are set, run ${again}. Or select and approve an Auth SSO install through the declared oidc-provider@1 setup dependency. Local dev and demo use automatic RER_OPEN sign-in. Nothing was built or uploaded.`);
+ throw refuse(`Production sign-in is not configured. Configure outbound email; missing or invalid: ${missingMail}. Mail settings (mail.sender's answer, as given, or your own provider's) go in an owned 0600 --env-file, not in ${declarationPath ?? 'the deploy declaration'}; once they are set, run ${again}. Or select and approve an Auth SSO install through the declared oidc-provider@1 setup dependency. Local dev and demo use automatic RER_OPEN sign-in. Nothing was built or uploaded.`);
 }

@@ -59,11 +59,14 @@ async function usesLauncherDeploy(target, args) {
  const { exactVersion } = await import('../cli/package-mode.mjs');
  if (!exactVersion.test(pin.installed)) return false;
  const { compareVersions } = await import('./update/registry.mjs');
- if (compareVersions(pin.installed, ownManifest().version) >= 0) return false;
+ // An unreleased launcher and a released checkout may have the same core
+ // version but different mail-input capabilities.
+ const version = ownManifest().version;
+ if (compareVersions(pin.installed.split('-')[0], version.split('-')[0]) > 0) return false;
  const { parse } = await import('../cli/parse.mjs');
  try {
   const options = parse(args, target.root);
-  if (options.answers) return true;
+  if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.remove || options.reopenInstallationKey) return false;
   const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret;

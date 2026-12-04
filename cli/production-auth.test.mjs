@@ -1,3 +1,4 @@
+import { checkPinnedDomainMail } from './fixtures/pinned-domain-mail.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -186,6 +187,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await writeFile(envFile,'');
  execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Keep an existing domain mail declaration'],{cwd:f.root});
  assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
+ await checkPinnedDomainMail(t, domain.send_email, senders[0]);
 
 });
 
@@ -405,6 +407,23 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'production.env'),relayInputs+'MAIL_RELAY_URL=https://mail.example.test/api/managed-mail/send\n');
  assert.match(error(await seed.run(['deploy','--env-file','production.env'],4)).message,/not committed/);
  await writeFile(join(seed.root,'production.env'),'MAIL_API_KEY=test-only-mail-credential\n');
+ // The exported owner's mapped deploy input must be reachable through the supplied grant.
+ const domainOwner = 'owner@workspace.example', recorder = 'recorder@workspace.example';
+ const scoped = JSON.parse(originalDeclaration);
+ scoped.secrets.find(item => item.binding === 'OWNER_EMAIL').environment = 'COMPANY_OWNER';
+ const scopedMail = async (destinations, owner = domainOwner) => {
+  const binding = {name:'EMAIL', allowed_sender_addresses:[productionSender], ...(destinations && {allowed_destination_addresses:destinations})};
+  await writeFile(join(seed.root,'domain.env'), `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${productionSender}\nMAIL_SEND_EMAIL=${JSON.stringify([binding])}\nCOMPANY_OWNER=${owner}\n`, {mode:0o600});
+  return error(await seed.run(['deploy','--env-file','domain.env'],4)).message;
+ };
+ await writeFile(declarationPath,JSON.stringify(scoped));
+ assert.match(await scopedMail([recorder]), /allowed_destination_addresses.*OWNER_EMAIL/);
+ assert.match(await scopedMail([recorder], ''), /allowed_destination_addresses.*OWNER_EMAIL/);
+ assert.match(await scopedMail([recorder,domainOwner],domainOwner.toUpperCase()), /not committed/);
+ assert.match(await scopedMail(undefined), /not committed/);
+ scoped.vars.IDENTITY_PROVIDER = 'https://auth.example.test';
+ await writeFile(declarationPath,JSON.stringify(scoped));
+ assert.match(await scopedMail([recorder]), /not committed/, 'configured SSO passes with the recorder-only mail grant');
  // Auth SSO remains an independent way to satisfy the preflight; the existing
  // dependency-link flow owns approval before any real deployment can proceed.
  const sso=JSON.parse(originalDeclaration);sso.vars={AUTH_LOCAL:'false',IDENTITY_PROVIDER:'https://auth.example.test'};
