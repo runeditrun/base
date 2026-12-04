@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.gba4e537b",
+  "cliVersion": "0.2.192-dev.g50388993",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4111,7 +4111,7 @@
     },
     "modules/import-kit/src/door/authority.ts": {
       "source": "modules/import-kit/src/door/authority.ts",
-      "sha256": "65d9d7c68786eabf355b9b782a6eb886c53247700a732231e35b71e27a9017df"
+      "sha256": "5b33317d8005fc4fa3fdb2ced9b19b31c31678b20886ee41a64c4e571f3fd737"
     },
     "modules/import-kit/src/door/failures.ts": {
       "source": "modules/import-kit/src/door/failures.ts",
