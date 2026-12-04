@@ -20,7 +20,9 @@ export function offlineRepository(root) {
     temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'base-offline-'));
     execFileSync('git', ['init', '--bare', '--quiet', '--template=', `--object-format=${format}`, temporary], {env, stdio: 'pipe'});
     fs.writeFileSync(path.join(temporary, 'HEAD'), head + '\n');
-    return {root: temporary, env: {...env, GIT_OBJECT_DIRECTORY: objects}, close: () => fs.rmSync(temporary, {recursive: true, force: true})};
+    return {root: temporary, env: {...env, GIT_OBJECT_DIRECTORY: objects},
+      ref: name => metadata('--verify', name),
+      close: () => fs.rmSync(temporary, {recursive: true, force: true})};
   } catch {
     if (temporary) fs.rmSync(temporary, {recursive: true, force: true});
     throw Error('Cannot prepare the local Base object reader. Ensure Git is installed, the Base checkout and its HEAD are readable, and temporary storage is writable, then retry offline. No copy record was changed.');
