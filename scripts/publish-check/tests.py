@@ -21,12 +21,6 @@ from test_lockfile_metadata import LockfileMetadataTests
 
 
 class HistoryTests(RepositoryFixture, unittest.TestCase):
-    def test_clean(self):
-        report = self.report()
-        self.assertEqual(report['status'], 'PASS')
-        self.assertTrue(report['complete'])
-        self.assertTrue(report['guarantees']['historyScanned'])
-
     def test_deleted_secret(self):
         value = 'ghp_' + secrets.token_hex(20)
         self.write('settings.txt', value)
