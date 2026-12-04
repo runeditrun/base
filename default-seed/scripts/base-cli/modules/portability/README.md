@@ -107,8 +107,14 @@ empty D1 using the supported migration runner. Compute
 in the shared Worker and CLI policy. Use the same runner/DDL representation
 on the supported paths. The measurement covers stored SQL for edition tables
 (including excluded tables), explicit indexes, views and triggers. It omits
-engine internals, the runner ledgers, Base's optional transfer sidecars and
-per-job transfer copies. The migration runner still owns verification of the
+engine internals, the runner ledgers, active per-job transfer copies, and
+the exact Base definitions for its optional transfer sidecars and first-run
+markers. First-run company data stays in the edition tables. Changing a
+marker definition or attaching a trigger still changes the measurement.
+Include import-kit and other edition-owned runtime schemas in the migrations
+used by both releases. Demo and development-only stores need their own
+qualification if they are used as portability targets.
+The migration runner still owns verification of the
 applied files and ledger. The fingerprint contains no evidence of data-only
 changes. A schema too large for a D1 value or binding also refuses. Computing the expected value from the installation being operated on
 would approve unexplained drift.
@@ -117,7 +123,9 @@ The catalogue checks the fingerprint at construction. Export checks it again
 in the snapshot batch. Import binds staging to the policy and checks before
 applying and in the publication batch. For erasure, put the transfer
 invalidation and tombstones or redaction checkpoint in the edition's guarded
-subject write batch. A row tombstone alone is insufficient. The schema check
+subject write batch. An already constructed erasure service can record a pending
+request during drift. The guarded work reports `schema_mismatch:edition` and
+the subject remains pending until the contract is restored. A row tombstone alone is insufficient. The schema check
 grants no row ownership, permission to remove a trigger, or access to a bucket.
 The edition must prove restore under every active write guard, preserve
 installation-local custody, and keep external writers and DDL under operator
@@ -1230,6 +1238,9 @@ modules/portability/hash.mjs
 modules/portability/format.mjs
 modules/portability/references.mjs
 modules/portability/catalogue.mjs
+modules/portability/edition-schema.mjs
+modules/portability/edition-schema-error.mjs
+modules/portability/runtime-tables.mjs
 modules/portability/schema-identity.mjs
 modules/portability/schema-legacy.mjs
 modules/portability/sqlite-tokens.mjs
