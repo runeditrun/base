@@ -633,11 +633,13 @@ and Cloudflare credentials to preview removal. It uses the same identity and
 ownership checks as removal and lists live resources, including D1 UUIDs. A
 namespace still listed for the recorded Worker after its script disappears has
 `status: "residual"` in the JSON inventory. Its deletion is unconfirmed. An
-empty D1 or KV whose creation response was lost has `status: "pending-create"`.
-A full namespace page with only page-local counts fails the preview, as does a
-D1 listing with a missing name or invalid UUID. The command requests read access
-for the recorded resource kinds and preserves the deployment record, secret
-custody and files awaiting local setup or build recovery.
+empty KV whose creation response was lost has `status: "pending-create"` after
+GET confirms it has no keys. A live D1 with a pending creation record stops the
+preview with emptiness unconfirmed because inspecting its tables requires POST.
+Contradictory namespace page totals, a full first page with only page-local
+counts, or a D1 listing with a missing name or invalid UUID also stop the preview.
+The command requests read access for the recorded resource kinds and preserves
+the deployment record, secret custody and files awaiting local setup or build recovery.
 This preview is for the application Worker and its resources.
 
 For a hosted owner claim, deploy reuses the name saved by `rer setup` in the

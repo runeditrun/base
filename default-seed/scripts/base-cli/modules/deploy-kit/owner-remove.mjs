@@ -18,10 +18,12 @@ const remove = {
  * rer's or someone else's. It is removed only under this environment's derived name and
  * once it is confirmed empty: a D1 with no tables or a KV namespace with no keys. R2 always
  * requires a confirmed creation identity. A queue's backlog cannot be read, so an uncertain queue refuses with its own code. */
-async function confirmEmpty(api, worker, kind, name, id) {
+async function confirmEmpty(api, worker, kind, name, id, dryRun) {
   if (!name.startsWith(`${worker}-`)) throw refuse('uncertain-resource-create', kind, name);
   if (kind === 'queues') throw refuse('uncertain-resource-unverifiable', kind, name);
   if (kind === 'd1') {
+    // D1 exposes its tables through POST /query. Preview uses GETs only.
+    if (dryRun) throw refuse('uncertain-resource-unverifiable', kind, name);
     const [{results}] = await query(api, id, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name NOT LIKE '~_cf~_%' ESCAPE '~'");
     if (results.length) throw refuse('uncertain-resource-not-empty', kind, name);
   }
@@ -120,7 +122,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
           const row = findResource(listed[kind], kind, name);
           if (!row) { remaining.delete(`${kind}:${name}`); continue; }
           if (kind === 'r2') requireBucketIdentity(name, entry);
-          if (entry.status === 'pending') await confirmEmpty(api, target.worker, kind, name, resourceId(kind, row));
+          if (entry.status === 'pending') await confirmEmpty(api, target.worker, kind, name, resourceId(kind, row), dryRun);
           else checkResourceIdentity(kind, name, row, entry);
           if (kind === 'r2' && entry.status === 'created' && entry.id) await checkBucket(api, name, entry);
           doomed.push({kind, name, entry, id:resourceId(kind, row)});

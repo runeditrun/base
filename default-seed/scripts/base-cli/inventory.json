@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gd63e1e9b",
+  "cliVersion": "0.2.190-dev.g1b324217",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1051,7 +1051,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "2550291d0242529cfaca24cc76b1c8bc7d5355c0513ece0ac2eebbf9146a9f30"
+      "sha256": "c95cba2656780124324a0156b713acc1de535bdc3c79099af1241337fd1d3c62"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -3247,7 +3247,7 @@
     },
     "modules/deploy-kit/owner-remove.mjs": {
       "source": "modules/deploy-kit/owner-remove.mjs",
-      "sha256": "720fbb3ed5e732a812d02c647f59f8f7bcd3ea82209d7b51b20582cd110a00f7"
+      "sha256": "22d54efdb82015f712bc6b47931b4962aa0dffb2e17996a95641301c4ff50500"
     },
     "modules/deploy-kit/owner-secret-copy.mjs": {
       "source": "modules/deploy-kit/owner-secret-copy.mjs",
@@ -3275,7 +3275,7 @@
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
-      "sha256": "20575b0c1e93bea64df4e4a96afdf9cf496f4f0512ff9ae5313e63053aa06597"
+      "sha256": "84389424fa43f81171b3ad5b07f9a8c97972050722b875f77925bc0e151d9d24"
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
