@@ -97,9 +97,11 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   assert.equal((await ownerDeploy(deploy)).receipt.changed,false);
 }
 
-// `omit`: which current reads lose the switch after the upload's answer is lost. 'legacy' is
-// 'both' retried from a record that holds only the fingerprint, as older controllers saved it.
-async function keepInterruptedSwitch(t, intended, omit) {
+// After the upload's answer is lost, each current read (`settings`, `serving`) shows the uploaded
+// switch ('kept'), no switch ('omitted') or a stale open row ('on'). `legacy`: the retry starts
+// from a record that holds only the fingerprint, as older controllers saved it. `refused`: the
+// implicit retry must refuse before any provider write and complete only on an explicit choice.
+async function keepInterruptedSwitch(t, intended, {settings: settingsRead = 'kept', serving: servingRead = 'kept', legacy = false, refused = false} = {}) {
   const {args,state} = await setup(t);
   const settings = value => ({RER_IMPORT_DOOR:value});
   await ownerDeploy({...args,plan:ownerPlan(args.target,declaration,args.artifact,{env:settings('on')})});
@@ -119,28 +121,34 @@ async function keepInterruptedSwitch(t, intended, omit) {
   assert.equal(interrupted.pendingUpload.importDoor,intended);
   assert.equal(liveDoor(),intended);
   assert.equal(servingDoor(),intended);
-  const omitted = rows => rows.filter(row => row.name !== 'RER_IMPORT_DOOR');
-  if (omit) state.settings.bindings = omitted(state.settings.bindings);
-  if (['both','legacy'].includes(omit)) state.version.resources.bindings = omitted(state.version.resources.bindings);
-  let retry = next;
-  if (omit === 'legacy') {
-    // Nothing now shows which switch the interrupted upload wrote. The earlier
-    // version's on is not an answer: refuse before any provider write.
+  const read = (rows, shown) => shown === 'kept' ? rows : [...rows.filter(row => row.name !== 'RER_IMPORT_DOOR'),
+    ...(shown === 'on' ? [{type:'plain_text',name:'RER_IMPORT_DOOR',text:'on'}] : [])];
+  state.settings.bindings = read(state.settings.bindings,settingsRead);
+  state.version.resources.bindings = read(state.version.resources.bindings,servingRead);
+  if (legacy) {
     delete interrupted.pendingUpload.importDoor;
     await writeFile(args.statePath,JSON.stringify(interrupted));
-    const writes = state.writes.length;
+  }
+  const uploads = () => state.writes.filter(row => row.method === 'PUT' && row.path === '/workers/scripts/penny-production').length;
+  const before = {writes:state.writes.length,uploads:uploads(),settings:liveDoor(),serving:servingDoor()};
+  let retry = next;
+  if (refused) {
+    // Nothing affirms which switch the interrupted upload wrote: neither the earlier version's
+    // on nor one remaining or stale read answers for it.
     await assert.rejects(ownerDeploy(next),/RER_IMPORT_DOOR cannot be read/);
-    assert.equal(state.writes.length,writes);
-    const refused = await saved();
-    assert.deepEqual(refused.receipt,interrupted.receipt);
-    assert.equal(refused.pendingUpload.fingerprint,interrupted.pendingUpload.fingerprint);
-    assert.equal(liveDoor(),undefined);
+    assert.equal(state.writes.length,before.writes);
+    const kept = await saved();
+    assert.deepEqual(kept.receipt,interrupted.receipt);
+    assert.equal(kept.pendingUpload.fingerprint,interrupted.pendingUpload.fingerprint);
+    assert.deepEqual({settings:liveDoor(),serving:servingDoor()},{settings:before.settings,serving:before.serving});
     retry = explicit;
   }
   assert.equal((await ownerDeploy(retry)).receipt.config.vars.RER_IMPORT_DOOR,intended);
   assert.equal(liveDoor(),intended);
   assert.equal(servingDoor(),intended);
   assert.equal((await saved()).pendingUpload,undefined);
+  // Both reads and the fingerprint agree with the interrupted upload: it is finished, not sent again.
+  if (!refused && settingsRead === 'kept' && servingRead === 'kept') assert.equal(uploads(),before.uploads);
 }
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
@@ -326,9 +334,18 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   for (const oldType of ['secret_text','plain_text']) {
     for (const staleOn of [false,true]) await recoverInterruptedPairing(t,oldType,staleOn);
   }
-  for (const omit of [false,'settings','both','legacy']) await keepInterruptedSwitch(t,'off',omit);
-  // An interrupted upload that kept the door open is finished from its own recorded on.
-  for (const omit of ['both','legacy']) await keepInterruptedSwitch(t,'on',omit);
+  const omitted = {settings:'omitted',serving:'omitted'};
+  // The upload's own recorded off stands whatever the current reads show, omit or contradict.
+  for (const reads of [{},{settings:'omitted'},omitted,{settings:'omitted',serving:'on'},{settings:'on',serving:'on'}]) await keepInterruptedSwitch(t,'off',reads);
+  // An older record holds no switch. A remaining off still closes the door without another answer.
+  for (const reads of [{},{settings:'omitted'},{serving:'omitted'}]) await keepInterruptedSwitch(t,'off',{...reads,legacy:true});
+  // Without an off, a missing or stale read cannot reopen the door the interrupted upload closed.
+  for (const reads of [omitted,{settings:'omitted',serving:'on'},{settings:'on',serving:'omitted'},{settings:'on',serving:'on'}]) await keepInterruptedSwitch(t,'off',{...reads,legacy:true,refused:true});
+  // An interrupted upload that kept the door open is finished from its own recorded on,
+  await keepInterruptedSwitch(t,'on',omitted);
+  // or, under an older record, from both current reads and its fingerprint; anything less asks.
+  await keepInterruptedSwitch(t,'on',{legacy:true});
+  for (const reads of [omitted,{settings:'omitted'},{serving:'omitted'}]) await keepInterruptedSwitch(t,'on',{...reads,legacy:true,refused:true});
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {

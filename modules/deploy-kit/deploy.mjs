@@ -11,7 +11,7 @@ import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableM
 import { renderConfig, bindingsFor, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
 import { omittedPairingBindings } from './pairing-inputs.mjs';
-import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
+import { importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
@@ -26,16 +26,21 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
-  plan = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
+  const door = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
+  plan = door.plan;
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);
   // Resolve missing secrets before resource writes. Existing opaque values are retained unchanged.
-  const secrets = await secretBindings(api,plan.worker,plan,env,Boolean(existing));
-  if (provision) await provision(existing,secrets);
+  const resolved = planResolvedDoor(plan,await secretBindings(api,plan.worker,plan,env,Boolean(existing)));
+  plan = resolved.plan;
+  const secrets = resolved.secrets;
+  if (provision) await provision(existing,secrets,{confirmOpen:door.confirmOpen});
   const resources = await reconcileResources(api,plan,{create:createResources});
   const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
+  // The door stays open over an unrecorded pending switch only as that upload's own plan.
+  if (door.confirmOpen && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
   const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const bindings = bindingsFor(config,resources,plan);
   const namespaces = await durableNamespaces(api,plan);

@@ -1,4 +1,4 @@
-import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
+import { firstClaimMailbox, heldFirstClaim, strandedFirstClaim, unfinishedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { regularBytes } from './artifact.mjs';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -63,7 +63,12 @@ export function assertRecipientDeployment(state, live) {
 
 export async function checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin, fetch}) {
  const destinations = plan.send_email?.[0]?.allowed_destination_addresses;
- if (!destinations && !ssoIssuer) return;
+ if (!destinations && !ssoIssuer) {
+  // Unrestricted mail or mail turned off proves nothing about the owner. While no owner
+  // holds the retained auth D1, a first-owner proof still decides, on its own mail settings.
+  if (live && heldFirstClaim(state) && !await claimedOwnerEmail(api, state, live, plan.d1)) throw unfinishedFirstClaim();
+  return;
+ }
  let email, firstClaim = false;
  if (live || state.pendingUpload || state.receipt) {
   assertRecipientDeployment(state, live);

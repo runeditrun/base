@@ -1,6 +1,7 @@
 import { checkFirstRestrictedClaim } from './fixtures/first-restricted-claim.mjs';
 import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
 import { checkGrantReadback, checkPendingGrantRecovery } from './fixtures/domain-mail-custody.mjs';
+import { checkDefaultDoor } from './fixtures/default-import-door.mjs';
 import { checkPinnedDomainMail } from './fixtures/pinned-domain-mail.mjs';
 import { checkSelectedDeploy } from './fixtures/selected-deploy.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
@@ -202,6 +203,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  for (const operation of ['deploy','health']) {
   await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
   for (const observed of ['missing','on']) await t.test(operation + ' requires serving import-off with readback ' + observed, t => checkGrantReadback(t, operation, observed));
+  await t.test(operation + ' reads a public default import switch back from settings and the serving version', t => checkDefaultDoor(t, operation));
  }
 
 });

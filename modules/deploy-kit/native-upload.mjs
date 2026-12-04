@@ -1,7 +1,7 @@
 import { pause } from './cancellation.mjs';
 import { assert } from './validation.mjs';
 import { activeWorker } from './worker.mjs';
-import { beginUpload, carriesUpload, checkOwnedWorker, deploymentIdentity, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
+import { beginUpload, carriesUpload, checkOwnedWorker, deploymentIdentity, keepFirstClaim, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { workerReplacementRecovery } from './owner-settings.mjs';
 
 /* Native deploy adapters upload the Worker with their own tool (a seed's Wrangler run) and keep
@@ -117,7 +117,7 @@ export async function nativeUpload({api: provider, target, statePath, fingerprin
       throw Object.assign(new Error(`${failure.message}\n${next}`, {cause:failure}), {code:'native-upload-incomplete', uploadRecorded:Boolean(live)});
     }
     if (!live) throw Object.assign(new Error(`Worker ${target.worker} did not report this upload (RER_DEPLOY_FINGERPRINT ${fingerprint} with version message ${uploadMessage(fingerprint)}) within ${Math.round(readbackMs / 1000)} seconds. Check that the uploader sets both, then run ${deploy} again: a landed upload is adopted then.`), {code:'native-upload-unconfirmed'});
-    state.receipt = {...receipt, fingerprint, provider:deploymentIdentity(live)};
+    state.receipt = keepFirstClaim(state, {...receipt, fingerprint, provider:deploymentIdentity(live)});
     delete state.pendingUpload;
     await save();
     return state.receipt;

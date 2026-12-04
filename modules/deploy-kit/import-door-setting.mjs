@@ -47,41 +47,58 @@ export function uploadedDoor(metadata) {
   return row?.type === 'plain_text' && ['on','off'].includes(row.text) ? row.text : null;
 }
 
+const plainOn = row => row?.type === 'plain_text' && row.text === 'on';
+export const unconfirmedImportDoor = () => refuse('The interrupted deployment\'s RER_IMPORT_DOOR cannot be read as on from both the Worker\'s settings and its serving version, and its record does not confirm the switch. Nothing was uploaded. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
+
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
- * An existing switch is independent of replacement of the signing trust. */
+ * An existing switch is independent of replacement of the signing trust.
+ * Returns the plan, and `confirmOpen` when it keeps the door open over an interrupted upload
+ * whose record does not hold on: only that upload's own fingerprint may then publish it. */
 export async function retainImportDoor(api, plan, existing, pending, receipt) {
   const vars = {...plan.vars};
-  if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return plan;
+  if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return {plan};
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
-  let held, unseen = false;
+  let held, serving, interrupted = false;
   // The interrupted upload's own off stands whatever a later read shows or omits.
   if (pending?.importDoor === 'off') held = closedDoor;
   else if (pending && existing?.versionId !== receipt?.provider?.versionId) {
-    const serving = doorFrom(existing?.version.resources?.bindings);
+    interrupted = true;
+    serving = doorFrom(existing?.version.resources?.bindings);
     held = [live, serving].find(row => row?.type === 'plain_text' && row.text === 'off')
       ?? await interruptedDoor(api, plan, existing, pending, receipt);
-    unseen = !live && !serving;
   }
   const scopedReceipt = receipt?.accountId === api.accountId && receipt?.worker === plan.worker ? receipt : undefined;
   held ??= installedDoor(existing, scopedReceipt, live);
-  // Neither current read shows the switch of an interrupted upload. An older
-  // version's on, or a saved default, cannot answer for it: only the upload's own
-  // recorded on may be kept. Refuse here, before any provider write.
-  const open = held ? held.type === 'plain_text' && held.text === 'on' : vars[importDoor] === 'on';
-  if (unseen && open && pending.importDoor !== 'on') throw refuse('The interrupted deployment\'s RER_IMPORT_DOOR cannot be read from the Worker, and its record does not hold the switch. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
+  // An earlier version's on, a saved default or one remaining read cannot answer for an
+  // interrupted upload that may have closed the door. Its own recorded on may be kept. Without
+  // that record it needs on from both current reads, checked here before any provider write,
+  // and then its own fingerprint (deploy.mjs).
+  const open = held ? plainOn(held) : vars[importDoor] === 'on';
+  const confirmOpen = interrupted && open && pending.importDoor !== 'on';
+  if (confirmOpen && !(plainOn(live) && plainOn(serving))) throw unconfirmedImportDoor();
   if (held?.type === 'secret_text' && held === live) {
-    if (!Object.hasOwn(vars,importDoor)) return plan;
+    if (!Object.hasOwn(vars,importDoor)) return {plan};
     delete vars[importDoor];
-    return validatePlan({...plan,vars});
+    return {plan:validatePlan({...plan,vars})};
   }
-  if (!held) return plan;
+  if (!held) return {plan,confirmOpen};
   // A prior version can recover a plain value. Its opaque secret cannot be
   // read after loss, so keep the door closed until the owner sets it again.
   if (held.type === 'secret_text') vars[importDoor] = 'off';
   else if (held.type === 'plain_text') vars[importDoor] = importDoorValue(held.text);
   else throw new Error('invalid-prior-import-door-binding');
-  return validatePlan({...plan,vars,secrets:plan.secrets.filter(({binding}) => binding !== importDoor)});
+  return {plan:validatePlan({...plan,vars,secrets:plan.secrets.filter(({binding}) => binding !== importDoor)}),confirmOpen};
+}
+
+/** A switchable declaration's unset public default is written as a plain switch. Plan it as the
+ * variable it is, so the fingerprint, the expected bindings, the receipt and health all hold
+ * it, and both Worker settings and the serving version must read it back. */
+export function planResolvedDoor(plan, secrets) {
+  const row = secrets.bindings.find(({name,type}) => name === importDoor && type === 'plain_text');
+  if (!row) return {plan,secrets};
+  return {plan:validatePlan({...plan,vars:{...plan.vars,[importDoor]:importDoorValue(row.text)},secrets:plan.secrets.filter(({binding}) => binding !== importDoor)}),
+    secrets:{...secrets,bindings:secrets.bindings.filter(item => item !== row)}};
 }
 
 export function importDoorMatches(plan, existing) {
