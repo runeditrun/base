@@ -1,4 +1,5 @@
 import { domainMailIssue } from './domain-mail.mjs';
+import { validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { createHash } from 'node:crypto';
 export const hash = value => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : stable(value)).digest('hex');
 export function stable(value) {
@@ -61,6 +62,7 @@ export function validatePlan(plan) {
   for (const secret of plan.secrets) check(secret.optional === undefined || secret.optional === true, 'invalid-optional-secret', 'secrets', secret.binding);
   for (const secret of plan.secrets) check(secret.default === undefined || secret.optional === undefined && typeof secret.default === 'string' && secret.default.length > 0 && secret.default.length <= 1024, 'invalid-secret-default', 'secrets', secret.binding);
   for (const secret of plan.secrets) check(secret.publicDefault === undefined || secret.optional === true && typeof secret.publicDefault === 'string', 'invalid-public-secret-default', 'secrets', secret.binding);
+  validateImportDoorDefaults(plan.secrets, plan.vars);
   for (const item of plan.services ?? []) check(Object.keys(item).every(k => ['binding','service','entrypoint','props','grant'].includes(k)) && resourceName(item.service) && item.service !== plan.worker
     && (item.entrypoint === undefined || identifier(item.entrypoint))
     && (item.props === undefined || Object.keys(item.props).join() === 'allowedHosts' && Array.isArray(item.props.allowedHosts)

@@ -7,6 +7,7 @@ import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
 import { uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
  * new Worker version, then record that version in the state file, so the next deploy
@@ -30,7 +31,13 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
   assert(bindings.length && bindings.every(identifier) && validSecretNames(bindings), 'invalid-secret-name');
   assert(!delegated || changes.length === 1 && typeof delegated === 'function' && changes[0].value === undefined, 'invalid-delegated-secret');
   assert(changes.every(change => (change.value !== undefined || Boolean(change.write)) === present), 'mixed-secret-change');
-  for (const {binding, value} of changes) assert(delegated || value === undefined || typeof value === 'string' && value.trim(), `missing-secret-${binding}`);
+  for (const {binding, value, publicDefault} of changes) {
+    assert(delegated || value === undefined || typeof value === 'string' && value.trim(), `missing-secret-${binding}`);
+    if (binding === importDoor) {
+      if (present) importDoorValue(value);
+      if (publicDefault !== undefined) importDoorValue(publicDefault);
+    }
+  }
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');

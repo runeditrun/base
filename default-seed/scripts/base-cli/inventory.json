@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g27c8f887",
+  "cliVersion": "0.2.191-dev.g316d09e8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -967,7 +967,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "22259604a9e474643224a41c6f686a368a510b1bc12bbe114be7c30b8475ad83"
+      "sha256": "1057e773ba6173954c2fc04590d93b2b6913db71b023a9feb19092cee7f9ba74"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -3175,7 +3175,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "269cbb1729d7d77a435c6e9a8f97dd0b76d026834c207acafe255c3af302faa2"
+      "sha256": "54f98acc3afa1e25f8dc044b5febef9804818a67901f2ee706bfd5e605fd4d05"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3196,6 +3196,10 @@
     "modules/deploy-kit/health.mjs": {
       "source": "modules/deploy-kit/health.mjs",
       "sha256": "4efab4990ddaa3d8a010ed184dbb26037ca88e2c5d65a7fa46d07e62377c0357"
+    },
+    "modules/deploy-kit/import-door-setting.mjs": {
+      "source": "modules/deploy-kit/import-door-setting.mjs",
+      "sha256": "a2e741d3dce7675613056fd5154982586849d9211e540c84f1fb6af85493f136"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3239,7 +3243,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "f994f258dc2fd8df8ad849eea62558a1f0415bed883b0de38e6797a682ccdcdf"
+      "sha256": "9460fcf6106be95005a3638af008e04d72d7c60a2f63f29c9267a2b431f97deb"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3259,7 +3263,7 @@
     },
     "modules/deploy-kit/owner-secret.mjs": {
       "source": "modules/deploy-kit/owner-secret.mjs",
-      "sha256": "1c22bd5ae40cd05a9cdf8c46868d6efffcb942b261237f9916c4b474bcf01ae1"
+      "sha256": "a01b0c87dae1c5fd91496fc458dfb732a9f1106e3ec4ae094cf5b89b714348bd"
     },
     "modules/deploy-kit/owner-settings.mjs": {
       "source": "modules/deploy-kit/owner-settings.mjs",
@@ -3271,7 +3275,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "98f73d102ad8db8c4b6ba22c819bfe6c59f9e0c36a68a3e3d43dbc487c5d0097"
+      "sha256": "6e08d82e3f6c1e701b86e16b87dce392d2866a9ec029d78de68811c6862130e3"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3279,7 +3283,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "7510cca72071820cf95f8d3ed818d5a8e7bbf4dcc71567a4dc05c425824da23e"
+      "sha256": "0f2d88108eb190bbf6f2c7aa0a250d16eeb91dbe997e8aa7dc509daddd7fc0f9"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",
@@ -3387,7 +3391,7 @@
     },
     "modules/deploy-kit/validation.mjs": {
       "source": "modules/deploy-kit/validation.mjs",
-      "sha256": "4a38c3094a0f617c5f895968a1423463bd77ba048cac21e71ec6e79b460bd182"
+      "sha256": "873ab28e959ce6a37b7c407716811f8e2a7792d3bc6657895e32243e955dc2cc"
     },
     "modules/deploy-kit/worker-limits.mjs": {
       "source": "modules/deploy-kit/worker-limits.mjs",
@@ -3395,7 +3399,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "8f3d669b99bfabaccb36cb9413ca436cb1c5ccac97bfab1fae9d97acfaed62ac"
+      "sha256": "e5d752e39e7e33ba42ede05d4bdc5a10c099b1093d96aed6bfa5ea31e65914a5"
     },
     "modules/deploy-kit/write-readback.mjs": {
       "source": "modules/deploy-kit/write-readback.mjs",
