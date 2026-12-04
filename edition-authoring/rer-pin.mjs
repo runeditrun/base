@@ -20,10 +20,10 @@ export function rerPin(root) {
   return {section, version};
 }
 
-export function resolveRelease(git, version) {
+export function resolveRelease(commitAt, version) {
   const tag = releaseTag(version);
   let revision;
-  try { revision = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`); } catch {}
+  try { revision = commitAt(`refs/tags/${tag}`); } catch {}
   if (!/^[0-9a-f]{40}$/.test(revision ?? '')) throw Error(`Base release tag ${tag} is unavailable. Fetch that tag in the Base checkout and retry.`);
   return revision;
 }

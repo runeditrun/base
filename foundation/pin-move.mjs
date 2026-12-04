@@ -46,7 +46,7 @@ async function main(args) {
   }
   const {version, section} = rerPin(root);
   const base = resolve(import.meta.dirname, '..');
-  const revision = resolveRelease((...args) => git(base, ...args), values.to);
+  const revision = resolveRelease(ref => git(base, 'rev-parse', '--verify', `${ref}^{commit}`), values.to);
   const {copies} = readCopyRecord(root);
   const doorCopies = copies.filter(copy => inside(copy.originPath, door) || Object.keys(copy.files).some(
     file => inside(copy.originPath + file.slice(copy.path.length), door)));

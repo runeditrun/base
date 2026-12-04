@@ -20,6 +20,7 @@ import { createCommands } from '../onboarding/commands.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
 import { pidExists } from '../modules/job-queue/processes.mjs';
 import { rewriteTestLaunches } from '../scripts/export-cli/test-launches.mjs';
+import { gitReader } from '../edition-authoring/files.mjs';
 const base = resolve(import.meta.dirname, '..'), cli = join(base, 'bin/rer.mjs');
 const environment = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC' });
 const run = (root, args, entry = cli, env = environment(), timeout = 20000) => spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: 'utf8', env, timeout });
@@ -77,6 +78,9 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  }, requiresAny: [['website', 'name']] }));
  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'release'); assert.equal(git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0').status, 0);
  const commit = git('rev-parse', 'HEAD').stdout.trim();
+ const offline = gitReader(source, true);
+ try { assert.equal(offline.commitAt('refs/tags/v1.0.0'), commit); }
+ finally { offline.close(); }
  const catalogue = async (revision, version = '1.0.0') => { await writeFile(join(cloned, 'seeds.json'), JSON.stringify({ seeds: [{ id: 'shop', name: 'Shop', version,
   releasePin: { repository: pathToFileURL(source).href, tag: `v${version}` }, releaseProvenance: { tag: `v${version}`, revision } }] })); };
  const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
