@@ -1,5 +1,6 @@
 import { shared } from './shared.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
+import { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 import { importDoor, pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 // What a deployment's declaration says each value is. A value prints in full only
@@ -8,7 +9,7 @@ import { importDoor, pairedBindings } from '../modules/deploy-kit/pairing-inputs
 // "publicSettings". Secret transport alone does not make an explicitly public
 // setting private. Credential bindings, private setup fields, a Business pairing's
 // trust and undeclared --env-file values stay redacted; the import door's on/off shows.
-const PRIVATE_KEYS = ['CLOUDFLARE_ACCOUNT_ID'];
+const PRIVATE_KEYS = ['CLOUDFLARE_ACCOUNT_ID', DOMAIN_MAIL_INPUT];
 // What a Business's mail.sender hands every tool, whole. A seed that does not text or take subscribers does not declare
 // TEXT_RELAY_URL or MAIL_SUBSCRIBE_SITE_KEY: an agent writes the answer as given, and these stay redacted without a notice.
 const MAIL_SENDER_ANSWER = new Set(['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY']);
