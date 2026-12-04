@@ -11,6 +11,7 @@ import { repoArguments } from './cli/repository.mjs';
 import { appSignInHelp } from '../cli/app-address.mjs';
 import { applyRerHome } from '../cli/rer-home.mjs';
 import { miniflareReuseEnv } from '../onboarding/miniflare-reuse.mjs';
+import { physicalTempRoot } from './temp-root.mjs';
 
 const help = () => `Usage: ${rerInvocation()} VERB [FLAGS]
 
@@ -76,6 +77,7 @@ ${appSignInHelp}
 export async function main(argv) {
  rememberRerInvocation();
  handleBrokenPipes();
+ physicalTempRoot();
  if (argv[0] === 'join') return (await import('./join/command.mjs')).joinCommand(argv.slice(1));
  // Before anything computes a folder: RER_HOME moves all of rer's state, and
  // the folders of every tool it starts, into the one folder it names.

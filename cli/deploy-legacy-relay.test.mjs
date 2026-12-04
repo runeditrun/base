@@ -9,8 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as launch } from '../global/main.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
+import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 
-test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building, and reads setup and deployment files from a parent directory', async t => {
+test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building, reads setup and deployment files from a parent directory, and plans a custom installer\'s declaration written in a temporary folder reached through a link', async t => {
  const mail = { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_API_KEY: 'fixture-mail-credential' };
  const urls = { MAIL_RELAY_URL: 'https://relay.example.test/send', TEXT_RELAY_URL: 'https://relay.example.test/text' };
  const f = await deployProviderFixture(t, {
@@ -72,7 +73,10 @@ test('the installed launcher repairs missing relay bindings on a Worker deployed
 async function checkCheckoutFiles(t, root) {
  const caller = await realpath(await mkdtemp(join(tmpdir(), 'rer-caller-')));
  t.after(() => rm(caller, { recursive: true, force: true }));
- const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, CI: 'true' });
+ // A stock Mac's temporary folder, reached through a link: TMPDIR=/var/folders/…/T/ with /var -> private/var.
+ await mkdir(join(caller, 'private/var/T'), { recursive: true });
+ await symlink('private/var', join(caller, 'var'), 'dir');
+ const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: join(caller, 'var/T') + '/', CI: 'true' });
  const launcher = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
  const run = (...args) => {
   const result = spawnSync(launcher, args, { cwd: caller, env, encoding: 'utf8', timeout: 30000 });
@@ -84,12 +88,24 @@ async function checkCheckoutFiles(t, root) {
  declaration.publicSettings.push('CHECKOUT_NOTE');
  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
  await cp(new URL('../default-seed/rer-setup.json', import.meta.url), join(root, 'rer-setup.json'));
- await writeFile(join(root, 'adapter.mjs'), `import { writeFile } from 'node:fs/promises';
+ // As Penny 0.2.8's installer does, the hook writes its declaration under tmpdir() and asks rer's owner CLI for the plan.
+ await writeFile(join(root, 'adapter.mjs'), `import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { main as owner } from ${JSON.stringify(new URL('../modules/deploy-kit/owner-cli.mjs', import.meta.url).href)};
+ const plan = async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'owner-plan-')), path = join(directory, 'declaration.json');
+  try {
+   await writeFile(path, await readFile(${JSON.stringify(join(root, 'deploy.json'))}), { mode: 0o600 });
+   return (await owner(['local-plan', '--declaration', path, '--environment', 'production'], {}, { cwd: ${JSON.stringify(root)} })).plan.worker;
+  } catch (error) { return error.message; }
+  finally { await rm(directory, { recursive: true, force: true }); }
+ };
  export const commandAdapter = {
   product: 'Fixture', setup: { manifestFile: 'rer-setup.json' }, settings: [],
   run: (root, input) => writeFile(root + '/received-owner', input.OWNER_EMAIL),
   mailOffSignIn: 'rer signin',
-  deploy: Object.assign(async () => ({ dryRun: true, note: process.env.CHECKOUT_NOTE }), { managesHostedOwner: true, declaration: 'deploy.json' })
+  deploy: Object.assign(async () => ({ dryRun: true, note: process.env.CHECKOUT_NOTE, planned: await plan() }), { managesHostedOwner: true, declaration: 'deploy.json' })
  };`);
  await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test' }), { mode: 0o600 });
  const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive', '--json');
@@ -113,6 +129,10 @@ async function checkCheckoutFiles(t, root) {
  const good = deploy();
  assert.equal(good.code, 0, good.output);
  assert.match(good.output, /"note":"checkout-value"/);
+ assert.equal(JSON.parse(good.output.match(/"planned":("[^"]*")/)?.[1] ?? '""'), 'fixture-production', good.output);
+ // rer's reader still refuses a file named through the link.
+ await writeFile(join(caller, 'private/var/T/declaration.json'), '{}', { mode: 0o600 });
+ await assert.rejects(regularBytes(join(caller, 'var/T/declaration.json')), /nonregular-artifact-parent/);
  await writeFile(join(root, file), 'RER_DEMO=1\n');
  const localOnly = deploy();
  assert.equal(localOnly.code, 2, localOnly.output);
