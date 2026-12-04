@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.gd499d280",
+  "cliVersion": "0.2.192-dev.gba4e537b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4195,7 +4195,7 @@
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "e2c7fd1bf1ab3726e1960b64cd7822bc89131154989bd533e024e8a7ce321eda"
+      "sha256": "e56031fca944d6d5ff4c9a1d7fb8d3eeff6993212676960c0daaa9b0c616b384"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
@@ -4219,7 +4219,7 @@
     },
     "modules/import-kit/src/door/record-writes.ts": {
       "source": "modules/import-kit/src/door/record-writes.ts",
-      "sha256": "23f65b6741a09dd77e69635a519f09f553f932bb4da611c8e412c6c1271c5808"
+      "sha256": "253569eadc3c415479daee1d2266013b6c11835a606b87a9cd338924d1564ed7"
     },
     "modules/import-kit/src/door/refusals.ts": {
       "source": "modules/import-kit/src/door/refusals.ts",
