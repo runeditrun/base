@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.192
+
+- `rer join` connects a computer to a Business and installs the paired service. Reconnect and deploy use the joined computer's credential. Disconnect stops the service and removes that credential.
+- Deployment validates the selected app declaration before dispatch. Pairing preserves a closed import door unless the owner explicitly opens it.
+
 ## 0.2.191
 
 - Editions with an older auth dispatcher can mount the shared owner-mail proof route while keeping their existing sign-in routes.
