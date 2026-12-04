@@ -1,9 +1,9 @@
 # {{name}}: agent instructions
 
 {{name}} is a Run Edit Run seed at {{repository}} with the run site {{domain}}.
-Run commands from the seed root. Use the exact `@runeditrun/rer` version in
-`package.json` for package-mode seeds. For example, run
-`npx -y --cache .rer-home/npm @runeditrun/rer@PIN dev` with the recorded pin.
+Run commands from the seed root. Every `rer VERB` below means
+`npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, where `PIN` is the
+exact `@runeditrun/rer` version in `package.json`.
 <!-- if scripts/rer.mjs -->
 A vendored seed runs its checked-in rer through `node scripts/rer.mjs`.
 <!-- end if -->
@@ -32,6 +32,11 @@ journeys and `rer build`. Use the owner-approved account and settings for
 environment and check the declared job and its cleanup. Use synthetic records
 and local mail sinks during development. The owner handles provider sign-in
 and payments.
+
+Every private route and server function checks the native session and role
+itself; a route guard is not enough. A lookup by a request-derived name uses
+`Object.hasOwn`. Deploy secrets and mail settings go in a private mode-0600
+`--env-file`, never in deploy.json or on a command line.
 
 ## Take an update
 
