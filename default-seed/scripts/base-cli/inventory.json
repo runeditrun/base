@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gc3a321ba",
+  "cliVersion": "0.2.190-dev.g1e58628e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1871,7 +1871,7 @@
     },
     "edition-authoring/module-closure.mjs": {
       "source": "edition-authoring/module-closure.mjs",
-      "sha256": "21778949950af9eb820be6522599f490211c0822be664a6c98876f24548b5c88"
+      "sha256": "85a2a76e4f9e954eeba1d2804ea56e56bfcf2fbdf7ac0717c9a70abaaf25980e"
     },
     "edition-authoring/module-edges.mjs": {
       "source": "edition-authoring/module-edges.mjs",
