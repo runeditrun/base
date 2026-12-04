@@ -1,7 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
-import { Api } from './api.mjs';
 import { mcpClient, ownerLink } from './questions.mjs';
-import { paired, revokedByServer } from './local-commands.mjs';
+import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { businessCommand } from './invocation.mjs';
 import { rows, aliases } from './agent-table.mjs';
@@ -133,7 +132,7 @@ export async function agentCommand(argv) {
  try {
   const connection = await paired();
   state = connection.state;
-  const session = await mcpClient(new Api(state.origin, connection.credential), state);
+  const session = await mcpClient(connection.api, state);
   if (row.name === 'tools') await listTools(session, parsed.control.json);
   else await work(row, parsed, session, out);
   return 0;
@@ -147,7 +146,6 @@ export async function agentCommand(argv) {
   }
   if (error.data && parsed.control.json) process.stdout.write(redact(JSON.stringify(error.data)) + '\n');
   process.stderr.write(describe(error) + '\n');
-  if (error.deviceUnauthorized && state?.joinService) await revokedByServer(state);
   return error.exitCode ?? 1;
  }
 }

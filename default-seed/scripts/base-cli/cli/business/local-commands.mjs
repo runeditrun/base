@@ -2,23 +2,41 @@ import { writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadState, loadJoinPending, loadPending, lockPairing, saveState, stateDirectory, removeStateDirectory, removeWorkFiles, deviceCredentialHandle, liveSupervisor } from './state.mjs';
 import { createCredentialStore } from './keychain.mjs';
-import { credentialDirectory, credentialLocation, fileCredentialStore, osStorage } from './credential-file.mjs';
+import { credentialDirectory, credentialLocation, fileCredentialStore, osStorage, stateCredentialDirectory } from './credential-file.mjs';
 import { removeService, serviceStatus, stopService } from './service.mjs';
 import { removePermissions, permissionsAdded } from './permissions.mjs';
-import { Api, pause } from './api.mjs';
+import { Api, originUrl, pause } from './api.mjs';
 import { loadProgress } from './progress.mjs';
-import { removeCarries } from './carry.mjs';
+import { removeCarries } from './carry-files.mjs';
 import { businessCommand } from './invocation.mjs';
 import { describe } from './errors.mjs';
 import { supportsTaskKind } from './supervisor.mjs';
+import { recoverJoinIdentity } from './join-state.mjs';
+
+export const pairingStore = state => state.joinService ? fileCredentialStore(stateCredentialDirectory()) : createCredentialStore();
+
+export function pairedApi(state, credential) {
+ let revocation;
+ const onDeviceUnauthorized = state.joinService ? () => revocation ??= cleanRevokedJoin(state) : undefined;
+ return new Api(state.origin, credential, { onDeviceUnauthorized });
+}
+
+async function cleanRevokedJoin(state) {
+ const unlock = await lockPairing();
+ try {
+  const current = await loadState();
+  if (current?.executorId === state.executorId && current?.joinService === state.joinService) return await revokedByServer(current);
+ } finally { await unlock(); }
+}
 
 export async function paired() {
  const state = await loadState();
  if (!state?.origin || !state.businessId || !state.executorId) throw Error(`This computer is not paired. Run ${businessCommand('connect --business ID')}; the Business Connect page names the ID.`);
  if (state.revoked) throw Error(`This computer was ${revokedText(state)}`);
- const credential = await createCredentialStore().get(deviceCredentialHandle(state));
- if (!credential) throw Error(`This computer's Business credential is missing from ${credentialLocation()}. Run ${businessCommand('disconnect')}, then run ${businessCommand('connect --business ID')}; the Connect page at ${state.origin}/business names the ID.`);
- return { state, credential };
+ const store = pairingStore(state);
+ const credential = await store.get(deviceCredentialHandle(state));
+ if (!credential) throw Error(`This computer's Business credential is missing from ${store.location}. Run ${businessCommand('disconnect')}, then run ${businessCommand('connect --business ID')}; the Connect page at ${state.origin}/business names the ID.`);
+ return { state, credential, api: pairedApi(state, credential) };
 }
 
 // What a revoked computer still keeps here, in the words a person reads.
@@ -35,24 +53,31 @@ export function revokedText(state, { cause = false } = {}) {
  * computer's service may be running this very command (its starter's
  * business call), so its files go first and it is stopped last. */
 export async function forgetLocally(state, { stopRun = true } = {}) {
- const leftovers = [], store = state?.origin ? createCredentialStore() : null, joinId = state?.joinService;
+ const leftovers = [], store = state?.origin ? pairingStore(state) : null, joinId = state?.joinService;
  const attempt = async (item, work) => { try { await work(); } catch (error) { leftovers.push(item); return error; } };
  const directory = stateDirectory();
  if (stopRun) await stopSupervisor(directory);
- await attempt('service', () => removeService({ joinId, stop: !joinId }));
+ let removal;
+ await attempt('service', async () => { removal = await removeService({ joinId, stop: !joinId }); });
  await attempt('permissions', () => removePermissions());
  const vendorKeys = [];
  for (const handle of store ? state.vendorHandles ?? [] : []) if (await attempt('vendorKeys', () => store.delete(handle))) vendorKeys.push(handle);
  const refused = store ? await attempt('credential', () => store.delete(deviceCredentialHandle(state))) : undefined;
  await removeCarries();
+ const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
+ const remember = items => saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: [...new Set(items)], ...(cause ? { cause } : {}) } });
+ if (joinId && removal?.removed) {
+  // Keep ownership and the revoked identity until the manager accepts stop.
+  // The manager may end the cleanup process along with its service.
+  await remember([...leftovers, 'service']);
+  await attempt('service', () => stopService({ joinId }));
+ }
  const unique = [...new Set(leftovers)];
  if (!unique.length) await removeStateDirectory({ keep: joinId ? ['pairing.lock'] : [] });
  else {
-  const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
-  await saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: unique, ...(cause ? { cause } : {}) } });
+  await remember(unique);
   await removeWorkFiles(joinId ? ['state.json', 'permissions.json', 'service.json', 'pairing.lock'] : undefined);
  }
- if (joinId && !unique.includes('service')) await stopService({ joinId });
  return unique;
 }
 
@@ -104,18 +129,23 @@ async function revoke(origin, credential) {
  * Keychain changes inside an agent sandbox), the computer is still revoked:
  * say so, keep a record so status says revoked, name the one command that
  * finishes outside the sandbox, and exit 0. */
-export async function disconnect() {
- const state = await loadState() ?? await loadJoinPending();
+export async function disconnect(address) {
+ const saved = async () => {
+  const state = await loadState() ?? recoverJoinIdentity(await loadJoinPending(), address);
+  if (address && state && state.origin !== originUrl(address)) throw Error('This company folder does not have a connection to that Business origin.');
+  return state;
+ };
+ const state = await saved();
  if (!state?.joinService) return disconnectState(state);
  const unlock = await lockPairing();
- try { return await disconnectState(await loadState() ?? await loadJoinPending()); }
+ try { return await disconnectState(await saved()); }
  finally { await unlock(); }
 }
 
 async function disconnectState(state) {
  const origin = state?.origin ?? (await loadPending())?.origin;
  const page = origin && (state?.businessId ? `${origin}/business/${encodeURIComponent(state.businessId)}/settings` : `${origin}/business`);
- const store = state?.origin ? createCredentialStore() : null;
+ const store = state?.origin ? pairingStore(state) : null;
  const credential = store ? await store.get(deviceCredentialHandle(state)) : null;
  const revocation = credential ? await revoke(state.origin, credential) : 'not_sent';
  // Until the server confirms, the device stays connected: keep its credential
@@ -126,10 +156,12 @@ async function disconnectState(state) {
  }
  if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation, so this computer is still connected and its credentials were kept. Retry ${businessCommand('disconnect')}, or revoke it in ${page} and then run ${businessCommand('disconnect')} again.`);
  const wasRevoked = Boolean(state?.revoked);
- const leftovers = await forgetLocally(state);
+ const leftovers = await forgetLocally(state, { stopRun: !state?.joinService });
  if (leftovers.length) {
   const saved = await loadState();
-  process.stdout.write(`R${revokedText(saved, { cause: true }).slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.\n`);
+  const message = `R${revokedText(saved, { cause: true }).slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.`;
+  if (state?.joinService && leftovers.includes('service')) throw Error(message);
+  process.stdout.write(message + '\n');
   return;
  }
  process.stdout.write(revocation === 'revoked'
@@ -140,14 +172,14 @@ async function disconnectState(state) {
 }
 
 export async function status({ json = false } = {}) {
- const directory = credentialDirectory();
- if (directory !== null) await fileCredentialStore(directory).validate();
- const location = credentialLocation();
  const state = await loadState();
+ const directory = credentialDirectory();
+ if (!state?.joinService && directory !== null) await fileCredentialStore(directory).validate();
+ const location = state?.joinService ? stateCredentialDirectory() : credentialLocation();
  if (!state) {
   process.stdout.write(json ? JSON.stringify({ paired: false, service: 'not_installed', current_task: null, checkpoint: null, credential_storage: location }) + '\n' : `Business: not paired.\nService: not installed.\nTask: none.\nCheckpoint: none.\nCredential storage: ${location}.\n`); return;
  }
- const store = createCredentialStore();
+ const store = pairingStore(state);
  const stored = !state.revoked && state.origin && await store.get(deviceCredentialHandle(state));
  const kept = stored ? store.location : location;
  const service = await serviceStatus({ joinId: state.joinService });
