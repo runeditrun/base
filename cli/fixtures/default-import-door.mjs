@@ -65,8 +65,7 @@ export async function checkDefaultDoor(t, operation) {
 }
 
 
-export async function checkLegacyDoor(t) {
- const declaration = {...switchable, vars:{[door]:'on'}};
+export async function checkLegacyDoor(t, declaration = {...switchable, vars:{[door]:'on'}}) {
  const f = await deployProviderFixture(t, declaration);
  const file = join(f.root, '.rer/deploy/production.json');
  const record = async () => JSON.parse(await readFile(file));

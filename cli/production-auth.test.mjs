@@ -200,6 +200,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
  await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
  await t.test('a legacy first upload keeps its switch and independent health requires both reads', checkLegacyDoor);
+ await t.test('a legacy first upload with no declared import switch needs an explicit recovery', t => checkLegacyDoor(t, {r2:[]}));
  await t.test('a grouped explicit switch change and reset keep health on the active version', checkChangedDoor);
  await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
  for (const operation of ['deploy','health']) {
