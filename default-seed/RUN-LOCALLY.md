@@ -315,6 +315,10 @@ destination empty, as import requires. Import restores the saved domain data;
 setup then establishes the owner and private local configuration excluded from
 the archive. Start development to use the restored installation.
 
+After restore or upgrade to installation-local mail authority, the owner requests
+a fresh sign-in email on the hosted app and confirms the link once. This
+re-enables owner mail for both managed relay and Cloudflare.
+
 Sign-in never travels with an archive. A product whose archive carries its
 operators restores each team member except one owner as **needs a new invite**
 on the members page: they cannot sign in, Reactivate refuses, and **Re-invite**

@@ -82,18 +82,10 @@ async function hosted(t, { claimed = true, mailProof = false, relay = false } = 
  return { root, app, db, calls, requests, provider, signin, token, use, keep, ownerCookie, fetch, credentials, setLiveWorker: worker => { liveWorker = worker; } };
 }
 
-async function verifyFixtureOwner(db) {
+async function installMailAuthority(db) {
  for (const path of ['owner-mailboxes.sql', 'local-mail-authority.sql']) {
   await applySql(db, await readFile(new URL(`../modules/operator-auth/accounts/schema/${path}`, import.meta.url), 'utf8'));
  }
- for (const path of ['owner-claim.sql', 'idp.sql']) {
-  const sql = await readFile(new URL(`../modules/owner-claim/schema/${path}`, import.meta.url), 'utf8');
-  for (const statement of sql.replace(/^--.*$/gm, '').match(/CREATE TABLE[\s\S]*?;/g)) await db.prepare(statement).run();
- }
- await db.prepare("INSERT INTO oc_owner_claims SELECT 1,'claim','sector',email,1,3,2,id,'session',1 FROM oa_operators WHERE role='owner'").run();
- await db.prepare("INSERT INTO oc_idp_grants VALUES('issuer','client','claim','subject','sector')").run();
- await db.prepare("INSERT INTO oa_owner_mailboxes SELECT id,version,email FROM oa_mail_proof_owner").run();
- await db.prepare("INSERT INTO oa_local_mail_authority SELECT id,version,'claim' FROM oa_mail_proof_owner").run();
 }
 
 async function proveProductionRelaySmoke(t) {
@@ -134,9 +126,7 @@ async function proveProductionRelaySmoke(t) {
 
  // A bootstrap claim, and even a CLI owner link, can establish a session
  // without witnessing that the configured mailbox belongs to the owner.
- for (const path of ['owner-mailboxes.sql','local-mail-authority.sql']) {
-  await applySql(h.db, await readFile(new URL(`../modules/operator-auth/accounts/schema/${path}`, import.meta.url), 'utf8'));
- }
+ await installMailAuthority(h.db);
  await unverified();
  const ownerLink = await h.signin();
  assert.equal((await h.use(h.token(ownerLink.lines))).status, 303);
@@ -536,9 +526,13 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal(items.size, 0, 'the TEST record is gone');
  assert.deepEqual({ ...await account() }, { role: 'admin', status: 'inactive', live: 0 }, 'the smoke account holds no access between runs');
 
- // Represent a completed IdP claim from the auth database and exercise the same
- // deployed Worker handler through smoke, with only the mail network edge faked.
- await verifyFixtureOwner(h.db);
+ // Confirm the current owner's native link, then prove the deployed Cloudflare sender via smoke.
+ await installMailAuthority(h.db);
+ assert.equal((await h.app.call('/auth/magic-link', { method: 'POST', input: { email: 'owner@example.com' } })).status, 202);
+ const confirmed = await h.app.call('/auth/confirm', { method: 'POST', input: { token: (await h.app.link()).searchParams.get('token') } });
+ assert.equal(confirmed.status, 303);
+ const confirmationCount = (await h.app.mails()).length;
+ assert.equal(confirmationCount, 1);
  for (const [path, name, args] of [['/health', 'health', []], ['/signin', 'signed-out entry', []], [undefined, 'company name', ['--company-name', 'Wrong company']]]) {
   failedPath = path;
   const before = seen.length;
@@ -547,7 +541,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
   assert.equal(failure.result.checks.find(check => check.name === name).ok, false);
   assert.equal(failure.result.checks.at(-1).ran, false);
   assert.ok(seen.slice(before).every(request => !request.endsWith(MAIL_PROOF_PATH)));
-  assert.deepEqual(await h.app.mails(), []);
+  assert.equal((await h.app.mails()).length, confirmationCount);
  }
  const mailed = (await run()).result.checks.at(-1);
  assert.deepEqual([mailed.ok, mailed.worker, mailed.versionId, mailed.mode, mailed.providerMessageId], [true, record.receipt.worker, record.receipt.provider.versionId, 'cloudflare', 'fixture']);
@@ -555,7 +549,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal((await post({ ...proofRequest, email: 'member@example.com' })).status, 403);
  assert.equal((await post({ ...proofRequest, signature: '0'.repeat(64) })).status, 403);
  assert.equal((await post(proofRequest)).status, 403, 'a signed request is spent once');
- assert.deepEqual((await h.app.mails()).map(message => message.to), [['owner@example.com']]);
+ assert.deepEqual((await h.app.mails()).slice(confirmationCount).map(message => message.to), [['owner@example.com']]);
  // A broken route is caught and said plainly, and cleanup still removes what was created.
  broken = true;
  const failed = await run();
@@ -614,7 +608,7 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  const beforeChange = (await h.app.mails()).length;
  await h.db.prepare("UPDATE oa_operators SET email='member-reassigned@example.com' WHERE role='owner'").run();
  const changed = await run();
- assert.equal(changed.exit, 1, 'the changed address has no matching verified claim');
+ assert.equal(changed.exit, 1, 'the changed address requires fresh verification');
  assert.ok(changed.result.checks.at(-1).detail.includes(record.receipt.worker));
  assert.equal((await h.app.mails()).length, beforeChange);
  const plainUnverified = await run();

@@ -21,38 +21,44 @@ export async function nativeMailAdoption(t) {
  assert.deepEqual(await people(), before);
 
  const secret = randomBytes(32).toString('hex'), deliveries = [];
- const deployment = { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://relay.example.test/send',
+ const deployment = { MAIL_RELAY_URL: 'https://relay.example.test/send',
   RER_DEPLOY_FINGERPRINT: 'test-fingerprint', RER_VERSION: { id: 'test-version' } };
- const proof = createOwnerMailProofHandler(() => ({ db, mailProofDeployment: deployment,
+ const proof = createOwnerMailProofHandler(mode => ({ db, mailProofDeployment: { ...deployment, MAIL_PROVIDER: mode },
   config: { origin: ORIGIN, OWNER_EMAIL: owner, SESSION_SECRET: secret, MAIL_FROM: 'sender@example.test' },
-  mailSender: { async send(message) { deliveries.push(message.to); return { provider: 'rer', status: 'accepted', providerMessageId: '<test@relay.invalid>' }; } } }));
+  mailSender: { async send(message) { deliveries.push(message.to); return { provider: mode, status: 'accepted', providerMessageId: '<test@relay.invalid>' }; } } }));
  async function request() {
   const input = { nonce: randomBytes(32).toString('base64url'), expiresAt: Date.now() + 45000 };
   const signature = await mailProofSignature(secret, { ...input, origin: ORIGIN, fingerprint: deployment.RER_DEPLOY_FINGERPRINT, versionId: deployment.RER_VERSION.id });
   return new Request(ORIGIN + MAIL_PROOF_PATH, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'rer-mail-proof': MAIL_PROOF_PROTOCOL },
    body: JSON.stringify({ ...input, signature }) });
  }
- const status = async () => (await (await proof(await request())).json()).status;
+ async function checkModes(expected) {
+  const before = deliveries.length;
+  for (const mode of ['rer', 'cloudflare']) {
+   const signed = await request(), replay = signed.clone();
+   assert.equal((await (await proof(signed, mode)).json()).status, expected, mode);
+   if (expected === 'accepted') assert.equal((await proof(replay, mode)).status, 403);
+  }
+  assert.deepEqual(deliveries.slice(before), expected === 'accepted' ? [[owner], [owner]] : []);
+ }
  const confirm = async email => {
   assert.equal((await app.call('/auth/magic-link', { method: 'POST', input: { email } })).status, 202);
   assert.equal((await app.call('/auth/confirm', { method: 'POST', input: { token: await app.link() } })).status, 303);
  };
- assert.equal(await status(), 'unverified');
+ await checkModes('unverified');
  await confirm('contact@example.com');
- assert.equal(await status(), 'unverified');
+ await checkModes('unverified');
  await confirm(owner);
  await applySql(db, migration);
  assert.equal(await db.prepare('SELECT count(*) AS n FROM oc_idp_grants').first('n'), 0);
- const signed = await request();
- const replay = signed.clone();
- assert.equal((await (await proof(signed)).json()).status, 'accepted');
- assert.equal((await proof(replay)).status, 403);
+ await checkModes('accepted');
  await db.prepare("UPDATE people SET email='new@example.com' WHERE id='native-owner'").run();
  await db.prepare("UPDATE people SET email=? WHERE id='native-owner'").bind(owner).run();
- assert.equal(await status(), 'unverified');
+ await checkModes('unverified');
  assert.equal((await app.login('google', { email: owner, email_verified: true })).status, 303);
- assert.equal(await status(), 'accepted');
+ await checkModes('accepted');
  await db.prepare("UPDATE people SET version=version+1 WHERE id='native-owner'").run();
- assert.equal(await status(), 'unverified');
- assert.deepEqual(deliveries, [[owner], [owner]]);
+ await checkModes('unverified');
+ await confirm(owner);
+ await checkModes('accepted');
 }

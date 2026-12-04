@@ -144,7 +144,7 @@ The same migration creates the shipped empty `oc_idp_grants` ledger if it
 is absent. It preserves a seed's existing grants and one-use constraints.
 The generator also installs `oa_local_mail_authority`. This table starts empty
 on upgrade. It binds the owner revision to a verified mailbox on this
-installation and records an optional verified installation-claim JTI.
+installation.
 If the edition has already applied the earlier generated migration, leave it
 unchanged and add `modules/operator-auth/accounts/schema/local-mail-authority.sql`
 under its next unused number. Deploy the matching writers and reader together.
@@ -170,9 +170,9 @@ Base supplies that email on a hosted owner’s confirmed magic link or a trusted
 provider proof of that same address. The write rechecks the ID, version and
 mailbox against the live owner projection. A bootstrap, CLI sign-in, dev
 identity or configured provider association alone grants no mailbox proof.
-Existing owners establish proof on their next verified sign-in. Managed relay requires the local
-authority record. Cloudflare also requires the exact installation grant
-verified locally in the IdP claim transaction.
+Managed relay and Cloudflare both require this installation’s proof for the
+current owner email and version. After an email or version change, the owner
+confirms the current email again.
 
 #### Claim adapters, mailbox authority and linked sign-in
 
@@ -180,7 +180,7 @@ Use Base's shipped `createOwnerClaimHandler` for the signed Business v1
 installation claim. A valid claim creates the owner session and consumes
 the installation-bound JTI once. Its signed fields identify the configured
 owner, but carry no assertion of mailbox verification. Have the owner request
-and confirm their normal sign-in email before checking the managed sender.
+and confirm their normal sign-in email before checking either sender.
 
 For an IdP installation grant use `createIdpOwnerClaimHandler` on the
 unclaimed installation, including the approved dependency callback's
@@ -189,7 +189,6 @@ available. The handler verifies the pinned issuer's signature, audience,
 subject, installation sector, lifetime and fresh verified owner email. Its
 single D1 batch commits the completed owner claim, session, consumed
 `oc_idp_grants` row, verified mailbox and installation-local authority.
-The authority row carries the JTI of that exact verified installation claim.
 A seed using a native claim adapter must preserve the signature checks,
 provider pin and atomic admission in `modules/owner-claim/transaction.mjs`,
 including its call to `localGrantStatements` with the newly issued session. A Business claim, an
@@ -201,8 +200,8 @@ Keep `oc_owner_claims` and `oc_idp_grants` as replay history wherever edition
 policy carries them. The Base archive engine excludes `oa_owner_mailboxes` and
 `oa_local_mail_authority` from archives and clears both on the destination in
 the successful restore transaction. Custom archive formats must enforce both
-rules. Never backfill authority from a consumed claim. Restored owners can
-establish managed-relay authority through their normal verified sign-in.
+rules. Never backfill authority from a consumed claim. After restore or upgrade, the owner confirms
+their email once to re-enable owner mail for both managed relay and Cloudflare.
 
 Qualify both routes on separate empty local databases with synthetic owners.
 Exercise the signed claim, then confirm the actual link captured at the mail

@@ -21,8 +21,15 @@ export async function verifyMailRestore(t) {
   await db.prepare("INSERT INTO people VALUES('owner',1,'owner@example.test')").run();
   await db.batch(verifiedOwnerMailboxStatements(db,{id:'owner',version:1},'owner@example.test'));
  }
- const reserve = () => reserveProof(new AuthStore(target.db),'rer','mail-proof:'+crypto.randomUUID(),0,'owner@example.test');
- assert.ok(await reserve());
+ const store = new AuthStore(target.db);
+ async function checkModes(authorized) {
+  for (const mode of ['rer', 'cloudflare']) {
+   const key = 'mail-proof:' + crypto.randomUUID();
+   const reservation = await reserveProof(store, mode, key, 0, 'owner@example.test');
+   assert.deepEqual(reservation, authorized ? { key } : null, mode);
+  }
+ }
+ await checkModes(true);
  const history = ['oc_owner_claims','oc_idp_grants'];
  for (const name of history) await source.db.prepare(`INSERT INTO ${name} VALUES('spent')`).run();
  const archive = await bundle(source.service);
@@ -30,10 +37,11 @@ export async function verifyMailRestore(t) {
  const id = await stage(target.service,archive);
  const count = name => target.db.prepare('SELECT count(*) AS n FROM '+name).first('n');
  for (const name of local) assert.equal(await count(name),1);
+ await checkModes(true);
  assert.equal((await target.service.imports.finalize(id,{archiveHash:archive.closing.archiveHash})).phase,'complete');
  for (const name of local) assert.equal(await count(name),0);
  for (const name of history) assert.deepEqual((await target.db.prepare('SELECT jti FROM '+name).all()).results,[{jti:'spent'}]);
- assert.equal(await reserve(),null);
+ await checkModes(false);
  await target.db.batch(verifiedOwnerMailboxStatements(target.db,{id:'owner',version:1},'owner@example.test'));
- assert.ok(await reserve());
+ await checkModes(true);
 }

@@ -13,27 +13,26 @@ export function verifiedLinkMailbox(config, link, owner) {
 
 // Run both writes inside the session transaction. The same guarded selection
 // must still identify the current owner when the local authority is issued.
-function mailboxWrites(select, args, claimJti) {
+function mailboxWrites(select, args) {
   return [[`INSERT INTO oa_owner_mailboxes(operator_id,operator_version,email)
     ${select}
     ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version,email=excluded.email`, args],
-  [`INSERT INTO oa_local_mail_authority(operator_id,operator_version,claim_jti)
-    SELECT id,version,? FROM (${select}) WHERE true
-    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version,
-      claim_jti=COALESCE(excluded.claim_jti,CASE WHEN operator_version=excluded.operator_version THEN claim_jti END)`, [claimJti, ...args]]];
+  [`INSERT INTO oa_local_mail_authority(operator_id,operator_version)
+    SELECT id,version FROM (${select}) WHERE true
+    ON CONFLICT(operator_id) DO UPDATE SET operator_version=excluded.operator_version`, args]];
 }
 
-export async function recordOwnerMailbox(store, sessionId, email, claimJti = null) {
+export async function recordOwnerMailbox(store, sessionId, email) {
   if (!email || !await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_local_mail_authority'")) return [];
   return mailboxWrites(`SELECT o.id,o.version,o.email FROM oa_sessions s
     JOIN oa_mail_proof_owner o ON o.id=s.operator_id AND o.version=s.operator_version
-    WHERE s.id=? AND o.email=?`, [sessionId, email], claimJti);
+    WHERE s.id=? AND o.email=?`, [sessionId, email]);
 }
 
 // Native adapters call this after checking and consuming the owner's proof in
-// the same D1 batch. Only verified installation-grant admission can set a JTI.
+// the same D1 batch that issues the session.
 export function verifiedOwnerMailboxStatements(db, { id, version }, verifiedOwnerEmail) {
   if (!verifiedOwnerEmail) return [];
   return mailboxWrites('SELECT id,version,email FROM oa_mail_proof_owner WHERE id=? AND version=? AND email=?',
-    [id, version, verifiedOwnerEmail], null).map(([sql,args]) => db.prepare(sql).bind(...args));
+    [id, version, verifiedOwnerEmail]).map(([sql,args]) => db.prepare(sql).bind(...args));
 }

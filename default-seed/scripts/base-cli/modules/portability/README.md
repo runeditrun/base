@@ -86,6 +86,8 @@ and `oa_local_mail_authority` even from explicitly included data and clears
 their destination rows on successful restore. Editions with custom archive
 engines must enforce both rules in their own format and commit transaction.
 Migration and restore must never reconstruct these rows from grant history.
+After restore or upgrade, the owner confirms their email once to re-enable owner
+mail for both managed relay and Cloudflare.
 
 These are specific exclusions, not a blanket exclusion of `rer_%` tables.
 Durable erasure receipts in `rer_erasure_operations`, installation identity in

@@ -6,6 +6,6 @@ import { demoEffectsEnabled } from '../demo/effects.mjs';
 // commit with the bootstrap session, pinned provider and consumed grant.
 export async function localGrantStatements(db, claim, config, session) {
  if (!claim.identity || config.local || demoEffectsEnabled()) return [];
- const writes = await recordOwnerMailbox(new AuthStore(db), session, claim.email, claim.jti);
+ const writes = await recordOwnerMailbox(new AuthStore(db), session, claim.email);
  return writes.map(([sql,args]) => db.prepare(sql).bind(...args));
 }

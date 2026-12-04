@@ -26,7 +26,7 @@ export async function migrate(db, filename) {
   // connections per start, which exhausts the ephemeral port range under load.
   await db.batch(splitSql(sql).map((statement) => db.prepare(statement)))
 }
-export async function emittedRuntime({ prior = false, noMail = false, oidc = false, devKey, demo = false, demoHost = demo, hostname = '127.0.0.1', bindings = {}, files = false, outboundMail } = {}) {
+export async function emittedRuntime({ migrateThrough, prior = false, noMail = false, oidc = false, devKey, demo = false, demoHost = demo, hostname = '127.0.0.1', bindings = {}, files = false, outboundMail } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'default-auth-emitted-'))
   const config = JSON.parse(await readFile(join(root, 'dist/server/wrangler.json'), 'utf8'))
   // Mail flows exercise production HTTPS; explicit local runtimes suppress mail.
@@ -121,7 +121,10 @@ export async function emittedRuntime({ prior = false, noMail = false, oidc = fal
       await db.prepare("INSERT INTO sessions VALUES ('old-session','old-hash','previous@example.test','2099-01-01T00:00:00Z','2026-09-08T00:00:00Z',NULL)").run()
       await db.prepare("INSERT INTO articles VALUES ('old-article','previous','Previous data','Preserved body','2026-09-08T00:00:00Z')").run()
     }
-    for (const file of (await readdir(join(root, 'migrations/core'))).filter((file) => file.endsWith('.sql') && file !== '0001_reference.sql').sort()) await migrate(db, file)
+    for (const file of (await readdir(join(root, 'migrations/core'))).filter((file) => file.endsWith('.sql') && file !== '0001_reference.sql').sort()) {
+      await migrate(db, file)
+      if (file === migrateThrough) break
+    }
     const call = (path, { method = 'GET', input, body, cookie, headers = {} } = {}) => {
       const init = { method, headers: {
         ...(forwardHost ? { host: new URL(origin).host, 'CF-Connecting-IP': demoHost ? '192.0.2.1' : '127.0.0.1' } : {}),

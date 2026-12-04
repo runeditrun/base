@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- After an archive restore or the upgrade to installation-local mail authority, the owner confirms their email once to re-enable owner mail for both managed relay and Cloudflare. An owner email or version change also requires fresh confirmation.
+
 ## 0.2.192
 
 - `rer join` connects a computer to a Business and installs the paired service. Reconnect and deploy use the joined computer's credential. Disconnect stops the service and removes that credential.
