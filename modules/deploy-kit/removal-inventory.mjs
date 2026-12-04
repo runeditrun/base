@@ -7,6 +7,10 @@ const named = value => typeof value === 'string' && value.trim().length > 0;
 const bucketName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value);
 const validId = {d1:uuid, kv:hexId, queues:hexId};
 
+export function hasConfirmedRemovalId(kind, entry) {
+  return entry.status === 'created' && Object.hasOwn(validId, kind) && validId[kind](entry.id);
+}
+
 export async function listRemovalResources(api, kind, ownership, bindings, expected = []) {
   const rows = await resourceKinds[kind].list(api);
   const key = resourceKinds[kind].key;
