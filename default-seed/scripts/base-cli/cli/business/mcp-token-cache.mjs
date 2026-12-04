@@ -34,10 +34,10 @@ export function mcpTokenCache(api, state, taskId) {
    signal?.throwIfAborted();
    loading ??= (async () => {
     const cached = await readCachedToken(path);
-    if (Date.parse(cached?.expires_at) - Date.now() > refreshBefore) return cached.access_token;
+    if (Date.parse(cached?.expires_at) - Date.now() > refreshBefore) return cached;
     const { access_token, expires_at } = await api.mintToken('mcp', { taskId, signal });
     await saveJson(name, { access_token, expires_at });
-    return access_token;
+    return { access_token, expires_at };
    })().finally(() => { loading = undefined; });
    return loading;
   },
@@ -46,4 +46,31 @@ export function mcpTokenCache(api, state, taskId) {
    if ((await readCachedToken(path))?.access_token === refused) await unlink(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
   },
  };
+}
+
+/** Share a refresh across concurrent requests, without writing a credential to disk. */
+export function memoryBearer(mint) {
+ let bearer, loading;
+ return {
+  get() {
+   if (Date.parse(bearer?.expires_at) - Date.now() > refreshBefore) return bearer;
+   return loading ??= mint().then(value => { bearer = value; return value; }).finally(() => { loading = undefined; });
+  },
+  drop(refused) {
+   if (bearer?.access_token === refused) bearer = undefined;
+  },
+ };
+}
+
+export async function withMcpBearer(cache, send, signal) {
+ async function attempt(bearer) {
+  try { return await send(bearer); }
+  catch (error) {
+   if (error.status === 401) await cache.drop(bearer.access_token);
+   throw error;
+  }
+ }
+ const bearer = await cache.get(signal);
+ try { return await attempt(bearer); } catch (error) { if (error.status !== 401) throw error; }
+ return attempt(await cache.get(signal));
 }
