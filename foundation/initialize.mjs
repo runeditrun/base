@@ -96,7 +96,8 @@ export async function initialize({ baseRepo, ref, output, family, edition, repos
     const pkg = JSON.parse(files.find(f => f.relative === 'package.json').bytes)
     pkg.name = `@${family}/${edition}`
     await json(`editions/${edition}/package.json`, pkg)
-    await json(`editions/${edition}/src/branding.json`, { name: edition, primaryColor: '#356c60', wording: {} })
+    const branding = JSON.parse(files.find(f => f.relative === 'src/branding.json').bytes)
+    await json(`editions/${edition}/src/branding.json`, { ...branding, name: edition })
     // Authoring metadata remains attached to the family repository. Public Run
     // instructions name the edition's product repository by convention.
     const identityFile = files.find(f => f.relative === 'src/identity.ts')
