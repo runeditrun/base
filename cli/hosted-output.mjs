@@ -84,16 +84,15 @@ async function hostedPublicVariables(root, config, declaration, manifest) {
  return vars;
 }
 
-async function hostedExtraMigrations(root, databases) {
+async function hostedMigrationInputs(root) {
  for (const [candidate, select] of deliveryDeclarationSources) {
   const path = await sourcePath(root, candidate, { optional: true });
   if (!path) continue;
-  const directories = select(await read(path))?.extraMigrationDirectories;
-  // Packaging and its integration projection can declare the same directories.
-  // Follow the first declaration so each migration is applied once.
-  if (directories !== undefined) return collectMigrations(root, directories, databases.map(({ binding }) => ({ kind: 'd1', binding })));
+  const spec = select(await read(path));
+  // Packaging takes precedence over its generated integration projection.
+  if (spec) return spec;
  }
- return [];
+ return {};
 }
 
 /** The build served as rer deploy hosts it, with declared vars, origin and
@@ -113,7 +112,12 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  const origins = hostedOrigins(declaration, publicHosts, HOSTED_ORIGIN);
  const manifest = await optional(join(root, 'rer-setup.json'));
  const databases = config.d1_databases ?? [];
- const extraMigrations = await hostedExtraMigrations(root, databases);
+ const { migrationPrefix: prefix = '', extraMigrationDirectories = [] } = await hostedMigrationInputs(root);
+ const resources = databases.map(({ binding }) => ({ kind: 'd1', binding }));
+ const coreDirectories = databases.map(({ binding, migrations_dir }) => ({
+  binding, path: resolve(build, migrations_dir ?? 'migrations'), prefix, optional: migrations_dir === undefined,
+ }));
+ const migrations = await collectMigrations(root, [...coreDirectories, ...extraMigrationDirectories], resources);
  const { Miniflare, convertV4MiniflareOptions = options => options } = await miniflareFor(root);
  const entry = join(build, config.main);
  const rpcServices = await verificationRpc(root, rpc, config.services);
@@ -181,16 +185,11 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  try {
   loopback = await mf.ready;
   const { unstable_splitSqlQuery: split } = createRequire(join(root, 'package.json'))('wrangler');
+  const rewrites = databases.length ? await readMigrationRewrites(root) : null;
   for (const item of databases) {
-   const directory = resolve(build, item.migrations_dir ?? 'migrations'), plan = [];
-   for (const name of (await readdir(directory).catch(() => [])).filter(name => name.endsWith('.sql')).sort()) {
-    const sql = await readFile(join(directory, name), 'utf8');
-    plan.push({ name, sql, sha256: createHash('sha256').update(sql).digest('hex'), statements: split(sql) });
-   }
-   for (const { binding, ...migration } of extraMigrations) {
-    if (binding === item.binding) plan.push({ ...migration, statements: split(migration.sql) });
-   }
-   await migrate(await mf.getD1Database(item.binding, 'app'), withRewrites(plan, await readMigrationRewrites(root), { partial: true }));
+   const plan = migrations.filter(migration => migration.binding === item.binding)
+    .map(({ binding, ...migration }) => ({ ...migration, statements: split(migration.sql) }));
+   await migrate(await mf.getD1Database(item.binding, 'app'), withRewrites(plan, rewrites, { partial: true }));
   }
  } catch (error) { await mf.dispose(); throw error; }
  const preparedDatabase = async binding => {

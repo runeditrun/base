@@ -52,11 +52,16 @@ test('the installed CLI restores Platform data into an upgraded native checkout 
  const alter = "ALTER TABLE restore_records ADD COLUMN owner_note TEXT NOT NULL DEFAULT 'default-note';";
  await mkdir(ownerDirectory);
  await writeFile(ownerFile, alter);
- const packaging = JSON.stringify({
-  artifact: { specInputs: { extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext', prefix: 'ext-' }] } },
+ // The native owner and core ledgers are independent. The hosted ledger must
+ // use deployment's prefixed identity when they contain the same filename.
+ const duplicateName = core[0][0];
+ const duplicateFile = join(ownerDirectory, duplicateName);
+ await rename(ownerFile, duplicateFile);
+ const hostedPackaging = JSON.stringify({
+  artifact: { specInputs: { migrationPrefix: 'core-', extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext' }] } },
  });
- await writeFile(join(seed.root, 'rer-packaging.json'), packaging);
- await writeFile(join(seed.root, 'packaging.json'), packaging);
+ await writeFile(join(seed.root, 'rer-packaging.json'), hostedPackaging);
+ await writeFile(join(seed.root, 'packaging.json'), hostedPackaging);
  const build = join(seed.root, 'dist/server');
  await mkdir(build, { recursive: true });
  await writeFile(join(build, 'wrangler.json'), JSON.stringify({
@@ -75,8 +80,14 @@ test('the installed CLI restores Platform data into an upgraded native checkout 
  try {
   const response = await hosted.fetch('');
   assert.equal(response.status, 200, 'hosted Worker reads its owner-added column on a fresh installation');
-  assert.deepEqual(await response.json(), { records: [], migrations: [...core.map(([file]) => file), ownerName] });
+  assert.deepEqual(await response.json(), { records: [], migrations: [...core.map(([file]) => 'core-' + file), duplicateName] });
  } finally { await hosted.close(); }
+ await rename(duplicateFile, ownerFile);
+ const nativePackaging = JSON.stringify({
+  artifact: { specInputs: { extraMigrationDirectories: [{ binding: 'DB', path: 'migrations/ext', prefix: 'ext-' }] } },
+ });
+ await writeFile(join(seed.root, 'rer-packaging.json'), nativePackaging);
+ await writeFile(join(seed.root, 'packaging.json'), nativePackaging);
  const { name } = JSON.parse(await readFile(join(seed.root, 'package.json'), 'utf8'));
  const ledger = name.split('/').at(-1).replaceAll('-', '_') + '_ext_migrations';
  await seed.data(`${alter}
