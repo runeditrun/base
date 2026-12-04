@@ -40,6 +40,13 @@ async function interruptedDoor(api, plan, existing, pending, receipt) {
   return closedDoor;
 }
 
+/** The plain switch an upload's own metadata writes, saved beside its fingerprint
+ * before the PUT. `null`: the upload writes no plain switch. */
+export function uploadedDoor(metadata) {
+  const row = doorFrom(metadata.bindings);
+  return row?.type === 'plain_text' && ['on','off'].includes(row.text) ? row.text : null;
+}
+
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
  * An existing switch is independent of replacement of the signing trust. */
 export async function retainImportDoor(api, plan, existing, pending, receipt) {
@@ -47,14 +54,22 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
   if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return plan;
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
-  let held;
-  if (pending && existing?.versionId !== receipt?.provider?.versionId) {
+  let held, unseen = false;
+  // The interrupted upload's own off stands whatever a later read shows or omits.
+  if (pending?.importDoor === 'off') held = closedDoor;
+  else if (pending && existing?.versionId !== receipt?.provider?.versionId) {
     const serving = doorFrom(existing?.version.resources?.bindings);
     held = [live, serving].find(row => row?.type === 'plain_text' && row.text === 'off')
       ?? await interruptedDoor(api, plan, existing, pending, receipt);
+    unseen = !live && !serving;
   }
   const scopedReceipt = receipt?.accountId === api.accountId && receipt?.worker === plan.worker ? receipt : undefined;
   held ??= installedDoor(existing, scopedReceipt, live);
+  // Neither current read shows the switch of an interrupted upload. An older
+  // version's on, or a saved default, cannot answer for it: only the upload's own
+  // recorded on may be kept. Refuse here, before any provider write.
+  const open = held ? held.type === 'plain_text' && held.text === 'on' : vars[importDoor] === 'on';
+  if (unseen && open && pending.importDoor !== 'on') throw refuse('The interrupted deployment\'s RER_IMPORT_DOOR cannot be read from the Worker, and its record does not hold the switch. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
   if (held?.type === 'secret_text' && held === live) {
     if (!Object.hasOwn(vars,importDoor)) return plan;
     delete vars[importDoor];

@@ -11,7 +11,7 @@ import { runtime } from '../../modules/operator-auth/tests/runtime.mjs';
 // The fake provider owns the upload. Bootstrap and sign-out go through the
 // real operator-auth routes, with preflight reading that same local D1.
 export async function checkFirstRestrictedClaim(t) {
- for (const interruption of ['route readback','version readback','lost upload response','inconsistent upload response']) {
+ for (const interruption of ['route readback','version readback','lost upload response','inconsistent upload response','unanswered token renewal']) {
   await t.test(interruption, child => interruptedClaim(child,interruption));
  }
 }
@@ -101,6 +101,29 @@ async function interruptedClaim(t, interruption) {
  assert.equal(interrupted.receipt.fingerprint,pending.fingerprint);
  assert.deepEqual(interrupted.receipt.firstClaim.provider,interrupted.receipt.provider);
  assert.equal(uploads(),firstUploads);
+ if (interruption === 'unanswered token renewal') {
+  // The run above renewed the token with an answered PUT, so its proof moved. This
+  // renewal's answer is lost: its version is recorded, the proof stays behind, and
+  // neither this run nor a later one sends a claim.
+  const proven = interrupted.receipt.firstClaim.provider;
+  f.provider.fail('PUT',/\/workers\/scripts\/[^/]+\/secrets$/,{afterApply:true});
+  assert.equal(await f.run(),4);
+  const stranded = await record();
+  assert.equal(stranded.receipt.provider.versionId,state.version.id);
+  assert.notEqual(state.version.id,proven.versionId);
+  assert.deepEqual(stranded.receipt.firstClaim.provider,proven);
+  assert.equal(stranded.pendingSecret,undefined);
+  const settled = state.writes.length;
+  assert.equal(await f.run(),4);
+  assert.equal(state.writes.length,settled);
+  assert.deepEqual((await record()).receipt,stranded.receipt);
+  assert.equal(claims,1);
+  assert.equal((await record()).ownerClaim,undefined);
+  assert.equal(uploads(),firstUploads);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM oa_operators').first()).n,0);
+  assert.deepEqual(await app.mails(),[]);
+  return;
+ }
  assert.equal(await f.run(),0);
  assert.equal(claims,2);
  const finished = await record();

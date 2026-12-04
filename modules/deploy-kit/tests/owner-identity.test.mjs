@@ -72,6 +72,11 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   await assert.rejects(ownerDeploy({...deploy,api:staleUploader}),/fixture lost the upload response|binding-readback-mismatch/);
   assert.ok(JSON.parse(await readFile(args.statePath,'utf8')).pendingUpload);
   if (oldType === 'plain_text' && staleOn) {
+    // An older controller saved only the fingerprint: its recovery needs the earlier version.
+    const saved = JSON.parse(await readFile(args.statePath,'utf8'));
+    assert.equal(saved.pendingUpload.importDoor,'off');
+    delete saved.pendingUpload.importDoor;
+    await writeFile(args.statePath,JSON.stringify(saved));
     const writes = state.writes.length;
     const missingHistory = {...args.api,async request(path, options) {
       if (path.endsWith(`/versions/${priorVersion}`)) throw Object.assign(new Error('fixture missing prior version'),{status:404});
@@ -92,26 +97,50 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   assert.equal((await ownerDeploy(deploy)).receipt.changed,false);
 }
 
-async function keepInterruptedDisable(t, omitSettings) {
+// `omit`: which current reads lose the switch after the upload's answer is lost. 'legacy' is
+// 'both' retried from a record that holds only the fingerprint, as older controllers saved it.
+async function keepInterruptedSwitch(t, intended, omit) {
   const {args,state} = await setup(t);
   const settings = value => ({RER_IMPORT_DOOR:value});
   await ownerDeploy({...args,plan:ownerPlan(args.target,declaration,args.artifact,{env:settings('on')})});
   const next = change(args);
   const lostResponse = {...args.api,async request(path, options) {
     const result = await args.api.request(path,options);
-    if (options?.method === 'PUT' && path.endsWith('?bindings_inherit=strict')) throw new Error('fixture lost the disable response');
+    if (options?.method === 'PUT' && path.endsWith('?bindings_inherit=strict')) throw new Error('fixture lost the upload response');
     return result;
   }};
-  const liveDoor = () => state.settings.bindings.find(({name}) => name === 'RER_IMPORT_DOOR')?.text;
-  await assert.rejects(ownerDeploy({...next,api:lostResponse,plan:ownerPlan(args.target,declaration,next.artifact,{env:settings('off')})}),/fixture lost the disable response/);
-  assert.equal(JSON.parse(await readFile(args.statePath,'utf8')).receipt.config.vars.RER_IMPORT_DOOR,'on');
-  assert.equal(liveDoor(),'off');
-  if (omitSettings) state.settings.bindings = state.settings.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
-  const servingDoor = () => state.version.resources.bindings.find(row => row.name === 'RER_IMPORT_DOOR')?.text;
-  assert.equal(servingDoor(),'off');
-  assert.equal((await ownerDeploy(next)).receipt.config.vars.RER_IMPORT_DOOR,'off');
-  assert.equal(liveDoor(),'off');
-  assert.equal(servingDoor(),'off');
+  const explicit = {...next,plan:ownerPlan(args.target,declaration,next.artifact,{env:settings(intended)})};
+  const door = rows => rows.find(({name}) => name === 'RER_IMPORT_DOOR')?.text;
+  const liveDoor = () => door(state.settings.bindings), servingDoor = () => door(state.version.resources.bindings);
+  const saved = async () => JSON.parse(await readFile(args.statePath,'utf8'));
+  await assert.rejects(ownerDeploy({...explicit,api:lostResponse}),/fixture lost the upload response/);
+  const interrupted = await saved();
+  assert.equal(interrupted.receipt.config.vars.RER_IMPORT_DOOR,'on');
+  assert.equal(interrupted.pendingUpload.importDoor,intended);
+  assert.equal(liveDoor(),intended);
+  assert.equal(servingDoor(),intended);
+  const omitted = rows => rows.filter(row => row.name !== 'RER_IMPORT_DOOR');
+  if (omit) state.settings.bindings = omitted(state.settings.bindings);
+  if (['both','legacy'].includes(omit)) state.version.resources.bindings = omitted(state.version.resources.bindings);
+  let retry = next;
+  if (omit === 'legacy') {
+    // Nothing now shows which switch the interrupted upload wrote. The earlier
+    // version's on is not an answer: refuse before any provider write.
+    delete interrupted.pendingUpload.importDoor;
+    await writeFile(args.statePath,JSON.stringify(interrupted));
+    const writes = state.writes.length;
+    await assert.rejects(ownerDeploy(next),/RER_IMPORT_DOOR cannot be read/);
+    assert.equal(state.writes.length,writes);
+    const refused = await saved();
+    assert.deepEqual(refused.receipt,interrupted.receipt);
+    assert.equal(refused.pendingUpload.fingerprint,interrupted.pendingUpload.fingerprint);
+    assert.equal(liveDoor(),undefined);
+    retry = explicit;
+  }
+  assert.equal((await ownerDeploy(retry)).receipt.config.vars.RER_IMPORT_DOOR,intended);
+  assert.equal(liveDoor(),intended);
+  assert.equal(servingDoor(),intended);
+  assert.equal((await saved()).pendingUpload,undefined);
 }
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
@@ -297,7 +326,9 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   for (const oldType of ['secret_text','plain_text']) {
     for (const staleOn of [false,true]) await recoverInterruptedPairing(t,oldType,staleOn);
   }
-  for (const omitSettings of [false,true]) await keepInterruptedDisable(t, omitSettings);
+  for (const omit of [false,'settings','both','legacy']) await keepInterruptedSwitch(t,'off',omit);
+  // An interrupted upload that kept the door open is finished from its own recorded on.
+  for (const omit of ['both','legacy']) await keepInterruptedSwitch(t,'on',omit);
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {

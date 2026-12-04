@@ -1,5 +1,5 @@
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
-import { firstClaimIntent } from './first-owner-claim.mjs';
+import { firstClaimIntent, renewedFirstClaim } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
@@ -25,6 +25,7 @@ import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings,
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
+import { uploadedDoor } from './import-door-setting.mjs';
 
 /* Owner-account mode: the owner's own Cloudflare account, token and account id.
  * Names are derived from the project id and the owner's environment. A local
@@ -231,7 +232,7 @@ export async function readOwnerState(path, target) {
   assert(state?.version === 1 && state.kind === STATE_KIND && state.owned && typeof state.owned === 'object'
     && (state.owned.worker === null || ['pending','created'].includes(state.owned.worker?.status))
     && KINDS.every(kind => state.owned[kind] && typeof state.owned[kind] === 'object' && Object.values(state.owned[kind]).every(entry => ['pending','created'].includes(entry?.status))), 'invalid-owner-state');
-  assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string', 'invalid-owner-state');
+  assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string' && [undefined,null,'on','off'].includes(state.pendingUpload.importDoor), 'invalid-owner-state');
   // Declared secrets rer removed on purpose (the spent setup token): later plans omit them.
   // A change recorded by an older rer names one `binding`.
   if (typeof state.pendingSecret?.binding === 'string' && state.pendingSecret.bindings === undefined) { const {binding, ...rest} = state.pendingSecret; state.pendingSecret = {...rest, bindings:[binding]}; }
@@ -303,14 +304,12 @@ export async function workerSettings(api, worker) {
   catch (error) { if (error.status === 404) return null; throw error; }
 }
 /** Record a secret change's outcome on the receipt: the Worker version it made, and whether
- * its secrets are now retired (a removed declared secret stays out of later plans). */
-export function recordSecretChange(state, current, {bindings, present, mailOff, renewFirstClaim}) {
+ * its secrets are now retired (a removed declared secret stays out of later plans).
+ * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
+ * first-claim proof moves with it. Any other change leaves the proof on its own version. */
+export function recordSecretChange(state, current, {bindings, present, mailOff}, renewedClaim = false) {
   if (mailOff !== undefined) state.mailOff = mailOff;
-  const first = state.receipt.firstClaim;
-  if (renewFirstClaim && first && present && bindings.length === 1 && bindings[0] === first.tokenField && sameDeployment(first.provider,state.receipt.provider)) {
-    // The controller can rotate the unspent setup token before retrying bootstrap.
-    first.provider = deploymentIdentity(current);
-  }
+  if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
@@ -340,7 +339,7 @@ export function assertSettledReceipt(state) {
  * `deployCopy` when given and when it runs what the live version runs; one that does not is
  * never deployed and leaves the live Worker unchanged. Anything later is left to the identity
  * check, which refuses it. */
-export async function settlePendingSecret(api, worker, state, {preflight = false, observe, confirm, deployCopy, notice} = {}) {
+export async function settlePendingSecret(api, worker, state, {preflight = false, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
   if (!state.pendingSecret || !state.receipt) return false;
   const live = await activeWorker(api, worker);
   if (sameDeployment(live, state.receipt.provider)) {
@@ -381,7 +380,11 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   const start = copy ? await api.request(`/workers/scripts/${worker}/versions/${versionId}`).catch(error => { if (error.status === 404) return null; throw error; }) : null;
   if (copy && (!keepsMailGrant(live.version, state.receipt) || !keepsOtherBindings(live.version, start, new Set(bindings)))) return false;
   const drift = start?.id === versionId ? settingsDrift(live.version, start) : [];
-  recordSecretChange(state, live, state.pendingSecret);
+  // A renewal seen only afterwards (a lost answer, a later run, a repeated PUT) is recorded
+  // as this record's version, but its first-claim proof stays behind: see renewedFirstClaim.
+  const renewedClaim = state.pendingSecret.renewFirstClaim === true && acknowledged && !repeatVersionId && !copy
+    && present && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField && await renewedFirstClaim(api, worker, state, live);
+  recordSecretChange(state, live, state.pendingSecret, renewedClaim);
   const other = drift.filter(key => key !== 'limits');
   if (drift.length) notice?.(`Worker ${worker}: recorded the secret copy rer made for ${bindings.join(', ')}; it does not carry the starting version's ${drift.join(', ')}.${drift.includes('limits') ? ' The next full rer deploy of this environment uploads the declared limits again.' : ''}${other.length ? ` Set ${other.join(', ')} again in Cloudflare if the Worker needs them.` : ''}`);
   return true;
@@ -542,6 +545,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       beginUpload(state, fingerprint, current);
       if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
       state.pendingUpload.domainMail = domainMailConfig(plan);
+      state.pendingUpload.importDoor = uploadedDoor(metadata);
       await save();
     }
     const result = await api.request(path, options);

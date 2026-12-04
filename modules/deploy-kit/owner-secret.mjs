@@ -7,6 +7,7 @@ import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
 import { keepsMailGrant, uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
@@ -57,8 +58,11 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
     const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined);
     if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
     const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
+    const renewing = renewFirstClaim && present && !delegated && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField;
+    // A proof already left behind cannot be renewed: stop before the token is written.
+    if (renewing && strandedFirstClaim(state)) throw unverifiedFirstClaim();
     state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
-    if (renewFirstClaim && present && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField) state.pendingSecret.renewFirstClaim = true;
+    if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false;
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
@@ -85,10 +89,13 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
         try {
           if (await settlePendingSecret(api, target.worker, state, {
             notice,
+            // Only this run's answered PUT vouches for the version that follows it.
+            acknowledged: !failure,
             observe: current => { unchanged = sameDeployment(current, state.receipt.provider); },
             // A copy whose upload or deployment answer was lost is deployed here once it is found.
             ...(copy ? {deployCopy} : {}),
-            ...(failure && present && existed && !copy && !delegated ? {confirm: async current => {
+            // A renewal that was not answered is refused below: it is not written a second time.
+            ...(failure && present && existed && !copy && !delegated && !renewing ? {confirm: async current => {
               confirming = true;
               state.pendingSecret.repeatVersionId = current.versionId;
               await writeOwnerState(statePath, state);
@@ -117,6 +124,8 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
     // erase the applied mutation or cause the next command to reject our version.
     state.receipt.health = {ok:false,versionId:result.versionId};
     await writeOwnerState(statePath, state);
+    // The token changed but the proof could not follow it: the caller must not claim with it.
+    if (renewing && strandedFirstClaim(state)) throw unverifiedFirstClaim();
     try {
       if (state.receipt.origin) await waitHealth({
         origin:state.receipt.origin, receipt:state.receipt, versionId:result.versionId, request:fetch,

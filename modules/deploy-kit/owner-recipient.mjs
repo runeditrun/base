@@ -1,4 +1,4 @@
-import { firstClaimMailbox } from './first-owner-claim.mjs';
+import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { regularBytes } from './artifact.mjs';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -73,6 +73,7 @@ export async function checkOwnerRecipient({api, state, live, plan, env, ownerEma
   if (!email && destinations && live) {
    email = await firstClaimMailbox(api, state, live, plan.d1, ownerEmailField, bootstrapMailbox(plan,env,ownerEmailField));
    firstClaim = Boolean(email);
+   if (!email && strandedFirstClaim(state)) throw unverifiedFirstClaim();
   }
  } else {
   email = bootstrapMailbox(plan, env, ownerEmailField);

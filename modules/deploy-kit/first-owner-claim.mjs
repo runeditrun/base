@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
+import { refuse } from '../../cli/errors.mjs';
 import { normalizeEmail } from '../operator-auth/policy.mjs';
 import { query } from './migrations.mjs';
 import { matchesPendingUpload, sameDeployment } from './owner.mjs';
+import { keepsMailGrant } from './owner-secret-copy.mjs';
 import { boundDatabases } from './owner-signin.mjs';
 import { deployedFingerprint } from './worker.mjs';
-import { hash } from './validation.mjs';
+import { hash, stable } from './validation.mjs';
 
 const databases = bindings => bindings.filter(row => row.type === 'd1').map(({name,id}) => ({name,id})).sort((a,b) => a.name.localeCompare(b.name));
 
@@ -54,4 +56,39 @@ export async function firstClaimMailbox(api, state, live, planned, field, suppli
   if (used.results.length) return;
  }
  if (authStores === 1) return mailbox;
+}
+
+export const unverifiedFirstClaim = () => Object.assign(refuse('The first owner claim cannot continue: the serving Worker version is not the upload that proved the owner mailbox, and the change after it could not be attributed to a setup-token renewal by rer alone. No owner was created. Remove this environment and deploy it again to claim the owner.'), {firstClaim:'unverified'});
+
+/** The proof was left on an earlier version than the one the record now holds. */
+export const strandedFirstClaim = state => Boolean(!state.ownerClaim && !state.pendingUpload && state.receipt?.firstClaim
+ && !sameDeployment(state.receipt.firstClaim.provider, state.receipt.provider));
+
+// A renewed setup token keeps the first-claim proof only on the version this
+// controller's own answered single-secret PUT made from the proven one. Order, etag,
+// fingerprint and secret names alone fit a change to any other secret, so the caller
+// vouches for the PUT and this compares the starting version with its successor: every
+// binding reads as it did, and the grant and bootstrap mailbox are still as uploaded.
+export async function renewedFirstClaim(api, worker, state, live) {
+ const proof = state.receipt.firstClaim, start = state.receipt.provider;
+ if (!proof?.uploadVersionId || state.ownerClaim || !sameDeployment(proof.provider,start) || proof.fingerprint !== state.receipt.fingerprint) return false;
+ let before;
+ try { before = await api.request(`/workers/scripts/${worker}/versions/${start.versionId}`); }
+ catch (error) { if (error.status === 404) return false; throw error; }
+ const first = before?.resources?.bindings, version = live.version.resources?.bindings, settings = live.settings.bindings;
+ if (before?.id !== start.versionId || before.resources?.script?.etag !== start.etag || live.etag !== start.etag) return false;
+ if (![first,version,settings].every(rows => Array.isArray(rows) && rows.every(row => typeof row?.name === 'string'))) return false;
+ if (![undefined,'secret'].includes(live.version.annotations?.['workers/triggered_by'])) return false;
+ // A secret reads back as its name and type, so a renewal leaves the whole list as it was.
+ const listed = rows => stable([...rows].sort((a,b) => a.name.localeCompare(b.name)));
+ if (listed(version) !== listed(first) || !keepsMailGrant(live.version,state.receipt)) return false;
+ const grant = rows => rows.filter(row => row.type === 'send_email'), mailbox = rows => rows.filter(row => row.name === proof.emailField);
+ for (const rows of [version,settings]) {
+  if (deployedFingerprint({bindings:rows}) !== proof.fingerprint || !rows.some(row => row.name === proof.tokenField && row.type === 'secret_text')) return false;
+  if (![grant,mailbox,databases].every(select => isDeepStrictEqual(select(rows),select(first)))) return false;
+ }
+ const [row] = mailbox(first), allowed = grant(first)[0]?.allowed_destination_addresses;
+ if (mailbox(first).length !== 1 || grant(first).length !== 1 || !isDeepStrictEqual(databases(first),proof.databases)) return false;
+ if (!Array.isArray(allowed) || !allowed.some(email => hash(email) === proof.emailHash)) return false;
+ return row.type === 'secret_text' || row.type === 'plain_text' && typeof row.text === 'string' && hash(row.text.trim().toLowerCase()) === proof.emailHash;
 }
