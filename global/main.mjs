@@ -49,6 +49,7 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
                        check its commit against the catalogue and print the set-up questions ${rerInvocation()} setup asks.
   ${rerInvocation()} list [DIR]       The checkouts in DIR (default: here), newest first, with whether ${rerInvocation()} dev can
                        launch them, whether they are set up, and their running URL. --json for data.
+  ${rerInvocation()} join CODE        Connect this computer and start your Business agent.
   ${rerInvocation()} business ...     Set up your business once and share its name, logo and brand colour
                        with apps that support Business. Start with ${rerInvocation()} business connect.
   ${rerInvocation()} companion ...    Pair this computer with a Run Edit Run app and run its change requests here
@@ -75,6 +76,7 @@ ${appSignInHelp}
 export async function main(argv) {
  rememberRerInvocation();
  handleBrokenPipes();
+ if (argv[0] === 'join') return (await import('./join/command.mjs')).joinCommand(argv.slice(1));
  // Before anything computes a folder: RER_HOME moves all of rer's state, and
  // the folders of every tool it starts, into the one folder it names.
  try { applyRerHome(); } catch (error) { process.stderr.write(`${error.message}\n`); return error.exitCode ?? 1; }
