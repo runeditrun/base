@@ -57,6 +57,10 @@
       "types": "./onboarding/icon-files.d.mts",
       "default": "./onboarding/icon-files.mjs"
     },
+    "./first-run-input": {
+      "types": "./onboarding/first-run-input.d.mts",
+      "default": "./onboarding/first-run-input.mjs"
+    },
     "./archive-output": {
       "types": "./onboarding/archive-output.d.mts",
       "default": "./onboarding/archive-output.mjs"
