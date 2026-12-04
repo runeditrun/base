@@ -1,16 +1,9 @@
-"""What already-public history still reports once the history loop skips its commits (history_scan).
-
-A finding in a commit the public base reaches can only be a pre-existing note, except that three content outcomes make
-a scan INCOMPLETE wherever they are (report.finish): a submodule, an LFS pointer and an invalid project identity. A few
-native passes over the whole public history find them without listing each commit's tree. Public-only history is
-otherwise covered by gitleaks git mode alone: the text, provenance, licence, context, path-name and GitHub reference
-passes no longer run on it, so a scanner failure there (scan.configuration-incomplete, scan.github-incomplete,
-scan.credential-assignment-incomplete) no longer makes a scan INCOMPLETE. Content a walked commit holds is inspected
-as before, and --env-file walks every commit."""
+"""Completeness and known-environment checks on already published history."""
 import os
 import subprocess
 import tempfile
 from git_history import InspectionError
+from tree_scan import environment_match
 from project_identity import FIELDS, tree_identity
 
 LFS = b'version https://git-lfs.github.com/spec/v1'
@@ -90,8 +83,8 @@ def root_entries(data, width):
     return entries
 
 
-def lfs_pointers(history, oids):
-    """The blobs that start with an LFS pointer header, streamed through one native reader."""
+def blob_rules(history, oids, hashes):
+    """Check each distinct public blob once, retaining its bytes only for an environment comparison."""
     with tempfile.TemporaryFile() as listing:
         listing.write(''.join(oid + '\n' for oid in oids).encode())
         listing.seek(0)
@@ -105,55 +98,39 @@ def lfs_pointers(history, oids):
                     raise missing_blob(history, oid)
                 size = int(header[2])
                 head = reader.stdout.read(min(size, len(LFS)))
-                remaining = size - len(head) + 1
+                remaining = size - len(head)
+                data = bytearray(head) if hashes else None
                 while remaining:
                     chunk = reader.stdout.read(min(remaining, 1 << 20))
                     if not chunk:
                         raise InspectionError('history.git-failed')
+                    if hashes:
+                        data.extend(chunk)
                     remaining -= len(chunk)
+                if reader.stdout.read(1) != b'\n':
+                    raise InspectionError('history.git-failed')
                 if head == LFS:
-                    yield oid
+                    yield 'scan.lfs-uninspected', oid
+                if hashes and environment_match(data, hashes):
+                    yield 'secret.env-match', oid
         finally:
             reader.stdout.close()
             reader.kill()
             reader.wait()
 
 
-def incompleteness(history, commits, identity_rule):
-    """(rule, path, commit, oid) for every scan.* outcome the skipped public commits would have reported."""
+def public_checks(history, hashes, identity_rule, counts):
+    """Public content can still block an otherwise clean candidate."""
     blobs = {}
     for commit, mode, oid, path in introductions(history):
         if mode == '160000':
             yield 'scan.submodule-uninspected', path, commit, oid
         else:
             blobs.setdefault(oid, []).append((path, commit))
-    for oid in lfs_pointers(history, list(blobs)):
+            if hashes and environment_match(os.fsencode(path), hashes):
+                yield 'secret.env-match', path, commit, oid
+    counts['publicBlobsChecked'] = len(blobs)
+    for rule, oid in blob_rules(history, blobs, hashes):
         for path, commit in blobs[oid]:
-            yield 'scan.lfs-uninspected', path, commit, oid
-    yield from root_identities(history, commits, identity_rule)
-
-
-def plain(path):
-    return path and '\n' not in path and not path.startswith('/') and all(
-        part not in ('', '.', '..') for part in path.split('/'))
-
-
-def blob_hits(history, pairs):
-    """The (commit, path) pairs whose path names a blob in that commit, exactly as History.entries keys it, in one
-    native lookup (a path git's <commit>:<path> syntax could read differently falls back to the commit's listing)."""
-    pairs = sorted(pairs)
-    lookup = [(commit, path) for commit, path in pairs if plain(path)]
-    found = set()
-    if lookup:
-        output = history.run('cat-file', '--batch-check=%(objecttype)',
-                             input=b''.join(commit.encode() + b':' + os.fsencode(path) + b'\n' for commit, path in lookup))
-        lines = output.split(b'\n')[:len(lookup)]
-        if len(lines) != len(lookup):
-            raise ValueError('unexpected object lookup')
-        found = {pair for pair, line in zip(lookup, lines) if line == b'blob'}
-    for commit, path in pairs:
-        if not plain(path):
-            entry = next((e for e in history.entries(commit) if e['path'] == path), None)
-            if entry and entry['kind'] == 'blob':
-                found.add((commit, path))
-    return found
+            yield rule, path, commit, oid
+    yield from root_identities(history, history.public_commits, identity_rule)

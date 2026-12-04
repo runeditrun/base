@@ -194,18 +194,6 @@ def reference_sets(text, path, local_paths=frozenset(), project_identity=None):
     return found, ambiguous - found
 
 
-def local_dependencies(data, path):
-    """Cache only local-path memberships that can change this blob's meaning."""
-    if not path.lower().endswith(('.md', '.markdown')):
-        return frozenset()
-    from hygiene_text import decoded_text
-    result = set()
-    for match in MARKDOWN_REFERENCE.finditer(decoded_text(data)):
-        value = re.split(r'[?#]', match['reference'] or match['code'], maxsplit=1)[0]
-        result.update((value, '/'.join(value.split('/')[:2])))
-    return frozenset(result)
-
-
 def response_object(pairs):
     document = {}
     for key, value in pairs:

@@ -17,8 +17,10 @@ def load(path, commit):
     return dict(oid=oid, message=message)
 
 
-def messages(history, staged):
-    yield from history.messages()
+def messages(history, staged, include_public=False):
+    for kind, oid, data in history.messages(include_public):
+        if staged is None or kind != 'tag' or oid != staged['oid']:
+            yield kind, oid, data
     if staged:
         yield 'tag', staged['oid'], staged['message']
 

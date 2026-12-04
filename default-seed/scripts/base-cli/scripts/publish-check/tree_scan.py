@@ -17,8 +17,10 @@ DEPENDENCY_DIRS = {'.git', 'node_modules'}
 
 def environment_match(data, hashes):
     # Known values are compared in memory. No value or digest enters a report.
-    candidates = [data, *re.findall(rb'[A-Za-z0-9_./+\-]{8,}(?:={1,2})?', data)]
-    return any(hashlib.sha256(value).digest() in hashes for value in candidates)
+    if hashlib.sha256(data).digest() in hashes:
+        return True
+    return any(hashlib.sha256(match.group()).digest() in hashes
+               for match in re.finditer(rb'[A-Za-z0-9_./+\-]{8,}(?:={1,2})?', data))
 
 
 def context(history, commit, config):
@@ -48,7 +50,7 @@ def text_rules(data, path, config, env_hashes, *, commit_message=False):
         rules = rules - {'hygiene.email'} | {NOTICE}
     path_rules, _, path_references = inspect(path.encode('utf-8', 'surrogateescape'), '@path', config)
     rules.update(path_rules)
-    if env_hashes and (environment_match(data, env_hashes) or environment_match(path.encode(), env_hashes)):
+    if env_hashes and (environment_match(data, env_hashes) or environment_match(os.fsencode(path), env_hashes)):
         rules.add('secret.env-match')
     if data.startswith(b'version https://git-lfs.github.com/spec/v1'):
         rules.add('scan.lfs-uninspected')
@@ -56,9 +58,13 @@ def text_rules(data, path, config, env_hashes, *, commit_message=False):
 
 
 def working_files(repo):
-    for directory, children, files in os.walk(repo, followlinks=False):
+    def unreadable(error):
+        raise InspectionError('scan.working-tree-unreadable') from None
+
+    for directory, children, files in os.walk(repo, followlinks=False, onerror=unreadable):
         children[:] = [name for name in children if name not in DEPENDENCY_DIRS]
-        for name in files:
+        links = [name for name in children if (Path(directory) / name).is_symlink()]
+        for name in [*files, *links]:
             if name == '.git':
                 continue
             target = Path(directory) / name
