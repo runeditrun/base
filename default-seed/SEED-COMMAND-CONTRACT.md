@@ -622,6 +622,8 @@ A deploy hook that reads saved local setup answers declares their field names as
 `commandAdapter.deploySetupAnswers: ['APP_NAME', ...]`. Use distinct nonsecret
 fields from the setup manifest. Before a deploy or deploy dry run, rer checks
 each named field in the saved answers and the adapter’s `input.defaults(root)`.
+If both sources contain a declared field, their values must agree. A conflict
+stops the command before the hook and names the field. Both files are preserved.
 An installation that stored its choices in adapter-owned files can deploy with
 those values even if it predates the setup-answers receipt. When fields are missing, rer names them and points to
 `rer setup --answers FILE`. The hook still owns reading its setup state.
@@ -632,7 +634,8 @@ ownership checks as removal and lists live resources, including D1 UUIDs. A
 namespace still listed for the recorded Worker after its script disappears has
 `status: "residual"` in the JSON inventory. Its deletion is unconfirmed. An
 empty D1 or KV whose creation response was lost has `status: "pending-create"`.
-An incomplete namespace read fails the preview. The command requests read access
+A full namespace page with only page-local counts fails the preview, as does a
+D1 listing with a missing name or invalid UUID. The command requests read access
 for the recorded resource kinds and preserves the deployment record, secret
 custody and files awaiting local setup or build recovery.
 This preview is for the application Worker and its resources.
