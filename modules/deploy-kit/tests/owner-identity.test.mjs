@@ -34,7 +34,7 @@ function change(args) {
   return {...args,artifact,plan:ownerPlan(args.target,declaration,artifact)};
 }
 
-test('owner re-pair replaces legacy Worker trust and preserves unrelated secrets', async t => {
+test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
   const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
   const {args,state} = await setup(t,legacy);
   const previous = Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`]));
@@ -66,7 +66,14 @@ test('owner re-pair replaces legacy Worker trust and preserves unrelated secrets
   state.settings.bindings.push({name:'RER_BUSINESS_TRUST',type:'secret_text'});
   assert.equal((await ownerDeploy(deployment)).receipt.changed,true);
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
+
+  const bytes = await readFile(args.statePath), writes = state.writes.length;
+  await rm(args.statePath);
+  await assert.rejects(ownerDeploy(deployment),error => error.message === 'resource-name-collision' && error.resource === 'worker:penny-production');
+  assert.equal(state.writes.length,writes);
+  await writeFile(args.statePath,bytes,{mode:0o600});
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
+  assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {
@@ -155,18 +162,6 @@ test('replaced R2 creation identity refuses an upgrade before any write', async 
   const writes = state.writes.length;
   await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
   assert.equal(state.writes.length,writes);
-});
-
-test('a lost state file refuses existing resources, then the restored backup permits a no-op', async t => {
-  const {args,state} = await setup(t);
-  await ownerDeploy(args);
-  const bytes = await readFile(args.statePath), writes = state.writes.length;
-  await rm(args.statePath);
-  await assert.rejects(ownerDeploy(args),error => error.message === 'resource-name-collision' && error.resource === 'worker:penny-production');
-  assert.equal(state.writes.length,writes);
-  await writeFile(args.statePath,bytes,{mode:0o600});
-  assert.equal((await ownerDeploy(args)).receipt.changed,false);
-  assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 });
 
 test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {
