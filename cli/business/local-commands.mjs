@@ -37,7 +37,7 @@ export async function forgetLocally(state, { stopRun = true } = {}) {
  const attempt = async (item, work) => { try { await work(); } catch (error) { leftovers.push(item); return error; } };
  const directory = stateDirectory();
  if (stopRun) await stopSupervisor(directory);
- await attempt('service', () => removeService());
+ await attempt('service', () => removeService({ joinId: state?.joinService }));
  await attempt('permissions', () => removePermissions());
  const vendorKeys = [];
  for (const handle of store ? state.vendorHandles ?? [] : []) if (await attempt('vendorKeys', () => store.delete(handle))) vendorKeys.push(handle);
@@ -60,7 +60,7 @@ export async function revokedByServer(state) {
  try { await createCredentialStore().delete(deviceCredentialHandle(state)); }
  catch (error) { leftovers.push('credential'); cause = error.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${error.osStatus ?? 'unknown'}).` : describe(error); }
  if (state.vendorHandles?.length) leftovers.push('vendorKeys');
- if ((await serviceStatus()).installed) leftovers.push('service');
+ if ((await serviceStatus({ joinId: state?.joinService })).installed) leftovers.push('service');
  if (await permissionsAdded()) leftovers.push('permissions');
  const saved = { ...state, revoked: { at: new Date().toISOString(), leftovers, ...(cause ? { cause } : {}) } };
  await saveState(saved);
@@ -134,7 +134,7 @@ export async function status({ json = false } = {}) {
  const store = createCredentialStore();
  const stored = !state.revoked && state.origin && await store.get(deviceCredentialHandle(state));
  const kept = stored ? store.location : location;
- const service = await serviceStatus();
+ const service = await serviceStatus({ joinId: state.joinService });
  const active = state.revoked ? null : (await loadProgress()).current;
  if (json) {
   process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked ? { revoked: true } : {}), service: service.running ? 'running' : service.installed ? 'stopped' : 'not_installed', current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
