@@ -1,5 +1,6 @@
 """Repository plumbing delegated to the installed Git, never decoded in Python."""
 import os
+import re
 from pathlib import Path
 import subprocess
 from public_base import parse, display, PublicBaseError
@@ -16,7 +17,7 @@ def git_environment():
 
 
 class History:
-    def __init__(self, repo, ref='HEAD', public_base=None):
+    def __init__(self, repo, ref='HEAD', public_base=None, *, committed_tree=False, released_base=None):
         self.repo = str(Path(repo).resolve())
         self.env = git_environment()
         self.public_commit = self.public_label = None
@@ -25,7 +26,10 @@ class History:
         self.commit = self.run('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').decode().strip()
         if self.run('rev-parse', '--is-shallow-repository').strip() != b'false':
             raise InspectionError('history.shallow')
-        if public_base is not None:
+        if committed_tree:
+            if public_base is not None and released_base is not None:
+                self.verify_release(public_base, released_base)
+        elif public_base is not None:
             url, branch = parse(public_base, self.repo)
             try:
                 self.run('fetch', '--quiet', '--prune', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--',
@@ -37,16 +41,35 @@ class History:
                                                'refs/publish-check/public/tags').decode().splitlines())
             except InspectionError:
                 raise PublicBaseError('public-base.fetch-failed') from None
-        self.public_revisions = public_revisions = [self.public_commit, *sorted(self.public_tags)] if public_base else []
-        self.revisions = [self.commit, *public_revisions] if public_base else ['--all', self.commit]
+        self.public_revisions = public_revisions = [self.public_commit, *sorted(self.public_tags)] if self.public_commit else []
+        self.revisions = (
+            [self.commit, *public_revisions] if self.public_commit else
+            [self.commit] if committed_tree else ['--all', self.commit]
+        )
         from history_hydration import prepare
         self.hydration = prepare(self)
         self.commits = self.run('rev-list', *self.revisions).decode().splitlines()
-        self.public_commits = set(self.run('rev-list', *public_revisions).decode().splitlines()) if public_base else set()
+        self.public_commits = set(self.run('rev-list', *public_revisions).decode().splitlines()) if self.public_commit else set()
         self.trees = {}
         self.tree_ids = dict(line.split() for line in self.run('log', '--format=%H %T', *self.revisions).decode().splitlines())
         self.reader = subprocess.Popen(['git', '-C', self.repo, 'cat-file', '--batch'],
                                        env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def verify_release(self, spec, expected):
+        if not re.fullmatch('[0-9a-f]{' + str(len(self.commit)) + '}', expected):
+            return
+        url, branch = parse(spec, self.repo)
+        try:
+            self.run('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head',
+                     '--no-auto-maintenance', '--', url,
+                     '+refs/heads/' + branch + ':refs/publish-check/public/base')
+            remote = self.run('rev-parse', 'refs/publish-check/public/base^{commit}').decode().strip()
+            for commit in (remote, self.commit):
+                self.run('merge-base', '--is-ancestor', expected, commit)
+        except InspectionError:
+            return
+        self.public_commit = expected
+        self.public_label = display(url) + '#' + branch
 
     def run(self, *args, input=None):
         try:

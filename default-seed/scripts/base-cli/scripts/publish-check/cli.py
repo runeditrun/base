@@ -61,7 +61,13 @@ def main():
     for option in ('public-base', 'env-file', 'project', 'repository', 'cache-dir', 'annotation-file'):
         parser.add_argument('--' + option)
     parser.add_argument('--timeout-seconds', type=seconds, default=TIMEOUT['default'])
+    parser.add_argument('--committed-tree', action='store_true',
+                        help='Scan immutable Git objects without a working directory.')
+    parser.add_argument('--released-base',
+                        help='Exact covered release commit, verified against the declared remote branch.')
     args = parser.parse_args()
+    if args.released_base and not (args.committed_tree and args.public_base):
+        parser.error('--released-base requires --committed-tree and --public-base')
     if args.public_base is not None:
         try:
             parse_public_base(args.public_base, args.repo)
@@ -69,7 +75,8 @@ def main():
             if error.code in ('public-base.not-remote-branch', 'public-base.not-remote-url', 'public-base.not-branch-name'):
                 parser.error('argument --public-base: expected <url>#<branch> with a remote URL and branch name')
     report = scan(args.repo, args.ref, args.public_base, args.env_file, args.project, args.repository,
-                  cache_dir=args.cache_dir, timeout=args.timeout_seconds, annotation_file=args.annotation_file)
+                  cache_dir=args.cache_dir, timeout=args.timeout_seconds, annotation_file=args.annotation_file,
+                  committed_tree=args.committed_tree, released_base=args.released_base)
     print(json.dumps(report))
     return {'PASS': 0, 'FAIL': 1, 'INCOMPLETE': 2}[report['status']]
 

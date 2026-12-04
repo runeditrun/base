@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.194-dev.g93a20040",
+  "cliVersion": "0.2.194-dev.g302f49f2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5815,7 +5815,7 @@
     },
     "scripts/publish-check/cli.py": {
       "source": "scripts/publish-check/cli.py",
-      "sha256": "fda6c8c6938d7a9b35c1f11c7ede83a32ee17c556466ba61e16095a0cf646f17"
+      "sha256": "b23742719b6a6e7a101313158b707ea4efaa6e49a21f41caafdd3cdf76a4d43c"
     },
     "scripts/publish-check/command_arguments.py": {
       "source": "scripts/publish-check/command_arguments.py",
@@ -5828,6 +5828,10 @@
     "scripts/publish-check/command_source_quotes.py": {
       "source": "scripts/publish-check/command_source_quotes.py",
       "sha256": "bdbac63186cbf1fc32d0dea316928fcba7b81b6298164fe81cb5ce278aed0732"
+    },
+    "scripts/publish-check/committed_tree.py": {
+      "source": "scripts/publish-check/committed_tree.py",
+      "sha256": "ed32e618a22ca62ed8fa358196ff6dba7b88a318981b96ce233402896fbcb43f"
     },
     "scripts/publish-check/content_identities.py": {
       "source": "scripts/publish-check/content_identities.py",
@@ -5887,7 +5891,7 @@
     },
     "scripts/publish-check/git_history.py": {
       "source": "scripts/publish-check/git_history.py",
-      "sha256": "156cab0b2e297adb6f8995695d3d1a4bde8da6e05f31f017a8d8a5e7c1d7d523"
+      "sha256": "d83371db035b0cd19248734bf511c9ce79b3970f981e35a5ff0781aac23de546"
     },
     "scripts/publish-check/github_refs.py": {
       "source": "scripts/publish-check/github_refs.py",
@@ -5895,7 +5899,7 @@
     },
     "scripts/publish-check/gitleaks.py": {
       "source": "scripts/publish-check/gitleaks.py",
-      "sha256": "168d83bec763908a6a0e0b5c239ebb3c554b4b4b6cc4b8f97842613d4070ff54"
+      "sha256": "d27a8c4b9daa31ac3df6136288a8b26fab5557224e781b99c02320d00f73b53d"
     },
     "scripts/publish-check/gitleaks.toml": {
       "source": "scripts/publish-check/gitleaks.toml",
@@ -5907,7 +5911,7 @@
     },
     "scripts/publish-check/history_scan.py": {
       "source": "scripts/publish-check/history_scan.py",
-      "sha256": "0e452e35eee7c1d7ed12277c4dbe8d0b0e791e4deae916c9b748191c5e97e2d9"
+      "sha256": "1fb6a9fb7ba2a89b4217029783d9e7fcfae32ff3e5cf2139a8313e84fb869192"
     },
     "scripts/publish-check/hit_location.py": {
       "source": "scripts/publish-check/hit_location.py",

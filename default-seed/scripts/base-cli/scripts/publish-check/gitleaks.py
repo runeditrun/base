@@ -35,11 +35,14 @@ def inspect(binary, mode, repo=None, revisions=None, data=None, timeout=300, red
             # global rules. Keep the maintained policy intact in both modes;
             # append only the directory exclusions already used here.
             config.write_text(CONFIG.read_text() + '\n[[allowlists]]\npaths = [\"(^|/)(\\\\.git|node_modules)(/|$)\"]\n')
-        args = [binary, mode, '--config', str(config), '--redact=' + ('100' if redact else '0'), '--no-banner', '--no-color',
+        args = [binary, 'git' if mode == 'snapshot' else mode, '--config', str(config), '--redact=' + ('100' if redact else '0'), '--no-banner', '--no-color',
                 '--ignore-gitleaks-allow', '--gitleaks-ignore-path', directory, '--report-format', 'json',
                 '--report-path', str(report), '--timeout', str(max(1, int(timeout)))]
         if mode == 'git':
             args += ['--log-opts=' + ' '.join(['--full-history', '-m', '--no-ext-diff', '--no-textconv', *revisions])]
+        if mode == 'snapshot':
+            args += ['--log-opts=' + ' '.join(['--root', '--text', '--no-renames',
+                                              '--no-ext-diff', '--no-textconv', *revisions])]
         if repo is not None:
             args.append(repo)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('GITLEAKS_', 'GIT_'))}

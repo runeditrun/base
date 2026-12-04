@@ -1,4 +1,5 @@
 """Scan current files and full history using native Git and pinned Gitleaks."""
+from functools import partial
 from pathlib import Path
 from scan_timings import Timings
 import staged_annotation
@@ -21,6 +22,7 @@ from credential_assignments import text_rules, Findings, AssignmentFinding
 from assignment import is_assignment
 from third_party_notices import RULE as NOTICE, blob_id
 from public_history import blob_hits, incompleteness
+from committed_tree import context_changed, entry_identity, regular, scan_snapshots
 
 
 def public_lines(rules, public_oid, history):
@@ -39,7 +41,8 @@ def inherited(rule, data, lines):
     return rule.line <= len(held) and held[rule.line - 1] in lines
 
 
-def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, repository=None, *, cache_dir=None, timeout=300, annotation_file=None):
+def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, repository=None, *, cache_dir=None, timeout=300, annotation_file=None,
+         committed_tree=False, released_base=None):
     report = new_report(public_base is not None)
     timings = Timings(report)
     history = staged = None
@@ -49,12 +52,15 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
         hashes = load_hashes(env_file)
         report['guarantees']['environmentChecked'] = env_file is not None
         binary = executable()
-        history = timings.call('history.prepare', History, repo, ref, public_base)
+        comparable_inputs = env_file is None and project is None and repository is None
+        history = timings.call('history.prepare', History, repo, ref, public_base, committed_tree=committed_tree,
+                               released_base=released_base if comparable_inputs else None)
         report['history']['hydration'] = history.hydration
         staged = staged_annotation.load(annotation_file, history.commit)
         report['source'] = dict(commit=history.commit, tree=history.commit_tree(history.commit).decode())
-        report['publicBase'] = dict(ref=history.public_label, commit=history.public_commit) if public_base else None
-        config = load_config(history.selected(CONFIG))
+        report['publicBase'] = dict(ref=history.public_label, commit=history.public_commit) if history.public_commit else None
+        policy = history.selected(CONFIG)
+        config = load_config(policy)
         reviewed_bytes = history.selected(REVIEWED)
         reviewed = load_reviewed(reviewed_bytes) if reviewed_bytes else {}
         add = Findings(report, reviewed, hashes, config['thirdPartyNotices']).add
@@ -65,7 +71,18 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             config['pendingDestination'] = None
         recorded = registry() + exceptions(history.selected(EXCEPTIONS))
         # Object ids reachable from the public base, in one native walk instead of one ls-tree per public commit.
-        public_blobs = history.public_objects()
+        incremental = committed_tree and history.public_commit is not None
+        released_entries, released_context, policy_changed = {}, None, False
+        if incremental:
+            released_entries = {entry['path']: entry for entry in history.entries(history.public_commit)}
+            policy_entry = released_entries.get(CONFIG)
+            old_policy = history.blob(policy_entry['oid']) if policy_entry and policy_entry['kind'] == 'blob' else None
+            policy_changed = old_policy != policy
+            released_context, _ = context(history, history.public_commit, {**config, **load_config(old_policy)})
+        if committed_tree:
+            report['history'].update(scope='released-base-delta' if incremental else 'full-selected-history',
+                                     workingTreeScanned=False)
+        public_blobs = history.public_objects() if not committed_tree else set()
         # A file byte-identical to the same path on the public base is already public.
         public_paths = {e['path']: e['oid'] for e in history.entries(history.public_commit)
                         if e['kind'] == 'blob'} if history.public_commit else {}
@@ -75,12 +92,15 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
         entries_by_commit, dependencies = {}, {}
         # Repository references wait here so that the whole scan resolves them in bulk.
         deferred = []
+        snapshots, path_commits = {}, {}
         release_license_good = not license_rules(history.selected('LICENSE'), recorded)
         skipped = set()
         for commit in history.commits:
             # A commit the public base already reaches is published: a finding in it can only be a pre-existing
             # note, which never blocks (report.Findings.add), apart from the scan.* outcomes public_history still
             # reports. secret.env-match does block there, so --env-file walks every commit.
+            if incremental and commit in history.public_commits:
+                continue
             if commit != history.commit and commit in history.public_commits and not hashes:
                 skipped.add(commit)
                 continue
@@ -98,8 +118,22 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 bucket = 'warnings' if rule == 'license.missing' and public_base and scope == 'newly-public' and release_license_good else None
                 add(rule, 'LICENSE', commit, license_oid, scope, bucket)
             signature = (config_tree['declaredSources'], config_tree['projectIdentity'], frozenset(config_tree['trustBundles'].items()))
+            removed_paths = incremental and not released_context['localPaths'] <= config_tree['localPaths']
+            if committed_tree:
+                snapshots[commit] = []
+                # A removed base path is still a previously published name.
+                for path in released_entries.keys() - entries_by_commit[commit].keys():
+                    path_commits.setdefault(path, history.public_commit)
             for entry in entries:
                 path, oid = entry['path'], entry['oid']
+                old = released_entries.get(path)
+                unchanged = old is not None and entry_identity(old) == entry_identity(entry)
+                if unchanged and not (policy_changed or context_changed(path, config_tree, released_context, removed_paths)):
+                    continue
+                if committed_tree:
+                    path_commits[path] = commit
+                    if not unchanged:
+                        snapshots[commit].append(entry)
                 seen_blobs.add(oid)
                 if entry['kind'] != 'blob':
                     add('scan.submodule-uninspected', path, commit, oid, scope)
@@ -113,7 +147,12 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 if key not in inspected:
                     inspected[key] = timings.call('history.text', text_rules, history.blob(oid), path, config_tree, hashes)
                 rules, provenance, references = inspected[key]
-                entry_scope = 'pre-existing' if (scope != 'release-tree' and oid in public_blobs) or public_paths.get(path) == oid else scope
+                if unchanged:
+                    old_rules, old_provenance, old_references = timings.call(
+                        'history.released-context', text_rules, history.blob(oid), path, released_context, hashes)
+                    rules, provenance, references = rules - old_rules, provenance and not old_provenance, references - old_references
+                entry_scope = ('pre-existing' if not committed_tree and
+                               ((scope != 'release-tree' and oid in public_blobs) or public_paths.get(path) == oid) else scope)
                 lines = public_lines(rules, public_paths.get(path), history) if entry_scope != 'pre-existing' else None
                 for rule in rules:
                     rule_scope = 'pre-existing' if inherited(rule, history.blob(oid), lines) else entry_scope
@@ -127,11 +166,13 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 return INVALID if (project is not None or repository is not None) and path == 'edition.json' else 'scan.identity-invalid'
             for rule, path, commit, oid in timings.call('history.public', lambda: list(incompleteness(history, skipped, identity_rule))):
                 add(rule, path, commit, oid, 'pre-existing')
-        report['history'].update(commits=len(history.commits), trees=len(seen_trees), blobs=len(seen_blobs))
+        report['history'].update(commits=len(entries_by_commit) if committed_tree else len(history.commits),
+                                 trees=len(seen_trees), blobs=len(seen_blobs))
         selected_context, _ = timings.call('working-tree.context', context, history, history.commit, config)
         working_paths = []
         working_identities = {}
-        for path, data in working_files(Path(history.repo)):
+        files = () if committed_tree else working_files(Path(history.repo))
+        for path, data in files:
             working_paths.append(path)
             target = Path(history.repo) / path
             if identity_candidate(path) and not any(p.is_symlink() for p in [target, *target.parents]):
@@ -152,13 +193,21 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             if path == 'LICENSE':
                 for rule in license_rules(data, recorded):
                     add(rule, path, history.commit, oid, 'working-tree')
-        if not (Path(history.repo) / 'LICENSE').is_file():
+        if not committed_tree and not (Path(history.repo) / 'LICENSE').is_file():
             add('license.missing', 'LICENSE', scope='working-tree')
         identities = {'working-tree': timings.call('identities.prepare', ContentIdentities, working_identities,
             lambda path: working_regular(Path(history.repo), path), copy_origins.read)}
         checksums = {}
-        for mode in ('git', 'dir'):
-            hits = timings.call('gitleaks.' + mode, secrets, binary, mode, history.repo, history.revisions, timeout=timeout, redact=False)
+        # A no-parent snapshot contains the full postimage of each changed
+        # entry, including renames and intermediate versions later deleted.
+        modes = ('git', 'snapshot') if committed_tree else ('git', 'dir')
+        revisions = [history.commit, '^' + history.public_commit] if incremental else history.revisions
+        for mode in modes:
+            if mode == 'snapshot':
+                hits = timings.call('gitleaks.snapshot', lambda: list(scan_snapshots(binary, history, snapshots, timeout)))
+            else:
+                hits = timings.call('gitleaks.' + mode, secrets, binary, mode, history.repo,
+                                    revisions, timeout=timeout, redact=False)
             # A hit on a skipped public commit at a path holding a blob there could only be a pre-existing note.
             published = blob_hits(history, {(hit.get('Commit'), hit.get('File', '.')) for hit in hits
                                             if mode == 'git' and hit.get('Commit') in skipped})
@@ -179,9 +228,7 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 if hit['RuleID'] in ('generic-api-key', 'hex-api-key'):
                     identity_scope = 'working-tree' if mode == 'dir' else commit
                     scoped_entries = entries_by_commit.get(commit, {})
-                    def read_regular(path, scoped_entries=scoped_entries):
-                        entry = scoped_entries.get(path)
-                        return (history.blob(entry['oid']), entry['mode']) if entry and entry['kind'] == 'blob' and entry['mode'] in ('100644', '100755') else None
+                    read_regular = partial(regular, history, scoped_entries)
                     held = working_regular(Path(history.repo), path) if mode == 'dir' else read_regular(path)
                     if held and not is_assignment(held[0], hit):
                         continue
@@ -204,10 +251,11 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 add(secret_rule(hit['RuleID']), path, commit, oid, scope, scanner_rule=hit['RuleID'])
         messages, lines = [], []
         count = 1
-        all_paths = dict.fromkeys(working_paths, history.commit)
-        for commit, entries in entries_by_commit.items():
-            for path in entries:
-                all_paths.setdefault(path, commit)
+        all_paths = path_commits if committed_tree else dict.fromkeys(working_paths, history.commit)
+        if not committed_tree:
+            for commit, entries in entries_by_commit.items():
+                for path in entries:
+                    all_paths.setdefault(path, commit)
         for path, commit in sorted(all_paths.items()):
             data = path.encode('utf-8', 'surrogateescape') + b'\n'
             messages.append(data)
@@ -216,6 +264,8 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             lines.append((count, count + length, path, commit, scope))
             count += length
         for message_type, commit, data in staged_annotation.messages(history, staged):
+            if incremental and commit in history.public_commits:
+                continue
             path = '@' + message_type + '-message'
             report['history']['tagMessages' if message_type == 'tag' else 'commitMessages'] += 1
             rules, _, references = timings.call('messages.text', text_rules, data, path, selected_context, hashes,
