@@ -7,9 +7,11 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
   assert(pagination !== 'r2-bounded' || path === '/r2/buckets' && field === 'buckets', 'invalid-r2-bounded-list');
   const cursorMode = pagination === 'cursor' || pagination === 'r2-bounded';
   const url = new URL(path, 'https://api.cloudflare.com');
+  const namespaceList = url.pathname === '/workers/durable_objects/namespaces';
   const perPage = Number(url.searchParams.get('per_page') ?? url.searchParams.get('limit') ?? (cursorMode ? 1000 : pagination === 'single' ? 10000 : 100));
   assert(Number.isSafeInteger(perPage) && perPage > 0, 'invalid-list-pagination');
   let cursor, total, count = 0, pageMode = false;
+  let advertisedPages = 0;
   const seen = new Set();
   for (let page = 1; page <= 100; page++) {
     const query = new URLSearchParams(url.searchParams);
@@ -30,7 +32,7 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
       count += rows.length;
       const info = data.result_info;
       if (info == null) {
-        assert(rows.length < perPage, 'provider-incomplete-pagination');
+        assert(rows.length < perPage || (namespaceList && cursor !== undefined), 'provider-incomplete-pagination');
         assert(total === undefined || count === total, 'provider-partial-list');
       } else {
         assert(typeof info === 'object' && !Array.isArray(info), 'provider-incomplete-pagination');
@@ -46,7 +48,10 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
           assert(total === info.total_count, 'provider-pagination-changed');
           assert(count <= total, 'provider-partial-list');
         }
-        if (info.total_pages !== undefined) assert(Number.isSafeInteger(info.total_pages) && info.total_pages >= 0 && (info.total_pages > 0 || count === 0), 'provider-incomplete-pagination');
+        if (info.total_pages !== undefined) {
+          assert(Number.isSafeInteger(info.total_pages) && info.total_pages >= 0 && (info.total_pages > 0 || count === 0), 'provider-incomplete-pagination');
+          advertisedPages = Math.max(advertisedPages, info.total_pages);
+        }
         if (info.is_truncated !== undefined) assert(typeof info.is_truncated === 'boolean', 'provider-incomplete-pagination');
         assert(!info.delimited || Array.isArray(info.delimited) && !info.delimited.length, 'provider-incomplete-pagination');
         assert(info.cursor == null || typeof info.cursor === 'string', 'provider-invalid-cursor');
@@ -67,14 +72,17 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
         } else {
           // A full namespace page can contain only other Workers. Page-local
           // counts alone cannot establish that the recorded Worker has none.
-          if (url.pathname === '/workers/durable_objects/namespaces' && rows.length === (info.per_page ?? perPage)) {
-            const cursorEnded = cursor && Object.hasOwn(info, 'cursor') && !info.cursor;
+          if (namespaceList && rows.length === (info.per_page ?? perPage)) {
+            // An empty cursor ends the list even on page one. After following a
+            // cursor, the provider can also end the list by omitting the next one.
+            const cursorEnded = cursor !== undefined || Object.hasOwn(info, 'cursor');
             assert(total !== undefined || info.total_pages === page || info.is_truncated === false || cursorEnded, 'provider-incomplete-pagination');
           }
           assert(total === undefined || count === total, 'provider-partial-list');
         }
         if (next) assert(rows.length > 0 || morePages || typeof next === 'string', 'provider-partial-list');
       }
+      if (namespaceList && !next) assert(page >= advertisedPages, 'provider-incomplete-pagination');
     } catch (error) {
       // No response bodies, query values, account IDs or cursors in diagnostics.
       error.providerCall ??= {operation:`GET ${url.pathname}`,reason:error.message};

@@ -34,15 +34,40 @@ export async function checkIncompleteInventory(t, f, output, progress, {record, 
   const other = state.namespaces.find(row => row.script !== worker);
   reply = () => ({result:[other], result_info:{page:1, per_page:1, count:1}});
   await refused('provider-incomplete-pagination');
-  for (const mode of ['page', 'cursor']) {
+  // Without result_info, a full reply uses the requested page size.
+  const fullPage = params => Array.from({length:Number(params.get('per_page'))}, (_, i) =>
+   ({...other, class:'Foreign' + i, id:i.toString(16).padStart(32, '0')}));
+  reply = params => ({result:fullPage(params), result_info:undefined});
+  await refused('provider-incomplete-pagination');
+  const page = {per_page:1, count:1};
+  reply = params => params.has('cursor')
+   ? {result:[ours], result_info:page}
+   : {result:[other], result_info:{...page, total_pages:3, cursor:'next'}};
+  await refused('provider-incomplete-pagination');
+  const lists = [
+   [{...page, cursor:''}],
+   [{...page, cursor:'next'}, page],
+   [{...page, cursor:'next'}, undefined],
+   [{...page, cursor:'next'}, {...page, cursor:''}],
+   [{...page, total_pages:2}, {...page, total_pages:2}],
+  ];
+  for (const pages of lists) {
+   const requests = [];
    reply = params => {
-    const second = mode === 'page' ? params.get('page') === '2' : params.get('cursor') === 'next';
-    const continuation = mode === 'page' ? {total_pages:2} : second ? {cursor:''} : {cursor:'next'};
-    return {result:[second ? ours : other], result_info:{page:second ? 2 : 1, per_page:1, count:1, ...continuation}};
+    const index = requests.length;
+    requests.push({page:params.get('page'), cursor:params.get('cursor')});
+    assert.ok(index < pages.length);
+    const info = pages[index];
+    const rows = info ? [other] : fullPage(params);
+    if (index === pages.length - 1) rows[rows.length - 1] = ours;
+    return {result:rows, result_info:info && {page:index + 1, ...info}};
    };
    const result = JSON.parse((await preview(0)).trim().split('\n').at(-1));
    assert.deepEqual(result.resources.filter(row => row.kind === 'durable-object'),
     [{kind:'durable-object', name:ours.class, id:ours.id, status:'residual'}]);
+   const expected = [{page:'1', cursor:null}];
+   if (pages.length > 1) expected.push(pages[0].cursor ? {page:null, cursor:'next'} : {page:'2', cursor:null});
+   assert.deepEqual(requests, expected);
   }
 
   path = d1;
