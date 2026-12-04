@@ -28,8 +28,9 @@ export default defineConfig(({ command, isPreview }) => ({
   // import, plus the public run site declaration its identity reads), never the rest of the checkout: not rer's private folders (the dev
   // key, installer state), export archives, settings or local data.
   server: { fs: { allow: ['src', 'public', 'node_modules', 'deploy-site.json'], deny: ['**/src/first-run.json', '**/.rer/**', '**/.seed/**', normalizePath(process.cwd() + '/exports') + '/**', '**/*.rer'] } },
-  plugins: [firstRunInput(), seedIcons(),
+  plugins: [seedIcons(),
     demoSockets(),
+    firstRunInput(),
     cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' },
       config: command === 'serve' && !isPreview ? serve : built,
     }),
