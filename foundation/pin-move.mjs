@@ -10,11 +10,13 @@ import {git, requirePhysical} from '../edition-authoring/files.mjs';
 import {RER_PACKAGE, rerPin, resolveRelease} from '../edition-authoring/rer-pin.mjs';
 
 const usage = 'From the seed root: node /path/to/base/foundation/pin-move.mjs --to VERSION [--copy PATH]... [--edition-migration ID]...';
-const lock = 'scripts/edition-authoring/cli.mjs';
+// A seed locks its sources with its vendored authoring CLI, or with the one in its installed rer package.
+const vendoredLock = 'scripts/edition-authoring/cli.mjs';
+const packagedLock = 'node_modules/@runeditrun/rer/edition-authoring/cli.mjs';
 const door = 'modules/agent-door';
 const inside = (path, prefix) => path === prefix || path.startsWith(prefix + '/');
 
-function lockSources(root, env, copies) {
+function lockSources(root, env, copies, lock) {
   // Older seed lock tools enumerate the Git index. Show them just the
   // refreshed paths in a temporary index, leaving the user's staging intact.
   const scratch = mkdtempSync(join(tmpdir(), 'rer-pin-move-'));
@@ -41,9 +43,8 @@ async function main(args) {
   if (!values.to) throw Error(usage);
   const root = realpathSync(process.cwd());
   if (realpathSync(git(root, 'rev-parse', '--show-toplevel')) !== root) throw Error('Run from the seed repository root.');
-  for (const file of [lock, 'pnpm-lock.yaml']) {
-    if (!requirePhysical(root, file).stat) throw Error(`The seed needs ${file} before moving its rer pin.`);
-  }
+  if (!requirePhysical(root, 'pnpm-lock.yaml').stat) throw Error('The seed needs pnpm-lock.yaml before moving its rer pin.');
+  const lock = requirePhysical(root, vendoredLock).stat ? vendoredLock : packagedLock;
   const {version, section} = rerPin(root);
   const base = resolve(import.meta.dirname, '..');
   const revision = resolveRelease(ref => git(base, 'rev-parse', '--verify', `${ref}^{commit}`), values.to);
@@ -72,7 +73,10 @@ async function main(args) {
   if (!result.editionMigrations.length) console.log('This refresh crossed no declared edition migrations.');
   console.log('Tests owed: install from the frozen pnpm lockfile, run the seed’s typecheck and agent-door tests, and rehearse any owed migration on restored data.');
   console.log(`If seed edits follow, run node ${lock} lock again after the last edit.`);
-  lockSources(root, env, result.copies.map(copy => copy.path));
+  // The packaged lock tool is the new pin's: install it from the lockfile just written.
+  if (lock === packagedLock) execFileSync(env.RER_NODE_BINARY, [env.RER_PNPM_ENTRY, 'install', '--frozen-lockfile', '--ignore-scripts'],
+    {cwd: root, env, stdio: 'inherit'});
+  lockSources(root, env, result.copies.map(copy => copy.path), lock);
 }
 
 try { await main(process.argv.slice(2)); }
