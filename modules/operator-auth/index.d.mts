@@ -166,8 +166,8 @@ export interface AccountsAdapter<R extends string = Role> {
   findBinding(principal: { issuer: string; subject: string }): Promise<AccountPerson | null>;
   /** Never rebinds a principal bound to someone else; binds only proven emails or explicit associations; revokes earlier passwords. */
   bind(input: { issuer: string; subject: string; person: AccountPerson; associated: boolean }): Promise<boolean>;
-  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
-  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
+  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
+  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
   revokeSession(sessionId: string): Promise<void>;
   owner(): Promise<AccountPerson | null>;
   currentBoundSubject?(input: {personId:string;issuer:string}):Promise<string|null>;
@@ -284,6 +284,7 @@ export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
 /** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
+export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string): S[];
 export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
   Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
 ): (request: Request, env: Env) => Promise<Response | null>;

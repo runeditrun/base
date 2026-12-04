@@ -271,6 +271,8 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
  for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
  assert.equal(browserInstallVerb.bootstrap, 'never');
+ for (const mode of ['recorder', 'none']) assert.equal(parse(['smoke', '--local', mode]).local, mode);
+ for (const args of [['--local', 'rer'], ['--local', 'none', '--environment', 'production']]) assert.throws(() => parse(['smoke', ...args]));
  for (const argv of [['dev', '--port'], ['dev', '--port', '0'], ['dev', '--port', '65536'], ['dev', '--port', '1.5'], ['setup', '--owner-email', 'owner name <a@b.test>'], ['check', '--profile', 'independent'], ['dev', '--json', '--json']]) assert.throws(() => parse(argv), error => error.exitCode === 2);
  for (const host of ['0.0.0.0', '::', 'example.test', '[::1]']) assert.throws(() => parse(['dev', '--host', host]), error => error.exitCode === 4);
  assert.equal(parse(['dev', '--', '--port', '08787']).port, 8787);

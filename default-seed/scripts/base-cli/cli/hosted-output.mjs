@@ -97,7 +97,7 @@ async function hostedMigrationInputs(root) {
 
 /** The build served as rer deploy hosts it, with declared vars, origin and
  * required public inputs and deploy/Managed mail secret stand-ins. `fetch(path, init)` uses the deployed origin. */
-export async function serveHosted(root, { declaration: declarationPath = 'deploy.json', wrangler = 'dist/server/wrangler.json', bindings = {}, outboundService, rpc, workerEntrypoints = [], publicHosts, fixturePreparation = false, fixtureDiagnostics = false, meter } = {}) {
+export async function serveHosted(root, { declaration: declarationPath = 'deploy.json', wrangler = 'dist/server/wrangler.json', bindings = {}, outboundService, rpc, workerEntrypoints = [], publicHosts, smokeAccount = false, fixturePreparation = false, fixtureDiagnostics = false, meter } = {}) {
  const { loopbackFetch } = await shared('loopback-fetch.mjs');
  const build = dirname(join(root, wrangler));
  let config;
@@ -252,6 +252,11 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
    if (!origins.includes(origin)) throw new RerError('agent_door_origin', 'Agent conformance request must use a declared hosted installation origin.', 1);
    return loopbackFetch(loopback, { ...init, redirect: 'manual', headers: { ...headers, 'x-rer-original-url': `${origin}/${path}` } });
   } };
+ // Only the smoke controller opens and retires its admin in this disposable D1.
+ if (smokeAccount) {
+  const db = await mf.getD1Database('DB', 'app');
+  hosted.smokeRows = async sql => (await db.prepare(sql).all()).results;
+ }
  if (fixturePreparation) registerHistoryInstallation(hosted, preparedDatabase);
  return hosted;
 }

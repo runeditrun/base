@@ -42,6 +42,15 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, publicO
   const { origin, database, table } = await deployedAuth({ api, target, statePath, notice, table: as === SMOKE_AS ? 'oa_tokens' : ['oa_tokens', MEMBER_DOOR_TABLE], unsupported: 'member-signin-unsupported', ambiguous: 'member-signin-ambiguous' });
   const rows = async sql => (await query(api, database, sql))[0].results;
   if (table === MEMBER_DOOR_TABLE) return doorSignin({ rows, origin: publicOrigin ?? origin, as, fetch, clock });
+  return operatorLink({ rows, origin: publicOrigin ?? origin, as, sessionSecret, fetch, clock });
+}
+
+// The same account, audit, one-time token and withdrawal on an isolated smoke D1.
+export function localSmokeSignin({ rows, origin, sessionSecret, fetch, clock = Date.now }) {
+  return operatorLink({ rows, origin, as: SMOKE_AS, sessionSecret, fetch, clock });
+}
+
+async function operatorLink({ rows, origin, as, sessionSecret, fetch, clock }) {
   const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
   if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
   if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
@@ -88,7 +97,7 @@ async function signinLocked({ api, target, statePath, as, sessionSecret, publicO
     SELECT ${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},'magic',o.id,o.version,'/app',${now},${expiresAt}
     FROM oa_operators o WHERE o.id=${literal(person.id)} AND o.version=${Number(person.version)} AND o.status='active' AND o.role!='owner' AND ${OWNED}`);
   if ((await rows(`SELECT id FROM oa_tokens WHERE id=${literal(id)}`)).length !== 1) { await withdraw(); throw fail('member-changed', { email, withdrawn: true }); }
-  const link = new URL('/auth/confirm', publicOrigin ?? origin);
+  const link = new URL('/auth/confirm', origin);
   link.searchParams.set('token', token);
   // The Worker's own confirmation page says whether this deployment redeems the token,
   // for example with the secret rer kept.

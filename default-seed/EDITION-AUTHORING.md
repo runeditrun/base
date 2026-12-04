@@ -111,19 +111,118 @@ v0.1.5 can keep their own sign-in, role policy and mail selection.
 Rebuild the Worker and refresh the seed's source lock after editing its entry.
 
 Deploy supplies the fingerprint, release version and Worker version metadata.
-Smoke uses the deploying checkout's session secret. The proof uses the bound
-owner address and the sender's acceptance receipt. A production relay needs
-a verified owner mailbox or completed installation IdP claim. A plain owner
-bootstrap supplies neither. Editions adopting verified-mailbox persistence
-also need the matching verified sign-in writer and the additive
-`modules/operator-auth/accounts/schema/owner-mailboxes.sql` migration with an
-unused local number. Mounting the route alone needs no schema change.
+Smoke signs the proof with the deploying checkout’s session secret. Editions
+that derive a separate key for their own email links pass the original deployed
+session secret in the proof handler’s config.
 
-In a disposable Worker, run public `rer smoke --company-name NAME` against
-the built app. An explicit `MAIL_PROVIDER=none` reports owner mail as unrun.
-For an enabled sender, a loopback recorder must receive the owner test and
-return HTTP 202 with its Message-ID in `messageId`. Missing capability,
-unverified ownership or a missing acceptance ID must fail the check.
+#### Adopt mail proof on an existing auth database
+
+Use the rer release containing `legacy-mail-proof.mjs`. Keep all applied SQL
+files byte-for-byte. For a seed with native people and sessions, identify the
+physical table holding its stable `id` and `email`. Slate uses `members`, Linen
+uses `users`, and Pane and the reference seed use `oa_operators`. Inspect the
+existing `oa_operators` and `oa_bootstrap` projections. They must identify the
+installation's active owner, their current email and authority version, and
+the claimed operator ID. A change of authority must advance the native version.
+
+Generate a migration for that physical table. For example, in a Slate checkout
+with 0070 as its last migration, use 0071 in its declared D1 directory.
+The shell's noclobber option protects an existing migration file.
+
+```sh
+(set -C && node node_modules/@runeditrun/rer/modules/operator-auth/accounts/schema/legacy-mail-proof.mjs members > migrations/core/0071_owner_mail_proof.sql)
+```
+
+The migration creates missing objects with `IF NOT EXISTS`. Review any existing
+objects with those names for compatible definitions. `oa_limits` reserves each
+signed nonce once. `oa_owner_mailboxes` records the verified ID, version and
+email, with deletion cascading from the physical account. The
+`oa_owner_mailbox_address_changed` trigger clears proof on an email change,
+including a later change back. The `oa_mail_proof_owner` view checks the
+current bootstrap, role and status. The migration leaves existing rows intact.
+The same migration creates the shipped empty `oc_idp_grants` ledger if it
+is absent. It preserves a seed's existing grants and one-use constraints.
+A fresh Base reference already has these objects.
+
+For Base accounts, use the packaged operator-auth session writer, or refresh
+the seed's recorded auth copy. For native accounts, adopt the packaged native
+auth composition and append the following statements to the same guarded D1
+batch that consumes the link and issues the native session. Use the same call
+in the adapter's verified provider session transaction.
+
+```ts
+import { verifiedOwnerMailboxStatements } from '@runeditrun/rer/modules/operator-auth'
+
+// In consumeLink or bindAndIssueSession, take person and verifiedOwnerEmail
+// from Base's server-side adapter input.
+statements.push(...verifiedOwnerMailboxStatements(db, person, verifiedOwnerEmail))
+```
+
+Base supplies that email on a hosted owner’s confirmed magic link or a trusted
+provider proof of that same address. The write rechecks the ID, version and
+mailbox against the live owner projection. A bootstrap, CLI sign-in, dev
+identity or configured provider association alone grants no mailbox proof.
+Existing owners establish proof on their next verified sign-in. A managed
+production relay requires this record or a completed installation IdP claim.
+Cloudflare mail uses the installation IdP claim.
+
+#### Claim adapters, mailbox authority and linked sign-in
+
+Use Base's shipped `createOwnerClaimHandler` for the signed Business v1
+installation claim. A valid claim creates the owner session and consumes
+the installation-bound JTI once. Its signed fields identify the configured
+owner, but carry no assertion of mailbox verification. Have the owner request
+and confirm their normal sign-in email before checking the managed sender.
+
+For an IdP installation grant use `createIdpOwnerClaimHandler` on the
+unclaimed installation, including the approved dependency callback's
+`claimOwner(token)`. Pass the provider pin from the verified callback when
+available. The handler verifies the pinned issuer's signature, audience,
+subject, installation sector, lifetime and fresh verified owner email. Its
+single D1 batch commits the completed owner claim, session and
+`oc_idp_grants` row together. A seed using a native claim adapter must
+preserve those verification and transaction fences. A Business claim, an
+ordinary IdP login, a session or a new migration must never insert an IdP
+grant. Existing claimed installations can establish mailbox proof by
+confirming an owner email without repeating setup.
+
+Qualify both routes on separate empty local databases with synthetic owners.
+Exercise the signed claim, then confirm the actual link captured at the mail
+edge. Exercise the approved IdP claim on the other database. Require the
+managed sender test to reach the ordinary sender once, match its receipt and
+reject replay. A loopback recorder smoke also exercises sender wiring, but
+uses its own recipient check and cannot establish production mailbox authority.
+
+Pass the installation's server-side `INSTALLATION_KEY` (and the previous key
+during rotation) to the **effective operator-auth config** that resolves the
+linked provider, as well as the dependency handler. After actual link approval,
+GET the signed-out sign-in page, follow its local redirects and confirm the
+page displays the linked sign-in option. Stock smoke suppresses its sender
+test when required health, entry or requested company-name checks fail.
+
+#### Run the built seed's smoke locally
+
+After building, add these commands to the seed’s verify journey. Use the name
+visible on its signed-out entry.
+
+```sh
+rer smoke --local recorder --company-name "Example Company"
+rer smoke --local none --company-name "Example Company"
+```
+
+Each run starts the emitted Worker in Miniflare, applies the seed's `DB`
+migrations to a fresh D1 and uses synthetic deployment bindings. The local
+mail edge accepts the configured test owner's sender test and returns its
+Message-ID. Smoke checks exactly one matching receipt in recorder mode, and
+an explicit mail-off skip with zero deliveries in none mode. External requests
+are refused. No deployment record, provider account or saved setup is required.
+
+The declared signed-in core requires a declared setup-token or signed owner claim
+and Base operator-auth's member email-link schema. Smoke claims a fixture owner, opens its own
+audited admin account, redeems the ordinary one-use link, runs the declared
+steps and cleanup, then closes the account and disposes the runtime. A seed
+without a core declaration runs the generic checks. Use plain `rer smoke` for
+a deployed environment.
 
 ### Acquire Base source for refresh
 
