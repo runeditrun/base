@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +11,12 @@ import { runtime } from '../../modules/operator-auth/tests/runtime.mjs';
 // The fake provider owns the upload. Bootstrap and sign-out go through the
 // real operator-auth routes, with preflight reading that same local D1.
 export async function checkFirstRestrictedClaim(t) {
+ for (const interruption of ['route readback','version readback','lost upload response','inconsistent upload response']) {
+  await t.test(interruption, child => interruptedClaim(child,interruption));
+ }
+}
+
+async function interruptedClaim(t, interruption) {
  const mailbox = 'owner@workspace.example', other = 'support@workspace.example';
  const grant = {name:'EMAIL',allowed_sender_addresses:[productionSender],allowed_destination_addresses:[mailbox,other]};
  const f = await deployProviderFixture(t,{r2:[],d1:[{binding:'DB'}],secrets:['OWNER_EMAIL','SETUP_TOKEN'].map(binding => ({binding,environment:binding}))});
@@ -25,11 +32,30 @@ export async function checkFirstRestrictedClaim(t) {
  process.env.OWNER_EMAIL = mailbox;
  delete process.env.SETUP_TOKEN; // Use the setup manifest's generated, one-time token.
  await writeFile(file('deploy.env'),`MAIL_PROVIDER=cloudflare\nMAIL_FROM=${productionSender}\nMAIL_SEND_EMAIL=${JSON.stringify([grant])}\n`,{mode:0o600});
- f.provider.fail('GET',/\/workers\/scripts\/[^/]+\/subdomain$/,{status:403});
+ if (interruption === 'route readback') f.provider.fail('GET',/\/workers\/scripts\/[^/]+\/subdomain$/,{status:403});
+ else if (interruption === 'lost upload response') f.provider.fail('PUT',/\/workers\/scripts\/[^/]+$/,{afterApply:true,status:503});
+ else {
+  f.provider.fail('GET',/\/versions\/[^/]+$/,{status:403});
+  if (interruption === 'inconsistent upload response') {
+   globalThis.fetch.mock.mockImplementation(async (input,init) => {
+    const response = await f.provider.fetch(input,init);
+    if (init?.method !== 'PUT' || !new URL(input).searchParams.has('bindings_inherit')) return response;
+    const body = await response.json();
+    body.result.deployment_id = randomUUID();
+    return Response.json(body);
+   });
+  }
+ }
  assert.equal(await f.run('--env-file','deploy.env'),1);
  const record = async () => JSON.parse(await readFile(file('.rer/deploy/production.json')));
  const pending = (await record()).pendingUpload;
  const {state} = f.provider;
+ const acknowledged = pending.firstClaim.uploadVersionId;
+ if (interruption === 'route readback') assert.equal(pending.provider.versionId,state.version.id);
+ else assert.equal(pending.provider,undefined);
+ if (interruption === 'lost upload response') assert.equal(acknowledged,undefined);
+ else if (interruption === 'inconsistent upload response') assert.ok(acknowledged && acknowledged !== state.version.id);
+ else assert.equal(acknowledged,state.version.id);
  const value = name => state.secrets.find(row => row.name === name).value;
  const origin = 'https://fixture-production.fixture-account.workers.dev';
  const app = await runtime({origin,OWNER_EMAIL:value('OWNER_EMAIL'),SETUP_TOKEN:value('SETUP_TOKEN')});
@@ -55,6 +81,16 @@ export async function checkFirstRestrictedClaim(t) {
  const uploads = () => state.writes.filter(row => row.method === 'PUT' && row.path === '/workers/scripts/fixture-production').length;
  const firstUploads = uploads(), writes = state.writes.length;
  assert.equal(firstUploads,1);
+ if (acknowledged !== state.version.id) {
+  delete process.env.OWNER_EMAIL;
+  assert.notEqual(await f.run(),0);
+  assert.equal(claims,0);
+  assert.equal(state.writes.length,writes);
+  assert.equal((await record()).receipt,null);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM oa_operators').first()).n,0);
+  assert.deepEqual(await app.mails(),[]);
+  return;
+ }
  process.env.OWNER_EMAIL = other;
  assert.notEqual(await f.run(),0);
  assert.equal(state.writes.length,writes);

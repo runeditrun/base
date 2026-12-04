@@ -199,7 +199,10 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
  await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
  await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
- for (const operation of ['deploy','health']) await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
+ for (const operation of ['deploy','health']) {
+  await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
+  for (const observed of ['missing','on']) await t.test(operation + ' requires serving import-off with readback ' + observed, t => checkGrantReadback(t, operation, observed));
+ }
 
 });
 

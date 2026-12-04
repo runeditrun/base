@@ -92,7 +92,7 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   assert.equal((await ownerDeploy(deploy)).receipt.changed,false);
 }
 
-async function keepInterruptedDisable(t) {
+async function keepInterruptedDisable(t, omitSettings) {
   const {args,state} = await setup(t);
   const settings = value => ({RER_IMPORT_DOOR:value});
   await ownerDeploy({...args,plan:ownerPlan(args.target,declaration,args.artifact,{env:settings('on')})});
@@ -106,8 +106,12 @@ async function keepInterruptedDisable(t) {
   await assert.rejects(ownerDeploy({...next,api:lostResponse,plan:ownerPlan(args.target,declaration,next.artifact,{env:settings('off')})}),/fixture lost the disable response/);
   assert.equal(JSON.parse(await readFile(args.statePath,'utf8')).receipt.config.vars.RER_IMPORT_DOOR,'on');
   assert.equal(liveDoor(),'off');
-  await ownerDeploy(next);
+  if (omitSettings) state.settings.bindings = state.settings.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
+  const servingDoor = () => state.version.resources.bindings.find(row => row.name === 'RER_IMPORT_DOOR')?.text;
+  assert.equal(servingDoor(),'off');
+  assert.equal((await ownerDeploy(next)).receipt.config.vars.RER_IMPORT_DOOR,'off');
   assert.equal(liveDoor(),'off');
+  assert.equal(servingDoor(),'off');
 }
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
@@ -293,7 +297,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   for (const oldType of ['secret_text','plain_text']) {
     for (const staleOn of [false,true]) await recoverInterruptedPairing(t,oldType,staleOn);
   }
-  await keepInterruptedDisable(t);
+  for (const omitSettings of [false,true]) await keepInterruptedDisable(t, omitSettings);
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {

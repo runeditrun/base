@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { main as owner } from '../../modules/deploy-kit/owner-cli.mjs';
 import { deployProviderFixture } from './deploy-provider.mjs';
@@ -90,11 +90,12 @@ export async function checkPendingGrantRecovery(t) {
  assert.equal((await f.read()).receipt.config.send_email,undefined);
 }
 
-export async function checkGrantReadback(t, operation) {
+export async function checkGrantReadback(t, operation, importReadback) {
  const f = await recorder(t);
  const {state} = f.provider, before = await f.read();
  const original = globalThis.fetch;
- let uploaded = false;
+ let uploaded = false, altered = false;
+ if (importReadback) await appendFile(join(f.root,'deploy.env'),'RER_IMPORT_DOOR=off\n');
  if (operation === 'health') assert.equal(await f.run('--env-file','deploy.env'), 0);
  const writes = state.writes.length;
  try {
@@ -103,7 +104,13 @@ export async function checkGrantReadback(t, operation) {
    if (init?.method === 'PUT' && new URL(url).searchParams.has('bindings_inherit')) uploaded = true;
    if ((uploaded || operation === 'health') && new URL(url).pathname.endsWith('/versions/' + state.version.id)) {
     const body = await response.json();
-    body.result.resources.bindings.find(row => row.type === 'send_email').allowed_destination_addresses = [mailbox];
+    const resources = body.result.resources;
+    if (importReadback) {
+     assert.equal(resources.bindings.find(row => row.name === 'RER_IMPORT_DOOR')?.text,'off');
+     resources.bindings = resources.bindings.filter(row => row.name !== 'RER_IMPORT_DOOR');
+     if (importReadback === 'on') resources.bindings.push({name:'RER_IMPORT_DOOR',type:'plain_text',text:'on'});
+    } else resources.bindings.find(row => row.type === 'send_email').allowed_destination_addresses = [mailbox];
+    altered = true;
     return Response.json(body);
    }
    return response;
@@ -112,10 +119,11 @@ export async function checkGrantReadback(t, operation) {
    await assert.rejects(owner(['health','--environment','production','--declaration','deploy.json'], process.env, {cwd:f.root}), /binding-readback-mismatch/);
    assert.equal(state.writes.length, writes);
   } else {
-   assert.notEqual(await f.run('--env-file','deploy.env'), 0, 'deploy must refuse conflicting EMAIL readbacks');
+   assert.notEqual(await f.run('--env-file','deploy.env'), 0, 'deploy must refuse unconfirmed binding readback');
    const rejected = await f.read();
    assert.deepEqual(rejected.receipt, before.receipt);
    assert.deepEqual(rejected.pendingUpload.domainMail.send_email, [expanded]);
   }
+  assert.equal(altered,true);
  } finally { globalThis.fetch = original; }
 }

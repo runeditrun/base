@@ -1,3 +1,4 @@
+import { importDoor } from './pairing-inputs.mjs';
 import { assert, stable } from './validation.mjs';
 /** Every request reaches the Worker first, so its routing, origin admission and private-path
  * refusals decide what is served; the Worker serves built files from env.ASSETS itself.
@@ -59,14 +60,14 @@ export function verifyBindings(actual, expected) {
 }
 
 // Worker settings and the version actually serving traffic must both confirm
-// every EMAIL restriction, including the absence of an undeclared grant.
+// the intended plain import switch and every EMAIL restriction.
 export function verifyWorkerBindings(worker, expected) {
   verifyBindings(worker.settings.bindings, expected);
   const domain = expected.some(row => row.type === 'send_email');
-  const grantBindings = expected.filter(row => row.type === 'send_email' ||
-    domain && ['MAIL_FROM','MAIL_PROVIDER'].includes(row.name));
-  const names = new Set(grantBindings.map(row => row.name));
+  const servingBindings = expected.filter(row => row.type === 'send_email' ||
+    row.type === 'plain_text' && row.name === importDoor || domain && ['MAIL_FROM','MAIL_PROVIDER'].includes(row.name));
+  const names = new Set(servingBindings.map(row => row.name));
   const version = worker.version.resources.bindings;
   assert(Array.isArray(version), 'invalid-provider-bindings');
-  verifyBindings(version.filter(row => row.type === 'send_email' || names.has(row.name)), grantBindings);
+  verifyBindings(version.filter(row => row.type === 'send_email' || names.has(row.name)), servingBindings);
 }
