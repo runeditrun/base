@@ -10,6 +10,7 @@ import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
+import { ownerPairingSettings } from '../pairing-inputs.mjs';
 import { localOperation } from '../../../onboarding/local/operation.mjs';
 
 const build = text => ({ version:1, source:{sha:hash(text).slice(0,40),tree:'6'.repeat(40)},run:{id:'0',attempt:'1'},main:'index.js',
@@ -32,6 +33,41 @@ function change(args) {
   const artifact = build('export default {scheduled() {},fetch(){return new Response("next")}}');
   return {...args,artifact,plan:ownerPlan(args.target,declaration,artifact)};
 }
+
+test('owner re-pair replaces legacy Worker trust and preserves unrelated secrets', async t => {
+  const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
+  const {args,state} = await setup(t,legacy);
+  const previous = Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`]));
+  await ownerDeploy({...args,env:previous});
+
+  // Changing only the door switch keeps the trust group.
+  const setPairing = env => ({...args,env,plan:ownerPlan(args.target,declaration,args.artifact,{env})});
+  await ownerDeploy(setPairing({RER_IMPORT_DOOR:'off'}));
+  assert.ok(state.secrets.some(({name}) => name === 'RER_BUSINESS_TRUST'));
+
+  // A replacement claim ring omits the old Business settings trust.
+  const replacement = {
+    RER_OWNER_CLAIM_ISSUER:'https://business.example.test',
+    RER_OWNER_CLAIM_INSTALLATION_ID:'new-installation',
+    RER_OWNER_CLAIM_APP_ORIGIN:'https://app.example.test',
+    RER_OWNER_CLAIM_PUBLIC_KEYS:'{}',
+  };
+  const deployment = setPairing(replacement);
+  await ownerDeploy(deployment);
+  assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
+  for (const [name,text] of Object.entries(replacement)) {
+    assert.deepEqual(state.settings.bindings.find(binding => binding.name === name),{type:'plain_text',name,text});
+  }
+  assert.ok(!state.settings.bindings.some(({name}) => name === 'RER_BUSINESS_TRUST'));
+
+  // The old deploy kit could have uploaded this same plan while inheriting the
+  // stale trust. Redeploying it with the same fingerprint still retires it.
+  state.secrets.push({name:'RER_BUSINESS_TRUST',value:previous.RER_BUSINESS_TRUST});
+  state.settings.bindings.push({name:'RER_BUSINESS_TRUST',type:'secret_text'});
+  assert.equal((await ownerDeploy(deployment)).receipt.changed,true);
+  assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
+  assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
+});
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {
   for (const field of ['versionId','deploymentId','etag']) await t.test(field, async t => {

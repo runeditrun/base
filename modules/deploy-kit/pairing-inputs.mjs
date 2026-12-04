@@ -10,9 +10,12 @@ export const pairedBindings = Object.freeze([
 export const importDoor = 'RER_IMPORT_DOOR';
 export const ownerPairingSettings = Object.freeze([...pairedBindings, importDoor]);
 
+const configured = (settings, name) => typeof settings?.[name] === 'string' && Boolean(settings[name].trim());
+const hasPairingTrust = settings => pairedBindings.some(name => configured(settings, name));
+
 // Pairing settings are optional Worker variables. Keep the trust's text out of deploy output.
 export function pairingInputs(env) {
-  return Object.fromEntries(ownerPairingSettings.filter(name => typeof env[name] === 'string' && env[name].trim())
+  return Object.fromEntries(ownerPairingSettings.filter(name => configured(env, name))
     .map(name => [name, env[name]]));
 }
 
@@ -21,7 +24,15 @@ export function pairingInputs(env) {
 // `blank` names supplied-but-empty settings that would otherwise hide a saved value.
 export function savedPairing(supplied, saved) {
   const given = pairingInputs(supplied), kept = pairingInputs(saved);
-  const trustGiven = pairedBindings.some(name => Object.hasOwn(given, name));
+  const trustGiven = hasPairingTrust(given);
   const fill = Object.fromEntries(Object.entries(kept).filter(([name]) => !Object.hasOwn(given, name) && (name === importDoor || !trustGiven)));
   return { fill, blank: Object.keys(fill).filter(name => typeof supplied[name] === 'string') };
+}
+
+// Older declarations bound these names as Worker secrets. A replacement
+// pairing must retire names the plan omits, including trust held only remotely.
+export function omittedPairingBindings(vars, held) {
+  return hasPairingTrust(vars)
+    ? held.filter(name => ownerPairingSettings.includes(name) && !Object.hasOwn(vars, name))
+    : [];
 }
