@@ -30,6 +30,9 @@ export async function checkFirstRunReview(fixture, url) {
   assert.equal(response.status, 404, path);
   assert.ok(!(await response.text()).includes(address), path);
  }
+ const module = await fetch(url + '/src/first-run?import');
+ assert.equal(module.ok, false, 'Vite must keep the resolved first-run module on the server');
+ assert.ok(!(await module.text()).includes(address));
  const branding = await fetch(url + '/src/branding.json');
  assert.equal(branding.status, 200);
  assert.ok((await branding.json()).name);
