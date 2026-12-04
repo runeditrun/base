@@ -223,9 +223,16 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  };
  const sent = await mail();
  assert.equal(sent.error, undefined);
- assert.deepEqual([sent.result.status, sent.result.owner, asked[0].url], [202, 'owner@example.com', `${origin}/auth/magic-link`]);
+ assert.deepEqual([sent.result.status, sent.result.owner, asked[0].url], [202, 'owner@example.com', `${origin}/auth/owner-magic-link`]);
  assert.match(sent.lines.join('\n'), /answered 202: accepted/);
- const [message] = await tool.mails();
+ const deadline = Date.now() + 5000;
+ let messages = await tool.mails();
+ while (!messages.length && Date.now() < deadline) {
+  await new Promise(resolve => setTimeout(resolve, 10));
+  messages = await tool.mails();
+ }
+ assert.equal(messages.length, 1, 'background owner delivery reached the recorder');
+ const [message] = messages;
  assert.deepEqual(message.to, ['owner@example.com']);
  assert.equal((await tool.call((await tool.link()).pathname + (await tool.link()).search)).status, 200, 'the mailed link opens on the tool');
  // A refusal (the tool's own mail limit) exits 1 with the tool's status and words, and no second mail.

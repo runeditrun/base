@@ -1,11 +1,16 @@
+import { recordChangedDoor, readImportDoor } from './import-door-receipt.mjs';
+import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
+import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
+import { checkOwnerRecipient } from './owner-recipient.mjs';
+import { checkDomainMailReplacement, choosesMailProvider, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
 import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
-import { uploadedWorker } from './uploaded-worker.mjs';
+import { uploadedWorker, uploadVersionId } from './uploaded-worker.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { assert, hash, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
+import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
@@ -15,12 +20,13 @@ import { validateMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
-import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
+import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
+import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
 
 /* Owner-account mode: the owner's own Cloudflare account, token and account id.
  * Names are derived from the project id and the owner's environment. A local
@@ -117,7 +123,7 @@ export async function ownerTarget(api, {project, environment, statePath}) {
 /** Native uploaders record their resolved Worker name. Follow it only within the
  * caller's account, project and environment. An absent record keeps the original
  * derived name; partial records remain usable for recovery and removal. */
-export async function ownerStateTarget(api, {project, environment, statePath}) {
+export async function ownerStateTarget(api, {project, environment, statePath, offline = false}) {
   const worker = ownerWorkerName(project, environment);
   const target = {accountId:api.accountId,project,environment,worker};
   if (statePath === undefined) return target;
@@ -125,6 +131,10 @@ export async function ownerStateTarget(api, {project, environment, statePath}) {
   try { recorded = JSON.parse(await regularBytes(statePath, 4 * 1024 * 1024)); }
   catch (error) { if (error.code === 'ENOENT') return target; throw new Error('invalid-owner-state'); }
   assert(resourceName(recorded?.worker), 'invalid-owner-state');
+  if (offline && !target.accountId) {
+    assert(hexId(recorded.accountId), 'invalid-owner-state');
+    target.accountId = recorded.accountId;
+  }
   const selected = {...target,worker:recorded.worker};
   let state;
   try { state = await readOwnerState(statePath,selected); }
@@ -223,7 +233,7 @@ export async function readOwnerState(path, target) {
   assert(state?.version === 1 && state.kind === STATE_KIND && state.owned && typeof state.owned === 'object'
     && (state.owned.worker === null || ['pending','created'].includes(state.owned.worker?.status))
     && KINDS.every(kind => state.owned[kind] && typeof state.owned[kind] === 'object' && Object.values(state.owned[kind]).every(entry => ['pending','created'].includes(entry?.status))), 'invalid-owner-state');
-  assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string', 'invalid-owner-state');
+  assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string' && [undefined,null,'on','off'].includes(state.pendingUpload.importDoor), 'invalid-owner-state');
   // Declared secrets rer removed on purpose (the spent setup token): later plans omit them.
   // A change recorded by an older rer names one `binding`.
   if (typeof state.pendingSecret?.binding === 'string' && state.pendingSecret.bindings === undefined) { const {binding, ...rest} = state.pendingSecret; state.pendingSecret = {...rest, bindings:[binding]}; }
@@ -233,6 +243,8 @@ export async function readOwnerState(path, target) {
     && (pending.repeatVersionId === undefined || uuid(pending.repeatVersionId))
     && (pending.copy === undefined || /^[0-9a-f]{32}$/.test(pending.copy))
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name))), 'invalid-owner-state');
+  assert(state.mailOff === undefined || typeof state.mailOff === 'boolean', 'invalid-owner-state');
+  assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
   if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
@@ -292,17 +304,20 @@ export async function workerSettings(api, worker) {
   try { return await api.request(`/workers/scripts/${worker}/settings`); }
   catch (error) { if (error.status === 404) return null; throw error; }
 }
-/** The fingerprint an upload is about to write, read from its own metadata part. */
-async function uploadFingerprint(body) {
-  const metadata = JSON.parse(await body.get('metadata').text());
-  const fingerprint = deployedFingerprint(metadata);
-  assert(typeof fingerprint === 'string' && fingerprint, 'invalid-upload-metadata');
-  return fingerprint;
-}
 /** Record a secret change's outcome on the receipt: the Worker version it made, and whether
- * its secrets are now retired (a removed declared secret stays out of later plans). */
-export function recordSecretChange(state, current, {bindings, present}) {
-  state.receipt.provider = {versionId:current.versionId, deploymentId:current.deploymentId, etag:current.etag};
+ * its secrets are now retired (a removed declared secret stays out of later plans).
+ * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
+ * first-claim proof moves with it. Any other change leaves the proof on its own version. */
+export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor}, renewedClaim = false) {
+  if (bindings.includes(importDoor)) {
+    // Earlier pending changes did not save the public default restored by an unset.
+    const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
+    assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
+    recordChangedDoor(state.receipt, current, expected);
+  }
+  if (mailOff !== undefined) state.mailOff = mailOff;
+  if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
+  state.receipt.provider = deploymentIdentity(current);
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
   if (retired.size) state.retiredSecrets = [...retired].sort(); else delete state.retiredSecrets;
@@ -331,7 +346,7 @@ export function assertSettledReceipt(state) {
  * `deployCopy` when given and when it runs what the live version runs; one that does not is
  * never deployed and leaves the live Worker unchanged. Anything later is left to the identity
  * check, which refuses it. */
-export async function settlePendingSecret(api, worker, state, {preflight = false, observe, confirm, deployCopy, notice} = {}) {
+export async function settlePendingSecret(api, worker, state, {preflight = false, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
   if (!state.pendingSecret || !state.receipt) return false;
   const live = await activeWorker(api, worker);
   if (sameDeployment(live, state.receipt.provider)) {
@@ -370,8 +385,13 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (!priorNames || priorNames.length !== otherNames.length || !priorNames.every(name => otherNames.includes(name))) return false;
   if (confirm && !repeatVersionId) { await confirm(live); return false; }
   const start = copy ? await api.request(`/workers/scripts/${worker}/versions/${versionId}`).catch(error => { if (error.status === 404) return null; throw error; }) : null;
+  if (copy && (!keepsMailGrant(live.version, state.receipt) || !keepsOtherBindings(live.version, start, new Set(bindings)))) return false;
   const drift = start?.id === versionId ? settingsDrift(live.version, start) : [];
-  recordSecretChange(state, live, state.pendingSecret);
+  // A renewal seen only afterwards (a lost answer, a later run, a repeated PUT) is recorded
+  // as this record's version, but its first-claim proof stays behind: see renewedFirstClaim.
+  const renewedClaim = state.pendingSecret.renewFirstClaim === true && acknowledged && !repeatVersionId && !copy
+    && present && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField && await renewedFirstClaim(api, worker, state, live);
+  recordSecretChange(state, live, state.pendingSecret, renewedClaim);
   const other = drift.filter(key => key !== 'limits');
   if (drift.length) notice?.(`Worker ${worker}: recorded the secret copy rer made for ${bindings.join(', ')}; it does not carry the starting version's ${drift.join(', ')}.${drift.includes('limits') ? ' The next full rer deploy of this environment uploads the declared limits again.' : ''}${other.length ? ` Set ${other.join(', ')} again in Cloudflare if the Worker needs them.` : ''}`);
   return true;
@@ -391,12 +411,26 @@ export const sameDeployment = (a, b) => a?.versionId === b?.versionId && a?.depl
  * A native uploader (Wrangler) sets the same two: the fingerprint var and `--message rer-deploy:<fp>` (native-upload.mjs). */
 export const uploadMessage = fingerprint => `rer-deploy:${fingerprint}`;
 export const carriesUpload = (live, fingerprint) => typeof fingerprint === 'string' && deployedFingerprint(live?.settings) === fingerprint && live.version?.annotations?.['workers/message'] === uploadMessage(fingerprint);
+export function matchesPendingUpload(pending, live) {
+  return Boolean(live && pending && carriesUpload(live, pending.fingerprint)
+    && (!pending.firstClaim || pending.firstClaim.uploadVersionId === live.versionId)
+    && (pending.provider ? sameDeployment(live, pending.provider) : !sameDeployment(live, pending.previous)));
+}
 export const deploymentIdentity = live => ({versionId:live.versionId,deploymentId:live.deploymentId,etag:live.etag});
 /** Record an upload's intent just before it is sent: its fingerprint, and the live identity this
  * record verified as its own right before it (if any), so a retry still recognizes that Worker
- * when the upload never landed. */
+ * when the upload never landed. An upload over a live Worker keeps an unresolved first-owner
+ * proof beside its intent; a Worker that does not exist has nothing to inherit. */
 export function beginUpload(state, fingerprint, current) {
-  state.pendingUpload = {fingerprint,...(current ? {previous:deploymentIdentity(current)} : {})};
+  const held = current ? heldFirstClaim(state) : undefined;
+  state.pendingUpload = {fingerprint,...(current ? {previous:deploymentIdentity(current)} : {}),...(held ? {heldFirstClaim:held} : {})};
+}
+/** The receipt that replaces this record's keeps an unresolved first-owner proof on the version
+ * that proved it, so it can never pass for the new version's own. */
+export function keepFirstClaim(state, receipt) {
+  const held = heldFirstClaim(state);
+  if (held) receipt.firstClaim = held;
+  return receipt;
 }
 /** A completed receipt or the exact identity of an interrupted successful upload proves ownership.
  * An upload whose response or readback was lost is this deploy's own when the live version carries
@@ -404,7 +438,7 @@ export function beginUpload(state, fingerprint, current) {
 export async function checkWorkerIdentity(api, worker, state, save, {adoptSettings = false, notice} = {}) {
   const live = await activeWorker(api, worker);
   const pending = state.pendingUpload;
-  if (pending && !pending.provider && carriesUpload(live, pending.fingerprint)) {
+  if (pending && !pending.provider && matchesPendingUpload(pending, live)) {
     pending.provider = deploymentIdentity(live);
     state.owned.worker = {status:'created'}; await save();
     return live;
@@ -449,7 +483,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -460,10 +494,10 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
     Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   const state = await readOwnerState(statePath, target);
   const save = () => writeOwnerState(statePath, state);
@@ -471,12 +505,31 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
   if (state.pendingSecret) throw unsettledSecret(state);
+  const newMailChoice = !automaticMail && choosesMailProvider(plan, env, providerInput);
+  const checkMail = async live => {
+    const pendingMail = !newMailChoice && matchesPendingUpload(state.pendingUpload, live) ? confirmedPendingMail(state.pendingUpload, live) : undefined;
+    if (state.mailOff && (automaticMail || !providerInput && plan.send_email && !pendingMail)) throw new Error('explicit-mail-off');
+    checkDomainMailReplacement(live?.settings, plan, env, automaticMail, {receipt:state.receipt, pendingMail, version:live?.version, restoredDomain, providerInput});
+    return checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin:state.receipt?.origin ?? target.origin, fetch});
+  };
+  const firstClaim = await checkMail(priorWorker);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
-  let preparedSecrets;
-  const provision = async (current,secrets) => {
+  const pending = state.pendingUpload;
+  const authenticatedUpload = matchesPendingUpload(pending, priorWorker);
+  const reconstructingMail = pending && !newMailChoice && (restoredDomain || plan.send_email ||
+    pending.domainMail || pending.domainMail === undefined && authenticatedUpload);
+  if (reconstructingMail && !authenticatedUpload) throw uncertainMail();
+  const resumeOnly = reconstructingMail || firstClaim && Boolean(state.pendingUpload);
+  const repeatOnly = firstClaim && !state.pendingUpload;
+  if ((resumeOnly || repeatOnly) && create.length) throw uncertainMail();
+  let preparedSecrets, recordsProvider;
+  const provision = async (current,secrets,{requirePendingUpload} = {}) => {
     if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
+    // A plan that needs new resources is not the pending upload's own, so it cannot confirm that upload's switch.
+    if (requirePendingUpload && create.length) throw unconfirmedImportDoor();
     preparedSecrets = secrets;
+    recordsProvider = !automaticMail && providerInput && (plan.vars.MAIL_PROVIDER === providerInput || secrets.missing.includes('MAIL_PROVIDER'));
     // Record intent before each create so a failed or lost response can be inspected on retry.
     if (create.length) onProgress?.('Provisioning Cloudflare resources');
     for (const {kind,item} of create) {
@@ -502,23 +555,55 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
       await checkSavedResourceIdentities(api, state);
       const current = await checkOwnedWorker(api, plan.worker, state, save);
       if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
-      beginUpload(state, await uploadFingerprint(options.body), current); await save();
+      await checkMail(current);
+      if (recordsProvider && providerInput === 'none') state.mailOff = true;
+      const metadata = JSON.parse(await options.body.get('metadata').text());
+      const fingerprint = deployedFingerprint(metadata);
+      assert(typeof fingerprint === 'string' && fingerprint, 'invalid-upload-metadata');
+      beginUpload(state, fingerprint, current);
+      if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
+      state.pendingUpload.domainMail = domainMailConfig(plan);
+      state.pendingUpload.importDoor = uploadedDoor(metadata);
+      await save();
     }
     const result = await api.request(path, options);
     if (sending) {
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
+      if (state.pendingUpload.firstClaim) {
+        // Persist the version returned by this PUT before the first readback.
+        // Observing an identical build later cannot identify its opaque secrets.
+        const versionId = uploadVersionId(result);
+        assert(versionId, 'missing-first-upload-version');
+        state.pendingUpload.firstClaim.uploadVersionId = versionId;
+        await save();
+      }
       const active = await uploadedWorker({api,worker:plan.worker,upload:result,previous:priorWorker,fingerprint:state.pendingUpload.fingerprint,window:window.begin()});
       state.pendingUpload.provider = deploymentIdentity(active);
       state.owned.worker = {status:'created'}; await save();
     }
     return result;
   }};
-  const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload,
+  const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
     createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision,
-    onReceipt: async candidate => { if (candidate.changed || !state.receipt) { state.receipt = candidate; delete state.pendingUpload; delete state.pendingSecret; await save(); } },
+    onReceipt: async candidate => {
+      const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
+      const offChanged = state.mailOff !== decision;
+      if (offChanged) state.mailOff = decision;
+      if (candidate.changed || !state.receipt) {
+        const firstClaim = state.pendingUpload?.firstClaim;
+        if (firstClaim) {
+          assert(firstClaim.uploadVersionId === candidate.provider.versionId, 'first-upload-version-mismatch');
+          candidate.firstClaim = {...firstClaim, provider:candidate.provider};
+        } else keepFirstClaim(state, candidate);
+        state.receipt = candidate;
+        delete state.pendingUpload;
+        delete state.pendingSecret;
+        await save();
+      } else if (offChanged) await save();
+    },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;

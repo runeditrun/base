@@ -5,6 +5,7 @@ import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { importDoor, savedPairing, withSavedImportDoor } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { localSettingKeys } from './settings.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
 import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
@@ -18,7 +19,7 @@ import { savedSetupAnswers } from './setup-answers.mjs';
 // the value kept for this environment (deploy-secrets.mjs), else a fresh one
 // (`generated`; always fresh for the one-time setup token and --rotate-secret).
 // The owner kit sends a value only to a Worker that lacks that secret.
-export async function deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys = [], answerInput }) {
+export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput }) {
  const env = { ...process.env }, supplied = [];
  let values = {};
  if (options.envFile) {
@@ -69,7 +70,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  catch { throw invalid('Declare publicOriginSetting beside originVar and set it to an HTTPS origin (https://host[:port]), without credentials, path, query or fragment.'); }
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const absent = item => item && !env[item.environment]?.trim();
- const emailField = setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField;
+ const emailField = localSettingKeys({ setupManifest, adapter }).email;
  const email = secrets.find(item => item?.binding === emailField);
  if (absent(email) && settings) {
   const { readSettings } = await shared('adapter-settings.mjs');

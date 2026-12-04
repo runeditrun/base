@@ -40,7 +40,7 @@ export function operatorMail(env) {
   if (env.RER_DEMO === '1' || localDevelopmentEnabled(env)) {
     return createMailSender({ provider: 'development', mode: 'development' })
   }
-  if (!env.MAIL_PROVIDER || env.MAIL_PROVIDER === 'development') return undefined
+  if (!env.MAIL_PROVIDER || env.MAIL_PROVIDER === 'none' || env.MAIL_PROVIDER === 'development') return undefined
   if (env.MAIL_PROVIDER === 'rer') {
     return createOwnerRelaySender({ ownerEmail: env.OWNER_EMAIL, relayUrl: env.MAIL_RELAY_URL, apiKey: env.MAIL_API_KEY })
   }

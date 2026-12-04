@@ -1,3 +1,4 @@
+import { uncertainMail } from './pending-domain-mail.mjs';
 import { readinessWindow, readinessAPI } from './readiness-window.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
@@ -7,10 +8,10 @@ import { validateArtifact, publicAssetPaths } from './artifact.mjs';
 import { validateMigrations, migrate } from './migrations.mjs';
 import { reconcileResources, reconcileTriggers, checkCronOwnership } from './resources.mjs';
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
-import { renderConfig, bindingsFor, verifyBindings } from './render.mjs';
+import { renderConfig, bindingsFor, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { omittedPairingBindings } from './pairing-inputs.mjs';
-import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
+import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
+import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
@@ -20,21 +21,28 @@ import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
  * claim on bytes a reviewed rewrite replaced. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
-  plan = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
+  const door = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
+  plan = door.plan;
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);
   // Resolve missing secrets before resource writes. Existing opaque values are retained unchanged.
-  const secrets = await secretBindings(api,plan.worker,plan,env,Boolean(existing));
-  if (provision) await provision(existing,secrets);
-  const resources = await reconcileResources(api,plan,{create:createResources});
+  const resolved = planResolvedDoor(plan,await secretBindings(api,plan.worker,plan,env,Boolean(existing)));
+  plan = resolved.plan;
+  const secrets = resolved.secrets;
+  if (door.retainSecret) assert(secrets.names.includes(importDoor), 'binding-readback-mismatch');
+  const requirePendingUpload = door.checkPending && confirmPendingDoor(resolved, existing, pendingUpload, previousReceipt);
+  if (provision) await provision(existing,secrets,{requirePendingUpload});
+  const resources = await reconcileResources(api,plan,{create:createResources && !requirePendingUpload});
   const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
+  // The door stays open over an unrecorded pending switch only as that upload's own plan.
+  if (requirePendingUpload && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
   const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const bindings = bindingsFor(config,resources,plan);
   const namespaces = await durableNamespaces(api,plan);
@@ -49,8 +57,18 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (repeatOnly) assert(unchanged && previousReceipt?.fingerprint === fingerprint && previousReceipt?.provider?.versionId === existing?.versionId && previousReceipt?.provider?.etag === existing?.etag, 'repeat-deployment-drift');
   if (unchanged) {
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
-    verifyBindings(existing.settings.bindings,bindings);
+    verifyWorkerBindings(existing,bindings);
   }
+  // Owner mode already authenticated this pending version against its saved
+  // intent. Finish its routing/triggers/receipt instead of publishing it twice.
+  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !removesOldPairing
+    && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
+    && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
+  // A legacy record's fingerprint authenticates the recovered plan even if
+  // both provider endpoints omitted the same restriction. Never upload a guess.
+  if (requirePendingUpload && !resumedUpload) throw unconfirmedImportDoor();
+  if (resumeOnly && !resumedUpload) throw uncertainMail();
+  if (resumedUpload) verifyWorkerBindings(existing,bindings);
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.
   for (const item of plan.d1) {
@@ -64,20 +82,15 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     migrations.push({binding:item.binding,...result});
   }
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
-  // Owner mode already authenticated this pending version against its saved
-  // intent. Finish its routing/triggers/receipt instead of publishing it twice.
-  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !removesOldPairing
-    && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
-    && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');
   if (!unchanged && !resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint});
   // The uploaded version's readback has its own bound from the end of the upload.
   const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window:window.begin()}); assert(published,'missing-deployed-worker');
   if (plan.limits?.cpu_ms !== undefined) assert(published.settings.limits?.cpu_ms === plan.limits.cpu_ms, 'worker-cpu-limit-readback-mismatch');
-  const verifyDeploymentBindings = ({settings}) => {
-    verifyBindings(settings.bindings,bindings);
-    assert(!omittedPairingBindings(plan.vars,settings.bindings.map(({name}) => name)).length,'stale-pairing-binding-readback');
+  const verifyDeploymentBindings = worker => {
+    verifyWorkerBindings(worker,bindings);
+    assert(!omittedPairingBindings(plan.vars,worker.settings.bindings.map(({name}) => name)).length,'stale-pairing-binding-readback');
   };
   verifyDeploymentBindings(published);
   verifyScheduledHandler(published,plan);
@@ -98,6 +111,9 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const receipt = {version:1,accountId:api.accountId,worker:plan.worker,origin,source:artifact.source,run:artifact.run,artifactSha256,configSha256:hash(config),fingerprint,config,resources,
     durableObjects:await durableNamespaces(api,plan,{requireAll:true}),secrets:plan.secrets.map(x => x.binding),migrations,
     provider:{versionId:active.versionId,deploymentId:active.deploymentId,etag:active.etag},changed:!unchanged};
+  if (!Object.hasOwn(config.vars, importDoor) && (receipt.secrets.includes(importDoor) || secrets.names.includes(importDoor))) {
+    receipt.importDoor = secrets.names.includes(importDoor) || secrets.bindings.some(row => row.name === importDoor) ? 'secret_text' : 'absent';
+  }
   if (onReceipt) await onReceipt(receipt);
   // One built file proves the Worker hands static assets to the browser (assets run behind it).
   const asset = publicAssetPaths(artifact.assets.map(x => x.path))[0];

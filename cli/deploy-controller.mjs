@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ownerDeploy } from './deploy.mjs';
+import { DOMAIN_MAIL_INPUT, ownerDeploy } from './deploy.mjs';
 
 // Released pins predate an identity marker. Compare the actual callback with
 // one made by the checkout's own exported factory. Function metadata is also
@@ -18,9 +18,9 @@ export async function pinnedOwnerController(root, deploy) {
  const pinned = await import(pathToFileURL(entry));
  if (typeof pinned.ownerDeploy !== 'function' || pinned.ownerDeploy === ownerDeploy) return false;
  const source = fn => Function.prototype.toString.call(fn);
- // A second installation of the current controller can run its own deploy,
- // including its usual Business mail behavior.
- if (source(pinned.ownerDeploy) === source(ownerDeploy)) return false;
+ // The mail-input parser is imported by the uploader. Identical factory text
+ // alone does not establish that the installed kit understands this input.
+ if (pinned.DOMAIN_MAIL_INPUT === DOMAIN_MAIL_INPUT) return false;
  const original = pinned.ownerDeploy(deploy.declaration, {});
  return source(deploy) === source(original);
 }

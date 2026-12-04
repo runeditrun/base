@@ -1,4 +1,8 @@
+import { checkFirstRestrictedClaim } from './fixtures/first-restricted-claim.mjs';
 import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
+import { checkGrantReadback, checkPendingGrantRecovery } from './fixtures/domain-mail-custody.mjs';
+import { checkDefaultDoor, checkLegacyDoor, checkChangedDoor } from './fixtures/default-import-door.mjs';
+import { checkPinnedDomainMail } from './fixtures/pinned-domain-mail.mjs';
 import { checkSelectedDeploy } from './fixtures/selected-deploy.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import test from 'node:test';
@@ -12,7 +16,7 @@ import { applyCompany } from './company-setup.mjs';
 import { withDefaults } from './company.mjs';
 
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
- const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],secrets:[
+ const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],d1:[{binding:'DB'}],secrets:[
   {binding:'MAIL_FROM',environment:'PRODUCT_MAIL_FROM',optional:true},
   {binding:'SENDGRID_API_KEY',environment:'PRODUCT_MAIL_KEY',optional:true},
  ]});
@@ -162,14 +166,23 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 
  // Deploy a mail.domain answer over the old sender. The same upload selects the new provider
  // and carries the restrictions exactly as given; no key for Cloudflare is supplied.
- const senders = [productionSender, other], recipients = ['owner@workspace.example'];
+ const senders = [productionSender, other], recipients = ['owner@workspace.example', 'recorder@workspace.example'];
+ const db = f.provider.state.databases[0].db;
+ db.exec("CREATE TABLE oa_operators(id TEXT, role TEXT, status TEXT, email TEXT, created_at INTEGER); CREATE TABLE oa_bootstrap(claim_id TEXT)");
+ db.prepare("INSERT INTO oa_operators VALUES('owner','owner','active',?,1)").run(recipients[0]);
+ db.exec("INSERT INTO oa_bootstrap VALUES('owner')");
  const domain = {...declaration, vars:{MAIL_PROVIDER:'cloudflare', MAIL_FROM:senders[0]},
   send_email:[{name:'EMAIL', allowed_sender_addresses:senders, allowed_destination_addresses:recipients}]};
  await writeFile(declarationPath,JSON.stringify({...domain,vars:{...domain.vars, MAIL_FROM:'outside@workspace.example'}}));
  assert.match(said(await run()),/sender allowed by the EMAIL binding/);
  assert.equal(f.provider.state.writes.length,writes);
- await writeFile(declarationPath,JSON.stringify(domain));
- execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Configure domain mail'],{cwd:f.root});
+ await writeFile(declarationPath,JSON.stringify(declaration));
+ const domainInput = binding => `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${senders[0]}\nMAIL_SEND_EMAIL=${JSON.stringify(binding)}\n`;
+ await writeFile(envFile,domainInput([{...domain.send_email[0], allowed_sender_addresses:[other]}]));
+ assert.match(said(await run()),/sender allowed by the EMAIL binding/);
+ assert.equal(f.provider.state.writes.length,writes);
+ await writeFile(envFile,domainInput(domain.send_email));
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Use the deployment configuration without embedded mail settings'],{cwd:f.root});
  assert.ok(f.provider.state.secrets.some(secret=>secret.name==='MAIL_FROM'),'the relay-era Worker holds MAIL_FROM as a secret');
  const keyless=await run();
  assert.equal(keyless.code,0,JSON.stringify(keyless.events));
@@ -179,6 +192,23 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.deepEqual(live.find(binding=>binding.name==='MAIL_PROVIDER'),{type:'plain_text',name:'MAIL_PROVIDER',text:'cloudflare'});
  assert.deepEqual(live.find(binding=>binding.name==='MAIL_FROM'),{type:'plain_text',name:'MAIL_FROM',text:senders[0]});
  assert.ok(!live.some(binding=>binding.name==='MAIL_API_KEY'));
+ await writeFile(declarationPath,JSON.stringify(domain));
+ await writeFile(envFile,'');
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qam','Keep an existing domain mail declaration'],{cwd:f.root});
+ assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
+ const lastPlan = () => output.join('').trim().split('\n').map(JSON.parse).findLast(event => event.event === 'result').plan;
+ await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
+ await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
+ await t.test('a legacy first upload keeps its switch and independent health requires both reads', checkLegacyDoor);
+ await t.test('a legacy first upload with no declared import switch needs an explicit recovery', t => checkLegacyDoor(t, {r2:[]}));
+ await t.test('a grouped explicit switch change and reset keep health on the active version', checkChangedDoor);
+ await t.test('credentials-only retry recovers the complete pending grant', checkPendingGrantRecovery);
+ for (const operation of ['deploy','health']) {
+  await t.test(operation + ' refuses conflicting EMAIL readbacks', t => checkGrantReadback(t, operation));
+  for (const observed of ['missing','on']) await t.test(operation + ' requires serving import-off with readback ' + observed, t => checkGrantReadback(t, operation, observed));
+  await t.test(operation + ' reads a public default import switch back from settings and the serving version', t => checkDefaultDoor(t, operation));
+ }
+
 });
 
 // Public commands on the real exported seed. Deliberately dirty source stops a
@@ -398,12 +428,28 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'production.env'),relayInputs+'MAIL_RELAY_URL=https://mail.example.test/api/managed-mail/send\n');
  assert.match(error(await seed.run(['deploy','--env-file','production.env'],4)).message,/not committed/);
  await writeFile(join(seed.root,'production.env'),'MAIL_API_KEY=test-only-mail-credential\n');
- // Auth SSO remains an independent way to satisfy the preflight; the existing
- // dependency-link flow owns approval before any real deployment can proceed.
+ // The exported owner's mapped deploy input must be reachable through the supplied grant.
+ const domainOwner = 'owner@workspace.example', recorder = 'recorder@workspace.example';
+ const scoped = JSON.parse(originalDeclaration);
+ scoped.secrets.find(item => item.binding === 'OWNER_EMAIL').environment = 'COMPANY_OWNER';
+ const scopedMail = async (destinations, owner = domainOwner) => {
+  const binding = {name:'EMAIL', allowed_sender_addresses:[productionSender], ...(destinations && {allowed_destination_addresses:destinations})};
+  await writeFile(join(seed.root,'domain.env'), `MAIL_PROVIDER=cloudflare\nMAIL_FROM=${productionSender}\nMAIL_SEND_EMAIL=${JSON.stringify([binding])}\nCOMPANY_OWNER=${owner}\n`, {mode:0o600});
+  return error(await seed.run(['deploy','--env-file','domain.env'],4)).message;
+ };
+ await writeFile(declarationPath,JSON.stringify(scoped));
+ assert.match(await scopedMail([recorder]), /allowed_destination_addresses.*OWNER_EMAIL/);
+ assert.match(await scopedMail([recorder], ''), /allowed_destination_addresses.*OWNER_EMAIL/);
+ assert.match(await scopedMail([recorder,domainOwner],domainOwner.toUpperCase()), /not committed/);
+ assert.match(await scopedMail(undefined), /not committed/);
+ scoped.vars.IDENTITY_PROVIDER = 'https://auth.example.test';
+ await writeFile(declarationPath,JSON.stringify(scoped));
+ assert.match(await scopedMail([recorder]), /link approval/, 'an issuer alone cannot replace owner mail');
+ // An unapproved issuer alone cannot satisfy the sign-in preflight.
  const sso=JSON.parse(originalDeclaration);sso.vars={AUTH_LOCAL:'false',IDENTITY_PROVIDER:'https://auth.example.test'};
  sso.secrets=sso.secrets.filter(item=>!item.binding.startsWith('MAIL_'));
  await writeFile(declarationPath,JSON.stringify(sso));
- assert.match(error(await seed.run(['deploy'],4)).message,/not committed/);
+ assert.match(error(await seed.run(['deploy'],4)).message,/link approval/);
  sso.vars.IDENTITY_PROVIDER='http://auth.example.test';
  await writeFile(declarationPath,JSON.stringify(sso));
  assert.match(error(await seed.run(['deploy'],4)).message,/Production sign-in is not configured/);

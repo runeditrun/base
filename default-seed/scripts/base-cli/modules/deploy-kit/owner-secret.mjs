@@ -1,3 +1,4 @@
+import { readImportDoor } from './import-door-receipt.mjs';
 import { pause } from './cancellation.mjs';
 import { randomBytes } from 'node:crypto';
 import { assert, identifier } from './validation.mjs';
@@ -6,8 +7,10 @@ import { secretNames, validSecretNames } from './owner-secret-names.mjs';
 import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
-import { uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { keepsMailGrant, uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
+import { claimedOwnerEmail } from './owner-signin.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
  * new Worker version, then record that version in the state file, so the next deploy
@@ -22,7 +25,7 @@ import { importDoor, importDoorValue } from './pairing-inputs.mjs';
  * deployment is still live. An ambiguous one-secret rotation
  * re-PUTs the value before accepting its successor as proof of the rotation.
  * A removed declared secret is retired: later plans omit it until it is set again. */
-export async function ownerSecret({api: provider, target, statePath, changes, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
+export async function ownerSecret({api: provider, target, statePath, changes, renewFirstClaim = false, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
   // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
   // writing a Turnstile widget's secret: rer records it as pending first and adopts the immediate successor as its own.
@@ -48,13 +51,27 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
     if (!live) throw refuse('owned-resource-missing', 'worker', target.worker);
     if (!sameDeployment(live, state.receipt.provider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
     if (state.pendingSecret) throw unsettledSecret(state);
+    if (automaticMail && state.mailOff) throw new Error('explicit-mail-off');
     const path = `/workers/scripts/${target.worker}/secrets`;
     const names = secretNames(await api.request(path));
     assert(names, 'invalid-secret-list');
     // Removing secrets the Worker does not hold changes nothing; the rest of a removal still runs.
     const writes = present ? changes : changes.filter(change => names.includes(change.binding));
-    const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined);
-    state.pendingSecret = {bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
+    const door = changes.find(change => change.binding === importDoor);
+    const currentDoor = door && readImportDoor(live.version.resources.bindings);
+    const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined) || present && ['on','off'].includes(currentDoor);
+    if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
+    const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
+    let renewing = renewFirstClaim && present && !delegated && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField;
+    // A proof already left behind cannot be renewed: stop before the token is written. Only an
+    // owner the auth D1 already holds needs none, because bootstrap can then only keep that owner.
+    if (renewing && strandedFirstClaim(state)) {
+      if (!await claimedOwnerEmail(api, state, live)) throw unverifiedFirstClaim();
+      renewing = false;
+    }
+    state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
+    if (door) state.pendingSecret.importDoor = present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
+    if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false;
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
@@ -81,10 +98,13 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
         try {
           if (await settlePendingSecret(api, target.worker, state, {
             notice,
+            // Only this run's answered PUT vouches for the version that follows it.
+            acknowledged: !failure,
             observe: current => { unchanged = sameDeployment(current, state.receipt.provider); },
             // A copy whose upload or deployment answer was lost is deployed here once it is found.
             ...(copy ? {deployCopy} : {}),
-            ...(failure && present && existed && !copy && !delegated ? {confirm: async current => {
+            // A renewal that was not answered is refused below: it is not written a second time.
+            ...(failure && present && existed && !copy && !delegated && !renewing ? {confirm: async current => {
               confirming = true;
               state.pendingSecret.repeatVersionId = current.versionId;
               await writeOwnerState(statePath, state);
@@ -113,6 +133,8 @@ export async function ownerSecret({api: provider, target, statePath, changes, fe
     // erase the applied mutation or cause the next command to reject our version.
     state.receipt.health = {ok:false,versionId:result.versionId};
     await writeOwnerState(statePath, state);
+    // The token changed but the proof could not follow it: the caller must not claim with it.
+    if (renewing && strandedFirstClaim(state)) throw unverifiedFirstClaim();
     try {
       if (state.receipt.origin) await waitHealth({
         origin:state.receipt.origin, receipt:state.receipt, versionId:result.versionId, request:fetch,

@@ -45,7 +45,7 @@ export async function claimHostedOwner({ hook, setupManifest, declaration, deplo
  if (!token) {
   token = randomBytes(32).toString('hex'); addSecret(token);
   // The secret controller confirms readiness of the full new version identity.
-  await secret(['--set', tokenKey], { ...env, [item.environment]: token });
+  await secret(['--set', tokenKey], { ...env, [item.environment]: token }, {renewFirstClaim:true});
  }
  const linked = await beforeClaim?.(token);
  if (claim?.mode === 'idp') {

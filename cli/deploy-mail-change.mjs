@@ -26,10 +26,13 @@ export function mailSwitch(declaration) {
 }
 
 /** The sentence a mail-off deploy ends with: the exact commands that turn mail on for this declaration. */
-export function mailOnLater({ relay, own } = {}, environment = 'production') {
+export function mailOnLater({ relay, own } = {}, environment = 'production', explicitOff = false) {
  const deploy = `${rerInvocation()} deploy --environment ${environment}`;
  const lines = [];
- if (relay) lines.push(`for Run Edit Run's relay (mail to the Business owner only, no key or DNS of your own), run ${deploy} from a computer connected to the Business with no MAIL_ settings in the environment or --env-file: it asks the Business for this tool's sender and switches MAIL_PROVIDER from none in one new version. An agent that asked \`${rerInvocation()} business call mail.sender\` itself puts the answer's MAIL_PROVIDER, MAIL_FROM, MAIL_RELAY_URL and MAIL_API_KEY in an owned 0600 env file and runs ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then deletes the file.`);
+ if (relay) {
+  if (!explicitOff) lines.push(`from a computer connected to the Business, run ${deploy} with no MAIL_ settings to request a relay sender.`);
+  lines.push(`for Run Edit Run's owner-only relay, put the answer from \`${rerInvocation()} business call mail.sender\` in an owned 0600 env file, run ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then delete the file.`);
+ }
  if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
  if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
  return `Turn mail on later: ${lines.join(' Or ')}`;

@@ -48,8 +48,8 @@ async function businessSender({ root, declaration, declarationPath, env, options
  // Without Cloudflare access nothing is deployed: the deploy's own checks name what is missing.
  if (cloudflareCredentials.some(key => !present(env[key]))) return;
  const environment = options.environment ?? 'production', state = await hookState(root, environment);
- const { origin, exists, liveSecrets } = await owner(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys });
- if (firstDeployOnly && exists) return;
+ const { origin, exists, liveSecrets, keepMail } = await owner(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys, checkMail: true });
+ if (keepMail || firstDeployOnly && exists) return;
  // Mail the person set up in their own provider (held native credentials, declared or not) is theirs: rer leaves it.
  const own = [...CHOSEN, ...await credentialNames?.() ?? []].filter(key => !RELAY.includes(key));
  if (own.some(key => liveSecrets.includes(key))) return;
