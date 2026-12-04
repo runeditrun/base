@@ -131,11 +131,11 @@ export async function historicalTargets(request: DoorRequest, snapshot: Readonly
   // Seek only versions with native targets. A newer version can clear a
   // target, so the winner check includes every newer version of that key.
   const selected=view.live!==null
-    ? sql(`${recordChain} SELECT r.body FROM chain c JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
+    ? sql(`${recordChain} SELECT r.body FROM chain c CROSS JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
       WHERE EXISTS(SELECT 1 FROM ik_door_live_records l WHERE l.installation_id=? AND l.namespace=? AND l.plan_id=c.id AND l.record_key=r.record_key)`,
       snapshot.id,...scope,...scope)
-    : sql(`${recordChain} SELECT r.body FROM chain c JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
-      WHERE NOT EXISTS(SELECT 1 FROM chain newer JOIN ik_door_records n ON n.plan_id=newer.id AND n.record_key=r.record_key
+    : sql(`${recordChain} SELECT r.body FROM chain c CROSS JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
+      WHERE NOT EXISTS(SELECT 1 FROM chain newer CROSS JOIN ik_door_records n ON n.plan_id=newer.id AND n.record_key=r.record_key
         WHERE newer.rank<c.rank)`,snapshot.id,...scope);
   const query=sql(`SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
     FROM (${selected.sql} AND CASE WHEN json_valid(r.body) THEN json_array_length(r.body,'$.targets')>0 END) selected

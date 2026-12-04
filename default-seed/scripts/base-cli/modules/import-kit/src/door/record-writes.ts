@@ -53,7 +53,7 @@ export function restoreRecordHead(request:DoorRequest,id:string|null,undone?:str
   // their previous winners from authenticated rows, including legacy layers
   // whose writer never stored previous pointers.
   const versions=undone ? `SELECT r.plan_id,r.record_key,r.ordinal,${depth} AS seq FROM ik_door_records changed
-    CROSS JOIN chain c JOIN ik_door_records r ON r.plan_id=c.id AND r.record_key=changed.record_key WHERE changed.plan_id=?` : storedVersions;
+    CROSS JOIN chain c CROSS JOIN ik_door_records r ON r.plan_id=c.id AND r.record_key=changed.record_key WHERE changed.plan_id=?` : storedVersions;
   return [
     sql(`DELETE FROM ik_door_live_records WHERE ${scope}`+(undone?' AND plan_id=?':''),...args,...undone?[undone]:[]),
     ...(id ? [assertion(certifiedChain(request,id)),
