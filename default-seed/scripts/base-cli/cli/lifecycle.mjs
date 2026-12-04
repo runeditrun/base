@@ -2,7 +2,7 @@ import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
 import { linkDependencies } from './dependencies.mjs';
-import { savedSetupAnswers } from './setup-answers.mjs';
+import { deployDependencyInputs } from './deploy-signin-inputs.mjs';
 import { localDefaultsVariable } from './setup-input.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -176,7 +176,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (['export', 'import'].includes(options.verb)) return await transfer(project, options, signal, { store, operationToken: operation.token });
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
-   const link = async (origin, appSetupToken, signin) => linkDependencies({project,input:project.setupSeed ? { ...await savedSetupAnswers(project, project.setupSeed.model), ...answerInput?.answers } : undefined,origin,store,signal,appSetupToken,signin});
+   const link = async (origin, appSetupToken, signin, declaration, env) => linkDependencies({project, input:await deployDependencyInputs(project, answerInput, declaration, env), origin,store,signal,appSetupToken,signin});
    return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, brand, answerInput });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;

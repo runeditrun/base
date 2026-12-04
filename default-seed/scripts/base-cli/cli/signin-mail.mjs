@@ -1,25 +1,29 @@
-import { rerInvocation } from './shared.mjs';
+import { rerInvocation, shared } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment } from './deploy-inputs.mjs';
+import { ownerMailboxInput } from './deploy-signin-inputs.mjs';
 import { deployedTarget } from './deployed-target.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { mailOffSignInCommand } from './production-mail.mjs';
 
 // The sign-in mail door Base's operator-auth serves. A seed with another door names
-// its path in the adapter as signInMailPath; the request is always JSON {email}.
-const DEFAULT_PATH = '/auth/magic-link';
+// its path in the adapter as ownerSignInMailPath; the request is always JSON {email}.
+const DEFAULT_PATH = '/auth/owner-magic-link';
 
 // rer signin --mail: ask the deployed tool, through its own sign-in door, for the
 // owner's sign-in mail, as the owner's browser on that tool would, and print the
 // tool's answer. rer sends no mail and holds no mail credential; the tool decides.
 export async function signinMailCommand(project, options, out, { fetch = globalThis.fetch } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin --mail needs a seed with an owner-account deploy declaration.`);
- const { root, adapter, setupManifest } = project, environment = options.environment ?? 'production';
+ const { root, adapter } = project, environment = options.environment ?? 'production';
  const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
- const door = mailDoor(adapter.signInMailPath);
+ const door = mailDoor(adapter.ownerSignInMailPath);
+ if (new URL(door, 'https://signin.invalid').pathname === '/auth/magic-link' || door === adapter.signInMailPath && door !== DEFAULT_PATH)
+  throw invalid('Declare a dedicated owner-only mail endpoint as ownerSignInMailPath. The ordinary magic-link endpoint accepts member requests.');
  const { value: declaration } = await declarationFor(root, adapter, options);
  const { origin } = await deployedTarget(root, options, declaration, environment, 'signin --mail');
+ const setupManifest = project.setupManifest ?? (adapter.setup ? (await (await shared('setup-manifest.mjs')).loadInstallerSeed(root, adapter)).manifest : undefined);
  const email = await ownerEmail(root, options, declaration, setupManifest, adapter, again);
  const url = new URL(door, origin);
  if (!options.json) out.human(`Asking ${origin} for the owner's sign-in mail to ${email} (POST ${door}).`);
@@ -43,7 +47,7 @@ export async function signinMailCommand(project, options, out, { fetch = globalT
 }
 
 function mailDoor(path = DEFAULT_PATH) {
- if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[?#\\\s\u0000-\u001f\u007f-\u009f]/u.test(path)) throw invalid(`The adapter signInMailPath must be a same-origin path such as /auth/magic-link. Correct the seed declaration, then run ${rerInvocation()} signin --mail again.`);
+ if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[?#\\\s\u0000-\u001f\u007f-\u009f]/u.test(path)) throw invalid(`The adapter ownerSignInMailPath must be a same-origin path such as /auth/owner-magic-link. Correct the seed declaration, then run ${rerInvocation()} signin --mail again.`);
  return path;
 }
 
@@ -52,11 +56,10 @@ function mailDoor(path = DEFAULT_PATH) {
 // the environment or an --env-file, and for an owner-claim field the checkout's
 // saved owner setting. Normalized as the tool's own sign-in normalizes it.
 async function ownerEmail(root, options, declaration, setupManifest, adapter, again) {
- const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
- const binding = setupManifest?.steps?.find(step => step.type === 'owner-claim')?.emailField ?? adapter.input?.names?.email ?? 'OWNER_EMAIL';
- const name = (Array.isArray(declaration.secrets) ? declaration.secrets : []).find(item => item?.binding === binding)?.environment ?? binding;
- if (!env[name]?.trim()) throw missing(`${rerInvocation()} signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
- try { return normalizeEmail(env[name]); }
+ const { env } = await deployEnvironment({ root, options: { ...options, dryRun: true }, declaration, setupManifest, adapter, settings: adapter.hooks?.secrets ?? adapter.settings, localOnlyKeys: adapter.localOnlyKeys ?? [] });
+ const { name, email: address } = ownerMailboxInput({ setupManifest, adapter }, declaration, env);
+ if (!address?.trim()) throw missing(`${rerInvocation()} signin --mail asks for ${name}'s sign-in mail: set ${name} in the environment or an --env-file (the one that deployed this environment), then run ${again}.`);
+ try { return normalizeEmail(address); }
  catch { throw invalid(`${name} is not a mailbox address. Correct it, then run ${again}.`); }
 }
 

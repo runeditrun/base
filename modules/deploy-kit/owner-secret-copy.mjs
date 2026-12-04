@@ -32,13 +32,27 @@ function liveSettings(live) {
     ...(Object.keys(placement).length ? {placement} : {})};
 }
 
+// A copy must preserve the complete restricted grant last confirmed by the owner deploy.
+export function keepsMailGrant(version, receipt) {
+  const rows = version?.resources?.bindings?.filter(row => row.name === 'EMAIL' && row.type === 'send_email');
+  const expected = receipt.config?.send_email?.map(grant => ({...grant, type:'send_email'})) ?? [];
+  return Array.isArray(rows) && stable(rows) === stable(expected);
+}
+
 const others = (version, named) => {
   const bindings = version?.resources?.bindings;
-  return Array.isArray(bindings) ? stable(bindings.filter(row => !named.has(row.name)).map(({name, type}) => ({name, type})).sort((a,b) => a.name.localeCompare(b.name))) : null;
+  return Array.isArray(bindings) ? stable(bindings.filter(row => row.type === 'send_email' || !named.has(row.name))
+    .map(row => row.type === 'send_email' ? row : {name:row.name, type:row.type})
+    .sort((a,b) => a.name.localeCompare(b.name))) : null;
 };
+export function keepsOtherBindings(copy, live, named) {
+  const observed = others(copy, named);
+  return observed !== null && observed === others(live, named);
+}
+
 /** A copy runs what `live` (a version) runs: the same version settings and every binding it does not name. */
 export const keepsLive = (copy, live, named) => stable(copy?.resources?.script_runtime ?? null) === stable(live?.resources?.script_runtime ?? null)
-  && others(copy, named) !== null && others(copy, named) === others(live, named);
+  && keepsOtherBindings(copy, live, named);
 
 /** The version settings a copy runs with that differ from its starting version's (empty when none). */
 export function settingsDrift(copy, start) {
@@ -86,5 +100,5 @@ export async function undeployedCopy(api, worker, {pendingSecret, receipt}, vers
   if (!pendingSecret.copy || versions[1]?.id !== receipt.provider.versionId || !uuid(versions[0]?.id)) return null;
   const copy = await api.request(`/workers/scripts/${worker}/versions/${versions[0].id}`);
   if (copy?.id !== versions[0].id || copy.annotations?.['workers/message'] !== copyMessage(pendingSecret.copy)) return null;
-  return {id:copy.id, keeps:keepsLive(copy, live.version, new Set(pendingSecret.bindings))};
+  return {id:copy.id, keeps:keepsMailGrant(copy, receipt) && keepsLive(copy, live.version, new Set(pendingSecret.bindings))};
 }
