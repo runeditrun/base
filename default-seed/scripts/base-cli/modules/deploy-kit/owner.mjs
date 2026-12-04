@@ -229,9 +229,19 @@ function emptyState(target) {
     owned:{worker:null,d1:{},r2:{},kv:{},queues:{}},receipt:null};
 }
 export async function readOwnerState(path, target) {
-  let bytes;
-  try { bytes = await regularBytes(path, 4 * 1024 * 1024); }
+  let state;
+  try { state = await readRecordedOwnerState(path); }
   catch (error) { if (error.code === 'ENOENT') return emptyState(target); throw error; }
+  if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
+    const error = new Error('owner-state-target-mismatch');
+    error.ownerTargetMismatch = {recordedWorker:state.worker,requestedWorker:target.worker};
+    throw error;
+  }
+  return state;
+}
+// Read the recorded inventory even when the caller still needs account credentials.
+export async function readRecordedOwnerState(path) {
+  const bytes = await regularBytes(path, 4 * 1024 * 1024);
   let state; try { state = JSON.parse(bytes); } catch { throw new Error('invalid-owner-state'); }
   assert(state?.version === 1 && state.kind === STATE_KIND && state.owned && typeof state.owned === 'object'
     && (state.owned.worker === null || ['pending','created'].includes(state.owned.worker?.status))
@@ -248,11 +258,6 @@ export async function readOwnerState(path, target) {
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name))), 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
-  if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
-    const error = new Error('owner-state-target-mismatch');
-    error.ownerTargetMismatch = {recordedWorker:state.worker,requestedWorker:target.worker};
-    throw error;
-  }
   return state;
 }
 export async function writeOwnerState(path, state) {
@@ -453,10 +458,10 @@ export async function checkOwnedWorker(api, worker, state, save, options) {
 
 /** One deploy per state file. A killed writer's lock is reclaimed only after
  * its PID/start identity is dead, using the local operation's exclusive takeover. */
-export async function withStateLock(path, run) {
+export async function withStateLock(path, run, {reclaimStale = true} = {}) {
   await mkdir(dirname(path),{recursive:true,mode:0o700});
   const { fileOperation } = await shared('local/operation.mjs');
-  const lock = await fileOperation(`${path}.lock`, undefined, () => new Error('owner-state-locked'));
+  const lock = await fileOperation(`${path}.lock`, undefined, () => new Error('owner-state-locked'), {reclaimStale});
   try { return await run(); } finally { await lock.release(); }
 }
 

@@ -23,7 +23,7 @@ export async function deploymentRecord(root, options) {
   const signin = options.verb === 'signin';
   throw new RerError(signin ? 'safety_refusal' : 'command_failed', `No deployment of the ${environment} environment in this checkout. ${held}`, signin ? 4 : 1, { environment, availableDeployments });
  }
- return state;
+ return state ?? recordPath(environment);
 }
 
 // The deployments this checkout holds: each environment with its owner-state record.

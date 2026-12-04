@@ -27,7 +27,7 @@ import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
-import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
+import { cloudflareCredentials, missingCredentialsMessage, removalPermissions } from './deploy-needs.mjs';
 import { keptSecrets, keepSecrets, forgetSecrets } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
@@ -57,7 +57,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
-  if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
+  const inventoryOnly = options.remove && options.dryRun;
+  if (options.dryRun && !inventoryOnly && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
   let production, ownerInput, signIn, mailOff, sender, businessConnection, relayMail = {};
   if (!change.length) {
    const replacements = {
@@ -109,12 +110,17 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+  const { env, supplied, generated, reused, rotated } = await deployEnvironment(inventoryOnly
+   ? { root, options, declaration: {}, localOnlyKeys }
+   : { root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
   Object.assign(env, relayMail);
   declaration = withMailInputs(declaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
-  if ((!options.dryRun || options.remove) && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {signIn, removalPreview: options.remove && options.dryRun}));
+  if ((!options.dryRun || options.remove) && cloudflareCredentials.some(name => !env[name]?.trim())) {
+   const inventoryPermissions = inventoryOnly ? await removalPermissions(await contained(root, recordedState)) : undefined;
+   throw missing(missingCredentialsMessage(declaration, env, {signIn, inventoryPermissions}));
+  }
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
   const crons = change.length ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
@@ -291,7 +297,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (step === 'remove-plan') {
   const cause = deployDiagnostic(error, redact);
   const detail = providerFailure(error, redact);
-  return redact(`Removal preview stopped (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} Check the deployment record and Cloudflare access, then run ${retry} again.`);
+  return redact(`Removal preview could not verify the complete inventory (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} Check the deployment record and Cloudflare access, then run ${retry} again.`);
  }
  if (step === 'remove') {
   const remaining = error.remaining;

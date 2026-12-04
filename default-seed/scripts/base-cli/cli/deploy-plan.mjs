@@ -63,6 +63,10 @@ export function removalPlanLines(resources) {
   worker: 'Worker', d1: 'D1 database', r2: 'R2 bucket and its contents', kv: 'KV namespace',
   queues: 'Queue', cron: 'Cron Trigger', 'queue-consumer': 'Queue consumer', 'durable-object': 'Durable Object namespace',
  };
- const entries = resources.map(({ kind, name, id }) => `  ${labels[kind]}: ${name}${id ? ` (${id})` : ''}`);
- return ['Would remove from Cloudflare (no changes made):', ...(entries.length ? entries : ['  No recorded resources are still present.'])];
+ const notes = {
+  residual: ' — still listed while the recorded Worker is absent. Deletion is unconfirmed.',
+  'pending-create': ' — confirmed empty. The original create response is missing.',
+ };
+ const entries = resources.map(({ kind, name, id, status }) => `  ${labels[kind]}: ${name}${id ? ` (${id})` : ''}${notes[status] ?? ''}`);
+ return ['Cloudflare removal inventory (no changes made):', ...(entries.length ? entries : ['  No recorded resources are still present.'])];
 }

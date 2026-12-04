@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {shared} from './shared.mjs';
-import {checkoutArgs} from './parse.mjs';
+import {checkoutArgs,removalPreview} from './parse.mjs';
 import {RerError} from './errors.mjs';
 
 // Admit the complete bounded workflow before it can acquire checkout custody. rer size's installs queue as verify does.
@@ -45,7 +45,7 @@ export async function boundedCommand(project,options,argv,out){
    },
    cleanup:async child=>{
     await store.stop(child);
-    if(project.profile==='first-party'){
+    if(project.profile==='first-party' && !removalPreview(options)){
      const {recoverInterrupted}=await shared('local/recovery.mjs');
      // Another live workflow owns its private originals until it releases the lock.
      const held = await recoverInterrupted(project.root, undefined, { wait: false }).catch(error => {
