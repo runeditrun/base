@@ -22,7 +22,7 @@ export async function requireDeploySetup(project) {
   throw invalid('commandAdapter.deploySetupAnswers must list distinct nonsecret setup manifest field names.');
  const saved = await savedSetupAnswers(project, project.setupSeed.model);
  const answers = { ...await project.adapter.input?.defaults?.(project.root), ...saved };
- const absent = names.filter(name => !saved || typeof answers[name] !== 'string' || !answers[name].trim());
+ const absent = names.filter(name => typeof answers[name] !== 'string' || !answers[name].trim());
  if (!absent.length) return;
  throw missing(`This seed’s deploy hook reads saved setup answers for ${absent.join(', ')}. Run ${rerInvocation()} setup --answers FILE --cwd ${shellQuote(project.root)} first with those fields in the private answers file.`);
 }
