@@ -19,7 +19,9 @@ export async function verifyInstaller(root,answers={}) {
   const cookie = page.headers.get('set-cookie').split(';')[0];
   const headers = { cookie, 'x-installer-token': token, Origin: installer.origin, 'Content-Type': 'application/json' };
   const state = await (await fetch(installer.origin + '/api/state', { headers })).json();
-  assert.equal(state.draft.APP_NAME,JSON.parse(await readFile(join(root,'src/branding.json'),'utf8')).name);
+  const initialBrand = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8'));
+  assert.equal(initialBrand.logoUrl, null);
+  assert.equal(state.draft.APP_NAME, initialBrand.name);
   assert.equal(state.draft.ownerName, undefined);
   assert.equal(state.draft.email, undefined);
   const background = await fetch(installer.origin + '/ocean.png');
@@ -63,7 +65,7 @@ export async function verifyInstaller(root,answers={}) {
   assert.match(await app.text(), /Foundation Owner/);
   assert.equal((await appFetch(new URL('/__dev/outbox', open.origin), { headers: { cookie: cookieHeader() } })).status, 404);
   assert.match(await (await appFetch(open.origin)).text(), /My first application/);
-  assert.deepEqual(JSON.parse(await readFile(join(root, 'src/branding.json'))), { name: 'My first application', primaryColor: '#356c60' });
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'src/branding.json'))), { ...initialBrand, name: 'My first application', primaryColor: '#356c60' });
   console.log('Standalone predependency onboarding approved once, installed, built and served personalized real Worker');
  } finally { await installer.close(); }
 }
