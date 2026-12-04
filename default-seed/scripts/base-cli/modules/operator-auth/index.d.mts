@@ -152,7 +152,7 @@ export interface AuthOptions<R extends string = Role> {
   deferredEmailSignIn?: DeferredEmailSignIn;
   /** The runtime's fetch for provider discovery, JWKS and token calls (it must honour redirect: 'manual' and AbortSignal). */
   fetch?: typeof globalThis.fetch;
-  /** The Worker's waitUntil, so a hidden provider is re-checked after the page answers. */
+  /** The Worker's waitUntil for owner-only link delivery and background provider checks. */
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 /** A person as the identity layer sees them through an accounts adapter. */

@@ -2,30 +2,31 @@ import { rerInvocation } from './shared.mjs';
 import { refuse } from './errors.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
 import { hookState } from './deploy-hook-record.mjs';
-import { configuredSso, deployDependencyInputs, recipientIssue } from './deploy-signin-inputs.mjs';
+import { selectedSso, deployDependencyInputs, recipientIssue } from './deploy-signin-inputs.mjs';
 import { productionMail, mailOffSignInCommand, providerChoices } from './production-mail.mjs';
 import { mailSwitch, mailOnLater } from './deploy-mail-change.mjs';
+import { heldDeployments } from './deployment-record.mjs';
 import { deployAgain } from './deploy-inputs.mjs';
 
 // What a deploy says when outbound email is deliberately off: the state and the way in. A seed that
 // declares its mail credential secrets (`mail.credentialSecretNames`) gets this line only when it is
 // true: with the Worker's bound secret names in `live`, a bound mail secret is named instead, and
 // without them (a dry run reads no secrets) the line says the bound secrets were not read.
-export function mailOffNotice({ signIn, credentialNames = [], turnOn }, environment = 'production', live) {
+export function mailOffNotice({ signIn, credentialNames = [], turnOn, explicitOff }, environment = 'production', live) {
  signIn = signIn.replace(/^rer(?=\s|$)/, () => rerInvocation());
  if (credentialNames.length && Array.isArray(live)) {
   const bound = credentialNames.filter(name => live.includes(name));
   if (bound.length) return `Outbound email is configured by the secrets bound on this environment's Worker: ${bound.join(', ')} (names only; values are never printed). This deploy's MAIL_PROVIDER=none setting does not remove them; turn mail off with ${rerInvocation()} deploy --environment ${environment} --unset-secret and these names. Sign in without mail with \`${signIn}\` for the ${environment} environment, from this checkout with the Cloudflare credentials that deployed it.`;
  }
  const unread = credentialNames.length && !Array.isArray(live) ? ` The bound secrets were not read: if one of ${credentialNames.join(', ')} is bound on the Worker, outbound email is configured by it.` : '';
- return `Outbound email is off (MAIL_PROVIDER=none): no mail credential is bound and this installation sends nothing. Sign in without mail with \`${signIn}\` for the ${environment} environment, from this checkout with the Cloudflare credentials that deployed it. ${mailOnLater(turnOn, environment)}${unread}`;
+ return `Outbound email is off (MAIL_PROVIDER=none): no mail credential is bound and this installation sends nothing. Sign in without mail with \`${signIn}\` for the ${environment} environment, from this checkout with the Cloudflare credentials that deployed it. ${mailOnLater(turnOn, environment, explicitOff)}${unread}`;
 }
 
 // Validate the shared email/identity contract using the bindings that will reach
 // the runtime. Independently authored authentication remains the adapter's job.
 // `mailOffSignIn` names the seed's mail-less sign-in command when the caller holds it apart
 // from `adapter` (the owner deploy runs on the lifecycle, the seed declares on its command adapter).
-export async function requireProductionAuth({ root, declaration, env, setupManifest, setupSeed, adapter, declarationPath, options = {}, mailOffSignIn: declaredSignIn = mailOffSignInCommand(adapter), report, ownerUpload, answerInput }) {
+export async function requireProductionAuth({ root, declaration, env, setupManifest, setupSeed, adapter, declarationPath, options = {}, mailOffSignIn: declaredSignIn = mailOffSignInCommand(adapter), report, ownerUpload, answerInput, automaticMail = false }) {
  const again = deployAgain(options);
  const dependencies = setupManifest?.dependencies?.filter(item => item.interface === 'oidc-provider@1') ?? [];
  const mail = await productionMail(root, declaration, env, declarationPath, adapter, declaredSignIn, report, ownerUpload, again);
@@ -33,10 +34,6 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  if (!claim && !dependencies.length && !mail.declared) return;
  // MAIL_PROVIDER=none is accepted only for a seed that declares how its owner signs in without mail.
  const mailOffSignIn = mail.off ? declaredSignIn : undefined;
- if (mailOffSignIn) {
-  if (mail.offConflicts.length) throw refuse(`MAIL_PROVIDER=none turns outbound email off, and ${mail.offConflicts.join(', ')} would bind a way to send. Remove ${mail.offConflicts.length > 1 ? 'them' : 'it'} or choose a mail provider. Nothing was built or uploaded.`);
-  return { mailOff: { signIn: mailOffSignIn, credentialNames: mail.credentialNames, turnOn: mailSwitch(declaration) } };
- }
  // The secret names this environment's Worker holds, read once; a first deploy holds none.
  let held;
  const inspect = async () => held ??= await (async () => {
@@ -44,10 +41,19 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
    const state = await hookState(root, options.environment ?? 'production');
    return await owner(['inspect', '--declaration', declarationPath, '--environment', options.environment ?? 'production', ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: adapter?.localOnlyKeys, inspectMailbox: Boolean(mail.allowedDestinations) });
   } catch (error) {
-   if (!['missing-owner-receipt', 'missing-input'].includes(error.message)) throw refuse(`Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}. Restore provider access and the owned deployment record before retrying.`);
+   if (!['missing-owner-receipt', 'missing-input'].includes(error.message) || (await heldDeployments(root)).some(item => item.environment === (options.environment ?? 'production'))) throw refuse(`Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}. Restore provider access and the owned deployment record before retrying.`);
    return { liveSecrets: [] };
   }
  })();
+ const project = { root, setupManifest, setupSeed, adapter };
+ const input = await deployDependencyInputs(project, answerInput, declaration, env);
+ const ssoIssuer = declarationPath && !options.dryRun && dependencies.length && await selectedSso({
+  project, input, dependencies, inspect, address: () => owner(['address', '--declaration', declarationPath, '--environment', options.environment ?? 'production'], env, {cwd:root}),
+ });
+ if (mailOffSignIn) {
+  if (mail.offConflicts.length) throw refuse(`MAIL_PROVIDER=none turns outbound email off, and ${mail.offConflicts.join(', ')} would bind a way to send. Remove ${mail.offConflicts.length > 1 ? 'them' : 'it'} or choose a mail provider. Nothing was built or uploaded.`);
+  return { mailOff: { signIn: mailOffSignIn, credentialNames: mail.credentialNames, turnOn: mailSwitch(declaration), explicitOff: !automaticMail } };
+ }
  const liveSecrets = async () => (await inspect()).liveSecrets;
  const canReadLive = !options.dryRun && declarationPath;
  if (mail.senderIssue && options.verb === 'deploy' && !(options.dryRun && mail.fixtureSender)) throw refuse(`${mail.senderIssue} Nothing was built or uploaded.`);
@@ -56,8 +62,7 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  const blank = mail.blankProvider() && !(mail.providerHeldPossible && canReadLive && !mail.blankProvider(await liveSecrets()));
  const configured = !blank && (mail.configured() || mail.canInspect && canReadLive && mail.configured(await liveSecrets()));
  if (configured && !mail.allowedDestinations) return;
- const project = { root, setupManifest, setupSeed, adapter };
- if (dependencies.length && configuredSso(dependencies, await deployDependencyInputs(project, answerInput, declaration, env))) return;
+ if (ssoIssuer) return { ssoIssuer };
  const recipient = mail.allowedDestinations && await recipientIssue({
   project, declaration, env, environment: options.environment ?? 'production', destinations: mail.allowedDestinations, inspect: canReadLive ? inspect : undefined,
  });

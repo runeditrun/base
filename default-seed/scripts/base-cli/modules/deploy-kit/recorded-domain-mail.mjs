@@ -1,3 +1,4 @@
+import { mailSetting } from './domain-mail-input.mjs';
 import { join, resolve } from 'node:path';
 import { ownerStateTarget, readOwnerState } from './owner.mjs';
 
@@ -5,15 +6,20 @@ import { ownerStateTarget, readOwnerState } from './owner.mjs';
 // The receipt supplies plan inputs, never consent. The uploader compares the
 // resulting plan to current Worker settings again under the deployment lock.
 export async function recordedDomainMail(root, environment, state, declaration, env) {
- if (declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return declaration;
- if (declaration.send_email !== undefined || !env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) return declaration;
- const mailInput = name => /^(?:MAIL_|SENDGRID_API_KEY$|RESEND_API_KEY$|TEXT_RELAY_URL$)/.test(name);
- if (Object.keys(env).some(name => mailInput(name) && env[name]?.trim()) ||
-     declaration.secrets?.some(item => mailInput(item?.binding) && env[item.environment]?.trim())) return declaration;
+ if (declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return {declaration};
+ if (!env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) return {declaration};
  const statePath = resolve(root, state ?? join('.rer', 'deploy', environment + '.json'));
  const target = await ownerStateTarget({ accountId: env.CLOUDFLARE_ACCOUNT_ID }, { project: declaration.project, environment, statePath });
- const { receipt } = await readOwnerState(statePath, target);
+ const { receipt, mailOff, pendingUpload } = await readOwnerState(statePath, target);
+ if (mailOff && !mailSetting(declaration, env, 'MAIL_PROVIDER')) {
+  const provider = declaration.secrets?.find(item => item.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';
+  return { declaration, retainedOff: { [provider]: 'none' }, publicOff: Boolean(pendingUpload || receipt?.config?.vars?.MAIL_PROVIDER === 'none' && !receipt.secrets?.includes('MAIL_PROVIDER')) };
+ }
+ if (declaration.send_email !== undefined) return {declaration};
+ const mailInput = name => /^(?:MAIL_|SENDGRID_API_KEY$|RESEND_API_KEY$|TEXT_RELAY_URL$)/.test(name);
+ if (Object.keys(env).some(name => mailInput(name) && env[name]?.trim()) ||
+     declaration.secrets?.some(item => mailInput(item?.binding) && env[item.environment]?.trim())) return {declaration};
  const config = receipt?.config;
- if (!config?.send_email) return declaration;
- return { ...declaration, send_email: config.send_email, vars: { ...declaration.vars, MAIL_PROVIDER: config.vars.MAIL_PROVIDER, MAIL_FROM: config.vars.MAIL_FROM } };
+ if (!config?.send_email) return {declaration};
+ return { declaration: { ...declaration, send_email: config.send_email, vars: { ...declaration.vars, MAIL_PROVIDER: config.vars.MAIL_PROVIDER, MAIL_FROM: config.vars.MAIL_FROM } } };
 }
