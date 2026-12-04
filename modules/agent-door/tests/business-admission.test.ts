@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
+import { provePairedDelivery } from './paired-delivery.mjs'
 import { decide } from '../policy/decide.ts'
 
 test('a Business token is refused before a policy envelope binds the Business, and a missing settings row stops Business authority', async t => {
@@ -49,6 +50,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal(bound.status, 200)
  assert.deepEqual(bound.result.tools, [])
  assert.equal(await pull(), 200)
+ await provePairedDelivery(t, r)
  // An install with no settings row was never paired: a missing row is a stopped Business, not a running one.
  // The token also loses its subject mapping (owner_id lives in that row); the signed relay pull proves the stop reader.
  await r.db.prepare('DELETE FROM bs_settings').run()
