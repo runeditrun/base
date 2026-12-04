@@ -86,6 +86,24 @@ export async function ownerRelaySignIn() {
     }
     assert.equal(submissions.length, 4)
     assert.deepEqual(runtime.networkRequests.map(({ origin, path }) => origin + path), Array(4).fill(relayUrl))
+    const off = await emittedRuntime({bindings:{MAIL_PROVIDER:'none'}})
+    try {
+      assert.equal((await off.call('/auth/bootstrap', {method:'POST', input:{token:setupToken, displayName:'Morgan Ortiz'}})).status, 303)
+      for (const email of [owner, member]) {
+        const response = await off.call('/auth/owner-magic-link', {method:'POST', input:{email}})
+        assert.equal(response.status, 503)
+      }
+      assert.equal((await off.db.prepare('SELECT count(*) AS n FROM oa_tokens').first()).n, 0)
+      const issuer = 'https://sso.example.test'
+      await off.db.prepare("INSERT INTO rer_dependency_link(interface,issuer,client_id,metadata,needs_relink,linked_at) VALUES('oidc-provider@1',?,'fixture','{}',0,1)").bind(issuer).run()
+      for (const enabled of [false, true]) {
+        await off.db.prepare('UPDATE oa_auth_settings SET idp_sign_in=? WHERE singleton=1').bind(Number(enabled)).run()
+        const status = await off.call('/auth/dependencies/status')
+        assert.equal(status.status, 200)
+        assert.deepEqual((await status.json()).links, [{interface:'oidc-provider@1', issuer, linked:true, signInEnabled:enabled}])
+      }
+      assert.deepEqual(off.networkRequests, [])
+    } finally { await off.close() }
     return true
   } finally {
     await runtime.close()

@@ -3,7 +3,7 @@
 import { createOperatorAuth, createAuthHandler, AuthError, defaultRolePolicy } from '../index.mjs';
 import { createMailSender } from '../../mail/index.mjs';
 export default {
-  async fetch(envelope, env) {
+  async fetch(envelope, env, ctx) {
     const { url, ...init } = await envelope.json();
     const request = new Request(url, init);
     const config = JSON.parse(env.TEST_CONFIG);
@@ -28,7 +28,7 @@ export default {
         return meta.last_row_id === 1 ? Response.json({ messageId: '<fixture-relay@relay.example.test>' }, { status: 202 }) : new Response(null, { status: 403 });
       } });
     }
-    const auth = createOperatorAuth({ db: env.DB, config, mailSender,
+    const auth = createOperatorAuth({ db: env.DB, config, mailSender, waitUntil: promise => ctx.waitUntil(promise),
       mailProofDeployment: options.mailProofDeployment,
       mailProofSender,
       clock: options.now === undefined ? undefined : () => options.now,

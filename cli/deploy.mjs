@@ -1,3 +1,4 @@
+import { localSettingKeys } from './settings.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
 import { mailOffSignInCommand, productionMail, realSender, senderProblem } from './production-mail.mjs';
@@ -10,6 +11,7 @@ import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
 import { localOnlyBinding } from '../modules/deploy-kit/owner.mjs';
+import { domainMailEnvironment } from '../modules/deploy-kit/domain-mail-input.mjs';
 import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
@@ -62,7 +64,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
-  let production, ownerInput, signIn, mailOff, sender, businessConnection, relayMail = {};
+  let production, ownerInput, signIn, mailOff, ssoIssuer, sender, businessConnection, relayMail = {};
   if (!change.length) {
    const replacements = {
     ...answerInput?.files,
@@ -70,7 +72,12 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    };
    businessConnection = deployBusiness(signal);
    production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
-   if (!options.dryRun) sourceDeclaration = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env);
+   production.env = domainMailEnvironment(sourceDeclaration, production.env);
+   if (!options.dryRun) {
+    const recorded = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env);
+    sourceDeclaration = recorded.declaration;
+    Object.assign(production.env, recorded.retainedOff);
+   }
    declaration = withMailInputs(sourceDeclaration, production.env);
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
@@ -88,7 +95,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    Object.assign(production.env, relayMail);
    declaration = withMailInputs(sourceDeclaration, production.env);
    const notices = [];
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter, answerInput, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
+   ({signIn, mailOff, ssoIssuer} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter, answerInput, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true, automaticMail: Boolean(sender) }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
    let heldMail = [], live;
    const liveSecrets = async () => {
@@ -115,8 +122,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
-  Object.assign(env, relayMail);
+  const { env: inputs, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
+  const env = Object.assign(domainMailEnvironment(sourceDeclaration, inputs), relayMail);
   declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
@@ -202,7 +209,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
-   deployed = await owner('deploy', [], env, { automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
+   deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
@@ -210,7 +217,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
    if (deployed.optionalUnset) store.report(`Optional secrets not set: ${deployed.optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: deployed.optionalUnset });
    step = 'health';
-   await owner('health', [], env, {propagation:deployed.propagation});
+   await owner('health', [], env, {propagation:deployed.propagation, automaticMail: Boolean(sender)});
    step = 'claim owner';
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
    const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'), declaration, env);
@@ -229,7 +236,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    if (sender?.replace?.length) {
     // The upload kept what the Worker held (the kit never replaces a held secret): switch those to the sender's now.
     step = 'secrets';
-    try { await owner('secret', [...sender.replace.flatMap(binding => ['--set', binding]), ...(state ? ['--state', state] : [])]); }
+    try { await owner('secret', [...sender.replace.flatMap(binding => ['--set', binding]), ...(state ? ['--state', state] : [])], env, { automaticMail: true }); }
     catch (error) { throw replaceFailure(error, { sender, environment, again }); }
     store.report(`Mail is on: set ${sender.replace.join(', ')} on this environment's Worker to the relay sender's settings as one new version.`, { names: sender.replace });
    }

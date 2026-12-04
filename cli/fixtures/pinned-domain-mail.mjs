@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkDomainSecretCopy } from './domain-secret-copy.mjs';
 import { checkDomainOwnerSignin } from './domain-owner-signin.mjs';
 import { buildPackage } from '../../scripts/rer-package.mjs';
 import { main as owner } from '../../modules/deploy-kit/owner-cli.mjs';
@@ -11,11 +12,11 @@ import { deployProviderFixture } from './deploy-provider.mjs';
 
 // Exercise the packaged launcher with the actual released hook and no API key for mail.
 export async function checkPinnedDomainMail(t, bindings, sender) {
- const f = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], d1: [{ binding: 'DB' }] });
+ const f = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, secrets: [...['ALPHA','BETA'].map(binding => ({binding,environment:binding,optional:true})), {binding:'OWNER_EMAIL', environment:'OWNER_EMAIL', optional:true}, {binding:'MAIL_PROVIDER', environment:'PRODUCT_MAIL_MODE', optional:true}], r2: [], d1: [{ binding: 'DB' }] });
  const bundle = await mkdtemp(join(tmpdir(), 'rer-domain-launcher-'));
  t.after(() => rm(bundle, { recursive: true, force: true }));
  const archive = await buildPackage(resolve(import.meta.dirname, '../..'), bundle);
- const runPackaged = async args => {
+ const runPackaged = async (args, expectedCode = 0) => {
   // bin/rer.mjs is a process entry point. Each invocation gets a fresh module
   // tree so its top-level dispatcher runs again, with fetch still at the fake edge.
   const installation = await mkdtemp(join(bundle, 'invocation-'));
@@ -24,7 +25,7 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
   try {
    const { main } = await import(pathToFileURL(join(installation, 'package/global/main.mjs')));
    await main([...args, '--cwd', f.root, '--json']);
-   assert.equal(process.exitCode, 0);
+   assert.equal(process.exitCode, expectedCode);
   } finally { process.argv = argv; process.chdir(cwd); process.env.PWD = pwd; process.exitCode = exitCode; }
  };
  const pin = dirname(fileURLToPath(import.meta.resolve('rer-domain-pin/package.json')));
@@ -52,7 +53,41 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  assert.equal(await f.run('--env-file', 'deploy.env'), 4, 'the default owner field applies without an owner-claim step');
  assert.equal(f.provider.state.writes.length, 0);
  await assert.rejects(readFile(join(f.root, 'dist/builds')), { code: 'ENOENT' });
+ const issuer = 'https://sso.workspace.example';
+ const ssoAnswers = join(f.root, 'sso.json');
+ await writeFile(ssoAnswers, JSON.stringify({IDENTITY_PROVIDER: issuer}), {mode:0o600});
+ const args = ['--env-file','deploy.env','--answers','sso.json'];
+ const approval = 'sso-approval.json';
+ const previous = process.env.RER_LINK_TOKEN_FILE;
+ try {
+  process.env.RER_LINK_TOKEN_FILE = approval;
+  const origin = 'https://fixture-production.fixture-account.workers.dev';
+  const file = {interface:'oidc-provider@1', issuer, origin, callbacks:[origin+'/.well-known/rer-link/callback', ...setup.dependencies[0].paths.map(path => origin+path)],
+   token:'local-fixture-approval', issuedAt:Date.now()-1000, expiresAt:Date.now()+600000};
+  await writeFile(join(f.root,approval), JSON.stringify({...file, origin:issuer}), {mode:0o600});
+  assert.equal(await f.run(...args), 3, 'a first upload needs an approval for its own origin');
+  await writeFile(join(f.root,approval), JSON.stringify(file));
+  assert.equal(await f.run(...args), 4, 'an approval awaiting its first link cannot replace owner mail');
+  assert.equal(f.provider.state.writes.length, 0);
+  await assert.rejects(readFile(join(f.root, 'dist/builds')), {code:'ENOENT'});
+ } finally {
+  if (previous === undefined) delete process.env.RER_LINK_TOKEN_FILE; else process.env.RER_LINK_TOKEN_FILE = previous;
+ }
  process.env.OWNER_EMAIL = ownerEmail;
+ const setupPath = join(f.root, 'rer-setup.json');
+ // For a direct caller the bootstrap manifest, not an unrelated OWNER_EMAIL
+ // input, names the mailbox that must actually be bound on the first upload.
+ await writeFile(setupPath, JSON.stringify({...setup, fields:[...setup.fields,
+  {name:'COMPANY_OWNER', label:'Owner', kind:'email', required:true},
+  {name:'SETUP_TOKEN', label:'Setup token', kind:'secret', required:true, ownerVisible:true, generate:'hex'}],
+  steps:[{type:'owner-claim', mode:'setup-token', emailField:'COMPANY_OWNER', tokenField:'SETUP_TOKEN'}]}));
+ const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test', '-c','commit.gpgsign=false', ...args], {cwd:f.root});
+ git('commit','-qam','Declare a different bootstrap binding');
+ const direct = ['deploy','--environment','production','--declaration','deploy.json'];
+ await assert.rejects(owner(direct, {...process.env, COMPANY_OWNER:ownerEmail, MAIL_PROVIDER:'cloudflare', MAIL_FROM:sender, MAIL_SEND_EMAIL:JSON.stringify(bindings)}, {cwd:f.root}), /allowed_destination_addresses.*COMPANY_OWNER/);
+ assert.equal(f.provider.state.writes.length, 0);
+ await writeFile(setupPath, JSON.stringify(setup));
+ git('commit','-qam','Use the normal owner field');
  await runPackaged(['deploy', '--env-file', 'deploy.env']);
  const bound = () => f.provider.state.settings.bindings.filter(item => ['EMAIL','MAIL_PROVIDER','MAIL_FROM'].includes(item.name));
  const expected = [
@@ -75,6 +110,24 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  assert.deepEqual(bound(), expected);
  assert.equal(f.provider.state.writes.length, writes);
  await assert.rejects(kit('deploy', { ...process.env, MAIL_PROVIDER: 'cloudflare', MAIL_FROM: sender }), /already has an EMAIL binding/);
+ const statePath = join(f.root, '.rer/deploy/production.json');
+ const stateText = await readFile(statePath, 'utf8');
+ const interrupted = JSON.parse(stateText);
+ delete interrupted.ownerClaim;
+ delete interrupted.receipt;
+ interrupted.pendingUpload = {fingerprint:'fixture'};
+ await writeFile(statePath, JSON.stringify(interrupted));
+ process.env.OWNER_EMAIL = ownerEmail;
+ assert.equal(await f.run('--env-file', 'deploy.env'), 4);
+ await writeFile(statePath, stateText);
+ const detached = JSON.parse(stateText);
+ detached.receipt.config.d1_databases = [];
+ await writeFile(statePath, JSON.stringify(detached));
+ const callsBefore = f.provider.state.calls.length;
+ await assert.rejects(kit('deploy', process.env), /allowed_destination_addresses/);
+ assert.ok(!f.provider.state.calls.slice(callsBefore).some(call => call.path.endsWith('/query')));
+ await writeFile(statePath, stateText);
+ assert.equal(f.provider.state.writes.length, writes);
  await checkDomainOwnerSignin(f.root, bound(), ownerEmail, runPackaged);
 
  // Even a matching local owner cannot stand in for a changed live owner.
@@ -83,22 +136,28 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  process.env.OWNER_EMAIL = ownerEmail;
  const beforeRefusal = await buildLog();
  assert.equal(await f.run('--env-file', 'deploy.env'), 4);
+ await assert.rejects(kit('deploy', process.env), /allowed_destination_addresses/);
  assert.equal(await buildLog(), beforeRefusal);
  assert.equal(f.provider.state.writes.length, writes);
  // An SSO selection from this deployment's answers is checked against the hosted link.
- const issuer = 'https://sso.workspace.example';
- await writeFile(join(f.root, 'sso.json'), JSON.stringify({ IDENTITY_PROVIDER: issuer }), { mode: 0o600 });
  const savedFetch = globalThis.fetch;
- let statusChecks = 0;
+ let statusChecks = 0, enabled = true, linkedIssuer = 'https://other.workspace.example';
  try {
   globalThis.fetch = (url, init) => {
    if (new URL(url).pathname !== '/auth/dependencies/status') return savedFetch(url, init);
    statusChecks++;
-   return Response.json({ links: [{ interface: 'oidc-provider@1', issuer, linked: true }] });
+   return Response.json({ links: [{ interface: 'oidc-provider@1', issuer: linkedIssuer, linked: true, signInEnabled: enabled }] });
   };
+  assert.equal(await f.run('--env-file', 'deploy.env', '--answers', 'sso.json'), 4);
+  linkedIssuer = issuer;
+  enabled = false;
+  assert.equal(await f.run('--env-file', 'deploy.env', '--answers', 'sso.json'), 4);
+  assert.equal(await buildLog(), beforeRefusal);
+  assert.equal(f.provider.state.writes.length, writes);
+  enabled = true;
   assert.equal(await f.run('--env-file', 'deploy.env', '--answers', 'sso.json'), 0);
  } finally { globalThis.fetch = savedFetch; }
- assert.equal(statusChecks, 1);
+ assert.ok(statusChecks >= 3);
  const afterSsoBuild = await buildLog();
  db.prepare("UPDATE oa_operators SET email=? WHERE id='owner'").run(ownerEmail);
 
@@ -111,6 +170,11 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  const grant = bindings[0];
  const broadSender = { ...grant, allowed_sender_addresses: [...grant.allowed_sender_addresses, 'extra@workspace.example'] };
  const { allowed_destination_addresses, ...allDestinations } = grant;
+ const observedGrant = f.provider.state.settings.bindings.find(row => row.name === 'EMAIL');
+ delete observedGrant.allowed_destination_addresses;
+ await commitGrant({ ...grant, allowed_destination_addresses: [...allowed_destination_addresses, changedOwner] });
+ await assert.rejects(kit('deploy', process.env), /new EMAIL sending authority/);
+ observedGrant.allowed_destination_addresses = [...allowed_destination_addresses];
  for (const wider of [broadSender, { ...grant, allowed_destination_addresses: [...allowed_destination_addresses, changedOwner] }, allDestinations]) {
   await commitGrant(wider);
   assert.equal(await f.run(), 4, 'source alone cannot broaden either side of the live grant');
@@ -123,18 +187,25 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  assert.equal(await f.run('--env-file', 'deploy.env'), 0, 'a fresh complete answer authorizes the wider grant');
  assert.deepEqual(bound().find(row => row.name === 'EMAIL'), { type: 'send_email', ...allDestinations });
 
- await writeFile(envFile, 'MAIL_PROVIDER=none\n');
+ await writeFile(envFile, 'PRODUCT_MAIL_MODE=none\n');
  const calls = f.provider.state.calls.length;
  assert.equal(await f.run('--dry-run', '--env-file', 'deploy.env'), 0);
  assert.equal(f.provider.state.calls.length, calls);
- const plan = await kit('local-plan', { MAIL_PROVIDER: 'none' });
+ const plan = await kit('local-plan', { PRODUCT_MAIL_MODE: 'none' });
  assert.equal(plan.plan.send_email, undefined);
  assert.ok(plan.plan.vars.includes('MAIL_PROVIDER'));
  assert.equal(await f.run('--env-file','deploy.env'), 0, 'explicit off removes a committed grant');
+ assert.ok(!bound().some(item => item.type === 'send_email'));
+ assert.equal(await f.run(), 0, 'a committed grant stays off on a plain deploy');
  assert.ok(!bound().some(item => item.type === 'send_email'));
  assert.deepEqual(bound().find(item => item.name === 'MAIL_PROVIDER'), { name: 'MAIL_PROVIDER', type: 'plain_text', text: 'none' });
  writes = f.provider.state.writes.length;
  f.provider.state.settings.bindings.push({ type: 'send_email', ...allDestinations });
  await assert.rejects(kit('health', { ...process.env, MAIL_PROVIDER: 'none' }), /binding-readback-mismatch/);
  assert.equal(f.provider.state.writes.length, writes);
+ f.provider.state.settings.bindings.pop();
+ await commitGrant(grant);
+ await writeFile(envFile, answer);
+ assert.equal(await f.run('--env-file', 'deploy.env'), 0);
+ await checkDomainSecretCopy(kit, f.provider);
 }

@@ -9,6 +9,8 @@ export interface StepUpChallenge { id: string; hash: string; action: StepUpActio
 export interface NativeProofPersistence<R extends string = string> {
   limits(keys: string[], now: number, windowMs: number): Promise<number[]>;
   token(record: LinkRecord): Promise<boolean>;
+  /** Insert only while this exact operator and version is the current active owner. */
+  ownerToken?(record: LinkRecord & {email: string}): Promise<boolean>;
   preview(digest: string, now: number): Promise<NativeLinkPreview | null>;
   consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; returnTo: string}): Promise<CompletedSession<R> | null>;
   revokeLink(id: string, now: number): Promise<unknown>;
@@ -42,6 +44,7 @@ export type EmailLinkCompletion<R extends string> = {
 /** Standalone composition normalizes the same AuthConfig used by createOperatorAuth. */
 export function createEmailLinkLifecycle<R extends string>(options: {
   config: AuthConfig;
+  waitUntil?: (work: Promise<unknown>) => void;
   clock?: () => number; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>;
   hash: (purpose: string, token: string) => Promise<string>;
   deferred?: Omit<import('../../index.mjs').DeferredEmailSignIn, 'consume'> & {

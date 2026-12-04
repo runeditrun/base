@@ -57,10 +57,10 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
     }
     return session;
   }
-  const email = createEmailLinkLifecycle({ config, clock, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm, persistence: {
+  const email = createEmailLinkLifecycle({ config, clock, waitUntil, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm, persistence: {
     limits: (...a) => proofs.limits(...a), authenticate, requiredProvider: email => accounts.requiredProvider(email),
     owner: () => accounts.owner(), byEmail: async email => visible(await accounts.findByEmail(email)),
-    token: input => proofs.token(input), revokeLink: (...a) => proofs.revokeLink(...a),
+    token: input => proofs.token(input), ownerToken: proofs.ownerToken && (input => proofs.ownerToken(input)), revokeLink: (...a) => proofs.revokeLink(...a),
     async authorizedLink(request, digest) {
       const link = await proofs.preview(digest, clock());
       if (!link || !emailAllowed(link.email, config.allowList)) return null;

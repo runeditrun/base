@@ -91,6 +91,7 @@ export function dispatcher(root) {
 // own adapter. Older vendored dispatchers also need its absolute-file reader.
 export function fileDispatcher(root, args, selected = dispatcher(root)) {
  if (selected.mode === 'bundled') return selected;
+ if (selected.mode === 'vendored' && args[0] === 'signin' && args.includes('--mail')) return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
  const index = args.indexOf('--answers');
  const setup = args[0] === 'setup' && index > 0;
  // Released publication scanners through 0.2.178 start Node without --.
