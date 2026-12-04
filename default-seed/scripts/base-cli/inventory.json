@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g1d63638a",
+  "cliVersion": "0.2.190-dev.gbc2a82fa",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4139,7 +4139,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "f124bb99470f5c8d1e01d6231f067eb2695234d145c37e1990b442c6281285f5"
+      "sha256": "df2a042523a0a81b26d864a52ab4d6dadfd6ebe143923e4bb0026117da024984"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4151,7 +4151,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "698015ca4e3af3cc1057adf63a8180066a2f0625f662c1e73ae705a6788453ad"
+      "sha256": "547549b679b89968508c6517e328787f1d97076de5690cd8afe2c239507bfb54"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4163,7 +4163,7 @@
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "ad627f7255f274a777c7b8a9e926dda2e63cff57130ec659735e825f657edfe3"
+      "sha256": "e5df2494b4e3777f10ffc8889ba455b806dc88e17092c8053e7dfcd34417ce53"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
@@ -4187,7 +4187,7 @@
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
-      "sha256": "583d2e3169b3c9e4e7c09ea7b4c65b1163bb1d9a8de05fbda891a8bfa20c0d9b"
+      "sha256": "37877f6370e9c229810af6ec02a66c8fe739431b60586240105bce01e89bede7"
     },
     "modules/import-kit/src/door/uploads.ts": {
       "source": "modules/import-kit/src/door/uploads.ts",
