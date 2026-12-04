@@ -22,13 +22,24 @@ async function readPage(c, path, after) {
  return { reviews: body.reviews, next };
 }
 
+async function isUnsignedRefusal(response) {
+ try {
+  const bytes = await response.arrayBuffer();
+  if (response.status !== 401) return false;
+  if (bytes.byteLength === 0) return true;
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (!isDeepStrictEqual(JSON.parse(text), { code: 'unauthenticated' })) return false;
+  // JSON.parse collapses duplicate keys. Require only the refusal's key and value.
+  return text.match(/"(?:[^"\\]|\\.)*"/g)?.length === 2;
+ } catch {
+  return false;
+ }
+}
+
 async function verifyContinuation(c, path, after, result, page) {
- const unsigned = await c.request(path);
- const body = await unsigned.json().catch(() => null);
- const refused = unsigned.status === 401 && !Array.isArray(body)
-  && (body?.reviews === undefined || isDeepStrictEqual(body.reviews, []));
+ const refused = await isUnsignedRefusal(await c.request(path));
  const suffix = page === 1 ? '' : `.${page}`;
- c.add(`BASE-AGENT-009.4.review-page-session${suffix}`, refused, 'An unsigned continuation must return 401 without review rows.');
+ c.add(`BASE-AGENT-009.4.review-page-session${suffix}`, refused, 'An unsigned continuation must return 401 with a readable empty body or the unauthenticated refusal.');
  const replay = await readPage(c, path, after);
  c.add(`BASE-AGENT-009.4.review-page-replay${suffix}`, isDeepStrictEqual(result, replay), 'Replaying a review cursor must return the same visible rows in order and the same continuation.');
 }
