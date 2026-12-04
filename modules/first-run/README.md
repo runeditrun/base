@@ -47,6 +47,21 @@ export default withFirstRun(worker, { content: firstRun.content, apply: applyFir
 `apply(env, content)` writes the seed's rows as the installer, idempotently, and leaves anything the
 owner already changed. It runs once per distinct content per database, never in a demo.
 
+Keep `src/first-run.json` private to the Worker. The reference and new foundation seeds
+include `**/src/first-run.json` in Vite's `server.fs.deny` and register `firstRunInput()`
+in `plugins` for the server-side JSON import. Public branding still comes from
+`src/branding.json`.
+
+Existing seeds own their Vite configuration. For a package-based seed, move its exact
+`@runeditrun/rer` pin and lockfile to a release containing this change and import
+`firstRunInput` from `@runeditrun/rer/first-run-input`. For a vendored seed, refresh
+the CLI and onboarding copies and import it from `./scripts/base-onboarding/first-run-input.mjs`.
+Merge the deny pattern into the seed's existing rules with strict file serving enabled,
+and register the plugin. Keep any equivalent seed-owned protection and its server
+loader, including rules for additional private files. Restart local review and
+verify with synthetic first content that the Worker imports the file, a browser
+request for it is refused, and the public page still renders.
+
 Portability can replace installer drafts when their destination tables still contain exactly the
 first-run rows. Use direct `INSERT INTO` or `INSERT OR IGNORE INTO` statements through the
 marker's D1 binding with `.run()` or `.batch()`. Base records SHA-256 fingerprints from the
