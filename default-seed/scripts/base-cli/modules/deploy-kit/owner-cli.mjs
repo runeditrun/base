@@ -30,7 +30,7 @@ import { uploadMinKBps } from './upload-timeout.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|remove-plan|inspect|address|record-owner|signin|rekey|settle|turnstile --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -76,7 +76,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','remove-plan','inspect','address','record-owner','signin','rekey','settle','turnstile'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
@@ -166,12 +166,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   // Every follow-up uses the app record's resolved name, including native
   // uploaders' prefixes. Removal needs no routable origin or completed receipt.
+  const removing = command === 'remove' || command === 'remove-plan';
   const target = command === 'signin'
     ? await recordedOwnerTarget(api,{project:declaration.project,environment:values.environment,statePath})
-    : command === 'remove'
+    : removing
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
-  if (command === 'remove') return {ok:true,...await ownerRemove({api,target,statePath,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
+  if (removing) return {ok:true,...await ownerRemove({api,target,statePath,signal,dryRun:command === 'remove-plan'}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   if (command === 'rekey') return ownerRekey({api,target,statePath,declaration,env,notice});
   // The declared bot-check widget: made (by this token, or by the Business through `delegate`) and bound unless held.
   if (command === 'turnstile') return {ok:true,...await ownerTurnstile({api,target,statePath,declaration,delegate,addSecret,secretOptions:{fetch,healthOptions,settle,signal,notice}}).catch(error => { throw api.annotateFailure(error,'turnstile'); })};

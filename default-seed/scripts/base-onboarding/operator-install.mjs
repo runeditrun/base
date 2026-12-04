@@ -18,7 +18,7 @@ const rerEntry=root=>existsSync(join(root,'scripts/rer.mjs'))?'scripts/rer.mjs':
 export async function installOperator(root,input,store,onApp,signal,hooks){
  let answer,app,step='setup';
  try{
-  await store.configureQueue?.({verb:'installer'});
+  await store.configureQueue?.({verb:'installer',cwd:root});
   const origin=await chooseOrigin({root,input,store},hooks),address=new URL(origin);
   const directory=await privateDirectory(root,['.seed','installer']);
   answer=join(directory,`answers-${randomUUID()}.json`);

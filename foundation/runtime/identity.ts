@@ -6,7 +6,7 @@
 export interface EditionIdentity {
   /** The seed's name: "Cradle". The Lobby credits it ("Powered by Cradle") and never shows it as the installation's name. */
   product: string
-  /** This installation's own name, set by its owner (setup's name): "Northwind". The Lobby's wordmark and title. */
+  /** This installation's own name, set by its owner (setup's name): "Northwind". The Lobby's wordmark and title unless the deployment binds a distinct public APP_NAME. */
   deployment: string
   /** One line about this installation; `{deployment}` is replaced by its name. */
   purpose: string

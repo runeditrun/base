@@ -188,7 +188,7 @@ export function hostingPageHtml(identity: EditionIdentity, run: RunData, hosting
     `<h3 id="deploy-file">Write the deploy file</h3><p>In the ${code(folder)} folder, create a file named ${code(env)} with these lines, each value replaced with yours:</p>${command(lines, 'The deploy file')}`
       + (notes.length ? `<ul>${notes.map(note => `<li>${note}</li>`).join('')}</ul>` : '')
       + `<p>Make it readable only by you; rer deploy refuses it otherwise. Never add it to a commit.</p>${command([`chmod 600 ${env}`], 'Make it private')}${fixedSender}`,
-    `<h3 id="deploy">Deploy</h3><p>Stop ${name} on this computer first: rer deploy refuses while it runs. To start it again later, run the same line from the same folder; its data stays as you left it.</p>${command(['rer dev --stop', `rer deploy --env-file ${env}`], 'Deploy')}`
+    `<h3 id="deploy">Deploy</h3><p>Stop ${name} on this computer first: rer deploy refuses while it runs. To start it again later, run the same line from the same folder; its data stays as you left it.</p>${command([`rer dev --stop && rer deploy --env-file ${env}`], 'Deploy')}`
       + `<p>rer deploy builds ${name}, creates ${list(['its Worker', ...made])} on your account and checks that it answers. ${address ? `It ends with ${hosting.ownerEmail ? 'these lines' : 'this line'}:</p>${output([`Your application is live on your Cloudflare account at ${address}.`, ...(hosting.ownerEmail ? [`Claimed the hosted owner (you@example.com); the one-time setup token was removed. Sign in by email at ${address}.`] : [])], 'What rer deploy prints')}` : `It ends with the address, after ${code('Sign in by email at')}.</p>`}`
       + `<p>Open that address and sign in with your owner email: ${name} emails you a sign-in link. If it does not arrive, look for the message in your mail provider's dashboard. The hosted ${name} starts with its own, empty data; the data on this computer stays where it is.</p>`,
   ]
@@ -197,11 +197,11 @@ export function hostingPageHtml(identity: EditionIdentity, run: RunData, hosting
     `<strong>Update ${name}:</strong> in the ${code(folder)} folder, run ${code('git pull')}, then ${code(`rer deploy --env-file ${env}`)} again. The hosted data stays.`,
     `<strong>Change one setting:</strong> put the new value in ${code(env)}, then run ${code(`rer deploy --set-secret NAME --env-file ${env}`)} with the setting's name.`,
     `<strong>Keep the ${code('.rer')} folder.</strong> It records what rer deploy created on your account, so later deploys update the same ${name}. Deploy from the same folder each time.`,
-    `<strong>Take it down:</strong> ${code(`rer deploy --remove --env-file ${env}`)} deletes the Worker and everything rer created for it, with its data, and checks that none of it remains. Save what you need first.`,
+    `<strong>Take it down</strong> Preview with ${code(`rer deploy --remove --dry-run --env-file ${env}`)}. ${code(`rer deploy --remove --env-file ${env}`)} deletes the Worker and everything rer created for it, with its data, and checks that none of it remains. Save what you need first.`,
   ]
   const guide = hosting.guide && hosting.guide !== `${identity.runSite}/docs/hosting` ? `<p>${name}'s own <a href="${escape(hosting.guide)}">deploy guide</a> covers the details.</p>` : ''
 
-  const diy = `<section class="diy" aria-labelledby="diy"><h2 id="diy">Put it online yourself</h2><p class="lead">Put ${name} on your own Cloudflare account from a terminal. rer deploy does the work from the ${code(folder)} folder on your computer.</p>`
+  const diy = `<section class="diy" aria-labelledby="diy"><h2 id="diy">Put it online yourself</h2><p class="lead">Put ${name} on your own Cloudflare account from a terminal using Bash or another POSIX shell. rer deploy does the work from the ${code(folder)} folder on your computer.</p>`
     + `<h3 class="need" id="need">What you need</h3><ul>${need.map(item => `<li>${item}</li>`).join('')}</ul>`
     + `<ol class="walk">${steps.map(step => `<li>${step}</li>`).join('')}</ol>`
     + `<h3 class="need" id="keep-current">Keep it current</h3><ul>${current.map(item => `<li>${item}</li>`).join('')}</ul>${guide}</section>`

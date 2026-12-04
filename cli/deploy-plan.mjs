@@ -57,3 +57,12 @@ export function deployPlanLines(plan, declaration) {
  lines.push('  Pending migrations: unknown until the hosted databases are checked.');
  return lines;
 }
+
+export function removalPlanLines(resources) {
+ const labels = {
+  worker: 'Worker', d1: 'D1 database', r2: 'R2 bucket and its contents', kv: 'KV namespace',
+  queues: 'Queue', cron: 'Cron Trigger', 'queue-consumer': 'Queue consumer', 'durable-object': 'Durable Object namespace',
+ };
+ const entries = resources.map(({ kind, name, id }) => `  ${labels[kind]}: ${name}${id ? ` (${id})` : ''}`);
+ return ['Would remove from Cloudflare (no changes made):', ...(entries.length ? entries : ['  No recorded resources are still present.'])];
+}

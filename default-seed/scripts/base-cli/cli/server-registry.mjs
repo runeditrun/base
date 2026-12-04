@@ -1,6 +1,6 @@
 import { rerInvocation } from './shared.mjs';
 import { createConnection, createServer } from 'node:net';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -122,7 +122,7 @@ export const defaultServerLimit=serverDefaults.serverLimit;
 export const serversDirectory=(env=process.env)=>resolve(env.RER_SERVERS_DIR??join(rerHome(env),'servers'));
 export async function serverRegistry(root,{env=process.env,memory=availableMemory}={}) {
  const floor=memoryFloor(env),explicit=env.RER_SERVER_LIMIT!==undefined,limit=positive(env.RER_SERVER_LIMIT,'RER_SERVER_LIMIT',defaultServerLimit),journey=declaresJourney(env);
- const checkout=await realpath(root), lifetime=await identity();
+ const checkout=await realpath(root), lifetime=await identity({checkout});
  const directory=serversDirectory(env);
  let secured;
  async function secure(){
@@ -221,7 +221,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    const {title:command}=await processInfo(process.pid);
    owned={checkout,mode,journey,generation:randomUUID(),token:randomUUID(),owner:{...lifetime.info,checkout,command},limit:fileLimit?fileLimit.limit:limit,explicit:explicit||Boolean(fileLimit),startedAt:Number(process.hrtime.bigint()/1000000n),idleTimeout:options.idleTimeout};
    owned.lastActivity=owned.startedAt;owned.active=0;
-   owned.control=socketPath(`rer-server-${createHash('sha256').update(owned.generation).digest('hex').slice(0,20)}`);
+   owned.control=socketPath(`server-${owned.generation}`,checkout);
    owned.runtime={pid:process.pid,token:owned.token};
    state.running.push(owned);return {owned};
   });

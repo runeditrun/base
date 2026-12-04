@@ -3,7 +3,7 @@ import { checkBucket, requireBucketIdentity, removeOwnedBucket } from './r2-remo
 import { rm } from 'node:fs/promises';
 import { assert, hexId } from './validation.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
-import { deleteWorker } from './teardown.mjs';
+import { deleteWorker, workerSchedules } from './teardown.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
 import { query } from './migrations.mjs';
 import { KINDS, readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, workerSettings, checkWorkerIdentity, deploymentIdentity, resourceId, checkResourceIdentity, refuse, settlePendingSecret, unsettledSecret } from './owner.mjs';
@@ -54,7 +54,34 @@ async function recheckWorker(api, worker, expected, signal) {
  * the purge and bucket delete. `expectedResources` ({kind: [name]}) names resources a native
  * adapter's own record expects: one present but absent from this state file refuses
  * (`unrecorded-resource`); a name grants no deletion authority. */
-export async function ownerRemove({api: provider, target, statePath, clock, sleep, signal, expectedResources = {}, onProgress = () => {}}) {
+async function queueConsumers(api, queue) {
+  const consumers = await api.list(`/queues/${queue.id}/consumers`, {pagination:'single'});
+  assert(consumers.every(row => hexId(row?.consumer_id)), 'invalid-consumer-id');
+  return consumers;
+}
+
+async function removalResources(api, worker, doomed) {
+  const resources = [];
+  if (worker) {
+    resources.push({kind:'worker', name:worker});
+    for (const {cron} of await workerSchedules(api, worker)) resources.push({kind:'cron', name:cron});
+    for (const row of await api.list('/workers/durable_objects/namespaces')) {
+      if (row.script !== worker) continue;
+      assert(hexId(row.id) && typeof row.class === 'string' && row.class, 'invalid-durable-object-identity');
+      resources.push({kind:'durable-object', name:row.class, id:row.id});
+    }
+  }
+  for (const {kind, name, id} of doomed) {
+    resources.push({kind, name, ...(kind === 'r2' ? {} : {id})});
+    if (kind === 'queues') {
+      for (const consumer of await queueConsumers(api, {id}))
+        resources.push({kind:'queue-consumer', name, id:consumer.consumer_id});
+    }
+  }
+  return resources;
+}
+
+export async function ownerRemove({api: provider, target, statePath, clock, sleep, signal, dryRun = false, expectedResources = {}, onProgress = () => {}}) {
   const api = withSettledLists(withScopeHints(provider),{signal});
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   return withStateLock(statePath, async () => {
@@ -62,7 +89,8 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
     const remaining = new Set([...(state.owned.worker ? [`worker:${target.worker}`] : []), ...KINDS.flatMap(kind => Object.keys(state.owned[kind]).map(name => `${kind}:${name}`))]);
     const removed = [], failed = [];
     try {
-      if (await settlePendingSecret(api, target.worker, state, {preflight:true})) await writeOwnerState(statePath, state);
+      const save = async () => { if (!dryRun) await writeOwnerState(statePath, state); };
+      if (await settlePendingSecret(api, target.worker, state, {preflight:true})) await save();
       const owned = KINDS.flatMap(kind => Object.entries(state.owned[kind]).map(([name, entry]) => ({kind, name, entry})));
       if (!state.owned.worker && !owned.length) {
         // An empty record (or one an earlier pass finished) never proves the names are free.
@@ -72,13 +100,14 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
           const rows = expected.length ? await resourceKinds[kind].list(api) : [];
           for (const name of expected) if (findResource(rows, kind, name)) throw refuse('unrecorded-resource', kind, name);
         }
+        if (dryRun) return {resources:[]};
         throw new Error('nothing-to-remove');
       }
       // Preflight: provider reads only. Adopting a verified pending upload writes its ids to the record.
       let workerIdentity = null;
       if (await workerSettings(api, target.worker) !== null) {
         if (!state.owned.worker) throw refuse('resource-name-collision', 'worker', target.worker);
-        const live = await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath, state));
+        const live = await checkWorkerIdentity(api, target.worker, state, save);
         workerIdentity = deploymentIdentity(live);
       } else remaining.delete(`worker:${target.worker}`);
       if (state.pendingSecret) throw unsettledSecret(state);
@@ -100,6 +129,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         }
       }
       const worker = workerIdentity ? target.worker : null;
+      if (dryRun) return {resources:await removalResources(api, worker, doomed)};
       let preparationFailed = false;
       const checkIdentity = async ({signal: checkSignal = signal, retryingDelete = false} = {}) => {
         try { await recheckWorker(api, worker, workerIdentity, checkSignal); }
@@ -116,8 +146,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       const releaseConsumers = async () => {
         preparationFailed = true;
         for (const queue of doomed.filter(item => item.kind === 'queues')) {
-          for (const consumer of await api.list(`/queues/${queue.id}/consumers`, {pagination:'single'})) {
-            assert(hexId(consumer.consumer_id), 'invalid-consumer-id');
+          for (const consumer of await queueConsumers(api, queue)) {
             if (worker) await checkIdentity();
             await api.request(`/queues/${queue.id}/consumers/${consumer.consumer_id}`, {method:'DELETE'});
           }

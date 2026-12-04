@@ -22,6 +22,7 @@ import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
 import { withoutPnpmChatter } from './pnpm-chatter.mjs';
+import { generatedSetupSecrets, generatedSetupNotice, requireDeploySetup } from './setup-preflight.mjs';
 import { setupMigrationFailure } from './setup-migration-failure.mjs';
 import { adapterStage, retainSetupFailure, setupAttemptLog } from './setup-attempt.mjs';
 
@@ -88,6 +89,12 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     if(ownership?.lockProof)out.progress('Local process inspection did not answer; continuing with the exclusive checkout launch lock.\n');
    }
    if (options.verb === 'setup') {
+    const generated = generatedSetupSecrets(project.setupManifest);
+    if (generated.length) {
+     const message = generatedSetupNotice(generated);
+     if (options.json) out.event('setup-preflight', { generated, message });
+     else out.progress(`${message}\n`);
+    }
     stage('port');
     selected = await selectedOrigin(project, options, { setup: true });
     stage('answers');
@@ -108,7 +115,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   store = await createCommands(directory, state, { filterViteWarnings: options.verb === 'setup', filterArchiveReceipts: options.verb === 'export', terminal: options.verb === 'deploy' && options.dryRun ? withoutPnpmChatter(progress) : progress, onWaiting: options.json ? details => out.event('waiting', details) : undefined,
    retryLocalMigrations: options.verb === 'setup', ...(attempt ? { logName: attempt.logName } : {}), onMigrationRetry: options.json ? message => out.event('migration-retry', { message }) : undefined,
    onLocalMigrationFailure: options.verb === 'setup' && project.profile === 'first-party' ? (diagnostic, file) => { migrationFailure = diagnostic && { diagnostic, file }; } : undefined,
-   queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,originalCI:process.env.CI==='true'}:undefined });
+   queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,cwd:project.root,originalCI:process.env.CI==='true'}:undefined });
   store.state = state;
   if (deployRedaction) store.addSecrets?.(Object.values(process.env).filter(value => value && deployRedaction.redact(value) !== value));
   store.setupManifest = project.setupManifest;
@@ -119,11 +126,21 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (project.profile === 'independent') return await executeDeclared(project, options, store, signal);
   const adapter = project.adapter;
   let dryRunTarget;
-  if (options.verb === 'deploy' && options.dryRun && !options.site && !options.demo && typeof adapter.deploy === 'function') {
+  if (options.verb === 'deploy' && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && typeof adapter.deploy === 'function') {
    const { declarationFor, deploymentWorker } = await import('./deploy-command.mjs');
-   dryRunTarget = await declarationFor(project.root, adapter);
-   const worker = deploymentWorker(dryRunTarget.value, options);
-   store.report(`Worker: ${worker} (${dryRunTarget.value.project}, environment ${options.environment ?? 'production'})`);
+   const target = await declarationFor(project.root, adapter);
+   if (options.dryRun) {
+    dryRunTarget = target;
+    const worker = deploymentWorker(target.value, options);
+    store.report(`Worker: ${worker} (${target.value.project}, environment ${options.environment ?? 'production'})`);
+   }
+   const generated = generatedSetupSecrets(project.setupManifest, target.value);
+   if (generated.length) {
+    const message = generatedSetupNotice(generated);
+    if (options.json) out.event('deploy-preflight', { generated, message });
+    else store.report(message, { names: generated });
+   }
+   await requireDeploySetup(project);
   }
   if (options.answers && options.verb === 'deploy') {
    const { readDeployAnswers, answerValues } = await import('./deploy-answers.mjs');
