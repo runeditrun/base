@@ -7,7 +7,7 @@ import { rows, aliases } from './agent-table.mjs';
 import { parseArguments, place, alias, missing, Usage } from './agent-args.mjs';
 import { plain, refusalText, clean } from './agent-output.mjs';
 import { waitFor, failedState, stateName, exitStillWaiting } from './agent-wait.mjs';
-import { agentUsage } from './agent-help.mjs';
+import { agentHelp, agentUsage } from './agent-help.mjs';
 import { refusalView, refusalData, toolRefusal, serverSaid } from './refusal.mjs';
 
 export const exitNotBuilt = 3;
@@ -115,7 +115,15 @@ function usage(text) { process.stderr.write(`${text}\n${agentUsage}`); return 2;
 
 export async function agentCommand(argv) {
  const [first, second, ...rest] = argv;
- if (first === 'mcp') return (await import('./mcp-bridge.mjs')).bridge();
+ if (first === 'mcp') {
+  if (argv.length !== 1) return usage(`business mcp takes no arguments. For one app, use ${businessCommand('app mcp --app SEED_OR_ID --scope SCOPE')}.`);
+  return (await import('./mcp-bridge.mjs')).bridge();
+ }
+ if (first === 'app' && second === 'mcp') {
+  const options = (await import('./app-access.mjs')).appMcpOptions(rest);
+  if (!options) { process.stderr.write(agentHelp.appMcp); return 2; }
+  return (await import('./app-broker-client.mjs')).servePairedApp(rest);
+ }
  let row, tail = rest;
  if (first === 'tools') { row = { name: 'tools' }; tail = [second, ...rest].filter(item => item !== undefined); }
  else if (first === 'call') {

@@ -244,7 +244,9 @@ record both the agent and sponsor in audit attribution.
 Pass the installation's existing owner-claim trust into the door: issuer,
 installation ID, application origin (`appOrigin`) and public key ring. Keep that
 origin aligned with the edition's canonical origin. Do not create another key
-ring for agent access. Business credentials use the existing ring; local
+ring for agent access. On a paired exchange the signed `installation_id` must
+equal this installation ID, including when installations share an origin.
+The owner-browser issuer can omit that claim. Business credentials use the existing ring; local
 credentials come only from the edition's explicit `localCredentials` adapter.
 Build that trust from the `RER_OWNER_CLAIM_*` bindings and pass `null` when they
 are absent: `rer verify` ends with `BASE-AGENT-004.7`, re-serving the same

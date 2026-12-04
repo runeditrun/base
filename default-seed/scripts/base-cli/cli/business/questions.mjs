@@ -1,4 +1,5 @@
 import { rerInvocation } from '../shared.mjs';
+import { publicAppAccess, containsAccessToken } from './app-access.mjs';
 import { randomUUID } from 'node:crypto';
 import { identifier } from './api.mjs';
 import { sensitive } from './detector.mjs';
@@ -6,44 +7,44 @@ import { paired, revokedByServer, revokedText } from './local-commands.mjs';
 import { applyChoices } from './choices.mjs';
 import { businessCommand } from './invocation.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
-import { mcpTokenCache } from './mcp-token-cache.mjs';
+import { mcpTokenCache, memoryBearer, withMcpBearer } from './mcp-token-cache.mjs';
 
-const protocolVersion = '2025-11-25';
-const headers = { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': protocolVersion };
+export const mcpProtocolVersion = '2025-11-25';
+export const mcpHeaders = { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': mcpProtocolVersion };
 export const classifications = ['uses', 'sells', 'both', 'product-dependency'];
 
-/** One MCP session on the Business server. The returned function calls a tool and returns its structuredContent (it throws when
- * the tool refuses); `.call` returns the raw tool result, `.exchange` the raw JSON-RPC response for any method, `.initialized` the
- * server's initialize result. The pairing's cached bearer is refreshed 60 seconds before expiry, and once on a 401. */
-export async function mcpClient(api, state, { taskId, signal } = {}) {
- const cache = mcpTokenCache(api, state, taskId);
+/** One Business MCP session. Its callable form returns structuredContent; .call and .exchange expose raw tool and RPC results. */
+export async function mcpClient(api, state, { taskId, signal, appBridge = false } = {}) {
+ const cache = appBridge ? memoryBearer(() => api.mintToken('mcp', { taskId, signal })) : mcpTokenCache(api, state, taskId);
  let sequence = 0;
- async function post(body) {
-  const send = async token => {
-   try { return await api.post('/api/business/mcp', body, { token, signal, headers }); }
-   catch (error) {
-    if (error.status === 401) await cache.drop(token);
-    throw error;
-   }
-  };
-  const token = await cache.get(signal);
-  try { return await send(token); } catch (error) { if (error.status !== 401) throw error; }
-  return send(await cache.get(signal));
- }
- async function exchange(method, params, notification = false) {
+ const post = body => withMcpBearer(cache, ({ access_token: token }) =>
+  api.post('/api/business/mcp', body, { token, signal, headers: mcpHeaders }), signal);
+ async function request(method, params, notification = false) {
   const id = ++sequence;
   const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params });
   if (notification) return null;
   if (!result || result.id !== id || !result.error === !result.result) throw Error('Business MCP operation was refused.');
   return result;
  }
+ async function exchange(method, params, notification = false) {
+  const access = method === 'tools/call' && params?.name === 'app.access';
+  const response = await request(method, params, notification).catch(error => {
+   if (access) throw Error('Business could not confirm app.access.');
+   throw error;
+  });
+  if (method === 'tools/call' && containsAccessToken(response)) {
+   throw Error('Business returned a credential-bearing tool result. Use the paired app bridge.');
+  }
+  if (access && response) return publicAppAccess(response, state.businessId, params.arguments);
+  return response;
+ }
  async function rpc(method, params, notification = false) {
   const result = await exchange(method, params, notification);
   if (result?.error) throw Error(`Business MCP operation was refused.${serverSaid(refusalView(result.error).sentence)}`);
   return result?.result;
  }
- const initialized = await rpc('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'rer-business', version: '1.0.0' } });
- if (initialized.protocolVersion !== protocolVersion) throw Error('Business MCP protocol revision is unsupported.');
+ const initialized = await rpc('initialize', { protocolVersion: mcpProtocolVersion, capabilities: {}, clientInfo: { name: 'rer-business', version: '1.0.0' } });
+ if (initialized.protocolVersion !== mcpProtocolVersion) throw Error('Business MCP protocol revision is unsupported.');
  await rpc('notifications/initialized', {}, true);
  const call = async (name, args = {}) => {
   const response = await exchange('tools/call', { name, arguments: args });

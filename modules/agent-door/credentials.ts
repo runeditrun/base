@@ -78,6 +78,7 @@ export async function authenticate(
       const claims = await verifyJws(bearer, 'at+jwt', options.trust.publicKeys)
       const now = (options.now ?? Date.now)() / 1000
       if (!claims || claims.iss !== options.trust.issuer || claims.aud !== `${options.origin}/mcp` ||
+        (Object.hasOwn(claims, 'installation_id') && (!nonempty(claims.installation_id) || claims.installation_id !== options.trust.installationId)) ||
         !nonempty(claims.sub) || !nonempty(claims.email) ||
         claims.email !== claims.email.trim().toLowerCase() ||
         !record(claims.act) || !nonempty(claims.act.sub) || !nonempty(claims.act.name) ||
