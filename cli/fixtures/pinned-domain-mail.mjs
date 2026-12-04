@@ -36,11 +36,11 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
  const setup = { schema: 1, title: 'Fixture', groups: [], fields: [{ name: 'IDENTITY_PROVIDER', kind: 'url', label: 'Identity provider', required: false }],
   steps: [{ type: 'extension', id: 'workspace' }], dependencies: [{ interface: 'oidc-provider@1', optional: true, cardinality: 1,
    address: 'IDENTITY_PROVIDER', paths: ['/auth/oidc/auth/callback', '/auth/oidc/auth/logout'] }] };
- await writeFile(join(f.root, 'rer-setup.json'), JSON.stringify(setup));
- execFileSync('git', ['add', 'rer-setup.json'], { cwd: f.root });
+ await writeFile(join(f.root, 'fixture-setup.json'), JSON.stringify(setup));
+ execFileSync('git', ['add', 'fixture-setup.json'], { cwd: f.root });
  await writeFile(join(f.root, 'adapter.mjs'), `import { ownerDeploy } from '@runeditrun/rer/deploy';
  import { appendFile } from 'node:fs/promises';
- const lifecycle = { setup: { manifestFile: 'rer-setup.json' }, run: root => appendFile(root + '/dist/builds', 'build\\n'), settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ const lifecycle = { setup: { manifestFile: 'fixture-setup.json' }, run: root => appendFile(root + '/dist/builds', 'build\\n'), settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
  export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };`);
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'Use released built-in hook'], { cwd: f.root });
  const envFile = join(f.root, 'deploy.env');
@@ -74,11 +74,11 @@ export async function checkPinnedDomainMail(t, bindings, sender) {
   if (previous === undefined) delete process.env.RER_LINK_TOKEN_FILE; else process.env.RER_LINK_TOKEN_FILE = previous;
  }
  process.env.OWNER_EMAIL = ownerEmail;
- const setupPath = join(f.root, 'rer-setup.json');
+ const setupPath = join(f.root, 'fixture-setup.json');
  // For a direct caller the bootstrap manifest, not an unrelated OWNER_EMAIL
  // input, names the mailbox that must actually be bound on the first upload.
  await writeFile(setupPath, JSON.stringify({...setup, fields:[...setup.fields,
-  {name:'COMPANY_OWNER', label:'Owner', kind:'email', required:true},
+  {name:'COMPANY_OWNER', label:'Owner', kind:'email', required:true, prefill:'account-email'},
   {name:'SETUP_TOKEN', label:'Setup token', kind:'secret', required:true, ownerVisible:true, generate:'hex'}],
   steps:[{type:'owner-claim', mode:'setup-token', emailField:'COMPANY_OWNER', tokenField:'SETUP_TOKEN'}]}));
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test', '-c','commit.gpgsign=false', ...args], {cwd:f.root});
