@@ -55,12 +55,13 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
   else {
    const value = args[++i];
    if (value === undefined || value.startsWith('--') || !value.trim()) throw invalid(`A value is required for ${flag}.`);
-   options[key] = listed && options[key] !== undefined ? `${options[key]},${value}` : value;
+   options[key] = flag === '--copy' ? [...(options[key] ?? []), value]
+    : listed && options[key] !== undefined ? `${options[key]},${value}` : value;
   }
  }
  if (options.help) return options;
  if (deferTail) { options.cwd=resolve(cwd,options.cwd);return options; }
- if (verb === 'refresh-base' && !independent && !options.ref) throw invalid(`Provide --ref with the full immutable Base commit. Run ${rerInvocation()} refresh-base --help.`);
+ if (verb === 'refresh-base' && !independent && !options.ref && (!options.copy || options.baseArchive || options.fromApi)) throw invalid(`Provide --ref with the full immutable Base commit or use --copy with the exact rer pin and a Git Base source. Run ${rerInvocation()} refresh-base --help.`);
  if (options.detach && options.foreground) throw invalid('Choose one of --detach and --foreground.');
  if(options.stop && ['--port','--host','--idle-timeout','--detach','--foreground','--no-queue','--as','--models','--models-service','--door','--direct'].some(flag=>options.supplied.has(flag)))throw invalid('--stop cannot be combined with start-only flags.');
  // --port and --host always mean direct mode; --door and --direct pick a mode.
@@ -140,7 +141,7 @@ export function help(verb) {
  const known = verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined);
  const door = ['export', 'import'].includes(verb) ? `To move records, start the app and open its signed-in owner import door:\n\n  ${rerInvocation()} dev\n\nOpen its Move in page (/app/import in the Base reference; the project's own docs name its path), then export or upload and review supported records there.\n\nTo back up or restore this installation:\n` : '';
  const browser = ['dev', 'preview'].includes(verb) ? '\nThe headless owner-entry probe uses a temporary browser profile. Set RER_OWNER_BROWSER_HOME to override the Chromium process home (the system account home on macOS). Set PLAYWRIGHT_BROWSERS_PATH to choose its browser cache.\n' : '';
- return `${door}Usage: ${rerInvocation()} ${verb}${verb === 'refresh-base' ? ' --ref FULL_COMMIT' : ''} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}`;
+ return `${door}Usage: ${rerInvocation()} ${verb} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}`;
 }
 
 function distance(a,b){let row=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next;}return row[b.length];}
