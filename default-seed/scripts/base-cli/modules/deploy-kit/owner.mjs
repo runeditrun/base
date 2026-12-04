@@ -6,7 +6,7 @@ import { pause } from './cancellation.mjs';
 import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
-import { uploadedWorker } from './uploaded-worker.mjs';
+import { uploadedWorker, uploadVersionId } from './uploaded-worker.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
@@ -403,6 +403,7 @@ export const uploadMessage = fingerprint => `rer-deploy:${fingerprint}`;
 export const carriesUpload = (live, fingerprint) => typeof fingerprint === 'string' && deployedFingerprint(live?.settings) === fingerprint && live.version?.annotations?.['workers/message'] === uploadMessage(fingerprint);
 export function matchesPendingUpload(pending, live) {
   return Boolean(live && pending && carriesUpload(live, pending.fingerprint)
+    && (!pending.firstClaim || pending.firstClaim.uploadVersionId === live.versionId)
     && (pending.provider ? sameDeployment(live, pending.provider) : !sameDeployment(live, pending.previous)));
 }
 export const deploymentIdentity = live => ({versionId:live.versionId,deploymentId:live.deploymentId,etag:live.etag});
@@ -548,6 +549,14 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
+      if (state.pendingUpload.firstClaim) {
+        // Persist the version returned by this PUT before the first readback.
+        // Observing an identical build later cannot identify its opaque secrets.
+        const versionId = uploadVersionId(result);
+        assert(versionId, 'missing-first-upload-version');
+        state.pendingUpload.firstClaim.uploadVersionId = versionId;
+        await save();
+      }
       const active = await uploadedWorker({api,worker:plan.worker,upload:result,previous:priorWorker,fingerprint:state.pendingUpload.fingerprint,window:window.begin()});
       state.pendingUpload.provider = deploymentIdentity(active);
       state.owned.worker = {status:'created'}; await save();
@@ -562,7 +571,11 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       const offChanged = state.mailOff !== decision;
       if (offChanged) state.mailOff = decision;
       if (candidate.changed || !state.receipt) {
-        if (state.pendingUpload?.firstClaim) candidate.firstClaim = {...state.pendingUpload.firstClaim, provider:candidate.provider};
+        const firstClaim = state.pendingUpload?.firstClaim;
+        if (firstClaim) {
+          assert(firstClaim.uploadVersionId === candidate.provider.versionId, 'first-upload-version-mismatch');
+          candidate.firstClaim = {...firstClaim, provider:candidate.provider};
+        }
         state.receipt = candidate;
         delete state.pendingUpload;
         delete state.pendingSecret;

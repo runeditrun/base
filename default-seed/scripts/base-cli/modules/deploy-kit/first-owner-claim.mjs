@@ -27,7 +27,7 @@ export function firstClaimIntent(metadata, fingerprint, emailField, tokenField) 
 export async function firstClaimMailbox(api, state, live, planned, field, supplied) {
  const pending = state.pendingUpload;
  const proof = pending ? pending.firstClaim : state.receipt?.firstClaim;
- if (!proof || state.ownerClaim || state.pendingSecret || !live || proof.emailField !== field) return;
+ if (!proof?.uploadVersionId || state.ownerClaim || state.pendingSecret || !live || proof.emailField !== field) return;
  if (pending) {
   if (state.receipt || pending.previous || !matchesPendingUpload(pending,live) || proof.fingerprint !== pending.fingerprint) return;
  } else if (!sameDeployment(proof.provider,live) || proof.fingerprint !== state.receipt.fingerprint) return;

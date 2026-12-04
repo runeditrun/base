@@ -47,10 +47,11 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
   if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return plan;
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
-  const liveOff = live?.type === 'plain_text' && live.text === 'off';
   let held;
   if (pending && existing?.versionId !== receipt?.provider?.versionId) {
-    held = liveOff ? live : await interruptedDoor(api, plan, existing, pending, receipt);
+    const serving = doorFrom(existing?.version.resources?.bindings);
+    held = [live, serving].find(row => row?.type === 'plain_text' && row.text === 'off')
+      ?? await interruptedDoor(api, plan, existing, pending, receipt);
   }
   const scopedReceipt = receipt?.accountId === api.accountId && receipt?.worker === plan.worker ? receipt : undefined;
   held ??= installedDoor(existing, scopedReceipt, live);
