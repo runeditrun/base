@@ -41,8 +41,10 @@ async function installed(t) {
   const cf = account();
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'native-version-'))); t.after(() => rm(dir, {recursive:true, force:true}));
   const statePath = join(dir, 'production.json');
+  // The installed version is the one rer made retiring the setup token: the build binding, no upload message.
   const first = cf.version('fp-first-0001'); cf.deploy(first);
   const v = cf.versions.get(first);
+  v.annotations = {'workers/triggered_by':'secret'};
   await writeOwnerState(statePath, {version:1, kind:'rer-deploy-owner-state', ...target, owned:{worker:{status:'created'}, d1:{'lamp-production-db':{status:'created', id:database}}, r2:{}, kv:{}, queues:{}},
     receipt:{origin:'https://status-app.example.com', source:{sha:'1'.repeat(40)}, fingerprint:'fp-first-0001', provider:{versionId:first, deploymentId:cf.deployments[0].id, etag:v.resources.script.etag}}});
   const common = {api:cf.api, target, statePath, readbackMs:1000, sleep:async () => {}, notice:() => {}};

@@ -46,9 +46,10 @@ export const versionText = (version, name) => version.bindings.find(row => row.n
 
 const databases = version => version.bindings.filter(row => row.type === 'd1').map(row => `${row.name}=${row.id}`).sort().join(',');
 
-function carries(version, fingerprint) {
-  return versionText(version, 'RER_DEPLOY_FINGERPRINT') === fingerprint && version.annotations['workers/message'] === uploadMessage(fingerprint);
-}
+const fingerprinted = (version, fingerprint) => versionText(version, 'RER_DEPLOY_FINGERPRINT') === fingerprint;
+// A fresh upload carries both rer marks. A recorded version may be one rer made by changing a
+// secret (the setup token's retirement), which keeps the build binding but not the upload message.
+const carries = (version, fingerprint) => fingerprinted(version, fingerprint) && version.annotations['workers/message'] === uploadMessage(fingerprint);
 
 /** A version may serve this installation only on the D1 databases this record created and the
  * serving version binds. */
@@ -76,7 +77,7 @@ async function settle(api, target, state, save, {commands, notice}) {
   const journal = state.versionUpdate;
   if (journal) {
     const before = journal.previous.provider;
-    if (journal.versionId && served.versionId === journal.versionId && served.deploymentId !== before.deploymentId && carries(served, journal.receipt.fingerprint)) {
+    if (journal.versionId && served.versionId === journal.versionId && served.deploymentId !== before.deploymentId && fingerprinted(served, journal.receipt.fingerprint)) {
       state.receipt = {...journal.receipt, provider:identity(served), previous:journal.previous};
       delete state.versionUpdate; await save();
       notice(`Worker ${worker}: the interrupted ${journal.kind} had activated version ${served.versionId} (deployment ${served.deploymentId}); the record now names it.`);
@@ -134,7 +135,7 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     const save = () => writeOwnerState(statePath, state);
     const served = await settle(api, target, state, save, {commands, notice});
     await check(served);
-    if (state.receipt.fingerprint === fingerprint && carries(served, fingerprint)) return {...state.receipt, unchanged:true};
+    if (state.receipt.fingerprint === fingerprint && fingerprinted(served, fingerprint)) return {...state.receipt, unchanged:true};
     state.versionUpdate = {kind:'update', receipt:{...receipt, fingerprint}, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
     await save();
     await prepare(served);
@@ -172,8 +173,8 @@ export async function nativePutBack({check = () => {}, ...rest}) {
       if (error.status === 404) throw human('recorded-version-missing', `Cloudflare no longer has version ${back.provider.versionId} of Worker ${target.worker}, so rer changed nothing.`);
       throw error;
     }
-    if (version.etag !== back.provider.etag || !carries(version, back.fingerprint))
-      throw human('recorded-version-changed', `Version ${back.provider.versionId} of Worker ${target.worker} is not the version this record holds (its script or rer marks differ), so rer changed nothing.`);
+    if (version.etag !== back.provider.etag || !fingerprinted(version, back.fingerprint))
+      throw human('recorded-version-changed', `Version ${back.provider.versionId} of Worker ${target.worker} is not the version this record holds (its script etag or RER_DEPLOY_FINGERPRINT differs), so rer changed nothing.`);
     assertSameDatabases(state, target.worker, served, version);
     await check(version);
     state.versionUpdate = {kind:'put-back', receipt:withoutPrevious(back), versionId:version.versionId, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
