@@ -13,12 +13,12 @@ import { packageBuild } from './prepare.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
-import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
-import { directOwnerEmailField } from './owner-recipient.mjs';
+import { assertRecipientDeployment, directOwnerEmailField } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
@@ -28,7 +28,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
-import { checkDomainMailReplacement, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
+import { checkDomainMailReplacement, pendingMailGrant, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
 import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
@@ -70,7 +70,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, inspectMailbox = false, automaticMail = false, ownerEmailField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, deployPreflight = false, inspectMailbox = false, automaticMail = false, ownerEmailField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -103,8 +103,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const providerInput = mailSetting(declaration, env, 'MAIL_PROVIDER');
   const planMail = ['deploy','health','dry-run','local-plan'].includes(command) || command === 'address' && checkMail;
   let publicOff = planMail && !automaticMail && providerInput === 'none';
-  if (planMail && command !== 'local-plan') {
-    const recorded = await recordedDomainMail(root, values.environment, values.state, declaration, env);
+  if (planMail) {
+    const recorded = await recordedDomainMail(root, values.environment, values.state, declaration, env, {offline:command === 'local-plan'});
     declaration = recorded.declaration;
     publicOff ||= recorded.publicOff;
     if (recorded.retainedOff) env = {...env, ...recorded.retainedOff};
@@ -177,7 +177,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const state = await readOwnerState(statePath, target);
     if (checkMail && settings && (declaration.send_email || state.receipt?.config?.send_email || settings.bindings?.some(row => row.type === 'send_email'))) {
       const live = await activeWorker(api, target.worker);
-      checkDomainMailReplacement(settings, declaration, env, false, {receipt:state.receipt, version:live?.version, providerInput});
+      const pendingGrant = matchesPendingUpload(state.pendingUpload, live) && pendingMailGrant(state.pendingUpload, live);
+      checkDomainMailReplacement(settings, declaration, env, false, {receipt:state.receipt, pendingGrant, version:live?.version, providerInput});
     }
     const exists = settings !== null;
     const rows = exists ? await api.request(`/workers/scripts/${target.worker}/secrets`) : [];
@@ -235,13 +236,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,settle,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');
-    assertSettledReceipt(state);
+    if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
     const live = await activeWorker(api, target.worker);
-    assert(live && sameDeployment(live, state.receipt.provider), 'owned-resource-replaced');
+    assertRecipientDeployment(state, live);
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state,live)} : {}), liveSecrets:rows.map(row => row.name)};
+    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state,live)} : {}), liveSecrets:rows.map(row => row.name)};
   }
   const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);

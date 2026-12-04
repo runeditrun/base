@@ -192,6 +192,7 @@ export interface IdentityProviders {
   readonly callbackPaths?: Readonly<Record<string, string>>;
   begin(request: Request, id: string, input?: { returnTo?: string }): Promise<Response>;
   callback(request: Request, id: string): Promise<Response>;
+  registrationEnabled?(issuer: string): Promise<boolean>;
   list(): Promise<ProviderEntry[]>;
   relink(id: string): Promise<ProviderLink | null>;
   unlink(id: string): Promise<void>;

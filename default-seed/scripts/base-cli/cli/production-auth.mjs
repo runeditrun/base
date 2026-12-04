@@ -39,7 +39,7 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
  const inspect = async () => held ??= await (async () => {
   try {
    const state = await hookState(root, options.environment ?? 'production');
-   return await owner(['inspect', '--declaration', declarationPath, '--environment', options.environment ?? 'production', ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: adapter?.localOnlyKeys, inspectMailbox: Boolean(mail.allowedDestinations) });
+   return await owner(['inspect', '--declaration', declarationPath, '--environment', options.environment ?? 'production', ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: adapter?.localOnlyKeys, deployPreflight: ownerUpload === true && Boolean(mail.allowedDestinations || dependencies.length), inspectMailbox: Boolean(mail.allowedDestinations) });
   } catch (error) {
    if (!['missing-owner-receipt', 'missing-input'].includes(error.message) || (await heldDeployments(root)).some(item => item.environment === (options.environment ?? 'production'))) throw refuse(`Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}. Restore provider access and the owned deployment record before retrying.`);
    return { liveSecrets: [] };

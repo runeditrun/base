@@ -33,6 +33,7 @@ import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
+import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 
 // A hook may wrap this controller. Its needs return to the caller, which renders
@@ -151,10 +152,17 @@ async function deployScoped(context) {
  // Required secrets have been checked; retain the production sign-in guidance.
  const dryRun = async (result, ownerInput, { planned = true } = {}) => {
   const production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
-  const plan = result?.plan ?? (!planned ? undefined : (await owner(['local-plan', '--declaration', path, '--environment', options.environment ?? 'production', ...await deployProductArguments(root, deployProductDirectory(declaration))], production.env, { cwd: root, localOnlyKeys })).plan);
+  const environment = options.environment ?? 'production';
+  const state = await hookState(root, environment);
+  const plan = result?.plan ?? (!planned ? undefined : (await owner(['local-plan', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : []), ...await deployProductArguments(root, deployProductDirectory(declaration))], production.env, { cwd: root, localOnlyKeys })).plan);
   result = { ...result, dryRun: true, deployed: false, providerChecked: false, plan };
   // rer's own deploy binds Base's mail inputs the owner gives (mail-inputs.mjs): judge the mail it will bind, a relay's included.
-  const bound = adapter.deploy.managesHostedOwner ? withMailInputs(declaration, production.env) : declaration;
+  let bound = declaration;
+  if (adapter.deploy.managesHostedOwner) {
+   const recorded = await recordedDomainMail(root, environment, state, declaration, production.env, {offline:true});
+   Object.assign(production.env, recorded.retainedOff);
+   bound = withMailInputs(recorded.declaration, production.env);
+  }
   const { signIn, mailOff } = await requireProductionAuth({ root, declaration: bound, env: production.env, setupManifest, setupSeed: context.setupSeed, adapter, declarationPath: path, options, answerInput }) ?? {};
   const { neededForRealDeploy: ownerNeeded = [], ownerNameSource } = ownerInput;
   const needed = [...new Set([...neededForRealDeploy({ declaration: bound, env: production.env, signIn, secretsChecked: false, setupManifest }), ...(result.neededForRealDeploy ?? []), ...ownerNeeded])];
