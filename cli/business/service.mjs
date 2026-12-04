@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { stateDirectory } from './state.mjs';
 import { credentialDirectory } from './credential-file.mjs';
 
-const label = 'com.runeditrun.business', unit = 'rer-business.service';
+const legacyLabel = 'com.runeditrun.business', legacyUnit = 'rer-business.service';
 const digest = text => createHash('sha256').update(text).digest('hex');
 const xml = value => String(value).replace(/[<>&"']/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]);
 const unitValue = value => `"${String(value).replace(/[%\\"\n\r\t]/g, char => ({ '%': '%%', '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' })[char])}"`;
@@ -20,9 +20,13 @@ function options(input = {}) {
  if (!isAbsolute(home) || !['darwin', 'linux'].includes(platform)) throw new Error('Business background services require macOS or Linux and an absolute home directory.');
  const stateDir = input.stateDir ?? (input.home === undefined ? stateDirectory() : join(home, '.rer', 'business'));
  if (!isAbsolute(stateDir)) throw new Error('Business service state directory must be absolute.');
- return { ...input, home, platform, stateDir, run: input.run ?? execute };
+ const joinId = input.joinId;
+ if (joinId !== undefined && !/^[a-f0-9]{24}$/.test(joinId)) throw Error('Invalid Business service identity.');
+ const label = joinId ? `com.runeditrun.business.${joinId}` : legacyLabel;
+ const unit = joinId ? `rer-business-${joinId}.service` : legacyUnit;
+ return { ...input, home, platform, stateDir, label, unit, run: input.run ?? execute };
 }
-function servicePath({ home, platform }) {
+function servicePath({ home, platform, label, unit }) {
  return platform === 'darwin' ? join(home, 'Library', 'LaunchAgents', `${label}.plist`) : join(home, '.config', 'systemd', 'user', unit);
 }
 async function readOptional(path) {
@@ -58,6 +62,13 @@ async function removeEmpty(paths) {
 /** Call only after specific service-install consent. No credentials are placed
  * in the unit, process arguments, environment, or service receipt.
  */
+export async function checkJoinService() {
+ const result = process.platform === 'darwin'
+  ? await execute('/bin/launchctl', ['print', `gui/${process.getuid()}`])
+  : await execute('systemctl', ['--user', 'show', '--property=Version', '--value']);
+ if (result.code !== 0) throw Error('The user service manager is unavailable. Run join from the agent’s macOS login or a Linux account with a running systemd user manager.');
+}
+
 export async function installService(input = {}) {
  if (input.consent !== true) throw new Error('Installing the Business background service requires explicit consent.');
  const o = options(input), path = servicePath(o), receiptPath = join(o.stateDir, 'service.json');
@@ -69,9 +80,11 @@ export async function installService(input = {}) {
  // Chosen state and credential folders go with the service; only paths, no secrets.
  const credentials = credentialDirectory();
  const environment = [['HOME', o.home], ['PATH', environmentPath], ...(o.stateDir !== join(o.home, '.rer', 'business') ? [['RER_BUSINESS_STATE_DIR', o.stateDir]] : []), ...(credentials !== null ? [['RER_BUSINESS_CREDENTIAL_DIR', credentials]] : [])];
+ const { label, unit } = o;
+ const args = [node, entrypoint, ...(o.joinId ? [join(o.stateDir, 'starter.json')] : ['business', 'run'])];
  const text = o.platform === 'darwin'
-  ? `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${[node, entrypoint, 'business', 'run'].map(arg => `<string>${xml(arg)}</string>`).join('')}</array>\n<key>EnvironmentVariables</key><dict>${environment.map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join('')}</dict>\n<key>WorkingDirectory</key><string>${xml(o.home)}</string>\n<key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n<key>ThrottleInterval</key><integer>30</integer><key>Umask</key><integer>63</integer>\n<key>StandardOutPath</key><string>${xml(log)}</string><key>StandardErrorPath</key><string>${xml(errorLog)}</string>\n</dict></plist>\n`
-  : `[Unit]\nDescription=Run Edit Run Business executor\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=${[node, entrypoint, 'business', 'run'].map(value => unitValue(value).replaceAll('$', () => '$$')).join(' ')}\nWorkingDirectory=${unitValue(o.home)}\nEnvironment=${environment.map(([key, value]) => unitValue(`${key}=${value}`)).join(' ')}\nRestart=on-failure\nRestartSec=30\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
+  ? `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${args.map(arg => `<string>${xml(arg)}</string>`).join('')}</array>\n<key>EnvironmentVariables</key><dict>${environment.map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join('')}</dict>\n<key>WorkingDirectory</key><string>${xml(o.home)}</string>\n<key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n<key>ThrottleInterval</key><integer>30</integer><key>Umask</key><integer>63</integer>\n<key>StandardOutPath</key><string>${xml(log)}</string><key>StandardErrorPath</key><string>${xml(errorLog)}</string>\n</dict></plist>\n`
+  : `[Unit]\nDescription=Run Edit Run Business ${o.joinId ? 'starter' : 'executor'}\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=${args.map(value => unitValue(value).replaceAll('$', () => '$$')).join(' ')}\nWorkingDirectory=${o.joinId ? o.home.replaceAll('%', '%%') : unitValue(o.home)}\nEnvironment=${environment.map(([key, value]) => unitValue(`${key}=${value}`)).join(' ')}\nRestart=on-failure\nRestartSec=30\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
  const existing = await readOptional(path), oldReceipt = await readOptional(receiptPath);
  if (existing !== null && (!oldReceipt || JSON.parse(oldReceipt).hash !== digest(existing))) throw new Error('A background service already exists at the Business service path; it was not overwritten.');
  if (oldReceipt && existing !== null && existing !== text) throw new Error('Remove the existing Business service before changing its installation paths.');
@@ -97,7 +110,7 @@ export async function installService(input = {}) {
  * owner instead of unlinking somebody else's service.
  */
 export async function removeService(input = {}) {
- const o = options(input), receiptPath = join(o.stateDir, 'service.json');
+ const o = options(input), { label, unit } = o, receiptPath = join(o.stateDir, 'service.json');
  const raw = await readOptional(receiptPath);
  if (raw === null) return { removed: false };
  const receipt = JSON.parse(raw), path = servicePath(o), existing = await readOptional(path);
@@ -122,7 +135,7 @@ export async function removeService(input = {}) {
 }
 
 export async function serviceStatus(input = {}) {
- const o = options(input), raw = await readOptional(join(o.stateDir, 'service.json'));
+ const o = options(input), { label, unit } = o, raw = await readOptional(join(o.stateDir, 'service.json'));
  if (raw === null) return { installed: false, running: false };
  const receipt = JSON.parse(raw), path = servicePath(o), existing = await readOptional(path);
  if (receipt.version !== 1 || receipt.path !== path || receipt.platform !== o.platform || existing !== null && digest(existing) !== receipt.hash) throw new Error('The Business service file changed outside rer.');
