@@ -104,11 +104,10 @@ const proof = await ownerMail(request, env)
 if (proof) return proof
 ```
 
-On rer 0.2.190, the same route is already available through the public
-`createAuthHandler` and `createOperatorAuth` exports. For that pin, dispatch
-only `/auth/rer-mail-proof` to the packaged pair with the options above and
-the edition's trusted `clientIp` resolver. Cabin and Stump v0.1.5 can keep
-their own sign-in, role policy and mail selection with either integration.
+Pin rer 0.2.191 or later before adopting this route. That version makes an
+empty `MAIL_PROVIDER` fail smoke as an unverifiable sender. Use an explicit
+`MAIL_PROVIDER=none` for an installation with mail disabled. Cabin and Stump
+v0.1.5 can keep their own sign-in, role policy and mail selection.
 Rebuild the Worker and refresh the seed's source lock after editing its entry.
 
 Deploy supplies the fingerprint, release version and Worker version metadata.
