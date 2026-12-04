@@ -636,8 +636,11 @@ namespace still listed for the recorded Worker after its script disappears has
 empty KV whose creation response was lost has `status: "pending-create"` after
 GET confirms it has no keys. A live D1 with a pending creation record stops the
 preview with emptiness unconfirmed because inspecting its tables requires POST.
-Contradictory namespace page totals, a full first page with only page-local
-counts, or a D1 listing with a missing name or invalid UUID also stop the preview.
+Preview and removal both stop on contradictory page totals, duplicate resource
+IDs, full pages without completion evidence, or missing fields needed to identify
+a resource. A renamed D1 database, KV namespace or queue is identified by its
+recorded ID. Removal keeps the full deployment record until readback confirms
+every recorded resource is gone.
 The command requests read access for the recorded resource kinds and preserves
 the deployment record, secret custody and files awaiting local setup or build recovery.
 This preview is for the application Worker and its resources.

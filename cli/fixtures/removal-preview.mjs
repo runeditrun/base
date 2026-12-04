@@ -92,6 +92,7 @@ export async function checkRemovalPreview(t, f, output, progress) {
  const partial = JSON.parse(bytes);
  partial.owned.r2 = {};
  partial.owned.queues = {};
+ partial.receipt.resources.queues = [];
  const partialBytes = Buffer.from(JSON.stringify(partial));
  await writeFile(record, partialBytes);
  const env = await isolatedQueue(t, {PATH:process.env.PATH, HOME:process.env.HOME});

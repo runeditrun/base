@@ -2,10 +2,10 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { main } from '../main.mjs';
 import { ownerProvider } from '../../modules/deploy-kit/tests/owner-provider.mjs';
 
-export async function deployProviderFixture(t, declaration = {}) {
+export async function deployProviderFixture(t, declaration = {}, cli = new URL('../', import.meta.url)) {
+ const {main} = await import(new URL('main.mjs', cli));
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-remove-')));
  const provider = ownerProvider({ creationDates: true });
  const saved = { ...process.env };
@@ -20,7 +20,7 @@ export async function deployProviderFixture(t, declaration = {}) {
  await writeFile(join(root, '.node-version'), process.versions.node + '\n');
  await writeFile(join(root, 'package.json'), JSON.stringify({version:'1.4.2',engines:{node:process.versions.node},packageManager:'pnpm@10.12.4'}));
  await writeFile(join(root, '.gitignore'), 'dist/\n.rer/\n.seed/\n.dev.vars\ndeploy.env\n');
- await writeFile(join(root, 'adapter.mjs'), `import {ownerDeploy} from ${JSON.stringify(new URL('../deploy.mjs', import.meta.url).href)};
+ await writeFile(join(root, 'adapter.mjs'), `import {ownerDeploy} from ${JSON.stringify(new URL('deploy.mjs', cli).href)};
  const lifecycle = {run:async()=>{},settings:{},hooks:{}};
  export const commandAdapter = {...lifecycle,deploy:ownerDeploy('deploy.json',lifecycle)};`);
  await writeFile(join(root, 'OPERATIONS.json'), JSON.stringify({version:2,project:'tests/fixture',runtime:{requirements:[]},requiredEnvironment:[],seedContract:{version:1,profile:'first-party',adapter:'adapter.mjs'},commands:{deploy:{argv:['node','adapter.mjs'],inputs:['adapter.mjs','deploy.json'],effects:'Deploy or remove the fixture in the fake Cloudflare account.'}}}));

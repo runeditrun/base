@@ -6,7 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile, readFile, access, chmod, mkdir, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { checkRemovalReadback } from './fixtures/removal-readback.mjs';
 import { checkRemovalPreview } from './fixtures/removal-preview.mjs';
+import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
@@ -14,6 +16,13 @@ import { applyCompany } from './company-setup.mjs';
 import { withDefaults } from './company.mjs';
 
 test('hosted deploy keeps declared mail settings and previews owned teardown without writes', async t => {
+ const fresh = await portabilityFixture(t, {generated:false});
+ const copies = [
+  ['source', new URL('./', import.meta.url)],
+  ['maintained reference', new URL('../default-seed/scripts/base-cli/cli/', import.meta.url)],
+  ['fresh export', pathToFileURL(join(fresh.root, 'scripts/base-cli/cli') + '/')],
+ ];
+ for (const [label, cli] of copies) await t.test(label, t => checkRemovalReadback(t, cli));
  const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},
   d1:[{binding:'DB'}, {binding:'OTHER_DB'}], kv:[{binding:'CACHE'}], queues:[{binding:'JOBS'}], secrets:[
   {binding:'MAIL_FROM',environment:'PRODUCT_MAIL_FROM',optional:true},
