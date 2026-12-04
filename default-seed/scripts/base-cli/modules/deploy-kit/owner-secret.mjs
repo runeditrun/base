@@ -1,3 +1,4 @@
+import { readImportDoor } from './import-door-receipt.mjs';
 import { pause } from './cancellation.mjs';
 import { randomBytes } from 'node:crypto';
 import { assert, identifier } from './validation.mjs';
@@ -56,7 +57,9 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
     assert(names, 'invalid-secret-list');
     // Removing secrets the Worker does not hold changes nothing; the rest of a removal still runs.
     const writes = present ? changes : changes.filter(change => names.includes(change.binding));
-    const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined);
+    const door = changes.find(change => change.binding === importDoor);
+    const currentDoor = door && readImportDoor(live.version.resources.bindings);
+    const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = writes.length > 1 || writes.some(change => change.publicDefault !== undefined) || present && ['on','off'].includes(currentDoor);
     if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
     const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
     let renewing = renewFirstClaim && present && !delegated && bindings.length === 1 && bindings[0] === state.receipt.firstClaim?.tokenField;
@@ -67,6 +70,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, re
       renewing = false;
     }
     state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {})};
+    if (door) state.pendingSecret.importDoor = present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
     if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false;
