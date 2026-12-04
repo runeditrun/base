@@ -24,10 +24,29 @@ export async function mixedLineage(door,options,native) {
  }
  // Exercise the old writer between indexed generations, including a later
  // indexed plan based on a legacy head and two successive Undo operations.
- await apply(indexed,'alpha',false);
+ const first=await apply(indexed,'alpha',false);
  const second=await apply(indexed,'bravo',true);
  const third=await apply(legacy,'charlie',true);
  const fourth=await apply(indexed,'delta',true);
+ const input={planId:fourth};
+ const heads=()=>({...native.prepare('SELECT head_id,record_head FROM ik_door_namespaces WHERE namespace=?').get(options.namespace)});
+ const before=heads();
+ // Same rows and keys, but the materialized projection has lost a target.
+ const inherited=native.prepare('SELECT body FROM ik_door_records WHERE plan_id=?').get(first);
+ native.prepare("UPDATE ik_door_records SET body=json_set(body,'$.targets',json('[]')) WHERE plan_id=?").run(first);
+ for(const action of ['reconcile','undo']) {
+  const response=await call(indexed,action,input);
+  assert.deepEqual([response.status,response.error],[409,'import_lineage_incomplete']);
+ }
+ assert.deepEqual(heads(),before);
+ native.prepare('UPDATE ik_door_records SET body=? WHERE plan_id=?').run(inherited.body,first);
+ const chunk=native.prepare('SELECT body FROM ik_door_plan_chunks WHERE plan_id=? AND ordinal=0').get(third);
+ native.prepare("UPDATE ik_door_plan_chunks SET body=body||' ' WHERE plan_id=? AND ordinal=0").run(third);
+ const refused=await call(indexed,'undo',input);
+ assert.deepEqual([refused.status,refused.error],[409,'plan_custody_mismatch']);
+ assert.deepEqual(heads(),before);
+ assert.equal(native.prepare('SELECT state FROM ik_jobs WHERE operation_key=?').get('door:'+fourth).state,'completed');
+ native.prepare('UPDATE ik_door_plan_chunks SET body=? WHERE plan_id=? AND ordinal=0').run(chunk.body,third);
  for (const [planId,previous,ids] of [[fourth,third,['alpha','bravo','charlie','delta']],[third,second,['alpha','bravo','charlie']]]) {
   const report=await call(indexed,'reconcile',{planId});
   assert.equal(report.ok,true);
