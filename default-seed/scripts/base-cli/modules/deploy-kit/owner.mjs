@@ -524,10 +524,10 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const repeatOnly = firstClaim && !state.pendingUpload;
   if ((resumeOnly || repeatOnly) && create.length) throw uncertainMail();
   let preparedSecrets, recordsProvider;
-  const provision = async (current,secrets,{confirmOpen} = {}) => {
+  const provision = async (current,secrets,{requirePendingUpload} = {}) => {
     if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
     // A plan that needs new resources is not the pending upload's own, so it cannot confirm that upload's switch.
-    if (confirmOpen && create.length) throw unconfirmedImportDoor();
+    if (requirePendingUpload && create.length) throw unconfirmedImportDoor();
     preparedSecrets = secrets;
     recordsProvider = !automaticMail && providerInput && (plan.vars.MAIL_PROVIDER === providerInput || secrets.missing.includes('MAIL_PROVIDER'));
     // Record intent before each create so a failed or lost response can be inspected on retry.

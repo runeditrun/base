@@ -49,7 +49,7 @@ export function uploadedDoor(metadata) {
 }
 
 const plainOn = row => row?.type === 'plain_text' && row.text === 'on';
-export const unconfirmedImportDoor = () => refuse('The interrupted deployment\'s RER_IMPORT_DOOR cannot be read as on from both the Worker\'s settings and its serving version, and its record does not confirm the switch. Nothing was uploaded. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
+export const unconfirmedImportDoor = () => refuse('The interrupted deployment\'s RER_IMPORT_DOOR cannot be read with certainty from the saved upload and its provider bindings. Nothing was uploaded. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
 
 /** A direct switch input wins. Saved inputs initialize an empty Worker.
  * An existing switch is independent of replacement of the signing trust.
@@ -96,12 +96,18 @@ export function planResolvedDoor(plan, secrets) {
 }
 
 // Only the final plan knows whether an optional declaration supplied an open default.
-export function confirmPendingDoor({plan,secrets}, existing) {
+export function confirmPendingDoor({plan,secrets}, existing, pending, receipt) {
   const binding = doorFrom(secrets.bindings);
-  // An inherited opaque value can also be open. Only a resolved off or
-  // an upload with no switch can proceed without confirmation.
+  // The reference app closes Business imports only on a literal off.
+  // A missing switch can open it just as a declared on can.
   const intent = plan.vars[importDoor] ?? binding?.text ?? (secrets.names.includes(importDoor) ? 'inherit' : undefined);
-  if (!intent || intent === 'off') return false;
+  if (intent === 'off') return false;
+  if (!intent) {
+    if (pending.importDoor === null) return false; // This upload recorded no plain switch.
+    if (!receipt) throw unconfirmedImportDoor();
+    // An older, unpaired upgrade may finish only its own authenticated upload.
+    return true;
+  }
   if (![existing?.settings.bindings, existing?.version.resources.bindings].every(rows => plainOn(doorFrom(rows)))) throw unconfirmedImportDoor();
   return true;
 }

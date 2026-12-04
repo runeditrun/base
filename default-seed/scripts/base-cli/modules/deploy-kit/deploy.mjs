@@ -36,13 +36,13 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   plan = resolved.plan;
   const secrets = resolved.secrets;
   if (door.retainSecret) assert(secrets.names.includes(importDoor), 'binding-readback-mismatch');
-  const confirmOpen = door.checkPending && confirmPendingDoor(resolved, existing);
-  if (provision) await provision(existing,secrets,{confirmOpen});
-  const resources = await reconcileResources(api,plan,{create:createResources && !confirmOpen});
+  const requirePendingUpload = door.checkPending && confirmPendingDoor(resolved, existing, pendingUpload, previousReceipt);
+  if (provision) await provision(existing,secrets,{requirePendingUpload});
+  const resources = await reconcileResources(api,plan,{create:createResources && !requirePendingUpload});
   const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
   // The door stays open over an unrecorded pending switch only as that upload's own plan.
-  if (confirmOpen && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
+  if (requirePendingUpload && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
   const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const bindings = bindingsFor(config,resources,plan);
   const namespaces = await durableNamespaces(api,plan);
@@ -66,6 +66,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   // A legacy record's fingerprint authenticates the recovered plan even if
   // both provider endpoints omitted the same restriction. Never upload a guess.
+  if (requirePendingUpload && !resumedUpload) throw unconfirmedImportDoor();
   if (resumeOnly && !resumedUpload) throw uncertainMail();
   if (resumedUpload) verifyWorkerBindings(existing,bindings);
   const migrations = [];

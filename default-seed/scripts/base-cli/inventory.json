@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g825743a5",
+  "cliVersion": "0.2.192-dev.g324b7bf9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3187,7 +3187,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "3f3643599478ec5ed480da339809f347d249248028111b2ffc3686bc4369464e"
+      "sha256": "0ed8ec0e6eac2e69a899e2aa75be89b1b78e0dd4be13bc5a6b682f5cd9c5da87"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3223,7 +3223,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "0e3c0a096f4bc818eabf2b568e92899c11e3c6b3c2700b85a8aaf24f5b98773a"
+      "sha256": "9cc372626fb3d9cf99d1a8f7d6bac3d2f48ce1ed2f3204291b8182002ef8a8c5"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3307,7 +3307,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "bf66c62064f2ecaa0d45c8d61e2d33f06215ed1f03030d18e5508473e1e11253"
+      "sha256": "adb6c20ac02433e0c2f30af80393744092cdcf19cf65644b5bf93c3583520712"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
