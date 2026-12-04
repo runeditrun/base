@@ -848,7 +848,7 @@ an empty result is not proof that a repository has no business dependencies.
 
 `INSTALLATION_KEY` has a dedicated rotation path: `rer deploy --rotate-secret INSTALLATION_KEY`
 saves current and previous values privately before publishing both as one Worker
-version, reseals and verifies all dependency keys in the recorded D1, then retires
+version, reseals and verifies dependency keys and declared installation-sealed columns in the recorded D1, then retires
 the previous binding. Routine rotation uses only the current/previous pair;
 older retired keys require explicit reopen. By default, every retired key remains
 in the same private 0600,

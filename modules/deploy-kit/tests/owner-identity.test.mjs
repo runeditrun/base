@@ -11,6 +11,7 @@ import { ownerTarget, ownerPlan, ownerDeploy } from '../index.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
 import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
+import { installationRotation } from './installation-rotation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
 import { ownerPairingSettings } from '../pairing-inputs.mjs';
 import { withDeployEnvironment } from '../../../cli/deploy-inputs.mjs';
@@ -421,7 +422,8 @@ test('first-upload recovery requires the pending fingerprint as binding and anno
   assert.equal((await ownerDeploy(change(args))).receipt.changed,false);
 });
 
-test('R2 legacy compatibility does not permit missing D1, KV or Queue ownership identities', async t => {
+test('owned resource mutations require D1, KV and Queue identities and durable installation-key readback', async t => {
+  await t.test('sealed D1 columns survive interrupted rotation and retirement', t => installationRotation(t, setup, declaration));
   for (const [kind,binding] of [['d1','DB'],['kv','CACHE'],['queues','JOBS']]) await t.test(kind,async t => {
     const declared = {...declaration,[kind]:[{binding}]};
     const {args,state} = await setup(t,declared);

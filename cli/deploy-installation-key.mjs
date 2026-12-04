@@ -4,6 +4,7 @@ import { installationKeyId } from '../modules/dependencies/sealing.mjs';
 import { retiredInstallationKeys as parseRetiredKeys } from '../modules/dependencies/custody.mjs';
 import { shared } from './shared.mjs';
 import { join } from 'node:path';
+import { withStateLock } from '../modules/deploy-kit/owner.mjs';
 
 /** Save the first deployment key before a Worker can receive it, including when
  * its upload answer is lost. Never confuse a newly generated value with a live key. */
@@ -15,7 +16,10 @@ export async function keepInstallationKey({ root, environment, declaration, env,
 }
 
 /** Persist both keys before publishing either; a retry always uses this exact pair. */
-export async function rotateInstallationKey({ root, environment, declaration, env, owner, state, report, addSecrets }) {
+export function rotateInstallationKey(options) {
+ return withStateLock(join(options.root, savedSecretsFile(options.environment)), () => rotate(options));
+}
+async function rotate({ root, environment, declaration, env, owner, state, report, addSecrets }) {
  const current = declaration.secrets?.find(item => item.binding === 'INSTALLATION_KEY');
  const previous = declaration.secrets?.find(item => item.binding === 'INSTALLATION_KEY_PREVIOUS');
  if (!current || !previous?.optional) throw refuse('Installation key rotation requires declared INSTALLATION_KEY and optional INSTALLATION_KEY_PREVIOUS bindings.');
@@ -29,12 +33,15 @@ export async function rotateInstallationKey({ root, environment, declaration, en
  addSecrets([...Object.values(pair), ...retired.values()]);
  await saveSecrets(root, environment, { ...pair, INSTALLATION_KEY_RETIRED: serializeRetired(retired) });
  // Routine rotation must not revive envelopes from older retired eras.
- await resealAndRetire({root, environment, current, previous, pair, retired:new Map(), env, state, owner, report});
- report('Rotated INSTALLATION_KEY, resealed every dependency key, and removed INSTALLATION_KEY_PREVIOUS after verifying the owned Worker. Retired keys remain in private custody for older D1 restores.');
+ await resealAndRetire({root, environment, declaration, current, previous, pair, retired:new Map(), env, state, owner, report});
+ report('Rotated INSTALLATION_KEY, verified dependency keys and declared sealed columns, and removed INSTALLATION_KEY_PREVIOUS after verifying the owned Worker. Retired keys remain in private custody for older D1 restores.');
 }
 
 /** Explicitly reopen one retained historical key without changing current custody. */
-export async function reopenInstallationKey({ root, environment, declaration, env, owner, state, kid, report, addSecrets }) {
+export function reopenInstallationKey(options) {
+ return withStateLock(join(options.root, savedSecretsFile(options.environment)), () => reopen(options));
+}
+async function reopen({ root, environment, declaration, env, owner, state, kid, report, addSecrets }) {
  const current = declaration.secrets?.find(item => item.binding === 'INSTALLATION_KEY');
  const previous = declaration.secrets?.find(item => item.binding === 'INSTALLATION_KEY_PREVIOUS');
  if (!current || !previous?.optional) throw refuse('Installation key reopen requires declared INSTALLATION_KEY and optional INSTALLATION_KEY_PREVIOUS bindings.');
@@ -44,8 +51,8 @@ export async function reopenInstallationKey({ root, environment, declaration, en
  const pair = { INSTALLATION_KEY: saved.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: retired.get(kid) };
  addSecrets([...Object.values(pair), ...retired.values()]);
  await saveSecrets(root, environment, {...pair, INSTALLATION_KEY_REOPEN:kid});
- await resealAndRetire({root, environment, current, previous, pair, retired, env, state, owner, report});
- report(`Reopened retired installation key ${kid}, resealed and verified every dependency key with the current key, and removed INSTALLATION_KEY_PREVIOUS. Retired custody is retained.`);
+ await resealAndRetire({root, environment, declaration, current, previous, pair, retired, env, state, owner, report});
+ report(`Reopened retired installation key ${kid}, verified dependency keys and declared sealed columns with the current key, and removed INSTALLATION_KEY_PREVIOUS. Retired custody is retained.`);
 }
 
 const unavailable = message => new RerError('installation_key_unavailable', message, 4);
@@ -56,12 +63,14 @@ async function retiredInstallationKeys(saved) {
  catch { throw unavailable('Retired installation key custody is invalid. Restore the private deployment secrets file before rotating or reopening. Nothing was uploaded.'); }
 }
 
-async function resealAndRetire({root, environment, current, previous, pair, retired, env, state, owner, report}) {
+async function resealAndRetire({root, environment, declaration, current, previous, pair, retired, env, state, owner, report}) {
  const values = { ...env, [current.environment]: pair.INSTALLATION_KEY, [previous.environment]: pair.INSTALLATION_KEY_PREVIOUS };
  const extra = state ? ['--state', state] : [];
  await owner('secret', ['--set', current.binding, '--set', previous.binding, ...extra], values);
- await owner('rekey', extra, {...values, INSTALLATION_KEY_RETIRED:serializeRetired(retired)}, {notice:report});
- await owner('secret', ['--unset', previous.binding, ...extra], values);
+ const verified = await owner('rekey', extra, {...values, INSTALLATION_KEY_RETIRED:serializeRetired(retired)}, {notice:report});
+ if (!verified?.ok || !verified.provider?.versionId || verified.verifiedKeyId !== await installationKeyId(pair.INSTALLATION_KEY) ||
+     verified.verifiedSealedColumns !== (declaration.installationSeals?.length ?? 0)) throw refuse('Installation key reseal readback is incomplete. Resume with the saved key pair.');
+ await owner('secret', ['--unset', previous.binding, ...extra], values, {expectedProvider:verified.provider});
  // The retired key stays private after its binding is read back absent.
  const retained = await savedSecrets(root, environment);
  delete retained.INSTALLATION_KEY_PREVIOUS;

@@ -54,6 +54,11 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
   };
   let requests = 0;
   const migrationBudgets = new Set();
+  function reserveRekeyRequests(pages) {
+    assert(Number.isSafeInteger(pages) && pages >= 0 && Number.isSafeInteger(3 * pages + 8), 'invalid-provider-request-budget');
+    // One read, one conditional write and one authenticated readback per page.
+    maxRequests += 3 * pages + 8;
+  }
   // Every client that applies migrations gets their allowance, rer's own deploy and a
   // seed's custom deploy hook alike: a first deploy of a long migration list finishes in one run.
   function reserveMigrationRequests(id, pending) {
@@ -226,6 +231,6 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     if (response.status !== 200) throw fail('d1-import-upload-failed');
     if (response.headers.get('etag')?.replace(/^"|"$/g, '') !== etag) throw fail('d1-import-upload-etag-mismatch');
   }
-  return { accountId, envelope, list, reserveMigrationRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
+  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
     zoneRequest(path, options = {}) { return requestResult(path, { ...options, zone: true }); } };
 }

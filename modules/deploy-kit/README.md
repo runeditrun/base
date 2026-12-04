@@ -563,3 +563,19 @@ reads, health checks, polling waits and owned Git processes. Cancellation retain
 the deployment record and releases its lock before returning. SIGTERM exits
 `rer deploy` with status 143 (SIGINT: 130); a new granted command can resume with
 a fresh credential. Unconfirmed creates retain their ownership uncertainty.
+
+### Rotating an edition's installation-sealed D1 columns
+
+Declare each installation-owned encrypted column in the Worker's `deploy.json`. The controller uses the receipt's owned `DB` and its declared installation key pair. For example, Pier's existing physical store uses this declaration.
+
+```json
+"installationSeals": [
+  {"table":"pier_strong_factors","id":"operator_id","column":"secret","domain":"pier-native-factor"}
+]
+```
+
+The ID must be the table's single TEXT primary key. The encrypted column holds a non-null TEXT envelope. Each column has a distinct, stable domain. Deploy the Worker that reads both keys before starting rotation. Its private server-side native adapter calls `sealInstallationValue(bindings, domain, id, value)` and `openInstallationValue(bindings, domain, id, envelope)` from `@runeditrun/rer/installation-seals`. New writes use the current key. The reader supports the earlier two-part base64 IV/ciphertext format with AES-GCM, SHA-256 of `domain + ':' + installation key`, and the UTF-8 row ID as additional authenticated data. Other legacy formats require a separately qualified adoption. The edition owns enrollment, replay counters, policy, consent and archive exclusions for factor material.
+
+Run the existing `rer deploy --rotate-secret INSTALLATION_KEY`. The checkout serializes rotation and reopen against the private custody file. The controller installs two SQLite triggers per declared column and records the declaration in `rer_installation_sealed_columns`. `rer_installation_retired_seals` records retired public key IDs. Both tables stay installation-local. The triggers fence late enrollment writes using untagged or retired ciphertext while allowing native updates to separate replay fields. The controller replaces ciphertext with a compare-and-swap, reopens every durable row with only the current key, and reads back the completion marker. Retirement requires the matching owned Worker receipt, key ID and verified store count.
+
+If interrupted, retain private custody and rerun the same command. Both keys remain available until verification and binding removal succeed. Retry scans the durable rows again. Keep previously registered columns in the declaration. For an older D1 snapshot, use the existing explicit retired-key reopen with its retained key ID and custody. Keep the dual-reader Worker deployed through recovery. A code rollback during overlap requires a compatible reader for both eras. After verified retirement, keep the current key and the tagged writer on put-back. Reverting a secret by hand or restoring only encrypted rows can separate ciphertext from its key.

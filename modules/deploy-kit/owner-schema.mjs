@@ -5,6 +5,8 @@ import { deployGuide } from '../../cli/deploy-needs.mjs';
 import { ingressBindings } from './container-config.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
 
+import { installationSeals } from '../dependencies/installation-seals/declaration.mjs';
+
 const entryKeys = {
   d1: ['binding'], r2: ['binding','locationHint'], kv: ['binding'],
   queues: ['binding','consumer','deadLetterQueue'],
@@ -15,7 +17,7 @@ const entryKeys = {
 const declarationKeys = [
   'version','project','compatibilityDate','compatibilityFlags',...Object.keys(entryKeys),'crons','vars',
   'originVar','publicOriginSetting','publicSettings','workersDev','platforms','container','deployGuide',
-  'productDirectory','turnstile','send_email',
+  'productDirectory','turnstile','send_email','installationSeals',
 ];
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const settingName = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
@@ -44,6 +46,12 @@ function validateContainer(config) {
 // Check the fields as written, including entries later replaced by public
 // defaults, domain mail, installed pairing settings or retired secrets.
 export function validateOwnerFields(declaration) {
+  if (declaration?.installationSeals !== undefined) {
+    const stores = installationSeals(declaration.installationSeals);
+    assert(!stores.length || (declaration.d1?.some(item => item.binding === 'DB') &&
+      declaration.secrets?.some(item => item.binding === 'INSTALLATION_KEY' && !item.optional) &&
+      declaration.secrets?.some(item => item.binding === 'INSTALLATION_KEY_PREVIOUS' && item.optional === true)), 'installation-seals-require-db-and-keys');
+  }
   assert(record(declaration) && declaration.version === 1 && Object.keys(declaration).every(key => declarationKeys.includes(key)), 'invalid-owner-declaration');
   const {compatibilityDate, compatibilityFlags, publicSettings, vars, crons, workersDev} = declaration;
   assert(validCompatibilityDate(compatibilityDate), 'invalid-owner-declaration');
