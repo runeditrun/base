@@ -10,13 +10,15 @@ const forwarded = /^(tools|resources|prompts|completion|logging)\//;
 /** A local stdio MCP server for an agent (Claude Code, Codex): newline-delimited JSON-RPC in, the same out. Calls go to the
  * Business or a paired app. Only protocol messages are written to stdout; diagnostics go to stderr. */
 export async function bridge({ app, input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
+ const grants = app && (await import('./app-grants.mjs')).appGrants(app);
  let session;
  const connection = () => session ??= (async () => {
   const { state, credential } = await paired();
-  const business = await mcpClient(new Api(state.origin, credential), state, { memoryOnly: Boolean(app) });
-  return app ? (await import('./app-mcp.mjs')).appMcpClient(business, state, app) : business;
+  const business = await mcpClient(new Api(state.origin, credential), state, { appBridge: Boolean(app) });
+  return app ? (await import('./app-mcp.mjs')).appMcpClient(business, state, grants) : business;
  })().catch(error => { session = undefined; throw error; });
- const send = message => output.write(redact(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
+ const safe = text => redact(grants ? grants.mask(text) : text);
+ const send = message => output.write(safe(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
  const fail = (id, code, text) => send({ id, error: { code, message: text } });
 
  async function handle(message) {
@@ -44,8 +46,9 @@ export async function bridge({ app, input = process.stdin, output = process.stdo
    }
    send({ id, result: response.result });
   } catch (error) {
-   errors.write(describe(error) + '\n');
-   fail(id, -32000, describe(error));
+   const reason = safe(describe(error));
+   errors.write(reason + '\n');
+   fail(id, -32000, reason);
   }
  }
 

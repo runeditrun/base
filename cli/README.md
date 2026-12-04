@@ -1023,8 +1023,10 @@ same seed name, add `--installation-id ID`. The command uses stdio MCP
 revision 2025-11-25 and forwards the app’s `tools/list` and `tools/call`,
 including tool results and approval requests.
 
-rer uses the computer’s approved Business pairing to call `app.access`. It
-opens the returned `/mcp` resource and renews its bearer before sending a
+Only the paired app bridge calls `app.access` through the computer’s approved
+Business pairing. It pins the installation and its `/mcp` URL on the first
+accepted grant. Retries keep that pin even if initialization failed. Restart
+the bridge to accept a changed address. It renews the bearer before sending a
 request near expiry. On HTTP 401 it gets a fresh bearer and retries once.
 The Business and app bearers for this command stay in rer’s memory. A
 `seed_token_unavailable` error points to pairing or owner verification, or

@@ -116,9 +116,12 @@ function usage(text) { process.stderr.write(`${text}\n${agentUsage}`); return 2;
 
 export async function agentCommand(argv) {
  const [first, second, ...rest] = argv;
- if (first === 'mcp') return (await import('./mcp-bridge.mjs')).bridge();
+ if (first === 'mcp') {
+  if (argv.length !== 1) return usage(`business mcp takes no arguments. For one app, use ${businessCommand('app mcp --app SEED_OR_ID --scope SCOPE')}.`);
+  return (await import('./mcp-bridge.mjs')).bridge();
+ }
  if (first === 'app' && second === 'mcp') {
-  const options = (await import('./app-mcp.mjs')).appMcpOptions(rest);
+  const options = (await import('./app-grants.mjs')).appMcpOptions(rest);
   if (!options) { process.stderr.write(agentHelp.appMcp); return 2; }
   return (await import('./mcp-bridge.mjs')).bridge({ app: options });
  }

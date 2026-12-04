@@ -13,17 +13,30 @@ export const mcpHeaders = { Accept: 'application/json, text/event-stream', 'MCP-
 export const classifications = ['uses', 'sells', 'both', 'product-dependency'];
 
 /** One Business MCP session. Its callable form returns structuredContent; .call and .exchange expose raw tool and RPC results. */
-export async function mcpClient(api, state, { taskId, signal, memoryOnly = false } = {}) {
- const cache = memoryOnly ? memoryBearer(() => api.mintToken('mcp', { taskId, signal })) : mcpTokenCache(api, state, taskId);
+export async function mcpClient(api, state, { taskId, signal, appBridge = false } = {}) {
+ const cache = appBridge ? memoryBearer(() => api.mintToken('mcp', { taskId, signal })) : mcpTokenCache(api, state, taskId);
  let sequence = 0;
  const post = body => withMcpBearer(cache, ({ access_token: token }) =>
   api.post('/api/business/mcp', body, { token, signal, headers: mcpHeaders }), signal);
- async function exchange(method, params, notification = false) {
+ async function request(method, params, notification = false) {
   const id = ++sequence;
   const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params });
   if (notification) return null;
   if (!result || result.id !== id || !result.error === !result.result) throw Error('Business MCP operation was refused.');
   return result;
+ }
+ async function exchange(method, params, notification = false) {
+  if (method === 'tools/call' && params?.name === 'app.access') {
+   throw Error(`app.access is reserved for the paired app bridge. Use ${businessCommand('app mcp --app SEED_OR_ID --scope SCOPE')}.`);
+  }
+  const response = await request(method, params, notification);
+  if (method === 'tools/list' && Array.isArray(response?.result?.tools)) {
+   response.result.tools = response.result.tools.filter(tool => tool?.name !== 'app.access');
+  }
+  if (method === 'tools/call' && Object.hasOwn(response?.result?.structuredContent ?? {}, 'access_token')) {
+   throw Error('Business returned a credential-bearing tool result. Use the paired app bridge.');
+  }
+  return response;
  }
  async function rpc(method, params, notification = false) {
   const result = await exchange(method, params, notification);
@@ -42,7 +55,9 @@ export async function mcpClient(api, state, { taskId, signal, memoryOnly = false
   const result = await call(name, args);
   if (result?.isError || !result?.structuredContent) throw Error(`Business task action is unavailable. Use the browser to check its requirements.${serverSaid(toolRefusal(result).message)}`);
   return result.structuredContent;
- }, { call, exchange, initialized });
+ }, { call, exchange, initialized, ...(appBridge ? {
+  requestAppAccess: args => request('tools/call', { name: 'app.access', arguments: args }),
+ } : {}) });
 }
 
 export async function nextQuestions(api, state, signal) {
