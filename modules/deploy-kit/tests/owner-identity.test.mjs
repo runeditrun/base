@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
 import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
+import { ownerSecret } from '../owner-secret.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
 import { ownerPairingSettings } from '../pairing-inputs.mjs';
@@ -42,7 +43,7 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   const {args,state} = await setup(t,oldType === 'secret_text' ? legacy : declaration);
   const initialPlan = oldType === 'secret_text' ? args.plan : ownerPlan(args.target,declaration,args.artifact,{env:setting});
   await ownerDeploy({...args,env:setting,plan:initialPlan});
-  if (oldType === 'plain_text' && staleOn) {
+  if (staleOn) {
     state.version.resources.bindings = state.version.resources.bindings.filter(({name}) => name !== 'RER_IMPORT_DOOR');
   }
   const priorVersion = state.version.id;
@@ -74,7 +75,9 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
       if (path.endsWith(`/versions/${priorVersion}`)) throw Object.assign(new Error('fixture missing prior version'),{status:404});
       return args.api.request(path,options);
     }};
-    await assert.rejects(ownerDeploy({...deploy,api:missingHistory}),/fixture missing prior version/);
+    const expanded = {...declaration,r2:[...declaration.r2,{binding:'EXTRA'}]};
+    const plan = ownerPlan(args.target,expanded,next.artifact,{env:pairing});
+    await assert.rejects(ownerDeploy({...deploy,api:missingHistory,plan}),/fixture missing prior version/);
     assert.equal(state.writes.length,writes);
   }
   const refusingRepair = {...args.api, async request(path, options) {
@@ -110,6 +113,10 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const {args,state} = await setup(t,legacy,{maxRequests:Infinity});
   const previous = {...Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`])),RER_IMPORT_DOOR:'off'};
   await ownerDeploy({...args,env:previous});
+  const originalWrites = state.writes.length;
+  await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',value:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
+  await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',publicDefault:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
+  assert.equal(state.writes.length,originalWrites);
 
   const setPairing = (env, declared = declaration, publicDefaults) => ({...args,env,plan:ownerPlan(args.target,declared,args.artifact,{env,publicDefaults})});
 
@@ -161,6 +168,9 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   await ownerDeploy(setPairing({...replacement,FIXTURE_IMPORT_DOOR:'off'},alias));
   assert.ok(switchSetting('off'),'an explicit environment alias can close the installed door');
   assert.throws(() => setPairing({...replacement,FIXTURE_IMPORT_DOOR:'off '},alias),/RER_IMPORT_DOOR must be on or off/);
+  assert.throws(() => setPairing(replacement,alias,{RER_IMPORT_DOOR:'off '}),/RER_IMPORT_DOOR must be on or off/);
+  const secretDefault = {...alias,secrets:[{binding:'RER_IMPORT_DOOR',environment:'FIXTURE_IMPORT_DOOR',default:'off '}]};
+  assert.throws(() => setPairing(replacement,secretDefault),/RER_IMPORT_DOOR must be on or off/);
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
   for (const [name,text] of Object.entries(replacement)) {
     assert.deepEqual(state.settings.bindings.find(binding => binding.name === name),{type:'plain_text',name,text});

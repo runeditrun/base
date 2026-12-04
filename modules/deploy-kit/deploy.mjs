@@ -20,7 +20,7 @@ import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
  * claim on bytes a reviewed rewrite replaced. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
@@ -31,6 +31,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (existing) await checkCronOwnership(api,plan);
   // Resolve missing secrets before resource writes. Existing opaque values are retained unchanged.
   const secrets = await secretBindings(api,plan.worker,plan,env,Boolean(existing));
+  if (provision) await provision(existing,secrets);
   const resources = await reconcileResources(api,plan,{create:createResources});
   const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});

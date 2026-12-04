@@ -10,8 +10,8 @@ import { assert, hash, identifier, resourceName, uuid, validatePlan } from './va
 import { definiteProviderRefusal } from './provider.mjs';
 import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
-import { resourceKinds, findResource, checkCronOwnership } from './resources.mjs';
-import { secretBindings, activeWorker, deployedFingerprint } from './worker.mjs';
+import { resourceKinds, findResource } from './resources.mjs';
+import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { validateMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
@@ -490,25 +490,26 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   if (state.pendingSecret) throw unsettledSecret(state);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
-  if (exists) await checkCronOwnership(api, plan);
-  // The declared secrets this run uploads; every other one is inherited unchanged.
-  const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = await secretBindings(api, plan.worker, plan, env, exists);
-  // Record intent before each create. A failed or lost response leaves it pending:
-  // absent on resume means create again; present means an uncertain outcome to inspect.
-  if (create.length) onProgress?.('Provisioning Cloudflare resources');
-  for (const {kind,item} of create) {
-    state.owned[kind][item.name] = {status:'pending'}; await save();
-    let row;
-    try { row = await resourceKinds[kind].create(api,item); }
-    catch (error) {
-      if (definiteProviderRefusal(error)) { delete state.owned[kind][item.name]; await save(); }
-      throw error;
+  let preparedSecrets;
+  const provision = async (current,secrets) => {
+    if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
+    preparedSecrets = secrets;
+    // Record intent before each create so a failed or lost response can be inspected on retry.
+    if (create.length) onProgress?.('Provisioning Cloudflare resources');
+    for (const {kind,item} of create) {
+      state.owned[kind][item.name] = {status:'pending'}; await save();
+      let row;
+      try { row = await resourceKinds[kind].create(api,item); }
+      catch (error) {
+        if (definiteProviderRefusal(error)) { delete state.owned[kind][item.name]; await save(); }
+        throw error;
+      }
+      assert(findResource([row],kind,item.name) === row, 'invalid-created-resource');
+      state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
+      await listedAfterCreate(api,kind,item,settle);
     }
-    assert(findResource([row],kind,item.name) === row, 'invalid-created-resource');
-    state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
-    await listedAfterCreate(api,kind,item,settle);
-  }
-  if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
+    if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
+  };
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   readiness = {...readiness,window};
   const upload = `/workers/scripts/${plan.worker}?bindings_inherit=strict`;
@@ -533,10 +534,11 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress,
+    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision,
     onReceipt: async candidate => { if (candidate.changed || !state.receipt) { state.receipt = candidate; delete state.pendingUpload; delete state.pendingSecret; await save(); } },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
+  const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
   return {receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
 }
 
