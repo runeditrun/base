@@ -29,7 +29,10 @@ async function checkContinuationProof(reviewPages) {
     unsignedPaths.push(requestPath);
     return requestPath === older ? unsigned() : denied();
    },
-   add(id, ok) { if (!ok) failed.push(id); },
+   add(id, ok, detail) {
+    assert.doesNotMatch(detail, /fixture-private-value/);
+    if (!ok) failed.push(id);
+   },
   }, { verify: true });
   assert.deepEqual(signedPaths, [reviews, path(201), path(201), older, older]);
   assert.deepEqual(unsignedPaths, [path(201), older]);
@@ -37,9 +40,35 @@ async function checkContinuationProof(reviewPages) {
   return failed;
  }
  assert.deepEqual(await run(), []);
+ assert.deepEqual(await run({ unsigned: () => new Response(null, { status: 401 }) }), []);
+ assert.deepEqual(await run({
+  unsigned: () => new Response(' { "code": "unau\\u0074henticated" }\n', { status: 401 }),
+ }), []);
  const session = ['BASE-AGENT-009.4.review-page-session.2'];
+ assert.deepEqual(await run({
+  unsigned: () => new Response(new ReadableStream({
+   start(controller) { controller.error(new Error('fixture-private-value')); },
+  }), { status: 401 }),
+ }), session, 'an unreadable body cannot prove refusal');
  assert.deepEqual(await run({ unsigned: () => Response.json({ reviews: rows }) }), session);
  assert.deepEqual(await run({ unsigned: () => Response.json({ reviews: rows }, { status: 401 }) }), session);
+ assert.deepEqual(await run({ unsigned: () => Response.json({ code: 'unauthenticated' }) }), session);
+ for (const [label, body] of [
+  ['malformed JSON', '{"code":"unauthenticated","extra":"fixture-private-value"'],
+  ['plain text', 'fixture-private-value'],
+  ['whitespace', ' \n'],
+  ['BOM only', '\uFEFF'],
+  ['null', 'null'],
+  ['string', '"unauthenticated"'],
+  ['array', '[{"code":"unauthenticated"}]'],
+  ['empty object', '{}'],
+  ['empty review list', '{"reviews":[]}'],
+  ['unknown code', '{"code":"forbidden"}'],
+  ['extra field', '{"code":"unauthenticated","extra":{"value":"fixture-private-value"}}'],
+  ['duplicate key', '{"code":"fixture-private-value","code":"unauthenticated"}'],
+ ]) {
+  assert.deepEqual(await run({ unsigned: () => new Response(body, { status: 401 }) }), session, label);
+ }
  const unstable = ['BASE-AGENT-009.4.review-page-replay.2'];
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.with(0, { ...rows[0], state: 'flagged' }) }) }), unstable);
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.toReversed() }) }), unstable);
