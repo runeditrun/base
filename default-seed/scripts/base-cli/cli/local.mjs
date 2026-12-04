@@ -18,6 +18,9 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
   try { previous = new URL(vars[originKey]); } catch { throw refuse('Saved origin is malformed. Restore private settings or use confirmed reset.'); }
   if (previous.origin !== vars[originKey] || previous.protocol !== 'http:' || !loopback(previous.hostname.replace(/^\[|\]$/g, ''))) throw refuse('Saved origin is unsafe. Restore private settings or use confirmed reset.');
  }
+ const { localPorts } = await shared('local-ports.mjs');
+ const assigned = localPorts();
+ if (assigned && (options.door || previous && doorSite(previous.origin) && options.port === undefined)) throw refuse('RER_LOCAL_PORTS requires a direct loopback origin. Choose the assigned public port explicitly.');
  // A front-door origin (saved, or --door on a fresh setup) serves through the door.
  const door = await selectDoor(project, options, previous, { vars, savedOrigin: previous?.origin });
  if (door) return door;
@@ -29,7 +32,8 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
  const savedPort = previous && !doorSite(previous.origin) ? Number(previous.port || 80) : undefined;
  // A first setup with no port asked for takes the first free one, never a busy one.
  // It holds its claim on that port until the setup ends (`release`).
- let port = options.port ?? savedPort, taken, release;
+ let port = options.port ?? savedPort ?? assigned?.public, taken, release;
+ if (assigned && (port !== assigned.public || !listenHost(host))) throw refuse(`RER_LOCAL_PORTS requires a loopback host on the assigned public port ${assigned.public}. Use --port ${assigned.public}.`);
  if (port === undefined && setup) { ({ port, release } = await claimFreePort(host)); taken = port !== defaultPort; }
  port ??= defaultPort;
  const url = origin(host, port);
@@ -41,7 +45,7 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
   if (savedHost !== host && !listenHost(savedHost)) throw refuse(`Setup origin conflicts with the saved installation. Reuse its origin or back up data and run ${rerInvocation()} reset --yes.`);
   moved = { from: previous.origin, to: url, fromPort: savedPort, hostMoved: savedHost !== host };
  }
- return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined, ...(taken ? { skipped: defaultPort } : {}), ...(release ? { release } : {}) };
+ return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined || Boolean(assigned), ...(taken ? { skipped: defaultPort } : {}), ...(release ? { release } : {}) };
 }
 
 // The port to serve on. A port either loopback holds is busy; with `move` (no
