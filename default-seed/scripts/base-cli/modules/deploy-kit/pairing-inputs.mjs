@@ -33,6 +33,6 @@ export function savedPairing(supplied, saved) {
 // pairing must retire names the plan omits, including trust held only remotely.
 export function omittedPairingBindings(vars, held) {
   return hasPairingTrust(vars)
-    ? held.filter(name => ownerPairingSettings.includes(name) && !Object.hasOwn(vars, name))
+    ? held.filter(name => pairedBindings.includes(name) && !Object.hasOwn(vars, name))
     : [];
 }

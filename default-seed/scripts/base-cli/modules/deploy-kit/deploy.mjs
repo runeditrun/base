@@ -9,7 +9,7 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership } from './res
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
 import { renderConfig, bindingsFor, verifyBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { omittedPairingBindings } from './pairing-inputs.mjs';
+import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
@@ -24,6 +24,13 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
+  // The installed import-door switch is independent of a trust replacement.
+  // Legacy secret switches are inherited by the upload, while plain switches
+  // need to be carried as variables to keep the same setting on a retry.
+  const heldDoor = existing?.settings.bindings.find(({name,type}) => name === importDoor && type === 'plain_text');
+  if (typeof heldDoor?.text === 'string' && !Object.hasOwn(plan.vars ?? {},importDoor) && !plan.secrets.some(({binding}) => binding === importDoor)) {
+    plan = validatePlan({...plan,vars:{...plan.vars,[importDoor]:heldDoor.text}});
+  }
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);
