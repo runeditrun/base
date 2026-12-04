@@ -17,7 +17,8 @@ export const importDoorRecordSealSchema = [
     ['INSERT','DELETE','UPDATE'].map(event=>`CREATE TRIGGER ik_seal_${table}_${event.toLowerCase()} AFTER ${event} ON ${table}
       BEGIN UPDATE ik_door_plans SET record_revision=record_revision+1 WHERE id IN (${references(event,'plan_id')}); END`)),
   `CREATE TRIGGER ik_seal_plan_update AFTER UPDATE OF id,installation_id,namespace,bundle_sha256,fingerprint,previous_id,
-    snapshot_hash,complete,record_delta,record_count,record_source_count,record_mapping,record_order ON ik_door_plans
+    snapshot_hash,complete,record_delta,record_count,record_source_count,record_mapping,record_order,
+    record_total,record_mixed,record_kit_namespace ON ik_door_plans
     BEGIN UPDATE ik_door_plans SET record_revision=record_revision+1 WHERE id=NEW.id; END`,
   `CREATE TRIGGER ik_seal_chain_revision AFTER UPDATE OF record_revision,record_verified_for ON ik_door_plans
     WHEN OLD.record_revision IS NOT NEW.record_revision OR OLD.record_verified_for IS NOT NEW.record_verified_for

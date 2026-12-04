@@ -46,9 +46,7 @@ export async function certifyChain(request:DoorRequest,id:string) {
     {remaining:results[0].dirty_count-perRequest,reason:'Retry the same request to continue verifying retained import data.'});
   const proof=checkedChain(request,id);
   await transact(db,request.authority,[assertion(proof),sql(`UPDATE ik_door_plans SET chain_verified=(
-    SELECT chain_revision FROM ik_door_namespaces WHERE installation_id=? AND namespace=?),
-    record_mixed=(${recordChain} SELECT EXISTS(SELECT 1 FROM chain c JOIN ik_door_plans p ON p.id=c.id
-      WHERE p.record_delta=0 AND c.previous_id IS NOT NULL)) WHERE id=?`,...scope,id,...scope,id)]);
+    SELECT chain_revision FROM ik_door_namespaces WHERE installation_id=? AND namespace=?) WHERE id=?`,...scope,id)]);
 
 }
 
@@ -77,8 +75,12 @@ async function certifyLayer(request:DoorRequest,layer:Layer) {
     : sql('?',snapshot.records.length);
   const original=snapshot.indexed?.records??snapshot.records.length;
   await transact(db,request.authority,[assertion(revision),...snapshot.previous?[assertion(certifiedChain(request,snapshot.previous))]:[],...virgin?cacheLegacyRecords(request,snapshot):[],
-    sql(`UPDATE ik_door_plans SET record_verified=record_revision,record_verified_for=?,record_total=${cardinality.sql},
-      record_kit_namespace=? WHERE id=?`,sealOwner(request),...cardinality.params!,snapshot.kitNamespace,layer.id),
+    sql(`UPDATE ik_door_plans SET record_verified_for=?,record_total=${cardinality.sql},
+      record_mixed=(? OR COALESCE((SELECT record_mixed FROM ik_door_plans WHERE id=?),0)),record_kit_namespace=?
+      WHERE id=?`,sealOwner(request),...cardinality.params!,Number(!snapshot.indexed && !!snapshot.previous),snapshot.previous,snapshot.kitNamespace,layer.id),
+    // Writing derived facts invalidates the generation too. Stamp only after
+    // the complete projection and cardinality have been checked in this batch.
+    sql('UPDATE ik_door_plans SET record_verified=record_revision WHERE id=?',layer.id),
     assertion(sql('EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND record_count IN (?,record_total))',layer.id,original)),
   ]);
 }
