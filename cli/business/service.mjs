@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, rename, unlink, realpath, stat, lstat, rmdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, isAbsolute } from 'node:path';
@@ -63,10 +63,16 @@ async function removeEmpty(paths) {
  * in the unit, process arguments, environment, or service receipt.
  */
 export async function checkJoinService() {
- const result = process.platform === 'darwin'
-  ? await execute('/bin/launchctl', ['print', `gui/${process.getuid()}`])
-  : await execute('systemctl', ['--user', 'show', '--property=Version', '--value']);
- if (result.code !== 0) throw Error('The user service manager is unavailable. Run join from the agent’s macOS login or a Linux account with a running systemd user manager.');
+ const [binary, ...args] = process.platform === 'darwin'
+  ? ['/bin/launchctl', 'print', `gui/${process.getuid()}`]
+  : ['systemctl', '--user', 'show', '--property=Version', '--value'];
+ // A populated launchd GUI domain can print more than execute's output limit.
+ const available = await new Promise(resolve => {
+  const child = spawn(binary, args, { stdio: 'ignore', signal: AbortSignal.timeout(30_000) });
+  child.once('error', () => resolve(false));
+  child.once('exit', code => resolve(code === 0));
+ });
+ if (!available) throw Error('The user service manager is unavailable. Run join from the agent’s macOS login or a Linux account with a running systemd user manager.');
 }
 
 export async function installService(input = {}) {
