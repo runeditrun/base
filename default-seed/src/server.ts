@@ -19,6 +19,8 @@ import { dispatch } from '../../foundation/runtime/dispatch'
 import { staticAssetResponse } from '../../foundation/runtime/static-assets'
 import { seedDemo } from './demo'
 import { importDoorResponse } from './core/features/people/door.server'
+import { ownerClaimStatus } from './core/features/owner-claim-status.server'
+import { OWNER_CLAIM_STATUS_PATH } from '../../foundation/runtime/owner-claim-status'
 import { importPageResponse } from './core/features/people/import-page.server'
 import { rejectedResponse } from '../../foundation/runtime/rejected-response'
 import { businessSettings } from './core/platform/business.server'
@@ -42,6 +44,8 @@ export default withDemo({
       const businessResponse = await businessSettings(bindings).handle(request)
       if (businessResponse) return rejectedResponse(request, businessResponse)
     }
+    // Run Edit Run's signed owner read: the grant is its authentication, so it is answered before any session or origin check.
+    if (new URL(request.url).pathname === OWNER_CLAIM_STATUS_PATH) return rejectedResponse(request, await ownerClaimStatus(request, bindings))
     const imported = await importDoorResponse(request, bindings)
     // Admission runs before dispatch, so finish refused uploads with the same
     // bounded drain as the normal router. Otherwise workerd can replace 4xx

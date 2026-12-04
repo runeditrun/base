@@ -15,6 +15,7 @@ import { advertisedOrigin, listenerConfig } from '../worker-listener.mjs'
 import { fieldsThrough, readableActivity, refreshSafeCreate } from './people-page.mjs'
 import { agentDoorPages } from './agent-pages.mjs'
 import { businessImportSigner, freshSeedImportDoor } from './import-door.mjs'
+import { ownerClaimStatus } from './owner-claim-status.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -227,6 +228,7 @@ async function main() {
     assert.equal(apiBase.headers.get('x-reference-dispatch'), 'hono')
 
     assert.equal((await signer.upload(baseUrl, email)).status, 404, 'a valid grant cannot open an unclaimed installation')
+    assert.deepEqual((await signer.status(baseUrl, email)).body, { error: 'native_owner_unavailable' }, 'no native owner before the claim')
     const noOriginSignIn = await fetch(`${baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -245,6 +247,7 @@ async function main() {
     assert.equal(firstRun.headers.get('location'), '/app')
     await completeFirstRun(baseUrl, cookie)
 
+    await ownerClaimStatus(signer, baseUrl, email)
     const importDoor = await freshSeedImportDoor({ baseUrl, cookie, signedUpload: () => signer.upload(baseUrl, email) })
     const settings = await fetch(baseUrl + '/api/operator/import-settings', {
       method: 'POST', headers: { cookie, origin: baseUrl, 'content-type': 'application/json' },

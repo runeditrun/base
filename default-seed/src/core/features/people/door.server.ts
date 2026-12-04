@@ -3,6 +3,7 @@ import { createImportOperatorHandler } from '../../../../../modules/import-kit/s
 import type { D1Database as KitDatabase } from '../../../../../modules/import-kit/src/d1/index.ts'
 import type { Bindings } from '../../platform/bindings.server'
 import { sessionForRequest } from '../../platform/auth/session.server'
+import { businessTrust } from '../../platform/business-trust.server'
 import { peopleMapping, parsePeople, personTargets } from './imports.server'
 import { importOwnerPredicate, PEOPLE_DOOR_KEY, PEOPLE_PRINCIPAL } from './import-owner.server'
 import { businessImportAllowed, defaultImportPermission, importOwnerResponse } from './import-settings.server'
@@ -24,11 +25,10 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     ownerPrincipalId: PEOPLE_PRINCIPAL, destination: 'people', format: 'json' as const,
   }
   if (path.startsWith('/api/rer/import/')) {
-    if (env.RER_IMPORT_DOOR === 'off' || !env.RER_OWNER_CLAIM_PUBLIC_KEYS) return refused('not_found', 404)
+    const claim = env.RER_IMPORT_DOOR === 'off' ? null : businessTrust(env)
+    if (!claim) return refused('not_found', 404)
     return createImportDoorHandler({ ...runtime, source: importSource, installationId: PEOPLE_DOOR_KEY,
-      defaultEnabledWhen: defaultImportPermission(env), grantAllowedWhen: businessImportAllowed,
-      claim: { issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
-        appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) },
+      defaultEnabledWhen: defaultImportPermission(env), grantAllowedWhen: businessImportAllowed, claim,
     })(request)
   }
   const ownerAction = await importOwnerResponse(request, env)

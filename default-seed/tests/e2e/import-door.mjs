@@ -12,6 +12,17 @@ export async function businessImportSigner() {
   return {
     bindings: { RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
       RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: publicKey }) },
+    // Run Edit Run's app.verify_owner read, signed as the platform's signRerGrant signs it.
+    async status(baseUrl, email, fields = {}, { key = pair.privateKey, keyId = kid, authorization } = {}) {
+      const now = Math.floor(Date.now() / 1000)
+      const payload = { v: 1, iss: issuer, aud: baseUrl, installationId, email, jti: crypto.randomUUID(),
+        iat: now, exp: now + 120, action: 'owner-claim-status', ...fields }
+      const data = encode({ alg: 'ES256', typ: 'rer-import-grant+jwt', kid: keyId }) + '.' + encode(payload)
+      const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(data))
+      const response = await fetch(baseUrl + '/api/rer/owner-claim-status', { method: 'POST', body: '{}', headers: {
+        authorization: authorization ?? 'Bearer ' + data + '.' + Buffer.from(signature).toString('base64url'), 'content-type': 'application/json' } })
+      return { status: response.status, body: await response.json(), jti: payload.jti }
+    },
     async upload(baseUrl, email) {
       const now = Math.floor(Date.now() / 1000)
       const payload = { v: 1, iss: issuer, aud: baseUrl, installationId, email, jti: crypto.randomUUID(),
