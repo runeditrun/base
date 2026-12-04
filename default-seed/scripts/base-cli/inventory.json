@@ -2671,7 +2671,7 @@
     },
     "modules/container/adapters/d1-limits.mjs": {
       "source": "modules/container/adapters/d1-limits.mjs",
-      "sha256": "f6fbef8fe8d8246117dab30d6fd0f4f228c9f05c851dbfb62c9b5170c7c2faa5"
+      "sha256": "357ac4ef7b7f426e61a0ef9abbe040a274c0e54c7b781473c4e7584758a0ef3c"
     },
     "modules/container/adapters/d1-sqlite.mjs": {
       "source": "modules/container/adapters/d1-sqlite.mjs",
