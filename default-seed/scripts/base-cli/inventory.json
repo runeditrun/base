@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gbc2a82fa",
+  "cliVersion": "0.2.190-dev.g75c59904",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4163,7 +4163,7 @@
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "e5df2494b4e3777f10ffc8889ba455b806dc88e17092c8053e7dfcd34417ce53"
+      "sha256": "6c05cd5efce273325b8bcaf1dd274e9c3f1521b280f393a9779c0bfa6f7056c4"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
