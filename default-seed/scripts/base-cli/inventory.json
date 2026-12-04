@@ -647,7 +647,7 @@
     },
     "cli/business/local-commands.mjs": {
       "source": "cli/business/local-commands.mjs",
-      "sha256": "3233c8374c3f95dad2a15931b412404a2c88951085bed458a0fe8fb52f462e59"
+      "sha256": "87228ae709b8668a4529c26102729ee4fb7049017fbaa0f37a2b5d828a5bd7f5"
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
@@ -739,7 +739,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "0fc614c4ed22d588da277d6273affadff7174492673f766611c53de8e14e7750"
+      "sha256": "0bb3cf583b0480895e85b38425233e0efa49deb63b8b88124d340a2d77927ffa"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",
@@ -751,7 +751,7 @@
     },
     "cli/business/state.mjs": {
       "source": "cli/business/state.mjs",
-      "sha256": "5235d01a3ada33b13a0571bfbe738c1aa15f372dd7dfb3d78cc7e6190c386fe7"
+      "sha256": "730f7501ba723010b0b1d6644e8d29478080b98b09268e4d4efc6ba9151764d1"
     },
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
