@@ -181,6 +181,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const undeclared = named.filter(binding => !declared.some(entry => entry?.binding === binding));
     if (undeclared.length) { const error = new Error('undeclared-secret'); error.resource = undeclared.map(binding => `secret:${binding}`).join(', '); throw error; }
     const changes = named.map(binding => ({binding, value:values.set === undefined ? undefined : env[declared.find(entry => entry?.binding === binding).environment], ...(values.unset !== undefined && Object.hasOwn(publicDefaults,binding) ? {publicDefault:publicDefaults[binding]} : {})}));
+    if (values.set !== undefined) for (const {binding,value} of changes) assert(typeof value === 'string' && value.trim(),`missing-secret-${binding}`);
     return {ok:true,...await ownerSecret({api,target,statePath,changes,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.

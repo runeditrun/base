@@ -4,6 +4,7 @@ import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
+import { importDoor, importDoorValue, omittedPairingBindings } from './pairing-inputs.mjs';
 
 export async function activeWorker(api, worker) {
   let settings;
@@ -44,15 +45,19 @@ export function durableMigration(namespaces, current) {
   return {old_tag:old,new_tag:`rer-${hash({old,classes:missing.map(x => x.className)}).slice(0,24)}`,new_sqlite_classes:missing.map(x => x.className)};
 }
 const supplied = (item, env) => typeof env[item.environment] === 'string' && Boolean(env[item.environment].trim());
+function writtenBinding(type, name, text) {
+  if (name === importDoor) importDoorValue(text);
+  return {type,name,text};
+}
 // What a deploy binds for one declared secret: the secret the Worker already holds, the supplied value,
 // the declaration's default (written as the secret, so later deploys inherit it), an unset optional
 // secret's public default, or nothing. The sign-in preflight reads MAIL_PROVIDER
 // through this same rule (cli/production-mail.mjs), so it judges the value this deploy will bind.
 export function secretBinding(item, env, held = []) {
   if (held.includes(item.binding)) return {type:'inherit',name:item.binding};
-  if (supplied(item, env)) return {type:'secret_text',name:item.binding,text:env[item.environment]};
-  if (item.default !== undefined) return {type:'secret_text',name:item.binding,text:item.default};
-  if (item.optional && item.publicDefault !== undefined) return {type:'plain_text',name:item.binding,text:item.publicDefault};
+  if (supplied(item, env)) return writtenBinding('secret_text',item.binding,env[item.environment]);
+  if (item.default !== undefined) return writtenBinding('secret_text',item.binding,item.default);
+  if (item.optional && item.publicDefault !== undefined) return writtenBinding('plain_text',item.binding,item.publicDefault);
   return undefined;
 }
 export async function secretBindings(api, worker, plan, env, exists) {
@@ -104,13 +109,13 @@ export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) 
 }
 export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint}) {
   const data = new FormData();
-  const sent = [...bindings,...secrets.bindings];
-  // keep_bindings keeps every held secret, and Cloudflare refuses a plain binding over a kept secret of the same name
-  // (10053). When this upload binds a held secret's name as a setting (mail.domain's MAIL_FROM and MAIL_PROVIDER over a
-  // relay-era secret), it inherits the other held secrets by name instead, so this one write replaces that secret.
-  const replaced = sent.filter(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name)).map(x => x.name);
-  const kept = replaced.length
-    ? {bindings:[...sent,...secrets.names.filter(name => !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
+  const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names));
+  const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name))];
+  // Explicit inheritance keeps unrelated secrets when a variable replaces a
+  // held secret, or when a new pairing omits one of the previous trust bindings.
+  const replacesSecret = sent.some(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name));
+  const kept = replacesSecret || omitted.size
+    ? {bindings:[...sent,...secrets.names.filter(name => !omitted.has(name) && !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
     : {bindings:sent,keep_bindings:['secret_text']};
   const metadata = {main_module:artifact.main,compatibility_date:plan.compatibilityDate,compatibility_flags:plan.compatibilityFlags ?? [],...kept,annotations:{'workers/message':`rer-deploy:${fingerprint}`}};
   if (plan.limits !== undefined) metadata.limits = plan.limits;

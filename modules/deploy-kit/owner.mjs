@@ -10,15 +10,15 @@ import { assert, hash, identifier, resourceName, uuid, validatePlan } from './va
 import { definiteProviderRefusal } from './provider.mjs';
 import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
-import { resourceKinds, findResource, checkCronOwnership } from './resources.mjs';
-import { secretBindings, activeWorker, deployedFingerprint } from './worker.mjs';
+import { resourceKinds, findResource } from './resources.mjs';
+import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { validateMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { pairingInputs } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource, importDoorValue, ownerPairingInputs, ownerPairingSettings, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -190,8 +190,12 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   assert(artifact.migrations.every(migration => d1.some(item => item.binding === migration.binding)), 'undeclared-migration-binding');
   const queues = entries(declaration,'queues');
   for (const item of queues) assert(item.deadLetterQueue === undefined || queues.some(other => other.binding === item.deadLetterQueue), 'invalid-dead-letter-queue');
-  const vars = {...(declaration.vars ?? {}), ...pairingInputs(env)};
-  for (const name of Object.keys(publicDefaults)) if (declaration.secrets?.some(item => item.binding === name)) delete vars[name];
+  const declared = entries(declaration,'secrets');
+  validateImportDoorDefaults(declared, declaration.vars ?? {});
+  if (Object.hasOwn(publicDefaults,importDoor)) importDoorValue(publicDefaults[importDoor]);
+  const pairing = ownerPairingInputs(env, declared);
+  const vars = {...(declaration.vars ?? {}), ...pairing.vars};
+  for (const name of Object.keys(publicDefaults)) if (!Object.hasOwn(pairing.vars,name) && declared.some(item => item.binding === name)) delete vars[name];
   const origin = publicOrigin(declaration, env);
   if (declaration.originVar !== undefined) {
     assert(identifier(declaration.originVar) && !Object.hasOwn(vars,declaration.originVar), 'invalid-owner-origin-variable');
@@ -202,7 +206,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const services = entries(declaration,'services').map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
     ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
   assert(declaration.workersDev === undefined || declaration.workersDev === false, 'invalid-owner-declaration');
-  try { return validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
+  try { return Object.defineProperty(validatePlan({version:1,worker:target.worker,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
     d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:artifact.migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
     r2:entries(declaration,'r2').map(item => ({...item,name:name(item.binding)})),
@@ -212,11 +216,12 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
     // A required secret's `default` (a public neutral value, such as "[]") is written when the Worker holds none and none is supplied.
-    secrets:entries(declaration,'secrets').map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
+    secrets:declared.filter(({binding}) => !ownerPairingSettings.includes(binding) || !Object.hasOwn(vars,binding))
+      .map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
     crons:[...(declaration.crons ?? [])],vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}); }
+    ...(services.length ? {services} : {}),...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {
@@ -472,6 +477,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
+    Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
     return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
@@ -485,25 +491,26 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   if (state.pendingSecret) throw unsettledSecret(state);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
-  if (exists) await checkCronOwnership(api, plan);
-  // The declared secrets this run uploads; every other one is inherited unchanged.
-  const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = await secretBindings(api, plan.worker, plan, env, exists);
-  // Record intent before each create. A failed or lost response leaves it pending:
-  // absent on resume means create again; present means an uncertain outcome to inspect.
-  if (create.length) onProgress?.('Provisioning Cloudflare resources');
-  for (const {kind,item} of create) {
-    state.owned[kind][item.name] = {status:'pending'}; await save();
-    let row;
-    try { row = await resourceKinds[kind].create(api,item); }
-    catch (error) {
-      if (definiteProviderRefusal(error)) { delete state.owned[kind][item.name]; await save(); }
-      throw error;
+  let preparedSecrets;
+  const provision = async (current,secrets) => {
+    if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
+    preparedSecrets = secrets;
+    // Record intent before each create so a failed or lost response can be inspected on retry.
+    if (create.length) onProgress?.('Provisioning Cloudflare resources');
+    for (const {kind,item} of create) {
+      state.owned[kind][item.name] = {status:'pending'}; await save();
+      let row;
+      try { row = await resourceKinds[kind].create(api,item); }
+      catch (error) {
+        if (definiteProviderRefusal(error)) { delete state.owned[kind][item.name]; await save(); }
+        throw error;
+      }
+      assert(findResource([row],kind,item.name) === row, 'invalid-created-resource');
+      state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
+      await listedAfterCreate(api,kind,item,settle);
     }
-    assert(findResource([row],kind,item.name) === row, 'invalid-created-resource');
-    state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
-    await listedAfterCreate(api,kind,item,settle);
-  }
-  if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
+    if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
+  };
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   readiness = {...readiness,window};
   const upload = `/workers/scripts/${plan.worker}?bindings_inherit=strict`;
@@ -528,10 +535,11 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress,
+    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision,
     onReceipt: async candidate => { if (candidate.changed || !state.receipt) { state.receipt = candidate; delete state.pendingUpload; delete state.pendingSecret; await save(); } },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
+  const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
   return {receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
 }
 
