@@ -9,6 +9,8 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership } from './res
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
 import { renderConfig, bindingsFor, verifyBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
+import { omittedPairingBindings } from './pairing-inputs.mjs';
+import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
@@ -23,6 +25,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
+  plan = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);
@@ -38,7 +41,10 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const priorFingerprint = existing?.settings.bindings.find(x => x.type === 'plain_text' && x.name === 'RER_DEPLOY_FINGERPRINT')?.text;
   const authenticated = previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing?.versionId && previousReceipt.provider?.etag === existing?.etag && previousReceipt.provider?.deploymentId === existing?.deploymentId;
   const limitsMatch = Object.entries(plan.limits ?? {}).every(([key,value]) => existing?.settings.limits?.[key] === value);
-  const unchanged = priorFingerprint === fingerprint && limitsMatch && secrets.missing.length === 0 && !migration && !(uploadWithoutReceipt && !authenticated);
+  const priorBindings = (existing?.settings.bindings ?? []).map(({name}) => name);
+  const removesOldPairing = omittedPairingBindings(plan.vars,[...priorBindings,...secrets.names]).length > 0;
+  const doorMatches = importDoorMatches(plan,existing);
+  const unchanged = priorFingerprint === fingerprint && limitsMatch && doorMatches && secrets.missing.length === 0 && !removesOldPairing && !migration && !(uploadWithoutReceipt && !authenticated);
   if (repeatOnly) assert(unchanged && previousReceipt?.fingerprint === fingerprint && previousReceipt?.provider?.versionId === existing?.versionId && previousReceipt?.provider?.etag === existing?.etag, 'repeat-deployment-drift');
   if (unchanged) {
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
@@ -59,7 +65,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   // Owner mode already authenticated this pending version against its saved
   // intent. Finish its routing/triggers/receipt instead of publishing it twice.
-  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch
+  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !removesOldPairing
     && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
     && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   let upload;
@@ -68,7 +74,11 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // The uploaded version's readback has its own bound from the end of the upload.
   const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window:window.begin()}); assert(published,'missing-deployed-worker');
   if (plan.limits?.cpu_ms !== undefined) assert(published.settings.limits?.cpu_ms === plan.limits.cpu_ms, 'worker-cpu-limit-readback-mismatch');
-  verifyBindings(published.settings.bindings,bindings);
+  const verifyDeploymentBindings = ({settings}) => {
+    verifyBindings(settings.bindings,bindings);
+    assert(!omittedPairingBindings(plan.vars,settings.bindings.map(({name}) => name)).length,'stale-pairing-binding-readback');
+  };
+  verifyDeploymentBindings(published);
   verifyScheduledHandler(published,plan);
   // Finish routing activation before applying schedules to this deployment.
   const origin = await workerOrigin(api,plan.worker,{enable:!unchanged,workersDev:plan.workersDev !== false,window});
@@ -76,7 +86,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await reconcileTriggers(api,plan,resources,{mutate:!unchanged,mutateCrons:!repeatOnly,reapplyCrons:!unchanged,host,window});
   const active = await activeWorker(api,plan.worker); assert(active,'missing-deployed-worker');
   assert(active.versionId === published.versionId && active.deploymentId === published.deploymentId && active.etag === published.etag,'deployment-changed-during-triggers');
-  verifyBindings(active.settings.bindings,bindings);
+  verifyDeploymentBindings(active);
   verifyScheduledHandler(active,plan);
   // The 90 s readiness window times only the wait for the activated Worker: it starts once its route is on and its
   // schedules are applied and read back, however long Cloudflare took to apply them, and bounds every step after.
