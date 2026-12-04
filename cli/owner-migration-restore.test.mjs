@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, rename, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -71,7 +71,7 @@ test('the installed CLI restores Platform data into an upgraded native checkout 
   }};
  `);
  const { serveHosted } = await import(pathToFileURL(join(pkg, 'cli/hosted-output.mjs')).href);
- const hosted = await serveHosted(seed.root);
+ const hosted = await serveHosted(await realpath(seed.root));
  try {
   const response = await hosted.fetch('');
   assert.equal(response.status, 200, 'hosted Worker reads its owner-added column on a fresh installation');
