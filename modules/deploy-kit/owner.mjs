@@ -1,3 +1,4 @@
+import { checkDomainMailReplacement } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
 import { shared } from '../../cli/shared.mjs';
@@ -462,7 +463,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -472,10 +473,10 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   const state = await readOwnerState(statePath, target);
   const save = () => writeOwnerState(statePath, state);
@@ -483,6 +484,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, fetch,
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
   if (state.pendingSecret) throw unsettledSecret(state);
+  checkDomainMailReplacement(priorWorker?.settings, plan, env, automaticMail);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
   if (exists) await checkCronOwnership(api, plan);

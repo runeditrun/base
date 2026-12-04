@@ -183,6 +183,7 @@ export async function productionMail(root, declaration, env, declarationPath = '
  return {
   off,
   credentialNames,
+  allowedDestinations: declaration.send_email?.[0].allowed_destination_addresses,
   blankProvider,
   providerHeldPossible: Boolean(providerSecret),
   providerEnvironment: providerSecret?.environment,
