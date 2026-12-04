@@ -25,7 +25,8 @@ SELECT json_group_array(json_array(type,name,tbl_name,sql)) AS ddl FROM (
   ORDER BY name,type)`;
 
 async function readDefinitions(db) {
-  return db.prepare(definitions).first('ddl');
+  const row = await db.prepare(definitions).first();
+  return row.ddl;
 }
 
 /** Measure a trusted, independently migrated edition database at build time. */
