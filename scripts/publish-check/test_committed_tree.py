@@ -14,6 +14,7 @@ class CommittedTreeTests(RepositoryFixture, unittest.TestCase):
         unchanged = 'ghp_' + secrets.token_hex(20)
         self.write('design/baseline.txt', unchanged)
         self.write('design/rename-me.md', '# public note')
+        self.write('design/original.txt', 'ghp_' + secrets.token_hex(20))
         self.write('.gitattributes', 'design/*.dat -diff\n')
         base = self.commit()
 
@@ -23,6 +24,7 @@ class CommittedTreeTests(RepositoryFixture, unittest.TestCase):
         self.write('design/rename-me.md', f'{local_path}\n')
         self.commit()
         self.git('mv', 'design/rename-me.md', 'design/new location.md')
+        self.git('mv', 'design/original.txt', 'design/moved.txt')
         self.commit()
         (self.repo / 'design/add with spaces.dat').unlink()
         tip = self.commit()
@@ -53,6 +55,8 @@ class CommittedTreeTests(RepositoryFixture, unittest.TestCase):
             findings = {(f['rule'], f['path']) for f in delta['findings']}
             self.assertIn(('secret.provider-token', 'design/add with spaces.dat'), findings)
             self.assertIn(('hygiene.local-path', 'design/new location.md'), findings)
+            self.assertIn(('secret.provider-token', 'design/moved.txt'), findings)
+            self.assertNotIn(('secret.provider-token', 'design/original.txt'), findings)
             self.assertNotIn(('secret.provider-token', 'design/baseline.txt'), findings)
             full = scan('0' * len(base))
             self.assertIsNone(full['publicBase'])
