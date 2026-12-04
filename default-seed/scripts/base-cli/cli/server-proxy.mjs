@@ -163,12 +163,14 @@ function starting(req,res){
 // The runtime's built-in routes (/cdn-cgi/*: Local Explorer, trigger handlers,
 // R2 and platform proxies), the checkout's private files and export archives
 // (*.rer and their in-progress .partial files) never answer on the public
-// listener; rer's scheduler calls the runtime's internal port. Decode as often as
+// listener. Company setup input (first-run.json) is also private. The runtime
+// reads it server-side; a browser must go through the app's public views.
+// Rer's scheduler calls the runtime's internal port. Decode as often as
 // a server might and test every segment, so encoded, dotted or backslashed
 // spellings of either are refused too (APFS ignores case). The documented
 // exports/ folder is refused where Vite serves the checkout (the root and its
 // /@fs, /@id prefixes), so an app's own /api/.../exports routes still answer.
-const privateSegment=/^(?:cdn-cgi|\.rer|\.seed|\.wrangler|\.git|\.dev\.vars.*|\.env.*|.*\.rer(?:\.[\w-]+\.partial)?)$/i;
+const privateSegment=/^(?:cdn-cgi|first-run\.json|\.rer|\.seed|\.wrangler|\.git|\.dev\.vars.*|\.env.*|.*\.rer(?:\.[\w-]+\.partial)?)$/i;
 export function publicPath(url){
  let path=String(url).split(/[?#]/)[0];
  for(let round=0;round<4;round++){let decoded;try{decoded=decodeURIComponent(path);}catch{return false;}if(decoded===path)break;path=decoded;}
