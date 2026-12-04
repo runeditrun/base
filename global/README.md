@@ -330,7 +330,7 @@ the pin and the pin's command contract lacks the verb or a flag given, the
 launcher runs that invocation with its own dispatcher. Install, setup, deploy,
 dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
 `dev --as` on a pin from 0.2.123 to 0.2.168 is `launch/persona-pin.mjs`'s.
-A newer launcher also handles `refresh-base --copy` without `--ref`.
+A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin --mail` it uses the dedicated owner-only mail endpoint, including when the checkout pins rer 0.2.190. The deployed app must serve that endpoint.
 
 On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain
@@ -358,10 +358,13 @@ For Cloudflare Email Sending, give `rer deploy --env-file FILE` the
 Set `MAIL_SEND_EMAIL` to the answer's exact
 `binding.wrangler.send_email` array as one line of JSON. The deploy uses the
 sender and recipient restrictions together and needs no mail API key.
-Supply the same answer on a retry. If a Worker holds `EMAIL`, omitting the
-answer stops the deploy until you supply it or explicitly choose a replacement
-provider. For owner sign-in by email, a destination allowlist must include the
-owner’s address. The deploy also checks any selected Auth SSO route.
+A credentials-only retry can reuse the recorded grant. The uploader compares
+both allowlists with the live Worker before writing. Adding senders or recipients,
+or removing a recipient limit, requires the complete current answer. An explicit
+`MAIL_PROVIDER=none` removes a committed `EMAIL` binding from the upload.
+For email sign-in, a destination allowlist must include the first owner's resolved
+mailbox, or the active claimed mailbox on a redeploy. A configured Auth SSO
+route follows the usual link approval and status checks.
 
 For `business run --grant G -- npx -y --cache CACHE @runeditrun/rer@VERSION …`,
 rer checks the local install and the selected npm exec cache for that exact

@@ -161,7 +161,8 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
 
  // Deploy a mail.domain answer over the old sender. The same upload selects the new provider
  // and carries the restrictions exactly as given; no key for Cloudflare is supplied.
- const senders = [productionSender, other], recipients = ['owner@workspace.example'];
+ const senders = [productionSender, other], recipients = ['owner@workspace.example', 'recorder@workspace.example'];
+ process.env.OWNER_EMAIL = recipients[0];
  const domain = {...declaration, vars:{MAIL_PROVIDER:'cloudflare', MAIL_FROM:senders[0]},
   send_email:[{name:'EMAIL', allowed_sender_addresses:senders, allowed_destination_addresses:recipients}]};
  await writeFile(declarationPath,JSON.stringify({...domain,vars:{...domain.vars, MAIL_FROM:'outside@workspace.example'}}));

@@ -75,7 +75,7 @@ export function createOperatorAuth(options) {
     },
     persistence: {
       authenticate, requiredProvider: value => accounts.requiredProvider(value),
-      limits: (...args) => store.limits(...args), byEmail: value => store.byEmail(value), token: value => store.token(value),
+      limits: (...args) => store.limits(...args), owner: () => accounts.owner(), byEmail: value => store.byEmail(value), token: value => store.token(value),
       authorizedLink, stepUpPreview: (...args) => store.stepUpPreview(...args), consumeStepUp: (...args) => store.consumeStepUp(...args),
       stepUpChallenge: (...args) => store.stepUpChallenge(...args), steppedUp: (...args) => store.steppedUp(...args),
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),
@@ -143,7 +143,7 @@ export function createOperatorAuth(options) {
       if (!record) deny('already_initialized', 409);
       return completed(session, record, returnTo);
     },
-    requestMagicLink: email.requestMagicLink,
+    requestMagicLink: email.requestMagicLink, requestOwnerMagicLink: email.requestOwnerMagicLink,
     previewLink: email.previewLink,
     confirmLink: email.confirmLink,
     async expireLimits() {

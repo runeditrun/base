@@ -24,6 +24,7 @@ export interface EmailLinkPersistence<R extends string = string> extends Omit<Na
   revokeSession?(id: string): Promise<unknown>;
   authenticate(request: Request): Promise<Session<R> | null>;
   requiredProvider(email: string): Promise<string | null>;
+  owner?(): Promise<NativePerson<R> | null>;
   byEmail(email: string): Promise<NativePerson<R> | null>;
   authorizedLink(request: Request, digest: string): Promise<{link: NativeLinkPreview; person?: NativePerson<R>} | null>;
   consumeLink(input: {request: Request; digest: string; approval: {link: NativeLinkPreview; person?: NativePerson<R>}; now: number}): Promise<CompletedSession<R> | null>;
@@ -46,6 +47,6 @@ export function createEmailLinkLifecycle<R extends string>(options: {
   deferred?: Omit<import('../../index.mjs').DeferredEmailSignIn, 'consume'> & {
     consume(digest: string, email: string, now: number): Promise<CompletedSession<R> | null>;
   };
-} & EmailLinkCompletion<R>): Pick<OperatorAuth<R>, 'requestMagicLink' | 'previewLink' | 'confirmLink' | 'requestStepUp' | 'requireStepUp'> & {
+} & EmailLinkCompletion<R>): Pick<OperatorAuth<R>, 'requestOwnerMagicLink' | 'requestMagicLink' | 'previewLink' | 'confirmLink' | 'requestStepUp' | 'requireStepUp'> & {
   requireFreshProof(actor: Session<R>): Promise<void>;
 };
