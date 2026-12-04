@@ -1487,7 +1487,7 @@
     },
     "cli/server-proxy.mjs": {
       "source": "cli/server-proxy.mjs",
-      "sha256": "eaf9cfe8d3c8395c42971c01140f7b897a85ae4c51897914acf8c128ccc567a4"
+      "sha256": "b88abc2124d789b9329a7ca6a1ba3707ad8a941b5065edc3f280765c5790e7eb"
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
