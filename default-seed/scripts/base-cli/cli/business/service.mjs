@@ -87,14 +87,16 @@ export async function installService(input = {}) {
  const credentials = credentialDirectory();
  const environment = [['HOME', o.home], ['PATH', environmentPath], ...(o.stateDir !== join(o.home, '.rer', 'business') ? [['RER_BUSINESS_STATE_DIR', o.stateDir]] : []), ...(credentials !== null ? [['RER_BUSINESS_CREDENTIAL_DIR', credentials]] : [])];
  const { label, unit } = o;
- const args = [node, entrypoint, ...(o.joinId ? [join(o.stateDir, 'starter.json')] : ['business', 'run'])];
+ const args = [node, entrypoint, ...(o.joinId ? [join(o.stateDir, 'starter.json'), ...(o.harnessRevision ? [o.harnessRevision] : [])] : ['business', 'run'])];
  const text = o.platform === 'darwin'
   ? `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${args.map(arg => `<string>${xml(arg)}</string>`).join('')}</array>\n<key>EnvironmentVariables</key><dict>${environment.map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join('')}</dict>\n<key>WorkingDirectory</key><string>${xml(o.home)}</string>\n<key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n<key>ThrottleInterval</key><integer>30</integer><key>Umask</key><integer>63</integer>\n<key>StandardOutPath</key><string>${xml(log)}</string><key>StandardErrorPath</key><string>${xml(errorLog)}</string>\n</dict></plist>\n`
   : `[Unit]\nDescription=Run Edit Run Business ${o.joinId ? 'starter' : 'executor'}\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=${args.map(value => unitValue(value).replaceAll('$', () => '$$')).join(' ')}\nWorkingDirectory=${o.joinId ? o.home.replaceAll('%', '%%') : unitValue(o.home)}\nEnvironment=${environment.map(([key, value]) => unitValue(`${key}=${value}`)).join(' ')}\nRestart=on-failure\nRestartSec=30\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
  const existing = await readOptional(path), oldReceipt = await readOptional(receiptPath);
- if (existing !== null && (!oldReceipt || JSON.parse(oldReceipt).hash !== digest(existing))) throw new Error('A background service already exists at the Business service path; it was not overwritten.');
+ const receipt = oldReceipt && JSON.parse(oldReceipt);
+ if (receipt && receipt.path !== path) throw Error('Remove the existing Business service before installing a different service.');
+ if (existing !== null && (!receipt || receipt.hash !== digest(existing))) throw new Error('A background service already exists at the Business service path; it was not overwritten.');
  if (oldReceipt && existing !== null && existing !== text) throw new Error('Remove the existing Business service before changing its installation paths.');
- const createdDirectories = oldReceipt ? JSON.parse(oldReceipt).createdDirectories ?? [] : [...await missingParents(dirname(path), o.home), ...await missingParents(o.stateDir, o.home)];
+ const createdDirectories = receipt ? receipt.createdDirectories ?? [] : [...await missingParents(dirname(path), o.home), ...await missingParents(o.stateDir, o.home)];
  await mkdir(o.stateDir, { recursive: true, mode: 0o700 });
  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
  // Write ownership before installation so an interrupted install is removable.

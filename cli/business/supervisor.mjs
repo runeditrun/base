@@ -121,7 +121,7 @@ export async function run({ once = false } = {}) {
    if (once) return;
   } while (!stop.signal.aborted);
  } catch (error) {
-  if (error.status === 401) {
+  if (state.joinService ? error.deviceUnauthorized : error.status === 401) {
    const revoked = await revokedByServer(state);
    process.stderr.write(`Business pairing expired or was revoked, so this supervisor stopped. This computer was ${revokedText(revoked)}${serverSaid(error.reason)}\n`);
   } else if (!stop.signal.aborted) throw error;

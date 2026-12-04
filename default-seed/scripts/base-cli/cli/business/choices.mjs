@@ -63,14 +63,15 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
  // unfinished scan as missing consent. Do not persist paths from the response.
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
  const carried = await carryCheckIn(state, self, { summarize: true });
- const decided = Object.fromEntries(names.map(name => [name, typeof self?.optIns?.[name] === 'boolean' ? self.optIns[name] : null]));
+ const available = state.joinService ? names.filter(name => name !== 'installService') : names;
+ const decided = Object.fromEntries(available.map(name => [name, typeof self?.optIns?.[name] === 'boolean' ? self.optIns[name] : null]));
  // The agent this computer reported when it paired, as the owner's browser words its choices:
  // the Claude Code rules apply only to Claude Code. An unknown agent (no route yet) decides nothing.
  const agent = self?.device?.agent_kind?.value;
  const inapplicable = Object.fromEntries(Object.entries(notApplicable).filter(() => agent && agent !== 'claude').map(([name, text]) => [name, text[agent] ?? text.other]));
  const applied = state.applied ?? {}, lines = [], refused = [], unavailable = [];
  let serviceInstalled = false;
- for (const name of names) {
+ for (const name of available) {
   if (inapplicable[name]) {
    if (applied[name] !== 'not-applicable') { applied[name] = 'not-applicable'; unavailable.push(inapplicable[name]); }
    continue;
@@ -92,7 +93,7 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
  for (const { name, error } of refused) {
   once(`refused:${name}:${error.message}`, `Not applied yet: ${choices[name]}. ${describe(error)} The run and next commands try again at each check-in; to apply it now, run ${businessCommand('next')} outside the agent sandbox or in your own terminal.\n`);
  }
- const undecided = names.filter(name => decided[name] === null && !inapplicable[name]);
+ const undecided = available.filter(name => decided[name] === null && !inapplicable[name]);
  if (undecided.length) {
   once('undecided', `Optional choices for this computer (nothing waits on them):\n${undecided.map(name => `  - ${choices[name]}\n`).join('')}The owner can make these choices whenever they like on this computer's row in ${state.origin}/business/${encodeURIComponent(state.businessId)}/settings. The run and next commands apply the choices at their next check-in, ${reconnecting ? 'without pairing again' : 'so connect does not need to run again'}.\n`);
  }
