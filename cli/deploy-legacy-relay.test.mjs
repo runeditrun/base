@@ -103,6 +103,7 @@ async function checkCheckoutFiles(t, root) {
   run: (root, input) => writeFile(root + '/received-owner', input.OWNER_EMAIL),
   mailOffSignIn: 'rer signin', deploySetupAnswers: ['WORKSPACE_REGION', 'WORKSPACE_LABEL'],
   deploy: Object.assign(async ({ root }) => {
+   await writeFile(root + '/deploy-hook-called', 'called');
    const saved = { ...await defaults(root), ...await readAnswers(root + '/.seed/installer/setup-answers.json') };
    return { dryRun: true, note: process.env.CHECKOUT_NOTE, workspace: saved.WORKSPACE_LABEL, region: saved.WORKSPACE_REGION };
   }, { managesHostedOwner: true, declaration: 'deploy.json' })
@@ -141,8 +142,24 @@ async function checkCheckoutFiles(t, root) {
  assert.equal(good.code, 0, good.output);
  assert.match(good.output, /"note":"checkout-value"/);
  assert.match(good.output, /"workspace":"Test workshop"/);
+ const receipt = join(root, '.seed/installer/setup-answers.json'), receiptBytes = await readFile(receipt);
+ const marker = join(root, 'deploy-hook-called');
+ await rm(marker);
+ const conflicting = Buffer.from(JSON.stringify({ WORKSPACE_LABEL: 'Other workshop', WORKSPACE_REGION: 'North' }, null, 2));
+ await writeFile(stored, conflicting);
+ for (const flags of [[], ['--dry-run']]) {
+  const result = deploy(...flags);
+  assert.equal(result.code, 4, result.output);
+  assert.match(result.output, /conflict.*WORKSPACE_LABEL/i);
+  assert.doesNotMatch(result.output, /Test workshop|Other workshop/);
+  await assert.rejects(readFile(marker), {code:'ENOENT'});
+  assert.deepEqual(await readFile(receipt), receiptBytes);
+  assert.deepEqual(await readFile(stored), conflicting);
+ }
+ await writeFile(stored, JSON.stringify({ WORKSPACE_LABEL: 'Test workshop', WORKSPACE_REGION: 'North' }));
+ assert.equal(dryRun().code, 0);
  // Older installations kept their choices in the seed's own settings.
- await rm(join(root, '.seed/installer/setup-answers.json'));
+ await rm(receipt);
  const installed = { WORKSPACE_LABEL: 'Installed workshop', WORKSPACE_REGION: 'North' };
  await writeFile(stored, JSON.stringify(installed));
  for (const legacy of [dryRun(), deploy()]) {

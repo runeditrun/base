@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isolatedQueue } from './queue.mjs';
+import { checkIncompleteInventory } from './removal-incomplete.mjs';
 
 export async function checkRemovalPreview(t, f, output, progress) {
  const {state, foreign} = f.provider;
@@ -54,6 +55,7 @@ export async function checkRemovalPreview(t, f, output, progress) {
   assert.deepEqual(await readFile(custody), custodyBytes);
   assert.equal(state.writes.length, writes);
  };
+ await checkIncompleteInventory(t, f, output, progress, {record, bytes, unchanged, worker});
  const since = state.calls.length;
  output.length = progress.length = 0;
  assert.equal(await f.run('--remove', '--dry-run'), 0, output.join(''));
