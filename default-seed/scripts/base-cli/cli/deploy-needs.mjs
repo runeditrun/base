@@ -9,11 +9,14 @@ const tokenPage = 'https://dash.cloudflare.com/profile/api-tokens';
 // The account permissions the deploy kit's requests need, by what the declaration uses.
 const resourcePermissions = { d1: 'D1', r2: 'Workers R2 Storage', kv: 'Workers KV Storage', queues: 'Queues' };
 
-export async function removalPermissions(statePath) {
+export async function removalPermissions(statePath, dryRun) {
  const state = await readRecordedOwnerState(statePath);
  return ['Workers Scripts: Read', ...Object.entries(resourcePermissions)
   .filter(([kind]) => Object.keys(state.owned[kind]).length || receiptBindings(state, kind).length)
-  .map(([, label]) => label + ': Read')];
+  .map(([kind, label]) => {
+   const canDelete = !dryRun && kind !== 'r2' && Object.values(state.owned[kind]).some(entry => entry.status === 'created');
+   return label + (canDelete ? ': Edit' : ': Read');
+  })];
 }
 
 // A project may name its own deploy guide in deploy.json: an https page a stranger can open.
@@ -37,11 +40,14 @@ function credentialHelp(declaration) {
  return [`Create an account API token at ${tokenPage} with these account permissions: ${deployPermissions(declaration).join(', ')}. Copy your account ID from the Cloudflare dashboard.`];
 }
 
-export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn, inventoryPermissions } = {}) {
+export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn, removalGrants, previewRemoval } = {}) {
  const absent = cloudflareCredentials.filter(name => !env[name]?.trim());
+ const purpose = removalGrants
+  ? (previewRemoval ? 'preview removal' : 'remove the recorded resources') + ' from your Cloudflare account. Nothing was changed.'
+  : 'deploy to your Cloudflare account. Nothing was deployed.';
  return [...(dryRun ? ['Dry run cannot read the target secret bindings without Cloudflare credentials.'] : []),
-  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to ${inventoryPermissions ? 'preview removal from your Cloudflare account. Nothing was changed.' : 'deploy to your Cloudflare account. Nothing was deployed.'}`,
-  ...(inventoryPermissions ? [`Create an account API token at ${tokenPage} with these inventory permissions: ${inventoryPermissions.join(', ')}.`] : credentialHelp(declaration)),
+  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to ${purpose}`,
+  ...(removalGrants ? [`Create an account API token at ${tokenPage} with these account permissions: ${removalGrants.join(', ')}.`] : credentialHelp(declaration)),
   'Set them in your environment or an owned 0600 --env-file, then run the same deploy command again.',
   ...(dryRun ? ['Needed for a real deploy (the dry run could not check the target):', ...neededForRealDeploy({declaration,env,signIn}).map(item => `  - ${item}`)] : [])].join('\n');
 }

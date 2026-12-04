@@ -65,7 +65,7 @@ export function removalPlanLines(resources) {
  };
  const notes = {
   residual: ' — still listed while the recorded Worker is absent. Deletion is unconfirmed.',
-  'pending-create': ' — confirmed empty. The original create response is missing.',
+  unsupported: ' — automatic removal is unsupported. Cloudflare deletes by name and cannot require the recorded identity.',
  };
  const entries = resources.map(({ kind, name, id, status }) => `  ${labels[kind]}: ${name}${id ? ` (${id})` : ''}${notes[status] ?? ''}`);
  return ['Cloudflare removal inventory (no changes made):', ...(entries.length ? entries : ['  No recorded resources are still present.'])];
