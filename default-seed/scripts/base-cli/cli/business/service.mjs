@@ -107,20 +107,22 @@ export async function installService(input = {}) {
 }
 
 /** Removes only receipt-bound files. An edited/replaced unit is left for the
- * owner instead of unlinking somebody else's service.
+ * owner instead of unlinking somebody else's service. With stop: false the
+ * service keeps running without its files until stopService ends it (a joined
+ * computer's service may be running the very command that removes it).
  */
 export async function removeService(input = {}) {
- const o = options(input), { label, unit } = o, receiptPath = join(o.stateDir, 'service.json');
+ const o = options(input), { label, unit } = o, receiptPath = join(o.stateDir, 'service.json'), stop = input.stop !== false;
  const raw = await readOptional(receiptPath);
  if (raw === null) return { removed: false };
  const receipt = JSON.parse(raw), path = servicePath(o), existing = await readOptional(path);
  if (receipt.version !== 1 || receipt.platform !== o.platform || receipt.path !== path || existing !== null && digest(existing) !== receipt.hash) throw new Error('The Business service file changed outside rer; it was left intact.');
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${label}`;
-  const loaded = await o.run('/bin/launchctl', ['print', target]);
-  if (loaded.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+  const loaded = stop && await o.run('/bin/launchctl', ['print', target]);
+  if (loaded?.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
  } else {
-  await checkedRun(o.run, 'systemctl', ['--user', 'disable', '--now', unit], 'stop');
+  await checkedRun(o.run, 'systemctl', ['--user', 'disable', ...(stop ? ['--now'] : []), unit], 'stop');
  }
  if (existing !== null) {
   if (await readOptional(path) !== existing) throw new Error('The Business service changed while disconnecting; retry after checking it.');
@@ -132,6 +134,18 @@ export async function removeService(input = {}) {
  for (const start of [dirname(path), o.stateDir]) for (let dir = start; dir !== o.home && dir !== dirname(dir); dir = dirname(dir)) allowedDirectories.add(dir);
  await removeEmpty((receipt.createdDirectories ?? []).filter(dir => allowedDirectories.has(dir)));
  return { removed: true };
+}
+
+/** Ends a service whose files removeService({ stop: false }) already removed.
+ * When this process runs inside it, this is the last thing it does. */
+export async function stopService(input = {}) {
+ const o = options(input);
+ if (o.platform === 'darwin') {
+  const target = `gui/${process.getuid()}/${o.label}`;
+  if ((await o.run('/bin/launchctl', ['print', target])).code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+ } else if ((await o.run('systemctl', ['--user', 'is-active', '--quiet', o.unit])).code === 0) {
+  await checkedRun(o.run, 'systemctl', ['--user', 'stop', o.unit], 'stop');
+ }
 }
 
 export async function serviceStatus(input = {}) {

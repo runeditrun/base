@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gc613f705",
+  "cliVersion": "0.2.190-dev.gd3de6b2b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -571,7 +571,7 @@
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "98bc3d34a42fbe6ca15d24de31f462dc5b0ee466d92290a7b216a3056bffb1fa"
+      "sha256": "f0f78467769604161fff92c30ad148a70d841e0286a88db5a89b20f7bc9ea7f3"
     },
     "cli/business/agent-wait.mjs": {
       "source": "cli/business/agent-wait.mjs",
@@ -647,7 +647,7 @@
     },
     "cli/business/local-commands.mjs": {
       "source": "cli/business/local-commands.mjs",
-      "sha256": "87228ae709b8668a4529c26102729ee4fb7049017fbaa0f37a2b5d828a5bd7f5"
+      "sha256": "d33af5df131a32aac96c733686fb59c2268a255bf77cc9b8c14fa65387897423"
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
@@ -739,7 +739,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "0bb3cf583b0480895e85b38425233e0efa49deb63b8b88124d340a2d77927ffa"
+      "sha256": "9e2f360a374d09549d736c139b9b8e0921641b56b8a732e2ebe666327ad5689b"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",
@@ -751,7 +751,7 @@
     },
     "cli/business/state.mjs": {
       "source": "cli/business/state.mjs",
-      "sha256": "730f7501ba723010b0b1d6644e8d29478080b98b09268e4d4efc6ba9151764d1"
+      "sha256": "808c2348949a915f4178cdeee43266f5ba7a25e21666546d66803872c886543c"
     },
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
