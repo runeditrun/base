@@ -36,7 +36,7 @@ export async function checkIncompleteInventory(t, f, output, progress, {record, 
   await refused('provider-incomplete-pagination');
   // Without result_info, a full reply uses the requested page size.
   const fullPage = params => Array.from({length:Number(params.get('per_page'))}, (_, i) =>
-   ({...other, class:'Foreign' + i, id:i.toString(16).padStart(32, '0')}));
+   ({...other, class:'Foreign' + i, id:(i + 1).toString(16).padStart(32, '0')}));
   reply = params => ({result:fullPage(params), result_info:undefined});
   await refused('provider-incomplete-pagination');
   const page = {per_page:1, count:1};
