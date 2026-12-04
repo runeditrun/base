@@ -167,7 +167,7 @@ export async function next() {
   await applyChoices(api, state);
   tasks = await nextQuestions(api, state, signal);
  } catch (error) {
-  if (error.status !== 401) throw error;
+  if (state.joinService ? !error.deviceUnauthorized : error.status !== 401) throw error;
   throw Error(`Business pairing expired or was revoked. This computer was ${revokedText(await revokedByServer(state))}${serverSaid(error.reason)}`);
  }
  const delegated = tasks.find(task => agentQuestion(task) || moveInStep(task));

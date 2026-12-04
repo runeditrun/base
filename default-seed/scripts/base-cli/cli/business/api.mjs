@@ -16,16 +16,16 @@ export function originUrl(value = appAddress) {
 // The server's own reason travels with its status: platform errors answer
 // {error, requestId}. It is shown as one bounded line of text, never as markup.
 export class ApiError extends Error {
- constructor(status, reason = null, requestId = null, code = null, { state, link } = {}) {
+ constructor(status, reason = null, requestId = null, code = null, { state, link, deviceUnauthorized = false } = {}) {
   const said = serverSaid(reason);
   const reference = requestId ? ` Reference ${requestId}.` : '';
-  super((status === 401 ? 'Business pairing was revoked or expired. Reconnect in your browser.' : `Business server refused the request (HTTP ${status}).`) + said + reference);
+  super((deviceUnauthorized ? 'Business pairing was revoked or expired. Reconnect in your browser.' : `Business server refused the request (HTTP ${status}).`) + said + reference);
   this.status = status; this.reason = reason; this.requestId = requestId; this.code = code;
-  this.state = state; this.link = link;
+  this.state = state; this.link = link; this.deviceUnauthorized = deviceUnauthorized;
  }
 }
 
-async function refusal(response, quiet = false, detail) {
+async function refusal(response, quiet, detail, deviceUnauthorized) {
  let text = '';
  // Parse a bounded envelope before selecting prose; never print a truncated
  // JSON object as plain text, where credential fields could become the reason.
@@ -40,7 +40,7 @@ async function refusal(response, quiet = false, detail) {
  // Quiet exchanges still retain safe prose; request references and ancillary
  // fields remain suppressed on credential and pairing routes.
  const error = new ApiError(response.status, reason, quiet ? null : requestId, code,
-  quiet ? {} : { state: body?.state === 'waiting_for_owner' ? body.state : undefined, link: line(body?.link) });
+  { deviceUnauthorized, ...(!quiet && { state: body?.state === 'waiting_for_owner' ? body.state : undefined, link: line(body?.link) }) });
  // Only the fields the caller picks and bounds travel with the error, never the body itself.
  if (detail && body && typeof body === 'object' && !Array.isArray(body)) error.detail = detail(body);
  return error;
@@ -96,7 +96,7 @@ export class Api {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
    });
   } catch (error) { if (signal?.aborted) throw signal.reason; throw unreachable(this.origin, error); }
-  if (!response.ok) throw await refusal(response, quiet, detail);
+  if (!response.ok) throw await refusal(response, quiet, detail, response.status === 401 && !!this.credential && token === this.credential);
   // Successful bodies are untrusted: callers validate them and print only fields they template.
   if (response.status === 202 && response.headers.get('content-length') === '0' || response.status === 204) return null;
   const text = await response.text();

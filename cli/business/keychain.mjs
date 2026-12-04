@@ -204,7 +204,7 @@ function osCredentialStore({ platform, env, run }) {
 }
 
 /** Credentials require a terminal that can hide input; keys are never echoed. */
-export async function readSecret({ input = process.stdin, output = process.stderr } = {}) {
+export async function readSecret({ input = process.stdin, output = process.stderr, prompt = 'Credential (hidden): ' } = {}) {
  if (!input.isTTY || typeof input.setRawMode !== 'function') throw new Error('A terminal with hidden input is required.');
  return new Promise((resolve, reject) => {
   let secret = '', done = false; const wasRaw = input.isRaw, wasFlowing = input.readableFlowing === true;
@@ -229,7 +229,7 @@ export async function readSecret({ input = process.stdin, output = process.stder
     if (Buffer.byteLength(secret) > 65536) { finish(new Error('Credential input is too long.')); return; }
    }
   }
-  input.setRawMode(true); output.write('Credential (hidden): ');
+  input.setRawMode(true); output.write(prompt);
   input.on('data', data); input.once('end', ended); input.once('error', ended);
   process.once('SIGTERM', terminated); process.once('SIGINT', interrupted); input.resume();
  });

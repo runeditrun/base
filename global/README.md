@@ -590,7 +590,7 @@ its stored device credential.
 
 ## Business device commands
 
-`rer join CODE` is the terminal command on the Business Setup page. Run it once on the Mac or Linux computer with Git, Node 22 or later, and Claude Code or Codex signed in. It makes a private company folder under `~/Run Edit Run/`, pairs this computer and starts a user LaunchAgent or systemd service. The service uses your existing agent sign-in and starts sessions as your OS user. It can work whenever your computer and user service manager are running. To remove it, disconnect the computer in Business Settings or run `rer business disconnect` from the company folder.
+Run `rer join` on the Mac or Linux computer with Git, Python 3, Node 22 or later, and Claude Code or Codex signed in. Enter the one-use code from the Business Setup page at the hidden prompt. Rer makes a private company folder under `~/Run Edit Run/`, pairs this computer and starts a user LaunchAgent or systemd service. The service uses your existing agent sign-in and starts sessions as your OS user. It can work whenever your computer and user service manager are running. To remove it, disconnect the computer in Business Settings or run `rer business disconnect` from the company folder.
 
 
 `rer business connect --business ID [--origin https://app.runeditrun.com] [--timeout 30]`

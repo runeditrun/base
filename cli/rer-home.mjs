@@ -93,10 +93,12 @@ function namedByNpx(cwd, env) {
 function splitPairing(home, env) {
  if (env.RER_BUSINESS_STATE_DIR || env.CODEX_SANDBOX) return undefined;
  const legacy = join(env.HOME || homedir(), '.rer', 'business');
- try {
-  lstatSync(join(home, 'business', 'state.json'));
-  return undefined;
- } catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') return undefined; }
+ for (const name of ['state.json', 'join-pending.json']) {
+  try {
+   lstatSync(join(home, 'business', name));
+   return undefined;
+  } catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') return undefined; }
+ }
  try {
   const state = JSON.parse(readFileSync(join(legacy, 'state.json'), 'utf8'));
   return typeof state?.workingFolder === 'string' && isAbsolute(state.workingFolder) && within(state.workingFolder, realpathSync(dirname(home))) ? legacy : undefined;
