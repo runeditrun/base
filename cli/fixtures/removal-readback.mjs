@@ -3,9 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deployProviderFixture } from './deploy-provider.mjs';
 import { cases, worker, kvId, kv } from './removal-cases.mjs';
+import { cursorCases } from './removal-cursors.mjs';
+import { checkQueueGrants } from './removal-grants.mjs';
 
 export async function checkRemovalReadback(t, cli) {
- for (const scenario of cases) for (const preview of scenario.finalOnly ? [false] : [true, false]) {
+ await t.test('queue grants use confirmed IDs in the selected record', t => checkQueueGrants(t, cli));
+ for (const scenario of [...cases, ...cursorCases]) for (const preview of scenario.finalOnly ? [false] : [true, false]) {
   await t.test(scenario.label + (preview ? ' (preview)' : ' (remove)'), async t => {
    const f = await deployProviderFixture(t, {}, cli);
    const {state} = f.provider;
@@ -23,12 +26,19 @@ export async function checkRemovalReadback(t, cli) {
     [join(dir, 'production.secrets.env'), '# synthetic custody\nRETAINED=fixture\n'],
    ];
    for (const [path, content] of custody) await writeFile(path, content, {mode:0o600});
-   let reads = 0;
+   let reads = 0, writeAttempts = 0, complete = false;
+   const cursorSizes = [];
    if (scenario.page) t.mock.method(globalThis, 'fetch', async (input, init) => {
+    if (init.method !== 'GET') {
+     writeAttempts++;
+     return Response.json({success:false}, {status:405});
+    }
     const response = await f.provider.fetch(input, init), url = new URL(input);
-    if (init.method !== 'GET' || !url.pathname.endsWith(scenario.path)) return response;
-    const page = Number(url.searchParams.get('page') ?? 1);
-    return Response.json({success:true, ...scenario.page({page, read:++reads, state})});
+    if (!url.pathname.endsWith(scenario.path)) return response;
+    const params = url.searchParams;
+    const page = Number(params.get('page') ?? 1);
+    if (params.has('cursor')) cursorSizes.push(params.get('per_page'));
+    return Response.json({success:true, ...scenario.page({page, read:++reads, params, state, complete})});
    });
    const output = [];
    t.mock.method(process.stdout, 'write', chunk => { output.push(String(chunk)); return true; });
@@ -45,7 +55,18 @@ export async function checkRemovalReadback(t, cli) {
    }
    assert.equal(await readFile(file, 'utf8'), bytes, 'the full removal record is retained');
    for (const [path, content] of custody) assert.equal(await readFile(path, 'utf8'), content);
-   if (scenario.finalOnly) assert.equal(reads, 2);
+   if (scenario.cursorPages) {
+    assert.equal(reads, scenario.finalOnly ? 3 : 2);
+    assert.deepEqual(cursorSizes, ['1']);
+    if (!preview) {
+     // Retry from the preserved pointer. Each scan now has an explicit end.
+     complete = true;
+     assert.equal(await f.run('--remove'), 0, output.join(''));
+     assert.deepEqual(cursorSizes, ['1', '1', '1']);
+     for (const path of [file, ...custody.map(([path]) => path)]) await assert.rejects(readFile(path), {code:'ENOENT'});
+    }
+   } else if (scenario.finalOnly) assert.equal(reads, 2);
+   assert.equal(writeAttempts, 0);
    if (!preview && scenario.renamed) assert.ok(state.calls.some(call => call.method === 'DELETE' && call.path === kv + '/' + kvId));
    else assert.ok(state.calls.every(call => call.method === 'GET'));
    assert.equal(state.writes.length, 0);

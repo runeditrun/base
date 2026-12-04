@@ -1,4 +1,4 @@
-import { receiptBindings } from '../modules/deploy-kit/removal-inventory.mjs';
+import { hasConfirmedRemovalId, receiptBindings } from '../modules/deploy-kit/removal-inventory.mjs';
 import { readRecordedOwnerState } from '../modules/deploy-kit/owner.mjs';
 import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
@@ -14,7 +14,7 @@ export async function removalPermissions(statePath, dryRun) {
  return ['Workers Scripts: Read', ...Object.entries(resourcePermissions)
   .filter(([kind]) => Object.keys(state.owned[kind]).length || receiptBindings(state, kind).length)
   .map(([kind, label]) => {
-   const canDelete = !dryRun && kind !== 'r2' && Object.values(state.owned[kind]).some(entry => entry.status === 'created');
+   const canDelete = !dryRun && Object.values(state.owned[kind]).some(entry => hasConfirmedRemovalId(kind, entry));
    return label + (canDelete ? ': Edit' : ': Read');
   })];
 }

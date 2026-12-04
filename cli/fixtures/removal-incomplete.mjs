@@ -48,10 +48,18 @@ export async function checkIncompleteInventory(t, f, output, progress, {record, 
    ? {result:[other], result_info:{...page, page:2, total_pages:1}}
    : {result:[other], result_info:{...page, page:1, total_pages:2, cursor:'next'}};
   await refused('provider-incomplete-pagination');
+  for (const terminal of [undefined, page]) {
+   reply = params => params.has('cursor')
+    ? {result:[ours], result_info:terminal}
+    : {result:[other], result_info:{...page, cursor:'next'}};
+   await refused('provider-incomplete-pagination');
+  }
   const lists = [
    [{...page, cursor:''}],
-   [{...page, cursor:'next'}, page],
-   [{...page, cursor:'next'}, undefined],
+   [{per_page:2, cursor:'next'}, undefined],
+   [{...page, cursor:'next', total_count:2}, undefined],
+   [{...page, cursor:'next', total_pages:2}, page],
+   [{...page, cursor:'next'}, {is_truncated:false}],
    [{...page, cursor:'next'}, {...page, cursor:''}],
    [{...page, total_pages:2}, {...page, total_pages:2}],
   ];
@@ -62,8 +70,7 @@ export async function checkIncompleteInventory(t, f, output, progress, {record, 
     requests.push({page:params.get('page'), cursor:params.get('cursor')});
     assert.ok(index < pages.length);
     const info = pages[index];
-    const rows = info ? [other] : fullPage(params);
-    if (index === pages.length - 1) rows[rows.length - 1] = ours;
+    const rows = index === pages.length - 1 ? [ours] : [other];
     return {result:rows, result_info:info && {page:index + 1, ...info}};
    };
    const result = JSON.parse((await preview(0)).trim().split('\n').at(-1));
