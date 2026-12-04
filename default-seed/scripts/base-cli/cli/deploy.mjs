@@ -10,6 +10,7 @@ import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { contained } from './project.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
 import { localOnlyBinding } from '../modules/deploy-kit/owner.mjs';
+import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
@@ -46,7 +47,8 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
   const path = await contained(root, declarationPath);
   let declaration; try { declaration = JSON.parse(await readFile(path, 'utf8')); } catch { throw invalid('Malformed owner-account deploy declaration.'); }
   // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.
-  declaration = withMailInputs(declaration);
+  let sourceDeclaration = declaration;
+  declaration = withMailInputs(sourceDeclaration);
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse(`${declarationPath} names the local-only key ${local} as a deploy binding or secret. Remove it; local dev keys never reach a deployment.`);
   const environment = options.environment ?? 'production';
@@ -67,7 +69,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
     ...await deployBrandFiles(root, brand, answerInput?.files[brandingFile]),
    };
    businessConnection = deployBusiness(signal);
-   production = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+   production = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
+   if (!options.dryRun) sourceDeclaration = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env);
+   declaration = withMailInputs(sourceDeclaration, production.env);
    const mailOffSignIn = mailOffSignInCommand(adapter) ?? mailOffSignInCommand(lifecycle);
    // Day-one mail from the Business this computer is connected to (deploy-mail-sender.mjs). With no sender, a seed that
    // signs its owner in without mail deploys with MAIL_PROVIDER=none; any other is refused below, as before.
@@ -82,9 +86,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    }
    Object.assign(relayMail, sender?.values);
    Object.assign(production.env, relayMail);
-   declaration = withMailInputs(declaration, production.env);
+   declaration = withMailInputs(sourceDeclaration, production.env);
    const notices = [];
-   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter: lifecycle, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
+   ({signIn, mailOff} = await requireProductionAuth({ root, declaration, env: production.env, setupManifest, setupSeed, adapter, answerInput, declarationPath, options, mailOffSignIn, report: line => notices.push(line), ownerUpload: true }) ?? {});
    // Mail settings the person gave, beside mail the Worker already holds: refused before the build when they would mix.
    let heldMail = [], live;
    const liveSecrets = async () => {
@@ -111,9 +115,9 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    await checkBuild();
    await refuseLocalEnvOutput(root);
   }
-  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, settings, localOnlyKeys, answerInput });
+  const { env, supplied, generated, reused, rotated } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
   Object.assign(env, relayMail);
-  declaration = withMailInputs(declaration, env);
+  declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
@@ -209,7 +213,7 @@ export function ownerDeploy(declarationPath, lifecycle, { acquireBusinessSender 
    await owner('health', [], env, {propagation:deployed.propagation});
    step = 'claim owner';
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
-   const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'));
+   const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'), declaration, env);
    const claimed = await claimHostedOwner({ hook: lifecycle.hooks?.owner, setupManifest, declaration, deployed: { ...deployed, propagation:deployed.propagation, liveSecrets, retiredSecrets, ownerClaim }, env, ...ownerInput, supplied, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
     secret: (extra, values) => owner('secret', extra, values), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });
    // A seed that claims its owner its own way links with the token it was given.

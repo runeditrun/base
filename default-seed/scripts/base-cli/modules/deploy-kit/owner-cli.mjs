@@ -18,7 +18,7 @@ import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
-import { ownerSignin } from './owner-signin.mjs';
+import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
@@ -28,6 +28,7 @@ import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement } from './domain-mail-input.mjs';
+import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
@@ -68,7 +69,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, automaticMail = false} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, inspectMailbox = false, automaticMail = false} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -97,6 +98,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Base's mail inputs the owner gives are bound as given, listed in deploy.json or not (mail-inputs.mjs).
   // Only the secrets the seed lists are reported as optional and unset; the mail inputs it does not list stay quiet.
   const listed = new Set(Array.isArray(declaration.secrets) ? declaration.secrets.map(item => item?.binding) : []);
+  if (['deploy','health','dry-run'].includes(command) || command === 'address' && checkMail) {
+    declaration = await recordedDomainMail(root, values.environment, values.state, declaration, env);
+  }
   declaration = withMailInputs(declaration, env);
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
@@ -215,7 +219,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, liveSecrets:rows.map(row => row.name)};
+    return {ok:true, origin:state.receipt.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state)} : {}), liveSecrets:rows.map(row => row.name)};
   }
   const current = retiredSecrets.length && Array.isArray(declaration.secrets) ? {...declaration,secrets:declaration.secrets.filter(item => !retiredSecrets.includes(item?.binding))} : declaration;
   artifact ??= await ownerArtifact(root,values.product,signal);
