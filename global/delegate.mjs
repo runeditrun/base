@@ -55,11 +55,11 @@ async function usesLauncherInstall(target, args) {
 // preflight when the adapter declares it.
 async function usesLauncherDeploy(target, args) {
  if (args[0] !== 'deploy' || target.profile !== 'first-party') return false;
- const { parse, removalPreview } = await import('../cli/parse.mjs');
+ const { parse, ownerRemoval } = await import('../cli/parse.mjs');
  let options;
  try { options = parse(args, target.root); } catch { return false; }
- // The launcher can preview removal without running the seed's pinned hook.
- if (removalPreview(options)) return true;
+ // Use the launcher's removal contract for both inventory and execution.
+ if (ownerRemoval(options)) return true;
  const pin = pinnedPackage(target.root);
  if (!pin?.ready) return false;
  const { exactVersion } = await import('../cli/package-mode.mjs');

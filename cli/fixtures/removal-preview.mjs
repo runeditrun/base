@@ -28,8 +28,8 @@ export async function checkRemovalPreview(t, f, output, progress) {
  const preview = JSON.parse(output.join('').trim().split('\n').at(-1));
  assert.equal(preview.dryRun, true);
  assert.deepEqual(preview.resources, [
-  {kind:'worker', name:worker}, {kind:'cron', name:'* * * * *'}, {kind:'durable-object', name:'Counter', id:namespaceId},
-  ...databases, {kind:'r2', name:bucket.name}, {kind:'kv', name:kv.title, id:kv.id},
+  {kind:'worker', name:worker, status:'unsupported'}, {kind:'cron', name:'* * * * *'}, {kind:'durable-object', name:'Counter', id:namespaceId},
+  ...databases, {kind:'r2', name:bucket.name, status:'unsupported'}, {kind:'kv', name:kv.title, id:kv.id},
   {kind:'queues', name:queue.queue_name, id:queue.queue_id}, {kind:'queue-consumer', name:queue.queue_name, id:consumerId},
  ]);
  for (const {name, id} of databases) assert.ok(progress.join('').includes(`D1 database: ${name} (${id})`));
@@ -97,15 +97,18 @@ export async function checkRemovalPreview(t, f, output, progress) {
  await writeFile(record, partialBytes);
  const env = await isolatedQueue(t, {PATH:process.env.PATH, HOME:process.env.HOME});
  const cli = fileURLToPath(new URL('../../global/rer.mjs', import.meta.url));
- const result = spawnSync(process.execPath, [cli, 'deploy', '--cwd', f.root, '--remove', '--dry-run', '--json'],
-  {env, encoding:'utf8', timeout:30000});
- assert.ifError(result.error);
- const message = result.stdout + result.stderr;
- assert.equal(result.status, 3, message);
- assert.match(message, /Workers Scripts: Read, D1: Read, Workers KV Storage: Read/);
- assert.doesNotMatch(message, /: Edit|Queues: Read|R2 Storage: Read|Turnstile:/);
- assert.deepEqual(await readFile(record), partialBytes);
- await unchanged();
+ for (const flags of [['--dry-run'], []]) {
+  const result = spawnSync(process.execPath, [cli, 'deploy', '--cwd', f.root, '--remove', ...flags, '--json'],
+   {env, encoding:'utf8', timeout:30000});
+  assert.ifError(result.error);
+  const message = result.stdout + result.stderr;
+  assert.equal(result.status, 3, message);
+  const grant = flags.length ? 'Read' : 'Edit';
+  assert.ok(message.includes(`Workers Scripts: Read, D1: ${grant}, Workers R2 Storage: Read, Workers KV Storage: ${grant}`), message);
+  assert.doesNotMatch(message, /Queues:|Turnstile:|Workers R2 Storage: Edit/);
+  assert.deepEqual(await readFile(record), partialBytes);
+  await unchanged();
+ }
 
  // Only a mutating command may reclaim another invocation's interrupted lock.
  const lock = record + '.lock';
@@ -127,59 +130,45 @@ export async function checkRemovalPreview(t, f, output, progress) {
  assert.deepEqual(await readFile(record), interruptedBytes);
  await unchanged();
 
- // GET can prove a pending KV namespace empty.
- const pendingKV = JSON.parse(bytes);
- pendingKV.owned.kv[kv.title] = {status:'pending'};
- const kvBytes = Buffer.from(JSON.stringify(pendingKV));
- await writeFile(record, kvBytes);
- const kvStart = state.calls.length;
- output.length = progress.length = 0;
- assert.equal(await f.run('--remove', '--dry-run'), 0, output.join(''));
- const uncertain = JSON.parse(output.join('').trim().split('\n').at(-1)).resources.find(row => row.kind === 'kv');
- assert.deepEqual(uncertain, {kind:'kv', name:kv.title, id:kv.id, status:'pending-create'});
- assert.match(progress.join(''), /confirmed empty.*create response is missing/);
- assert.ok(state.calls.slice(kvStart).every(call => call.method === 'GET'));
- assert.deepEqual(await readFile(record), kvBytes);
- await unchanged();
- // The D1 list looks the same for an empty database and one holding data.
- const name = worker + '-interrupted';
- foreign.d1(name);
- const {db} = state.databases.at(-1);
- const pending = JSON.parse(bytes);
- pending.owned.d1[name] = {status:'pending'};
- const pendingBytes = Buffer.from(JSON.stringify(pending));
- await writeFile(record, pendingBytes);
- const previewPending = async () => {
+ // A matching Worker with schedules, namespaces and a settled secret change
+ // still has only a name-addressed delete. Refuse without persisting the settlement.
+ const refused = async (reason, expectedBytes) => {
   const start = state.calls.length;
   output.length = progress.length = 0;
-  assert.equal(await f.run('--remove', '--dry-run'), 1, output.join(''));
-  assert.match(output.join(''), /could not verify the complete inventory.*d1:fixture-production-interrupted.*emptiness is unconfirmed/);
-  assert.doesNotMatch(output.join('') + progress.join(''), /"resources":|confirmed empty/);
+  assert.equal(await f.run('--remove'), 1, output.join('') + progress.join(''));
+  assert.match(output.join(''), reason);
   assert.ok(state.calls.slice(start).every(call => call.method === 'GET'));
-  assert.deepEqual(await readFile(record), pendingBytes);
+  assert.deepEqual(await readFile(record), expectedBytes);
   await unchanged();
  };
- await previewPending();
- db.exec('CREATE TABLE keep_me (id INTEGER)');
- await previewPending();
- await rm(stranded);
+ await refused(/unconditional-removal-unsupported.*Cloudflare deletes by name/, interruptedBytes);
+ assert.equal(state.schedules.length, 1);
+ assert.equal(state.namespaces.length, 1);
+ assert.equal(queue.consumers[0].consumer_id, consumerId);
 
- // Actual removal still checks the schema before the first delete.
- output.length = progress.length = 0;
- assert.equal(await f.run('--remove'), 1, output.join('') + progress.join(''));
- assert.match(output.join(''), /uncertain-resource-not-empty/);
- assert.equal(state.writes.length, writes);
- assert.deepEqual(await readFile(record), pendingBytes);
- db.exec('DROP TABLE keep_me');
+ // An independently absent Worker leaves its bucket (empty or full) unsupported.
+ state.settings = null;
+ state.namespaces = [];
+ state.schedules = [];
+ await writeFile(record, bytes);
+ await refused(/r2:fixture-production-files.*unconditional-removal-unsupported/, bytes);
+ assert.equal(state.objects.get(bucket.name).size, 1);
+ state.objects.get(bucket.name).clear();
+ await refused(/r2:fixture-production-files.*unconditional-removal-unsupported/, bytes);
 
+ // A later invocation sees the bucket absent and can remove the remaining
+ // confirmed IDs, including a queue attachment, then release local custody.
+ state.buckets = state.buckets.filter(row => row.name !== bucket.name);
  output.length = progress.length = 0;
+ const start = state.calls.length;
  assert.equal(await f.run('--remove'), 0, output.join('') + progress.join(''));
- assert.equal(state.settings, null);
- assert.deepEqual(state.schedules, []);
- assert.deepEqual(state.namespaces, []);
+ const removalCalls = state.calls.slice(start);
+ assert.ok(removalCalls.some(call => call.method === 'DELETE' && call.path === `/queues/${queue.queue_id}/consumers/${consumerId}`));
+ assert.equal(removalCalls.filter(call => call.method === 'GET' && call.path === '/r2/buckets').length, 2);
  assert.deepEqual(state.databases.map(row => row.name), ['someone-elses-database']);
  assert.deepEqual(state.buckets.map(row => row.name), ['someone-elses-bucket']);
  assert.deepEqual(state.kv.map(row => row.title), ['someone-elses-kv']);
  assert.deepEqual(state.queues.map(row => row.queue_name), ['someone-elses-queue']);
  await assert.rejects(access(record), {code:'ENOENT'});
+ await assert.rejects(access(custody), {code:'ENOENT'});
 }

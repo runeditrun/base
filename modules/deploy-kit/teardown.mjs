@@ -85,8 +85,7 @@ export async function verifyTeardown({api,plan,receipt,prefix=plan?.worker,maxAt
  * Delete a Worker the caller has already proven it owns. The provider keeps dispatching a
  * deleted Worker's Cron (as failing invocations) until its next scheduler refresh, so clear the
  * schedule set first, wait until the provider reports none, and only then delete. A set that does
- * not settle within `maxWaitMs` leaves the Worker in place. The owner remover supplies
- * a fresh identity check for each write and releases queue consumers after schedules settle.
+ * not settle within `maxWaitMs` leaves the Worker in place. Callers must have exclusive control over this named Worker.
  */
 export async function deleteWorker({api,worker,maxWaitMs=60000,clock=()=>performance.now(),sleep,signal,checkIdentity,releaseConsumers}) {
   assert(name(worker),'teardown-invalid-worker-name');

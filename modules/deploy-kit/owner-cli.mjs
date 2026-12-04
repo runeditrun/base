@@ -123,8 +123,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),
     }};
   }
-  // Removal has its own bounded R2 purge wait. The transport bounds response
-  // reads without tying the delete request count to the object's count.
   let requestWindow = propagation?.uploaded ? propagation.window : undefined;
   const request = fetch;
   const guardedRequest = (input, init = {}) => {
