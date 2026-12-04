@@ -129,7 +129,7 @@ export async function removeService(input = {}) {
   const target = `gui/${process.getuid()}/${label}`;
   const loaded = stop && await o.run('/bin/launchctl', ['print', target]);
   if (loaded?.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
- } else {
+ } else if (existing !== null || stop) {
   await checkedRun(o.run, 'systemctl', ['--user', 'disable', ...(stop ? ['--now'] : []), unit], 'stop');
  }
  if (existing !== null) {
@@ -137,7 +137,8 @@ export async function removeService(input = {}) {
   await unlink(path);
  }
  if (o.platform === 'linux') await checkedRun(o.run, 'systemctl', ['--user', 'daemon-reload'], 'reload');
- for (const name of ['service.log', 'service-error.log', 'service.json']) await unlink(join(o.stateDir, name)).catch(e => { if (e.code !== 'ENOENT') throw e; });
+ const files = ['service.log', 'service-error.log', ...(stop ? ['service.json'] : [])];
+ for (const name of files) await unlink(join(o.stateDir, name)).catch(e => { if (e.code !== 'ENOENT') throw e; });
  const allowedDirectories = new Set();
  for (const start of [dirname(path), o.stateDir]) for (let dir = start; dir !== o.home && dir !== dirname(dir); dir = dirname(dir)) allowedDirectories.add(dir);
  await removeEmpty((receipt.createdDirectories ?? []).filter(dir => allowedDirectories.has(dir)));
@@ -150,9 +151,13 @@ export async function stopService(input = {}) {
  const o = options(input);
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${o.label}`;
-  if ((await o.run('/bin/launchctl', ['print', target])).code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
- } else if ((await o.run('systemctl', ['--user', 'is-active', '--quiet', o.unit])).code === 0) {
-  await checkedRun(o.run, 'systemctl', ['--user', 'stop', o.unit], 'stop');
+  const { code } = await o.run('/bin/launchctl', ['print', target]);
+  if (code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+  else if (code !== 113) throw Error('Could not check whether the Business background service stopped.');
+ } else {
+  const { code } = await o.run('systemctl', ['--user', 'is-active', '--quiet', o.unit]);
+  if (code === 0) await checkedRun(o.run, 'systemctl', ['--user', '--no-block', 'stop', o.unit], 'stop');
+  else if (code !== 3 && code !== 4) throw Error('Could not check whether the Business background service stopped.');
  }
 }
 

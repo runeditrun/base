@@ -160,6 +160,7 @@ export async function businessCommand(argv) {
   else if (verb === 'answer' && [3, 4].includes(args.length)) await answer(...args);
   else if (verb === 'run' && (!args.length || args.length === 1 && args[0] === '--once')) await run({ once: args[0] === '--once' });
   else if (verb === 'status' && args.length === 1 && args[0] === '--json') await status({ json: true });
+  else if (verb === 'disconnect' && args.length === 2 && args[0] === '--origin') await disconnect(args[1]);
   else if (!args.length && ['next','token','status','disconnect'].includes(verb)) await ({ next, token, status, disconnect })[verb]();
   else return invalid();
   return 0;

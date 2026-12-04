@@ -71,7 +71,9 @@ function unreachable(origin, error) {
 }
 
 export class Api {
- constructor(origin, credential) { this.origin = originUrl(origin); this.credential = credential; }
+ constructor(origin, credential, { onDeviceUnauthorized } = {}) {
+  this.origin = originUrl(origin); this.credential = credential; this.onDeviceUnauthorized = onDeviceUnauthorized;
+ }
  async mintToken(audience, { taskId, signal } = {}) {
   const result = await this.post('/api/business/executors/token', { audience, ...(taskId ? { task_id: identifier(taskId) } : {}) }, { signal });
   const maximum = audience === 'mcp' ? 300 : 900;
@@ -96,7 +98,12 @@ export class Api {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
    });
   } catch (error) { if (signal?.aborted) throw signal.reason; throw unreachable(this.origin, error); }
-  if (!response.ok) throw await refusal(response, quiet, detail, response.status === 401 && !!this.credential && token === this.credential);
+  if (!response.ok) {
+   const deviceUnauthorized = response.status === 401 && Boolean(this.credential) && token === this.credential;
+   const error = await refusal(response, quiet, detail, deviceUnauthorized);
+   if (deviceUnauthorized) await this.onDeviceUnauthorized?.();
+   throw error;
+  }
   // Successful bodies are untrusted: callers validate them and print only fields they template.
   if (response.status === 202 && response.headers.get('content-length') === '0' || response.status === 204) return null;
   const text = await response.text();

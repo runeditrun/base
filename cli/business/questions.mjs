@@ -1,6 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { randomUUID } from 'node:crypto';
-import { Api, identifier } from './api.mjs';
+import { identifier } from './api.mjs';
 import { sensitive } from './detector.mjs';
 import { paired, revokedByServer, revokedText } from './local-commands.mjs';
 import { applyChoices } from './choices.mjs';
@@ -160,14 +160,14 @@ function classification(task) {
 
 export async function next() {
  const signal = AbortSignal.timeout(55_000);
- const { state, credential } = await paired(), api = new Api(state.origin, credential);
+ const { state, api } = await paired();
  let tasks;
  try {
   // Each check-in applies the owner's latest choices for this computer.
   await applyChoices(api, state);
   tasks = await nextQuestions(api, state, signal);
  } catch (error) {
-  if (state.joinService ? !error.deviceUnauthorized : error.status !== 401) throw error;
+  if (state.joinService || !error.deviceUnauthorized) throw error;
   throw Error(`Business pairing expired or was revoked. This computer was ${revokedText(await revokedByServer(state))}${serverSaid(error.reason)}`);
  }
  const delegated = tasks.find(task => agentQuestion(task) || moveInStep(task));
@@ -204,7 +204,7 @@ export async function answer(id, vendorId, choice, rawConfidence = '1') {
  if (!classifications.includes(choice)) throw Error(`Choose an enum: ${classifications.join(', ')}.`);
  if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(rawConfidence)) throw Error('Choose a numeric confidence between 0 and 1.');
  const confidence = Number(rawConfidence);
- const { state, credential } = await paired(), api = new Api(state.origin, credential), signal = AbortSignal.timeout(55_000);
+ const { state, api } = await paired(), signal = AbortSignal.timeout(55_000);
  const summary = await (await mcpClient(api, state, { signal }))('explain_task', { task_id: id });
  if (summary.runner === 'owner') throw Error(`This item requires the owner in the browser: ${ownerLink(state)}`);
  if (summary.kind !== 'classify.row' || summary.runner !== 'executor') throw Error('This item does not accept a CLI classification answer.');
@@ -228,7 +228,7 @@ export async function done(id, flag, note) {
  identifier(id);
  if (flag !== '--note' || typeof note !== 'string' || !note.trim() || note.length > 500) throw Error('Finish a Move in step with: done ID --note "what moved" (up to 500 characters).');
  if (sensitive(note)) throw Error('The note looks like it holds a secret, so it was not sent. Say what moved, without keys or tokens.');
- const { state, credential } = await paired(), api = new Api(state.origin, credential), signal = AbortSignal.timeout(55_000);
+ const { state, api } = await paired(), signal = AbortSignal.timeout(55_000);
  const summary = await (await mcpClient(api, state, { signal }))('explain_task', { task_id: id });
  if (summary.kind !== 'move.in' || summary.runner !== 'executor') throw Error('This item is not a Move in step for this computer.');
  const tool = await mcpClient(api, state, { taskId: id, signal });
@@ -245,8 +245,8 @@ export async function done(id, flag, note) {
 }
 
 export async function token() {
- const { state, credential } = await paired();
+ const { api } = await paired();
  // An external headersHelper gets its own bearer. Keep the shared cache private.
- const result = await new Api(state.origin, credential).mintToken('mcp');
+ const result = await api.mintToken('mcp');
  process.stdout.write(JSON.stringify({ Authorization: `Bearer ${result.access_token}` }) + '\n');
 }
