@@ -48,8 +48,8 @@ export function withRewrites(migrations, rewrites, { partial = false } = {}) {
     return declared.length ? { ...migration, rewrites: declared.map(({ from, reason }) => ({ from, reason })) } : migration;
   });
 }
-export async function query(api, id, sql) {
-  const rows = await api.request(`/d1/database/${id}/query`,{method:'POST',body:{sql}});
+export async function query(api, id, sql, signal) {
+  const rows = await api.request(`/d1/database/${id}/query`,{method:'POST',body:{sql},signal});
   assert(Array.isArray(rows) && rows.length > 0 && rows.every(x => x.success === true && Array.isArray(x.results)), 'd1-query-failed');
   return rows;
 }

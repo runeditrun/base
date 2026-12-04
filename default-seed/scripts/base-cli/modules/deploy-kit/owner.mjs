@@ -307,7 +307,11 @@ async function checkServiceWorkers(api, plan) {
   for (const {service} of plan.services ?? []) if (await workerSettings(api, service) === null) throw refuse('service-worker-missing','service',service);
 }
 export async function workerSettings(api, worker) {
-  try { return await api.request(`/workers/scripts/${worker}/settings`); }
+  try {
+    const settings = await api.request(`/workers/scripts/${worker}/settings`);
+    assert(settings && typeof settings === 'object' && !Array.isArray(settings), 'invalid-worker-settings');
+    return settings;
+  }
   catch (error) { if (error.status === 404) return null; throw error; }
 }
 /** The fingerprint an upload is about to write, read from its own metadata part. */

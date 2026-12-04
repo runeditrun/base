@@ -1,3 +1,4 @@
+import { receiptBindings } from '../modules/deploy-kit/removal-inventory.mjs';
 import { readRecordedOwnerState } from '../modules/deploy-kit/owner.mjs';
 import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
@@ -9,9 +10,9 @@ const tokenPage = 'https://dash.cloudflare.com/profile/api-tokens';
 const resourcePermissions = { d1: 'D1', r2: 'Workers R2 Storage', kv: 'Workers KV Storage', queues: 'Queues' };
 
 export async function removalPermissions(statePath) {
- const { owned } = await readRecordedOwnerState(statePath);
+ const state = await readRecordedOwnerState(statePath);
  return ['Workers Scripts: Read', ...Object.entries(resourcePermissions)
-  .filter(([kind]) => Object.keys(owned[kind]).length)
+  .filter(([kind]) => Object.keys(state.owned[kind]).length || receiptBindings(state, kind).length)
   .map(([, label]) => label + ': Read')];
 }
 
