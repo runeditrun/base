@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.191-dev.g88398d0d",
+  "cliVersion": "0.2.191-dev.g033e3aff",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -995,7 +995,7 @@
     },
     "cli/deploy-needs.mjs": {
       "source": "cli/deploy-needs.mjs",
-      "sha256": "c128ef793b8b4fce2dcafb7360457cbcc905026e9f7d0a710d522f25e57b745e"
+      "sha256": "a9a2b0a7b98191c71efc1b9cc1ee21078bb75c8c5cf4ff2887837efd1b49b8a6"
     },
     "cli/deploy-observation.mjs": {
       "source": "cli/deploy-observation.mjs",
@@ -1063,7 +1063,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "1f2c434582318e212fa31ba0451fcb433dd378de48b4a7782844fe1b4b83db0b"
+      "sha256": "a25ce8c5560a63079b5ad6507528a831f50cb917abe0e2cdd4b986967f1147e4"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -3143,7 +3143,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "6c37907d65ff696397590442d18fe8d24866f06483c40b967c01684a74525330"
+      "sha256": "64cbf631e5c1ae156db1255b8793580a7346457443297873d921d00975757944"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3307,7 +3307,7 @@
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
-      "sha256": "426f4858ecc18020f20ae5253e38f39d583392f0021be77d52af7090d5ed007e"
+      "sha256": "8315bd6b4a66c1cf3bd4122e3ea1cf5b3129aaf609ce1bb4eaf75ec81cfcc3ee"
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
@@ -3363,7 +3363,7 @@
     },
     "modules/deploy-kit/removal-inventory.mjs": {
       "source": "modules/deploy-kit/removal-inventory.mjs",
-      "sha256": "daa86d20e175dea1c2313aa9f9c164a055b6062304ec8df73122c343ceb23cf5"
+      "sha256": "89f50e9673ca4e5875ecfa37f0ab225a329e057ccfe655aa14aeafa8ab72eb51"
     },
     "modules/deploy-kit/render.mjs": {
       "source": "modules/deploy-kit/render.mjs",

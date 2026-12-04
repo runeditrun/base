@@ -532,10 +532,10 @@ Every Cloudflare list read uses `pagination.mjs`, including reads through
 `request` (Worker versions, deployments, secrets and schedules, consumers,
 domains, zones, routes and Container applications), account inventories and streaming R2 object pages.
 The endpoint's strategy chooses request parameters; the shared reader decides
-completion. Missing/null `result_info` on a short requested-limit page is
-terminal. Missing/empty cursors and reached `total_pages` are terminal unless
-other metadata explicitly advertises unread rows. Continuation cursors and page
-counts are followed. Contradictory totals, repeated cursors, malformed metadata,
+completion. Later requests retain the provider's reported page size. A short
+page can end the list when the metadata agrees. A full page requires an explicit
+empty or null next cursor, `is_truncated: false`, a reached page total, or a
+reached row total. This also applies after following a cursor. Contradictory totals, repeated cursors, malformed metadata,
 request limits and a truncated reply with no continuation still refuse.
 
 `provider-incomplete-pagination` identifies a list with insufficient continuation

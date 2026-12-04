@@ -6,6 +6,7 @@ import { deployMailSender } from './deploy-mail-sender.mjs';
 import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
+import { contained } from './project.mjs';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';

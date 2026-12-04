@@ -7,49 +7,40 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
   assert(pagination !== 'r2-bounded' || path === '/r2/buckets' && field === 'buckets', 'invalid-r2-bounded-list');
   const cursorMode = pagination === 'cursor' || pagination === 'r2-bounded';
   const url = new URL(path, 'https://api.cloudflare.com');
-  const shape = providerListShape(path);
-  const identity = shape?.identity;
+  const identity = providerListShape(path)?.identity;
   const seenRows = new Set();
   const perPage = Number(url.searchParams.get('per_page') ?? url.searchParams.get('limit') ?? (cursorMode ? 1000 : pagination === 'single' ? 10000 : 100));
   assert(Number.isSafeInteger(perPage) && perPage > 0, 'invalid-list-pagination');
   let cursor, total, count = 0, pageMode = false;
-  let pages, numberedPageSize;
+  let pages, reportedPageSize;
   const seenCursors = new Set();
   for (let page = 1; page <= 100; page++) {
     const query = new URLSearchParams(url.searchParams);
     if (cursor) {
       query.delete('page');
-      if (pagination !== 'single' && !query.has('limit')) query.set('per_page',String(perPage));
       query.set('cursor',cursor);
     }
     else if ((pageMode || !cursorMode) && (pagination !== 'single' || page > 1)) query.set('page',String(page));
-    if (pagination !== 'single' && !query.has('limit')) query.set('per_page',String(perPage));
+    if (pagination !== 'single' || reportedPageSize !== undefined) {
+      query.set(query.has('limit') ? 'limit' : 'per_page', String(reportedPageSize ?? perPage));
+    }
     const requestPath = url.pathname + (query.size ? `?${query}` : '');
     let data, rows, next;
     try {
       data = await envelope(requestPath, {zone,signal});
       rows = field ? data.result?.[field] : data.result;
       assert(Array.isArray(rows), 'provider-invalid-list');
-      assert(rows.length <= perPage, 'provider-partial-list');
       count += rows.length;
       const info = data.result_info;
-      if (info == null) {
-        // Durable Objects can omit the whole result_info on a full final cursor
-        // page. Other full replies without metadata still need completion proof.
-        const implicitEnd = cursor !== undefined && shape?.fullCursorEnd === true;
-        assert(rows.length < (cursor ? perPage : numberedPageSize ?? perPage) || implicitEnd, 'provider-incomplete-pagination');
-        assert(total === undefined || count === total, 'provider-partial-list');
-      } else {
-        assert(typeof info === 'object' && !Array.isArray(info), 'provider-incomplete-pagination');
-        if (info.per_page !== undefined) {
-          assert(Number.isSafeInteger(info.per_page) && info.per_page > 0 && info.per_page <= perPage, 'provider-incomplete-pagination');
-          if (!cursor) {
-            numberedPageSize ??= info.per_page;
-            assert(info.per_page === numberedPageSize, 'provider-incomplete-pagination');
-          }
-        }
-        const pageSize = info.per_page ?? (!cursor ? numberedPageSize : undefined) ?? perPage;
-        assert(rows.length <= pageSize, 'provider-partial-list');
+      assert(info == null || typeof info === 'object' && !Array.isArray(info), 'provider-incomplete-pagination');
+      if (info?.per_page !== undefined) {
+        assert(Number.isSafeInteger(info.per_page) && info.per_page > 0 && info.per_page <= perPage, 'provider-incomplete-pagination');
+        reportedPageSize ??= info.per_page;
+        assert(info.per_page === reportedPageSize, 'provider-incomplete-pagination');
+      }
+      const pageSize = reportedPageSize ?? perPage;
+      assert(rows.length <= pageSize, 'provider-partial-list');
+      if (info != null) {
         if (info.count !== undefined) assert(info.count === rows.length, 'provider-partial-list');
         if (info.page !== undefined) assert(info.page === page, 'provider-incomplete-pagination');
         if (info.total_count !== undefined) {
@@ -82,19 +73,15 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
         } else if (morePages || moreRows) {
           assert(info.total_pages === undefined || morePages, 'provider-partial-list');
           next = true;
-        } else {
-          // Page-local counts on a full page say nothing about unread rows.
-          if (rows.length === pageSize) {
-            // An empty cursor ends the list even on page one. After following a
-            // cursor, the provider can also end the list by omitting the next one.
-            const cursorEnded = cursor !== undefined || Object.hasOwn(info, 'cursor');
-            assert(total !== undefined || pages === page || info.is_truncated === false || cursorEnded, 'provider-incomplete-pagination');
-          }
-          assert(total === undefined || count === total, 'provider-partial-list');
         }
         if (next) assert(rows.length > 0 || morePages || typeof next === 'string', 'provider-partial-list');
       }
-      // A cursor may be omitted at the end, but cannot override a declared page count.
+      if (!next) {
+        // A full page needs terminal evidence even after following a cursor.
+        const cursorEnded = info?.cursor === '' || info?.cursor === null;
+        assert(rows.length < pageSize || count === total || pages === page || info?.is_truncated === false || cursorEnded, 'provider-incomplete-pagination');
+        assert(total === undefined || count === total, 'provider-partial-list');
+      }
       if (pages !== undefined) assert(Boolean(next) === (page < pages), 'provider-incomplete-pagination');
       if (identity) for (const row of rows) {
         const id = row?.[identity];
@@ -128,7 +115,7 @@ const accountLists = new Map([
   ['/queues', {identity:'queue_id'}],
   ['/r2/buckets', {field:'buckets', pagination:'cursor', identity:'name'}],
   ['/workers/scripts', {pagination:'single', identity:'id'}],
-  ['/workers/durable_objects/namespaces', {identity:'id', fullCursorEnd:true}],
+  ['/workers/durable_objects/namespaces', {identity:'id'}],
   ['/workers/domains', {identity:'id'}],
   ['/zones', {identity:'id'}],
   ['/containers/applications', {identity:'id'}],
