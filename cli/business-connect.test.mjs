@@ -6,6 +6,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pairedAppMcpChecks } from './fixtures/paired-app-mcp.mjs';
 import { grantChildChecks } from './fixtures/grant-child.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { credentialHandle } from './business/state.mjs';
@@ -31,7 +32,7 @@ function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // the answer, and every later poll is refused with pairing_used.
 async function platform(t, { holdMs = 0, approve = true } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [];
- let consumed = false, answered;
+ let consumed = false, answered, handleTool;
  const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
   let body = '';
@@ -57,6 +58,8 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
    const rpc = JSON.parse(body);
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
+   const handled = handleTool?.(rpc.params.name, rpc.params.arguments);
+   if (handled) return json(200, { jsonrpc: '2.0', id: rpc.id, result: handled });
    const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
    return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });
   }
@@ -65,7 +68,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
  const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks };
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, setToolHandler: handler => { handleTool = handler; } };
 }
 
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
@@ -74,7 +77,8 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
- const { origin, credential, seen, tasks } = await platform(t);
+ const business = await platform(t);
+ const { origin, credential, seen, tasks } = business;
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -106,6 +110,20 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  // A pairing an older rer kept in the Keychain with a state folder still reads there.
  const legacy = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'l'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
  assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'legacy') }, run: legacy }).get(probe), 'bz_device_' + 'l'.repeat(43));
+
+ await pairedAppMcpChecks(t, { cwd, env, entry: rer, stateDir, business });
+ const mcpHelp = await rerBusiness(['app', 'mcp', '--help'], { cwd, env });
+ assert.equal(mcpHelp.code, 0);
+ assert.match(mcpHelp.stdout, /business app mcp --app SEED_OR_ID --scope SCOPE/);
+ const missingScope = await rerBusiness(['app', 'mcp', '--app', 'uptime'], { cwd, env });
+ assert.equal(missingScope.code, 2);
+ assert.equal(missingScope.stdout, '');
+ assert.match(missingScope.stderr, /--scope SCOPE/);
+ const ordinaryMcp = await rerBusiness(['mcp'], {
+  cwd, env, input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }) + '\n',
+ });
+ assert.equal(ordinaryMcp.code, 0, ordinaryMcp.stderr);
+ assert.equal(JSON.parse(ordinaryMcp.stdout).result.serverInfo.name, 'rer-business');
 
  const status = await rerBusiness(['status', '--json'], { cwd, env });
  assert.equal(status.code, 0, status.stderr);

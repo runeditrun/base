@@ -1,21 +1,20 @@
 import { createInterface } from 'node:readline';
 import { Api } from './api.mjs';
-import { mcpClient } from './questions.mjs';
+import { mcpClient, mcpProtocolVersion } from './questions.mjs';
 import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
 
-const protocolVersion = '2025-11-25';
 const forwarded = /^(tools|resources|prompts|completion|logging)\//;
 
 /** A local stdio MCP server for an agent (Claude Code, Codex): newline-delimited JSON-RPC in, the same out. Calls go to the
- * Business MCP with a bearer minted from this computer's pairing and minted again when it nears expiry or is refused, so the
- * agent never holds a token. Only protocol messages are written to stdout; everything else goes to stderr. */
-export async function bridge({ input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
+ * Business or a paired app. Only protocol messages are written to stdout; diagnostics go to stderr. */
+export async function bridge({ app, input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
  let session;
  const connection = () => session ??= (async () => {
   const { state, credential } = await paired();
-  return mcpClient(new Api(state.origin, credential), state);
+  const business = await mcpClient(new Api(state.origin, credential), state, { memoryOnly: Boolean(app) });
+  return app ? (await import('./app-mcp.mjs')).appMcpClient(business, state, app) : business;
  })().catch(error => { session = undefined; throw error; });
  const send = message => output.write(redact(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
  const fail = (id, code, text) => send({ id, error: { code, message: text } });
@@ -26,13 +25,15 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
   if (id === undefined || id === null) return; // A notification needs no answer.
   try {
    if (method === 'ping') return send({ id, result: {} });
+   if (app && !['initialize', 'tools/list', 'tools/call'].includes(method)) return fail(id, -32601, 'Method not found on the paired app bridge.');
    const upstream = await connection();
    if (method === 'initialize') {
-    const { capabilities, instructions } = upstream.initialized;
-    return send({ id, result: { protocolVersion, capabilities: capabilities ?? {}, serverInfo: { name: 'rer-business', version: '1.0.0' }, ...(typeof instructions === 'string' ? { instructions } : {}) } });
+    const { capabilities, instructions, serverInfo } = upstream.initialized;
+    return send({ id, result: { protocolVersion: mcpProtocolVersion, capabilities: capabilities ?? {}, serverInfo: app ? serverInfo : { name: 'rer-business', version: '1.0.0' }, ...(typeof instructions === 'string' ? { instructions } : {}) } });
    }
-   if (!forwarded.test(method)) return fail(id, -32601, `Method not found: ${method.slice(0, 80)}`);
+   if (!app && !forwarded.test(method)) return fail(id, -32601, `Method not found: ${method.slice(0, 80)}`);
    const response = await upstream.exchange(method, params ?? {});
+   if (app) return send(response.error ? { id, error: response.error } : { id, result: response.result });
    if (response.error) {
     const { code } = response.error;
     return send({ id, error: { code: Number.isInteger(code) ? code : -32000, message: `Business MCP refused ${method}.${serverSaid(refusalView(response.error).sentence)}` } });
