@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.194
+
+- Deploys keep the installed import switch. A retry or credentials-only redeploy reads it from the serving version and its settings, keeps an explicit off, and refuses before any provider write when neither read confirms the switch and none is declared. Health checks the serving version's switch before and after.
+- An interrupted owner deploy keeps the installed import and mail decisions, and the first owner's sign-in proof survives mail-setting changes.
+- `rer signin --mail` uses the deployed app's dedicated owner-only sign-in mail endpoint, including for checkouts pinned to 0.2.190.
+- Cloudflare Email Sending deploys take `MAIL_SEND_EMAIL` from a ready `mail.domain` answer and compare sender and recipient allowlists with the live Worker before writing. An explicit `MAIL_PROVIDER=none` removes a committed `EMAIL` binding.
+
 ## 0.2.193
 
 - After an archive restore or the upgrade to installation-local mail authority, the owner confirms their email once to re-enable owner mail for both managed relay and Cloudflare. An owner email or version change also requires fresh confirmation.
