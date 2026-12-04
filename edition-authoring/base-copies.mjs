@@ -231,6 +231,7 @@ function reader(origin) {
   const format = source.git('rev-parse', '--show-object-format');
   const trees = new Map(), ancestry = new Map();
   return {
+    commitAt: source.commitAt,
     // Git object identity of local bytes, to find copies by content without reading Base blobs.
     objectId: bytes => crypto.createHash(format).update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),
     tree(revision) {
@@ -460,9 +461,9 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
   const origin = fromApi ? apiSource(record, root, revision) : open(record, base, root, offline, baseArchive, revision);
   let writing = false, notices = [];
   try {
-    if (version) revision = resolveRelease((...args) => origin.source ? origin.source.git(...args) : git(origin.repository, ...args), version);
-    origin.refresh = {revision, recordPath, editionMigration, copy: selection};
     const read = reader(origin);
+    if (version) revision = resolveRelease(read.commitAt, version);
+    origin.refresh = {revision, recordPath, editionMigration, copy: selection};
     const next = read.tree(revision);
     const migrations = editionMigrations({...record, copies: record.copies.filter(copy => !frozen(copy))}, {tree: next, read, revision, base: base ? origin.repository : null, recordPath, offline, fromApi, consent: editionMigration, copy: selection});
     const index = new Set(raw(root, 'ls-files', '-z').toString('utf8').split('\0').filter(Boolean));
