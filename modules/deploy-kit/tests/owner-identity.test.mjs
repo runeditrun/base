@@ -14,6 +14,7 @@ import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
 import { ownerPairingSettings } from '../pairing-inputs.mjs';
 import { withDeployEnvironment } from '../../../cli/deploy-inputs.mjs';
+import { declarationFor } from '../../../cli/deploy-command.mjs';
 import { saveSecrets } from '../../../cli/deploy-secrets.mjs';
 import { localOperation } from '../../../onboarding/local/operation.mjs';
 
@@ -130,6 +131,12 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
     await writeFile(join(root,'deploy.json'),`${declarationPrefix},${vars}}`);
     await assert.rejects(ownerCli(['deploy',...cliTarget],cliEnv,cliOptions),{code:'duplicate-deploy-binding-field'});
   }
+  await writeFile(join(root,'unrelated-deployment.json'),JSON.stringify({...declaration,project:'runeditrun/other'}));
+  await writeFile(join(root,'deploy.json'),`${declarationPrefix},"project":"runeditrun/penny"}`);
+  await assert.rejects(declarationFor(root,{}),{code:'duplicate-deploy-binding-field'});
+  const doorSecret = {binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off'};
+  await writeFile(join(root,'deploy.json'),JSON.stringify({...declaration,vars:{RER_IMPORT_DOOR:'on'},secrets:[doorSecret]}));
+  await assert.rejects(ownerCli(['secret',...cliTarget,'--set','RER_IMPORT_DOOR'],{...cliEnv,RER_IMPORT_DOOR:'on'},cliOptions),{code:'duplicate-import-door-binding'});
   assert.equal(state.writes.length,originalWrites);
   assert.equal(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR')?.value,'off');
 
@@ -169,10 +176,10 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   const unsafePublicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'off '}};
   const duplicateDoor = {...declaration,secrets:[{...unsafeSecretDefault.secrets[0],default:'off'},...unsafeSecretDefault.secrets]};
   const mixedDoor = {...declaration,secrets:duplicateDoor.secrets.slice(0,1),vars:{RER_IMPORT_DOOR:'on'}};
+  const competingOptional = {...mixedDoor,secrets:[{...doorSecret,optional:true}]};
   const beforeInvalidDefaults = state.writes.length;
   for (const [invalid,code] of [[unsafeSecretDefault,'invalid-import-door-value'],[unsafePublicDefault,'invalid-import-door-value'],
-    [duplicateDoor,'duplicate-import-door-binding'],[mixedDoor,'duplicate-import-door-binding']]) {
-    await writeFile(join(root,'deploy.json'),JSON.stringify(invalid));
+    [duplicateDoor,'duplicate-import-door-binding'],[mixedDoor,'duplicate-import-door-binding'],[competingOptional,'invalid-import-door-value']]) {
     await assert.rejects(withDeployEnvironment(project,{environment:'production'},{progress() {}},() => {
       assert.equal(process.env.RER_IMPORT_DOOR,'on');
       return ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:process.env.RER_IMPORT_DOOR},invalid));
