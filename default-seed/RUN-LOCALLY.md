@@ -491,25 +491,26 @@ claim retires the one-time token; deploying again keeps an existing owner.
 
 Preview removal with `rer deploy --environment NAME --remove --dry-run`.
 It uses the deployment record and Cloudflare credentials to list the owned
-Worker, D1 database IDs, buckets and their contents, KV namespaces, queues and
-consumers, Cron Triggers and Durable Object namespaces. If the Worker has
-already disappeared, the inventory identifies any namespaces still listed for
-it. Their deletion is unconfirmed. An incomplete inventory read stops the preview.
-Preview uses only GET requests. If a D1 creation response was lost and the database
-is present, preview stops and reports that its emptiness is unconfirmed.
-Use an account token with Workers Scripts read access and read access for each
-recorded resource kind. Preview preserves the deployment record, private settings
-and any files awaiting local recovery.
+Worker, D1 database IDs, R2 bucket names, KV namespaces, queues and
+consumers, Cron Triggers and Durable Object namespaces. Preview uses GET requests.
+It identifies live Workers and R2 buckets as unsupported for automatic removal.
+Their delete endpoints accept a reusable name. The receipt cannot bind those
+writes to a specific deployment or bucket creation. A remaining Durable Object
+namespace or an unconfirmed create also blocks removal. Keep the deployment
+record while reviewing those resources and their data with the account owner.
 
-`rer deploy --environment NAME --remove` deletes the hosted install's
-Worker and its databases and files. Save the hosted data first: `rer export`
-saves only the local copy on this computer, and refuses `--origin` or
-`--target remote` (exit 2), saving nothing. Its refusal names the command that
-exports each hosted database, with the Cloudflare credentials that deployed it:
+`rer deploy --environment NAME --remove` can permanently delete recorded D1
+databases, KV namespaces and queues by confirmed ID. Save the hosted data first.
+`rer export` saves the local copy on this computer and refuses `--origin` or
+`--target remote` (exit 2). Its refusal names the command that exports each
+hosted database with the deployment credentials,
 `npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.
-Files the hosted install keeps in R2 are not in that export. Removal
-detaches the environment's queue
-consumers before deleting its queues, then confirms their absence in Cloudflare.
+Hosted R2 files need a separate backup.
+
+Both commands read Workers Scripts and the kinds listed in the selected record.
+Removal needs edit access for confirmed D1, KV and queue IDs. It inventories
+every selected queue's consumers before detaching them and keeps the record and
+secret custody until every recorded resource, including each R2 name, reads absent.
 It waits up to a minute for a deleted queue to disappear from the account list.
 If the provider still lists it, the error names the queue and the call; keep the
 record and rerun the printed removal command after resolving the cause.

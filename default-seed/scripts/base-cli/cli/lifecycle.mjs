@@ -1,4 +1,4 @@
-import { removalPreview } from './parse.mjs';
+import { ownerRemoval, removalPreview } from './parse.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
@@ -107,7 +107,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    }
    stage('prepare');
    const { recoverInterrupted } = await shared('local/recovery.mjs');
-   if (operation) await recoverInterrupted(project.root, operation);
+   if (operation && !ownerRemoval(options)) await recoverInterrupted(project.root, operation);
   }
   const { createCommands } = await shared('commands.mjs');
   const { privateDirectory } = await shared('private-files.mjs');
