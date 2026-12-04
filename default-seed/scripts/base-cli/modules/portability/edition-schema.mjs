@@ -12,6 +12,8 @@ const definitions = `WITH copies(name) AS (
     || '_' || replace(j.id,'-','') || '_' || t.key
   FROM rer_portability_jobs j, json_each(j.metadata,
     CASE j.kind WHEN 'import' THEN '$.targets' WHEN 'export' THEN '$.manifest.tables' END) t
+  WHERE (j.kind='export' AND j.phase IN ('building','complete'))
+     OR (j.kind='import' AND j.phase IN ('staging','applying'))
 )
 SELECT json_group_array(json_array(type,name,tbl_name,sql)) AS ddl FROM (
   SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL
