@@ -63,7 +63,7 @@ export async function verifyInstaller(root,answers={}) {
   assert.match(await app.text(), /Foundation Owner/);
   assert.equal((await appFetch(new URL('/__dev/outbox', open.origin), { headers: { cookie: cookieHeader() } })).status, 404);
   assert.match(await (await appFetch(open.origin)).text(), /My first application/);
-  assert.deepEqual(JSON.parse(await readFile(join(root, 'src/branding.json'))), { name: 'My first application', primaryColor: '#356c60' });
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'src/branding.json'))), { name: 'My first application', primaryColor: '#356c60', logoUrl: null, wording: {} });
   console.log('Standalone predependency onboarding approved once, installed, built and served personalized real Worker');
  } finally { await installer.close(); }
 }
