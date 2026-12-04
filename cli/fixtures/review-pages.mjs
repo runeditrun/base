@@ -8,6 +8,43 @@ const page = (ids, next) => Response.json({ reviews: ids.map(id => ({ id })) }, 
  headers: next === undefined ? {} : { Link: `<${path(next)}>; rel="next"` },
 });
 
+async function checkContinuationProof(reviewPages) {
+ const older = path(1);
+ const rows = Array.from({ length: 200 }, (_, i) => ({ id: `older-${i}`, state: 'open' }));
+ const denied = () => Response.json({ code: 'unauthenticated' }, { status: 401 });
+ async function run({ unsigned = denied, replay = () => Response.json({ reviews: rows }) } = {}) {
+  const signedPaths = [], unsignedPaths = [], failed = [];
+  let readOlder = false;
+  const result = await reviewPages({
+   personRequest(requestPath) {
+    signedPaths.push(requestPath);
+    if (requestPath === reviews) return page(['newest'], 201);
+    if (requestPath === path(201)) return page([], 1);
+    assert.equal(requestPath, older);
+    if (readOlder) return replay();
+    readOlder = true;
+    return Response.json({ reviews: rows });
+   },
+   request(requestPath) {
+    unsignedPaths.push(requestPath);
+    return requestPath === older ? unsigned() : denied();
+   },
+   add(id, ok) { if (!ok) failed.push(id); },
+  }, { verify: true });
+  assert.deepEqual(signedPaths, [reviews, path(201), path(201), older, older]);
+  assert.deepEqual(unsignedPaths, [path(201), older]);
+  assert.deepEqual(result, [{ id: 'newest' }, ...rows]);
+  return failed;
+ }
+ assert.deepEqual(await run(), []);
+ const session = ['BASE-AGENT-009.4.review-page-session.2'];
+ assert.deepEqual(await run({ unsigned: () => Response.json({ reviews: rows }) }), session);
+ assert.deepEqual(await run({ unsigned: () => Response.json({ reviews: rows }, { status: 401 }) }), session);
+ const unstable = ['BASE-AGENT-009.4.review-page-replay.2'];
+ assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.with(0, { ...rows[0], state: 'flagged' }) }) }), unstable);
+ assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.toReversed() }) }), unstable);
+}
+
 export async function checkExportedReviewPages(root) {
  const entry = join(root, 'scripts/base-cli/modules/agent-door/conformance/review-pages.mjs');
  const { reviewPages } = await import(pathToFileURL(entry));
@@ -23,6 +60,11 @@ export async function checkExportedReviewPages(root) {
  assert.deepEqual(await read([page(['newest'], 201), page([], 1), page(['oldest'])]), {
   paths: [reviews, path(201), path(1)], ids: ['newest', 'oldest'],
  });
+
+ await checkContinuationProof(reviewPages);
+ const oversized = Array.from({ length: 201 }, (_, i) => `row-${i}`);
+ await assert.rejects(read([page(oversized)]), /at most 200 reviews/);
+ await assert.rejects(read([page([], 201), page(oversized)]), /at most 200 reviews/);
 
  const stalled = [page([], 201), page([], 201)];
  await assert.rejects(read(stalled), /Review cursor must move toward older rows/);
