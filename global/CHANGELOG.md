@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.193
 
 - After an archive restore or the upgrade to installation-local mail authority, the owner confirms their email once to re-enable owner mail for both managed relay and Cloudflare. An owner email or version change also requires fresh confirmation.
+- Agent door conformance inspects the current revision before retrying a blocked action.
+- Deploy dry runs accept the stock macOS temporary directory while retaining symlink checks inside the checkout.
 
 ## 0.2.192
 
