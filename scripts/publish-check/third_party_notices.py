@@ -10,9 +10,12 @@ LICENCE_NAMES = frozenset({'LICENSE', 'LICENCE', 'LICENSE.md', 'LICENSE.txt', 'C
 FIELDS = {'blob', 'package', 'version', 'licence', 'source', 'reason'}
 
 
-def blob_id(data):
+def blob_id(data, width=40):
     # Git's object identity of these exact bytes, also for files with no tree entry.
-    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+    digest = hashlib.sha256() if width == 64 else hashlib.sha1()
+    digest.update(b'blob %d\0' % len(data))
+    digest.update(data)
+    return digest.hexdigest()
 
 
 def third_party_notices():

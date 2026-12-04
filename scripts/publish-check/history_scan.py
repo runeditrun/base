@@ -18,7 +18,7 @@ from public_hygiene import reference_rules
 from copy_origins import CopyOrigins
 from credential_assignments import Findings, AssignmentFinding
 from third_party_notices import RULE as NOTICE, blob_id
-from public_history import public_checks
+from public_history import introductions, public_checks
 from tree_delta import TreeDelta
 from native_findings import inspect_files
 from message_scan import inspect_messages
@@ -55,7 +55,8 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
         staged = staged_annotation.load(annotation_file, history.commit)
         report['source'] = dict(commit=history.commit, tree=history.commit_tree(history.commit).decode())
         report['publicBase'] = dict(ref=history.public_label, commit=history.public_commit) if public_base else None
-        config = load_config(history.selected(CONFIG))
+        policy = history.selected(CONFIG)
+        config = load_config(policy)
         reviewed_bytes = history.selected(REVIEWED)
         reviewed = load_reviewed(reviewed_bytes) if reviewed_bytes else {}
         add = Findings(report, reviewed, hashes, config['thirdPartyNotices']).add
@@ -65,7 +66,8 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             add(INVALID, 'edition.json', history.commit)
             config['pendingDestination'] = None
         recorded = registry() + exceptions(history.selected(EXCEPTIONS))
-        delta = TreeDelta(history, config, timings, hashes)
+        public_entries = list(introductions(history)) if public_base else []
+        delta = TreeDelta(history, config, policy, timings, hashes, public_entries)
         report['history']['preExistingCommits'] = sorted(history.public_commits)
         report['history']['newlyPublicCommits'] = [c for c in history.commits if c not in history.public_commits]
         seen_trees, seen_blobs = set(), set()
@@ -79,6 +81,7 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             entries_by_commit[commit] = {e['path']: e for e in entries}
             tree = history.commit_tree(commit).decode()
             seen_trees.add(tree)
+            published_tree = tree in history.public_root_trees and history.selected(CONFIG, commit) == policy
             scope = 'release-tree' if commit == history.commit else 'pre-existing' if commit in history.public_commits else 'newly-public'
             config_tree, invalid = timings.call('history.context', context, history, commit, config)
             if public_base or commit == history.commit:
@@ -95,14 +98,16 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 if entry['kind'] != 'blob':
                     add('scan.submodule-uninspected', path, commit, oid, scope)
                     continue
+                if published_tree:
+                    continue
                 result = delta.inspect('history.text', path, oid, entry['mode'], config_tree)
                 if result is None:
                     continue
                 seen_blobs.add(oid)
-                if public_base and not delta.unchanged(path, oid, entry['mode']):
+                if public_base and not delta.published_commit(path, oid, entry['mode']):
                     locations.setdefault((path, oid), []).append(commit)
                 rules, provenance, references = result
-                lines = public_lines(rules, delta.public_oid(path), history)
+                lines = public_lines(rules, delta.tip_oids.get(path), history)
                 for rule in rules:
                     rule_scope = 'pre-existing' if inherited(rule, history.blob(oid), lines) else scope
                     add(rule, path, commit, blob_id(history.blob(oid)) if rule == NOTICE else oid, rule_scope)
@@ -114,10 +119,11 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             def identity_rule(path):
                 return INVALID if (project is not None or repository is not None) and path == 'edition.json' else 'scan.identity-invalid'
             for rule, path, commit, oid in timings.call('history.public', lambda: list(
-                    public_checks(history, hashes, identity_rule, report['history']))):
+                    public_checks(history, public_entries, hashes, identity_rule, report['history']))):
                 add(rule, path, commit, oid, 'pre-existing')
         report['history'].update(commits=len(history.commits), trees=len(seen_trees), blobs=len(seen_blobs))
         selected_context = contexts[history.commit]
+        selected_tree_public = report['source']['tree'] in history.public_root_trees
         working_paths = set()
         link_targets = {}
         for path, data in working_files(Path(history.repo)):
@@ -129,14 +135,13 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
             # index flags make git status omit working changes.
             entry = entries_by_commit[history.commit].get(path)
             selected_oid = entry['oid'] if entry and entry['kind'] == 'blob' else None
-            oid = selected_oid if selected_oid and history.blob(selected_oid) == data else None
-            public_oid = delta.public_oid(path)
-            actual_oid = oid
-            if oid is None and public_oid and public_oid != selected_oid and history.blob(public_oid) == data:
-                actual_oid = public_oid
+            actual_oid = blob_id(data, len(history.commit))
+            oid = selected_oid if actual_oid == selected_oid else None
             if path == 'LICENSE':
                 for rule in license_rules(data, recorded):
                     add(rule, path, history.commit, oid, 'working-tree')
+            if selected_tree_public and oid and mode == entry['mode']:
+                continue
             result = delta.inspect('working-tree.text', path, actual_oid, mode, selected_context, data)
             if result is None:
                 continue
@@ -144,7 +149,7 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                 link_targets[path] = data
             rules, _, references = result
             scope = 'working-tree'
-            lines = public_lines(rules, delta.public_oid(path), history)
+            lines = public_lines(rules, delta.tip_oids.get(path), history)
             for rule in rules:
                 # A notice names the exact bytes it matched, tracked or not.
                 add(rule, path, history.commit, blob_id(data) if rule == NOTICE else oid, 'pre-existing' if inherited(rule, data, lines) else scope)

@@ -11,10 +11,21 @@ from test_repo import ROOT, RepositoryFixture
 
 class PublicDeltaTests(RepositoryFixture, unittest.TestCase):
     def test_deleted_secret(self):
+        path = 'data/releases/README.md'
+        planted = '/' + 'home/' + 'synthetic-' + secrets.token_hex(6)
+        self.write(path, planted)
+        self.commit()
+        old_blob = self.git('rev-parse', 'HEAD:' + path)
+        self.git('rm', '-q', path)
         self.write('.gitignore', 'ignored.txt\n')
         self.write('.gitattributes', 'settings.txt -diff\n')
         self.commit()
+        self.write(path, 'Current public release notes.')
+        self.commit()
         self.git('tag', '-a', 'published', '-m', 'already public')
+        public_inner = self.git('rev-parse', 'published')
+        self.git('tag', '-a', 'public-release', '-m', 'release', 'published')
+        self.git('tag', '-d', 'published')
         with tempfile.TemporaryDirectory() as scratch:
             public = Path(scratch) / 'public.git'
             subprocess.run(['git', 'clone', '-q', '--bare', str(self.repo), public], check=True)
@@ -25,10 +36,38 @@ class PublicDeltaTests(RepositoryFixture, unittest.TestCase):
                 self.assertEqual(result.returncode, code)
                 return json.loads(result.stdout)
 
+            # Only the outer annotation is advertised by the trusted remote.
+            self.git('tag', 'local-alias', public_inner)
             base = ['--public-base', public.as_uri() + '#main']
             self.assertEqual(inspect(0, *base)['history']['commits'], 0)
             refused = inspect(2, '--public-base', self.repo.as_uri() + '#main')
             self.assertEqual(refused['findings'][0]['rule'], 'scan.public-base-rejected')
+            # Reuse the historical blob, both at the selected tip and only in
+            # an intermediate tree. The public tip contains different bytes.
+            self.git('switch', '-qc', 'restore')
+            self.write(path, planted)
+            restored = self.commit()
+            self.assertEqual(self.git('rev-parse', 'HEAD:' + path), old_blob)
+            public_objects = set(self.git('rev-list', '--objects', '--no-object-names', 'main').splitlines())
+            candidate_objects = set(self.git('rev-list', '--objects', '--no-object-names', restored).splitlines())
+            self.assertIn(old_blob, public_objects & candidate_objects)
+            self.assertEqual(inspect(0, *base)['history']['blobs'], 0)
+            self.git('rm', '-q', path)
+            removed_public = self.commit()
+            history = inspect(0, *base)['history']
+            self.assertEqual(set(history['newlyPublicCommits']), {restored, removed_public})
+            self.assertEqual(history['blobs'], 0)
+            self.write(path, planted)
+            self.assertEqual(inspect(0, *base)['status'], 'PASS')
+            self.write(path, planted + '-changed')
+            changed = inspect(1, *base)
+            self.assertEqual([(f['rule'], f['scope']) for f in changed['findings']],
+                             [('hygiene.local-path', 'working-tree')])
+            self.assertNotIn(planted, json.dumps(changed))
+            (self.repo / path).unlink()
+            self.git('switch', '-q', 'main')
+            self.git('branch', '-D', 'restore')
+
             value = 'ghp_' + secrets.token_hex(20)
             self.git('switch', '-qc', 'side')
             self.write('settings.txt', value)

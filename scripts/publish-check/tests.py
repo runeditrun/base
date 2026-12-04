@@ -745,9 +745,11 @@ print('HTTP/2.0 200 OK\\n\\n' + json.dumps(dict(private=state == 'private')))
         with tempfile.TemporaryDirectory() as directory:
             public = os.path.join(directory, 'public.git')
             subprocess.run(['git', 'clone', '-q', '--bare', str(self.repo), public], check=True)
-            self.git('mv', 'published.txt', value + '.txt')
+            new_path = 'new/' + value + '.txt'
+            (self.repo / 'new').mkdir()
+            self.git('mv', 'published.txt', new_path)
             middle = self.commit()
-            self.git('mv', value + '.txt', 'published.txt')
+            self.git('mv', new_path, 'published.txt')
             self.commit()
             report = self.report(public_base=public + '#main')
             self.assertEqual(report['status'], 'FAIL')

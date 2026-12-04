@@ -20,7 +20,7 @@ class History:
         self.repo = str(Path(repo).resolve())
         self.env = git_environment()
         self.public_commit = self.public_label = None
-        self.public_tags = set()
+        public_tags = set()
         self.reader = None
         self.commit = self.run('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').decode().strip()
         if self.run('rev-parse', '--is-shallow-repository').strip() != b'false':
@@ -33,19 +33,24 @@ class History:
                          'refs/tags/*:refs/publish-check/public/tags/*')
                 self.public_commit = self.run('rev-parse', 'refs/publish-check/public/base^{commit}').decode().strip()
                 self.public_label = display(url) + '#' + branch
-                self.public_tags = set(self.run('for-each-ref', '--format=%(objectname)',
-                                               'refs/publish-check/public/tags').decode().splitlines())
+                public_tags = set(self.run('for-each-ref', '--format=%(objectname)',
+                                           'refs/publish-check/public/tags').decode().splitlines())
             except InspectionError:
                 raise PublicBaseError('public-base.fetch-failed') from None
-        self.public_revisions = public_revisions = [self.public_commit, *sorted(self.public_tags)] if public_base else []
+        self.public_revisions = public_revisions = [self.public_commit, *sorted(public_tags)] if public_base else []
         self.revisions = [self.commit, *public_revisions] if public_base else ['--all', self.commit]
         from history_hydration import prepare
         self.hydration = prepare(self)
-        self.public_commits = set(self.run('rev-list', *public_revisions).decode().splitlines()) if public_base else set()
+        # Object membership comes solely from the fetched branch and tags,
+        # including their ancestors and nested annotations. No path hints.
+        self.public_objects = set(self.run('rev-list', '--objects', '--no-object-names',
+                                           *public_revisions).decode().splitlines()) if public_base else set()
         self.candidate_revisions = [self.commit, '--not', *public_revisions] if public_base else self.revisions
         self.commits = self.run('rev-list', *self.candidate_revisions).decode().splitlines()
         self.trees = {}
         self.tree_ids = dict(line.split() for line in self.run('log', '--format=%H %T', *self.revisions).decode().splitlines())
+        self.public_commits = self.public_objects.intersection(self.tree_ids)
+        self.public_root_trees = {self.tree_ids[c] for c in self.public_commits}
         self.reader = subprocess.Popen(['git', '-C', self.repo, 'cat-file', '--batch'],
                                        env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
@@ -101,8 +106,8 @@ class History:
     def blob(self, oid):
         return self.read_object(oid, b'blob')
 
-    def selected(self, path):
-        entry = next((e for e in self.entries(self.commit) if e['path'] == path), None)
+    def selected(self, path, commit=None):
+        entry = next((e for e in self.entries(commit or self.commit) if e['path'] == path), None)
         return self.blob(entry['oid']) if entry and entry['kind'] == 'blob' else None
 
     def messages(self, include_public=False):
@@ -116,17 +121,15 @@ class History:
         # Walk the fetched annotations first. An annotation inside a tag of
         # tags has the same public status as the outer published tag.
         for namespace in ('refs/publish-check/public/tags', 'refs/tags'):
-            published = self.public_commit is not None and namespace != 'refs/tags'
             for record in self.run('for-each-ref', '--format=%(objecttype) %(objectname)', namespace).splitlines():
                 kind, oid = record.decode().split()
                 while kind == 'tag' and oid not in seen:
+                    if oid in self.public_objects and not include_public:
+                        break
                     seen.add(oid)
                     raw = self.read_object(oid, b'tag')
                     header, _, message = raw.partition(b'\n\n')
-                    if published:
-                        self.public_tags.add(oid)
-                    if not published or include_public:
-                        yield 'tag', oid, message
+                    yield 'tag', oid, message
                     target, typ = header.split(b'\n', 2)[:2]
                     if not target.startswith(b'object ') or not typ.startswith(b'type '):
                         raise InspectionError('history.invalid-object')

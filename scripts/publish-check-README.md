@@ -213,7 +213,8 @@ from the release outside that fetched ancestry, including merge parents,
 intermediate messages and files removed before the tip. Local tag annotations
 and the staged release annotation are checked unless their exact objects are
 already public. The selected tree and actual working files are compared with
-the public branch tip by path, mode and content. A rename or copy to a new path
+entries reachable through the fetched public history by path, mode and blob ID.
+Restoring an entry deleted before the public tip reuses its public history. A rename or copy to a new path
 is inspected even when its blob is already public. Changes to applicable
 same-tree policy inputs also trigger inspection of unchanged content.
 

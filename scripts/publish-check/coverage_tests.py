@@ -273,6 +273,20 @@ class HygieneTests(RepositoryFixture, unittest.TestCase):
             self.assertEqual([(f['path'], f['commit'], f['scope']) for f in report['findings']],
                              [('README.md', middle, 'newly-public')])
 
+            # The same context check applies after the public tip drops the
+            # document. The old bytes were published alongside their target.
+            self.git('reset', '-q', '--hard', 'HEAD~2')
+            self.git('rm', '-q', 'README.md')
+            self.commit()
+            subprocess.run(['git', '-C', public, 'fetch', '-q', str(self.repo), 'main:main'], check=True)
+            self.git('rm', '-q', 'sample-owner/guide')
+            self.write('README.md', 'See `sample-owner/guide`.')
+            restored = self.commit()
+            with resolving('private'):
+                report = self.report(public_base=public.as_uri() + '#main')
+            self.assertTrue(any(f['rule'] == 'hygiene.github-private' and f['commit'] == restored
+                                and 'release-tree' in f['scopes'] for f in report['findings']))
+
     def test_intended_public_references_do_not_allow_other_private_or_missing_repositories(self):
         from publication_config import intended_public_repositories
         intended = sorted(intended_public_repositories())

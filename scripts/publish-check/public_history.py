@@ -119,10 +119,10 @@ def blob_rules(history, oids, hashes):
             reader.wait()
 
 
-def public_checks(history, hashes, identity_rule, counts):
+def public_checks(history, entries, hashes, identity_rule, counts):
     """Public content can still block an otherwise clean candidate."""
     blobs = {}
-    for commit, mode, oid, path in introductions(history):
+    for commit, mode, oid, path in entries:
         if mode == '160000':
             yield 'scan.submodule-uninspected', path, commit, oid
         else:

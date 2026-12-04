@@ -5,6 +5,7 @@ from checksum_maps import ChecksumMaps
 from content_identities import ContentIdentities, candidate as identity_candidate
 import delta_blobs
 from gitleaks import inspect as secrets, rule as secret_rule
+from third_party_notices import blob_id
 from tree_scan import working_regular
 
 
@@ -61,12 +62,11 @@ def inspect_files(binary, history, delta, locations, entries_by_commit, working_
             entry = entries.get(path)
             oid = entry['oid'] if entry and entry['kind'] == 'blob' else None
             if mode == 'dir':
-                public_oid = delta.public_oid(path)
-                held = working_read(path) if public_oid else None
-                published = held and delta.unchanged(path, public_oid, held[1]) and history.blob(public_oid) == held[0]
+                held = working_read(path) if path in delta.published else None
+                published = held and delta.published_commit(path, blob_id(held[0], len(history.commit)), held[1])
                 scope = 'pre-existing' if published else 'working-tree'
             else:
-                scope = ('pre-existing' if entry and delta.unchanged(path, oid, entry['mode'])
+                scope = ('pre-existing' if entry and delta.published_commit(path, oid, entry['mode'])
                          else 'release-tree' if commit == history.commit else 'newly-public')
             if hit['RuleID'] in ('generic-api-key', 'hex-api-key'):
                 tree = 'working-tree' if mode == 'dir' else commit
