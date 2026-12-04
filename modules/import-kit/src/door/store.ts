@@ -36,9 +36,11 @@ export async function loadSnapshot(request: DoorRequest, row: DoorPlanRow): Prom
   }
   if (!chunks.length) throw new DoorError('snapshot_withdrawn', 410, {planId: row.id});
   // A torn read across pages fails the ordinals or the snapshot hash below.
-  if (chunks.some((c, i) => c.ordinal !== i)) throw new DoorError('plan_custody_mismatch', 409);
-  const snapshot = JSON.parse(chunks.map(c => c.body).join('')) as DoorSnapshot;
-  if (sha256(canonicalJson(snapshot)) !== row.snapshot_hash || snapshot.id !== row.id || snapshot.namespace !== row.namespace || snapshot.bundleSha256 !== row.bundle_sha256
+  const body = chunks.map(c => c.body).join('');
+  // The writer hashes these exact canonical bytes before splitting the body.
+  if (chunks.some((c, i) => c.ordinal !== i) || sha256(body) !== row.snapshot_hash) throw new DoorError('plan_custody_mismatch', 409);
+  const snapshot = JSON.parse(body) as DoorSnapshot;
+  if (snapshot.id !== row.id || snapshot.namespace !== row.namespace || snapshot.bundleSha256 !== row.bundle_sha256
     || snapshot.previous !== row.previous_id || snapshot.plan.fingerprint !== row.fingerprint
     || planFingerprint(snapshot.plan) !== row.fingerprint
     || snapshot.plan.namespace !== snapshot.kitNamespace || snapshot.plan.destination !== request.options.destination
@@ -64,12 +66,13 @@ export async function lineage(request: DoorRequest): Promise<{ head_id: string |
     if (next === current) return current;
     const scope = sql('installation_id=? AND namespace=? AND head_id IS ? AND pending_id IS ?', installation, namespace, current.head_id,current.pending_id);
     const move = request.options.indexedLineage && next.head_id !== current.head_id;
-    const indexWrites = move ? recordHeadMove(request,current.head_id,next.head_id,!!current.pending_id,
-      row?.record_delta===1 && current.record_head===current.head_id) : [];
     try {
+      const indexWrites = move ? await recordHeadMove(request,candidate,next.head_id,!!current.pending_id,
+        row?.record_delta===1 && current.record_head===current.head_id) : [];
       await transact(db, request.authority, [
         ...(move ? [assertion(sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE ${scope.sql} AND record_head IS ?)`, ...scope.params!,current.record_head)),...indexWrites] : []),
         sql(`UPDATE ik_door_namespaces SET head_id=?,pending_id=? WHERE ${scope.sql}`, next.head_id,next.pending_id,...scope.params!),
+        ...(move?[sql('UPDATE ik_door_namespaces SET live_verified=live_revision WHERE installation_id=? AND namespace=?',installation,namespace)]:[]),
       ]);
     } catch (error) {
       const found = await db.prepare(names).bind(installation,namespace).first<LineageHead>();
@@ -113,9 +116,12 @@ function packRows(rows: unknown[]): {json: string; count: number}[] {
  * instead of the upload's chunks. */
 export async function saveSnapshot(request: DoorRequest, snapshot: DoorSnapshot, upload: {id: string}, retainedFrom?: string): Promise<void> {
   const db = request.options.database, g = request.access, body = canonicalJson(snapshot);
+  const stableHead = snapshot.indexed && snapshot.previous ? assertion(sql(`EXISTS(SELECT 1 FROM ik_door_plans p
+    JOIN ik_jobs j ON j.id=p.job_id WHERE p.id=? AND j.state='completed')`,snapshot.previous)) : null;
   await transact(db, request.authority, [
     sql('INSERT OR IGNORE INTO ik_door_namespaces(installation_id,namespace) VALUES(?,?)', g.installationId, g.namespace),
     assertion(sql('EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id IS ? AND pending_id IS NULL)', g.installationId, g.namespace, snapshot.previous)),
+    ...stableHead ? [stableHead] : [],
     sql('INSERT INTO ik_door_plans(id,installation_id,namespace,bundle_sha256,fingerprint,previous_id,snapshot_hash) VALUES(?,?,?,?,?,?,?)', snapshot.id, g.installationId, g.namespace, snapshot.bundleSha256, snapshot.plan.fingerprint, snapshot.previous, sha256(body)),
     sql('UPDATE ik_door_namespaces SET pending_id=? WHERE installation_id=? AND namespace=?', snapshot.id, g.installationId, g.namespace),
   ]);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { mixedLineage } from './artifact-mixed-lineage.mjs';
 import { database, targets } from './artifact-sqlite.mjs';
 
 export async function doorSmoke(entry) {
@@ -62,6 +63,7 @@ export async function doorSmoke(entry) {
   for (const { name } of native.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()) {
    assert.ok(!JSON.stringify(native.prepare('SELECT * FROM "' + name.replaceAll('"', '""') + '"').all()).includes('excluded-release-value'), 'excluded intake value persisted in ' + name);
   }
+  await mixedLineage(door,{...options,namespace:'mixed'},native);
   return { formats: samples.map(([format]) => format), normalized: true, typedRefusals: true, apply: 'completed', reconcile: true, replay: true, standingCatchup: true, undo: 'undone', excludedValuesAbsent: true };
  } finally { native.close(); }
 }

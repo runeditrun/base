@@ -1,10 +1,13 @@
 import { createD1ImportJob, readD1ImportJob } from '../d1/jobs.ts';
+import type { ImportJob } from '../types.ts';
 import { applyD1ImportBatches } from '../d1/apply.ts';
 import { rollbackD1Import, undoD1Import } from '../d1/reverse.ts';
 import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
-import { reportPage } from './record-reads.ts';
+import { gonePage, reportPage, requireReportPages } from './record-reads.ts';
+import { recordView } from './record-view.ts';
+import { indexedUndoGuard } from './record-custody.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
@@ -54,31 +57,42 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     return {planId:row.id,job:await readD1ImportJob(row.job_id,await jobContext(request,{...row,job_id:row.job_id}))};
   }
   const snapshot = await loadSnapshot(request,row), context = kitContext(request,snapshot);
+  if (request.options.indexedLineage && snapshot.standingApproval && (await gonePage(request,row)).total) {
+    throw new DoorError('catchup_requires_proposal:source_records_gone',409);
+  }
+  if(request.options.indexedLineage)await recordView(request,row.id);
   // The kit asserts the snapshot is still held at both ends of every batch.
   const result = await fenced(request,row.id,snapshotHeld(row.id),async()=>{
     await reserveApply(request,snapshot);
-    // Only creation selects the policy; a resume, even after a remount with
-    // another policy, continues with the job's durable one.
-    const policy = row.job_id ? undefined : request.options.reversalPolicy
-      ?? (typeof request.options.targets.preparePreservedUndo === 'function' ? 'preserve-conflicts' : 'strict');
-    const job = await createD1ImportJob(snapshot.plan,policy ? {...context,reversalPolicy:policy} : context);
-    await transact(request.options.database,request.authority,[
-      sql('UPDATE ik_door_plans SET job_id=? WHERE id=? AND (job_id IS NULL OR job_id=?)',job.id,row.id,job.id),
-      assertion(sql('EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND job_id=?)',row.id,job.id)),
-    ]);
+    let jobId = row.job_id;
+    let created: ImportJob | null = null;
+    // On resume, verify the saved association and use the kit's apply checks.
+    // Reentering create here would scan the reviewed plan and job inventory
+    // before apply reads and verifies them again.
+    if (jobId) await jobContext(request,{...row,job_id:jobId});
+    else {
+      created = await createD1ImportJob(snapshot.plan,{...context,reversalPolicy:request.options.reversalPolicy
+        ?? (typeof request.options.targets.preparePreservedUndo === 'function' ? 'preserve-conflicts' : 'strict')});
+      jobId = created.id;
+      await transact(request.options.database,request.authority,[
+        sql('UPDATE ik_door_plans SET job_id=? WHERE id=? AND (job_id IS NULL OR job_id=?)',jobId,row.id,jobId),
+        assertion(sql('EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND job_id=?)',row.id,jobId)),
+      ]);
+    }
+    let attempted = created;
     // A failure is recorded only while no erasure overtook the request and the
     // snapshot is held; otherwise the record batch is refused and the erasure's
     // 410 (snapshot_withdrawn or erased_during_request) answers instead.
-    try { return await applyD1ImportBatches(job.id,context); }
+    try { return await applyD1ImportBatches(jobId,context,job=>{attempted=job;}); }
     catch (error) {
       // A large job created in this request can leave too little of its budget
       // for a first batch: that batch refused before writing, so the queued job
       // answers and the next apply continues it.
-      if (!row.job_id && error instanceof D1RequestLimitError) return job;
+      if (created && error instanceof D1RequestLimitError) return created;
       // A kit size or request limit refuses before its batch writes anything: it
       // answers the named 413 and is not an apply failure.
-      if (sizeLimitError(error)) throw error;
-      return recordApplyFailure(request,snapshot,job,error);
+      if (sizeLimitError(error) || !attempted) throw error;
+      return recordApplyFailure(request,snapshot,attempted,error);
     }
   });
   await lineage(request);
@@ -86,7 +100,10 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
 }
 export async function status(request: DoorRequest, input: Record<string,unknown>) {
   const row = await associated(request,await planRow(request,text(input.planId,'plan_id')));
-  if (!row.job_id) await loadSnapshot(request,row);
+  if (!row.job_id) {
+    const snapshot = await loadSnapshot(request,row);
+    request.options.observePlanSnapshot?.(snapshot);
+  }
   const job = row.job_id ? await readD1ImportJob(row.job_id,await jobContext(request,{...row,job_id:row.job_id})) : null;
   await lineage(request);
   const approval = await request.options.database.prepare('SELECT owner,approved_at,approval_id,reviewer FROM ik_door_approvals WHERE plan_id=?').bind(row.id).first<{owner:string;approved_at:string;approval_id:string;reviewer:string}>();
@@ -95,12 +112,14 @@ export async function status(request: DoorRequest, input: Record<string,unknown>
     caption:approval?approvalCaption(approval,row.fingerprint,failureCode):null};
 }
 export async function reconcile(request: DoorRequest, input: Record<string,unknown>) {
+  requireReportPages(request,input.cursor!==undefined);
   const row = await associated(request,await planRow(request,text(input.planId,'plan_id')));
   const paged=request.options.indexedLineage;
   let snapshot:DoorSnapshot|undefined;
   if (input.cursor === undefined) {
     snapshot=await loadSnapshot(request,row);
     if (!row.job_id || (await readD1ImportJob(row.job_id,kitContext(request,snapshot))).state!=='completed') throw new DoorError('import_not_completed',409);
+    request.options.observePlanSnapshot?.(snapshot);
   } else {
     const job=await request.options.database.prepare('SELECT state FROM ik_jobs WHERE id=?').bind(row.job_id).first();
     if (job?.state!=='completed') throw new DoorError('import_not_completed',409);
@@ -110,9 +129,10 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   }
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
-  const {records,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,next:undefined};
-  const recordTotal=paged && snapshot ? snapshot.indexed?.records ?? snapshot.records.length : undefined;
-  if (recordTotal!==undefined && !next && recordTotal!==records.length) throw new DoorError('import_lineage_incomplete',409);
+  const {records,total,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
+  requireReportPages(request,next!==undefined);
+  const recordTotal=paged && snapshot ? total : undefined;
+  if (snapshot && total<(snapshot.indexed?.records??snapshot.records.length)) throw new DoorError('import_lineage_incomplete',409);
   const report = await inspectRecords(request,records);
   await authorized(request);
   return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:row.bundle_sha256,...report,...next?{cursor:next,...recordTotal!==undefined?{recordTotal}:{}}:{}};
@@ -174,8 +194,10 @@ export async function undo(request: DoorRequest, input: Record<string,unknown>) 
     return {planId:id,state:'cancelled'};
   }
   const context = await jobContext(request,{...row,job_id:row.job_id}), job = await readD1ImportJob(row.job_id,context);
-  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,context):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
-  await lineage(request);
+  const undoContext = request.options.indexedLineage && ['completed','undoing'].includes(job.state)
+    ? {...context,reversalPublication:await indexedUndoGuard(request,row)} : context;
+  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,undoContext):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
+  if(undoContext===context)await lineage(request);
   return {planId:id,job:result};
 }
 /** The kit's undo refusals an owner can act on, by name, never a bare conflict. */

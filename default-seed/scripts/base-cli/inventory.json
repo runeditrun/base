@@ -3571,7 +3571,7 @@
     },
     "modules/import-kit/src/d1/apply.ts": {
       "source": "modules/import-kit/src/d1/apply.ts",
-      "sha256": "361b671805d3fb08db5af59fba06cf28dde3938a82e23c9c12aee115797a9c9f"
+      "sha256": "f87d549b866bcaac3969e3d797c60363cd688099e71ba0cc3a7454579bf65466"
     },
     "modules/import-kit/src/d1/atomic-prefix.ts": {
       "source": "modules/import-kit/src/d1/atomic-prefix.ts",
@@ -3855,7 +3855,7 @@
     },
     "modules/import-kit/src/d1/preserved-reverse.ts": {
       "source": "modules/import-kit/src/d1/preserved-reverse.ts",
-      "sha256": "51276d8dd14440179d558baf84ea24d7c08280068797bf7a08421aee7725f86c"
+      "sha256": "84949df4e082c32d7b33acb7077b742be36449fed501649b074368e52f7c92c6"
     },
     "modules/import-kit/src/d1/provenance-set.ts": {
       "source": "modules/import-kit/src/d1/provenance-set.ts",
@@ -3943,7 +3943,7 @@
     },
     "modules/import-kit/src/d1/reversal-fence.ts": {
       "source": "modules/import-kit/src/d1/reversal-fence.ts",
-      "sha256": "fbc9dcde629b75cf19c14f9f97cb18a8c0f040417016170c5cc7cf3d161457d4"
+      "sha256": "38470ae07dba8496f8567043ac916efad5c2854da9ff2b85cfcb80bb1b4894c3"
     },
     "modules/import-kit/src/d1/reversal-journal.ts": {
       "source": "modules/import-kit/src/d1/reversal-journal.ts",
@@ -3951,7 +3951,7 @@
     },
     "modules/import-kit/src/d1/reverse.ts": {
       "source": "modules/import-kit/src/d1/reverse.ts",
-      "sha256": "83562029701f8cede3de139637d2985ece3535e1322105d542b2ae0f200de78a"
+      "sha256": "471db249af52f7b96f678e642f710b5a44e41f67dca3c299435c16dd724e9490"
     },
     "modules/import-kit/src/d1/reviewed-source.ts": {
       "source": "modules/import-kit/src/d1/reviewed-source.ts",
@@ -4091,7 +4091,7 @@
     },
     "modules/import-kit/src/d1/types.ts": {
       "source": "modules/import-kit/src/d1/types.ts",
-      "sha256": "421c0cfc5fd2704f0f3d537311a58aee5a526542d8112464afe2cf9602da63dd"
+      "sha256": "93f118e91c896450f1c6997c453c4b18db8b26f30c85abd2b8218644ed13fcc4"
     },
     "modules/import-kit/src/d1/undo-observations.ts": {
       "source": "modules/import-kit/src/d1/undo-observations.ts",
@@ -4131,11 +4131,11 @@
     },
     "modules/import-kit/src/door/README.md": {
       "source": "modules/import-kit/src/door/README.md",
-      "sha256": "4d48f07410b520321c118935c0b36dd018da3110f0eb0cf61f3cff742b4eeb8c"
+      "sha256": "d05985ce80f3533cb3724350c00501f13c73eb7119f8561999f136274ae819e1"
     },
     "modules/import-kit/src/door/admission.ts": {
       "source": "modules/import-kit/src/door/admission.ts",
-      "sha256": "68966006c2e9fe57a34e8307f9cb5f86be6ac88c5b3968460821b3f87aa69769"
+      "sha256": "84b50321a2cfdbd358c5d7cfbcde3cc910e3bb80db171f6126e72f9098d96775"
     },
     "modules/import-kit/src/door/archive.ts": {
       "source": "modules/import-kit/src/door/archive.ts",
@@ -4143,7 +4143,7 @@
     },
     "modules/import-kit/src/door/authority.ts": {
       "source": "modules/import-kit/src/door/authority.ts",
-      "sha256": "1ce2dc859d114e076bc2ad9a731565b18527bde20109ee1ff83e3342c0c9ca6a"
+      "sha256": "5b33317d8005fc4fa3fdb2ced9b19b31c31678b20886ee41a64c4e571f3fd737"
     },
     "modules/import-kit/src/door/failures.ts": {
       "source": "modules/import-kit/src/door/failures.ts",
@@ -4155,11 +4155,11 @@
     },
     "modules/import-kit/src/door/handler.ts": {
       "source": "modules/import-kit/src/door/handler.ts",
-      "sha256": "f58528fe6523b63625491afcd5bb638d2a99185a5ab9eec852b32cfddd80bd8f"
+      "sha256": "15809738e6a66adbdf1f117f525afab78bb19500d4ba248e0772aa9e46d19520"
     },
     "modules/import-kit/src/door/index.ts": {
       "source": "modules/import-kit/src/door/index.ts",
-      "sha256": "a6e4d2161d8ba26db634eaabc4c47bd20a3dc6bb24f8de31d4ff7038197b6f3e"
+      "sha256": "a7764bbd8110868d00015a105d578ed05605b1f5ef39d6c248bc0a51270c19c5"
     },
     "modules/import-kit/src/door/intake-policy.ts": {
       "source": "modules/import-kit/src/door/intake-policy.ts",
@@ -4191,7 +4191,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "cb6ffde6109c755b0b28437f256fb701717d4ddbb32da70e3a60b62387810911"
+      "sha256": "d3cb2f1dd4c9f2a285619131ca0393c0d4b9f22805e5658d2d0bd6f6fdaa4729"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4203,7 +4203,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "f5f32793240254668c7490d87612adf50e3593da2af9cc888510a6cb36d7cf77"
+      "sha256": "4ab70863ea5e374ed61c04102923e2d61a8d1d3de69dba4bcdc711fb5952269f"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4213,17 +4213,45 @@
       "source": "modules/import-kit/src/door/raw.ts",
       "sha256": "bd1717c736d62367081ef57601b3dedb72dba9cb7afb770b45b9fa330573e3c1"
     },
+    "modules/import-kit/src/door/record-chain.ts": {
+      "source": "modules/import-kit/src/door/record-chain.ts",
+      "sha256": "74af15368703a77b88cb0a53f17d80f6ff47084d380bd3b60fb3151e84160309"
+    },
+    "modules/import-kit/src/door/record-custody.ts": {
+      "source": "modules/import-kit/src/door/record-custody.ts",
+      "sha256": "10d10a8dbab51553273d3cc636f7f47ee157cc9a79e9216e643f3bba29475976"
+    },
+    "modules/import-kit/src/door/record-head.ts": {
+      "source": "modules/import-kit/src/door/record-head.ts",
+      "sha256": "55b53cbf88d1ea6ea4b31a24cfab23342f787bbfff52789c5767f1ca9a020ee7"
+    },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "8adf02d3025d8f43772471dffda5d73646c6b75a69c9f9041ed34543d030127e"
+      "sha256": "e56031fca944d6d5ff4c9a1d7fb8d3eeff6993212676960c0daaa9b0c616b384"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
-      "sha256": "30ca21de5ac9741a444d331e354c70603519e589a00f91d3e4cfcd8e72fbfdb6"
+      "sha256": "ec31530084550644a78f2d7bf47a8aa69a045d9d122330ab016308be3504da3a"
+    },
+    "modules/import-kit/src/door/record-seal-schema.ts": {
+      "source": "modules/import-kit/src/door/record-seal-schema.ts",
+      "sha256": "3e7e9b21ba9bfab1906b15e7f4b39473c16e02658ebab6c75e19ac86fd3d5bbe"
+    },
+    "modules/import-kit/src/door/record-seals.ts": {
+      "source": "modules/import-kit/src/door/record-seals.ts",
+      "sha256": "abb0ec44b1c6789d72f461452e383a49c8b5d7672e9356c17bc96907feb577b0"
+    },
+    "modules/import-kit/src/door/record-verification.ts": {
+      "source": "modules/import-kit/src/door/record-verification.ts",
+      "sha256": "5bcf05f30ea1987f8da494f2c6e2917af6a3bb5b1b124a4d571721163779cc70"
+    },
+    "modules/import-kit/src/door/record-view.ts": {
+      "source": "modules/import-kit/src/door/record-view.ts",
+      "sha256": "ff2b18d94b9a815781d27e283b4476ed30556c6350022e50287f3f660c4e7314"
     },
     "modules/import-kit/src/door/record-writes.ts": {
       "source": "modules/import-kit/src/door/record-writes.ts",
-      "sha256": "66dca647c0319c9ea8c6d0ec11f9a42c5d1f3ed8144cfa18ec468e78c8d70d0c"
+      "sha256": "253569eadc3c415479daee1d2266013b6c11835a606b87a9cd338924d1564ed7"
     },
     "modules/import-kit/src/door/refusals.ts": {
       "source": "modules/import-kit/src/door/refusals.ts",
@@ -4235,11 +4263,11 @@
     },
     "modules/import-kit/src/door/store.ts": {
       "source": "modules/import-kit/src/door/store.ts",
-      "sha256": "c7aa7d6f3826accdd948f509b5c3b4933473f64795739cd19396794a64513c1c"
+      "sha256": "f50e263459a5c2aabd7a9c135ff7f0ae77b2d87a7c03d55ed78a2317003c31f9"
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
-      "sha256": "b6d68f8e81e4eaaaa28e31ac2bd659c88ab6d979d41efefb41244c7c046917bd"
+      "sha256": "37877f6370e9c229810af6ec02a66c8fe739431b60586240105bce01e89bede7"
     },
     "modules/import-kit/src/door/uploads.ts": {
       "source": "modules/import-kit/src/door/uploads.ts",

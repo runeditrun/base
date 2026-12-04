@@ -20,6 +20,8 @@ export interface ImportDoorSource {
   indexedLineage?: boolean;
 
   parse: import('../types.ts').FileSourceInput['parse'];
+  /** Rebuild a mapper that normally initializes during parsing from verified retained custody. */
+  prepareRetainedSource?(plan: Readonly<ImportPlan>, bundleSha256: string): void | Promise<void>;
   ownerPrincipalId?: string;
   format?: 'json' | 'ndjson';
   /** Project declared fields before the first persistent byte. Shared by both mounts. */
@@ -50,6 +52,10 @@ export interface ImportDoorRuntimeOptions extends ImportDoorSource {
   reversalPolicy?: D1ReversalPolicy;
   /** Native rows witnessed for this report page, for a seed's own read facts. */
   observeReportRows?(rows: TargetRow[]): void;
+  /** The saved snapshot this request already verified, for response enrichment. */
+  observePlanSnapshot?(snapshot: Readonly<DoorSnapshot>): void;
+  /** A mount can refuse partial reports for callers that did not opt in to continuations. */
+  reportPages?: boolean;
 }
 export type ImportDoorRawRuntimeOptions = Omit<ImportDoorRuntimeOptions, 'format' | 'parse' | 'intake'> & ImportDoorRawSource;
 export type ImportDoorRuntime = ImportDoorRuntimeOptions | ImportDoorRawRuntimeOptions;

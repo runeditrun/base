@@ -368,16 +368,40 @@ grant byte/record quotas instead. The 1,024-chunk bound limits one bundle to
 
 A strict-undo adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
 implement `D1TargetAdapter.listSelected` to keep plans and reports bounded.
-The index keeps the current record per source key and the previous pointers
-needed for undo. A legacy head seeds the index from its verified snapshot on
-first use. Snapshot withdrawal removes the indexed records with the chunks.
+Reports use the newest version of each source key across the plan’s predecessors,
+including legacy snapshots written after indexed catch-ups. History can read
+unindexed legacy records from verified snapshots. Undo checks the lineage before
+reversing the current job and restores the predecessor’s live index with both
+head references. Incomplete lineage returns `409 import_lineage_incomplete`.
+A partial snapshot returns `409 plan_custody_mismatch`. Record keys, ordinals
+and bodies must match their sealed snapshot before the index can supply targets.
+Snapshot withdrawal removes the indexed records with the chunks.
+
+On an installation that already has record indexing, apply only
+`importDoorRecordSealSchema` as an additive migration. Its triggers also track
+writes by retained Workers. The door verifies changed generations against the
+original snapshot, caches the verified source cardinality, and checks generation
+and scope in the transaction reading a report page. A cold upgrade can return
+`409 import_lineage_verification_pending` with a decreasing `details.remaining`.
+Retry the same request to continue. Each request verifies at most four saved
+layers. A warm continuation seeks at the cursor and reads at most 81 record
+bodies. Historical queries can inspect older keys inside SQLite. Terminal
+indexed Undo commits native reversal, job state and both head references in
+the same batch. Restoring a mixed predecessor publishes its complete live
+count and depth order for a retained v0.7.56 writer.
 
 With indexed lineage, the plan summary counts all omitted source keys.
+Send `X-Import-Report-Pages: 1` on each request when the client can read every
+page. Without that header a report requiring a continuation returns
+`409 import_report_client_upgrade_required`.
 `differences.gone` carries the first page and `goneCursor` continues it via
 `plan({planId,goneCursor})`. Reconcile returns each page's counts and source
 dispositions, with `cursor` for `reconcile({planId,cursor})`. Clients concatenate
 records and add the counts across pages. All pages use the same plan ID and
-fingerprint for a reconcile, and a superseded head ends that report.
+fingerprint for a reconcile, and a superseded head ends that report. A saved
+preview counts omissions against its verified predecessor when reopened. On
+`409 import_report_restart_required`, discard accumulated pages and start at
+page one. A v0.7.56 cursor can require this restart across mixed lineage.
 
 Adapters using a full persisted native read still need a compact
 `matchesMany` guard. A native set beyond that operation's 2 MiB limit answers
