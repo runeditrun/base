@@ -4,22 +4,27 @@ import { resourceId, refuse } from './owner.mjs';
 import { workerSchedules } from './teardown.mjs';
 
 const named = value => typeof value === 'string' && value.trim().length > 0;
+const bucketName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value);
 const validId = {d1:uuid, kv:hexId, queues:hexId};
 
-export async function listRemovalResources(api, kind, ownership, bindings) {
+export async function listRemovalResources(api, kind, ownership, bindings, expected = []) {
   const rows = await resourceKinds[kind].list(api);
   const key = resourceKinds[kind].key;
   for (const row of rows) {
-    assert(named(row?.[key]) && (kind === 'r2' || validId[kind](resourceId(kind, row))), `invalid-${kind}-identity`);
+    assert(kind === 'r2' ? bucketName(row?.name) : named(row?.[key]) && validId[kind](resourceId(kind, row)), `invalid-${kind}-identity`);
   }
-  if (bindings.length) checkReceiptBindings(rows, kind, bindings, ownership);
+  if (kind !== 'r2' && bindings.length) checkReceiptBindings(rows, kind, bindings, ownership);
+  const names = kind === 'r2' ? [...expected, ...bindings.map(row => row.name)] : expected;
+  for (const name of names) {
+    if (!Object.hasOwn(ownership, name) && findResource(rows, kind, name)) throw refuse('unrecorded-resource', kind, name);
+  }
   return rows;
 }
 
 export function recordedRow(rows, kind, name, entry) {
-  assert(named(name), `invalid-${kind}-identity`);
+  assert(kind === 'r2' ? bucketName(name) : named(name), `invalid-${kind}-identity`);
   // A bucket's name and creation time together identify it. A pending create
-  // without a provider ID has only its derived name for the emptiness check.
+  // without a provider ID can only be reconciled by name.
   if (kind === 'r2' || entry.status === 'pending' && entry.id === undefined) return findResource(rows, kind, name);
   assert(validId[kind](entry.id), `invalid-${kind}-identity`);
   const row = rows.find(row => resourceId(kind, row).toLowerCase() === entry.id.toLowerCase());
@@ -31,10 +36,9 @@ export function recordedRow(rows, kind, name, entry) {
 // the deployment receipt. Its listed IDs still require absence proof, but a
 // binding in that receipt alone grants no authority to delete anything.
 export function receiptBindings(state, kind) {
-  if (kind === 'r2') return []; // R2 bindings contain names only.
   const bindings = state.receipt?.resources?.[kind];
   if (bindings === undefined) return [];
-  assert(Array.isArray(bindings) && bindings.every(row => named(row?.name) && validId[kind](row.id)), `invalid-${kind}-identity`);
+  assert(Array.isArray(bindings) && bindings.every(row => kind === 'r2' ? bucketName(row?.name) : named(row?.name) && validId[kind](row.id)), `invalid-${kind}-identity`);
   return bindings;
 }
 
@@ -73,21 +77,18 @@ export async function removalNamespaces(api, worker, recorded = []) {
   });
 }
 
-export async function removalResources(api, worker, workerPresent, namespaces, doomed) {
+export async function removalResources(api, worker, workerPresent, namespaces, present) {
   const resources = [];
   if (workerPresent) {
-    resources.push({kind:'worker', name:worker});
+    resources.push({kind:'worker', name:worker, status:'unsupported'});
     for (const {cron} of await workerSchedules(api, worker)) resources.push({kind:'cron', name:cron});
   }
   for (const row of namespaces) {
     resources.push({kind:'durable-object', name:row.class, id:row.id, ...(!workerPresent ? {status:'residual'} : {})});
   }
-  for (const {kind, liveName:name, id, entry} of doomed) {
-    resources.push({kind, name, ...(kind === 'r2' ? {} : {id}), ...(entry.status === 'pending' ? {status:'pending-create'} : {})});
-    if (kind === 'queues') {
-      for (const consumer of await queueConsumers(api, {id}))
-        resources.push({kind:'queue-consumer', name, id:consumer.consumer_id});
-    }
+  for (const {kind, liveName:name, id, consumers} of present) {
+    resources.push({kind, name, ...(kind === 'r2' ? {status:'unsupported'} : {id})});
+    for (const consumer of consumers) resources.push({kind:'queue-consumer', name, id:consumer.consumer_id});
   }
   return resources;
 }

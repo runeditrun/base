@@ -58,8 +58,9 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
-  // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
+  const selectedGrants = async () => removalPermissions(await contained(root, recordedState), options.dryRun);
   const inventoryOnly = options.remove && options.dryRun;
+  // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && !inventoryOnly && options.envFile) await deployEnvironment({ root, options, declaration, localOnlyKeys });
   let production, ownerInput, signIn, mailOff, ssoIssuer, sender, businessConnection, relayMail = {};
   if (!change.length) {
@@ -125,8 +126,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if ((!options.dryRun || options.remove) && cloudflareCredentials.some(name => !env[name]?.trim())) {
-   const inventoryPermissions = inventoryOnly ? await removalPermissions(await contained(root, recordedState)) : undefined;
-   throw missing(missingCredentialsMessage(declaration, env, {signIn, inventoryPermissions}));
+   const removalGrants = options.remove ? await selectedGrants() : undefined;
+   throw missing(missingCredentialsMessage(declaration, env, {signIn, removalGrants, previewRemoval:inventoryOnly}));
   }
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
@@ -264,7 +265,9 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    if (error instanceof RerError) throw error;
    const { commandFailure } = await shared('failures.mjs');
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;
-   throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, redact: redaction.redact }),
+   const scopeFailure = options.remove && [error, ...(error.failed ?? []).map(item => item.error)].some(e => e?.message?.startsWith('token-scope-missing-'));
+   const grantHelp = scopeFailure ? ` Required account permissions for this record: ${(await selectedGrants()).join(', ')}.` : '';
+   throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, redact: redaction.redact }) + grantHelp,
     d1Import ? {d1Import} : {});
   }
  }, { declaration: defaultPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
@@ -305,8 +308,8 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (step === 'remove-plan') {
   const cause = deployDiagnostic(error, redact);
   const detail = providerFailure(error, redact);
-  const advice = error.message === 'uncertain-resource-unverifiable' && error.resource?.startsWith('d1:')
-   ? 'The creation response is missing. Its emptiness is unconfirmed because inspecting D1 tables requires a POST. Keep the deployment record and inspect the database before removal.'
+  const advice = error.message === 'uncertain-resource-unverifiable'
+   ? 'The creation response is missing. Ownership is unconfirmed even if the resource is empty. Keep the deployment record and review the resource in Cloudflare.'
    : `Check the deployment record and Cloudflare access, then run ${retry} again.`;
   return redact(`Removal preview could not verify the complete inventory (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} ${advice}`);
  }
@@ -318,6 +321,12 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
    const reason = cause === 'resource-name-collision' ? 'the deployment record never started creating that Worker' : 'its active deployment no longer matches this record';
    const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again)}` : '';
    return redact(`Removal stopped (${cause}): rer could not prove it owns ${error.resource} because ${reason}. The Worker and remaining data were left in place. Inspect the Worker in Cloudflare and keep this deployment record.${recovery}`);
+  }
+  if (['unconditional-removal-unsupported', 'uncertain-resource-unverifiable', 'residual-namespace'].includes(cause)) {
+   const reason = cause === 'unconditional-removal-unsupported' ? 'Cloudflare deletes by name and cannot require the recorded identity.'
+    : cause === 'residual-namespace' ? 'The namespace is still present after its Worker disappeared.'
+    : 'The creation response is missing. Cloudflare cannot verify ownership and emptiness at deletion.';
+   return redact(`Removal refused at ${error.resource} (${cause}). ${reason} Nothing was removed. Keep the deployment record and review the resource and its data in Cloudflare before deciding whether to remove it there.`);
   }
   const count = remaining?.length ? `${remaining.length} resources remain or could not be verified absent (${remaining.join(', ')})` : 'the remaining resource count could not be verified';
   const detail = providerFailure(error, redact);
@@ -373,14 +382,12 @@ function recovery({ code, at, resource, again, retry, secretChange }) {
  if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again);
  if (code === 'owned-resource-replaced' || code === 'resource-name-collision') return `rer refuses to change a resource it did not create or that was replaced after it did; nothing was changed. Choose another --environment name, or remove the other resource yourself.`;
  // A lost create answer: the resource may exist, and rer cannot prove it made it.
- if (code === 'uncertain-resource-create' && resource && !resource.startsWith('worker:')) return `Found ${resource} at a pending create name, but its creation response and provider identity were not recorded. rer preserved the resource and deployment record without deleting, adopting or recreating it. This create cannot be safely repeated from its name alone. Inspect its ownership in Cloudflare before proceeding; keep any data. ${resource.startsWith('d1:') || resource.startsWith('kv:') ? `If it is the empty resource from this interrupted run and you want to discard this deployment, ${remove} verifies emptiness before removing it and the other recorded resources.` : 'This resource cannot be automatically removed without confirmed ownership.'}`;
+ if (code === 'uncertain-resource-create' && resource && !resource.startsWith('worker:')) return `Found ${resource} at a pending create name, but its creation response and provider identity were not recorded. rer preserved the resource and deployment record without deleting, adopting or recreating it. This create cannot be safely repeated from its name alone. Inspect its ownership in Cloudflare before proceeding; keep any data. Automatic removal requires confirmed ownership.`;
  if (resource && (code === 'uncertain-resource-create' || code === 'provider-transport-failed' && at.startsWith('create '))) {
-  if (resource.startsWith('worker:')) return `Possibly created: ${resource}. The answer to its first upload was lost, and the live Worker does not carry the build fingerprint and rer-deploy message recorded before that upload, so rer cannot prove it is its own and changed nothing (a Worker that carries them is adopted automatically by ${again} and by ${remove}). Inspect it in the Cloudflare dashboard: if it is the Worker from the interrupted run and its Durable Object data is disposable, delete it, then run ${retry} again.`;
-  return `Possibly created: ${resource}. The provider's answer to its create was lost, so rer cannot prove it made it. Inspect it in the Cloudflare dashboard: if it exists and is the empty one from the interrupted run, delete it, then run ${retry} again.${removing || resource.startsWith('queues:') ? '' : ` Or run ${remove}: it deletes it once it confirms it is empty, together with everything else this environment created.`}`;
+  if (resource.startsWith('worker:')) return `Possibly created: ${resource}. The answer to its first upload was lost, and the live Worker does not carry the build fingerprint and rer-deploy message recorded before that upload, so rer cannot prove it is its own and changed nothing (a Worker that carries them is adopted automatically by ${again}). Inspect it in the Cloudflare dashboard: if it is the Worker from the interrupted run and its Durable Object data is disposable, delete it, then run ${retry} again.`;
+  return `Possibly created: ${resource}. The provider's answer to its create was lost, so rer cannot prove it made it. Inspect it in the Cloudflare dashboard: if it exists and is the empty one from the interrupted run, delete it, then run ${retry} again.`;
  }
- if (code === 'uncertain-resource-not-empty') return `Possibly created: ${resource}, but it holds data, so it may not be the one rer's interrupted run made and rer will not delete it. Inspect it in the Cloudflare dashboard; delete it yourself only if its data is disposable, then run ${retry} again.`;
- if (code === 'uncertain-resource-unverifiable') return `Possibly created: ${resource}. rer cannot read whether a queue holds messages, so it will not delete it. Inspect it in the Cloudflare dashboard: if it is the empty one from the interrupted run, delete it, then run ${retry} again.`;
- if (code === 'changed-or-uncertain-migration-history') return `${resource ?? 'A D1 database'} holds migration history this build does not match: a migration changed or missing since it was applied, or an unconfirmed one that is not this build's next migration; rer never guesses migration history. Inspect it in the Cloudflare dashboard: if it is the empty one from this interrupted first deploy, delete it with ${remove} (that deletes everything this environment created), then run ${again} again. If it holds data, do not edit d1_migrations: deploy the commit whose migrations match it, or record the changed migration as a reviewed rewrite (deploy-kit README, Migration safety), then run ${again} again.`;
+ if (code === 'changed-or-uncertain-migration-history') return `${resource ?? 'A D1 database'} holds migration history this build does not match: a migration changed or missing since it was applied, or an unconfirmed one that is not this build's next migration; rer never guesses migration history. Inspect it in the Cloudflare dashboard: if it is the empty one from this interrupted first deploy, review the inventory with ${remove} --dry-run before deciding which data to delete, then run ${again} again. If it holds data, do not edit d1_migrations: deploy the commit whose migrations match it, or record the changed migration as a reviewed rewrite (deploy-kit README, Migration safety), then run ${again} again.`;
  if (removing) return `Fix the cause, then run ${retry} again.`;
  if (secretChange) return `Fix the cause, then run ${retry} again; a plain ${again} does not make this change.`;
  return `Fix the cause, then run ${again} again: it continues with what was created. To delete what this environment created instead: ${remove}.`;

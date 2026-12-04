@@ -633,16 +633,21 @@ and Cloudflare credentials to preview removal. It uses the same identity and
 ownership checks as removal and lists live resources, including D1 UUIDs. A
 namespace still listed for the recorded Worker after its script disappears has
 `status: "residual"` in the JSON inventory. Its deletion is unconfirmed. An
-empty KV whose creation response was lost has `status: "pending-create"` after
-GET confirms it has no keys. A live D1 with a pending creation record stops the
-preview with emptiness unconfirmed because inspecting its tables requires POST.
-Preview and removal both stop on contradictory page totals, duplicate resource
-IDs, full pages without completion evidence, or missing fields needed to identify
-a resource. A renamed D1 database, KV namespace or queue is identified by its
-recorded ID. Removal keeps the full deployment record until readback confirms
-every recorded resource is gone.
-The command requests read access for the recorded resource kinds and preserves
-the deployment record, secret custody and files awaiting local setup or build recovery.
+unconfirmed creation that is still present stops both commands, even when empty.
+A matching live Worker or R2 bucket has `status: "unsupported"` in the preview.
+Cloudflare addresses their deletes by name and cannot enforce the recorded Worker
+deployment/version or bucket creation identity when the delete takes effect.
+Either one, or a residual namespace, stops removal before the first write.
+
+Removal uses the confirmed IDs of D1 databases, KV namespaces and queues,
+including renamed resources. It inventories all selected queues' consumers
+before detaching any consumer by its queue and consumer IDs. Both commands
+require complete inventories. Removal checks every R2 name in the receipt,
+including names missing from the ownership map. The full receipt and local
+custody survive until independent readback confirms absence.
+
+Preview requests read grants for the recorded kinds. Removal requests edit for
+kinds with confirmed IDs it can delete and read for inventories it only checks.
 This preview is for the application Worker and its resources.
 
 For a hosted owner claim, deploy reuses the name saved by `rer setup` in the

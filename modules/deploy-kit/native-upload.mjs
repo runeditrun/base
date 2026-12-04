@@ -9,7 +9,7 @@ import { workerReplacementRecovery } from './owner-settings.mjs';
  * deploys: the build fingerprint is recorded before the upload; the upload is recorded as this
  * deployment's own as soon as the live version carries both marks (RER_DEPLOY_FINGERPRINT and the
  * version message `rer-deploy:<fingerprint>`), even when a later step of the same tool (queue
- * consumers, triggers) fails; and a retry or `ownerRemove` adopts exactly that upload. A Worker
+ * consumers, triggers) fails; and a deploy retry adopts exactly that upload. A Worker
  * without both marks, or deployed by someone else, is still refused. */
 
 const defaults = {deploy:'the same deploy command', remove:"this environment's removal command"};
@@ -29,7 +29,7 @@ export function ownershipMessage(error, commands = {}) {
     case 'owned-resource-replaced':
       return `rer could not verify ownership of Worker ${name} (live version ${seen.versionId ?? 'unknown'}, recorded ${seen.expected ?? 'unknown'}). ${workerReplacementRecovery(deploy)}`;
     case 'owned-resource-missing':
-      return `Worker ${name} is recorded as created, but Cloudflare no longer has it. To finish removing this environment, run ${remove}: it permanently deletes the remaining recorded resources and their data, including any database and files. rer does not redeploy over a recorded Worker that disappeared.`;
+      return `Worker ${name} is recorded as created, but Cloudflare no longer has it. To finish removing this environment, run ${remove}: it reconciles the record and can permanently delete confirmed D1, KV and queue IDs. rer does not redeploy over a recorded Worker that disappeared.`;
   }
   if (error?.message === 'unrecorded-resource') return `${error.resource} exists under this environment's name but is not in this deployment record, so rer did not remove anything. Run ${remove} from the checkout whose record created it, or delete it in Cloudflare yourself if it is not in use.`;
   if (error?.message === 'owned-resource-replaced') return `${error.resource} is no longer the resource this record created (its identity changed), so rer changed nothing. Inspect it in Cloudflare; keep any data you need, and use another environment name if someone else uses it.`;
@@ -79,11 +79,11 @@ async function uploadedVersion(api, worker, pending, {waitMs, clock, sleep, sign
  * `upload` performs the upload with both marks for `fingerprint`; `receipt` holds the adapter's own
  * receipt fields (origin, source). A failure after the upload landed leaves it recorded as this
  * deployment's own, so running the same deploy again adopts it and repeats only what the record
- * does not show as done; `ownerRemove` removes it. Returns the completed receipt. */
+ * does not show as done and remains in the record for reconciliation. Returns the completed receipt. */
 export async function nativeUpload({api: provider, target, statePath, fingerprint, receipt = {}, upload, commands, readbackMs = 60000, clock = () => performance.now(), sleep, signal, notice = console.error}) {
   assert(typeof fingerprint === 'string' && /^[A-Za-z0-9._:-]{8,128}$/.test(fingerprint), 'invalid-upload-fingerprint');
   assert(typeof upload === 'function', 'missing-native-upload');
-  const {deploy, remove} = {...defaults, ...commands};
+  const {deploy} = {...defaults, ...commands};
   const api = withSettledLists(withScopeHints(provider), {signal});
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   return withStateLock(statePath, async () => {
@@ -110,7 +110,7 @@ export async function nativeUpload({api: provider, target, statePath, fingerprin
     }
     if (live) { state.pendingUpload.provider = deploymentIdentity(live); state.owned.worker = {status:'created'}; await save(); }
     if (failure) {
-      const removal = state.receipt ? '' : ` To remove this deployment and permanently delete its recorded data, including any database and files, run ${remove}.`;
+      const removal = state.receipt ? '' : ` Review the recorded resources and their data in Cloudflare before deciding whether to remove them.`;
       const next = live
         ? `The upload of Worker ${target.worker} is recorded as this deployment's own (version ${live.versionId}); a later step did not finish. Run ${deploy} again: it adopts this upload and repeats the steps that did not finish.${removal}`
         : `Cloudflare did not show this attempt's upload of Worker ${target.worker}, so nothing new was recorded. Run ${deploy} again: if the upload landed, it is adopted once its version carries ${uploadMessage(fingerprint)}; otherwise it uploads again.`;
