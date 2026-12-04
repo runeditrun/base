@@ -305,7 +305,10 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (step === 'remove-plan') {
   const cause = deployDiagnostic(error, redact);
   const detail = providerFailure(error, redact);
-  return redact(`Removal preview could not verify the complete inventory (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} Check the deployment record and Cloudflare access, then run ${retry} again.`);
+  const advice = error.message === 'uncertain-resource-unverifiable' && error.resource?.startsWith('d1:')
+   ? 'The creation response is missing. Its emptiness is unconfirmed because inspecting D1 tables requires a POST. Keep the deployment record and inspect the database before removal.'
+   : `Check the deployment record and Cloudflare access, then run ${retry} again.`;
+  return redact(`Removal preview could not verify the complete inventory (${cause?.code ?? error.message})${error.resource ? ` at ${error.resource}` : ''}.${detail ? ` ${detail}.` : ''} ${advice}`);
  }
  if (step === 'remove') {
   const remaining = error.remaining;

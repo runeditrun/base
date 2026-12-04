@@ -44,6 +44,10 @@ export async function checkIncompleteInventory(t, f, output, progress, {record, 
    ? {result:[ours], result_info:page}
    : {result:[other], result_info:{...page, total_pages:3, cursor:'next'}};
   await refused('provider-incomplete-pagination');
+  reply = params => params.has('cursor')
+   ? {result:[other], result_info:{...page, page:2, total_pages:1}}
+   : {result:[other], result_info:{...page, page:1, total_pages:2, cursor:'next'}};
+  await refused('provider-incomplete-pagination');
   const lists = [
    [{...page, cursor:''}],
    [{...page, cursor:'next'}, page],

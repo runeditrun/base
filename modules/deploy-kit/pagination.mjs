@@ -11,7 +11,7 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
   const perPage = Number(url.searchParams.get('per_page') ?? url.searchParams.get('limit') ?? (cursorMode ? 1000 : pagination === 'single' ? 10000 : 100));
   assert(Number.isSafeInteger(perPage) && perPage > 0, 'invalid-list-pagination');
   let cursor, total, count = 0, pageMode = false;
-  let advertisedPages = 0;
+  let namespacePages;
   const seen = new Set();
   for (let page = 1; page <= 100; page++) {
     const query = new URLSearchParams(url.searchParams);
@@ -50,7 +50,10 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
         }
         if (info.total_pages !== undefined) {
           assert(Number.isSafeInteger(info.total_pages) && info.total_pages >= 0 && (info.total_pages > 0 || count === 0), 'provider-incomplete-pagination');
-          advertisedPages = Math.max(advertisedPages, info.total_pages);
+          if (namespaceList) {
+            namespacePages ??= info.total_pages;
+            assert(info.total_pages === namespacePages && page <= Math.max(1, namespacePages), 'provider-incomplete-pagination');
+          }
         }
         if (info.is_truncated !== undefined) assert(typeof info.is_truncated === 'boolean', 'provider-incomplete-pagination');
         assert(!info.delimited || Array.isArray(info.delimited) && !info.delimited.length, 'provider-incomplete-pagination');
@@ -82,7 +85,8 @@ export async function* providerPages(envelope, path, {field, pagination = 'page'
         }
         if (next) assert(rows.length > 0 || morePages || typeof next === 'string', 'provider-partial-list');
       }
-      if (namespaceList && !next) assert(page >= advertisedPages, 'provider-incomplete-pagination');
+      // A cursor may be omitted at the end, but cannot override a declared page count.
+      if (namespacePages !== undefined) assert(Boolean(next) === (page < namespacePages), 'provider-incomplete-pagination');
     } catch (error) {
       // No response bodies, query values, account IDs or cursors in diagnostics.
       error.providerCall ??= {operation:`GET ${url.pathname}`,reason:error.message};
