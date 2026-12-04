@@ -1,7 +1,7 @@
 import { rerInvocation } from '../shared.mjs';
 import { Api } from './api.mjs';
 import { mcpClient, ownerLink } from './questions.mjs';
-import { paired } from './local-commands.mjs';
+import { forgetLocally, paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { businessCommand } from './invocation.mjs';
 import { rows, aliases } from './agent-table.mjs';
@@ -147,6 +147,9 @@ export async function agentCommand(argv) {
   }
   if (error.data && parsed.control.json) process.stdout.write(redact(JSON.stringify(error.data)) + '\n');
   process.stderr.write(describe(error) + '\n');
+  // The server disconnected a joined computer (Disconnect in Business Settings, seen by its starter's next call):
+  // its credential, state and user service go now, the service last.
+  if (error.status === 401 && state?.joinService) await forgetLocally(state, { stopRun: false });
   return error.exitCode ?? 1;
  }
 }
