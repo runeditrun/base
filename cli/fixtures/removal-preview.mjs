@@ -126,29 +126,50 @@ export async function checkRemovalPreview(t, f, output, progress) {
  assert.deepEqual(await readFile(record), interruptedBytes);
  await unchanged();
 
- // A lost create response can only authorize removal after a read-only check of
- // the database. A database containing a table must keep the whole plan blocked.
- const pending = JSON.parse(bytes);
- pending.owned.kv[kv.title] = {status:'pending'};
- await writeFile(record, JSON.stringify(pending));
+ // GET can prove a pending KV namespace empty.
+ const pendingKV = JSON.parse(bytes);
+ pendingKV.owned.kv[kv.title] = {status:'pending'};
+ const kvBytes = Buffer.from(JSON.stringify(pendingKV));
+ await writeFile(record, kvBytes);
+ const kvStart = state.calls.length;
  output.length = progress.length = 0;
  assert.equal(await f.run('--remove', '--dry-run'), 0, output.join(''));
  const uncertain = JSON.parse(output.join('').trim().split('\n').at(-1)).resources.find(row => row.kind === 'kv');
  assert.deepEqual(uncertain, {kind:'kv', name:kv.title, id:kv.id, status:'pending-create'});
  assert.match(progress.join(''), /confirmed empty.*create response is missing/);
+ assert.ok(state.calls.slice(kvStart).every(call => call.method === 'GET'));
+ assert.deepEqual(await readFile(record), kvBytes);
  await unchanged();
- pending.owned.d1[databases[0].name] = {status:'pending'};
+ // The D1 list looks the same for an empty database and one holding data.
+ const name = worker + '-interrupted';
+ foreign.d1(name);
+ const {db} = state.databases.at(-1);
+ const pending = JSON.parse(bytes);
+ pending.owned.d1[name] = {status:'pending'};
  const pendingBytes = Buffer.from(JSON.stringify(pending));
  await writeFile(record, pendingBytes);
- state.databases[0].db.exec('CREATE TABLE keep_me (id INTEGER)');
+ const previewPending = async () => {
+  const start = state.calls.length;
+  output.length = progress.length = 0;
+  assert.equal(await f.run('--remove', '--dry-run'), 1, output.join(''));
+  assert.match(output.join(''), /could not verify the complete inventory.*d1:fixture-production-interrupted.*emptiness is unconfirmed/);
+  assert.doesNotMatch(output.join('') + progress.join(''), /"resources":|confirmed empty/);
+  assert.ok(state.calls.slice(start).every(call => call.method === 'GET'));
+  assert.deepEqual(await readFile(record), pendingBytes);
+  await unchanged();
+ };
+ await previewPending();
+ db.exec('CREATE TABLE keep_me (id INTEGER)');
+ await previewPending();
+ await rm(stranded);
+
+ // Actual removal still checks the schema before the first delete.
  output.length = progress.length = 0;
- assert.equal(await f.run('--remove', '--dry-run'), 1, output.join('') + progress.join(''));
+ assert.equal(await f.run('--remove'), 1, output.join('') + progress.join(''));
  assert.match(output.join(''), /uncertain-resource-not-empty/);
  assert.equal(state.writes.length, writes);
  assert.deepEqual(await readFile(record), pendingBytes);
- await unchanged();
- await rm(stranded);
- await writeFile(record, bytes);
+ db.exec('DROP TABLE keep_me');
 
  output.length = progress.length = 0;
  assert.equal(await f.run('--remove'), 0, output.join('') + progress.join(''));

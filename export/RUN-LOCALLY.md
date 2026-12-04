@@ -495,6 +495,8 @@ Worker, D1 database IDs, buckets and their contents, KV namespaces, queues and
 consumers, Cron Triggers and Durable Object namespaces. If the Worker has
 already disappeared, the inventory identifies any namespaces still listed for
 it. Their deletion is unconfirmed. An incomplete inventory read stops the preview.
+Preview uses only GET requests. If a D1 creation response was lost and the database
+is present, preview stops and reports that its emptiness is unconfirmed.
 Use an account token with Workers Scripts read access and read access for each
 recorded resource kind. Preview preserves the deployment record, private settings
 and any files awaiting local recovery.
