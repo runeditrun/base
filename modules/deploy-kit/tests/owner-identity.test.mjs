@@ -9,6 +9,7 @@ import { cloudflare } from '../provider.mjs';
 import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy } from '../owner.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
+import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
 import { ownerPairingSettings } from '../pairing-inputs.mjs';
@@ -110,13 +111,18 @@ async function keepInterruptedDisable(t) {
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
   const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
-  const {args,state} = await setup(t,legacy,{maxRequests:Infinity});
+  const {args,state,accountId,token} = await setup(t,legacy,{maxRequests:Infinity});
+  const root = dirname(args.statePath);
   const previous = {...Object.fromEntries(legacy.secrets.map(({binding}) => [binding,`previous-${binding}`])),RER_IMPORT_DOOR:'off'};
   await ownerDeploy({...args,env:previous});
+  await writeFile(join(root,'deploy.json'),JSON.stringify(legacy));
   const originalWrites = state.writes.length;
   await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',value:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
   await assert.rejects(ownerSecret({...args,changes:[{binding:'RER_IMPORT_DOOR',publicDefault:'off '}]}),/RER_IMPORT_DOOR must be on or off/);
+  await assert.rejects(ownerCli(['secret','--declaration','deploy.json','--environment','production','--state',args.statePath,'--set','RER_IMPORT_DOOR'],
+    {CLOUDFLARE_ACCOUNT_ID:accountId,CLOUDFLARE_API_TOKEN:token},{cwd:root,fetch:args.fetch}),/missing-secret-RER_IMPORT_DOOR/);
   assert.equal(state.writes.length,originalWrites);
+  assert.equal(state.secrets.find(({name}) => name === 'RER_IMPORT_DOOR')?.value,'off');
 
   const setPairing = (env, declared = declaration, publicDefaults) => ({...args,env,plan:ownerPlan(args.target,declared,args.artifact,{env,publicDefaults})});
 
@@ -141,7 +147,6 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   assert.ok(switchSetting('on'));
   await ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:'off'},optionalSwitch));
   assert.ok(switchSetting('off'));
-  const root = dirname(args.statePath);
   await writeFile(join(root,'deploy.json'),JSON.stringify(optionalSwitch));
   await saveSecrets(root,'production',{RER_IMPORT_DOOR:'on'});
   const project = {root,adapter:{deploy:{declaration:'deploy.json',managesHostedOwner:true}}};
@@ -151,6 +156,17 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   });
   assert.equal(saved.receipt.changed,false);
   assert.ok(switchSetting('off'),'a saved on value cannot undo the installed off switch');
+  const unsafeSecretDefault = {...declaration,secrets:[{binding:'RER_IMPORT_DOOR',environment:'RER_IMPORT_DOOR',default:'off '}]};
+  const unsafePublicDefault = {...optionalSwitch,vars:{RER_IMPORT_DOOR:'off '}};
+  const beforeInvalidDefaults = state.writes.length;
+  for (const invalid of [unsafeSecretDefault,unsafePublicDefault]) {
+    await writeFile(join(root,'deploy.json'),JSON.stringify(invalid));
+    await assert.rejects(withDeployEnvironment(project,{environment:'production'},{progress() {}},() => {
+      assert.equal(process.env.RER_IMPORT_DOOR,'on');
+      return ownerDeploy(setPairing({...replacement,RER_IMPORT_DOOR:process.env.RER_IMPORT_DOOR},invalid));
+    }),{code:'invalid-import-door-value'});
+  }
+  assert.equal(state.writes.length,beforeInvalidDefaults);
   assert.equal((await ownerDeploy(deployment)).receipt.changed,false);
   await ownerDeploy(setPairing(replacement,optionalSwitch));
   assert.ok(switchSetting('off'),'legacy declarations keep an installed plain switch');
