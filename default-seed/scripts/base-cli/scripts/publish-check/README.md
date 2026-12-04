@@ -24,12 +24,16 @@ is the staged annotation subset of that result; no second history walk is needed
 `gitleaks.py` runs the pinned scanner in git, directory and stdin modes and keeps
 its report private until translating it into the value-free v3 envelope.
 With a fetched public base, Git patch and commit-message inspection use the
-selected revision minus the fetched branch and tag ancestry. `delta_blobs.py`
+selected revision minus the fetched branch and tag ancestry. A name-free
+`rev-list --objects` walk of those public refs establishes object membership,
+including nested annotations. A previously published root tree already covers
+its entries under the same publication policy. `delta_blobs.py`
 also gives Gitleaks the complete changed blobs, including intermediate files
 without a text patch. Each hit is classified against its originating tree.
-`tree_delta.py` compares candidate entries with the public branch tip and
-rechecks policy that depends on tree context. `public_history.py` retains
-the public history completeness checks and batches known-environment checks.
+`public_history.py` walks root, ordinary and merge diffs in the fetched public
+history. Its entries serve both the completeness checks and `tree_delta.py`,
+which compares path, mode and blob ID and uses a containing public commit
+to recheck rules that depend on the surrounding tree.
 Hexadecimal credential assignments also use a Gitleaks rule without generic
 entropy or English stopword filters. Both assignment rules go through the same
 location-bound Source/module identity classification; provider and environment findings

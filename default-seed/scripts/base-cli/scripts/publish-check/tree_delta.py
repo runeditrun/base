@@ -1,4 +1,4 @@
-"""Decide which path, bytes and same-tree policy inputs the public tip already covers."""
+"""Decide which path, bytes and same-tree policy inputs public history already covers."""
 from credential_assignments import text_rules
 from hygiene_config import CONFIG, load_config
 from tree_scan import context
@@ -25,41 +25,54 @@ class LocalPathLookups:
 
 
 class TreeDelta:
-    def __init__(self, history, config, timings, hashes):
+    def __init__(self, history, config, policy, timings, hashes, public_entries):
         self.history, self.timings, self.hashes = history, timings, hashes
+        self.config, self.policy = config, policy
         self.cache = {}
         self.public_paths_retained = {}
-        self.public = {}
-        self.public_context = None
-        self.policy_changed = False
+        self.tip_oids = {}
+        self.published = {}
+        self.public_contexts = {}
+        for commit, mode, oid, path in public_entries:
+            if mode != '160000':
+                self.published.setdefault(path, {}).setdefault((oid, mode), commit)
         if history.public_commit:
-            self.public = {e['path']: e for e in history.entries(history.public_commit) if e['kind'] == 'blob'}
-            old_policy = self.public.get(CONFIG)
-            old_bytes = history.blob(old_policy['oid']) if old_policy else None
-            self.policy_changed = old_bytes != history.selected(CONFIG)
-            old_config = {**config, **load_config(old_bytes)} if self.policy_changed else config
-            self.public_context, _ = context(history, history.public_commit, old_config)
+            # Prefer the current public context for entries still at the tip.
+            for entry in history.entries(history.public_commit):
+                if entry['kind'] == 'blob':
+                    path, oid, mode = entry['path'], entry['oid'], entry['mode']
+                    self.tip_oids[path] = oid
+                    self.published.setdefault(path, {})[oid, mode] = history.public_commit
+            self.public_context(history.public_commit)
 
-    def public_oid(self, path):
-        entry = self.public.get(path)
-        return entry['oid'] if entry else None
+    def public_context(self, commit):
+        if commit not in self.public_contexts:
+            policy = self.history.selected(CONFIG, commit)
+            changed = self.policy != policy
+            config = {**self.config, **load_config(policy)} if changed else self.config
+            public, _ = context(self.history, commit, config)
+            self.public_contexts[commit] = public, changed
+        return self.public_contexts[commit]
 
-    def unchanged(self, path, oid, mode):
-        entry = self.public.get(path)
-        return entry is not None and (entry['oid'], entry['mode']) == (oid, mode)
+    def published_commit(self, path, oid, mode):
+        return self.published.get(path, {}).get((oid, mode))
 
     def inspect(self, phase, path, oid, mode, config, data=None):
         sig = signature(path, config)
-        same = self.unchanged(path, oid, mode)
-        if same:
-            old = signature(path, self.public_context)
-            if not self.policy_changed and old[:3] == sig[:3]:
+        published = self.published_commit(path, oid, mode)
+        if published:
+            public_context, policy_changed = self.public_context(published)
+            old = signature(path, public_context)
+            if not policy_changed and old[:3] == sig[:3]:
                 # Adding local paths can only suppress a Markdown repository
                 # reference. A removed path can expose one and needs comparison.
                 local = sig[3]
-                if local is not None and local not in self.public_paths_retained:
-                    self.public_paths_retained[local] = old[3] <= local
-                if local is None or self.public_paths_retained[local]:
+                if local is None:
+                    return None
+                pair = (old[3], local)
+                if pair not in self.public_paths_retained:
+                    self.public_paths_retained[pair] = old[3] <= local
+                if self.public_paths_retained[pair]:
                     return None
         key = (path, oid, mode, sig[:3])
         for used, result in self.cache.get(key, ()):
@@ -69,12 +82,11 @@ class TreeDelta:
             data = self.history.blob(oid)
         lookups = LocalPathLookups(config['localPaths'])
         result = self.timings.call(phase, text_rules, data, path, {**config, 'localPaths': lookups}, self.hashes)
-        if same:
+        if published:
             # Keep only outcomes that the changed context introduces.
             rules, provenance, refs = result
             previous, declared, public_refs = self.timings.call(
-                'history.public-context', text_rules, data, path, self.public_context, self.hashes)
+                'history.public-context', text_rules, data, path, public_context, self.hashes)
             result = rules - previous, provenance and not declared, refs - public_refs
-        if oid is not None:
-            self.cache.setdefault(key, []).append((lookups.used, result))
+        self.cache.setdefault(key, []).append((lookups.used, result))
         return result

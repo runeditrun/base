@@ -16,7 +16,7 @@ def inspect_messages(history, delta, working_paths, link_targets, entries_by_com
         for path in entries:
             all_paths.setdefault(path, commit)
     for path, commit in sorted(all_paths.items()):
-        if path in delta.public:
+        if path in delta.published:
             continue
         data = path.encode('utf-8', 'surrogateescape') + b'\n'
         messages.append(data)
@@ -34,15 +34,14 @@ def inspect_messages(history, delta, working_paths, link_targets, entries_by_com
         count += length
     for message_type, commit, data in staged_annotation.messages(history, staged, include_public=bool(hashes)):
         path = '@' + message_type + '-message'
-        if ((message_type == 'commit' and commit in history.public_commits) or
-                (message_type == 'tag' and commit in history.public_tags and not (staged and commit == staged['oid']))):
+        if commit in history.public_objects and not (staged and commit == staged['oid']):
             if hashes and environment_match(data, hashes):
                 add('secret.env-match', path, commit, scope='pre-existing')
             continue
         report['history']['tagMessages' if message_type == 'tag' else 'commitMessages'] += 1
         rules, _, references = timings.call('messages.text', text_rules, data, path, contexts.get(commit, selected_context), hashes,
                                           commit_message=message_type == 'commit')
-        scope = 'pre-existing' if commit in history.public_commits or commit in history.public_tags else 'release-tree' if commit == history.commit else 'newly-public'
+        scope = 'pre-existing' if commit in history.public_objects else 'release-tree' if commit == history.commit else 'newly-public'
         for rule in rules:
             add(rule, path, commit, scope=scope)
         if references:

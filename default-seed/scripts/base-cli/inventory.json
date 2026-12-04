@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gc22d4966",
+  "cliVersion": "0.2.190-dev.gef620c83",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5727,7 +5727,7 @@
     },
     "scripts/publish-check/README.md": {
       "source": "scripts/publish-check/README.md",
-      "sha256": "20d354182fa4ef0593860179c1636aac6e37215395a35ae345cae6f10384288f"
+      "sha256": "5bfbc5085517cb0b8107a55f50434d2ff7ab0150e461927ad5e1a7d2a02f2cce"
     },
     "scripts/publish-check/assignment.py": {
       "source": "scripts/publish-check/assignment.py",
@@ -5819,7 +5819,7 @@
     },
     "scripts/publish-check/git_history.py": {
       "source": "scripts/publish-check/git_history.py",
-      "sha256": "60c5cd32c48151449f61441a278f03fdd5d5aed770fdd165a5ce250409e80dae"
+      "sha256": "f0e5c8f7936dd7c1803aced43c0ec8a2188a0afe55764abd8aabc267c7c21543"
     },
     "scripts/publish-check/github_refs.py": {
       "source": "scripts/publish-check/github_refs.py",
@@ -5839,7 +5839,7 @@
     },
     "scripts/publish-check/history_scan.py": {
       "source": "scripts/publish-check/history_scan.py",
-      "sha256": "814a49ee3641c3edfae16c69266312cf5c2f4143f6d41e04715b28a451caf0ba"
+      "sha256": "ac617596a58586c7b16b24cc93db3d1a5529fa9ed8093cfb9268130762e01f17"
     },
     "scripts/publish-check/hit_location.py": {
       "source": "scripts/publish-check/hit_location.py",
@@ -5883,11 +5883,11 @@
     },
     "scripts/publish-check/message_scan.py": {
       "source": "scripts/publish-check/message_scan.py",
-      "sha256": "ff3e19e8023432a5652d26a98f36ab20230f2a77d54d4c256777b60b8bb0e383"
+      "sha256": "4a09959b8f83e776ffa2848541909001b9343e0a0616c2f6501467b4c0e2b0b2"
     },
     "scripts/publish-check/native_findings.py": {
       "source": "scripts/publish-check/native_findings.py",
-      "sha256": "86f0bb67e960a2dfbc241b1af319c116edd6a7c19197addbff9f193ed3caebaa"
+      "sha256": "e10d41f25b228a3feae5e64bf30d74062f82435279944e11c33e585b06f030c0"
     },
     "scripts/publish-check/png_text.py": {
       "source": "scripts/publish-check/png_text.py",
@@ -5915,7 +5915,7 @@
     },
     "scripts/publish-check/public_history.py": {
       "source": "scripts/publish-check/public_history.py",
-      "sha256": "d57bb7360e25cd27efb5797aac125348b644673d819a13fbd0d0cefc1e29d28f"
+      "sha256": "705b097efd8bbdf968db6211ae3d1aa4a36288292f6cda953635d0b798968e12"
     },
     "scripts/publish-check/public_hygiene.py": {
       "source": "scripts/publish-check/public_hygiene.py",
@@ -5971,7 +5971,7 @@
     },
     "scripts/publish-check/third_party_notices.py": {
       "source": "scripts/publish-check/third_party_notices.py",
-      "sha256": "e3516acf5e995dd4be6814464afbe69a1e1fb02c415386a73d9a71ea025db19c"
+      "sha256": "e9c119a6f56e46b6ca432e03388a220045bd00abd1789269eb0286bc5d8b2aca"
     },
     "scripts/publish-check/timeout.json": {
       "source": "scripts/publish-check/timeout.json",
@@ -5983,7 +5983,7 @@
     },
     "scripts/publish-check/tree_delta.py": {
       "source": "scripts/publish-check/tree_delta.py",
-      "sha256": "71e31ffd6c8763c84e840573abbd00d948b78025baa18ab128cbc1f3f18f39ad"
+      "sha256": "9417a95a44fa7312af82e6022f1819cf3ce0c3bcdfccdde0492152de48d65e8c"
     },
     "scripts/publish-check/tree_scan.py": {
       "source": "scripts/publish-check/tree_scan.py",
