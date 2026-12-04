@@ -165,11 +165,7 @@ test('the installed CLI recovers an acknowledged v1 archive and imports its v2 b
   importSafety: { members: { role: ['member'] } },
   importRow(_table, row) { return { ...row, role: 'member' }; },
  };`);
- await seed.text(['export', '--output', 'exports/empty.rer']);
- await seed.data(insert + " INSERT INTO members VALUES('a','owner'),('b','admin');");
- await seed.text(['export', '--output', 'exports/source.rer']);
- await rename(seed.state, seed.state + '-source');
- await checkLegacyRecovery(seed, 'exports/source.rer', 'exports/backup.rer');
+ await checkLegacyRecovery(seed, 'exports/backup.rer');
  const membersAfterRestore = async () => (await seed.data('SELECT id,role FROM members ORDER BY id'))[0].results;
  const expectedMembers = [{ id: 'a', role: 'member' }, { id: 'b', role: 'member' }];
  assert.deepEqual(await membersAfterRestore(), expectedMembers);
