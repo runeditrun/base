@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.192-dev.g1505d39d",
+  "cliVersion": "0.2.192-dev.ga7d82862",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1387,7 +1387,7 @@
     },
     "cli/production-auth.mjs": {
       "source": "cli/production-auth.mjs",
-      "sha256": "7e61c33ce122596509ff78c922145c82cef2b276e88339299c592a20451d46a5"
+      "sha256": "5895fe2b60a8547a9b30962b928e9eb2cc59570a10f6435e4a2f928362ca165b"
     },
     "cli/production-mail.mjs": {
       "source": "cli/production-mail.mjs",
@@ -3207,7 +3207,7 @@
     },
     "modules/deploy-kit/first-owner-claim.mjs": {
       "source": "modules/deploy-kit/first-owner-claim.mjs",
-      "sha256": "f051f273c7762f98cb22cd8122a62542c7fadfbfba0f7e0c810362149c77b527"
+      "sha256": "fee5d63e5f53f685c1dedd392e7266ef1aee0a659d0f6e97abf064fe18731895"
     },
     "modules/deploy-kit/health-request.mjs": {
       "source": "modules/deploy-kit/health-request.mjs",
@@ -3219,7 +3219,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "b3dfaff6dd2725a383fac730a3b83de48caa27b5a438a2df277cbcb6e1ca62c2"
+      "sha256": "8f8bcd507b5a93d1803d86d443f29b8291a0a4ae98abe893eef8fa2f72cbee99"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3263,11 +3263,11 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "78250da7752435bc33a747acdb22f28ad7583a777eeae2942e3db355b84b849b"
+      "sha256": "02efb62c6db7e247b8c0e86d2a312334219352f70ffdee093bf365a9f6f6c2fd"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
-      "sha256": "e4c49ad0dd2691e75dfe49213da163f4719f65c592ae52b16df90f2d4a427e72"
+      "sha256": "88420f37956466d43fb956371feee58f4ffd607a7038402357dd705740cfb972"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3291,7 +3291,7 @@
     },
     "modules/deploy-kit/owner-secret.mjs": {
       "source": "modules/deploy-kit/owner-secret.mjs",
-      "sha256": "b419656b4a6bfa9382994c2175577845bb9512179d9b52e1427e0cb33d5ba614"
+      "sha256": "68d66a671a2663333548622240621b6c96464cdc234355d9a6fdd20c4980b1b8"
     },
     "modules/deploy-kit/owner-settings.mjs": {
       "source": "modules/deploy-kit/owner-settings.mjs",
@@ -3303,7 +3303,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "5d9018a5c57fd2c8bba9c84d9ff5d6c8ed8a62b39e331b98213ffe5a563fea84"
+      "sha256": "a0feb492dcfacc46496757b0d8b31ee5268aba82e0a111ff93d5a4fcabe87a30"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",

@@ -20,7 +20,7 @@ import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
-import { firstClaimMailbox } from './first-owner-claim.mjs';
+import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
@@ -255,6 +255,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ownerEmail = await claimedOwnerEmail(api,state,live);
       if (!ownerEmail && deployPreflight && ownerEmailField) {
         ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
+        if (!ownerEmail && strandedFirstClaim(state)) throw unverifiedFirstClaim();
       }
     }
     // Native uploaders record their configured app origin with the deployment identity.
