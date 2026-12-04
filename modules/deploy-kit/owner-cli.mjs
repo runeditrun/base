@@ -27,6 +27,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
+import { checkDomainMailReplacement } from './domain-mail-input.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
@@ -67,7 +68,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, automaticMail = false} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -153,7 +154,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
     const target = await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath});
-    const exists = await workerSettings(api,target.worker) !== null;
+    const settings = await workerSettings(api,target.worker);
+    if (checkMail) checkDomainMailReplacement(settings, declaration, env);
+    const exists = settings !== null;
     const rows = exists ? await api.request(`/workers/scripts/${target.worker}/secrets`) : [];
     assert(Array.isArray(rows), 'invalid-secret-list');
     let origin = target.origin ?? null;
@@ -238,7 +241,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const declaredSecrets = current === declaration ? plan.secrets : ownerPlan(target,declaration,artifact,planOptions).secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
-  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });

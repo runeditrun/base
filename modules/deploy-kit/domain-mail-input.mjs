@@ -20,3 +20,18 @@ export function withDomainMailInput(declaration, env) {
  }
  return { ...declaration, send_email, vars };
 }
+
+// A deploy that omits the binding would delete the live grant. Only an explicit
+// provider input can authorize that switch; a seed default or automatic relay cannot.
+export function checkDomainMailReplacement(settings, declaration, env, automaticMail = false) {
+ if (declaration.send_email !== undefined || !settings?.bindings?.some(item => item.name === 'EMAIL' && item.type === 'send_email')) return;
+ const supplied = binding => {
+  const key = declaration.secrets?.find(item => item.binding === binding)?.environment;
+  return key && env[key]?.trim();
+ };
+ const provider = supplied('MAIL_PROVIDER');
+ // The original answer already says cloudflare. Dropping just its binding does
+ // not choose REST; an explicit REST account distinguishes that switch.
+ if (!automaticMail && (['none', 'rer', 'sendgrid', 'resend'].includes(provider) || provider === 'cloudflare' && supplied('MAIL_ACCOUNT_ID'))) return;
+ throw refuse('This Worker already has an EMAIL binding. Supply MAIL_SEND_EMAIL, MAIL_PROVIDER and MAIL_FROM from the mail.domain answer to keep its restrictions, or explicitly select the replacement MAIL_PROVIDER. Nothing was uploaded.');
+}

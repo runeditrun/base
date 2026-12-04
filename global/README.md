@@ -358,6 +358,10 @@ For Cloudflare Email Sending, give `rer deploy --env-file FILE` the
 Set `MAIL_SEND_EMAIL` to the answer's exact
 `binding.wrangler.send_email` array as one line of JSON. The deploy uses the
 sender and recipient restrictions together and needs no mail API key.
+Supply the same answer on a retry. If a Worker holds `EMAIL`, omitting the
+answer stops the deploy until you supply it or explicitly choose a replacement
+provider. For owner sign-in by email, a destination allowlist must include the
+owner’s address. The deploy also checks any selected Auth SSO route.
 
 For `business run --grant G -- npx -y --cache CACHE @runeditrun/rer@VERSION …`,
 rer checks the local install and the selected npm exec cache for that exact
