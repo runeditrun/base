@@ -1,11 +1,12 @@
 # {{name}}: agent instructions
 
 {{name}} is a Run Edit Run seed at {{repository}} with the run site {{domain}}.
-Run commands from the seed root. Every `rer VERB` below means
+Run commands from the seed root. In a package-pinned seed, `rer VERB` means
 `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, where `PIN` is the
 exact `@runeditrun/rer` version in `package.json`.
 <!-- if scripts/rer.mjs -->
-A vendored seed runs its checked-in rer through `node scripts/rer.mjs`.
+If this seed has a vendored launcher, use `node scripts/rer.mjs VERB` for
+`rer VERB`.
 <!-- end if -->
 
 ## Launch for review
@@ -26,8 +27,9 @@ for handover and owner approvals.
 ## Change, deploy and prove
 
 Read `CONTRACT.md` and the seed notes below. Change the UI, rules, schema or
-infrastructure to meet the company’s requirements. Run typecheck, the affected
-journeys and `rer build`. Use the owner-approved account and settings for
+infrastructure to meet the company’s requirements. Run typecheck, the tests
+your change touches and `rer build`. Exercise the affected journeys. CI runs
+`rer verify`. Use the owner-approved account and settings for
 `rer deploy`. After an authorized deployment, run `rer smoke` against that
 environment and check the declared job and its cleanup. Use synthetic records
 and local mail sinks during development. The owner handles provider sign-in

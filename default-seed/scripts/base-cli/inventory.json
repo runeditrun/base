@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g1e58628e",
+  "cliVersion": "0.2.190-dev.g6094dfb4",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1835,7 +1835,7 @@
     },
     "edition-authoring/base-copies.mjs": {
       "source": "edition-authoring/base-copies.mjs",
-      "sha256": "982eaf5520bccf3ad206e50b8bdab5278c52b1301ac3d773fb523b419121ad6f"
+      "sha256": "06a7476c723c527a24e477829869cf6fd0b562a2d7323678e26f41437625f2f8"
     },
     "edition-authoring/brand-literals.mjs": {
       "source": "edition-authoring/brand-literals.mjs",
@@ -1871,7 +1871,7 @@
     },
     "edition-authoring/module-closure.mjs": {
       "source": "edition-authoring/module-closure.mjs",
-      "sha256": "85a2a76e4f9e954eeba1d2804ea56e56bfcf2fbdf7ac0717c9a70abaaf25980e"
+      "sha256": "456ffcbfce1d1bf9ae90f3e6801bbab1a12f4ab7b9c2b7ef24891c8e88ab0605"
     },
     "edition-authoring/module-edges.mjs": {
       "source": "edition-authoring/module-edges.mjs",

@@ -26,6 +26,7 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
   }, read: name => local(name)};
   const blob = entry => read.blobs([entry.object]).get(entry.object).toString('utf8');
   const local = target => fs.readFileSync(path.join(root, target), 'utf8');
+  const checkout = base ? quote(base) : '"$BASE_CHECKOUT"';
   tree.read = name => blob(tree.get(name));
   const refuse = (target, reason, recovery) => { throw Error(`Cannot refresh module ${target}: ${reason}. Run ${recovery}, then repeat refresh-base; no files were refreshed.`); };
   const removedObjects = freedEntries(root);
@@ -79,7 +80,10 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
     const physical = inspect(target), owner = recorded.get(target);
     if (owner?.removed.includes(target)) {
       const origin = owner.copy.originPath + target.slice(owner.copy.path.length);
-      refuse(target, 'recorded dependency was removed but is still imported', index.has(target) ? `git restore -- ${quote(target)}` : `git -C ${quote(base)} show ${quote(owner.copy.revision + ':' + origin)} > ${quote(target)}`);
+      const reason = 'recorded dependency was removed but is still imported';
+      if (index.has(target)) refuse(target, reason, `git restore -- ${quote(target)}`);
+      if (!base) throw Error(`Cannot refresh module ${target}: ${reason}. Repeat with --base <checkout> containing ${owner.copy.revision} for the recovery command; no files were refreshed.`);
+      refuse(target, reason, `git -C ${checkout} show ${quote(owner.copy.revision + ':' + origin)} > ${quote(target)}`);
     }
     if (planned.has(target)) return;
     if (owner) return;
@@ -329,33 +333,35 @@ export function completeModuleCopies(root, plans, {tree, read, revision, base, b
   if (missingExports.size) {
     refusals.push('No files were refreshed. Reconcile each retained dependency in this order:');
     const retained = new Map([...missingExports.values()].map(item => [item.destination, item]));
+    if (!base && (!baseArchive || [...retained.values()].some(item => item.owned))) {
+      refusals.push('Set BASE_CHECKOUT to a local Base Git checkout containing the recorded and target commits.');
+    }
     for (const {destination, dependency, ancestor, owned} of retained.values()) {
-      if (owned && !baseArchive) {
+      const comparison = destination + '.base', original = destination + '.ancestor';
+      const extract = baseArchive ? `cp ${quote(path.join(baseArchive, dependency))} ${quote(comparison)}` :
+        `git -C ${checkout} show ${quote(revision + ':' + dependency)} > ${quote(comparison)}`;
+      if (owned) {
         // A file a recorded copy already owns (an acknowledged adaptation) needs no record-base, which would overlap
         // its copy: merge Base's new version into the seed's bytes, acknowledge, and refresh again.
-        const original = destination + '.ancestor', comparison = destination + '.base';
-        const record = recordPath === 'base-copies.json' ? '' : ` --record ${quote(recordPath)}`;
         refusals.push(
           `Merge Base's new ${quote(dependency)} into the seed's adapted ${quote(destination)} (use unused backup paths):`,
-          `git -C ${quote(base)} show ${quote(ancestor + ':' + dependency)} > ${quote(original)}`,
-          `git -C ${quote(base)} show ${quote(revision + ':' + dependency)} > ${quote(comparison)}`,
+          `git -C ${checkout} show ${quote(ancestor + ':' + dependency)} > ${quote(original)}`,
+          extract,
           `git merge-file ${quote(destination)} ${quote(original)} ${quote(comparison)}`,
           'Resolve any conflicts, review the merged bytes and mode, then acknowledge this adaptation:',
           acknowledgementCommand(root, destination, recordPath),
-          `Remove ${quote(comparison)} and ${quote(original)}, then repeat the refresh (rer refresh-base --ref ${quote(revision)} --base ${quote(base)}${record}, or the same pin-move command).`,
+          `Remove ${quote(comparison)} and ${quote(original)}, then repeat your original refresh-base or pin-move command with the same flags.`,
         );
         continue;
       }
-      const comparison = destination + '.base', saved = destination + '.seed', original = destination + '.ancestor';
-      const extract = baseArchive ? `cp ${quote(path.join(baseArchive, dependency))} ${quote(comparison)}` :
-        `git -C ${quote(base)} show ${quote(revision + ':' + dependency)} > ${quote(comparison)}`;
-      const acquisition = baseArchive ? `--base-archive ${quote(baseArchive)}` : `--base ${quote(base)}`;
+      const saved = destination + '.seed';
+      const acquisition = baseArchive ? `--base-archive ${quote(baseArchive)}` : `--base ${checkout}`;
       const record = recordPath === 'base-copies.json' ? '' : ` --record ${quote(recordPath)}`;
       refusals.push(
         `Save seed edits and the original Base version used as the merge ancestor for ${quote(destination)} (use unused backup paths):`,
         `cp ${quote(destination)} ${quote(saved)}`,
         ...(baseArchive ? ['Obtain the original Base version from the recorded pin for the merge ancestor.'] :
-          [`git -C ${quote(base)} show ${quote(ancestor + ':' + dependency)} > ${quote(original)}`]),
+          [`git -C ${checkout} show ${quote(ancestor + ':' + dependency)} > ${quote(original)}`]),
         'Save the incoming dependency for comparison:', extract,
         'Install and record the incoming Base file before refreshing:',
         `cp ${quote(comparison)} ${quote(destination)}`,
