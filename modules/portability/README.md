@@ -37,6 +37,7 @@ with HTTP 409 `import_applying` while an import is applying. Policy fields:
 | Field | Meaning |
 | --- | --- |
 | `product` | Required archive product identity. |
+| `editionSchema` | Optional SHA-256 of reviewed live D1 definitions, measured with `editionSchemaIdentity(db)`. Both the Worker and transfer runner must support this policy. |
 | `excludeTables` | Additional exact names or prefixes ending in `%`. |
 | `includeTables` | Explicit identity tables to include despite default identity exclusions. Mandatory platform bookkeeping tables cannot be included. |
 | `derivedTables` | Virtual/FTS tables to regenerate; their shadow tables are excluded. |
@@ -86,6 +87,53 @@ Durable erasure receipts in `rer_erasure_operations`, installation identity in
 delivery receipts and state in `rer_mail_event_receipts` and
 `rer_mail_event_states` remain portable unless product policy excludes them.
 Seed-owned tables are likewise discovered and remain portable by default.
+
+### Putting a Worker back on a migrated D1
+
+Ship the data contract before enabling the feature that writes the new rows.
+The supported sequence is the original release, a **prepared rollback target**,
+the **writer**, then either the prepared target or the writer on the same D1.
+The prepared target and writer carry the same additive migration bytes, archive
+policy, subject ownership and cleanup, import holds, and destination write
+guards. Only the writer exposes the new feature. Classify each new table on
+both releases. Durable subject rows travel in the archive and have an erasure
+edge or equivalent transactional cleanup. An installation-local credential or
+route can be excluded from transfer and still needs subject cleanup on both
+releases, including rows it owns elsewhere.
+
+For this sequence, apply the edition's published migrations to an independent,
+empty D1 using the supported migration runner. Compute
+`await editionSchemaIdentity(db)` there and ship the result as `editionSchema`
+in the shared Worker and CLI policy. Use the same runner/DDL representation
+on the supported paths. The measurement covers stored SQL for edition tables
+(including excluded tables), explicit indexes, views and triggers. It omits
+engine internals, the runner ledgers, Base's optional transfer sidecars and
+per-job transfer copies. The migration runner still owns verification of the
+applied files and ledger. The fingerprint contains no evidence of data-only
+changes. Computing the expected value from the installation being operated on
+would approve unexplained drift.
+
+The catalogue checks the fingerprint at construction. Export checks it again
+in the snapshot batch. Import binds staging to the policy and checks before
+applying and in the publication batch. For erasure, put the transfer
+invalidation and tombstones or redaction checkpoint in the edition's guarded
+subject write batch. A row tombstone alone is insufficient. The schema check
+grants no row ownership, permission to remove a trigger, or access to a bucket.
+The edition must prove restore under every active write guard, preserve
+installation-local custody, and keep external writers and DDL under operator
+control across each release switch. Finish or abort transfers and finish
+pending erasure steps before switching runtimes. Keep pending requests durable.
+
+Prove both releases with the table empty and with writer-created rows. Restore
+an archive into a genuinely empty destination, compare portable records, check
+local credentials stayed local, and erase the owner of a retained row through
+the rollback release. Verify unrelated subjects survive. Exercise the refusal
+for an unrecognized table or changed trigger. If an immutable earlier release
+cannot account for the migrated store, keep the database, migration ledger
+and pending requests intact. Mark erasure and transfers unavailable during
+put-back, then roll forward to a version that can complete them. An empty
+table, a migration recorded as applied, and an archive exclusion each leave
+the ownership question open.
 
 For native and container local CLI transfers, declare executable policy through
 `localPortability({database, buckets, policyModule})`. `policyModule` is a

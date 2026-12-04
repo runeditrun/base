@@ -6,6 +6,7 @@ import { insist, job } from './storage.mjs';
 import { createExport, advanceExport, exportStatus, downloadExport, abortExport } from './export.mjs';
 import { libraryImports, createImport, uploadPart, finalizeImport, importStatus, activeImport, abortImport, abortAbandonedImport } from './import.mjs';
 import { erasureStatements, redactionStatements, invalidateTransfersStatements } from './journal.mjs';
+export { editionSchemaIdentity } from './edition-schema.mjs';
 export { archiveLines } from './lines.mjs';
 export { excludedTables, excludedTable } from './catalogue.mjs';
 export { readArchive, makePart, MAX_LINE_BYTES, MAX_PART_BYTES } from './format.mjs';
@@ -15,7 +16,9 @@ export { createPortabilityHandler } from './http.mjs';
 export async function createPortability({db,buckets={},policy:input,migrations,migrationHistory,onExport,migrationRoot}) {
   insist(onExport===undefined || typeof onExport==='function','invalid_on_export');
   db=wireDatabase(db);
-  const config=policy(input);await ensureObjectInventory(db);await catalogue(db,config);
+  const config=policy(input);
+  await ensureObjectInventory(db);
+  const {schemaGuards}=await catalogue(db,config);
   for(const name of Object.keys(config.buckets))insist(buckets[name] && typeof buckets[name].get==='function','missing_bucket:'+name);
   await ensureImportLeases(db);
   const context={db,buckets,config,migrations,migrationHistory,onExport};
@@ -35,6 +38,8 @@ export async function createPortability({db,buckets={},policy:input,migrations,m
     imports,
     status:lookup,
     actor,
-    erasureStatements:(table,key)=>erasureStatements(db,table,key),redactionStatements:()=>redactionStatements(db),invalidateTransfersStatements:()=>invalidateTransfersStatements(db),
+    erasureStatements:(table,key)=>erasureStatements(db,table,key),
+    redactionStatements:async()=>[...schemaGuards,...await redactionStatements(db)],
+    invalidateTransfersStatements:async()=>[...schemaGuards,...await invalidateTransfersStatements(db)],
   };
 }

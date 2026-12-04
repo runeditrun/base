@@ -1,3 +1,4 @@
+import { checkAdditivePutback } from './fixtures/additive-putback.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, unlink } from 'node:fs/promises';
@@ -17,6 +18,7 @@ CREATE INDEX computed_entries_priority ON computed_entries(priority);`;
 // add tables, defaulted columns or indexes must not strand it. Any other schema
 // difference is still refused before anything is written.
 test('an archive made before later additive migrations restores into the upgraded installation, over rows the migrations seed; other differences are refused', { timeout: 15 * 60_000 }, async t => {
+ await checkAdditivePutback();
  await checkColumnCopyRestores(t);
  const seed = await portabilityFixture(t);
  const migration = name => join(seed.root, 'migrations/core', name);

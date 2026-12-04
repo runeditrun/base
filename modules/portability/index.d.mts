@@ -24,7 +24,10 @@ export interface Staged {
   db: D1Database; tables: Record<string,string>; manifest: Manifest;
   read(table:string): Promise<Record<string,unknown>[]>;
 }
+export function editionSchemaIdentity(db:D1Database):Promise<string>;
 export interface ArchivePolicy {
+  /** Reviewed live edition DDL, including tables excluded from the archive. */
+  editionSchema?: string;
   product: string; excludeTables?: string[]; includeTables?: string[]; derivedTables?: string[];
   secretColumns?: Record<string,string[]>; exportRow?: (table:string,row:Row)=>Row;
   /** Nonempty finite safe-value sets for writable non-key columns; requires importRow. */
