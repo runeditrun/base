@@ -80,6 +80,52 @@ committing. Stage file additions and removals for older source-check tools.
 After further seed-side edits, run `node scripts/edition-authoring/cli.mjs lock`
 again once the edits are complete.
 
+### Mount owner-mail proof in an existing Worker
+
+The foundation template and default seed already pass `mailProofDeployment: env`
+to the operator-auth instance serving `/auth/*`. A package pin move refreshes
+the recorded agent door. It can leave a Worker's edition-owned or copied auth
+dispatcher at its previous revision.
+
+For an edition with Base's `oa_` auth database and an older dispatcher, import
+the proof handler from the rer package containing this change. In
+`src/auth.server.ts`, supply the same effective auth config and ordinary mail
+transport the deployed edition uses. Mount it before the older auth dispatcher.
+
+```ts
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
+
+const ownerMail = createOwnerMailProofHandler((env: Bindings) => ({
+  db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
+// Inside the Worker request handler, with the effective runtime bindings
+const proof = await ownerMail(request, env)
+if (proof) return proof
+```
+
+On rer 0.2.190, the same route is already available through the public
+`createAuthHandler` and `createOperatorAuth` exports. For that pin, dispatch
+only `/auth/rer-mail-proof` to the packaged pair with the options above and
+the edition's trusted `clientIp` resolver. Cabin and Stump v0.1.5 can keep
+their own sign-in, role policy and mail selection with either integration.
+Rebuild the Worker and refresh the seed's source lock after editing its entry.
+
+Deploy supplies the fingerprint, release version and Worker version metadata.
+Smoke uses the deploying checkout's session secret. The proof uses the bound
+owner address and the sender's acceptance receipt. A production relay needs
+a verified owner mailbox or completed installation IdP claim. A plain owner
+bootstrap supplies neither. Editions adopting verified-mailbox persistence
+also need the matching verified sign-in writer and the additive
+`modules/operator-auth/accounts/schema/owner-mailboxes.sql` migration with an
+unused local number. Mounting the route alone needs no schema change.
+
+In a disposable Worker, run public `rer smoke --company-name NAME` against
+the built app. An explicit `MAIL_PROVIDER=none` reports owner mail as unrun.
+For an enabled sender, a loopback recorder must receive the owner test and
+return HTTP 202 with its Message-ID in `messageId`. Missing capability,
+unverified ownership or a missing acceptance ID must fail the check.
+
 ### Acquire Base source for refresh
 
 Without `--base`, the helper clones the declared Base source as a temporary bare

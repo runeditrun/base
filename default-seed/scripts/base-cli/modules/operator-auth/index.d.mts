@@ -283,6 +283,10 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
+/** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
+export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
+  Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
+): (request: Request, env: Env) => Promise<Response | null>;
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;
 export { createSignInHandler } from './signin/index.mjs';
 export type { SignInPageOptions } from './signin/index.mjs';

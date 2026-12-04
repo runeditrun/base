@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g36279b8c",
+  "cliVersion": "0.2.190-dev.gabbdeb2a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1739,7 +1739,7 @@
     },
     "cli/smoke-mail.mjs": {
       "source": "cli/smoke-mail.mjs",
-      "sha256": "14ef7def73aa11e0650af716f61fc4db539d4dbdc0fbfae5104be3ffd4de5678"
+      "sha256": "49647f510f94b1fbd378681be728421686b125d85ba9daa4839f925a84992765"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
@@ -5143,11 +5143,11 @@
     },
     "modules/operator-auth/index.d.mts": {
       "source": "modules/operator-auth/index.d.mts",
-      "sha256": "bcae840922d7f56badbae441da663140bb58478114a63f02c8242045a6b5ee30"
+      "sha256": "b67230183ad0476e1f9197278fde6858d758042f0d66f979c5f536038d5123cd"
     },
     "modules/operator-auth/index.mjs": {
       "source": "modules/operator-auth/index.mjs",
-      "sha256": "d788203c0e82f4d4e22df8884f592bc9134bdbedaee29bb416f7eee9fc82b0c1"
+      "sha256": "46c2efc749be8dddfbae845eb2a0e6e388c2d494283454be02d23346bf349992"
     },
     "modules/operator-auth/input.mjs": {
       "source": "modules/operator-auth/input.mjs",
@@ -5161,9 +5161,13 @@
       "source": "modules/operator-auth/loopback.mjs",
       "sha256": "13b32a076bce23a3124be1745202c18eda553f298fad3d9f5cb93ac61aee3115"
     },
+    "modules/operator-auth/mail-proof-route.mjs": {
+      "source": "modules/operator-auth/mail-proof-route.mjs",
+      "sha256": "a5db19841d0442c37ab120148bcf6a202ab58fbc55d4b4929d9add5ae5f7031c"
+    },
     "modules/operator-auth/mail-proof.mjs": {
       "source": "modules/operator-auth/mail-proof.mjs",
-      "sha256": "826fab48e86ad25cf736c81dbe3be7c965259229fc6e7f793ca5779b3d4a93e2"
+      "sha256": "501fa39169dc54993bfb19e0eeb3abd33340f0c2942cfb05680f21aa16f075b1"
     },
     "modules/operator-auth/owner-signin-grant.mjs": {
       "source": "modules/operator-auth/owner-signin-grant.mjs",
@@ -5191,7 +5195,7 @@
     },
     "modules/operator-auth/routes.mjs": {
       "source": "modules/operator-auth/routes.mjs",
-      "sha256": "93f5b7bcc732a0d68700590e8fdaa7506f761537c15bc876df3307bd66339313"
+      "sha256": "988dace83db1d469bd76ca7637934bf750133800560d9cc4033b39a6c33f5a5b"
     },
     "modules/operator-auth/scheduled/definition.mjs": {
       "source": "modules/operator-auth/scheduled/definition.mjs",
