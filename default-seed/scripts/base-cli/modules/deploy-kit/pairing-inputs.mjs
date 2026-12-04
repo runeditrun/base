@@ -23,7 +23,9 @@ export function importDoorValue(value) {
 }
 
 export function validateImportDoorDefaults(secrets, vars = {}) {
-  const door = secrets.find(({binding}) => binding === importDoor);
+  const declarations = secrets.filter(({binding}) => binding === importDoor);
+  if (declarations.length > 1) throw Object.assign(new Error(`${importDoor} may be declared only once in secrets.`), {code:'duplicate-import-door-binding'});
+  const [door] = declarations;
   for (const value of [door?.default, door?.publicDefault]) if (value !== undefined) importDoorValue(value);
   if (Object.hasOwn(vars, importDoor)) importDoorValue(vars[importDoor]);
 }

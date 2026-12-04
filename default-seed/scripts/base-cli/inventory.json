@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.gd00628cb",
+  "cliVersion": "0.2.190-dev.g23e3d8af",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "470a9fa6540dcbacc981e742582b57d8ac083fd7976222c543b11361876df48a"
+      "sha256": "0f2d88108eb190bbf6f2c7aa0a250d16eeb91dbe997e8aa7dc509daddd7fc0f9"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",
