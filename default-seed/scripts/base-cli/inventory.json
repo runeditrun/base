@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g44302f85",
+  "cliVersion": "0.2.190-dev.g2bd2e6ca",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -963,7 +963,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "22259604a9e474643224a41c6f686a368a510b1bc12bbe114be7c30b8475ad83"
+      "sha256": "1057e773ba6173954c2fc04590d93b2b6913db71b023a9feb19092cee7f9ba74"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -3171,7 +3171,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "a133a01698946b10ccfdc8df8750acd30a74e04d38271c1499d2372809632324"
+      "sha256": "48fb56a486add39d99ce5f22ec56e381c208dccfdeab2226952042ae44e62b17"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3192,6 +3192,10 @@
     "modules/deploy-kit/health.mjs": {
       "source": "modules/deploy-kit/health.mjs",
       "sha256": "4efab4990ddaa3d8a010ed184dbb26037ca88e2c5d65a7fa46d07e62377c0357"
+    },
+    "modules/deploy-kit/import-door-setting.mjs": {
+      "source": "modules/deploy-kit/import-door-setting.mjs",
+      "sha256": "132d14788cc137e1280d29123e1528e530b51534f9dfe7c449fcf611181a041b"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3267,7 +3271,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "98f73d102ad8db8c4b6ba22c819bfe6c59f9e0c36a68a3e3d43dbc487c5d0097"
+      "sha256": "8a13b26e8966bb4d7860e86d371a46338200360f003a0aafbd1c968afc41d91e"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3275,7 +3279,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "84a15eedf5bc01df4b2ad77d71e3df787cdf927a0b4de83f2c709dfc856f53a7"
+      "sha256": "4d6d0512a1cb8b14c2cdf59e562443b4339786c6a768f96dd746d92162403638"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",

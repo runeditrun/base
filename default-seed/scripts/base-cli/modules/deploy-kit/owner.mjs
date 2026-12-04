@@ -18,7 +18,7 @@ import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { pairingInputs } from './pairing-inputs.mjs';
+import { ownerPairingSettings, pairingInputs } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -212,7 +212,8 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
     // A required secret's `default` (a public neutral value, such as "[]") is written when the Worker holds none and none is supplied.
-    secrets:entries(declaration,'secrets').map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
+    secrets:entries(declaration,'secrets').filter(({binding}) => !ownerPairingSettings.includes(binding) || !Object.hasOwn(vars,binding))
+      .map(({verifyStandIn,...item}) => { assert(verifyStandIn === undefined || typeof verifyStandIn === 'string' && verifyStandIn.length > 0 && verifyStandIn.length <= 1024, 'invalid-verify-stand-in'); return Object.hasOwn(publicDefaults,item.binding) ? {...item,publicDefault:publicDefaults[item.binding]} : item; }),
     crons:[...(declaration.crons ?? [])],vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.

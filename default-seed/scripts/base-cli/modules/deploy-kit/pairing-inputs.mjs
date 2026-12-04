@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export const pairedBindings = Object.freeze([
   'RER_OWNER_CLAIM_ISSUER',
   'RER_OWNER_CLAIM_INSTALLATION_ID',
@@ -9,6 +11,9 @@ export const pairedBindings = Object.freeze([
 // The import door is an on/off switch, not trust: its value is shown, never masked.
 export const importDoor = 'RER_IMPORT_DOOR';
 export const ownerPairingSettings = Object.freeze([...pairedBindings, importDoor]);
+const savedImportDoor = new AsyncLocalStorage();
+export const withSavedImportDoor = (suppliedBySavedSettings, run) => savedImportDoor.run(suppliedBySavedSettings, run);
+export const importDoorFromSavedSettings = () => savedImportDoor.getStore() === true;
 
 const configured = (settings, name) => typeof settings?.[name] === 'string' && Boolean(settings[name].trim());
 const hasPairingTrust = settings => pairedBindings.some(name => configured(settings, name));
