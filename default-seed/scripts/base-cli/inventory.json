@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g6061d79b",
+  "cliVersion": "0.2.190-dev.gcb6e41c0",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3803,7 +3803,7 @@
     },
     "modules/import-kit/src/d1/preserved-reverse.ts": {
       "source": "modules/import-kit/src/d1/preserved-reverse.ts",
-      "sha256": "51276d8dd14440179d558baf84ea24d7c08280068797bf7a08421aee7725f86c"
+      "sha256": "84949df4e082c32d7b33acb7077b742be36449fed501649b074368e52f7c92c6"
     },
     "modules/import-kit/src/d1/provenance-set.ts": {
       "source": "modules/import-kit/src/d1/provenance-set.ts",
@@ -3891,7 +3891,7 @@
     },
     "modules/import-kit/src/d1/reversal-fence.ts": {
       "source": "modules/import-kit/src/d1/reversal-fence.ts",
-      "sha256": "fbc9dcde629b75cf19c14f9f97cb18a8c0f040417016170c5cc7cf3d161457d4"
+      "sha256": "38470ae07dba8496f8567043ac916efad5c2854da9ff2b85cfcb80bb1b4894c3"
     },
     "modules/import-kit/src/d1/reversal-journal.ts": {
       "source": "modules/import-kit/src/d1/reversal-journal.ts",
@@ -3899,7 +3899,7 @@
     },
     "modules/import-kit/src/d1/reverse.ts": {
       "source": "modules/import-kit/src/d1/reverse.ts",
-      "sha256": "83562029701f8cede3de139637d2985ece3535e1322105d542b2ae0f200de78a"
+      "sha256": "471db249af52f7b96f678e642f710b5a44e41f67dca3c299435c16dd724e9490"
     },
     "modules/import-kit/src/d1/reviewed-source.ts": {
       "source": "modules/import-kit/src/d1/reviewed-source.ts",
@@ -4039,7 +4039,7 @@
     },
     "modules/import-kit/src/d1/types.ts": {
       "source": "modules/import-kit/src/d1/types.ts",
-      "sha256": "421c0cfc5fd2704f0f3d537311a58aee5a526542d8112464afe2cf9602da63dd"
+      "sha256": "93f118e91c896450f1c6997c453c4b18db8b26f30c85abd2b8218644ed13fcc4"
     },
     "modules/import-kit/src/d1/undo-observations.ts": {
       "source": "modules/import-kit/src/d1/undo-observations.ts",
@@ -4079,7 +4079,7 @@
     },
     "modules/import-kit/src/door/README.md": {
       "source": "modules/import-kit/src/door/README.md",
-      "sha256": "972ebfee8e8d2042a0df0afd41fc36730f86d8ab8005ed993a5d1090a24bb173"
+      "sha256": "d05985ce80f3533cb3724350c00501f13c73eb7119f8561999f136274ae819e1"
     },
     "modules/import-kit/src/door/admission.ts": {
       "source": "modules/import-kit/src/door/admission.ts",
@@ -4091,7 +4091,7 @@
     },
     "modules/import-kit/src/door/authority.ts": {
       "source": "modules/import-kit/src/door/authority.ts",
-      "sha256": "2ea15a4ac60bbe8c400ba2474aeb0b6e394498d10fc199fbb21344acb2ccc001"
+      "sha256": "5b33317d8005fc4fa3fdb2ced9b19b31c31678b20886ee41a64c4e571f3fd737"
     },
     "modules/import-kit/src/door/failures.ts": {
       "source": "modules/import-kit/src/door/failures.ts",
@@ -4107,7 +4107,7 @@
     },
     "modules/import-kit/src/door/index.ts": {
       "source": "modules/import-kit/src/door/index.ts",
-      "sha256": "a6e4d2161d8ba26db634eaabc4c47bd20a3dc6bb24f8de31d4ff7038197b6f3e"
+      "sha256": "a7764bbd8110868d00015a105d578ed05605b1f5ef39d6c248bc0a51270c19c5"
     },
     "modules/import-kit/src/door/intake-policy.ts": {
       "source": "modules/import-kit/src/door/intake-policy.ts",
@@ -4139,7 +4139,7 @@
     },
     "modules/import-kit/src/door/jobs.ts": {
       "source": "modules/import-kit/src/door/jobs.ts",
-      "sha256": "a625f6a8d774331edabf6ab3d04b0a02821eba155a4a9edc86bb9bbf00f515a9"
+      "sha256": "d3cb2f1dd4c9f2a285619131ca0393c0d4b9f22805e5658d2d0bd6f6fdaa4729"
     },
     "modules/import-kit/src/door/limits.ts": {
       "source": "modules/import-kit/src/door/limits.ts",
@@ -4151,7 +4151,7 @@
     },
     "modules/import-kit/src/door/planning.ts": {
       "source": "modules/import-kit/src/door/planning.ts",
-      "sha256": "257a6128f00deb2722d01c9a1f628d5d845531befea83b6937cfaf39999208ce"
+      "sha256": "4ab70863ea5e374ed61c04102923e2d61a8d1d3de69dba4bcdc711fb5952269f"
     },
     "modules/import-kit/src/door/protocol.ts": {
       "source": "modules/import-kit/src/door/protocol.ts",
@@ -4163,23 +4163,31 @@
     },
     "modules/import-kit/src/door/record-chain.ts": {
       "source": "modules/import-kit/src/door/record-chain.ts",
-      "sha256": "8debf21b2faffb1dd13f96a00f13399d6f17e147bcbb9f26183994134b8a11b1"
+      "sha256": "74af15368703a77b88cb0a53f17d80f6ff47084d380bd3b60fb3151e84160309"
     },
     "modules/import-kit/src/door/record-custody.ts": {
       "source": "modules/import-kit/src/door/record-custody.ts",
-      "sha256": "73405f5dab80a629b34a6364681589c26ea8baff57af73b2d7d919e448de20ff"
+      "sha256": "10d10a8dbab51553273d3cc636f7f47ee157cc9a79e9216e643f3bba29475976"
     },
     "modules/import-kit/src/door/record-head.ts": {
       "source": "modules/import-kit/src/door/record-head.ts",
-      "sha256": "536f0cb3551128bec16ea9cb9f1942f00e012c14398b129b05fa865876ff5731"
+      "sha256": "55b53cbf88d1ea6ea4b31a24cfab23342f787bbfff52789c5767f1ca9a020ee7"
     },
     "modules/import-kit/src/door/record-reads.ts": {
       "source": "modules/import-kit/src/door/record-reads.ts",
-      "sha256": "e3f8d653862b326dd0642f9df6551236d47ae0c416be9331ffd385e15b7c7dfa"
+      "sha256": "e2c7fd1bf1ab3726e1960b64cd7822bc89131154989bd533e024e8a7ce321eda"
     },
     "modules/import-kit/src/door/record-schema.ts": {
       "source": "modules/import-kit/src/door/record-schema.ts",
-      "sha256": "30ca21de5ac9741a444d331e354c70603519e589a00f91d3e4cfcd8e72fbfdb6"
+      "sha256": "ec31530084550644a78f2d7bf47a8aa69a045d9d122330ab016308be3504da3a"
+    },
+    "modules/import-kit/src/door/record-seal-schema.ts": {
+      "source": "modules/import-kit/src/door/record-seal-schema.ts",
+      "sha256": "ebbef4c56b86df35d49d17369764e83ddc259cbd602d1dd5fcedb372278fdcd2"
+    },
+    "modules/import-kit/src/door/record-seals.ts": {
+      "source": "modules/import-kit/src/door/record-seals.ts",
+      "sha256": "b6df2e6999ed7d5bac7ba423a8c219f6a7c6b9033774b849f1114f4e2dede475"
     },
     "modules/import-kit/src/door/record-verification.ts": {
       "source": "modules/import-kit/src/door/record-verification.ts",
@@ -4187,11 +4195,11 @@
     },
     "modules/import-kit/src/door/record-view.ts": {
       "source": "modules/import-kit/src/door/record-view.ts",
-      "sha256": "7ef81b1a8f0aabec596f6554de2cbc80b251fc202770932bfd6c894b6a4ad913"
+      "sha256": "ff2b18d94b9a815781d27e283b4476ed30556c6350022e50287f3f660c4e7314"
     },
     "modules/import-kit/src/door/record-writes.ts": {
       "source": "modules/import-kit/src/door/record-writes.ts",
-      "sha256": "eb562d605b50a072dff1221efdee786d551257d0d7233d50243fdfc2267d5a4c"
+      "sha256": "23f65b6741a09dd77e69635a519f09f553f932bb4da611c8e412c6c1271c5808"
     },
     "modules/import-kit/src/door/refusals.ts": {
       "source": "modules/import-kit/src/door/refusals.ts",
@@ -4203,7 +4211,7 @@
     },
     "modules/import-kit/src/door/store.ts": {
       "source": "modules/import-kit/src/door/store.ts",
-      "sha256": "7b33024859a9b2648a3df5041d3ca1ef2b6b99c91647191d3aae56fb0a53bde2"
+      "sha256": "f50e263459a5c2aabd7a9c135ff7f0ae77b2d87a7c03d55ed78a2317003c31f9"
     },
     "modules/import-kit/src/door/types.ts": {
       "source": "modules/import-kit/src/door/types.ts",
