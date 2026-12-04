@@ -60,6 +60,7 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
    const handled = handleMcp?.(rpc);
+   if (handled?.httpError) return json(handled.httpError.status, handled.httpError.body);
    if (handled) return json(200, { jsonrpc: '2.0', id: rpc.id, ...handled });
    const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
    return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });

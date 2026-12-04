@@ -165,5 +165,41 @@ export async function pairedAppMcpChecks(t, { cwd, env, entry, stateDir, busines
   assert.equal(accesses.at(-1).installation_id, installation);
   await retry.close();
  }
+ await installationDiagnosticChecks(business, start);
  assert.deepEqual((await readdir(stateDir, { recursive: true })).sort(), filesBefore, 'paired app MCP adds no credential files');
+}
+
+async function installationDiagnosticChecks(business, start) {
+ const row = { id: installation, business_id: 'biz_1', settings_json: '{}' };
+ const status = (fields, result = {}) => ({ result: { structuredContent: { installation: { ...row, ...fields } }, ...result } });
+ const detail = `private fixture detail ${business.credential}`;
+ const pairedSettings = JSON.stringify({ business: { target: seed } });
+ const cases = [
+  ['unpaired', status({})],
+  ['RPC refusal', { error: { code: -32000, message: detail } }],
+  ['tool refusal', status({ settings_json: pairedSettings }, { isError: true, content: [{ type: 'text', text: detail }] })],
+  ['HTTP refusal', { httpError: { status: 403, body: { error: detail } } }],
+  ['other Business', status({ business_id: 'biz_2', settings_json: pairedSettings })],
+  ['other installation', status({ id: 'other-installation', settings_json: pairedSettings })],
+ ];
+ for (const [scenario, reply] of cases) {
+  const requests = [];
+  business.setMcpHandler(({ params }) => { requests.push(params); return reply; });
+  const bridge = start(installation);
+  const rpc = await bridge.rpc('initialize');
+  const stderr = await bridge.close();
+  const output = JSON.stringify(rpc) + stderr;
+  assert.ok(!output.includes('private fixture detail') && !output.includes(business.credential), scenario);
+  assert.equal(rpc.error.code, -32000, scenario);
+  assert.equal(stderr, rpc.error.message + '\n', scenario);
+  if (scenario === 'unpaired') {
+   assert.match(stderr, /seed_token_unavailable/);
+   assert.match(stderr, /call installations\.list.*installation_id.*app ID.*call app\.pair.*deploy.*trust configuration.*call app\.verify_owner/i);
+   assert.ok(stderr.includes(installation));
+  } else {
+   assert.match(stderr, /installation\.status.*check.*access/i, scenario);
+   assert.doesNotMatch(stderr, /seed_token_unavailable|app\.pair/, scenario);
+  }
+  assert.deepEqual(requests, [{ name: 'installation.status', arguments: { installation_id: installation } }], scenario);
+ }
 }
