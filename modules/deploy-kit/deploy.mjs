@@ -9,7 +9,8 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership } from './res
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
 import { renderConfig, bindingsFor, verifyBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
+import { omittedPairingBindings } from './pairing-inputs.mjs';
+import { importDoorMatches, retainImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
@@ -24,13 +25,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
-  // The installed import-door switch is independent of a trust replacement.
-  // Legacy secret switches are inherited by the upload, while plain switches
-  // need to be carried as variables to keep the same setting on a retry.
-  const heldDoor = existing?.settings.bindings.find(({name,type}) => name === importDoor && type === 'plain_text');
-  if (typeof heldDoor?.text === 'string' && !Object.hasOwn(plan.vars ?? {},importDoor) && !plan.secrets.some(({binding}) => binding === importDoor)) {
-    plan = validatePlan({...plan,vars:{...plan.vars,[importDoor]:heldDoor.text}});
-  }
+  plan = await retainImportDoor(api,plan,existing,pendingUpload);
   // An ordinary upgrade must not publish code or apply migrations before
   // detecting schedules outside this plan. Check again at trigger reconciliation.
   if (existing) await checkCronOwnership(api,plan);
@@ -48,7 +43,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const limitsMatch = Object.entries(plan.limits ?? {}).every(([key,value]) => existing?.settings.limits?.[key] === value);
   const priorBindings = (existing?.settings.bindings ?? []).map(({name}) => name);
   const removesOldPairing = omittedPairingBindings(plan.vars,[...priorBindings,...secrets.names]).length > 0;
-  const unchanged = priorFingerprint === fingerprint && limitsMatch && secrets.missing.length === 0 && !removesOldPairing && !migration && !(uploadWithoutReceipt && !authenticated);
+  const doorMatches = importDoorMatches(plan,existing);
+  const unchanged = priorFingerprint === fingerprint && limitsMatch && doorMatches && secrets.missing.length === 0 && !removesOldPairing && !migration && !(uploadWithoutReceipt && !authenticated);
   if (repeatOnly) assert(unchanged && previousReceipt?.fingerprint === fingerprint && previousReceipt?.provider?.versionId === existing?.versionId && previousReceipt?.provider?.etag === existing?.etag, 'repeat-deployment-drift');
   if (unchanged) {
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
@@ -69,7 +65,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   // Owner mode already authenticated this pending version against its saved
   // intent. Finish its routing/triggers/receipt instead of publishing it twice.
-  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && !removesOldPairing
+  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !removesOldPairing
     && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
     && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   let upload;
