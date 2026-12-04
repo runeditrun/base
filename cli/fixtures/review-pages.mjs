@@ -9,7 +9,7 @@ const page = (ids, next) => Response.json({ reviews: ids.map(id => ({ id })) }, 
 });
 
 async function checkContinuationProof(reviewPages) {
- const older = path(1);
+ const older = path(2);
  const rows = Array.from({ length: 200 }, (_, i) => ({ id: `older-${i}`, state: 'open' }));
  const denied = () => Response.json({ code: 'unauthenticated' }, { status: 401 });
  async function run({ unsigned = denied, replay = () => Response.json({ reviews: rows }) } = {}) {
@@ -19,7 +19,7 @@ async function checkContinuationProof(reviewPages) {
    personRequest(requestPath) {
     signedPaths.push(requestPath);
     if (requestPath === reviews) return page(['newest'], 201);
-    if (requestPath === path(201)) return page([], 1);
+    if (requestPath === path(201)) return page([], 2);
     assert.equal(requestPath, older);
     if (readOlder) return replay();
     readOlder = true;
@@ -43,6 +43,7 @@ async function checkContinuationProof(reviewPages) {
  const unstable = ['BASE-AGENT-009.4.review-page-replay.2'];
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.with(0, { ...rows[0], state: 'flagged' }) }) }), unstable);
  assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows.toReversed() }) }), unstable);
+ assert.deepEqual(await run({ replay: () => Response.json({ reviews: rows }, { headers: { Link: `<${path(1)}>; rel="next"` } }) }), unstable);
 }
 
 export async function checkExportedReviewPages(root) {
@@ -79,4 +80,11 @@ export async function checkExportedReviewPages(root) {
   return page([], 101 - requests++);
  } }), /Review pagination exceeded 100 pages/);
  assert.equal(requests, 100);
+}
+
+// After building default-seed, run the four public verifier journeys with
+// node --experimental-test-module-mocks cli/fixtures/review-pages.mjs
+if (process.argv[1] === import.meta.filename) {
+ const { checkReviewConformance } = await import('./review-conformance.mjs');
+ await checkReviewConformance(new URL('../../default-seed/', import.meta.url));
 }
