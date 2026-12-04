@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.191
+
+- Editions with an older auth dispatcher can mount the shared owner-mail proof route while keeping their existing sign-in routes.
+- `rer smoke` reports explicit mail-off separately from a configured sender whose owner-mail proof is unavailable.
+
 ## 0.2.190
 
 - Owner deploys carry supplied Business pairing and import-door settings from
