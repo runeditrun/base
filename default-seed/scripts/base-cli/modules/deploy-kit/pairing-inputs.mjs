@@ -18,15 +18,24 @@ export const importDoorSource = Symbol.for('runeditrun.deploy.import-door-source
 export const withSavedImportDoor = (suppliedBySavedSettings, run) => savedImportDoor.run(suppliedBySavedSettings, run);
 
 export function importDoorValue(value) {
-  if (value !== 'on' && value !== 'off') throw new Error(`${importDoor} must be on or off.`);
+  if (value !== 'on' && value !== 'off') throw Object.assign(new Error(`${importDoor} must be on or off.`), {code:'invalid-import-door-value'});
   return value;
+}
+
+export function validateImportDoorDefaults(secrets, vars = {}) {
+  const door = secrets.find(({binding}) => binding === importDoor);
+  for (const value of [door?.default, door?.publicDefault]) if (value !== undefined) importDoorValue(value);
+  if (Object.hasOwn(vars, importDoor)) importDoorValue(vars[importDoor]);
 }
 
 export function ownerPairingInputs(env, secrets) {
   const vars = pairingInputs(env);
   const alias = secrets.find(({binding,environment}) => binding === importDoor && environment !== importDoor)?.environment;
   const savedDoor = savedImportDoor.getStore() === true;
-  if (Object.hasOwn(vars, importDoor) && !savedDoor) return {vars, doorSource:'explicit'};
+  if (Object.hasOwn(vars, importDoor)) {
+    importDoorValue(vars[importDoor]);
+    if (!savedDoor) return {vars, doorSource:'explicit'};
+  }
   if (alias && configured(env, alias)) return {vars:{...vars,[importDoor]:importDoorValue(env[alias])}, doorSource:'explicit'};
   return {vars, doorSource:'default'};
 }

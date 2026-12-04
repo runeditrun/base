@@ -20,10 +20,7 @@ async function interruptedDoor(api, worker, existing, pending, receipt) {
  * An existing switch is independent of replacement of the signing trust. */
 export async function retainImportDoor(api, plan, existing, pending, receipt) {
   const vars = {...plan.vars};
-  if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') {
-    importDoorValue(vars[importDoor]);
-    return plan;
-  }
+  if (Object.hasOwn(vars,importDoor) && plan[importDoorSource] !== 'default') return plan;
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
   const liveOff = live?.type === 'plain_text' && live.text === 'off';

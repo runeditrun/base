@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.190-dev.g437f7048",
+  "cliVersion": "0.2.190-dev.gd00628cb",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3195,7 +3195,7 @@
     },
     "modules/deploy-kit/import-door-setting.mjs": {
       "source": "modules/deploy-kit/import-door-setting.mjs",
-      "sha256": "88704472abdf0513eeae320a851bcbc2078cc4735e86d8cc819ec24997338688"
+      "sha256": "a2e741d3dce7675613056fd5154982586849d9211e540c84f1fb6af85493f136"
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
@@ -3239,7 +3239,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "f994f258dc2fd8df8ad849eea62558a1f0415bed883b0de38e6797a682ccdcdf"
+      "sha256": "9460fcf6106be95005a3638af008e04d72d7c60a2f63f29c9267a2b431f97deb"
     },
     "modules/deploy-kit/owner-rekey.mjs": {
       "source": "modules/deploy-kit/owner-rekey.mjs",
@@ -3271,7 +3271,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "23677d02dafaeccc17ee3ff7539f6ea8767eda658b79eed668290e3fd960c85c"
+      "sha256": "6e08d82e3f6c1e701b86e16b87dce392d2866a9ec029d78de68811c6862130e3"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
-      "sha256": "e6308b435e60e69eacc1da2115b33a3835ea822118d48b767d2bd6e5b9d66250"
+      "sha256": "470a9fa6540dcbacc981e742582b57d8ac083fd7976222c543b11361876df48a"
     },
     "modules/deploy-kit/plan-refusal.mjs": {
       "source": "modules/deploy-kit/plan-refusal.mjs",
@@ -3387,7 +3387,7 @@
     },
     "modules/deploy-kit/validation.mjs": {
       "source": "modules/deploy-kit/validation.mjs",
-      "sha256": "9a9829e691666877acbe8784bbfdd70650b759ba289cda0034822db7d4a51291"
+      "sha256": "873ab28e959ce6a37b7c407716811f8e2a7792d3bc6657895e32243e955dc2cc"
     },
     "modules/deploy-kit/worker-limits.mjs": {
       "source": "modules/deploy-kit/worker-limits.mjs",
