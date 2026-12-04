@@ -23,7 +23,9 @@ export function kitContext(request: DoorRequest, snapshot: Pick<DoorSnapshot, 'k
     mappingVersion: snapshot.plan.mappingVersion,
     operationKey: 'door:' + snapshot.id,
     ...(grant.action === 'apply' ? {reviewedFingerprint: grant.fingerprint} : {}),
-    batchSize: 20, maxBatches: 1,
+    // Bound the extra custody reads of indexed replacements during apply.
+    // Existing clients collect undo in batches of up to 20 native effects.
+    batchSize: options.indexedLineage && grant.action === 'apply' ? 12 : 20, maxBatches: 1,
     storage: {database: options.database, targets: options.targets},
     authorization: {
       principalId: options.ownerPrincipalId,
