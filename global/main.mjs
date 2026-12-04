@@ -49,7 +49,7 @@ the current launcher reconciles schedules with the seed's build tools. Seed depl
                        check its commit against the catalogue and print the set-up questions ${rerInvocation()} setup asks.
   ${rerInvocation()} list [DIR]       The checkouts in DIR (default: here), newest first, with whether ${rerInvocation()} dev can
                        launch them, whether they are set up, and their running URL. --json for data.
-  ${rerInvocation()} join CODE        Connect this computer and start your Business agent.
+  ${rerInvocation()} join             Connect this computer using a code entered at the hidden prompt.
   ${rerInvocation()} business ...     Set up your business once and share its name, logo and brand colour
                        with apps that support Business. Start with ${rerInvocation()} business connect.
   ${rerInvocation()} companion ...    Pair this computer with a Run Edit Run app and run its change requests here

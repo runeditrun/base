@@ -1,7 +1,6 @@
 import { businessCommand } from './invocation.mjs';
 import { rerInvocation } from '../shared.mjs';
-import { Api } from './api.mjs';
-import { createCredentialStore } from './keychain.mjs';
+import { pairedApi, pairingStore } from './local-commands.mjs';
 import { credentialLocation } from './credential-file.mjs';
 import { deviceCredentialHandle, loadState } from './state.mjs';
 import { localCause } from './errors.mjs';
@@ -90,9 +89,9 @@ export async function refreshCheckout(checkout) {
   if (!await firstParty(checkout)) return;
   state = await loadState();
   if (!state?.origin || !state.businessId || !state.executorId || state.revoked) return;
-  const credential = await createCredentialStore().get(deviceCredentialHandle(state));
+  const credential = await pairingStore(state).get(deviceCredentialHandle(state));
   if (!credential) throw Error('credential unavailable');
-  await refreshCarry(new Api(state.origin, credential), state, { checkout });
+  await refreshCarry(pairedApi(state, credential), state, { checkout });
  } catch (error) { warning(state?.origin ?? 'the paired origin', error); }
 }
 

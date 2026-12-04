@@ -2,7 +2,7 @@ import { startCarryRefresh } from './carry.mjs';
 import { randomUUID } from 'node:crypto';
 import { access, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Api, pause } from './api.mjs';
+import { pause } from './api.mjs';
 import { paired, revokedByServer, revokedText } from './local-commands.mjs';
 import { nextQuestions, ownerLink, waitingFor, agentWaiting } from './questions.mjs';
 import { lockSupervisor, stateDirectory, saveState, loadState } from './state.mjs';
@@ -23,7 +23,7 @@ const checkIn = 25_000;
  * for, applies the owner's choices at every check-in, and removes run.lock on
  * every exit, including Ctrl-C, SIGTERM and a closed terminal (SIGHUP). */
 export async function run({ once = false } = {}) {
- const { state, credential } = await paired(), api = new Api(state.origin, credential), directory = stateDirectory();
+ const { state, api } = await paired(), directory = stateDirectory();
  const unlock = await lockSupervisor(), stop = new AbortController();
  // A terminal's Ctrl-C reaches npx and this process together, and npx then
  // forwards another SIGINT, which can arrive at any moment until this process
@@ -121,7 +121,7 @@ export async function run({ once = false } = {}) {
    if (once) return;
   } while (!stop.signal.aborted);
  } catch (error) {
-  if (state.joinService ? error.deviceUnauthorized : error.status === 401) {
+  if (error.deviceUnauthorized && !state.joinService) {
    const revoked = await revokedByServer(state);
    process.stderr.write(`Business pairing expired or was revoked, so this supervisor stopped. This computer was ${revokedText(revoked)}${serverSaid(error.reason)}\n`);
   } else if (!stop.signal.aborted) throw error;
