@@ -90,7 +90,7 @@ export async function localOperation(root, inheritedToken, { action, platform, p
 
 // Shared with hosted deploy state: the same dead-process takeover and exclusive
 // guard protect both operations without deleting a live writer's lock.
-export async function fileOperation(path, inheritedToken, onBusy, { record, signal, onStale } = {}) {
+export async function fileOperation(path, inheritedToken, onBusy, { record, signal, onStale, reclaimStale = true } = {}) {
   if (inheritedToken) {
     let owner
     try { owner = JSON.parse(await readFile(path, 'utf8')) } catch { /* Fixed diagnostic below. */ }
@@ -109,7 +109,7 @@ export async function fileOperation(path, inheritedToken, onBusy, { record, sign
       if (error.code !== 'EEXIST') throw error
       // A killed process cannot release its lock. Take over only when the
       // recorded process is gone; a half-written file gets a short grace.
-      const taken = mayTakeOver && await takeOver(path)
+      const taken = reclaimStale && mayTakeOver && await takeOver(path)
       if (taken) {
         mayTakeOver = false
         if (taken.stale) onStale?.(taken.stale)

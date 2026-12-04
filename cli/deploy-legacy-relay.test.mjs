@@ -85,16 +85,26 @@ async function checkCheckoutFiles(t, root) {
  declaration.secrets.push({ binding: 'SETUP_TOKEN', environment: 'SETUP_TOKEN' });
  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
  const setupManifest = JSON.parse(await readFile(new URL('../default-seed/rer-setup.json', import.meta.url), 'utf8'));
- setupManifest.fields.push({ name: 'WORKSPACE_LABEL', label: 'Workspace label', kind: 'text', required: true });
+ setupManifest.fields.push(
+  { name: 'WORKSPACE_LABEL', label: 'Workspace label', kind: 'text', required: true },
+  { name: 'WORKSPACE_REGION', label: 'Workspace region', kind: 'text', required: true });
+ const stored = join(root, 'workspace-settings.json');
+ await writeFile(stored, JSON.stringify({ WORKSPACE_REGION: 'North' }));
  await writeFile(join(root, 'rer-setup.json'), JSON.stringify(setupManifest));
  await writeFile(join(root, 'adapter.mjs'), `import { readFile, writeFile } from 'node:fs/promises';
+ const readAnswers = async path => {
+  try { return JSON.parse(await readFile(path, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+ };
+ const defaults = root => readAnswers(root + '/workspace-settings.json');
  export const commandAdapter = {
+  input: { defaults },
   product: 'Fixture', setup: { manifestFile: 'rer-setup.json' }, settings: [],
   run: (root, input) => writeFile(root + '/received-owner', input.OWNER_EMAIL),
-  mailOffSignIn: 'rer signin', deploySetupAnswers: ['WORKSPACE_LABEL'],
+  mailOffSignIn: 'rer signin', deploySetupAnswers: ['WORKSPACE_REGION', 'WORKSPACE_LABEL'],
   deploy: Object.assign(async ({ root }) => {
-   const saved = JSON.parse(await readFile(root + '/.seed/installer/setup-answers.json', 'utf8'));
-   return { dryRun: true, note: process.env.CHECKOUT_NOTE, workspace: saved.WORKSPACE_LABEL };
+   const saved = { ...await defaults(root), ...await readAnswers(root + '/.seed/installer/setup-answers.json') };
+   return { dryRun: true, note: process.env.CHECKOUT_NOTE, workspace: saved.WORKSPACE_LABEL, region: saved.WORKSPACE_REGION };
   }, { managesHostedOwner: true, declaration: 'deploy.json' })
  };`);
  const file = 'checkout-only.env';
@@ -104,7 +114,7 @@ async function checkCheckoutFiles(t, root) {
   const needsSetup = deploy(...flags);
   assert.equal(needsSetup.code, 3, needsSetup.output);
   assert.match(needsSetup.output, /rer generates SETUP_TOKEN.*You do not need to supply a value/);
-  assert.match(needsSetup.output, /saved setup answers for WORKSPACE_LABEL.*setup --answers FILE.*first/);
+  assert.match(needsSetup.output, /saved setup answers for WORKSPACE_LABEL\. Run .*setup --answers FILE.*first/);
  }
  await writeFile(answers, JSON.stringify({ OWNER_EMAIL: 'from-file@example.test', WORKSPACE_LABEL: 'Test workshop' }), { mode: 0o600 });
  const setup = () => run('setup', ...cwd, '--answers', answers, '--non-interactive', '--json');
@@ -131,6 +141,20 @@ async function checkCheckoutFiles(t, root) {
  assert.equal(good.code, 0, good.output);
  assert.match(good.output, /"note":"checkout-value"/);
  assert.match(good.output, /"workspace":"Test workshop"/);
+ // Older installations kept their choices in the seed's own settings.
+ await rm(join(root, '.seed/installer/setup-answers.json'));
+ const installed = { WORKSPACE_LABEL: 'Installed workshop', WORKSPACE_REGION: 'North' };
+ await writeFile(stored, JSON.stringify(installed));
+ for (const legacy of [dryRun(), deploy()]) {
+  assert.equal(legacy.code, 0, legacy.output);
+  assert.match(legacy.output, /"workspace":"Installed workshop"/);
+  assert.match(legacy.output, /"region":"North"/);
+ }
+ await writeFile(stored, JSON.stringify({ ...installed, WORKSPACE_REGION: ' ' }));
+ const incomplete = dryRun();
+ assert.equal(incomplete.code, 3, incomplete.output);
+ assert.match(incomplete.output, /saved setup answers for WORKSPACE_REGION\. Run/);
+ await writeFile(stored, JSON.stringify(installed));
  await writeFile(join(root, file), 'RER_DEMO=1\n');
  const localOnly = dryRun();
  assert.equal(localOnly.code, 2, localOnly.output);

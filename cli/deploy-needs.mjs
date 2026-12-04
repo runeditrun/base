@@ -1,3 +1,4 @@
+import { readRecordedOwnerState } from '../modules/deploy-kit/owner.mjs';
 import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
 import { ownerAnswerFields, ownerAnswerNeeds } from './deploy-owner-answers.mjs';
@@ -5,15 +6,14 @@ import { ownerAnswerFields, ownerAnswerNeeds } from './deploy-owner-answers.mjs'
 export const cloudflareCredentials = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'];
 const tokenPage = 'https://dash.cloudflare.com/profile/api-tokens';
 // The account permissions the deploy kit's requests need, by what the declaration uses.
-const permissions = [
- ['Workers Scripts: Edit', () => true],
- ['D1: Edit', declaration => declaration.d1?.length],
- ['Workers R2 Storage: Edit', declaration => declaration.r2?.length],
- ['Workers KV Storage: Edit', declaration => declaration.kv?.length],
- ['Queues: Edit', declaration => declaration.queues?.length],
- // rer makes the widget a seed's form declares (deploy-turnstile.mjs).
- ['Turnstile: Edit', declaration => declaration.turnstile],
-];
+const resourcePermissions = { d1: 'D1', r2: 'Workers R2 Storage', kv: 'Workers KV Storage', queues: 'Queues' };
+
+export async function removalPermissions(statePath) {
+ const { owned } = await readRecordedOwnerState(statePath);
+ return ['Workers Scripts: Read', ...Object.entries(resourcePermissions)
+  .filter(([kind]) => Object.keys(owned[kind]).length)
+  .map(([, label]) => label + ': Read')];
+}
 
 // A project may name its own deploy guide in deploy.json: an https page a stranger can open.
 export function deployGuide(declaration) {
@@ -26,7 +26,8 @@ export function deployGuide(declaration) {
 }
 
 /** The account permissions an API token needs to deploy this declaration (the run site's /docs/hosting lists the same). */
-export const deployPermissions = declaration => permissions.filter(([, used]) => used(declaration)).map(([name]) => name);
+export const deployPermissions = declaration => ['Workers Scripts: Edit', ...Object.entries(resourcePermissions)
+ .filter(([kind]) => declaration[kind]?.length).map(([, label]) => label + ': Edit'), ...(declaration.turnstile ? ['Turnstile: Edit'] : [])];
 
 // Where a person gets the Cloudflare values: the project's guide, else the token page and the permissions.
 function credentialHelp(declaration) {
@@ -35,11 +36,11 @@ function credentialHelp(declaration) {
  return [`Create an account API token at ${tokenPage} with these account permissions: ${deployPermissions(declaration).join(', ')}. Copy your account ID from the Cloudflare dashboard.`];
 }
 
-export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn, removalPreview = false } = {}) {
+export function missingCredentialsMessage(declaration, env, { dryRun = false, signIn, inventoryPermissions } = {}) {
  const absent = cloudflareCredentials.filter(name => !env[name]?.trim());
  return [...(dryRun ? ['Dry run cannot read the target secret bindings without Cloudflare credentials.'] : []),
-  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to ${removalPreview ? 'preview removal from your Cloudflare account. Nothing was changed.' : 'deploy to your Cloudflare account. Nothing was deployed.'}`,
-  ...credentialHelp(declaration),
+  `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to ${inventoryPermissions ? 'preview removal from your Cloudflare account. Nothing was changed.' : 'deploy to your Cloudflare account. Nothing was deployed.'}`,
+  ...(inventoryPermissions ? [`Create an account API token at ${tokenPage} with these inventory permissions: ${inventoryPermissions.join(', ')}.`] : credentialHelp(declaration)),
   'Set them in your environment or an owned 0600 --env-file, then run the same deploy command again.',
   ...(dryRun ? ['Needed for a real deploy (the dry run could not check the target):', ...neededForRealDeploy({declaration,env,signIn}).map(item => `  - ${item}`)] : [])].join('\n');
 }

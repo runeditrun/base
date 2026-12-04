@@ -60,19 +60,21 @@ async function queueConsumers(api, queue) {
   return consumers;
 }
 
-async function removalResources(api, worker, doomed) {
+async function removalResources(api, worker, workerPresent, doomed) {
   const resources = [];
-  if (worker) {
+  if (workerPresent) {
     resources.push({kind:'worker', name:worker});
     for (const {cron} of await workerSchedules(api, worker)) resources.push({kind:'cron', name:cron});
-    for (const row of await api.list('/workers/durable_objects/namespaces')) {
-      if (row.script !== worker) continue;
-      assert(hexId(row.id) && typeof row.class === 'string' && row.class, 'invalid-durable-object-identity');
-      resources.push({kind:'durable-object', name:row.class, id:row.id});
-    }
   }
-  for (const {kind, name, id} of doomed) {
-    resources.push({kind, name, ...(kind === 'r2' ? {} : {id})});
+  // Namespace listing is account-scoped and can outlive the script.
+  for (const row of await api.list('/workers/durable_objects/namespaces')) {
+    assert(typeof row?.script === 'string' && row.script.trim(), 'invalid-durable-object-identity');
+    if (row.script !== worker) continue;
+    assert(hexId(row.id) && typeof row.class === 'string' && row.class.trim(), 'invalid-durable-object-identity');
+    resources.push({kind:'durable-object', name:row.class, id:row.id, ...(!workerPresent ? {status:'residual'} : {})});
+  }
+  for (const {kind, name, id, entry} of doomed) {
+    resources.push({kind, name, ...(kind === 'r2' ? {} : {id}), ...(entry.status === 'pending' ? {status:'pending-create'} : {})});
     if (kind === 'queues') {
       for (const consumer of await queueConsumers(api, {id}))
         resources.push({kind:'queue-consumer', name, id:consumer.consumer_id});
@@ -92,17 +94,6 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       const save = async () => { if (!dryRun) await writeOwnerState(statePath, state); };
       if (await settlePendingSecret(api, target.worker, state, {preflight:true})) await save();
       const owned = KINDS.flatMap(kind => Object.entries(state.owned[kind]).map(([name, entry]) => ({kind, name, entry})));
-      if (!state.owned.worker && !owned.length) {
-        // An empty record (or one an earlier pass finished) never proves the names are free.
-        if (await workerSettings(api, target.worker) !== null) throw refuse('resource-name-collision', 'worker', target.worker);
-        for (const kind of KINDS) {
-          const expected = expectedResources[kind] ?? [];
-          const rows = expected.length ? await resourceKinds[kind].list(api) : [];
-          for (const name of expected) if (findResource(rows, kind, name)) throw refuse('unrecorded-resource', kind, name);
-        }
-        if (dryRun) return {resources:[]};
-        throw new Error('nothing-to-remove');
-      }
       // Preflight: provider reads only. Adopting a verified pending upload writes its ids to the record.
       let workerIdentity = null;
       if (await workerSettings(api, target.worker) !== null) {
@@ -128,8 +119,9 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
           doomed.push({kind, name, entry, id:resourceId(kind, row)});
         }
       }
+      if (dryRun) return {resources:await removalResources(api, target.worker, Boolean(workerIdentity), doomed)};
+      if (!state.owned.worker && !owned.length) throw new Error('nothing-to-remove');
       const worker = workerIdentity ? target.worker : null;
-      if (dryRun) return {resources:await removalResources(api, worker, doomed)};
       let preparationFailed = false;
       const checkIdentity = async ({signal: checkSignal = signal, retryingDelete = false} = {}) => {
         try { await recheckWorker(api, worker, workerIdentity, checkSignal); }
@@ -229,7 +221,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       error.removed = removed.filter(resource => !remaining.has(resource));
       throw error;
     }
-  });
+  }, {reclaimStale:!dryRun});
 }
 
 // Queue deletion and its account listing can settle separately. Finish the

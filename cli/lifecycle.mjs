@@ -1,3 +1,4 @@
+import { removalPreview } from './parse.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
@@ -52,6 +53,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  // rer dev is the real install unless --demo: a RER_DEMO the checkout's settings files hand Wrangler would lift the owner's fences.
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
+ const inventoryOnly = project.profile === 'first-party' && removalPreview(options);
  const cancellation = new AbortController(), signal = cancellation.signal;
  let termination, operation, store, temporary, proxy, answerInput, migrationFailure, selected, failed = false, installingFrozen = false;
  // Nested public commands stream into their caller's capture and keep their
@@ -65,7 +67,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  try {
   let input;
   if (project.profile === 'first-party') {
-   if (project.adapter?.setup) {
+   if (!inventoryOnly && project.adapter?.setup) {
     const { loadInstallerSeed } = await shared('setup-manifest.mjs');
     try { project.setupSeed = await loadInstallerSeed(project.root, project.adapter); }
     catch (error) { throw new RerError('invalid_setup_manifest', `The declared setup manifest or presentation is invalid. ${String(error.message).replace(/\.?$/, '.')} Correct or restore its sources before retrying.`, 2); }
@@ -79,7 +81,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    const { localOperation } = await shared('local/operation.mjs');
    stage('lock');
    // The run site reads no local state: it builds beside a running rer dev.
-   if (!options.site) try {
+   if (!options.site && !inventoryOnly) try {
     operation = await localOperation(project.root, process.env.RER_LOCAL_OPERATION, {
      action: options.verb, signal, progress: (text, details) => out.localOperationWait(text, details),
     });
@@ -109,7 +111,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   }
   const { createCommands } = await shared('commands.mjs');
   const { privateDirectory } = await shared('private-files.mjs');
-  const directory = project.profile === 'first-party' && options.verb !== 'doctor' ? await privateDirectory(project.root, capture) : (temporary = await mkdtemp(join(tmpdir(), 'rer-command-')));
+  const directory = !inventoryOnly && project.profile === 'first-party' && options.verb !== 'doctor' ? await privateDirectory(project.root, capture) : (temporary = await mkdtemp(join(tmpdir(), 'rer-command-')));
   const state = { logs: [] };
   const progress = text => { if (!installingFrozen || options.json) out.progress(text); };
   store = await createCommands(directory, state, { filterViteWarnings: options.verb === 'setup', filterArchiveReceipts: options.verb === 'export', terminal: options.verb === 'deploy' && options.dryRun ? withoutPnpmChatter(progress) : progress, onWaiting: options.json ? details => out.event('waiting', details) : undefined,
@@ -155,7 +157,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
-  await tools(project.root, store, signal);
+  if (!inventoryOnly) await tools(project.root, store, signal);
   // The run site: static pages built from edition identity, never the app build.
   if (options.site) return await (await import('./site.mjs')).siteCommand(project, options, store, signal, out);
   // The hosted demo: a native Worker Loader host on demo.<domain>.
@@ -193,7 +195,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   if (options.verb === 'deploy') {
    if (typeof adapter.deploy !== 'function') throw refuse('Owner-account deploy declaration is missing.');
    const link = async (origin, appSetupToken, signin, declaration, env) => linkDependencies({project, input:await deployDependencyInputs(project, answerInput, declaration, env), origin,store,signal,appSetupToken,signin});
-   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, brand, answerInput });
+   return await (await import('./deploy-command.mjs')).deployCommand({ adapter, root: project.root, options, store, signal, operationToken: operation?.token, localOnlyKeys: adapter.localOnlyKeys ?? [], checkBuild: () => refuseDevLayerOutput(project.root, adapter.devIdentity), setupManifest: project.setupManifest, setupSeed: project.setupSeed, linkDependencies: link, declarationPath: deployTarget?.path, brand, answerInput });
   }
   const devKey = adapter.devIdentity && options.verb === 'setup' ? await ensureDevKey(project.root) : null;
   if (devKey) store.addSecrets?.([devKey]);
