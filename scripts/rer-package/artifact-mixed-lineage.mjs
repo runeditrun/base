@@ -51,6 +51,17 @@ export async function mixedLineage(door,options,native) {
   const report=await call(indexed,'reconcile',{planId});
   assert.equal(report.ok,true);
   assert.deepEqual(report.sourceIds.map(r=>r.sourceId).sort(),ids);
+  if(planId===fourth) {
+   // A failure publishing the terminal head must also abort the native batch.
+   const nativeBefore=native.prepare('SELECT * FROM records ORDER BY id').all();
+   native.exec("CREATE TRIGGER reject_test_head BEFORE UPDATE OF head_id ON ik_door_namespaces WHEN OLD.head_id IS NOT NEW.head_id BEGIN SELECT RAISE(ABORT,'fixture'); END");
+   const failed=await call(indexed,'undo',input);
+   assert.equal(failed.status,409);
+   assert.deepEqual(heads(),before);
+   assert.deepEqual(native.prepare('SELECT * FROM records ORDER BY id').all(),nativeBefore);
+   assert.equal(native.prepare('SELECT state FROM ik_jobs WHERE operation_key=?').get('door:'+fourth).state,'undoing');
+   native.exec('DROP TRIGGER reject_test_head');
+  }
   assert.equal((await call(indexed,'undo',{planId})).job.state,'undone');
   assert.deepEqual({...native.prepare('SELECT head_id,record_head FROM ik_door_namespaces WHERE namespace=?').get(options.namespace)},
    {head_id:previous,record_head:previous});
