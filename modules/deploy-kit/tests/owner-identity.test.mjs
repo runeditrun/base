@@ -42,6 +42,10 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   const {args,state} = await setup(t,oldType === 'secret_text' ? legacy : declaration);
   const initialPlan = oldType === 'secret_text' ? args.plan : ownerPlan(args.target,declaration,args.artifact,{env:setting});
   await ownerDeploy({...args,env:setting,plan:initialPlan});
+  if (oldType === 'plain_text' && staleOn) {
+    state.version.resources.bindings = state.version.resources.bindings.filter(({name}) => name !== 'RER_IMPORT_DOOR');
+  }
+  const priorVersion = state.version.id;
 
   const next = change(args);
   const pairing = {RER_OWNER_CLAIM_INSTALLATION_ID:'replacement'};
@@ -64,6 +68,15 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   }};
   await assert.rejects(ownerDeploy({...deploy,api:staleUploader}),/fixture lost the upload response|binding-readback-mismatch/);
   assert.ok(JSON.parse(await readFile(args.statePath,'utf8')).pendingUpload);
+  if (oldType === 'plain_text' && staleOn) {
+    const writes = state.writes.length;
+    const missingHistory = {...args.api,async request(path, options) {
+      if (path.endsWith(`/versions/${priorVersion}`)) throw Object.assign(new Error('fixture missing prior version'),{status:404});
+      return args.api.request(path,options);
+    }};
+    await assert.rejects(ownerDeploy({...deploy,api:missingHistory}),/fixture missing prior version/);
+    assert.equal(state.writes.length,writes);
+  }
   const refusingRepair = {...args.api, async request(path, options) {
     if (options?.method === 'PUT' && path.endsWith('?bindings_inherit=strict')) throw new Error('fixture refused the first repair upload');
     return args.api.request(path,options);
@@ -72,6 +85,24 @@ async function recoverInterruptedPairing(t, oldType, staleOn) {
   assert.equal((await ownerDeploy(deploy)).receipt.changed,true);
   assert.deepEqual(state.settings.bindings.find(({name}) => name === 'RER_IMPORT_DOOR'),{type:'plain_text',name:'RER_IMPORT_DOOR',text:'off'});
   assert.equal((await ownerDeploy(deploy)).receipt.changed,false);
+}
+
+async function keepInterruptedDisable(t) {
+  const {args,state} = await setup(t);
+  const settings = value => ({RER_IMPORT_DOOR:value});
+  await ownerDeploy({...args,plan:ownerPlan(args.target,declaration,args.artifact,{env:settings('on')})});
+  const next = change(args);
+  const lostResponse = {...args.api,async request(path, options) {
+    const result = await args.api.request(path,options);
+    if (options?.method === 'PUT' && path.endsWith('?bindings_inherit=strict')) throw new Error('fixture lost the disable response');
+    return result;
+  }};
+  const liveDoor = () => state.settings.bindings.find(({name}) => name === 'RER_IMPORT_DOOR')?.text;
+  await assert.rejects(ownerDeploy({...next,api:lostResponse,plan:ownerPlan(args.target,declaration,next.artifact,{env:settings('off')})}),/fixture lost the disable response/);
+  assert.equal(JSON.parse(await readFile(args.statePath,'utf8')).receipt.config.vars.RER_IMPORT_DOOR,'on');
+  assert.equal(liveDoor(),'off');
+  await ownerDeploy(next);
+  assert.equal(liveDoor(),'off');
 }
 
 test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
@@ -129,6 +160,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   assert.ok(switchSetting('on'));
   await ownerDeploy(setPairing({...replacement,FIXTURE_IMPORT_DOOR:'off'},alias));
   assert.ok(switchSetting('off'),'an explicit environment alias can close the installed door');
+  assert.throws(() => setPairing({...replacement,FIXTURE_IMPORT_DOOR:'off '},alias),/RER_IMPORT_DOOR must be on or off/);
   assert.deepEqual(state.secrets,[{name:'OTHER_CREDENTIAL',value:previous.OTHER_CREDENTIAL}]);
   for (const [name,text] of Object.entries(replacement)) {
     assert.deepEqual(state.settings.bindings.find(binding => binding.name === name),{type:'plain_text',name,text});
@@ -154,6 +186,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   for (const oldType of ['secret_text','plain_text']) {
     for (const staleOn of [false,true]) await recoverInterruptedPairing(t,oldType,staleOn);
   }
+  await keepInterruptedDisable(t);
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {
