@@ -8,7 +8,7 @@ import { rows, aliases } from './agent-table.mjs';
 import { parseArguments, place, alias, missing, Usage } from './agent-args.mjs';
 import { plain, refusalText, clean } from './agent-output.mjs';
 import { waitFor, failedState, stateName, exitStillWaiting } from './agent-wait.mjs';
-import { agentUsage } from './agent-help.mjs';
+import { agentHelp, agentUsage } from './agent-help.mjs';
 import { refusalView, refusalData, toolRefusal, serverSaid } from './refusal.mjs';
 
 export const exitNotBuilt = 3;
@@ -117,6 +117,11 @@ function usage(text) { process.stderr.write(`${text}\n${agentUsage}`); return 2;
 export async function agentCommand(argv) {
  const [first, second, ...rest] = argv;
  if (first === 'mcp') return (await import('./mcp-bridge.mjs')).bridge();
+ if (first === 'app' && second === 'mcp') {
+  const options = (await import('./app-mcp.mjs')).appMcpOptions(rest);
+  if (!options) { process.stderr.write(agentHelp.appMcp); return 2; }
+  return (await import('./mcp-bridge.mjs')).bridge({ app: options });
+ }
  let row, tail = rest;
  if (first === 'tools') { row = { name: 'tools' }; tail = [second, ...rest].filter(item => item !== undefined); }
  else if (first === 'call') {
