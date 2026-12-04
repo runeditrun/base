@@ -1,8 +1,21 @@
+import { refuse } from '../../cli/errors.mjs';
+import { sameDeployment } from './owner.mjs';
 import { importDoor, importDoorSource, importDoorValue, ownerPairingSettings } from './pairing-inputs.mjs';
 import { assert, uuid, validatePlan } from './validation.mjs';
 
 const doorFrom = bindings => bindings?.find(({name}) => name === importDoor);
 const closedDoor = {type:'plain_text',text:'off'};
+
+function installedDoor(existing, receipt, live) {
+  const version = doorFrom(existing?.version.resources?.bindings);
+  const recorded = existing && receipt?.provider && sameDeployment(existing,receipt.provider)
+    ? receipt.config?.vars?.[importDoor] : undefined;
+  const receiptDoor = recorded === undefined ? undefined : {type:'plain_text',text:recorded};
+  const evidence = [live, version, receiptDoor];
+  const values = evidence.filter(Boolean).map(row => row.type === 'plain_text' ? importDoorValue(row.text) : row.type);
+  if (new Set(values).size > 1) throw refuse('Conflicting RER_IMPORT_DOOR evidence. Explicitly set RER_IMPORT_DOOR to on or off before deploying.');
+  return live ?? version ?? receiptDoor;
+}
 
 async function interruptedDoor(api, plan, existing, pending, receipt) {
   const versionId = receipt?.provider?.versionId ?? pending?.previous?.versionId;
@@ -35,7 +48,12 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
   const live = doorFrom(existing?.settings.bindings);
   // A successful disable may reach the Worker before its receipt is written.
   const liveOff = live?.type === 'plain_text' && live.text === 'off';
-  const held = liveOff ? live : await interruptedDoor(api, plan, existing, pending, receipt) ?? live;
+  let held;
+  if (pending && existing?.versionId !== receipt?.provider?.versionId) {
+    held = liveOff ? live : await interruptedDoor(api, plan, existing, pending, receipt);
+  }
+  const scopedReceipt = receipt?.accountId === api.accountId && receipt?.worker === plan.worker ? receipt : undefined;
+  held ??= installedDoor(existing, scopedReceipt, live);
   if (held?.type === 'secret_text' && held === live) {
     if (!Object.hasOwn(vars,importDoor)) return plan;
     delete vars[importDoor];
@@ -53,5 +71,6 @@ export async function retainImportDoor(api, plan, existing, pending, receipt) {
 export function importDoorMatches(plan, existing) {
   if (!Object.hasOwn(plan.vars ?? {},importDoor)) return true;
   const live = doorFrom(existing?.settings.bindings);
-  return live?.type === 'plain_text' && live.text === plan.vars[importDoor];
+  const version = doorFrom(existing?.version.resources?.bindings);
+  return [live, version].every(row => row?.type === 'plain_text' && row.text === plan.vars[importDoor]);
 }

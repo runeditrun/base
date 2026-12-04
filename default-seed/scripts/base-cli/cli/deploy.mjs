@@ -203,7 +203,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
-   deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
+   deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
@@ -216,7 +216,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
    const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'), declaration, env);
    const claimed = await claimHostedOwner({ hook: lifecycle.hooks?.owner, setupManifest, declaration, deployed: { ...deployed, propagation:deployed.propagation, liveSecrets, retiredSecrets, ownerClaim }, env, ...ownerInput, supplied, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
-    secret: (extra, values) => owner('secret', extra, values), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });
+    secret: (extra, values, options) => owner('secret', extra, values, options), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });
    // A seed that claims its owner its own way links with the token it was given.
    if (claimed === undefined) await linked(env[declared(claim?.tokenField ?? 'SETUP_TOKEN')?.environment]);
    step = 'verify hosted setup';

@@ -10,7 +10,7 @@ const activeOwner = `FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=
 
 // The currently claimed mailbox can change after bootstrap. Read only from the
 // recorded Worker's auth database; never mint a sign-in grant for preflight.
-function boundDatabases(state, live, planned) {
+export function boundDatabases(state, live, planned) {
   const held = new Set(Object.values(state.owned.d1).filter(row => row.status === 'created').map(row => row.id));
   const configured = state.receipt?.config;
   return (live?.version?.resources?.bindings ?? []).filter(row => row.type === 'd1' && held.has(row.id) &&

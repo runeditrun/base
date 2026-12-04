@@ -7,7 +7,18 @@ export const DOMAIN_MAIL_INPUT = 'MAIL_SEND_EMAIL';
 
 export function mailSetting(declaration, env, name) {
  const mapped = declaration.secrets?.find(item => item?.binding === name)?.environment;
- return env?.[mapped]?.trim() || env?.[name]?.trim();
+ return (mapped && env?.[mapped]?.trim()) || env?.[name]?.trim();
+}
+
+// Only a fresh domain answer or a deliberate provider switch replaces a pending grant.
+export function choosesMailProvider(declaration, env, provider = mailSetting(declaration, env, 'MAIL_PROVIDER')) {
+ if (env?.[DOMAIN_MAIL_INPUT] !== undefined) {
+  withDomainMailInput(declaration, env);
+  return true;
+ }
+ const account = declaration.secrets?.find(row => row.binding === 'MAIL_ACCOUNT_ID');
+ return provider === 'none' || !declaration.send_email && (['rer','sendgrid','resend'].includes(provider) ||
+  provider === 'cloudflare' && Boolean(account && env?.[account.environment]?.trim()));
 }
 
 // Once a domain answer is resolved its two public bindings leave the secret list.
@@ -46,12 +57,14 @@ export function checkDomainMailReplacement(settings, declaration, env, automatic
  const live = settings.bindings?.find(item => item.type === 'send_email' && item.name === 'EMAIL');
  const confirmedConfig = pendingMail === undefined ? domainMailConfig(receipt?.config ?? {}) : pendingMail;
  const confirmed = confirmedConfig?.send_email[0];
+ if (live && ['MAIL_PROVIDER','MAIL_FROM'].some(name => !isDeepStrictEqual(
+  settings.bindings.filter(row => row.name === name),version?.resources?.bindings?.filter(row => row.name === name)))) throw uncertainMail();
  if (!isDeepStrictEqual(settings.bindings.filter(row => row.type === 'send_email'), version?.resources?.bindings?.filter(row => row.type === 'send_email'))) {
   throw refuse('Worker settings and the active version disagree on EMAIL. Resolve the binding readback before granting new EMAIL sending authority.');
  }
  // The CLI may have read a receipt before another deploy obtained the lock.
  // Only an explicit declaration may narrow the grant of a later receipt.
- if ((restoredDomain || pendingMail !== undefined && !providerInput && !env[DOMAIN_MAIL_INPUT])
+ if ((restoredDomain || pendingMail !== undefined && (automaticMail || !choosesMailProvider(declaration, env, providerInput)))
      && !isDeepStrictEqual(domainMailConfig(declaration), confirmedConfig)) throw uncertainMail();
  const active = version?.resources?.bindings?.find(item => item.name === 'EMAIL' && item.type === 'send_email');
  const desired = declaration.send_email?.[0];
@@ -71,12 +84,8 @@ export function checkDomainMailReplacement(settings, declaration, env, automatic
   throw refuse('This deploy would grant new EMAIL sending authority. Supply the full current MAIL_SEND_EMAIL, MAIL_PROVIDER and MAIL_FROM answer to approve the grant. Nothing was uploaded.');
  }
  if (!live && !active && !confirmed) return;
- const supplied = binding => {
-  const key = declaration.secrets?.find(item => item.binding === binding)?.environment;
-  return key && env[key]?.trim();
- };
  // The original answer already says cloudflare. Dropping just its binding does
  // not choose REST; an explicit REST account distinguishes that switch.
- if (!automaticMail && (['none', 'rer', 'sendgrid', 'resend'].includes(providerInput) || providerInput === 'cloudflare' && supplied('MAIL_ACCOUNT_ID'))) return;
+ if (!automaticMail && env[DOMAIN_MAIL_INPUT] === undefined && choosesMailProvider(declaration, env, providerInput)) return;
  throw refuse('This Worker already has an EMAIL binding. Supply MAIL_SEND_EMAIL, MAIL_PROVIDER and MAIL_FROM from the mail.domain answer to keep its restrictions, or explicitly select the replacement MAIL_PROVIDER. Nothing was uploaded.');
 }

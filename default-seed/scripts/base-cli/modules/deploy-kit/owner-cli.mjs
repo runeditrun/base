@@ -15,12 +15,13 @@ import { packageBuild } from './prepare.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
-import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
-import { assertRecipientDeployment, directOwnerEmailField } from './owner-recipient.mjs';
+import { firstClaimMailbox } from './first-owner-claim.mjs';
+import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
@@ -30,7 +31,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
-import { checkDomainMailReplacement, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
+import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
 import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 
@@ -72,7 +73,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, deployPreflight = false, inspectMailbox = false, automaticMail = false, ownerEmailField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, checkMail = false, deployPreflight = false, inspectMailbox = false, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -109,7 +110,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   let restoredDomain = false;
   let publicOff = planMail && !automaticMail && providerInput === 'none';
   if (planMail) {
-    const recorded = await recordedDomainMail(root, values.environment, values.state, declaration, env, {offline:command === 'local-plan', fetch, signal});
+    const recorded = await recordedDomainMail(root, values.environment, values.state, declaration, env, {offline:command === 'local-plan', automaticMail, fetch, signal});
     declaration = recorded.declaration;
     restoredDomain = recorded.restoredDomain === true;
     publicOff ||= recorded.publicOff;
@@ -183,7 +184,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const state = await readOwnerState(statePath, target);
     if (checkMail && settings && (declaration.send_email || state.receipt?.config?.send_email || settings.bindings?.some(row => row.type === 'send_email'))) {
       const live = await activeWorker(api, target.worker);
-      const pendingMail = matchesPendingUpload(state.pendingUpload, live) ? confirmedPendingMail(state.pendingUpload, live) : undefined;
+      const pendingMail = !choosesMailProvider(declaration, env, providerInput) && matchesPendingUpload(state.pendingUpload, live) ? confirmedPendingMail(state.pendingUpload, live) : undefined;
       checkDomainMailReplacement(settings, declaration, env, false, {receipt:state.receipt, pendingMail, version:live?.version, providerInput});
     }
     const exists = settings !== null;
@@ -218,7 +219,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (undeclared.length) { const error = new Error('undeclared-secret'); error.resource = undeclared.map(binding => `secret:${binding}`).join(', '); throw error; }
     const changes = named.map(binding => ({binding, value:values.set === undefined ? undefined : env[declared.find(entry => entry?.binding === binding).environment], ...(values.unset !== undefined && Object.hasOwn(publicDefaults,binding) ? {publicDefault:publicDefaults[binding]} : {})}));
     if (values.set !== undefined) for (const {binding,value} of changes) assert(typeof value === 'string' && value.trim(),`missing-secret-${binding}`);
-    return {ok:true,...await ownerSecret({api,target,statePath,changes,automaticMail,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,automaticMail,renewFirstClaim,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.
   // A dry run only reads state: settling an interrupted change may write it.
@@ -232,6 +233,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assertSettledReceipt(current);
     const live = await activeWorker(api, target.worker);
     assert(live && sameDeployment(live, current.receipt.provider), 'owned-resource-replaced');
+    delete current.receipt.firstClaim;
     current.ownerClaim = { outcome: values.outcome };
     await writeOwnerState(statePath, current);
     return {ok:true, owner:values.outcome};
@@ -248,8 +250,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assertRecipientDeployment(state, live);
     const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
+    let ownerEmail;
+    if (inspectMailbox) {
+      ownerEmail = await claimedOwnerEmail(api,state,live);
+      if (!ownerEmail && deployPreflight && ownerEmailField) {
+        ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
+      }
+    }
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail:await claimedOwnerEmail(api,state,live)} : {}), liveSecrets:rows.map(row => row.name)};
+    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
   artifact ??= await ownerArtifact(root,values.product,signal);
   const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});
@@ -274,8 +283,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const declaredSecrets = retiredSecrets.length ? ownerPlan(target,declaration,artifact,planOptions).secrets : plan.secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
-  if (!state.receipt && !ownerEmailField && plan.send_email?.[0]?.allowed_destination_addresses) ownerEmailField = await directOwnerEmailField(root);
-  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  if ((!state.receipt || state.receipt.firstClaim) && !ownerEmailField && plan.send_email?.[0]?.allowed_destination_addresses) {
+    const fields = await directOwnerFields(root);
+    ownerEmailField = fields.email;
+    ownerTokenField = fields.token;
+  }
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
