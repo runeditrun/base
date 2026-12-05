@@ -31,7 +31,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await write('blocked')).result.isError, true)
  assert.equal((await local.db.prepare('SELECT version FROM test_records WHERE id=?').bind('standing-operation').first()).version, 2)
 
- const r = await runtime()
+ const r = await runtime({ localDiscoveryScope: 'records:write' })
  t.after(() => r.close())
  const listed = () => r.mcp('tools/list')
  const pull = async () => {
@@ -51,6 +51,10 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.deepEqual(bound.result.tools, [])
  assert.equal(await pull(), 200)
  await provePairedDelivery(t, r)
+ assert.equal((await r.adopt()).status, 200)
+ const businessReader = await r.token({ scope: 'records:read' })
+ const templates = await r.mcp('resources/templates/list', {}, { token: businessReader })
+ assert.deepEqual(templates.result.resourceTemplates, [{ uriTemplate: 'synthetic://record/{id}', name: 'Record' }])
  // An install with no settings row was never paired: a missing row is a stopped Business, not a running one.
  // The token also loses its subject mapping (owner_id lives in that row); the signed relay pull proves the stop reader.
  await r.db.prepare('DELETE FROM bs_settings').run()

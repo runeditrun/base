@@ -8,7 +8,7 @@ import { signJws } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 
 test('the installing agent grants itself a declared job under install authority; the owner lists and revokes it', async t => {
-  const r = await runtime({ installer: true, paired: false })
+  const r = await runtime({ installer: true, paired: false, localDiscoveryScope: 'records:write' })
   t.after(() => r.close())
   const path = '/api/rer/agent-grants', aud = `${r.c.origin}${path}`
   const claims = (overrides: Record<string, unknown> = {}) => {
@@ -57,6 +57,9 @@ test('the installing agent grants itself a declared job under install authority;
 
   // A read-only job grant cannot write.
   const reader = (await mint(await request(claims({ job: 'records-read', scope: 'records:read', agent: { id: 'company-reader', name: 'Company reader' } })))).body.grant
+  const templates = async (token: string) => (await r.mcp('resources/templates/list', {}, { token })).result.resourceTemplates
+  assert.deepEqual(await templates(reader.token), [])
+  assert.deepEqual(await templates(grant.token), [{ uriTemplate: 'synthetic://record/{id}', name: 'Record' }])
   const refused = await call(reader.token, 'records.write', { id: 'installer-record', value: 'wider', idempotency_key: 'reader-1' })
   assert.equal(refused.status, 403)
 
