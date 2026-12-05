@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.201-dev.g78cd95c6",
+  "cliVersion": "0.2.202-dev.gb9eb5446",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -899,7 +899,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "e065cbdef27ce9af666ba54289848b48cc60beab51db765b2f77c95c1b95b995"
+      "sha256": "1a3e0e5fe5eeaa0f5b9b949107955a14e734d0779187aca7df309aab41a8fa79"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -984,6 +984,14 @@
     "cli/deploy-entry.mjs": {
       "source": "cli/deploy-entry.mjs",
       "sha256": "a911ffa6009d9119d29935fb3eae1d9744cbb496c017ce312416e5802118c913"
+    },
+    "cli/deploy-expect.mjs": {
+      "source": "cli/deploy-expect.mjs",
+      "sha256": "69bd27a3c8c42510bbf66d5a1486d7d8a2371eb59277f3ddab8f1f6129bffcfc"
+    },
+    "cli/deploy-expected.mjs": {
+      "source": "cli/deploy-expected.mjs",
+      "sha256": "47b61e65d8528d6c75f1e54da8d6cf0b8397d7f836afc49041342a8ea6ebf93f"
     },
     "cli/deploy-hook-record.mjs": {
       "source": "cli/deploy-hook-record.mjs",
@@ -1263,11 +1271,15 @@
     },
     "cli/isolated-deploy-controller.mjs": {
       "source": "cli/isolated-deploy-controller.mjs",
-      "sha256": "f2acc79c7edec5ac1bb88401c0f83c58de22d3fab0920c96823fc08211bc766e"
+      "sha256": "b8f0ef0653d23ec9e2731ecd9a7c9aa7282f0573703f0eaec6588762f5ed80da"
+    },
+    "cli/isolated-deploy-installation.mjs": {
+      "source": "cli/isolated-deploy-installation.mjs",
+      "sha256": "7a39c06899510eaf2dc95e865b8d52653547a8a5316c20c1fcb02d0e1ca9b8d4"
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
-      "sha256": "e8e82ced8337eca1be2139a096fc82939b9db5cf2e3e0cac1045561cf86df491"
+      "sha256": "cbe18301e6d5f7c88d7b7284bf50606d07b2e348c7779e18e5859af6784a0aaa"
     },
     "cli/isolated-hook-owner.mjs": {
       "source": "cli/isolated-hook-owner.mjs",
@@ -1407,7 +1419,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "2b2ab1062849de79fc33d343c95636a4ebd99d77987895e4f59a506b2aa62840"
+      "sha256": "f6bc9605f29836f3e942a36e2e9ce8590ab5118c119a7b9f725a80e173420726"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",

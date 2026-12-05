@@ -6,10 +6,14 @@ import { output } from './output.mjs';
 import { refuse, RerError } from './errors.mjs';
 
 // Read only caller input at the public entry, before checkout bootstrap, tool
-// selection, adapter discovery or any project-controlled code.
+// selection, adapter discovery or any project-controlled code. An expected-deploy
+// requirement or preparation never reaches the trusted path, which cannot honour it.
 export function requiresIsolation(argv, env = process.env) {
- return argv[0] === 'deploy' && (env.RER_DEPLOY_TRUST !== 'operator-trusted' || env.RER_DEPLOY_CONTROL !== undefined);
+ return argv[0] === 'deploy' && (env.RER_DEPLOY_TRUST !== 'operator-trusted' || env.RER_DEPLOY_CONTROL !== undefined
+  || env.RER_DEPLOY_EXPECTED !== undefined || argv.includes('--expect-release'));
 }
+
+const expectFlags = new Set(['--expect-release','--anchors','--anchors-environment','--cwd','--environment','--env-file','--non-interactive','--json']);
 
 async function sourceDirectory(options) {
  const requested = await realpath(options.cwd);
@@ -33,6 +37,11 @@ export async function isolatedDeploy(argv) {
   }
   if (options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey)
    throw refuse('Isolated deploy cannot change secrets or reopen installation keys. Use the deploying checkout only if you trust its code and installed dependencies. For that invocation, unset RER_DEPLOY_CONTROL and set RER_DEPLOY_TRUST=operator-trusted.');
+  const requireExpected = process.env.RER_DEPLOY_EXPECTED !== undefined;
+  if (requireExpected && process.env.RER_DEPLOY_EXPECTED !== 'required')
+   throw refuse('RER_DEPLOY_EXPECTED accepts only required. Unset it to deploy without an operator-approved expected build.');
+  if ((requireExpected || options.expectRelease) && process.env.RER_DEPLOY_TRUST === 'operator-trusted')
+   throw refuse('An expected deploy binds only isolated deploy. Unset RER_DEPLOY_TRUST and set RER_DEPLOY_CONTROL. Nothing was built or uploaded.');
   if (process.env.RER_DEPLOY_TRUST && process.env.RER_DEPLOY_TRUST !== 'isolated')
    throw refuse('Choose one operator deploy trust level. Use RER_DEPLOY_CONTROL for isolated deploy and unset RER_DEPLOY_TRUST.');
   const control = process.env.RER_DEPLOY_CONTROL;
@@ -49,6 +58,17 @@ export async function isolatedDeploy(argv) {
   const interrupt = () => cancellation.abort(new Error('Isolated deploy interrupted.'));
   process.once('SIGTERM', interrupt); process.once('SIGINT', interrupt);
   try {
+   if (options.expectRelease) {
+    if ([...options.supplied].some(flag => !expectFlags.has(flag)) || !options.anchors)
+     throw refuse('--expect-release takes --anchors, optional --anchors-environment test, and the deploy\'s --cwd, --environment and --env-file. Nothing was built or written.');
+    const { expectDeploy } = await import('./deploy-expect.mjs');
+    const { isolatedRevision } = await import('./isolated-revision.mjs');
+    const { isolatedBuild } = await import('./isolated-build.mjs');
+    const source = await isolatedRevision(root);
+    out.result(true, 0, await expectDeploy({checkout, controlRoot, source, options, out,
+     build: inputs => isolatedBuild({root,sourceSha:source.sha,inputs:{...inputs,dryRun:false},signal:cancellation.signal})}));
+    return 0;
+   }
    if (options.site) {
     const { isolatedSiteDeploy } = await import('./isolated-site-deploy.mjs');
     out.result(true, 0, await isolatedSiteDeploy({root,checkout,controlRoot,options,out,signal:cancellation.signal}));
@@ -58,7 +78,7 @@ export async function isolatedDeploy(argv) {
    const { isolatedRevision } = await import('./isolated-revision.mjs');
    const { isolatedBuild } = await import('./isolated-build.mjs');
    const source = options.remove ? undefined : await isolatedRevision(root);
-   const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,options,out,signal:cancellation.signal,
+   const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,options,out,signal:cancellation.signal,requireExpected,
     prepare: inputs => isolatedBuild({root,sourceSha:source.sha,inputs:{...inputs,dryRun:Boolean(options.dryRun)},signal:cancellation.signal})});
    out.result(true, 0, result);
    return 0;

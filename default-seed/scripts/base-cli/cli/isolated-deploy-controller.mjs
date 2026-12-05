@@ -1,14 +1,13 @@
-import { lstat } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { MAX_ARTIFACT, validateArtifact } from '../modules/deploy-kit/artifact.mjs';
 import { validateMigrations } from '../modules/deploy-kit/migrations.mjs';
 import { ownerResources } from '../modules/deploy-kit/owner.mjs';
 import { withPreparedOwnerArtifact } from '../modules/deploy-kit/owner-cli.mjs';
 import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
-import { protectedControl, externalInput, targetAuthority, checkRecordedTarget } from './isolated-deploy-controller-authority.mjs';
+import { protectedControl, externalInput, checkRecordedTarget } from './isolated-deploy-controller-authority.mjs';
 import { resolveTargetMail } from './isolated-deploy-controller-mail.mjs';
-import { readDeployDeclaration } from './deploy-declaration.mjs';
-import { brandingFile, deployBrandFiles, readDeployBrand } from './deploy-brand.mjs';
+import { approvedInstallation, installationPublicFiles } from './isolated-deploy-installation.mjs';
+import { checkExpectedProduct, checkExpectedPublicFiles, checkExpectedTarget, readExpectedDeploy } from './deploy-expected.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { cloudflareCredentials } from './deploy-needs.mjs';
 import { readDeployAnswers, answerValues } from './deploy-answers.mjs';
@@ -18,7 +17,7 @@ import { settingKinds } from './deploy-settings.mjs';
 import { refuse } from './errors.mjs';
 import { shared } from './shared.mjs';
 
-function verifyProduct(product, {declaration, sourceProject, project, worker, environment, mailProvider, source, owner, limits}) {
+function verifyProduct(product, {declaration, sourceProject, project, worker, environment, mailProvider, source, owner, limits, expected}) {
  const sourceDeclaration = {...declaration,project:sourceProject};
  if (!isDeepStrictEqual(product?.declaration, sourceDeclaration)) throw refuse('The prepared deployment declaration differs from the operator-approved deploy.json. Review the declaration and its binding mappings before uploading.');
  if (!isDeepStrictEqual(product.owner, owner)) throw refuse('The prepared owner bootstrap differs from the operator-approved claim path or return destination.');
@@ -32,12 +31,13 @@ function verifyProduct(product, {declaration, sourceProject, project, worker, en
  for (const database of resources.d1) validateMigrations(database.migrations);
  if (product.artifact.source.sha !== source?.sha || product.artifact.source.tree !== source?.tree) throw refuse('The prepared artifact does not identify the intended committed source and tree.');
  if (!isDeepStrictEqual(product.artifact.limits, limits)) throw refuse('The prepared Worker limits differ from the limits approved in target.json.');
+ if (expected) checkExpectedProduct(product, expected);
  return product.artifact;
 }
 
 const supported = new Set(['--cwd','--environment','--platform','--dry-run','--non-interactive','--owner-name','--answers','--env-file','--remove','--yes','--json']);
 
-export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,prepare,signal}) {
+export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,prepare,signal,requireExpected=false}) {
  const {control,source:checkout} = await protectedControl(root, controlRoot);
  const environment = options.environment ?? 'production';
  if ([...(options.supplied ?? [])].some(flag => !supported.has(flag)) || options.forwarded?.length || options.platform && options.platform !== 'workers' || options.remove && (!options.yes || options.dryRun))
@@ -45,14 +45,12 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
  const envFile = await externalInput(checkout, options.envFile);
  const answers = await externalInput(checkout, options.answers);
  options = {...options,envFile,answers,environment};
- const {value:declaration} = await readDeployDeclaration(control, 'deploy.json', {environment});
- const {loadInstallerSeed} = await shared('setup-manifest.mjs');
- const setupSeed = await loadInstallerSeed(control, {setup:{manifestFile:'rer-setup.json'},ownerBootstrap:true});
+ // Removal uploads nothing. Every other run reads the operator's expected deploy before any provider request.
+ const expected = options.remove ? undefined : await readExpectedDeploy(control, {required:requireExpected});
+ const {declaration,setupSeed,claim,target} = await approvedInstallation(control, environment);
  const setupManifest = setupSeed.manifest;
- const claim = setupManifest.steps.find(step => step.type === 'owner-claim');
- const target = await targetAuthority(control, declaration, environment, claim);
  const {localOnlyKeys} = target;
- if (localOnlyKeys.length) await readDeployDeclaration(control, 'deploy.json', {environment,localOnlyKeys});
+ if (expected) checkExpectedTarget(expected, {target, environment, source});
  const env = Object.fromEntries(cloudflareCredentials.filter(key => process.env[key] !== undefined).map(key => [key,process.env[key]]));
  const fileEnv = envFile ? await readDeployEnvFile(control,envFile,localOnlyKeys) : {};
  Object.assign(env,fileEnv);
@@ -79,18 +77,11 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
  const ownerInput = options.remove ? undefined : await deployOwnerInput({...project, options:{...options,dryRun:true}, signal, declaration, store, answerInput, env});
  const prepared = {...target, root:control, declaration, origin, env, ownerInput, checkMail};
  if (!options.remove) {
-  let brand;
-  if (envFile && await lstat(envFile + '.brand.json').then(() => true, error => { if (error.code !== 'ENOENT') throw error; return false; })) {
-   const path = await externalInput(checkout, envFile + '.brand.json');
-   const status = await lstat(path);
-   if (!status.isFile() || status.nlink !== 1 || status.uid !== process.getuid() || status.mode & 0o022) throw refuse('Use an operator-owned deployment brand file without links or other writers.');
-   brand = await readDeployBrand(control, envFile);
-  }
-  const publicFiles = {...answerInput?.files,...await deployBrandFiles(control,brand,answerInput?.files[brandingFile])};
-  if (Object.keys(publicFiles).some(path => ![brandingFile,'src/first-run.json'].includes(path))) throw refuse('Isolated brand preparation supports only declarative branding and first-run JSON.');
+  const publicFiles = await installationPublicFiles({checkout, control, envFile, answerFiles:answerInput?.files});
+  if (expected) checkExpectedPublicFiles(expected, publicFiles);
   const product = await prepare({project:target.project,worker:target.worker,environment,mailProvider,publicFiles});
   signal?.throwIfAborted();
-  prepared.artifact = verifyProduct(product,{...target,declaration,mailProvider,source});
+  prepared.artifact = verifyProduct(product,{...target,declaration,mailProvider,source,expected});
  }
  adapter.deploy = ownerDeploy('deploy.json', adapter, {acquireBusinessSender:false,prepared});
  try {
