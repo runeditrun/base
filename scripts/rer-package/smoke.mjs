@@ -5,9 +5,9 @@
 // `rer dev` (ready URL and sign-in line, /health answering) and `rer dev
 // --stop` on two fresh default-seed exports: one vendored, as seeds carry it
 // today, and one in package mode, converted to pin this tarball's version
-// served from a local registry; that one then runs `rer deploy --demo
-// --dry-run`, the hosted demo every exported seed can build. Exits non-zero on
-// any failure.
+// served from a local registry; that one then runs the hosted demo dry run
+// with explicit operator trust for the maintained reference. Exits non-zero
+// on any failure.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -91,8 +91,11 @@ export async function smoke(tarball, { port } = {}) {
   process.stdout.write(reference.transcript);
   assert.equal(JSON.parse(await readFile(join(packaged, 'package.json'), 'utf8')).devDependencies['@runeditrun/rer'], version, 'the package-mode reference pins this tarball');
   await launch(packaged, reference.env, 'package mode');
-  // Every exported seed builds its hosted demo through the native Loader host.
-  const demo = await run(rer, ['deploy', '--demo', '--dry-run'], { cwd: packaged, env: reference.env });
+  // The maintained reference is trusted for this invocation. Hosted demos
+  // use the trusted deploy path, and --dry-run keeps the build local.
+  const demo = await run(rer, ['deploy', '--demo', '--dry-run'], {
+   cwd: packaged, env: { ...reference.env, RER_DEPLOY_TRUST: 'operator-trusted' },
+  });
   assert.equal(demo.code, 0, 'rer deploy --demo --dry-run (package mode)');
   const demoConfig = JSON.parse(await readFile(join(packaged, '.rer/demo-host/wrangler.json'), 'utf8'));
   assert.ok(demoConfig.worker_loaders?.length, 'the dry run binds Worker Loader');
