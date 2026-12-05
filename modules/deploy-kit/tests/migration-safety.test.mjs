@@ -25,16 +25,6 @@ function database(t) {
   return db;
 }
 
-test('SQLite executes nested CASE triggers, multiple body statements and SQL after the trigger', t => {
-  const db = database(t);
-  const sql = `${schema}\n${trigger}\nINSERT INTO source VALUES (1);`;
-  validate(sql);
-  db.exec(sql);
-  assert.deepEqual({ ...db.prepare('SELECT * FROM audit').get() }, {
-    value: 11, message: "BEGIN; COMMIT; END; it's a string /* not a comment */",
-  });
-});
-
 test('temporary and quoted trigger names, comments and unterminated-final-semicolon syntax execute', t => {
   const db = database(t);
   const sql = `${schema}
@@ -114,22 +104,27 @@ test('incomplete quotes/comments/triggers and NUL cannot swallow controller comp
   ]) assert.throws(() => validate(sql), /unsafe-migration-control/);
 });
 
-test('trigger migration preserves controller claims, applied hashes and no-op replay semantics', async t => {
+test('D1 applies a nested CASE trigger and its seed SQL once, with the applied hashes intact', async t => {
   const fixture = providerFixture();
   t.after(() => fixture.close());
   const api = cloudflare(fixture);
   const resource = await api.request('/d1/database', { method: 'POST', body: { name: 'trigger-proof' } });
-  const migrations = [migration(schema), migration(trigger, '0002_trigger.sql')];
+  const migrations = [migration(schema), migration(`${trigger}\nINSERT INTO source VALUES (1);`, '0002_trigger.sql')];
   const first = await migrate(api, resource.uuid, migrations);
   assert.deepEqual(first.applied, migrations.map(row => row.name));
   const db = fixture.state.databases[0].db;
-  db.exec('INSERT INTO source VALUES (1);');
-  assert.equal(db.prepare('SELECT value FROM audit').get().value, 11);
+  assert.deepEqual({ ...db.prepare('SELECT * FROM audit').get() }, {
+    value: 11, message: "BEGIN; COMMIT; END; it's a string /* not a comment */",
+  });
+  db.exec('INSERT INTO source VALUES (2);');
+  const auditValues = () => db.prepare('SELECT value FROM audit ORDER BY rowid').all().map(row => row.value);
+  assert.deepEqual(auditValues(), [11, 20]);
   assert.deepEqual(db.prepare('SELECT name, sha256, state FROM d1_migrations ORDER BY id').all().map(row => ({ ...row })),
     migrations.map(({ name, sha256 }) => ({ name, sha256, state: 'applied' })));
   const writes = fixture.state.writes.length;
   assert.deepEqual((await migrate(api, resource.uuid, migrations)).applied, []);
   assert.equal(fixture.state.writes.length, writes);
+  assert.deepEqual(auditValues(), [11, 20]);
 });
 
 // Seed recovery code checks the ledger before reading it. Every ledger a

@@ -63,15 +63,22 @@ test('successful producer verifies, tags the exact commit, exports bytes and pin
   assert.equal(registry.releases[0].path, 'fixture/1.2.3/release.json');
 });
 
-test('clean dry run creates an export and preview, with no tag or source changes', async t => {
+test('clean dry run previews and exports the exact source despite export attributes, without tagging', async t => {
   const f = fixture(t);
+  writeFileSync(resolve(f.repo, '.gitattributes'), 'README.md export-ignore\nAGENTS.md export-subst\n');
+  writeFileSync(resolve(f.repo, 'AGENTS.md'), '$Format:%H$\n');
+  const source = f.commit();
   const receipt = await release({ ...f.options, dryRun: true });
   assert.equal(receipt.status, 'DRY_RUN', JSON.stringify(receipt));
   assert.equal(receipt.tag.created, false);
   assert.equal(git(f.repo, 'tag', '--list'), '');
-  assert.equal(git(f.repo, 'rev-parse', 'HEAD'), f.sha);
+  assert.equal(git(f.repo, 'rev-parse', 'HEAD'), source);
   assert.equal(git(f.repo, 'status', '--porcelain'), '');
   assert.equal(JSON.parse(readFileSync(resolve(f.options.output, receipt.siteRelease.path))).provenance.publication, 'dry-run');
+  const out = resolve(f.temporary, 'unpack'); mkdirSync(out);
+  execFileSync('tar', ['-xf', resolve(f.options.output, receipt.publicExport.path), '-C', out]);
+  assert.equal(readFileSync(resolve(out, 'AGENTS.md'), 'utf8'), '$Format:%H$\n');
+  assert.equal(readFileSync(resolve(out, 'README.md'), 'utf8'), f.files['README.md']);
 });
 
 test('dry runs execute declared release verification after default verification and block its failure', async t => {
@@ -125,18 +132,6 @@ test('verification cannot mutate the source being certified', async t => {
   assert.equal(receipt.publicExport, null);
   assert.equal(git(f.repo, 'tag', '--list'), '');
   assert.equal(readFileSync(resolve(f.repo, 'CONTRACT.md'), 'utf8'), f.files['CONTRACT.md']);
-});
-
-test('export attributes cannot change or omit checked source bytes', async t => {
-  const f = fixture(t);
-  writeFileSync(resolve(f.repo, '.gitattributes'), 'README.md export-ignore\nAGENTS.md export-subst\n');
-  writeFileSync(resolve(f.repo, 'AGENTS.md'), '$Format:%H$\n'); f.commit();
-  const receipt = await release({ ...f.options, dryRun: true });
-  assert.equal(receipt.status, 'DRY_RUN', JSON.stringify(receipt));
-  const out = resolve(f.temporary, 'unpack'); mkdirSync(out);
-  execFileSync('tar', ['-xf', resolve(f.options.output, receipt.publicExport.path), '-C', out]);
-  assert.equal(readFileSync(resolve(out, 'AGENTS.md'), 'utf8'), '$Format:%H$\n');
-  assert.equal(readFileSync(resolve(out, 'README.md'), 'utf8'), f.files['README.md']);
 });
 
 test('dirty sources, existing tags, inconsistent versions and output aliases are rejected before a release', async t => {
