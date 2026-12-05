@@ -4,7 +4,7 @@ import { access, lstat, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { agentKind } from '../../cli/business/device.mjs';
+import { agentMarkers } from '../../cli/business/device.mjs';
 
 const exec = promisify(execFile);
 export async function privateDirectory(path) {
@@ -36,7 +36,7 @@ export async function signedInAgent() {
    if (process.env[key]) env[key] = process.env[key];
   }
  }
- const kinds = agentKind() === 'claude' ? ['claude', 'codex'] : ['codex', 'claude'];
+ const kinds = agentMarkers().join() === 'claude' ? ['claude', 'codex'] : ['codex', 'claude'];
  for (const kind of kinds) {
   const key = kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR';
   const agentEnv = { ...env, ...(process.env[key] ? { [key]: resolve(process.env[key]) } : {}) };

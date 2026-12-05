@@ -30,15 +30,15 @@ function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
 // the answer, and every later poll is refused with pairing_used.
 async function platform(t, { holdMs = 0, approve = true } = {}) {
- const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [];
- let consumed = false, answered;
+ const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [], tools = [], replies = [];
+ let consumed = false, answered, expireNextReply = false;
  const approved = new Promise(resolve => { answered = resolve; });
  const server = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
   const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
   const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
-  seen.push({ method, url, bearer });
+  seen.push({ method, url, bearer, body });
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
   if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
    if (consumed) return json(410, { error: 'pairing already used', code: 'pairing_used' });
@@ -55,6 +55,10 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
   if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
+   // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.
+   if (rpc.params?.name === 'request.reply') replies.push(rpc.params.arguments);
+   if (rpc.params?.name === 'request.reply' && expireNextReply) { expireNextReply = false; return json(401, { error: 'token expired' }); }
+   if (rpc.method === 'tools/list') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { tools } });
    if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
    if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
    const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
@@ -65,16 +69,16 @@ async function platform(t, { holdMs = 0, approve = true } = {}) {
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
  const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks };
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, tools, replies, expireReply: () => { expireNextReply = true; } };
 }
 
-test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored', async t => {
+test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
  const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
- const { origin, credential, seen, tasks } = await platform(t);
+ const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t);
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -123,6 +127,21 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(upper.code, 2); assert.match(upper.stderr, /Unknown flag --Grant_Id\. Use --grant-id\./);
  const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
  assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
+ // A request reply names the agent the starter selected for the command, once the Business declares agent_kind for it.
+ const reply = async (selected, flags = []) => {
+  const before = replies.length, sent = await rerBusiness(['call', 'request.reply', '--request-id', 'r1', '--session', 's1', '--state', 'done', '--words', 'Done.', ...flags, '--json'], { cwd, env: { ...env, ...selected } });
+  assert.equal(sent.code, 0, sent.stderr);
+  return replies.slice(before).map(args => args.agent_kind ?? null);
+ };
+ assert.deepEqual(await reply({ RER_AGENT_KIND: 'claude' }), [null]);
+ tools.push({ name: 'request.reply', inputSchema: { type: 'object', properties: { request_id: { type: 'string' }, agent_kind: { type: 'string', enum: ['codex', 'claude'] } } } });
+ assert.deepEqual(await reply({ RER_AGENT_KIND: 'claude' }), ['claude']);
+ assert.deepEqual(await reply({ RER_AGENT_KIND: 'codex' }, ['--agent-kind', 'claude']), ['codex']);
+ assert.deepEqual(await reply({}), [null]);
+ assert.deepEqual(await reply({ RER_AGENT_KIND: 'pool' }), [null]);
+ expireReply();
+ assert.deepEqual(await reply({ RER_AGENT_KIND: 'codex' }), ['codex', 'codex']);
+ assert.deepEqual(replies.at(-1), replies.at(-2));
 
  const profile = { task_id: 'profile_1', kind: 'signup.profile', runner: 'executor', state: 'ready' };
  tasks.push({ task_id: 'plan_1', kind: 'plan.review', runner: 'owner', state: 'ready' }, profile);
@@ -276,4 +295,36 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.ok(later.stderr.includes(kept176), later.stderr);
  assert.equal(split.seen.filter(request => request.url === '/api/business/executors/device-pairings').length, 1);
  await assert.rejects(stat(join(splitFolder, '.rer-home', 'business', 'credentials')), { code: 'ENOENT' });
+ // The pairing reports the agent that answers for the computer, which the Business names beside every reply: --agent
+ // names it over any marker, else the one agent running the command; two markers refuse before anything is sent.
+ const { origin: agentOrigin, seen: agentSeen } = await platform(t, { approve: false });
+ const starts = () => agentSeen.filter(request => request.url === '/api/business/executors/device-pairings');
+ let count = 0;
+ const pair = async (extra, args = []) => {
+  const cwd = join(root, `agent-${++count}`), state = join(cwd, '.rer-business');
+  await mkdir(cwd);
+  const env = { PATH: process.env.PATH, HOME: join(root, 'agent-home'), RER_BUSINESS_STATE_DIR: state, RER_BUSINESS_CREDENTIAL_DIR: join(state, 'credentials'), ...extra };
+  const before = starts().length, result = await rerBusiness(['connect', '--business', 'biz_1', '--origin', agentOrigin, '--timeout', '0', ...args], { cwd, env });
+  return { ...result, reported: starts().slice(before).map(request => JSON.parse(request.body).agent_kind) };
+ };
+ // A fresh Claude Code connection and a fresh Codex connection, each run by its own agent.
+ const claude = await pair({ CLAUDECODE: '1' });
+ assert.equal(claude.code, 75, claude.stderr);
+ assert.deepEqual(claude.reported, ['claude']);
+ assert.deepEqual((await pair({ CODEX_THREAD_ID: 'thread', CODEX_SANDBOX: 'seatbelt' })).reported, ['codex']);
+ // A starter's installer names its agent; a marker inherited from whatever launched it does not change that.
+ assert.deepEqual((await pair({ CODEX_THREAD_ID: 'thread' }, ['--agent', 'claude'])).reported, ['claude']);
+ assert.deepEqual((await pair({ CLAUDECODE: '1', CODEX_THREAD_ID: 'thread' }, ['--agent', 'codex'])).reported, ['codex']);
+ // A starter whose ordered connections are of both kinds pairs as a pool; each reply then names its own agent.
+ assert.deepEqual((await pair({ CLAUDECODE: '1' }, ['--agent', 'pool'])).reported, ['pool']);
+ // One agent inside the other: rer cannot tell which answers, so nothing is sent.
+ const nested = await pair({ CLAUDECODE: '1', CODEX_THREAD_ID: 'thread' });
+ assert.equal(nested.code, 1);
+ assert.match(nested.stderr, /--agent claude, --agent codex or --agent other/);
+ assert.deepEqual(nested.reported, []);
+ // CODEX_HOME is a user setting any agent inherits: with no marker the computer is another agent.
+ assert.deepEqual((await pair({ CODEX_HOME: join(root, 'codex-home') })).reported, ['other']);
+ const unknown = await pair({}, ['--agent', 'gemini']);
+ assert.equal(unknown.code, 2);
+ assert.deepEqual(unknown.reported, []);
 });

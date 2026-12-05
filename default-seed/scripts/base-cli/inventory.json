@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.194-dev.ga4135c1e",
+  "cliVersion": "0.2.194-dev.gd1e5c87e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -571,7 +571,7 @@
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "80a8718aea232aef8d346a6855553fa2535fe420610428b00aa852bb0f049785"
+      "sha256": "17f3aa58da7855d6ac9809ba9ee8b9501e4f0bc63673e8b5367f2495178afeec"
     },
     "cli/business/agent-wait.mjs": {
       "source": "cli/business/agent-wait.mjs",
@@ -599,7 +599,7 @@
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
-      "sha256": "a650e641a6c2e9043f9ba61834b0001a9c3cc64ee8038486c569dec80cffafbd"
+      "sha256": "d7a80072b970fd3ae226ec2cddc5f37e1eb290f803e68709656d8867ca1d1f6f"
     },
     "cli/business/config-policy.mjs": {
       "source": "cli/business/config-policy.mjs",
@@ -607,7 +607,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "b09845d958873d262aa16e5035a4aabc2238a7017e5baa2d5b820948a90da234"
+      "sha256": "d2f6fd24781b7b871900519d5f88545615326bf70abc7656dc7d161cbfe1b1e3"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
@@ -619,7 +619,7 @@
     },
     "cli/business/device.mjs": {
       "source": "cli/business/device.mjs",
-      "sha256": "6b751a2af686536a3b4907e481062ad7014a74f4ce0862586e8e4d9630263a25"
+      "sha256": "5e6e717114ac7cfb03369b00118474fc00faf968813987be80129609bef6f93f"
     },
     "cli/business/discovery-task.mjs": {
       "source": "cli/business/discovery-task.mjs",
@@ -655,7 +655,7 @@
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
-      "sha256": "825078b8a3ad89bf59db4f2312b9e7636a35f5f61aa6389a80f2f4ac3a32bbde"
+      "sha256": "f57fb6a99c345d9ee6fbe2c6463144146ab901e5ef4ecd478adbe30b74401663"
     },
     "cli/business/mcp-token-cache.mjs": {
       "source": "cli/business/mcp-token-cache.mjs",
@@ -760,6 +760,10 @@
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
       "sha256": "18de17396829837d9d5b97e01ae16dbcb12c91b16aac2ed751bd162a947f0929"
+    },
+    "cli/business/tool-list.mjs": {
+      "source": "cli/business/tool-list.mjs",
+      "sha256": "43fd10e9b6a51145de393f66d6dd698f2327ac719deca5b071e2f1f949dfb822"
     },
     "cli/cache-doctor.mjs": {
       "source": "cli/cache-doctor.mjs",

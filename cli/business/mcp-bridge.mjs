@@ -3,6 +3,7 @@ import { mcpClient } from './questions.mjs';
 import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
+import { withReplyKind } from './tool-list.mjs';
 
 const protocolVersion = '2025-11-25';
 const forwarded = /^(tools|resources|prompts|completion|logging)\//;
@@ -31,7 +32,9 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
     return send({ id, result: { protocolVersion, capabilities: capabilities ?? {}, serverInfo: { name: 'rer-business', version: '1.0.0' }, ...(typeof instructions === 'string' ? { instructions } : {}) } });
    }
    if (!forwarded.test(method)) return fail(id, -32601, `Method not found: ${method.slice(0, 80)}`);
-   const response = await upstream.exchange(method, params ?? {});
+   const forward = method === 'tools/call' && params?.name === 'request.reply'
+    ? { ...params, arguments: await withReplyKind(upstream, params.name, params.arguments ?? {}) } : params ?? {};
+   const response = await upstream.exchange(method, forward);
    if (response.error) {
     const { code } = response.error;
     return send({ id, error: { code: Number.isInteger(code) ? code : -32000, message: `Business MCP refused ${method}.${serverSaid(refusalView(response.error).sentence)}` } });

@@ -8,7 +8,8 @@ import { parseArguments, place, alias, missing, Usage } from './agent-args.mjs';
 import { plain, refusalText, clean } from './agent-output.mjs';
 import { waitFor, failedState, stateName, exitStillWaiting } from './agent-wait.mjs';
 import { agentUsage } from './agent-help.mjs';
-import { refusalView, refusalData, toolRefusal, serverSaid } from './refusal.mjs';
+import { refusalData, toolRefusal, serverSaid } from './refusal.mjs';
+import { fetchTools, withReplyKind } from './tool-list.mjs';
 
 export const exitNotBuilt = 3;
 
@@ -75,7 +76,7 @@ async function declaredBy(row, args, session) {
 }
 
 async function work(row, parsed, session, out) {
- const placed = place(row, parsed), args = alias(placed, await declaredBy(row, placed, session)), absent = missing(row, args), { control } = parsed;
+ const placed = place(row, parsed), args = await withReplyKind(session, row.tool, alias(placed, await declaredBy(row, placed, session))), absent = missing(row, args), { control } = parsed;
  if (absent.length) throw new Usage(`${row.tool} needs ${absent.map(name => `--${name.replaceAll('_', '-')}`).join(', ')}. Run ${rerInvocation()} business ${row.name.split(' ')[0]} --help.`);
  for (const flag of ['wait', 'publish']) {
   if (control[flag] && !(row.wait && (flag === 'wait' || row.tool.startsWith('change.')))) throw new Usage(`${row.name} does not take --${flag}.`);
@@ -90,19 +91,6 @@ function output(json) {
   line: text => (json ? process.stderr : process.stdout).write(redact(text) + '\n'),
   result: (tool, data) => { if (json) process.stdout.write(redact(JSON.stringify(data)) + '\n'); else for (const line of plain(tool, data)) process.stdout.write(redact(line) + '\n'); },
  };
-}
-
-async function fetchTools(session) {
- const tools = [];
- let cursor;
- for (let page = 0; page < 20; page++) {
-  const response = await session.exchange('tools/list', cursor ? { cursor } : {});
-  if (response.error) throw Error(`Business MCP refused tools/list.${serverSaid(refusalView(response.error).sentence)}`);
-  tools.push(...(Array.isArray(response.result?.tools) ? response.result.tools : []));
-  cursor = response.result?.nextCursor;
-  if (!cursor) break;
- }
- return tools;
 }
 
 async function listTools(session, json) {
