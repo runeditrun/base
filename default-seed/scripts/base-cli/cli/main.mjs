@@ -21,6 +21,7 @@ export async function main(argv) {
  if (argv[0] === 'door' && argv[1] === 'clauses') return (await import('./door-clauses.mjs')).doorClausesCommand(argv.slice(2));
  if (argv[0] === 'business') return (await import('./business/command.mjs')).businessCommand(argv.slice(1));
  if (argv[0] === 'companion') return (await import('./companion/command.mjs')).companionCommand(argv.slice(1));
+ if (argv[0] === 'agent-grant') return (await import('./agent-grant.mjs')).agentGrantCommand(argv.slice(1));
  // Every runtime a seed's hooks start inherits this: Wrangler and the Cloudflare
  // Vite plugin otherwise serve the Local Explorer, which reads and writes the
  // store without the dev key.

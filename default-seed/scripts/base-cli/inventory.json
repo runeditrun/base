@@ -461,6 +461,10 @@
       "source": "cli/agent-fixtures.mjs",
       "sha256": "1f7b4c8ac09081595fd793222fc8a5b19e91e36a3b298602ec9da97dda5554a5"
     },
+    "cli/agent-grant.mjs": {
+      "source": "cli/agent-grant.mjs",
+      "sha256": "aeac163d882254907be50aa07c945b86dd2c53b7b0c226fd3fd9609e2bea9f34"
+    },
     "cli/agent-history-database.mjs": {
       "source": "cli/agent-history-database.mjs",
       "sha256": "7eb05794201429d9f8ce4dc4439a859c58bfcf3cc819ee8256781da2e85086ab"
@@ -1255,7 +1259,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "e6263a2b853ac792d7671b08be6a5540d09aa6ce737085429d4ce782ed3ef5b2"
+      "sha256": "5b67ccf72752fc102cd5fc34754146d04ab268a58ad88d34ef047ecb6d3a3214"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",
@@ -5391,7 +5395,7 @@
     },
     "modules/portability/bookkeeping.mjs": {
       "source": "modules/portability/bookkeeping.mjs",
-      "sha256": "50640f6c24e6fda96b6a327120d915261e981522d10899700a9683392128b383"
+      "sha256": "dff712c7035b6bfd928765b46f5923db386f0add0b96389c6447d8cf0976ba79"
     },
     "modules/portability/bridge.mjs": {
       "source": "modules/portability/bridge.mjs",
