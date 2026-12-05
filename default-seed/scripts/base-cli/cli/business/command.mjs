@@ -116,9 +116,9 @@ invocations, including the service process.
   --origin URL       Business platform address (default: ${appAddress}).
   --timeout SECONDS  Wait at most this long, then exit 75 with the pairing kept;
                      run the same command again to keep waiting (same code).
-  --agent KIND       The agent that answers for this computer: claude, codex or
-                     other. The Business names it beside every reply. Default:
-                     the agent running this command; refused when both mark it.
+  --agent KIND       The agent that answers for this computer: claude, codex,
+                     pool (a starter's mixed agent pool) or other. Default: the
+                     agent running this command; refused when both mark it.
 Exits 0 connected, 1 ended (refused, expired or failed), 2 usage, 69 could not
 reach the server (no network, or an agent sandbox blocking it; allow network access
 and run it again), 75 still waiting.
@@ -149,7 +149,7 @@ export async function businessCommand(argv) {
     if (!['--origin', '--business', '--timeout', '--agent'].includes(name) || !args[index + 1] || args[index + 1].startsWith('--') || Object.hasOwn(options, name.slice(2))) return invalid();
     options[name.slice(2)] = args[index + 1];
    }
-   if (options.agent !== undefined && !['claude', 'codex', 'other'].includes(options.agent)) return invalid();
+   if (options.agent !== undefined && !['claude', 'codex', 'pool', 'other'].includes(options.agent)) return invalid();
    if (options.timeout !== undefined) {
     if (!/^\d{1,3}$/.test(options.timeout) || Number(options.timeout) > 900) return invalid();
     options.timeout = Number(options.timeout);

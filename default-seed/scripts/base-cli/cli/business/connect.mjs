@@ -17,9 +17,10 @@ const approvalWindow = 600_000;
 
 export const capabilities = ['discover.local'];
 
-/** The agent that will answer for this computer, as the pairing reports it and the
- * Business names it beside every reply. --agent names it: whoever writes the
- * starter's settings passes the kind of their first agent connection. Without it,
+/** The agent that will answer for this computer, as the pairing reports it.
+ * --agent names it: whoever writes the starter's settings passes its one agent
+ * connection's kind, or pool when the connections are of both kinds (each reply
+ * then names its own agent, see tool-list.mjs). Without it,
  * the agent whose own marker is on this command (the owner's agent running the
  * Connect prompt); with no marker, another agent. With two markers rer cannot tell
  * which agent answers, so connect refuses before anything is sent.
