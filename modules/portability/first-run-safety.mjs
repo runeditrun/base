@@ -1,15 +1,29 @@
-import { firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows } from './first-run-rows.mjs';
+import { completedRestore, createFirstRun, createFirstRunRows, firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows, restoredFirstRunMarker } from './first-run-rows.mjs';
 import { asciiFold } from './sqlite-tokens.mjs';
 import { all, quote, statement } from './storage.mjs';
 
 export async function firstRunState(db) {
- const exists = await statement(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", firstRunRows).first();
+ const tables = await all(db, "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('rer_first_run','rer_first_run_rows','rer_portability_jobs')");
+ const has = name => tables.some(table => table.name === name);
+ const restored = Boolean(
+  (has('rer_first_run') && await statement(db, 'SELECT 1 FROM rer_first_run WHERE hash=?', restoredFirstRunMarker).first()) ||
+  (has('rer_portability_jobs') && await db.prepare(`${completedRestore} LIMIT 1`).first())
+ );
  const records = new Map();
- if (exists) for (const {name, fingerprints} of await all(db, `SELECT name,fingerprints FROM ${firstRunRows}`)) {
+ // An older restore could leave installer fingerprints for an empty table.
+ // A completed restore takes precedence over any installation-local claim
+ // that these rows are defaults, including a byte-identical owner row.
+ if (!restored && has(firstRunRows)) for (const {name, fingerprints} of await all(db, `SELECT name,fingerprints FROM ${firstRunRows}`)) {
   const key = asciiFold(name), hashes = records.get(key) ?? [];
-  records.set(key, hashes.concat(JSON.parse(fingerprints)));
+  // Declarative starters record exact native images in their D1 transaction;
+  // legacy answer hooks write hashes computed in JavaScript after inserting.
+  const record = JSON.parse(fingerprints);
+  const certified = Array.isArray(record) ? record :
+   await Promise.all(record.images.map(image => firstRunFingerprint(record.columns, image)));
+  records.set(key, hashes.concat(certified));
  }
  return {
+  restored,
   has: name => records.has(asciiFold(name)),
   async seeded(name) {
    const hashes = records.get(asciiFold(name));
@@ -20,12 +34,19 @@ export async function firstRunState(db) {
    const found = await Promise.all(images.map(image => firstRunFingerprint(columns, image)));
    if (JSON.stringify(found.sort()) === JSON.stringify([...hashes].sort())) return {name, columns, images, firstRun: true};
   },
-  // The restored rows are the owner's data, even when they match the installer.
-  retire(names) {
-   return names.length ? [statement(db, `UPDATE ${firstRunRows} SET fingerprints='[]'
-    WHERE name IN (SELECT value FROM json_each(?))`, JSON.stringify(names))] : [];
-  },
  };
+}
+
+export function restoredFirstRun(db, tables) {
+ // A completed archive initializes this database even if the archive is empty
+ // and no Worker has served yet. Restored rows are the owner's data, including
+ // rows that match old starter images in tables that were empty before restore.
+ return [
+  db.prepare(createFirstRun),
+  statement(db, 'INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)', restoredFirstRunMarker, new Date().toISOString()),
+  db.prepare(createFirstRunRows),
+  statement(db, `UPDATE ${firstRunRows} SET fingerprints='[]' WHERE name IN (SELECT value FROM json_each(?))`, JSON.stringify(tables)),
+ ];
 }
 
 const imageSql = (name, columns) => `SELECT ${firstRunImage(columns)} AS image FROM ${quote(name)}`;

@@ -16,7 +16,7 @@ export async function emptyDestination({ db, config, migrations }, targets) {
  for (const {name} of targets) if (!replaceable.includes(name) && await statement(db, `SELECT 1 FROM ${quote(name)} LIMIT 1`).first()) filled.push(name);
  const installer = (await Promise.all(filled.filter(firstRun.has).map(firstRun.seeded))).filter(Boolean);
  const remaining = filled.filter(name => !installer.some(table => table.name === name));
- const seeded = await migrationSeeded(db, remaining, migrations);
+ const seeded = firstRun.restored ? [] : await migrationSeeded(db, remaining, migrations);
  for (const name of remaining) insist(seeded.some(table => table.name === name), 'target_not_empty:' + name, 409);
- return {seeded: [...seeded, ...installer], replaceable, retire: firstRun.retire};
+ return {seeded: [...seeded, ...installer], replaceable};
 }
