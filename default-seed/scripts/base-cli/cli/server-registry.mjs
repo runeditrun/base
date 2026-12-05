@@ -53,17 +53,11 @@ export const serverStatus = record => request(record,'status');
 // A server that closed a stop without answering is given ten seconds to exit.
 async function stillRunning(owner){
  for(const deadline=performance.now()+10000;;){
-  let live;
-  if(process.platform==='linux'){
-   // A closed control socket can precede process exit. Compare the recorded
-   // birth, so a replacement at the same PID never blocks this stop.
-   const current=await processInfo(owner.pid).catch(error=>{if(!error.processUnread)throw error;});
-   if(current===null||current?.zombie||current&&replaced(owner,current))return false;
-   if(current&&current.start===owner.start&&owner.start!==unverifiedStart)live=true;
-  }else{
-   try{live=await alive(owner);}catch{live=true;}
-   if(!live)return false;
-  }
+  // Failure to authenticate a socket does not establish that its owner
+  // exited. Only a confirmed departure or a different birth releases it.
+  const current=await processInfo(owner.pid).catch(error=>{if(!error.processUnread)throw error;});
+  if(current===null||current?.zombie||current&&replaced(owner,current))return false;
+  const live=current&&current.start!==unverifiedStart&&current.start===owner.start?true:undefined;
   if(performance.now()>=deadline){
    if(live===undefined)throw refuse(`Could not verify whether the recorded server (PID ${owner.pid}) has exited. Inspect its process state and retry the stop.`);
    return live;
