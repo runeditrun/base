@@ -64,6 +64,6 @@ export function sealedRowsLine(reopen = [], invocation = 'rer', inventoryUnknown
       : `Readability under the current installation key is unverified for ${values}.`;
   });
   if (inventoryUnknown) lines.push('The restore has no inventory of installation-sealed columns. Readability of any restored factors is unverified.');
-  lines.push(`Check the restored factors with the edition's native reader. Keep the deployment's private key custody. If any restored values need an older key, run ${invocation} deploy --reopen-installation-key KID with a retained retired key ID. Reopen checks all retained keys, including for untagged values. If another required key is missing, restore its private custody and repeat the same command. Earlier pages may already have been resealed.`);
+  lines.push(`Check the restored factors with the edition's native reader. Keep the deployment's private key custody. If any restored values need an older key, use the deploying checkout only if you trust its code and installed dependencies. With RER_DEPLOY_CONTROL unset, run RER_DEPLOY_TRUST=operator-trusted ${invocation} deploy --reopen-installation-key KID with a retained retired key ID. Reopen checks all retained keys, including for untagged values. If another required key is missing, restore its private custody and repeat the same command. Earlier pages may already have been resealed.`);
   return lines.join('\n');
 }

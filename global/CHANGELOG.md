@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.199
+
+- Editions can initialize an empty installation with declared starter rows on first health. The installation records the decision and preserves existing product data on subsequent opens.
+- When an installation key needs rotation or a restored value needs a retired key, the CLI names the trust setting required for that command.
+
 ## 0.2.198
 
 - A seed can declare an `eventWitness` on a native write step. The verifier checks that the writer is denied event history and that a separately scoped observer sees a new event of the declared type attributed to that writer and sponsor.
