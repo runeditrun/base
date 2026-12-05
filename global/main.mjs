@@ -1,3 +1,4 @@
+import { requiresIsolation, isolatedDeploy } from '../cli/isolated-deploy.mjs';
 import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
@@ -76,6 +77,7 @@ ${appSignInHelp}
 
 export async function main(argv) {
  rememberRerInvocation();
+ if (requiresIsolation(argv)) return isolatedDeploy(argv);
  handleBrokenPipes();
  physicalTempRoot();
  if (argv[0] === 'join') return (await import('./join/command.mjs')).joinCommand(argv.slice(1));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.197
+
+- An operator-installed launcher isolates application Worker deploys before loading checkout code. The frozen pnpm install, custom preparation hook and build run in a network-disabled Docker container. The launcher validates the resulting artifact, uploads it to the operator-selected destination, and completes the declarative owner claim. The legacy hook contract requires explicit operator trust for the checkout.
+
 ## 0.2.196
 
 - Managed dev and preview wait for their local Workers runtime to close its storage. A failed or timed-out drain reports a failed stop and preserves the installation for recovery.

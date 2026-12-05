@@ -78,7 +78,7 @@ async function checkCheckoutFiles(t, root) {
  // A stock Mac's temporary folder, reached through a link: TMPDIR=/var/folders/…/T/ with /var -> private/var.
  await mkdir(join(caller, 'private/var/T'), { recursive: true });
  await symlink('private/var', join(caller, 'var'), 'dir');
- const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: join(caller, 'var/T') + '/', CI: 'true' });
+ const env = await isolatedQueue(t, { RER_DEPLOY_TRUST: 'operator-trusted', PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: join(caller, 'var/T') + '/', CI: 'true' });
  const launcher = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
  const run = (...args) => {
   const result = spawnSync(launcher, args, { cwd: caller, env, encoding: 'utf8', timeout: 30000 });

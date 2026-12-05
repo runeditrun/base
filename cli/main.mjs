@@ -1,3 +1,4 @@
+import { requiresIsolation, isolatedDeploy } from './isolated-deploy.mjs';
 import { realpath } from 'node:fs/promises';
 import { rememberRerInvocation } from './shared.mjs';
 import './sqlite-notice.mjs';
@@ -12,6 +13,7 @@ import { applyRerHome } from './rer-home.mjs';
 
 export async function main(argv) {
  rememberRerInvocation();
+ if (requiresIsolation((argv ?? process.argv.slice(2)))) return isolatedDeploy((argv ?? process.argv.slice(2)));
  // The executable entry points call main() without arguments. Callers supplying
  // their own argv get a status without changing the lifetime of their process.
  const executable = argv === undefined;

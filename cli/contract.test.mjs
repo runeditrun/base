@@ -48,7 +48,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
    const duplicate = check();
    assert.equal(duplicate.status, 1, `${path}: repeated origins must fail check`);
    assert.ok(duplicate.report.clauses.some(clause => !clause.ok && ['APP_URL', `surfaces.${first}`, `surfaces.${second}`].every(name => clause.message?.includes(name))));
-   const deploy = spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'deploy', '--dry-run'], { cwd: root, encoding: 'utf8', timeout: 10000 });
+   const deploy = spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'deploy', '--dry-run'], { cwd: root, env:{...process.env,RER_DEPLOY_TRUST:'operator-trusted'}, encoding: 'utf8', timeout: 10000 });
    assert.equal(deploy.status, 1);
    for (const name of ['APP_URL', `surfaces.${first}`, `surfaces.${second}`]) assert.ok((deploy.stdout + deploy.stderr).includes(name));
    spec.surfaces[second].originVariable = 'PREVIEW_URL';
@@ -61,7 +61,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const envFile = '.rer/local/deploy.env';
  await mkdir(join(root, dirname(envFile)), { recursive: true });
  await writeFile(join(root, envFile), '# private deploy settings\ninvalid checkout line\n', { mode: 0o600 });
- const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR });
+ const env = await isolatedQueue(t, { RER_DEPLOY_TRUST: 'operator-trusted', PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR });
  const dryRun = (program, prefix) => {
   const result = spawnSync(program, [...prefix, 'deploy', '--env-file', envFile, '--cwd', basename(root), '--dry-run', '--json'], { cwd: parent, env, encoding: 'utf8', timeout: 15000 });
   assert.ifError(result.error);
@@ -70,6 +70,19 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  };
  const launcher = join(base, 'global/rer.mjs');
  const vendored = ['--', join(root, 'scripts/rer.mjs')];
+ // Without an operator selection the external launcher must refuse before
+ // evaluating an adapter, even for an offline plan.
+ const adapterFile = join(root, descriptor.seedContract.adapter);
+ const original = await readFile(adapterFile, 'utf8');
+ const marker = join(parent, 'adapter-loaded');
+ await writeFile(adapterFile, `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'loaded');\n` + original);
+ try {
+  const caller = { ...env }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
+  const isolated = spawnSync(process.execPath, ['--', launcher, 'deploy', '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
+  assert.equal(isolated.status, 4, isolated.stderr);
+  await assert.rejects(stat(marker), {code:'ENOENT'});
+ } finally { await writeFile(adapterFile, original); }
+
  assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);
  await rm(join(root, envFile));
  await mkdir(join(parent, dirname(envFile)), { recursive: true });

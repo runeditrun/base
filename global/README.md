@@ -6,8 +6,7 @@ Allow roughly 500 MB–1 GB of downloads and 1–3 GB of disk space for a first 
 
 `rer` is the Run Edit Run command. Install it once, then run `rer <verb>` in any
 Run Edit Run checkout. Project commands normally use the checkout’s pinned rer.
-For a first-party Worker deploy that uses an older pin’s built-in owner deploy,
-the launcher supplies the deploy controller. Custom deploy hooks use their pin.
+An application Worker deploy uses the operator's launcher to isolate project code and complete the upload. The operator selects its destination and private installation state before the launcher opens the checkout.
 
 For source authors, `rer adopt-edition` adds a recipe and lock to existing tracked
 seed source while preserving copy/composition provenance.
@@ -336,7 +335,36 @@ dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
 `dev --as` on a pin from 0.2.123 to 0.2.168 is `launch/persona-pin.mjs`'s.
 A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin --mail` it uses the dedicated owner-only mail endpoint, including when the checkout pins rer 0.2.190. The deployed app must serve that endpoint.
 
-On a first-party checkout pinned to an older rer, the current launcher runs its
+### Isolated Worker deployment
+
+For outside-authored code, run an installed copy of this launcher from a trusted directory. Pass the source checkout with `--cwd`. The launcher reads committed source, provisions the pinned Node 22.20.0 image and public npm tarballs, and runs pnpm 10.12.4, its dependency scripts and the project's deploy preparation inside a network-disabled Linux container. Docker Engine must be available over a local Unix socket. Keep both the launcher and the operator's state outside the source directory. The isolated deploy installs its own dependencies.
+
+Set `RER_DEPLOY_CONTROL` to the absolute path of an operator-owned directory with mode 0700. Keep it for later updates and removal. Place the approved `deploy.json`, `rer-setup.json` and `target.json` there. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For a disposable Pencil installation, the target can be:
+
+```json
+{
+  "sourceProject": "just-every/pencil",
+  "project": "just-every/wave-pencil",
+  "worker": "wave-pencil-check",
+  "environment": "check",
+  "ownerPath": "/auth/bootstrap",
+  "returnTo": "/setup",
+  "mailOffSignIn": "rer signin"
+}
+```
+
+The approved deploy declaration names `target.project`. The source declaration may name `sourceProject`. Every other field must match. If the Worker uses explicit limits, include its approved `limits` in the target. A brand or first-run configuration used by the answers file needs its approved source JSON under the same relative path in the control directory.
+
+```sh
+RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment check --non-interactive --env-file "$settings" --answers "$answers" --dry-run
+RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment check --non-interactive --env-file "$settings" --answers "$answers"
+```
+
+Use absolute paths outside the checkout for the private settings and answers files. Supply Cloudflare credentials only to the real deploy. The launcher supplies the hook with the selected public mail provider and approved public branding. It accepts a hook that builds through the public `ownerDeploy` factory and returns its prepared product. A self-uploading hook, a secret-dependent policy, or a function that claims the owner requires a different contract. Use a public preparation hook and declarative bootstrap for outside-authored source. Use the same control directory and `deploy --remove --yes` for removal.
+
+For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it.
+
+In explicitly trusted mode on a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain
 `ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
 deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
