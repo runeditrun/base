@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.202
+
+- An operator can bind an isolated Worker deploy to a signed build. `rer deploy --expect-release DIR --anchors FILE` verifies the signed release and its deployment-build attestation, reproduces the attested build and records this installation's expected deploy in the control directory. The deploy then refuses any other source, inputs or prepared bytes before its first provider write. `RER_DEPLOY_EXPECTED=required` refuses a deploy without a valid record. Deploys without either are unchanged.
+
 ## 0.2.201
 
 - An operator-installed launcher can build a signed static Site in isolation, verify the frozen lock and approved asset manifest, and deploy the Site to the designated Worker and hostnames.
