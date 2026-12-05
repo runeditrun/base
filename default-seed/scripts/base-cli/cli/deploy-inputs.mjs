@@ -19,8 +19,8 @@ import { savedSetupAnswers } from './setup-answers.mjs';
 // the value kept for this environment (deploy-secrets.mjs), else a fresh one
 // (`generated`; always fresh for the one-time setup token and --rotate-secret).
 // The owner kit sends a value only to a Worker that lacks that secret.
-export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput }) {
- const env = { ...process.env }, supplied = [];
+export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput, baseEnv = process.env }) {
+ const env = { ...baseEnv }, supplied = [];
  let values = {};
  if (options.envFile) {
   try { values = await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
