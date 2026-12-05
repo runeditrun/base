@@ -1,6 +1,7 @@
 import { createAgentDoor, defineTool, operatorAuthPeople, ToolRefusal } from '../index.ts'
 import type { ToolDefinition, ToolContext } from '../index.ts'
 import { sponsorTools } from './sponsor-tools.ts'
+import { ownerSponsorSeed } from './owner-sponsor-seed.ts'
 import { mutationTools } from './mutation-tools.ts'
 import { peopleTools, personResource } from '../../../default-seed/src/agent-door/people-tools.ts'
 import { createBusinessSettings } from '../../business-settings/index.ts'
@@ -24,6 +25,10 @@ export default {
     const auth = createOperatorAuth({ db: env.DB, config, clock: now, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '', mailSender: { async send(message) { await env.DB.prepare('INSERT INTO test_mail(email,body) VALUES(?,?)').bind(message.to[0],message.text).run(); return {status:'accepted',provider:'synthetic-base-1',providerMessageId:null} } } })
     const settings = createBusinessSettings({ db: env.DB, trust: env.BUSINESS_TRUST, business: { settings: 1, values: ['display_name'], team: { roles: { admin: 'admin', member: 'member' } } }, team: auth.businessTeam })
     const path = new URL(request.url).pathname
+    const trust = JSON.parse(env.TRUST)
+    const sponsor = config.ownerSponsor ? ownerSponsorSeed(env.DB, config, trust, now) : undefined
+    const ownerClaimResponse = await sponsor?.handle(request)
+    if (ownerClaimResponse) return ownerClaimResponse
     if (path === '/__clock') { time = (await request.json() as { now: number }).now; return Response.json({ ok: true }) }
     const read = (id: string) => env.DB.prepare('SELECT id,value,version,exposure FROM test_records WHERE id=?').bind(id).first<{ id: string; value: string; version: number; exposure: string }>()
     const snapshot = (ctx: ToolContext) => ({ operationId: ctx.operationId, idempotencyKey: ctx.idempotencyKey, consent: ctx.consent,
@@ -70,7 +75,13 @@ export default {
           if (args.value === 'synthetic-base-refused') throw new ToolRefusal('native_refused')
           await env.DB.prepare('INSERT INTO test_contexts(kind,person,agent,actor,approvers,audit,consent) VALUES(?,?,?,?,?,?,?)').bind('run',ctx.person.id,ctx.agent.id,JSON.stringify(ctx.actor),JSON.stringify(ctx.approvers),JSON.stringify((await env.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.outcome')='running' ORDER BY sequence DESC LIMIT 1").first()) ?? null),ctx.consent ?? null).run()
           const before = await read(args.id as string)
-          await env.DB.prepare("INSERT INTO test_records(id,value,version,exposure) VALUES(?,?,1,'internal') ON CONFLICT(id) DO UPDATE SET value=excluded.value,version=version+1").bind(args.id, args.value).run()
+          // Advance custody after admission, at the native write boundary.
+          if (config.ownerSponsor && args.value === 'synthetic-base-change-custody') await env.DB.prepare('UPDATE oc_owner_claims SET installation_id=?').bind('synthetic-other-installation').run()
+          const guard = ctx.ownerSponsorGuard
+          const written = await env.DB.prepare(`INSERT INTO test_records(id,value,version,exposure)
+            SELECT ?,?,1,'internal' WHERE ${guard ? `EXISTS(${guard.sql})` : '1'}
+            ON CONFLICT(id) DO UPDATE SET value=excluded.value,version=version+1`).bind(args.id, args.value, ...guard?.params ?? []).run()
+          if (!written.meta.changes) throw new ToolRefusal('sponsor_unavailable')
           if (config.revisionType === 'string') await env.DB.prepare('INSERT INTO test_revisions(id,token) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET token=excluded.token').bind(args.id, crypto.randomUUID()).run()
           const row = (await read(args.id as string))!; ctx.emit('record.saved', `synthetic://record/${row.id}`)
           return { result: args.value === 'synthetic-base-invalid' ? { invalid: true } : { id: row.id, value: row.value, version: row.version }, undo: before ?? { id: row.id }, resources: [{ uri: `synthetic://record/${row.id}`, name: row.id }] }
@@ -126,7 +137,7 @@ export default {
     if (mode === 'throwing') Reflect.set(people, 'businessStopped', () => { throw new Error('unreadable stop') })
     if (mode === 'rejecting') Reflect.set(people, 'businessStopped', async () => { throw new Error('unreadable stop') })
     if (retainedMember) people.businessMember = async () => retainedMember
-    const door = createAgentDoor({ seed: config.seed, name: 'Synthetic Base', specialist: 'operations', origin: config.origin, db: env.DB, trust: JSON.parse(env.TRUST), now,
+    const door = createAgentDoor({ seed: config.seed, name: 'Synthetic Base', specialist: 'operations', origin: config.origin, db: env.DB, trust, now, ownerSponsor: sponsor?.options,
       companyPolicy: config.companyPolicy ? { async decide(input, ctx) {
         if (!Object.isFrozen(input) || !Object.isFrozen(input.args) || !Object.isFrozen(input.classes[0].facts) || !Object.isFrozen(input.policy) || !Object.isFrozen(ctx) || !Object.isFrozen(ctx.person) || !Object.isFrozen(ctx.scopes) || 'emit' in ctx || 'approvers' in ctx || 'idempotency_key' in input.args || !ctx.person.active) throw new Error('invalid native policy context')
         const row = await env.DB.prepare('SELECT answer FROM test_company_policy WHERE tool=?').bind(input.tool).first<{ answer: string }>()
