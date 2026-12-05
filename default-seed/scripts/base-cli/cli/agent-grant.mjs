@@ -1,5 +1,5 @@
 import { createHash, randomUUID, webcrypto } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { signJws } from '../modules/agent-door/conformance/crypto.mjs';
 
@@ -43,14 +43,23 @@ export async function agentGrantCommand(argv, { fetch = globalThis.fetch, log = 
     v: 1, aud: `${origin}/api/rer/agent-grants`, job: values.job, scope: values.scope.trim().split(/\s+/).join(' '),
     agent: { id: values['agent-id'], name: values['agent-name'] }, expires_in: expiresIn, iat, exp: iat + 60, jti: randomUUID(),
   });
-  const response = await fetch(`${origin}/api/rer/agent-grants`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request }) });
-  const body = await response.json().catch(() => null);
-  if (response.status !== 201 || !body?.grant?.token) {
-    process.stderr.write(`Grant refused: HTTP ${response.status} ${body?.code ?? ''}\n`);
-    return 1;
+  // Claim the output file before minting, so a live token is never lost to an existing file.
+  const out = await open(values.out, 'wx', 0o600);
+  let kept = false;
+  try {
+    const response = await fetch(`${origin}/api/rer/agent-grants`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request }) });
+    const body = await response.json().catch(() => null);
+    if (response.status !== 201 || !body?.grant?.token) {
+      process.stderr.write(`Grant refused: HTTP ${response.status} ${body?.code ?? ''}\n`);
+      return 1;
+    }
+    await out.writeFile(JSON.stringify(body.grant) + '\n');
+    kept = true;
+    const { token: _token, ...shown } = body.grant;
+    log(JSON.stringify(shown));
+    return 0;
+  } finally {
+    await out.close();
+    if (!kept) await rm(values.out, { force: true });
   }
-  await writeFile(values.out, JSON.stringify(body.grant) + '\n', { mode: 0o600, flag: 'wx' });
-  const { token: _token, ...shown } = body.grant;
-  log(JSON.stringify(shown));
-  return 0;
 }

@@ -471,7 +471,7 @@
     },
     "cli/agent-grant.mjs": {
       "source": "cli/agent-grant.mjs",
-      "sha256": "aeac163d882254907be50aa07c945b86dd2c53b7b0c226fd3fd9609e2bea9f34"
+      "sha256": "7cc12dbbec97de90ad5e2629a9d74ffbcd5d25e09b1172c36aa9523e31e8b102"
     },
     "cli/agent-history-database.mjs": {
       "source": "cli/agent-history-database.mjs",

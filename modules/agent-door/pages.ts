@@ -128,7 +128,7 @@ function countTable(counts: Count[], since: number): string {
 }
 
 type GrantView = Awaited<ReturnType<typeof installerGrants>>[number]
-const grantState: Record<string, string> = { active: 'Active', revoked: 'Revoked', superseded: 'Replaced by a newer grant', expired: 'Expired' }
+const grantState: Record<string, string> = { active: 'Active', revoked: 'Revoked', superseded: 'Replaced by a newer grant', expired: 'Expired', key_withdrawn: 'Ended: its install key was withdrawn', job_withdrawn: 'Ended: the job is no longer offered', sponsor_changed: 'Ended: the owner changed' }
 function grantList(grants: GrantView[]): string {
   if (!grants.length) return ''
   const live = new Set(grants.filter(grant => grant.state === 'active').map(grant => grant.agent.id))

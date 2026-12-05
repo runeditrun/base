@@ -91,7 +91,9 @@ export async function issueInstallerGrant(rt: Runtime, request: Request): Promis
   ])
   if (!results[1]!.meta.changes) {
     if (await db.prepare('SELECT 1 FROM agent_door_installer_grants WHERE request_jti=? AND id<>?').bind(claims.jti, id).first()) return error('grant_request_replayed', 409)
-    return error('agent_revoked', 403)
+    const agent = await db.prepare('SELECT revoked FROM agent_door_agents WHERE id=?').bind(agentId).first<{ revoked: number }>()
+    // An agent acts for one sponsor for life; after the sponsor changes, mint under a new agent id.
+    return agent?.revoked ? error('agent_revoked', 403) : error('sponsor_changed', 409)
   }
   const principal: Principal = { person: sponsor, source: 'local', agent: { id: agentId, name: claims.agent.name.trim(), specialist: job.specialist ?? null }, scopes, clientId: `installer-grant:${id}` }
   const row = newAudit(rt, principal, 'agent-door.grants.issue', 'mcp', null)
@@ -102,32 +104,50 @@ export async function issueInstallerGrant(rt: Runtime, request: Request): Promis
   return json({ grant: { id, agent: { id: agentId, name: principal.agent.name }, job: job.id, scopes, sponsor: { id: sponsor.id, name: sponsor.name }, issued_at: new Date(issuedAt).toISOString(), expires_at: new Date(expiresAt).toISOString(), token } }, 201)
 }
 
+type GrantState = 'active' | 'revoked' | 'superseded' | 'expired' | 'key_withdrawn' | 'job_withdrawn' | 'sponsor_changed'
+const grantColumns = `g.*,COALESCE(a.revoked,0) AS agent_revoked,a.sponsor AS agent_sponsor`
+const grantJoin = 'agent_door_installer_grants g LEFT JOIN agent_door_agents a ON a.id=g.agent'
+
+/** One predicate for admission and for the owner's list: a grant admits only while every authority it rests on holds. */
+function grantState(options: AgentDoorOptions, row: GrantRow & { agent_revoked: number; agent_sponsor: string | null }, sponsor: string | null, now: number): GrantState {
+  const installer = options.installer!
+  if (row.agent_revoked || row.revoked_by === 'owner') return 'revoked'
+  if (row.revoked_at !== null) return 'superseded'
+  if (row.expires_at <= now) return 'expired'
+  // The deployer withdraws install authority by removing a kid from the ring: what that key minted ends with it.
+  if (!installer.keys || !Object.prototype.hasOwnProperty.call(installer.keys, row.kid)) return 'key_withdrawn'
+  if (!installer.jobs.some(job => job.id === row.job)) return 'job_withdrawn'
+  if ((row.agent_sponsor !== null && row.agent_sponsor !== row.sponsor) || sponsor !== row.sponsor) return 'sponsor_changed'
+  return 'active'
+}
+async function currentSponsorId(options: AgentDoorOptions): Promise<string | null> {
+  const sponsor = await options.installer!.sponsor()
+  return sponsor?.active ? sponsor.id : null
+}
+
 /** A live installer grant's principal, narrowed to the job's current declaration. Never falls through to other credentials. */
 export async function installerPrincipal(options: AgentDoorOptions, token: string): Promise<Principal | null> {
   const installer = options.installer
   if (!installer || !INSTALLER_TOKEN.test(token)) return null
-  const now = (options.now ?? Date.now)()
-  const grant = await options.db.prepare(`SELECT g.* FROM agent_door_installer_grants g WHERE g.token_hash=? AND g.revoked_at IS NULL AND g.expires_at>?
-    AND NOT EXISTS(SELECT 1 FROM agent_door_agents a WHERE a.id=g.agent AND (a.revoked=1 OR a.sponsor<>g.sponsor))`).bind(await digest(token), now).first<GrantRow>()
-  if (!grant) return null
-  const job = installer.jobs.find(candidate => candidate.id === grant.job)
-  if (!job) return null
+  const grant = await options.db.prepare(`SELECT ${grantColumns} FROM ${grantJoin} WHERE g.token_hash=?`).bind(await digest(token))
+    .first<GrantRow & { agent_revoked: number; agent_sponsor: string | null }>()
+  if (!grant || grantState(options, grant, await currentSponsorId(options), (options.now ?? Date.now)()) !== 'active') return null
+  const job = installer.jobs.find(candidate => candidate.id === grant.job)!
   const person = await options.people.person(grant.sponsor)
   if (!person?.active) return null
   return { person, source: 'local', agent: { id: grant.agent, name: grant.agent_name, specialist: job.specialist ?? null },
     scopes: (JSON.parse(grant.scopes) as string[]).filter(scope => job.scopes.includes(scope)), clientId: `installer-grant:${grant.id}` }
 }
 
-/** The owner's list: every installer grant, live or ended, without its secret. */
+/** The owner's list: every installer grant, live or ended, without its secret, in admission's own terms. */
 export async function installerGrants(rt: Runtime) {
   if (!rt.options.installer) return []
-  const now = rt.now()
-  const rows = (await rt.options.db.prepare(`SELECT g.id,g.agent,g.agent_name,g.job,g.scopes,g.sponsor,g.issued_at,g.expires_at,g.revoked_at,g.revoked_by,COALESCE(a.revoked,0) AS agent_revoked
-    FROM agent_door_installer_grants g LEFT JOIN agent_door_agents a ON a.id=g.agent ORDER BY g.issued_at DESC,g.rowid DESC LIMIT 200`).all<GrantRow & { agent_revoked: number }>()).results
+  const now = rt.now(), sponsor = await currentSponsorId(rt.options)
+  const rows = (await rt.options.db.prepare(`SELECT ${grantColumns} FROM ${grantJoin} ORDER BY g.issued_at DESC,g.rowid DESC LIMIT 200`)
+    .all<GrantRow & { agent_revoked: number; agent_sponsor: string | null }>()).results
   return rows.map(row => ({
     id: row.id, agent: { id: row.agent, name: row.agent_name }, job: row.job, scopes: JSON.parse(row.scopes) as string[], sponsor: row.sponsor,
-    issued_at: new Date(row.issued_at).toISOString(), expires_at: new Date(row.expires_at).toISOString(),
-    state: row.agent_revoked || row.revoked_by === 'owner' ? 'revoked' : row.revoked_at !== null ? 'superseded' : row.expires_at <= now ? 'expired' : 'active',
+    issued_at: new Date(row.issued_at).toISOString(), expires_at: new Date(row.expires_at).toISOString(), state: grantState(rt.options, row, sponsor, now),
   }))
 }
 

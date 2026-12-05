@@ -1600,7 +1600,8 @@ installer: {
 }
 ```
 
-Declare each job with the narrowest scopes that do it. `createAgentDoor` refuses a job naming a scope no
+Route `POST /api/rer/agent-grants` to `door.handle` beside `/api/rer/agent-policy` wherever the edition filters door
+paths, and declare `RER_AGENT_INSTALLER_KEYS` as an optional deploy secret. Declare each job with the narrowest scopes that do it. `createAgentDoor` refuses a job naming a scope no
 tool or resource serves. Apply `agent_door_installer_grants` from `schema/agent-door.sql` in one new
 numbered migration (Base's is `default-seed/migrations/core/0048_agent_installer_grants.sql`). Classify the
 table as installation authority, `unrelated` in the native artifact map. Portability's bookkeeping already
@@ -1621,14 +1622,18 @@ Authorization header refuses the request. Answers:
 | 400 / 403 | `job_not_declared` / `scope_not_declared` | Unknown job, or a scope wider than the job declares. |
 | 409 | `grant_request_replayed` | That `jti` already minted a grant. |
 | 403 | `agent_revoked` | The owner revoked this agent; install authority cannot undo that. |
+| 409 | `sponsor_changed` | This agent already acts for an earlier sponsor; mint under a new agent id. |
 | 503 | `sponsor_unavailable` | The seed has no active native sponsor. |
 
 The grant's principal is the installer agent `installer:<agent id>` acting for the sponsor, with
 `source:'local'`, `clientId:'installer-grant:<grant id>'` and the granted scopes, intersected at every call
 with the job's current declaration and the seed's `currentScopes`. Policy, approval, review, audit,
 idempotency and native authority apply as for any local credential. A Business stop does not end it.
-A new grant for the same agent and job supersedes the last. Issuance writes an `agent-door.grants.issue`
-audit row. The owner sees every grant (never its token) in `GET /agents/api/agents` (`grants`) and on the
+A new grant for the same agent and job supersedes the last. A grant admits only while its key's kid is still in the
+ring (removing a kid ends every grant it minted), its job is still declared and `sponsor()` still names its sponsor.
+The list reports each grant's state in the same terms: `active`, `revoked`, `superseded`, `expired`,
+`key_withdrawn`, `job_withdrawn` or `sponsor_changed`. Issuance writes an `agent-door.grants.issue`
+audit row. The owner sees every grant (never its token) in `GET /agents/api/agents` (`grants`, owner only) and on the
 Agents page. `POST /agents/api/agents/:id/revoke` ends the agent's grants at once and refuses new ones.
 
 ## Native subject erasure custody

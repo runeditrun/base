@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "installerJob": "people-read",
   "project": "runeditrun/default-seed-reference",
   "compatibilityDate": "2026-09-08",
   "compatibilityFlags": [
