@@ -13,7 +13,11 @@ const absoluteSetting = value => value && !/[\u0000-\u001f\u007f]/u.test(value) 
 // was given, and name the released launcher that is running, pinned, even
 // inside an older seed pin. A dispatcher started directly has no launcher version.
 const npmCache = absoluteSetting(process.env.npm_config_cache);
-const npx = version => `npx -y${npmCache ? ` --cache ${word(relative(initialDirectory, npmCache) || '.')}` : ''} -- @runeditrun/rer@${version}`;
+// Hints may run after `cd`, so express npm's relative cache path from that directory.
+const npx = (version, workingDirectory = initialDirectory) => {
+ const cache = npmCache && relative(resolve(initialDirectory, workingDirectory), npmCache);
+ return `npx -y${npmCache ? ` --cache ${word(cache || '.')}` : ''} -- @runeditrun/rer@${version}`;
+};
 
 function executable(path) {
  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); }
@@ -47,7 +51,7 @@ export function rememberRerInvocation() {
 
 // npm follow-ups use the same working folder, where rer discovers its home.
 // An installed bin can carry its selected home into another directory.
-export function rerInvocation({ forExec = false, installedBin } = {}) {
+export function rerInvocation({ forExec = false, installedBin, workingDirectory = initialDirectory } = {}) {
  const env = process.env;
  const path = installedBin ?? launcher(env, process.argv[1]);
  const version = installedBin === undefined && (!path || isNpx(env, path))
@@ -60,6 +64,6 @@ export function rerInvocation({ forExec = false, installedBin } = {}) {
   ['RER_BUSINESS_STATE_DIR', home && state === join(home, 'business') ? undefined : state],
   ['RER_BUSINESS_CREDENTIAL_DIR', absoluteSetting(env.RER_BUSINESS_CREDENTIAL_DIR)],
  ].filter(([, value]) => value).map(([name, value]) => `${name}=${word(value)}`);
- const command = version ? npx(version) : !path ? 'rer' : executable(path) ? word(path) : `node -- ${word(path)}`;
+ const command = version ? npx(version, workingDirectory) : !path ? 'rer' : executable(path) ? word(path) : `node -- ${word(path)}`;
  return [...(forExec && settings.length ? ['env'] : []), ...settings, command].join(' ');
 }
