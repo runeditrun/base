@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, realpath } from 'node:fs/promises';
+import { verifySiteTree } from './isolated-build-tree.mjs';
 import { withIsolatedGit } from './isolated-revision.mjs';
 
 const MiB = 1024 * 1024;
@@ -12,22 +13,28 @@ const safePath = path => path.length <= 1024 && !/[\\\u0000-\u001f\u007f]/.test(
  path.split('/').every(part => part && part !== '.' && part !== '..' && part.length <= 255);
 const selected = path => path.split('/').every(part => !privateNames.has(part.toLowerCase()) && !privateFile.test(part));
 
-export async function committedBuildFiles(root, sha, signal) {
+export async function committedBuildFiles(root, sha, signal, {site = false} = {}) {
  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid committed source identity.');
- return withIsolatedGit(root, ({git,prefix}) => filesAtCommit(git,prefix,sha,signal));
+ return withIsolatedGit(root, ({git,prefix}) => filesAtCommit(git,prefix,sha,signal,site));
 }
 
-async function filesAtCommit(git, prefix, sha, signal) {
+async function filesAtCommit(git, prefix, sha, signal, site) {
+ if (site && prefix) throw new Error('Isolated site builds require the root of the approved checkout.');
  const revision = await git(['rev-parse','--verify',sha + '^{tree}'], {signal,limit:128});
  const tree = revision.toString().trim();
  if (!/^[a-f0-9]{40}$/.test(tree) || (prefix && !safePath(prefix))) throw new Error('Invalid committed source location.');
- const listing = await git(['ls-tree','-rlz','--full-tree', prefix ? sha + ':' + prefix : tree], {signal,limit:8 * MiB});
+ const listing = await git(['ls-tree',site ? '-rtlz' : '-rlz','--full-tree', prefix ? sha + ':' + prefix : tree], {signal,limit:8 * MiB});
+ const lines = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(listing).split('\0').filter(Boolean);
+ if (site) {
+  const commit = await git(['cat-file','commit',sha], {signal,limit:8 * MiB});
+  verifySiteTree({commit, sha, tree, lines});
+ }
  const records = [], objects = new Map();
  let size = 0;
- for (const line of new TextDecoder('utf-8', {fatal:true}).decode(listing).split('\0').filter(Boolean)) {
+ for (const line of lines) {
   const tab = line.indexOf('\t'), path = line.slice(tab + 1);
   if (tab < 0 || !safePath(path)) throw new Error('Unsupported path in committed source.');
-  if (!selected(path)) continue;
+  if (!selected(path) || site && line.startsWith('040000 tree ')) continue;
   const match = /^(100644|100755) blob ([a-f0-9]{40})\s+(\d+)$/.exec(line.slice(0, tab));
   if (!match) throw new Error('The isolated build requires regular committed source files.');
   const [,mode,id,length] = match;
@@ -54,7 +61,7 @@ async function filesAtCommit(git, prefix, sha, signal) {
 }
 
 // Resolve imports from the installed, trusted CLI. Project modules are loaded only by the driver inside its offline container.
-export async function trustedBuildFiles() {
+export async function trustedBuildFiles({site = false} = {}) {
  const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
  const files = new Map();
  async function visit(path) {
@@ -67,6 +74,6 @@ export async function trustedBuildFiles() {
   const imports = data.toString().matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"](\.{1,2}\/[^'"]+)['"]/g);
   for (const [,specifier] of imports) await visit(relative(root, resolve(dirname(target),specifier)));
  }
- await visit('cli/isolated-build-prepare.mjs');
+ await visit(site ? 'cli/isolated-site-prepare.mjs' : 'cli/isolated-build-prepare.mjs');
  return [...files.values()];
 }

@@ -1,13 +1,14 @@
 // Runs in the credential-free provisioning container. The registry host, URL grammar and pnpm
 // digest belong to the installed CLI. No package contents are unpacked or executed here.
 import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
 import { mkdir, writeFile, open } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const pnpm = {name:'pnpm', version:'10.12.4', integrity:'sha512-Xqiw3u2U7WhpHJutTJVUknBcXuuKh++GvGLHSiawN7CP+VcPEIsuTb0d0akYb+qSXlJ/FBxkjoWvRWMQdGgBhA=='};
 const input = [];
 for await (const chunk of process.stdin) input.push(chunk);
-const {packages, trusted} = JSON.parse(Buffer.concat(input));
+const {packages, trusted, cached} = JSON.parse(Buffer.concat(input));
 for (const {path,data} of trusted) {
  const target = '/trusted/' + path;
  await mkdir(dirname(target), {recursive:true});
@@ -28,17 +29,29 @@ await mkdir('/trusted/tarballs');
 let fetched = 0;
 const queue = [...registry.entries()];
 const completed = new Set();
+async function* tarball(path, hash) {
+ if (cached) {
+  const file = await open('/cache/' + hash, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+   if (!(await file.stat()).isFile()) throw new Error('Expected a regular cached package tarball.');
+   yield* file.createReadStream({autoClose:false});
+  } finally { await file.close(); }
+ } else {
+  const response = await fetch('https://registry.npmjs.org' + path, {redirect:'error', signal:AbortSignal.timeout(120_000)});
+  if (response.status !== 200) throw new Error('Locked public registry tarball unavailable.');
+  yield* response.body;
+ }
+}
+
 async function fetchPackages() {
  while (queue.length) {
   const [path,hash] = queue.pop();
   if (completed.has(hash)) continue;
   completed.add(hash);
-  const response = await fetch('https://registry.npmjs.org' + path, {redirect:'error', signal:AbortSignal.timeout(120_000)});
-  if (response.status !== 200) throw new Error('Locked public registry tarball unavailable.');
   const file = await open('/trusted/tarballs/' + hash, 'wx');
   const verify = createHash('sha512'); let size = 0;
   try {
-   for await (const chunk of response.body) {
+   for await (const chunk of tarball(path, hash)) {
     size += chunk.length; fetched += chunk.length;
     if (size > 128 * 1024 ** 2 || fetched > 1024 ** 3) throw new Error('Dependency download exceeds build limits.');
     verify.update(chunk); await file.writeFile(chunk);

@@ -362,6 +362,35 @@ RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment c
 
 Use absolute paths outside the checkout for the private settings and answers files. Supply Cloudflare credentials only to the real deploy. The launcher supplies the hook with the selected public mail provider and approved public branding. It accepts a hook that builds through the public `ownerDeploy` factory and returns its prepared product. A self-uploading hook, a secret-dependent policy, or a function that claims the owner requires a different contract. Use a public preparation hook and declarative bootstrap for outside-authored source. Use the same control directory and `deploy --remove --yes` for removal.
 
+### Isolated static Site deployment
+
+Use the operator-installed launcher for `deploy --site --cwd "$source"`. The source must be the root of an ordinary Git checkout with a declared static Site and a supported frozen pnpm lock. Inside the isolated guest the checkout's pinned rer loads its Site adapter, builds the pages and returns the public asset bytes. The operator's launcher constructs the assets-only Worker, its redirect and its Custom Domain requests.
+
+Prepare a private control directory outside the checkout with these inputs.
+
+| File | Source and contents |
+| --- | --- |
+| `anchors.json` | The operator's current production rer publisher anchors. |
+| `release.dsse.json` | The signed rer release statement for the repository, project, commit and tree. |
+| `site-event.json` | A fresh operator record for this job. Include the canonical GitHub repository URL, `ref`, job commit `sha`, independently resolved `mainSha`, `eventName` and `jobEnvironment`. Obtain these from the authenticated runner and repository service before running project code. |
+| `site-target.json` | The operator's eligible revision and permitted deployment. Include `repository`, `source: {sha, tree}`, `lockSha256` for the committed pnpm lock, `eventName`, `jobEnvironment`, `project`, rer `environment`, Cloudflare `accountId`, `compatibilityDate`, `worker` and the exact ordered `hostnames` array containing the apex and its www hostname. |
+
+Both the job SHA and the independently observed tip of `refs/heads/main` must equal the approved signed commit. Provision the job record per invocation under operator custody. A record from a prior run cannot establish eligibility for a new job. The controller checks the signature against the production anchors, reconstructs the Git object identities and checks the frozen lock before passing any source to the build guest.
+
+```sh
+RER_DEPLOY_CONTROL="$control" "$launcher" deploy --site --cwd "$source" --dry-run --json
+```
+
+The dry run returns `site.manifest` and its SHA-256. The manifest binds the source, lock, target account, installed Worker module, plan and each asset's path, content type, size and SHA-256. Independently verify the build and approve that digest in `site-target.json` as `manifestSha256`. An apply rebuilds and checks all inputs again. Supply the provider credentials only to the operator invocation. The existing Site deployer checks ownership before upload, attaches the two Custom Domains and reads back the result.
+
+```sh
+RER_DEPLOY_CONTROL="$control" "$launcher" deploy --site --cwd "$source" --json
+```
+
+For disconnected preparation, set `offlineDependencies: true` in the target. Preload the pinned Docker image and place the locked public registry tarballs for the image architecture, including pnpm 10.12.4, in `tarballs/` inside the control directory. Name each file by the lowercase hexadecimal SHA-512 of its compressed bytes. The provisioner verifies each file with the lock's integrity and runs with networking and image pulls disabled. The build guest runs the frozen install and renderer with networking disabled in both modes.
+
+### Operator-trusted deployment
+
 For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it.
 
 In explicitly trusted mode on a first-party checkout pinned to an older rer, the current launcher runs its
