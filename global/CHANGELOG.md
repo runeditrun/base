@@ -4,7 +4,7 @@
 
 - An existing Lamp installation with a compatible deploy hook can run `rer deploy --version-only` from its deploying checkout. The update keeps its routes, custom domains and installed pairing settings. Save the returned `previousVersionId` and use `rer deploy --put-back VERSION_ID` with the same environment and deployment inputs to restore that serving version. Use the same ID when retrying recovery. The database and applied migrations stay in place.
 - A seed wrapper can pass its own prepared declaration to `ownerDeploy`. If the seed pins rer 0.2.192–0.2.194, update the seed’s own dependency and lockfile to 0.2.195 or later. Updating only the outer CLI leaves the hook on its old pin.
-- A mixed Claude Code and Codex starter can pair with `rer business connect --agent pool`. When Business accepts reply attribution, rer sends the selected agent for each attempt and keeps that attribution on transport retry. Existing pairings and earlier replies retain their history.
+- A mixed Claude Code and Codex starter can pair with `rer business connect --agent pool`. On that computer, the owner can opt in to Claude Code’s secret-file rules. When Business accepts reply attribution, rer sends the selected agent for each attempt and keeps that attribution on transport retry. Existing pairings and earlier replies retain their history.
 - The setup guide shows how to keep mail local with `MAIL_PROVIDER=development` in the command environment and keep the provider setting out of the answers file.
 
 ## 0.2.194

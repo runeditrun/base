@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.194-dev.gd1e5c87e",
+  "cliVersion": "0.2.195-dev.g1b0a33db",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -595,7 +595,7 @@
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
-      "sha256": "e7a02058acaf863acf92f2de3285466cbc504c95d4d21e3d18c0756c75bb4771"
+      "sha256": "ab0cbfe3ff52bbb42c92a50969eb1e7be4b07657bbde626cac5928d603c3280e"
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
