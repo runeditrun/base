@@ -2,7 +2,7 @@
 
 ## 0.2.202
 
-- An operator can bind an isolated Worker deploy to a signed build. `rer deploy --expect-release DIR --anchors FILE` verifies the signed release and its deployment-build attestation, reproduces the attested build and records this installation's expected deploy in the control directory. The deploy then refuses any other source, inputs or prepared bytes before its first provider write. `RER_DEPLOY_EXPECTED=required` refuses a deploy without a valid record. Deploys without either are unchanged.
+- An operator can bind an isolated Worker deploy to a signed build. `rer deploy --expect-release DIR --anchors FILE` verifies the signed release and its deployment-build attestation, reproduces the attested build and records this installation's expected deploy in the control directory. The approval also requires the rebuilt deployment payload to match the signed payload digest and size, which covers each migration's reviewed rewrites. The deploy then refuses any other source, inputs, prepared bytes or migration history rules before its first provider write. `RER_DEPLOY_EXPECTED=required` refuses a deploy without a valid record. Deploys without either are unchanged.
 
 ## 0.2.201
 
