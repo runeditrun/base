@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.200
+
+- First health checks occupancy in smaller SQL statements. Editions can declare a complete set of bootstrap rows for a table while preserving existing installation data.
+- Editions can pair a Specialist event signer with Business and retry signed deliveries across a signing key rotation.
+- Legacy v1 archive recovery requires explicit acknowledgement of unverified metadata before the launcher writes to disk.
+- Agent Door resources can declare `localDiscoveryScope` to limit which local credentials list a template.
+
 ## 0.2.199
 
 - Editions can initialize an empty installation with declared starter rows on first health. The installation records the decision and preserves existing product data on subsequent opens.
