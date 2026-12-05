@@ -23,21 +23,33 @@ export async function captureStderr(root, env, write = () => {}) {
  const redaction = launchRedaction(root, { mask: '[redacted]', env });
  // A malformed checkout key must not suppress the launcher's own refusal.
  await redaction.refresh().catch(() => {});
- let tail = '';
+ let first, firstError, partial = '', tail = '';
+ const remember = line => {
+  const message = line.trim();
+  if (!message) return;
+  first ??= message;
+  if (/^(?:\w*Error(?: \[[^\]]+\])?:|\[ERROR\]|ERR_[A-Z_]+\b)/i.test(message)) firstError ??= message;
+ };
  const stream = redaction.stream(text => {
+  if (!firstError) {
+   const lines = (partial + text).split('\n');
+   partial = lines.pop().slice(0, 32768);
+   for (const line of lines) remember(line);
+  }
   tail = (tail + text).slice(-32768);
   write(text);
  });
  return {
   write: chunk => stream.write(chunk),
-  end() { stream.end(); return tail.trimEnd().split('\n').slice(-40).join('\n'); },
+  firstLine: () => firstError ?? first ?? '',
+  end() { stream.end(); remember(partial); return tail.trimEnd().split('\n').slice(-40).join('\n'); },
  };
 }
 
 // Both server streams and preparation output pass here before reaching disk.
 // JSON is redacted by value, preserving parseable progress events.
-export async function captureFile(root, path) {
- const redaction = launchRedaction(root), file = await open(path, 'a', 0o600);
+export async function captureFile(root, path, { env } = {}) {
+ const redaction = launchRedaction(root, { env }), file = await open(path, 'a', 0o600);
  let queued = Promise.resolve(), writes = Promise.resolve();
  const append = text => { writes = writes.then(() => file.appendFile(text)); void writes.catch(() => {}); };
  const stream = redaction.stream(append);

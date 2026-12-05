@@ -481,6 +481,12 @@ test('independent commands preserve child failures and diagnose slow or killed q
  const launcher = join(pin, 'global/rer.mjs');
  const secrets = ['example-password-value', 'example-token-value', 'example-key-value', 'example-cookie-value', 'example-from-env', 'example-second-cookie'];
  await writeFile(launcher, `
+  if (process.argv.includes('--json')) {
+   console.log(JSON.stringify({ version: 1, verb: 'dev', event: 'progress', message: 'starting dev' }));
+   console.log(JSON.stringify({ version: 1, verb: 'dev', event: 'error', code: 'command_failed', message: 'The delegated build failed.\\nTOKEN=${secrets[1]}', exitCode: 17 }));
+   console.log(JSON.stringify({ version: 1, verb: 'dev', event: 'result', ok: false, exitCode: 17 }));
+  } else console.log('launcher stdout');
+  console.error('Error: The delegated build failed.');
   for (let n = 1; n <= 44; n++) console.error(\`stderr line \${n}\`);
   process.stderr.write('dbPassword="example-');
   setTimeout(() => {
@@ -488,22 +494,43 @@ test('independent commands preserve child failures and diagnose slow or killed q
    console.error(process.env.FIXTURE_SECRET);
    process.exitCode = 17;
   }, 25);
-  console.log('launcher stdout');
  `);
- const result = run(p.root, ['dev'], global, { ...p.env, FIXTURE_SECRET: secrets[4], RER_NO_UPDATE_CHECK: '1' });
+ const launch = (...args) => run(p.root, ['dev', ...args], global, { ...p.env, FIXTURE_SECRET: secrets[4], RER_NO_UPDATE_CHECK: '1' });
+ const result = launch();
  assert.equal(result.status, 17, result.stderr);
  assert.equal(result.stdout.trim(), 'launcher stdout');
  assert.ok(secrets.every(secret => !result.stderr.includes(secret)));
  const diagnostic = result.stderr.split("The checkout's dev launcher stopped (exit 17).")[1];
  assert.ok(diagnostic, 'the launcher exit code is printed');
- const tail = diagnostic.trim().split('\n').slice(1);
+ const tail = diagnostic.trim().split('\n').slice(1, -1);
  assert.equal(tail.length, 40);
  assert.equal(tail[0], 'stderr line 10');
  assert.ok(tail.slice(-5).every(line => line.endsWith('[redacted]')));
+ assert.match(result.stderr, /The delegated build failed\.\nThe checkout's dev launcher stopped/);
+ const jsonFailure = launch('--json');
+ assert.equal(jsonFailure.status, 17);
+ const [progress, error, finished] = events(jsonFailure);
+ assert.deepEqual(events(jsonFailure).map(event => event.event), ['progress', 'error', 'result']);
+ assert.equal(progress.message, 'starting dev');
+ assert.equal(error.code, 'command_failed');
+ assert.equal(error.message.split('\n', 1)[0], 'The delegated build failed.');
+ assert.equal(finished.ok, false);
+ assert.equal(finished.exitCode, jsonFailure.status);
+ assert.ok(error.log.endsWith('/launch.log'));
+ assert.ok(result.stderr.includes(error.log));
+ const captured = await readFile(error.log, 'utf8');
+ assert.match(captured, /The delegated build failed\./);
+ assert.ok(secrets.every(secret => ![captured, jsonFailure.stdout, jsonFailure.stderr].some(text => text.includes(secret))));
  await writeFile(launcher, 'process.exit(23);');
- const silent = run(p.root, ['dev'], global, { ...p.env, RER_NO_UPDATE_CHECK: '1' });
+ const silent = launch();
  assert.equal(silent.status, 23);
  assert.match(silent.stderr, /launcher stopped \(exit 23\)[\s\S]*\(no stderr\)/);
+ const silentJson = launch('--json');
+ assert.equal(silentJson.status, 23);
+ const silentEvents = events(silentJson);
+ assert.deepEqual(silentEvents.map(event => event.event), ['error', 'result']);
+ assert.equal(silentEvents[0].log, error.log);
+ assert.equal(silentEvents[1].exitCode, silentJson.status);
  await managedDevStartup(t);
 });
 

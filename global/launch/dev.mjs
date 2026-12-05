@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dispatcher } from '../checkout.mjs';
 import { delegate } from '../delegate.mjs';
 import { ownRoot } from '../package-info.mjs';
-import { LaunchFailure } from './failure.mjs';
+import { LaunchFailure, workerFailure } from './failure.mjs';
 import { describeCheckout } from './facts.mjs';
 import { flagValue, prepare } from './prepare.mjs';
 import { printer } from './render.mjs';
@@ -95,16 +95,21 @@ async function foreground(target, devArgs, directory, out, doorStart) {
   const code = await follow(directory, holder.token, out, { quiet: true });
   if (code !== 0) return code;
  }
- const log = await captureFile(target.root, join(directory, 'launch.log'));
+ const logPath = join(directory, 'launch.log'), log = await captureFile(target.root, logPath);
  let prepared;
  // The same progress lines as a detached launch while install or setup runs.
  const heartbeat = setInterval(() => out.heartbeat(), 1000);
  try { prepared = await prepare({ root: target.root, args: devArgs, env: process.env, report: fields => out.phase(fields), directory, log: text => log.write(text + '\n'), children: new Set(), doorStart }); }
- catch (failure) { if (!(failure instanceof LaunchFailure)) throw failure; out.failure(failure); return failure.exitCode; }
+ catch (error) {
+  log.write(String(error?.stack ?? error) + '\n');
+  const failure = await workerFailure(error, { root: target.root });
+  out.failure(failure, logPath);
+  return failure.exitCode;
+ }
  finally { clearInterval(heartbeat); await log.close(); }
  Object.assign(process.env, prepared.added);
  const { entry, launcher } = dispatcher(target.root);
- return runLauncher(launcher ?? entry, launcher ? target.args : target.args.filter(arg => arg !== '--door-start'), target);
+ return runLauncher(launcher ?? entry, launcher ? target.args : target.args.filter(arg => arg !== '--door-start'), { ...target, throughLauncher: Boolean(launcher) });
 }
 
 async function detached(target, devArgs, directory, out, doorStart) {
@@ -141,7 +146,11 @@ async function follow(directory, token, out, { worker, quiet = false }) {
     if (event.event === 'phase') out.phase(event);
     else if (event.event === 'redirect') return event.token ? follow(directory, event.token, out, { quiet }) : missing(directory);
     else if (event.event === 'ready') { if (!quiet) await out.ready(event.ready, event); return 0; }
-    else if (event.event === 'failed') { out.failure(new LaunchFailure(event.exitCode, event.message, event.error)); return event.exitCode; }
+    else if (event.event === 'failed') {
+     const log = join(directory, 'launch.log');
+     out.failure(new LaunchFailure(event.exitCode, event.message, event.error), existsSync(log) ? log : undefined);
+     return event.exitCode;
+    }
    }
    continue;
   }

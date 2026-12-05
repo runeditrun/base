@@ -1,5 +1,5 @@
 import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
-import { humanError } from '../../cli/human-error.mjs';
+import { reportLaunchFailure } from './failure.mjs';
 // What `rer dev` prints while it launches: a progress line at least every 20
 // seconds (a `progress` event with --json), then the dispatcher's ready lines.
 import { readyLine, readySummary } from '../../cli/ready-summary.mjs';
@@ -120,12 +120,6 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
    if (log) out.push(`Server log (private): ${log}`);
    process.stdout.write(out.join('\n') + '\n');
   },
-  failure(failure) {
-   if (json) {
-    if (failure.event) process.stdout.write(JSON.stringify(failure.event) + '\n');
-    else event('error', { code: 'launch_refused', message: failure.message, exitCode: failure.exitCode });
-    event('result', { ok: false, exitCode: failure.exitCode });
-   } else process.stderr.write(humanError(failure, { retry: /Correct the cause, then run (.+) again\./.exec(failure.message)?.[1] }) + '\n');
-  },
+  failure(failure, log) { reportLaunchFailure(failure, { json, log }); },
  };
 }

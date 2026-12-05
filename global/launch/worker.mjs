@@ -59,7 +59,7 @@ if (await claim()) {
   await events.write({ event: 'ready', ready: started.ready, pid, ...(ours ? { log: serverLog } : {}) });
  } catch (error) {
   log(String(error?.stack ?? error));
-  const failure = workerFailure(stopping.signal.aborted ? new LaunchFailure(1, `${rerInvocation()} dev --stop stopped this launch before the app was ready.`) : error, { root });
+  const failure = await workerFailure(stopping.signal.aborted ? new LaunchFailure(1, `${rerInvocation()} dev --stop stopped this launch before the app was ready.`) : error, { root });
   await events.write({ event: 'failed', exitCode: failure.exitCode, message: failure.message, error: failure.event });
  } finally {
   await releaseLaunch(directory, token);

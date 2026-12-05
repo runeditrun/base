@@ -1,10 +1,13 @@
 // Run the pinned dispatcher's public verbs as children, reading its --json
 // events: install and setup to completion, and dev until its `ready` event.
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { constants } from 'node:os';
 import { createInterface } from 'node:readline';
-import { LaunchFailure } from './failure.mjs';
-import { captureFile, captureStderr } from './capture.mjs';
+import { LaunchFailure, reportLaunchFailure } from './failure.mjs';
+import { captureFile, captureStderr, launchRedaction } from './capture.mjs';
+import { launchDirectory } from './state.mjs';
+import { credentialValues } from '../../onboarding/redaction.mjs';
 import { waitingLine } from '../../modules/job-queue/waiting.mjs';
 const { signals: signalNumbers } = constants;
 
@@ -25,15 +28,18 @@ export function waitingNote(event) {
 // checkout through this launcher on every pin.
 const devRecovery = text => text.replace(/rer setup --port (\d+|PORT)/g, 'rer dev --port $1');
 
-export function failureFrom(code, error, output) {
- const message = devRecovery(error?.message ?? (output.trim().split('\n').slice(-5).join('\n') || `The command stopped with exit ${code}.`));
+export function failureFrom(code, error, output, firstLine) {
+ const tail = output.trim().split('\n').slice(-5).join('\n');
+ const detail = firstLine && firstLine !== tail.split('\n', 1)[0] ? [firstLine, tail].filter(Boolean).join('\n') : tail;
+ const message = devRecovery(error?.message || detail || `The command stopped with exit ${code}.`);
  return new LaunchFailure(code || 1, message, error && { ...error, message });
 }
 
 function launcherFailure(code, signal, tail, cause) {
- const outcome = signal ? `signal ${signal}, exit ${code}` : `exit ${code}`;
- return [`The checkout's dev launcher stopped (${outcome}).`, cause, 'Last stderr (up to 40 lines):', tail || '(no stderr)'].filter(Boolean).join('\n');
+ return [cause, launcherOutcome(code, signal), 'Last stderr (up to 40 lines):', tail || '(no stderr)'].filter(Boolean).join('\n');
 }
+
+const launcherOutcome = (code, signal) => `The checkout's dev launcher stopped (${signal ? `signal ${signal}, ` : ''}exit ${code}).`;
 
 // A descendant may inherit a pipe and keep it open after the launcher exits.
 // Give the launcher's final bytes time to drain without waiting on that process.
@@ -43,11 +49,20 @@ function drainAfterExit(child) {
  child.once('close', () => clearTimeout(timer));
 }
 
-// Keep stdout and the terminal lifetime the pin expects. Observe stderr in
-// the parent, so even a pin that calls process.exit has a startup diagnostic.
-export async function runLauncher(entry, args, { root, env = process.env }) {
+// Keep the pin's terminal lifetime and ready handoff. Hold terminal JSON
+// failures until we can report the delegated cause and its private log.
+export async function runLauncher(entry, args, { root, env = process.env, throughLauncher = true }) {
+ const json = args.includes('--json');
+ if (json && throughLauncher && process.stdout.isTTY && !args.some(arg => ['--detach', '--foreground'].includes(arg))) args = [...args, '--foreground'];
  const stderr = await captureStderr(root, env, text => process.stderr.write(text));
- const child = spawn(process.execPath, ['--', entry, ...args], { cwd: root, env, stdio: ['inherit', 'inherit', 'pipe'] });
+ const child = spawn(process.execPath, ['--', entry, ...args], { cwd: root, env, stdio: ['inherit', json ? 'pipe' : 'inherit', 'pipe'] });
+ let delegatedError, delegatedResult;
+ if (json) createInterface({ input: child.stdout }).on('line', line => {
+  const event = events(line);
+  if (event?.event === 'error') delegatedError = event;
+  else if (event?.event === 'result' && event.ok === false) delegatedResult = event;
+  else process.stdout.write(line + '\n');
+ });
  drainAfterExit(child);
  // A second Ctrl-C must not end the wrapper before the pin finishes cleanup.
  let forwarded = false;
@@ -63,9 +78,30 @@ export async function runLauncher(entry, args, { root, env = process.env }) {
  try {
   const { code, signal } = await new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
   const tail = stderr.end();
-  if (code === 0) return 0;
+  if (code === 0) {
+   for (const event of [delegatedError, delegatedResult].filter(Boolean)) process.stdout.write(JSON.stringify(event) + '\n');
+   return 0;
+  }
   const exit = code ?? (signal ? 128 + (signalNumbers[signal] ?? 0) : 1);
-  process.stderr.write(launcherFailure(exit, signal, tail, spawnError && `Could not start the launcher (${spawnError}).`) + '\n');
+  const redaction = launchRedaction(root, { env });
+  redaction.addSecrets(credentialValues(delegatedError));
+  await redaction.refresh().catch(() => {});
+  const error = redaction.clean(delegatedError);
+  const cause = error?.message || (spawnError ? `Could not start the launcher (${spawnError}).` : redaction.redact(stderr.firstLine()));
+  let message = launcherFailure(exit, signal, redaction.redact(tail), cause), log;
+  const event = { code: 'launch_failed', ...error, event: 'error', message, exitCode: exit };
+  try {
+   const path = join(await launchDirectory(root, env), 'launch.log'), capture = await captureFile(root, path, { env });
+   capture.line(JSON.stringify(event));
+   await capture.close();
+   log = path;
+  } catch (error) {
+   const code = /^E[A-Z0-9_]+$/.test(error.code ?? '') ? ` (${error.code})` : '';
+   message += `\nCould not write the private launch log${code}.`;
+  }
+  const failure = new LaunchFailure(exit, message, { ...event, message });
+  failure.humanMessage = message;
+  reportLaunchFailure(failure, { json, log, result: redaction.clean(delegatedResult) });
   return exit;
  } finally {
   for (const [signal, handler] of handlers) process.off(signal, handler);
@@ -115,7 +151,7 @@ export async function runVerb(entry, args, { root, env, note, log, children, sig
  children.delete(child);
  const output = stderr.end();
  if (code !== 0) {
-  const failure = failureFrom(code, error, output);
+  const failure = failureFrom(code, error, output, stderr.firstLine());
   const message = phase ? `Dev startup failed during ${phase}.\n${failure.message}` : failure.message;
   throw new LaunchFailure(failure.exitCode, message, failure.event && { ...failure.event, message });
  }
@@ -165,7 +201,7 @@ export async function startServer(entry, args, { root, env, logPath, children, s
  if (!ready) {
   const { code, signal, tail } = exit;
   const exitCode = code || (signal ? 128 + (signalNumbers[signal] ?? 0) : 1);
-  const cause = spawnError ? `Could not start the launcher (${spawnError.code ?? 'spawn failed'}).` : error?.message ?? output.trim();
+  const cause = spawnError ? `Could not start the launcher (${spawnError.code ?? 'spawn failed'}).` : error?.message || stderr.firstLine() || output.trim();
   const message = devRecovery(launcherFailure(code ?? exitCode, signal, tail, cause));
   throw new LaunchFailure(exitCode, message, error && { ...error, message });
  }
