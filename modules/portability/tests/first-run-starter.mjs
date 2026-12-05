@@ -67,6 +67,7 @@ export async function verifyFirstRunStarter(t) {
  await archiveCustody(t);
  await nativeBoundaries(t);
  await wideSchemaAndBootstrap(t);
+ await migratedSet(t);
 }
 
 async function wideSchemaAndBootstrap(t) {
@@ -96,6 +97,26 @@ async function wideSchemaAndBootstrap(t) {
   assert.deepEqual(await open(fixtureWorker(declaration), db, '/health'), [], edits[index]);
   assert.deepEqual(await db.prepare('SELECT * FROM app_settings, agent_door_state, oa_auth_settings').first(), before);
   assert.equal(await db.prepare('SELECT count(*) AS n FROM rer_first_run_rows').first('n'), 0);
+ }
+}
+
+async function migratedSet(t) {
+ const { db } = await database(t, [...ddl, 'CREATE TABLE profiles(code TEXT COLLATE NOCASE, enabled INTEGER DEFAULT TRUE)'], policy);
+ const declaration = { ...starter('Getting started'), bootstrap: ['Staff', 'Guest'].map(code =>
+  ({ table: 'profiles', values: { code } })) };
+ const cases = [
+  { codes: ['Guest', 'Staff'], installed: true },
+  { codes: [] }, { codes: ['Staff'] }, { codes: ['Staff', 'Guest', 'Other'] },
+  { codes: ['staff', 'Guest'] }, { codes: ['Staff', 'Staff'] },
+  { codes: ['Staff', 'Other'], bootstrap: [declaration.bootstrap[0], declaration.bootstrap[0]] },
+ ];
+ for (const { codes, installed, bootstrap = declaration.bootstrap } of cases) {
+  for (const code of codes) await db.prepare('INSERT INTO profiles(code) VALUES (?)').bind(code).run();
+  const expected = installed ? ['Getting started'] : [];
+  assert.deepEqual(await open(fixtureWorker({ ...declaration, bootstrap }), db, '/health'), expected);
+  assert.deepEqual((await db.prepare('SELECT code FROM profiles ORDER BY rowid').all()).results.map(row => row.code), codes);
+  await db.batch(['DELETE FROM profiles', 'DELETE FROM pages', 'DELETE FROM collections',
+   'DELETE FROM rer_first_run', 'DELETE FROM rer_first_run_rows'].map(sql => db.prepare(sql)));
  }
 }
 
