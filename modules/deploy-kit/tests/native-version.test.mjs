@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { nativePutBack, nativeVersionUpdate } from '../native-version.mjs';
+import { checkWorkerIdentity, readOwnerState, writeOwnerState } from '../owner.mjs';
+
+const accountId = 'a'.repeat(32), worker = 'lamp-production', database = randomUUID();
+const target = {accountId, project:'just-every/lamp', environment:'production', worker};
+
+// A Cloudflare account at the network edge: versions, deployments and the script-level
+// settings, which (as Cloudflare does) follow the latest upload, not what serves.
+function account() {
+  const versions = new Map(), deployments = [], writes = [];
+  const fail = {};
+  const version = (fingerprint, d1 = database) => {
+    const id = randomUUID();
+    versions.set(id, {id, annotations:{'workers/message':`rer-deploy:${fingerprint}`}, resources:{script:{etag:`etag-${fingerprint}`},
+      bindings:[{type:'plain_text', name:'RER_DEPLOY_FINGERPRINT', text:fingerprint}, {type:'d1', name:'DB', id:d1}, {type:'secret_text', name:'SESSION_SECRET'}]}});
+    latest = id;
+    return id;
+  };
+  let latest;
+  const deploy = id => { deployments.unshift({id:randomUUID(), versions:[{version_id:id, percentage:100}]}); };
+  const api = {accountId, async request(path, options = {}) {
+    const method = options.method ?? 'GET';
+    if (fail[method + ' ' + path]) {
+      const f = fail[method + ' ' + path];
+      delete fail[method + ' ' + path];
+      if (f.apply) { writes.push(options.body); deploy(options.body.versions[0].version_id); }
+      if (f.then) Object.assign(fail, f.then);
+      throw Object.assign(new Error('injected'), f.error);
+    }
+    if (path === `/workers/scripts/${worker}/deployments` && method === 'GET') return {deployments};
+    if (path === `/workers/scripts/${worker}/deployments` && method === 'POST') { writes.push(options.body); deploy(options.body.versions[0].version_id); return {id:deployments[0].id}; }
+    const read = path.match(/\/versions\/([0-9a-f-]+)$/);
+    if (read) { if (!versions.has(read[1])) throw Object.assign(new Error('missing'), {status:404}); return versions.get(read[1]); }
+    if (path === `/workers/scripts/${worker}/settings`) return {bindings:versions.get(latest).resources.bindings};
+    throw new Error(`unexpected ${method} ${path}`);
+  }, async list() { return []; }};
+  return {api, versions, deployments, writes, fail, version, deploy};
+}
+
+async function installed(t) {
+  const cf = account();
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'native-version-'))); t.after(() => rm(dir, {recursive:true, force:true}));
+  const statePath = join(dir, 'production.json');
+  // The installed version is the one rer made retiring the setup token: the build binding, no upload message.
+  const first = cf.version('fp-first-0001'); cf.deploy(first);
+  const v = cf.versions.get(first);
+  v.annotations = {'workers/triggered_by':'secret'};
+  await writeOwnerState(statePath, {version:1, kind:'rer-deploy-owner-state', ...target, owned:{worker:{status:'created'}, d1:{'lamp-production-db':{status:'created', id:database}}, r2:{}, kv:{}, queues:{}},
+    receipt:{origin:'https://status-app.example.com', source:{sha:'1'.repeat(40)}, fingerprint:'fp-first-0001', provider:{versionId:first, deploymentId:cf.deployments[0].id, etag:v.resources.script.etag}}});
+  const common = {api:cf.api, target, statePath, readbackMs:1000, sleep:async () => {}, notice:() => {}};
+  const update = (fingerprint, extra = {}) => nativeVersionUpdate({...common, fingerprint, receipt:{origin:'https://status-app.example.com', source:{sha:'2'.repeat(40)}},
+    upload:async () => cf.version(fingerprint), ...extra});
+  return {cf, statePath, first, common, update};
+}
+
+test('an existing installation updates in place, settles interruptions, puts back on the same D1 and refuses another installation', async t => {
+  await t.test('an interrupted put-back keeps its named version serving on the same D1 across retries', async t => {
+    const {cf, statePath, first, common, update} = await installed(t);
+    const prepared = [];
+    const receipt = await update('fp-next-0002', {prepare:async served => prepared.push(served.versionId)});
+    assert.deepEqual(prepared, [first]);
+    assert.equal(cf.deployments.length, 2);
+    assert.notEqual(receipt.provider.versionId, first);
+    assert.equal(receipt.previous.provider.versionId, first);
+    assert.equal(receipt.source.sha, '2'.repeat(40));
+    const state = await readOwnerState(statePath, target);
+    assert.equal(state.versionUpdate, undefined);
+    // The custody check rer signin and later deploys run accepts the serving Worker.
+    assert.equal((await checkWorkerIdentity(cf.api, worker, state, async () => {})).versionId, receipt.provider.versionId);
+
+    // The target serves, but we lose both the activation response and the first readback.
+    const restore = () => nativePutBack({...common, versionId:first});
+    cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
+    await assert.rejects(restore(), /injected/);
+    assert.equal((await readOwnerState(statePath, target)).versionUpdate.versionId, first);
+    assert.equal(cf.deployments[0].versions[0].version_id, first);
+    const count = cf.deployments.length;
+    const back = await restore();
+    assert.equal(back.unchanged, true);
+    assert.equal(back.provider.versionId, first);
+    assert.notEqual(back.provider.deploymentId, receipt.previous.provider.deploymentId);
+    assert.equal(back.source.sha, '1'.repeat(40));
+    assert.equal(back.previous.provider.versionId, receipt.provider.versionId);
+    // Even a retry after the journal has been cleared must leave the restored deployment intact.
+    assert.equal((await restore()).unchanged, true);
+    assert.equal(cf.deployments.length, count);
+    assert.deepEqual(cf.writes.map(body => body.versions), [[{version_id:receipt.provider.versionId, percentage:100}], [{version_id:first, percentage:100}]]);
+    await assert.rejects(nativePutBack({...common, versionId:randomUUID()}), error => error.code === 'unrecorded-version');
+    const after = await readOwnerState(statePath, target);
+    assert.equal(after.versionUpdate, undefined);
+    assert.equal(after.receipt.provider.deploymentId, cf.deployments[0].id);
+    assert.equal((await checkWorkerIdentity(cf.api, worker, after, async () => {})).versionId, first);
+
+    // Switch back using the other ID. Lose the deployment read after journaling, before the POST.
+    const resume = check => nativePutBack({...common, versionId:receipt.provider.versionId, check});
+    await assert.rejects(resume((candidate, served) => {
+      if (served) cf.fail[`GET /workers/scripts/${worker}/deployments`] = {error:{status:400}};
+    }), /injected/);
+    assert.equal((await readOwnerState(statePath, target)).versionUpdate.versionId, receipt.provider.versionId);
+    assert.equal(cf.deployments.length, count);
+    assert.equal((await resume()).provider.versionId, receipt.provider.versionId);
+    assert.equal(cf.deployments.length, count + 1);
+  });
+
+  await t.test('an interrupted update is settled by the next run: an activation that landed is recorded, one that did not starts again', async t => {
+    const {cf, statePath, first, update} = await installed(t);
+    // The activation lands, its response is lost and the readback is refused: the run stops.
+    cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
+    await assert.rejects(update('fp-next-0002'), /injected/);
+    const journal = (await readOwnerState(statePath, target)).versionUpdate;
+    assert.equal(journal.previous.provider.versionId, first);
+    const serving = cf.deployments[0].versions[0].version_id;
+    assert.equal(journal.versionId, serving);
+    // Rerun with the same build: the landed activation is adopted; nothing new is uploaded or activated.
+    const uploads = cf.versions.size, writes = cf.writes.length;
+    const adopted = await update('fp-next-0002');
+    assert.equal(adopted.unchanged, true);
+    assert.equal(adopted.provider.versionId, serving);
+    assert.equal(cf.versions.size, uploads);
+    assert.equal(cf.writes.length, writes);
+
+    // Stopped after the upload, before activation: the next run starts from the version that serves.
+    await assert.rejects(update('fp-third-0003', {upload:async () => { cf.version('fp-third-0003'); throw new Error('stopped'); }}), /stopped/);
+    assert.equal(cf.deployments[0].versions[0].version_id, serving);
+    const done = await update('fp-third-0003');
+    assert.equal(done.previous.provider.versionId, serving);
+    assert.equal(cf.deployments[0].versions[0].version_id, done.provider.versionId);
+  });
+
+  await t.test('a Worker this record did not deploy, or a version on another D1, is refused before any write', async t => {
+    const {cf, statePath, update, common} = await installed(t);
+    const stranger = cf.version('fp-other-9999'); cf.deploy(stranger);
+    const before = await readFile(statePath, 'utf8'), uploads = cf.versions.size;
+    await assert.rejects(update('fp-next-0002'), error => error.code === 'owned-resource-replaced');
+    await assert.rejects(nativePutBack({...common, versionId:stranger}), error => error.code === 'owned-resource-replaced');
+    assert.equal(await readFile(statePath, 'utf8'), before);
+    assert.equal(cf.versions.size, uploads);
+
+    const fresh = await installed(t);
+    await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
+    assert.equal(fresh.cf.writes.length, 0);
+    await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), error => error.code === 'no-recorded-version');
+    // Another deployment of even the same version during upload must win.
+    await assert.rejects(fresh.update('fp-race-0003', {upload:async () => {
+      fresh.cf.deploy(fresh.first);
+      return fresh.cf.version('fp-race-0003');
+    }}), error => error.code === 'owned-resource-replaced');
+    assert.equal(fresh.cf.writes.length, 0);
+    assert.equal(fresh.cf.deployments[0].versions[0].version_id, fresh.first);
+    await writeFile(fresh.statePath, '{}');
+    await assert.rejects(fresh.update('fp-next-0002'), /invalid-owner-state/);
+  });
+});
