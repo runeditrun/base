@@ -15,7 +15,7 @@ const entryKeys = {
 const declarationKeys = [
   'version','project','compatibilityDate','compatibilityFlags',...Object.keys(entryKeys),'crons','vars',
   'originVar','publicOriginSetting','publicSettings','workersDev','platforms','container','deployGuide',
-  'productDirectory','turnstile','send_email',
+  'productDirectory','turnstile','send_email','installerJob',
 ];
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const settingName = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
@@ -81,7 +81,13 @@ function validateFields(declaration) {
   ownerPlatforms(declaration);
   turnstileNeed(declaration);
   if (declaration.container !== undefined) validateContainer(declaration.container);
-  return bindingNames(declaration);
+  const names = bindingNames(declaration);
+  if (declaration.installerJob !== undefined) {
+    assert(typeof declaration.installerJob === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(declaration.installerJob), 'invalid-installer-job');
+    const binding = 'RER_AGENT_INSTALLER_KEYS';
+    assert(!names.has(binding) && !Object.hasOwn(vars ?? {}, binding) && !publicSettings?.includes(binding) && declaration.originVar !== binding, 'installer-key-binding-reserved');
+  }
+  return names;
 }
 
 /** Check the written variables before a public default or owner pairing can replace one. */

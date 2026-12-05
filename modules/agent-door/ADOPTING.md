@@ -1568,9 +1568,17 @@ a subset declaration never promotes contract statuses.
 
 The agent that installs a seed can give itself the seed's own scoped grant for a job, with no person's
 click and no hand database write. Install authority is a P-256 key ring that only whoever deploys the
-installation can set: the Worker secret `RER_AGENT_INSTALLER_KEYS`, a JSON object of public JWKs by kid
-(no private member). `rer agent-grant key --out <file>` makes a key, keeps the private half in a 0600 file
-and prints the ring to set. Without a ring the route answers an empty 404.
+installation can set. The Worker binding `RER_AGENT_INSTALLER_KEYS` contains public JWKs indexed by kid.
+Without a ring the route answers an empty 404.
+
+For a Business-managed installation, set the top-level `installerJob` in `deploy.json` to the door's
+declared job ID. Leave the key binding to the deployer. On a claimed installation the ordinary
+Business-granted deploy checks the pairing, active installation and manager's account grant, then
+publishes the public ring. The manager reads `installerKey.{job,kid,keyFile}` from the private
+`.rer/deploy/<environment>.json` in its deployment control directory. Resolve the filename beside
+that state file and pass the absolute path to `rer agent-grant issue --key`. The live version and
+`receipt.config.vars.RER_AGENT_INSTALLER_KEYS` identify the public key. Updates reuse the same
+private file. A missing file or another manager's authority holds the update.
 
 Wire it by passing `installer` to `createAgentDoor`:
 

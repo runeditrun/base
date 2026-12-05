@@ -65,7 +65,7 @@ export function verifyWorkerBindings(worker, expected) {
   verifyBindings(worker.settings.bindings, expected);
   const domain = expected.some(row => row.type === 'send_email');
   const servingBindings = expected.filter(row => row.type === 'send_email' ||
-    row.type === 'plain_text' && row.name === importDoor || domain && ['MAIL_FROM','MAIL_PROVIDER'].includes(row.name));
+    row.type === 'plain_text' && [importDoor, 'RER_AGENT_INSTALLER_KEYS'].includes(row.name) || domain && ['MAIL_FROM','MAIL_PROVIDER'].includes(row.name));
   const names = new Set(servingBindings.map(row => row.name));
   const version = worker.version.resources.bindings;
   assert(Array.isArray(version), 'invalid-provider-bindings');
