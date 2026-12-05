@@ -1,3 +1,4 @@
+import { legacyConsentRefusal } from './legacy-consent.mjs';
 import { rerInvocation } from './shared.mjs';
 import { isManagedDataZip } from './managed-data-zip.mjs';
 import { stat } from 'node:fs/promises';
@@ -14,6 +15,7 @@ export async function transfer(project, options, signal, custody) {
  if (!file) throw missing(`Provide --${direction === 'export' ? 'output' : 'input'} FILE.`);
  const target = options.target ?? 'local', api = project.adapter.portability;
  if(direction==='import' && options.legacyV1) {
+  if (options.acknowledgeUnverifiedMetadata !== true) throw legacyConsentRefusal();
   if(!options.output)throw missing('Legacy v1 recovery requires --output FILE for the new v2 backup.');
   if(target!=='local'||options.platform==='container'||api?.legacyRecovery!==true)throw refuse('Legacy v1 recovery is supported only by the local Workers portability adapter in an empty isolated installation.');
  }else if(direction==='import' && (options.acknowledgeUnverifiedMetadata||options.output))throw refuse('--acknowledge-unverified-metadata and import --output require --legacy-v1.');
@@ -31,7 +33,7 @@ export async function transfer(project, options, signal, custody) {
  };
  const located = direction === 'export' ? await locateExport(project.root, file) : await pathArgument('--input', () => locateImport(project.root, file)), path = located.path;
  const legacyOutput = options.legacyV1 ? await locateExport(project.root, options.output) : undefined;
- const legacyRecovery=legacyOutput?{output:legacyOutput.path,acknowledged:true}:undefined;
+ const legacyRecovery=legacyOutput?{output:legacyOutput.path,acknowledged:options.acknowledgeUnverifiedMetadata}:undefined;
  const sessionFile = options.sessionFile ? await contained(project.root, options.sessionFile, { privateFile: true }) : undefined;
  if(options.journal && legacyRecovery)throw refuse('--journal requires normal v2 import; legacy v1 metadata cannot authenticate a later-journal recovery.');
  if (options.journal && (direction !== 'import' || target !== 'local')) throw refuse('--journal applies to a local import only.');
