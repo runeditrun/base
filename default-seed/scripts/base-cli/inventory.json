@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.202-dev.gd6e9306a",
+  "cliVersion": "0.2.203-dev.g509afbf0",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -333,7 +333,7 @@
     },
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
-      "sha256": "1b50c49242a7e014781066fc872d8b63dba95ba750b95fb4e7413d4e2c4b8408"
+      "sha256": "7089c6fe754df1db9774f59d40160e6fae463df6e61dcccb22515fc39d4b908f"
     },
     "runtime-drain.mjs": {
       "source": "onboarding/runtime-drain.mjs",
