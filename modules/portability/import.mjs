@@ -33,6 +33,7 @@ const acceptedUpgrade=(config,manifest)=>manifest.migrationLedger?.origin==='d1_
 // ledgers: the rows of each migration ledger table the archive carries, as the
 // caller read them from it ({table:rows}); uploadPart binds them to its parts.
 export async function createImport(context,manifest,actor='direct',legacyRecovery,ledgers,acknowledgeUnverifiedSchemaObjects=false,id=crypto.randomUUID()) {
+  if (legacyRecovery) insist(legacyRecovery.acknowledgedUnverifiedMetadata===true,'legacy_acknowledgement_required',409);
   const {db,buckets}=context;await checkManifest(manifest);checkArchivedLedgers(manifest,ledgers);
   insist(manifest.product===context.config.product,'wrong_product');
   // An already-stale backup cannot become restorable. Refuse before schema

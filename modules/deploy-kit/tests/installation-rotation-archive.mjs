@@ -53,7 +53,7 @@ async function importOverHttp({db, policy, root, archive}) {
   handler = await createPortabilityHandler({db, policy, appOrigin:origin,
    authorize:request => request.headers.get('Cookie') === cookie ? 'fixture-owner' : null});
   const cli = fileURLToPath(new URL('../../portability/cli.mjs', import.meta.url));
-  const {stdout} = await promisify(execFile)(process.execPath, [cli, 'import', '--origin', origin,
+  const {stdout} = await promisify(execFile)(process.execPath, [cli, 'import', '--yes', '--origin', origin,
    '--from', archive, '--session-file', sessionFile], {env:{},timeout:60000});
   const {id} = JSON.parse(await readFile(archive + '.transfer.json', 'utf8'));
   return {stdout, id};

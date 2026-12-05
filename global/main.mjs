@@ -1,3 +1,4 @@
+import { needsLegacyConsent, preflightLegacyConsent } from '../cli/legacy-consent.mjs';
 import { requiresIsolation, isolatedDeploy } from '../cli/isolated-deploy.mjs';
 import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
@@ -79,6 +80,13 @@ export async function main(argv) {
  rememberRerInvocation();
  if (requiresIsolation(argv)) return isolatedDeploy(argv);
  handleBrokenPipes();
+ if (needsLegacyConsent(argv)) {
+  const target = locate(argv);
+  if (target.profile === 'first-party') {
+   const refusal = await preflightLegacyConsent(target.args, target.root);
+   if (refusal !== undefined) return refusal;
+  }
+ }
  physicalTempRoot();
  if (argv[0] === 'join') return (await import('./join/command.mjs')).joinCommand(argv.slice(1));
  // Before anything computes a folder: RER_HOME moves all of rer's state, and
