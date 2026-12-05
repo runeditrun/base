@@ -1,3 +1,4 @@
+import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor } from './import-door-receipt.mjs';
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
 import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
@@ -205,6 +206,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   try { return Object.defineProperty(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
     ...ownerResources(target, declaration, artifact.migrations),
+    ...(declaration.installerJob === undefined ? {} : {installerJob:declaration.installerJob}),
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
     // A required secret's `default` (a public neutral value, such as "[]") is written when the Worker holds none and none is supplied.
@@ -518,6 +520,14 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const firstClaim = await checkMail(priorWorker);
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
+  if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
+  const managedInstaller = plan.installerJob && priorWorker && !firstClaim && !heldFirstClaim(state) &&
+    (state.ownerClaim || state.installerKey || state.receipt);
+  const installerKey = live => provisionInstallerKey({target, plan, live, state, statePath, save, signal:settle.signal});
+  if (managedInstaller) {
+    const ring = await installerKey(priorWorker);
+    plan.vars = {...plan.vars, RER_AGENT_INSTALLER_KEYS:ring};
+  }
   const pending = state.pendingUpload;
   const authenticatedUpload = matchesPendingUpload(pending, priorWorker);
   const reconstructingMail = pending && !newMailChoice && (restoredDomain || plan.send_email ||
@@ -559,6 +569,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       const current = await checkOwnedWorker(api, plan.worker, state, save);
       if (!sameDeployment(priorWorker,current)) throw refuse('owned-resource-replaced','worker',plan.worker);
       await checkMail(current);
+      if (managedInstaller) assert(await installerKey(current) === plan.vars.RER_AGENT_INSTALLER_KEYS, 'installer-key-binding-mismatch');
       if (recordsProvider && providerInput === 'none') state.mailOff = true;
       const metadata = JSON.parse(await options.body.get('metadata').text());
       const fingerprint = deployedFingerprint(metadata);

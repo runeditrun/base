@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto';
+import { readFile, rename, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { agentGrantCommand } from './agent-grant.mjs';
+import { issueInstallerGrant, installerPrincipal } from '../modules/agent-door/installer-grants.ts';
+import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
+import { claimedInstallerFixture } from './fixtures/installer-deploy.mjs';
+
+test('a claimed release provisions and retains the installing manager’s signing key', async t => {
+  const f = await claimedInstallerFixture(t);
+  assert.equal((await f.read()).installerKey,undefined);
+  delete process.env.RER_BUSINESS_GRANT;
+  assert.notEqual(await f.run(),0);
+  process.env.RER_BUSINESS_GRANT = 'fixture-deploy';
+  f.access.business = 'another-business';
+  const before = f.provider.state.writes.length;
+  assert.notEqual(await f.run(),0);
+  f.access.business = 'biz_fixture';
+  f.access.available = false;
+  assert.notEqual(await f.run(),0);
+  f.access.available = true;
+  assert.equal(f.provider.state.writes.length,before);
+  assert.equal((await f.read()).installerKey,undefined);
+
+  f.provider.fail('PUT',/^\/workers\/scripts\/fixture-production$/,{afterApply:true,status:503});
+  assert.notEqual(await f.run(),0);
+  const file = await f.keyFile();
+  const proveKey = async () => {
+    const {kid,jwk} = JSON.parse(await readFile(file,'utf8'));
+    const publicJwk = f.publicRing()[kid];
+    assert.deepEqual(Object.keys(publicJwk).sort(),['crv','kty','x','y']);
+    const message = randomBytes(32);
+    assert.ok(verify('sha256',message,createPublicKey({key:publicJwk,format:'jwk'}),
+      sign('sha256',message,createPrivateKey({key:jwk,format:'jwk'}))));
+  };
+  assert.equal((await stat(file)).mode & 0o777,0o600);
+  await proveKey();
+  const kid = (await f.read()).installerKey.kid;
+  assert.equal(await f.run(),0);
+  assert.equal(await f.run(),0);
+  const scope = 'happytohelp.drafts.prepare', grantFile = join(f.root,'.rer','deploy','grant.json');
+  const options = () => {
+    const db = f.db(), people = operatorAuthPeople({db});
+    const sponsor = async () => people.person((await db.prepare('SELECT claim_id FROM oa_bootstrap').first()).claim_id);
+    return {db, people, origin:f.origin, installer:{keys:f.publicRing(), sponsor, jobs:[{id:'support-drafts',scopes:[scope]}]}};
+  };
+  assert.equal(await agentGrantCommand(['issue','--origin',f.origin,'--key',file,'--job','support-drafts','--scope',scope,
+    '--agent-id','manager','--agent-name','Fixture manager','--out',grantFile], {log() {},
+    fetch:(url,init) => issueInstallerGrant({now:Date.now,options:options()}, new Request(url,init))}),0);
+  const {token, id} = JSON.parse(await readFile(grantFile,'utf8'));
+  const checkGrant = async () => {
+    const principal = await installerPrincipal(options(), token);
+    assert.equal(principal?.clientId,'installer-grant:'+id);
+    assert.deepEqual(principal.scopes,[scope]);
+  };
+  await checkGrant();
+  f.update();
+  const overlap = await Promise.all([f.run(), f.run()]);
+  assert.ok(overlap.includes(0));
+  assert.equal((await f.read()).installerKey.kid,kid);
+  await proveKey();
+  const writes = f.provider.state.writes.length;
+  await rename(file,file+'.held');
+  assert.notEqual(await f.run(),0);
+  await rename(file+'.held',file);
+  f.access.executor = 'another-manager';
+  assert.notEqual(await f.run(),0);
+  assert.equal(f.provider.state.writes.length,writes);
+  assert.equal(f.claimCount(),1);
+  await checkGrant();
+  await proveKey();
+});

@@ -13,6 +13,12 @@ function trust(bindings: Bindings): Trust | null {
   return { issuer, installationId, appOrigin, publicKeys: JSON.parse(publicKeys) as Trust['publicKeys'] }
 }
 
+async function installationOwner(bindings: Bindings) {
+  const owner = await bindings.DB.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{ id: string }>()
+  return owner ? people(bindings).person(owner.id) : null
+}
+const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, allowList: authConfig(bindings).allowList, session: request => operatorAuth(bindings).getSession(request) })
+
 export function baseAgentDoor(bindings: Bindings) {
   return createAgentDoor({
     seed: 'base', name: 'Base', specialist: 'operations', db: bindings.DB, origin: bindings.AUTH_ORIGIN, trust: trust(bindings),
@@ -24,8 +30,14 @@ export function baseAgentDoor(bindings: Bindings) {
       return false
     } },
     // The shared adapter proves relay availability from durable bs_settings.stopped.
-    people: operatorAuthPeople({ db: bindings.DB, allowList: authConfig(bindings).allowList, session: request => operatorAuth(bindings).getSession(request) }),
+    people: people(bindings),
     tools: [...peopleTools(bindings), ...accessTools(bindings)], resources: [personResource, operatorResource(bindings)],
+    // The installing agent grants itself people reads under install authority, never through a person's click.
+    installer: {
+      keys: bindings.RER_AGENT_INSTALLER_KEYS ? JSON.parse(bindings.RER_AGENT_INSTALLER_KEYS) as Record<string, JsonWebKey> : null,
+      sponsor: () => installationOwner(bindings),
+      jobs: [{ id: 'people-read', title: 'Read people', scopes: ['people:read'] }],
+    },
     notTools: [
       { clauses: ['BASE-AGENT-003'], reason: 'import-door' },
       { clauses: ['BASE-AGENT-003'], reason: 'installation' },
