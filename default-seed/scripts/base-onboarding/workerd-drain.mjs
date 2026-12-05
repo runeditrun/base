@@ -11,12 +11,12 @@ export function manageWorkerd() {
  const observe=({process:child})=>child.once('spawn',()=>{
   const [executable,command,...args]=child.spawnargs;
   if(command!=='serve'||!args.includes('--control-fd=3')||
-   (basename(executable)!=='workerd'&&executable!==process.env.MINIFLARE_WORKERD_PATH))return;
+   (!/^workerd(?:\.exe)?$/i.test(basename(executable))&&executable!==process.env.MINIFLARE_WORKERD_PATH))return;
   const kill=child.kill.bind(child);
   let timer,draining=false;
   const exited=new Promise(resolve=>child.once('exit',(code,signal)=>{
    clearTimeout(timer);
-   if(draining&&(code!==0||signal))failure??=Error('The local storage runtime exited without completing its drain.');
+   if(code!==0||signal)failure??=Error('The local storage runtime exited without completing its drain.');
    workers.delete(exited);
    resolve();
   }));
@@ -28,7 +28,7 @@ export function manageWorkerd() {
    if(draining)return true;
    draining=true;
    timer=setTimeout(()=>{
-    failure??=Error('The local storage runtime timed out while draining.');
+    failure??=Object.assign(Error('The local storage runtime timed out while draining.'),{code:'DRAIN_TIMEOUT'});
     kill('SIGKILL');
    },10000);
    return kill('SIGTERM');

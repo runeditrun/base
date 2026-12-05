@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.196-dev.gc67b474e",
+  "cliVersion": "0.2.196-dev.ga3e851a7",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "e90ca29bc7074152e8dccfe0d9b97205515abb9252397b72ebca3199d3e38b11"
+      "sha256": "c47f793030e9a2198c2dccd613a05d7c1c0033a1c44fdb79902f5bcd9b6c76ac"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -93,7 +93,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "2f48c4f8e94e7497859e512699a90c339efc7a0391e2be3de3a1262d11f4042e"
+      "sha256": "a4bcefd732eb0b188843b206c720b7e55917e4ee7e0870c2c052f3304a9bedcf"
     },
     "development-settings-events.mjs": {
       "source": "onboarding/development-settings-events.mjs",
@@ -289,7 +289,7 @@
     },
     "production-runtime.mjs": {
       "source": "onboarding/production-runtime.mjs",
-      "sha256": "5802d4cbf65c594654aec58910d669048ced4c3e3772de7bbd9aec05323c019c"
+      "sha256": "b188cac2d80f42cb80cc2c0a645170c736544a8546ef3e1af4d59b67afcb4ffb"
     },
     "project-vite.mjs": {
       "source": "onboarding/project-vite.mjs",
@@ -329,7 +329,7 @@
     },
     "runtime-drain.mjs": {
       "source": "onboarding/runtime-drain.mjs",
-      "sha256": "a989f3e74c190413e993bbe6922342ec476ce22eede66491a4aa62fe32b94d7d"
+      "sha256": "990f64539843bdbdfa84e858cb15979ea6d0d276191c6210ddb98e0680dfaf9f"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
@@ -425,7 +425,7 @@
     },
     "workerd-drain.mjs": {
       "source": "onboarding/workerd-drain.mjs",
-      "sha256": "c78e85d9fe82b99ed6b9b546208663fe8ff020a08ba85bf08dabd066c392f9a5"
+      "sha256": "0ff70e14a6649e40c4b27e9b9271dbf2cc07ca83fd1103b679d09d443795fcbb"
     },
     "wrangler-auth.mjs": {
       "source": "onboarding/wrangler-auth.mjs",
@@ -1267,7 +1267,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "4ed4e531b09f2494b795e43f7be60f4ff090be0d646ef2f6907b8364e468dae1"
+      "sha256": "f43f784c300d88dfe596093c25bc1c6d19daabb07ccbc0038899a86578ffaa24"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
