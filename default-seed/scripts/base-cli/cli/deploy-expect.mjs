@@ -10,7 +10,8 @@ import { SIGNATURE_FILE, readBounded } from '../modules/release/signing-io.mjs';
 import { externalInput, protectedControl } from './isolated-deploy-controller-authority.mjs';
 import { resolveTargetMail } from './isolated-deploy-controller-mail.mjs';
 import { approvedInstallation, installationPublicFiles } from './isolated-deploy-installation.mjs';
-import { ATTESTATION_SCHEMA, EXPECTED_FILE, EXPECTED_SCHEMA, canonicalSha256, differences, inventory, publicFileDigests, sha256, summary, validInventory } from './deploy-expected.mjs';
+import { ATTESTATION_SCHEMA, EXPECTED_FILE, EXPECTED_SCHEMA, attestedInventory, canonicalSha256, deploymentPayload, differences, inventory, publicFileDigests, sha256, summary,
+ validExpected, validInventory, validPayload } from './deploy-expected.mjs';
 import { refuse } from './errors.mjs';
 
 // `rer deploy --expect-release DIR --anchors FILE`: the operator's step before an isolated deploy.
@@ -18,8 +19,11 @@ import { refuse } from './errors.mjs';
 // attestation, reproduce the attested build from the checkout, build this installation's declared
 // public inputs, and write expected-deploy.json into RER_DEPLOY_CONTROL. The isolated deploy then
 // uploads only those bytes. It reads no Cloudflare credentials and makes no provider request.
+// The attestation's inventory covers files and migration SQL. Its signed payload digest and size
+// cover the whole reference build, including the reviewed migration rewrites the ledger accepts:
+// the reproduced build must produce exactly those payload bytes before anything is recorded.
 const DOCUMENT = 'documents/DEPLOYMENT-BUILD.json';
-const hex = (value, length = 64) => typeof value === 'string' && value.length === length && /^[a-f0-9]+$/.test(value);
+const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nothing = 'Nothing was built or written.';
 
@@ -38,7 +42,7 @@ function validAttestation(a, subject) {
   && record(a.inputs) && typeof a.inputs.environment === 'string' && (a.inputs.mailProvider === undefined || typeof a.inputs.mailProvider === 'string')
   && isDeepStrictEqual(a.inputs.publicFiles ?? {}, {})
   && record(a.installationInputs) && Array.isArray(a.installationInputs.publicFiles) && a.installationInputs.publicFiles.every(path => typeof path === 'string')
-  && record(a.payload) && typeof a.payload.name === 'string' && hex(a.payload.sha256) && Number.isSafeInteger(a.payload.size)
+  && validPayload(a.payload, a.source.tag)
   && hex(a.declarationSha256) && validInventory(a.artifact)
   && a.artifact.source.sha === a.source.commit && a.artifact.source.tree === a.source.tree;
 }
@@ -90,14 +94,19 @@ export async function expectDeploy({checkout, controlRoot, source, options, buil
 
  out.progress(`Reproducing the attested build of ${attestation.project} ${attestation.release} (${attestation.artifact.modules.length} modules, ${attestation.artifact.assets.length} assets)\n`);
  const reference = await build({environment:attestation.inputs.environment, mailProvider:attestation.inputs.mailProvider, publicFiles:{}});
- const drift = differences(inventory(reference.artifact), attestation.artifact);
+ const reproduced = deploymentPayload(reference), drift = differences(attestedInventory(inventory(reference.artifact)), attestation.artifact);
  if (canonicalSha256(reference.declaration) !== attestation.declarationSha256) drift.push('declaration');
  if (drift.length) throw refuse(`This rer does not reproduce the signed build attested by rer ${attestation.builder?.rer?.version ?? '(unnamed)'} (${summary(drift)}). Nothing was written.`);
+ if (reproduced.length !== attestation.payload.size || sha256(reproduced) !== attestation.payload.sha256)
+  throw refuse(`This rer's build differs from the signed deployment payload ${attestation.payload.name} (${reproduced.length} bytes, attested ${attestation.payload.size}): its migration history rules or other build data are not the attested ones. Nothing was written.`);
  let installed = reference;
  if (Object.keys(publicFiles).length) {
   out.progress(`Building this installation's ${Object.keys(publicFiles).sort().join(' and ')}\n`);
   installed = await build({project:target.project, worker:target.worker, environment, mailProvider, publicFiles});
   if (canonicalSha256(installed.declaration) !== attestation.declarationSha256) throw refuse(`This installation's build changed the attested deployment declaration. Nothing was written.`);
+  const migrations = product => ({main:'', limits:null, source:{}, modules:[], assets:[], migrations:inventory(product.artifact).migrations});
+  const moved = differences(migrations(installed), migrations(reference));
+  if (moved.length) throw refuse(`This installation's build changed the attested migrations or their history rules (${summary(moved)}). Nothing was written.`);
  }
  const expected = {
   schema:EXPECTED_SCHEMA,
@@ -109,14 +118,16 @@ export async function expectDeploy({checkout, controlRoot, source, options, buil
   declarationSha256:attestation.declarationSha256,
   artifact:inventory(installed.artifact),
  };
+ if (!validExpected(expected)) throw refuse(`The prepared build cannot be recorded as a valid expected deploy. Nothing was written.`);
  const bytes = Buffer.from(JSON.stringify(expected, null, 1) + '\n');
  const temporary = join(control, `.${EXPECTED_FILE}.${randomUUID()}`);
  try {
   await writeFile(temporary, bytes, {mode:0o600, flag:'wx'});
   await rename(temporary, join(control, EXPECTED_FILE));
  } finally { await rm(temporary, {force:true}); }
- const changed = differences(attestation.artifact, expected.artifact).length;
+ const changed = differences(attestation.artifact, attestedInventory(expected.artifact)).length;
  out.progress(`Expected deploy written: ${EXPECTED_FILE} (${changed} of the attested files differ by this installation's inputs)\n`);
  return {expectedDeploy:join(control, EXPECTED_FILE), sha256:sha256(bytes), release:expected.release, target:expected.target, source:expected.source,
-  publicFiles:expected.publicFiles, reproduced:true, changedByInstallation:changed};
+  publicFiles:expected.publicFiles, reproduced:true, payloadReproduced:true, changedByInstallation:changed,
+  migrationRewrites:expected.artifact.migrations.filter(item => item.rewrites.length).map(item => item.binding + '/' + item.name)};
 }
