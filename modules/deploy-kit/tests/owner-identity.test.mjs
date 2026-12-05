@@ -425,17 +425,6 @@ test('an interrupted deploy reads back its route and preserves the pending uploa
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
 });
 
-test('replaced R2 creation identity refuses an upgrade before any write', async t => {
-  const {args,state,foreign} = await setup(t);
-  await ownerDeploy(args);
-  const saved = JSON.parse(await readFile(args.statePath,'utf8'));
-  assert.equal(saved.owned.r2['penny-production-files'].id,state.buckets[0].creation_date);
-  state.buckets.splice(0,1); foreign.r2('penny-production-files');
-  const writes = state.writes.length;
-  await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
-  assert.equal(state.writes.length,writes);
-});
-
 test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {
   const {args,state} = await setup(t);
   await writeFile(`${args.statePath}.lock`,'other-run\n');
@@ -488,7 +477,17 @@ test('first-upload recovery requires the pending fingerprint as binding and anno
   assert.equal((await ownerDeploy(change(args))).receipt.changed,false);
 });
 
-test('R2 legacy compatibility does not permit missing D1, KV or Queue ownership identities', async t => {
+test('a replaced R2 bucket, or a D1, KV or Queue record without its identity, refuses an upgrade before any write', async t => {
+  await t.test('r2 replaced', async t => {
+    const {args,state,foreign} = await setup(t);
+    await ownerDeploy(args);
+    const saved = JSON.parse(await readFile(args.statePath,'utf8'));
+    assert.equal(saved.owned.r2['penny-production-files'].id,state.buckets[0].creation_date);
+    state.buckets.splice(0,1); foreign.r2('penny-production-files');
+    const writes = state.writes.length;
+    await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
+    assert.equal(state.writes.length,writes);
+  });
   for (const [kind,binding] of [['d1','DB'],['kv','CACHE'],['queues','JOBS']]) await t.test(kind,async t => {
     const declared = {...declaration,[kind]:[{binding}]};
     const {args,state} = await setup(t,declared);

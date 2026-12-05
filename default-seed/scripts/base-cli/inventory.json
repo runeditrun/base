@@ -871,7 +871,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "bab980cc6a2b91c32493b561bb77734a5c798793b567342cdf367f7ea5474c64"
+      "sha256": "54ef7e6a4bfc2416a3ed05dc74449bfcb588c890a3074508628d80815ed5aea7"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -939,7 +939,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "6f29d85184a3029cf1e067197a964071cf54ea813b04d4bd4a871ff7ce9f841c"
+      "sha256": "868c1e1b1b971390d02b21fd42d9016163675f14ab4dfbbafbab18304c555b94"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -971,7 +971,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "0cc914a6611d2e78b885ddda8f23d411c8104a5d6f63796714787a95b7b1f673"
+      "sha256": "a4b489998a02f86b56766c4ea423aa6d960ba9d4d5fa50904bd2e81df2512bb0"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1060,6 +1060,10 @@
     "cli/deploy-variables.mjs": {
       "source": "cli/deploy-variables.mjs",
       "sha256": "d8ac0e8ad10e0aa8a3a42b99c8f87d5a3af1b5a0dc36e3162064c469cda3aef1"
+    },
+    "cli/deploy-version.mjs": {
+      "source": "cli/deploy-version.mjs",
+      "sha256": "912dab2824d7cffa351230d1fcfb2ccdc34d378ed6347f6409e06770a54bf6f9"
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
@@ -1303,7 +1307,7 @@
     },
     "cli/parse.mjs": {
       "source": "cli/parse.mjs",
-      "sha256": "6fc54060478a06d51126ef702f7775bb3102baf5d4d46a31605d60484d974357"
+      "sha256": "b7fff16320b927d97f8c797d08ac09475608b3e9cb90cd0da321de8ff0597d60"
     },
     "cli/placeholder-mark.mjs": {
       "source": "cli/placeholder-mark.mjs",
@@ -3269,9 +3273,13 @@
       "source": "modules/deploy-kit/native-upload.mjs",
       "sha256": "df665fc144caa812ad27a6e57bb86f98c67456c3018960e10de1044c0c13f029"
     },
+    "modules/deploy-kit/native-version.mjs": {
+      "source": "modules/deploy-kit/native-version.mjs",
+      "sha256": "a6c3f60e9cc6a04fb0bb9e464dd98c3d30b53ed2bbcf76088af74d0d5e304ab8"
+    },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "bc918c6302d98a0cb7a4795ff11bc4450ae232c8c93363b1955756d42f07064a"
+      "sha256": "0f1d17c63756e22832f2ea7f0dfd9b3412d5913b31dec6379157a221fc69693d"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",

@@ -8,7 +8,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { assert, hexId } from './validation.mjs';
+import { assert, hexId, uuid } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
 import { parseOwnerDeclaration } from './declaration.mjs';
 import { packageBuild } from './prepare.mjs';
@@ -259,7 +259,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
     }
     // Native uploaders record their configured app origin with the deployment identity.
-    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
+    const previousVersionId = state.receipt?.previous?.provider?.versionId;
+    const sourceSha = state.receipt?.source?.sha;
+    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId,
+      ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof sourceSha === 'string' ? {sourceSha} : {}),
+      retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
   artifact ??= await ownerArtifact(root,values.product,signal);
   const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});

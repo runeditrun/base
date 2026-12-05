@@ -108,6 +108,11 @@ async function deployScoped(context) {
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  if (answerInput && !routed && !adapter.deploy.acceptsDeployAnswers)
   throw refuse('This deploy hook does not accept --answers. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
+ const existingOnly = options.versionOnly ? '--version-only' : options.putBack ? '--put-back' : undefined;
+ if (options.putBack && !adapter.deploy.acceptsPutBackVersion)
+  throw refuse('This deploy hook does not accept --put-back VERSION_ID. Use a hook that supports restoring the specified Worker version.');
+ if (existingOnly && (routed || !adapter.deploy.acceptsVersionOnly))
+  throw refuse(`This deploy hook does not offer ${existingOnly}, so it cannot keep an existing installation's routes and custom domains. Nothing was built or uploaded.`);
  // Check the selected environment's custody before policy, builds or hooks run.
  if (hasCallerCloudflareCredential()) await savedSecrets(root, options.environment ?? 'production');
  const settings = adapter.hooks?.secrets ?? adapter.settings;
@@ -146,6 +151,7 @@ async function deployScoped(context) {
   }
   return { ...result, ...(needed.length ? { neededForRealDeploy: needed } : {}), ...(uncommitted?.paths.length ? { uncommitted: uncommitted.paths } : {}), ...(ownerNameSource ? { ownerNameSource } : {}) };
  };
+ if (existingOnly && !options.dryRun) return (await import('./deploy-version.mjs')).versionOnlyDeploy({ ...context, declaration, settings });
  const deploy = routed
   ? ownerDeploy(path, adapter, { acquireBusinessSender: pinnedSenderAcquisition(root) })
   : adapter.deploy.bind(adapter);
