@@ -87,6 +87,21 @@ export function dispatcher(root) {
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }
 
+// An old package still owns its launch and adapter. Only its Linux group
+// cleanup needs the implementation that can distinguish zombies from live PIDs.
+// Pass the exact physical package location through Node re-execs and the
+// detached worker. A different package in the same tree keeps its own code.
+export function legacyGroupEnvironment(root, selected, env) {
+ if (process.platform !== 'linux' || selected.mode !== 'package') return {};
+ const version = pinnedPackage(root)?.installed;
+ if (!exactVersion.test(version) || compareVersions(version, '0.2.178') >= 0) return {};
+ const preload = new URL('./launch/legacy-group-preload.mjs', import.meta.url);
+ preload.searchParams.set('package', dirname(dirname(selected.entry)));
+ const option = `--import=${preload.href}`;
+ if (env.NODE_OPTIONS?.includes(option)) return {};
+ return { NODE_OPTIONS: [env.NODE_OPTIONS, option].filter(Boolean).join(' ') };
+}
+
 // Setup with answers uses the launcher's migration diagnostics and the seed's
 // own adapter. Older vendored dispatchers also need its absolute-file reader.
 export function fileDispatcher(root, args, selected = dispatcher(root)) {

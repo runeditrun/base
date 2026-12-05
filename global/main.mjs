@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
-import { dispatcher, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
+import { dispatcher, legacyGroupEnvironment, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
 import { delegate } from './delegate.mjs';
 import { localDefaults } from './launch/local-defaults.mjs';
 import { handleBrokenPipes } from './output.mjs';
@@ -237,6 +237,9 @@ export async function main(argv) {
  if (first && dispatcher(target.root).mode !== 'bundled' && verb === 'verify' && !argv.includes('--help') && !argv.includes('--site')) {
   const code = await (await import('./browser-runtime.mjs')).browserPreflight(target.root, target.args);
   if (code !== undefined) return code;
+ }
+ if (first && verb === 'dev' && mode === 'package' && !argv.includes('--help')) {
+  Object.assign(process.env, legacyGroupEnvironment(target.root, dispatcher(target.root), process.env));
  }
  if (first && ['setup', 'dev'].includes(verb) && !argv.some(arg => ['--help', '-h', '--stop', '--demo'].includes(arg))) {
   await (await import('../cli/business/carry.mjs')).refreshCheckout(target.root);
