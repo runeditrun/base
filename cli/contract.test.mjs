@@ -78,9 +78,11 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  await writeFile(adapterFile, `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'loaded');\n` + original);
  try {
   const caller = { ...env }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
-  const isolated = spawnSync(process.execPath, ['--', launcher, 'deploy', '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
-  assert.equal(isolated.status, 4, isolated.stderr);
-  await assert.rejects(stat(marker), {code:'ENOENT'});
+  for (const mode of [[], ['--site']]) {
+   const isolated = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
+   assert.equal(isolated.status, 4, isolated.stderr);
+   await assert.rejects(stat(marker), {code:'ENOENT'});
+  }
  } finally { await writeFile(adapterFile, original); }
 
  assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);
