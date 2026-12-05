@@ -858,7 +858,9 @@ outbound names are dropped entirely and counted in `withheld`. Symlinks, build
 outputs and dependency trees are skipped. Unsupported syntax yields no signal;
 an empty result is not proof that a repository has no business dependencies.
 
-`INSTALLATION_KEY` has a dedicated rotation path: `rer deploy --rotate-secret INSTALLATION_KEY`
+Rotate and reopen only from the deploying checkout when you trust its code and installed dependencies. Leave `RER_DEPLOY_CONTROL` unset and select trusted mode for the single invocation.
+
+`INSTALLATION_KEY` has a dedicated rotation path: `RER_DEPLOY_TRUST=operator-trusted rer deploy --rotate-secret INSTALLATION_KEY`
 saves current and previous values privately before publishing both as one Worker
 version, reseals and verifies dependency keys and declared installation-sealed columns in the recorded D1, then retires
 the previous binding. Routine rotation uses only the current/previous pair;
@@ -891,7 +893,7 @@ If a populated restore lacks a column inventory, the receipt records
 the private custody file and select a retained retired key explicitly:
 
 ```sh
-rer deploy --reopen-installation-key KID
+RER_DEPLOY_TRUST=operator-trusted rer deploy --reopen-installation-key KID
 ```
 
 Use the envelope's installation `kid` or its entry in private retired custody;

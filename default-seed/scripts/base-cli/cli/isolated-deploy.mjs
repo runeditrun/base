@@ -31,12 +31,13 @@ export async function isolatedDeploy(argv) {
    if (options.json) { out.event('help', {usage}); out.result(true, 0); } else out.human(usage);
    return 0;
   }
+  if (options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey)
+   throw refuse('Isolated deploy cannot change secrets or reopen installation keys. Use the deploying checkout only if you trust its code and installed dependencies. For that invocation, unset RER_DEPLOY_CONTROL and set RER_DEPLOY_TRUST=operator-trusted.');
   if (process.env.RER_DEPLOY_TRUST && process.env.RER_DEPLOY_TRUST !== 'isolated')
    throw refuse('Choose one operator deploy trust level. Use RER_DEPLOY_CONTROL for isolated deploy and unset RER_DEPLOY_TRUST.');
   const control = process.env.RER_DEPLOY_CONTROL;
   if (!control || !isAbsolute(control)) throw refuse('Isolated deploy requires RER_DEPLOY_CONTROL to name an absolute, operator-owned directory outside the source checkout. See the isolated deploy instructions.');
-  if (options.site || options.demo || options.platform === 'container' || options.setSecret || options.unsetSecret ||
-      options.rotateSecret || options.putBack || options.versionOnly || options.reopenInstallationKey || options.forwarded.length)
+  if (options.site || options.demo || options.platform === 'container' || options.putBack || options.versionOnly || options.forwarded.length)
    throw refuse('Isolated deploy supports an application Worker deploy, its offline dry run, and removal of its recorded installation.');
   if (options.remove && !options.yes) throw refuse('Use --remove --yes to remove the recorded installation.');
   const {root,checkout} = await sourceDirectory(options);

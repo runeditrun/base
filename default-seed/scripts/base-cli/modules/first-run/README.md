@@ -1,6 +1,61 @@
 # First run
 
-A seed's first-run hook. `rer setup --answers FILE` takes what an agent knows about the company as one
+## Starter rows on a fresh deploy
+
+A seed can declare its initial native records in `src/first-run.json`. For example, a documentation tool
+can put a draft in the owner's list on first open:
+
+```json
+{
+  "starter": {
+    "rows": [
+      { "table": "pages", "values": { "id": "getting-started", "title": "Getting started", "status": "draft" } }
+    ]
+  }
+}
+```
+
+Wrap the server-only Worker entry with the same first-run module:
+
+```ts
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
+import firstRun from './first-run.json'
+export default withFirstRun(worker, { starter: firstRun.starter })
+```
+
+The ordinary deploy applies migrations before requesting the Worker's health route. The wrapper applies
+the starter before that handler runs and also before the first application request, scheduled job,
+queue message or inbound email. This works without setup answers and skips demo data. For a binding
+other than `DB`, pass its name as `binding`.
+
+List rows in dependency order, using native column names and string, number or null values. The batch
+inserts only when the database has no product rows, including in tables outside the starter declaration.
+Base excludes its infrastructure bookkeeping from that check. Its agent-door and provider settings
+singletons count as empty only while they hold the untouched values their migrations write. Use optional
+`whenEmpty` to check a bootstrap table explicitly. A seed whose migrations create a configuration
+singleton can declare it in `bootstrap`, as `{ "table": "settings", "values": { "id": 1, "enabled": 0 } }`.
+List the values its migrations write. Each column left out must still hold its literal column default,
+so a column a later migration adds counts as the owner's once it is changed. A default the database
+computes, such as `CURRENT_DATE`, cannot show what the row first held: declare that column's value, or
+any row in the table counts as the owner's. Values compare exactly as the column stores them, so `2`
+does not pass for a default of `TRUE`. SQLite stores a decimal default on a text column two ways, so
+declare that one as a string. Name a column the migration fills with a generated value
+the owner never edits, such as a random origin, in `"generated": ["origin"]`.
+The guard accepts an empty table or one untouched row, and skips after an edit or an extra row. The
+starter never writes to a bootstrap table. If a destination table has triggers, use the seed's native
+setup instead, since trigger writes can reach other tables.
+
+Base keeps the inserts, their archive provenance and the first decision on that D1 database in the same
+transaction. A failed or ignored insert rolls back the batch so a corrected deploy can retry. Existing rows
+in a guarded table, earlier first-run initialization, or a completed archive restore keep the starter from
+running. Redeploys and upgrades keep the decision even after owners edit or delete all starter rows.
+
+Use starter rows for useful seed defaults, such as a draft or checklist, and leave customer data and
+external side effects to setup or native workflows. Keep the manifest import in the Worker entry.
+
+## Company answers
+
+`rer setup --answers FILE` takes what an agent knows about the company as one
 `company` object (name, timeZone, locale, currency, email, phone, address, website, and what it offers:
 offers, people, hours, about, or any key a seed takes). rer applies the shared keys to every seed the
 same way: the setup fields a seed declares for them (Base's Business-field table) and `src/branding.json`
