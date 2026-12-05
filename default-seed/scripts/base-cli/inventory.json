@@ -599,7 +599,7 @@
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
-      "sha256": "a650e641a6c2e9043f9ba61834b0001a9c3cc64ee8038486c569dec80cffafbd"
+      "sha256": "cad087965a42821626f9d4d196a8963a23252eda0ffb4064e65e6ba5f3a1a6b5"
     },
     "cli/business/config-policy.mjs": {
       "source": "cli/business/config-policy.mjs",
@@ -607,7 +607,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "b09845d958873d262aa16e5035a4aabc2238a7017e5baa2d5b820948a90da234"
+      "sha256": "e60eb475d608f61f351c61b60453fa2bddb9012359c507f20d235001f1046af4"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
@@ -619,7 +619,7 @@
     },
     "cli/business/device.mjs": {
       "source": "cli/business/device.mjs",
-      "sha256": "6b751a2af686536a3b4907e481062ad7014a74f4ce0862586e8e4d9630263a25"
+      "sha256": "5e6e717114ac7cfb03369b00118474fc00faf968813987be80129609bef6f93f"
     },
     "cli/business/discovery-task.mjs": {
       "source": "cli/business/discovery-task.mjs",

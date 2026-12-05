@@ -6,7 +6,7 @@ import { createCredentialStore } from './keychain.mjs';
 import { applyChoices } from './choices.mjs';
 import { businessCommand } from './invocation.mjs';
 import { Stopped } from './errors.mjs';
-import { agentKind, deviceName, workingFolder, operatingSystem } from './device.mjs';
+import { agentMarkers, deviceName, workingFolder, operatingSystem } from './device.mjs';
 import { pairedApi, pairingStore, revokedText } from './local-commands.mjs';
 import { serverSaid } from './refusal.mjs';
 
@@ -16,6 +16,20 @@ import { serverSaid } from './refusal.mjs';
 const approvalWindow = 600_000;
 
 export const capabilities = ['discover.local'];
+
+/** The agent that will answer for this computer, as the pairing reports it and the
+ * Business names it beside every reply. --agent names it: whoever writes the
+ * starter's settings passes the kind of their first agent connection. Without it,
+ * the agent whose own marker is on this command (the owner's agent running the
+ * Connect prompt); with no marker, another agent. With two markers rer cannot tell
+ * which agent answers, so connect refuses before anything is sent.
+ */
+export function reportedAgent(agent, env = process.env) {
+ if (agent) return agent;
+ const markers = agentMarkers(env);
+ if (markers.length > 1) throw Error(`Both Claude Code and Codex mark this command, so rer cannot tell which agent will answer for this computer. Run the same command with --agent claude, --agent codex or --agent other naming that agent. Nothing was sent; no pairing was started.`);
+ return markers[0] ?? 'other';
+}
 
 const clock = time => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 /** Pair (or resume a saved device pairing) and wait for the owner to approve. */
@@ -51,7 +65,7 @@ function validateDevicePairing(value, origin, businessId) {
   || !intervalValid(value.interval) || !timestampValid(value.expires_at)) throw Error('Business server returned an invalid device pairing response.');
 }
 
-async function connectDevice({ business, origin, timeout } = {}) {
+async function connectDevice({ business, origin, timeout, agent } = {}) {
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
@@ -86,9 +100,9 @@ async function connectDevice({ business, origin, timeout } = {}) {
   catch (error) { throw Error(`${error.message} ${pending ? 'The saved pairing was kept.' : 'Nothing was sent; no pairing was started.'}`); }
   const api = new Api(origin);
   if (!pending) {
-   const name = deviceName(), folder = workingFolder();
+   const kind = reportedAgent(agent), name = deviceName(), folder = workingFolder();
    const response = await api.post(pairingRoute, {
-    business_id: business, os: operatingSystem(), agent_kind: agentKind(), capabilities,
+    business_id: business, os: operatingSystem(), agent_kind: kind, capabilities,
     ...(name ? { device_name: name } : {}), ...(folder ? { working_folder: folder } : {}),
    }, { signal: stop.signal, withStatus: true, quiet: true });
    const result = response?.body;

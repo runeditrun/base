@@ -606,7 +606,7 @@ its stored device credential.
 Run `rer join` on the Mac or Linux computer with Git, Python 3, Node 22 or later, and Claude Code or Codex signed in. Enter the one-use code from the Business Setup page at the hidden prompt. Rer makes a private company folder under `~/Run Edit Run/`, pairs this computer and starts a user LaunchAgent or systemd service. The service uses your existing agent sign-in and starts sessions as your OS user. It can work whenever your computer and user service manager are running. To remove it, disconnect the computer in Business Settings or run `rer business disconnect` from the company folder.
 
 
-`rer business connect --business ID [--origin https://app.runeditrun.com] [--timeout 30]`
+`rer business connect --business ID [--origin https://app.runeditrun.com] [--timeout 30] [--agent claude|codex|other]`
 starts a pairing on this computer and prints two fixed lines first:
 
 ```text
@@ -635,6 +635,15 @@ Every other `rer business` command exits 69 with the same line.
 Network failures keep the pairing for retry. Terminal server refusals remove it.
 Pairings are kept through the original deadline plus the ten-minute collection
 window, so an approval near the code's end can still be collected.
+
+The pairing reports the agent that answers for this computer, and the Business
+names it beside every reply. `--agent claude|codex|other` names it: a starter's
+installer passes the kind of the first agent connection in the starter's
+settings. Without it, connect reports the agent running the command, by the
+marker that agent sets (`CLAUDECODE` for Claude Code, `CODEX_THREAD_ID` or
+`CODEX_SANDBOX` for Codex). With neither marker it reports another agent.
+When both are set, one agent runs inside the other: connect refuses before
+anything is sent and asks for `--agent`.
 
 State lives in `$RER_BUSINESS_STATE_DIR` when set, otherwise `business/` in rer's home
 (see "rer's home" below; `~/.rer/business` unless a folder home is in use).
