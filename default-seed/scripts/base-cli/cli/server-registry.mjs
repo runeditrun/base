@@ -189,7 +189,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    // A status reply proves this root and generation before a stop request.
    try{await serverStatus(record);}
    catch(error){
-    if(process.platform==='linux'&&await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) is still running. Its control socket did not confirm its identity (${error.message}). Run ${stopInstruction(record)} again.`);
+    if(await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) is still running. Its control socket did not confirm its identity (${error.message}). Run ${stopInstruction(record)} again.`);
     await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
     process.stderr.write(`Dropped foreign or unverified ${mode} server entry for ${checkout}; no stop request was sent.\n`);continue;
    }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.196-dev.g96131baf",
+  "cliVersion": "0.2.196-dev.gfe10b77a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1515,7 +1515,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "60cdede25eaa2a928ea4fcf4349d35ef41d8f93d8d45cfcd585e570980940729"
+      "sha256": "c2828576514b8982908a8ddccf5e5685ecaebd437e1bbf07ace4e12671d32422"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",
