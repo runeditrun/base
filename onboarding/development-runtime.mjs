@@ -6,6 +6,10 @@ import {unchangedSettingsEvents} from './development-settings-events.mjs';
 
 // Bind first, then announce the actual application listener over the private
 // parent channel. No free-port probe is released before Vite binds.
+import {manageWorkerd} from './workerd-drain.mjs';
+import {runtimeShutdown} from './runtime-drain.mjs';
+
+const finishWorkers=manageWorkerd();
 const projectDirectory=process.cwd();
 let configFile;
 function reportStartupFailure(error) {
@@ -29,9 +33,7 @@ const server=await createServer({
  ],
  server:{host:'127.0.0.1',port,strictPort:true},
 });
-let stopping;
-const stop=()=>stopping??=server.close().finally(()=>{if(process.connected)process.disconnect();});
-process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
+const stop=runtimeShutdown(async()=>{await server.close();await finishWorkers();});
 try {
  process.send?.({type:'rer-startup-phase',phase:'bind'});
  await server.listen();

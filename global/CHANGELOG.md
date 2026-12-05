@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.196
+
+- Managed dev and preview wait for their local Workers runtime to close its storage. A failed or timed-out drain reports a failed stop and preserves the installation for recovery.
+
 ## 0.2.195
 
 - An existing Lamp installation with a compatible deploy hook can run `rer deploy --version-only` from its deploying checkout. The update keeps its routes, custom domains and installed pairing settings. Save the returned `previousVersionId` and use `rer deploy --put-back VERSION_ID` with the same environment and deployment inputs to restore that serving version. Use the same ID when retrying recovery. The database and applied migrations stay in place.

@@ -92,10 +92,23 @@ export async function releaseLaunch(directory, token) {
  if (holder?.token === token) await rm(join(directory, 'worker.json'), { force: true });
 }
 
+const journalPath = (directory, token) => join(directory, `events-${token}.jsonl`);
+
 export function eventLog(directory, token, root = process.cwd()) {
- const path = join(directory, `events-${token}.jsonl`);
+ const path = journalPath(directory, token);
  const redaction = launchRedaction(root);
  return { path, async write(event) { await redaction.refresh(); await appendFile(path, JSON.stringify(redaction.clean({ at: Date.now(), ...event })) + '\n', { mode: 0o600 }); } };
+}
+
+export async function workerStopFailure(directory, token) {
+ let journal;
+ try { journal = await readFile(journalPath(directory, token), 'utf8'); }
+ catch (error) { if (error.code === 'ENOENT') return; throw error; }
+ for (const line of journal.trimEnd().split('\n').reverse()) {
+  let event;
+  try { event = JSON.parse(line); } catch { continue; }
+  if (event?.event === 'stop-failed') return event;
+ }
 }
 
 // { state: 'running' | 'done' | 'failed', ... } for the last install or setup

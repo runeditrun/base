@@ -15,7 +15,7 @@ import { liveServers } from '../registry.mjs';
 import { LaunchFailure, workerFailure } from './failure.mjs';
 import { flagValue, prepare } from './prepare.mjs';
 import { claimLaunch, eventLog, launchDirectory, liveWorker, releaseLaunch, serverRecord, stopRequest } from './state.mjs';
-import { startServer } from './steps.mjs';
+import { failureFrom, startServer } from './steps.mjs';
 import { captureFile } from './capture.mjs';
 
 const [root, token, argsJSON, requestedAtText, mode] = process.argv.slice(2), args = JSON.parse(argsJSON), requestedAt = Number(requestedAtText), doorStart = mode === 'door-start';
@@ -29,7 +29,7 @@ const persona = flagValue(args, '--as');
 if (await claim()) {
  const logFile = await captureFile(root, join(directory, 'launch.log'));
  const log = text => logFile.write(text + '\n');
- let started;
+ let started, serverExit;
  try {
   if (await stopRequest.covers(directory, requestedAt)) stop();
   stopping.signal.throwIfAborted();
@@ -38,7 +38,13 @@ if (await claim()) {
   // A server rer started logs to server.log; asking a running one for its
   // ready lines goes to reuse.log, and names server.log only when rer started it.
   const serverLog = join(directory, 'server.log');
-  try { started = await startServer(prepared.entry, args, { root, env: { ...process.env, ...prepared.added }, logPath: prepared.own ? join(directory, 'reuse.log') : serverLog, children, signal: stopping.signal, note: message => events.write({ event: 'phase', phase: 'note', message }), phase: fields => events.write({ event: 'phase', ...fields }) }); }
+  try {
+   started = await startServer(prepared.entry, args, {
+    root, env: { ...process.env, ...prepared.added }, logPath: prepared.own ? join(directory, 'reuse.log') : serverLog,
+    children, signal: stopping.signal, onExit: exit => { serverExit = exit; },
+    note: message => events.write({ event: 'phase', phase: 'note', message }), phase: fields => events.write({ event: 'phase', ...fields }),
+   });
+  }
   finally { await prepared.release?.(); }
   const record = (await liveServers(process.env)).find(item => item.checkout === checkout);
   const pid = record?.owner?.pid ?? started.pid;
@@ -61,7 +67,15 @@ if (await claim()) {
  }
  // Release preparation custody at ready, but continue redacting output until
  // the registered server exits. Repeated launches can prepare independently.
- await started?.closed;
+ try { await started?.closed; }
+ finally {
+  // The pinned dispatcher drains its owned runtime in response to SIGTERM.
+  // Its caller must see a cleanup failure even after its registry entry is gone.
+  if (stopping.signal.aborted && serverExit && ![0, 130, 143].includes(serverExit.code) && !['SIGINT', 'SIGTERM'].includes(serverExit.signal)) {
+   const failure = failureFrom(serverExit.code, serverExit.error, serverExit.tail);
+   await events.write({ event: 'stop-failed', exitCode: failure.exitCode, message: failure.message, error: failure.event });
+  }
+ }
 }
 
 async function claim() {

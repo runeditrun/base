@@ -47,7 +47,16 @@ export async function launchDev(target) {
  const checkout = await realpath(target.root), directory = await launchDirectory(checkout);
  if (devArgs.includes('--stop')) {
   try { return await stopLaunch(target, devArgs, { checkout, directory }); }
-  catch (failure) { if (!(failure instanceof LaunchFailure)) throw failure; process.stderr.write(humanError(failure) + '\n'); return failure.exitCode; }
+  catch (failure) {
+   if (!(failure instanceof LaunchFailure)) throw failure;
+   if (devArgs.includes('--json')) {
+    const { output } = await import('../../cli/output.mjs');
+    const out = output({ verb: 'dev', json: true });
+    out.error({ code: 'launch_failed', ...failure.event, message: failure.message, exitCode: failure.exitCode });
+    out.result(false, failure.exitCode);
+   } else process.stderr.write(humanError(failure) + '\n');
+   return failure.exitCode;
+  }
  }
  showBudget(devArgs);
  // The launch never asks for shell edits. Name the PATH step only at ready,

@@ -49,8 +49,14 @@ export async function runLauncher(entry, args, { root, env = process.env }) {
  const stderr = await captureStderr(root, env, text => process.stderr.write(text));
  const child = spawn(process.execPath, ['--', entry, ...args], { cwd: root, env, stdio: ['inherit', 'inherit', 'pipe'] });
  drainAfterExit(child);
- const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => child.kill(signal)]));
- for (const [signal, handler] of handlers) process.once(signal, handler);
+ // A second Ctrl-C must not end the wrapper before the pin finishes cleanup.
+ let forwarded = false;
+ const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => {
+  if (forwarded) return;
+  forwarded = true;
+  child.kill(signal);
+ }]));
+ for (const [signal, handler] of handlers) process.on(signal, handler);
  child.stderr.on('data', stderr.write);
  let spawnError;
  child.once('error', error => { spawnError = error.code; });
@@ -117,7 +123,7 @@ export async function runVerb(entry, args, { root, env, note, log, children, sig
 
 // Keep the worker as the capture owner for the server's whole lifetime. Raw
 // output is parsed in memory; only redacted bytes reach either captured log.
-export async function startServer(entry, args, { root, env, logPath, children, signal, note = () => {}, phase = () => {} }) {
+export async function startServer(entry, args, { root, env, logPath, children, signal, onExit, note = () => {}, phase = () => {} }) {
  signal?.throwIfAborted();
  const stderr = await captureStderr(root, env);
  const capture = await captureFile(root, logPath);
@@ -146,7 +152,12 @@ export async function startServer(entry, args, { root, env, logPath, children, s
  child.once('error', failure => { spawnError = failure; });
  const closed = new Promise((resolve, reject) => child.once('close', async (code, signal) => {
   children.delete(child);
-  try { const tail = stderr.end(); await capture.close(); resolve({ code, signal, tail }); } catch (error) { reject(error); }
+  try {
+   const exit = { code, signal, tail: stderr.end() };
+   onExit?.({ ...exit, error });
+   await capture.close();
+   resolve(exit);
+  } catch (error) { reject(error); }
  }));
  // A write failure must also reach the worker after it has announced readiness.
  void closed.catch(() => {});

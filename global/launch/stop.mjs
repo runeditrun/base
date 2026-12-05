@@ -14,7 +14,7 @@ import { delegate } from '../delegate.mjs';
 import { liveServers } from '../registry.mjs';
 import { serverStatus } from '../../cli/server-registry.mjs';
 import { LaunchFailure } from './failure.mjs';
-import { readWorker, serverRecord, stopRequest } from './state.mjs';
+import { readWorker, serverRecord, stopRequest, workerStopFailure } from './state.mjs';
 
 export async function stopLaunch(target, devArgs, { checkout, directory }) {
  // Written before looking for a worker: one that claims the launch after this
@@ -23,7 +23,11 @@ export async function stopLaunch(target, devArgs, { checkout, directory }) {
  const holder = await readWorker(directory);
  const verified = holder && await verifiedWorker(holder, checkout);
  const launch = verified ? await tree([holder]) : [];
- if (verified) await endWorker(holder, checkout);
+ if (verified) {
+  await endWorker(holder, checkout);
+  const failure = await workerStopFailure(directory, holder.token);
+  if (failure) throw new LaunchFailure(failure.exitCode, failure.message, failure.error);
+ }
  else if (holder && verified !== undefined) {
   await rm(join(directory, 'worker.json'), { force: true });
   process.stderr.write(`Dropped foreign or unverified launch worker entry for ${checkout}; no signal was sent.\n`);

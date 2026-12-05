@@ -8,6 +8,7 @@ import { openPrivateLog } from './private-files.mjs';
 import { approvedFailure, commandFailure } from './failures.mjs';
 import { checkoutPath, stepDiagnostic } from './step-failure.mjs';
 import { waitForReadiness } from './readiness.mjs';
+import { drainRuntime } from './runtime-drain.mjs';
 import { commandCustody } from './command-custody.mjs';
 import { createProcessScope, inheritedScopeTokens, processScopeEnvironment } from './process-scope.mjs';
 import { toolCommand } from './tool-command.mjs';
@@ -122,6 +123,10 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   if(!capture||!managed.has(child))return Promise.resolve();
   if(capture.stopping)return capture.stopping;
   capture.stopping=(async()=>{
+   let drainFailure;
+   if(capture.runtimeDrain&&active.has(child)){
+    try{await drainRuntime(child);}catch(error){drainFailure=error;}
+   }
    if(capture.custody)await capture.custody.stop();
    else if(active.has(child)){
     // Windows, injected test children and a child rer did not spawn itself
@@ -131,7 +136,9 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
     capture.stopTimer.unref();
    }
    await capture.closed;
-   managed.delete(child);capture.removeCancellation?.();
+   capture.removeCancellation?.();
+   if(drainFailure)throw drainFailure;
+   managed.delete(child);
   })();
   // Abort listeners cannot await. Preserve failures for run/stop/close callers.
   void capture.stopping.catch(()=>{});
@@ -162,7 +169,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   state.step=announced;if(!repeated)report(label);
   // Name the executable by default; only a caller's explicit safe display may
   // include arguments. Raw argv can contain private positional values.
-  const {signal:providedSignal,afterCommand,onChild,heavy,phase,display,view,...native}=options;
+  const {signal:providedSignal,afterCommand,onChild,heavy,phase,display,view,runtimeDrain,...native}=options;
   const commandSignal=signal&&providedSignal?AbortSignal.any([signal,providedSignal]):providedSignal||signal;
   if(commandSignal?.aborted)throw failure(label,{reason:'cancel'});
   const ownershipScope=createProcessScope();redaction.addSecrets([ownershipScope.token,...inheritedScopeTokens(process.env),...inheritedScopeTokens(native.env)]);
@@ -177,7 +184,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   }
   onChild?.(child);
   track(label,child,process.platform!=='win32',view?.());
-  Object.assign(captures.get(child),{cwd:native.cwd??process.cwd(),display:redaction.redact(String(display??command))});
+  Object.assign(captures.get(child),{runtimeDrain,cwd:native.cwd??process.cwd(),display:redaction.redact(String(display??command))});
   const cancel=()=>{void stopCommand(child);};
   commandSignal?.addEventListener('abort',cancel,{once:true});if(commandSignal?.aborted)cancel();
   const capture=captures.get(child);capture.removeCancellation=()=>commandSignal?.removeEventListener('abort',cancel);
