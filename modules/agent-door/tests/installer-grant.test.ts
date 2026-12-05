@@ -82,6 +82,23 @@ test('the installing agent grants itself a declared job under install authority;
   assert.equal((await r.person('/agents/api/agents/installer%3Acompany-reader/revoke', {})).status, 200)
   assert.equal((await call(reader.token, 'records.list', {})).status, 401)
 
+  // A sponsor change ends the grant; the same agent id cannot be re-sponsored.
+  const owned = (await mint(await request(claims({ agent: { id: 'company-owned', name: 'Owned' } })))).body.grant
+  assert.equal((await call(owned.token, 'records.list', {})).result.isError, false)
+  await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('synthetic-owner-2','synthetic-base-2@example.com','Second Owner','owner','active',1,1)").run()
+  await r.post('/__installer', { sponsor: 'synthetic-owner-2' })
+  assert.equal((await call(owned.token, 'records.list', {})).status, 401)
+  assert.equal((await r.person('/agents/api/agents')).body.grants.find((item: any) => item.id === owned.id).state, 'sponsor_changed')
+  assert.deepEqual([(await mint(await request(claims({ agent: { id: 'company-owned', name: 'Owned' } })))).body.code], ['sponsor_changed'])
+  await r.post('/__installer', {})
+
+  // Withdrawing the key from the ring ends what it minted.
+  const keyed = (await mint(await request(claims({ agent: { id: 'company-keyed', name: 'Keyed' } })))).body.grant
+  await r.post('/__installer', { keys: {} })
+  assert.equal((await call(keyed.token, 'records.list', {})).status, 401)
+  await r.post('/__installer', {})
+  assert.equal((await call(keyed.token, 'records.list', {})).result.isError, false)
+
   // A grant ends at its expiry.
   const short = (await mint(await request(claims({ agent: { id: 'company-short', name: 'Short' }, expires_in: 3600 })))).body.grant
   assert.equal((await call(short.token, 'records.list', {})).result.isError, false)

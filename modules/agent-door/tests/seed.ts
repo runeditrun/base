@@ -13,6 +13,7 @@ let time: number | null = null
 let stopReader: string | undefined
 let retainedMember: { id: string; role: 'owner' | 'editor' | null } | null = null
 let allowList: string[] | undefined
+let installerOverride: { keys?: Record<string, JsonWebKey>; sponsor?: string } = {}
 interface Env { DB: D1Database; CONFIG: string; TRUST: string; BUSINESS_TRUST: string; LOCAL_TOKEN: string }
 export default {
   async fetch(incoming: Request, env: Env): Promise<Response> {
@@ -21,6 +22,7 @@ export default {
     const now = () => time ?? Date.now(), config = JSON.parse(env.CONFIG)
     if (new URL(request.url).pathname === '/__allowlist') { allowList = (await request.json() as { emails?: string[] }).emails; return Response.json({ ok: true }) }
     config.allowList = allowList
+    if (new URL(request.url).pathname === '/__installer') { installerOverride = await request.json() as typeof installerOverride; return Response.json({ ok: true }) }
     const auth = createOperatorAuth({ db: env.DB, config, clock: now, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '', mailSender: { async send(message) { await env.DB.prepare('INSERT INTO test_mail(email,body) VALUES(?,?)').bind(message.to[0],message.text).run(); return {status:'accepted',provider:'synthetic-base-1',providerMessageId:null} } } })
     const settings = createBusinessSettings({ db: env.DB, trust: env.BUSINESS_TRUST, business: { settings: 1, values: ['display_name'], team: { roles: { admin: 'admin', member: 'member' } } }, team: auth.businessTeam })
     const path = new URL(request.url).pathname
@@ -139,8 +141,8 @@ export default {
       currentScopes: async principal => { const grant = await env.DB.prepare('SELECT scopes FROM test_grants WHERE agent=?').bind(principal.agent.id).first<{ scopes: string }>(); return grant ? JSON.parse(grant.scopes) : principal.scopes },
       tools: config.nativePeople ? tools.filter(tool => tool.name === 'base.people.create') : config.toolNames ? config.toolNames.map((name: string) => ({ ...tools[0], name })) : tools, limits: config.limits, people,
       installer: config.installerKeys === undefined || config.installerKeys === null ? undefined : {
-        keys: config.installerKeys,
-        sponsor: async () => people.person((await env.DB.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>())!.claim_id),
+        keys: installerOverride.keys ?? config.installerKeys,
+        sponsor: async () => people.person(installerOverride.sponsor ?? (await env.DB.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>())!.claim_id),
         jobs: [{ id: 'records-write', title: 'Save records', scopes: ['records:read', 'records:write'], specialist: 'operations' }, { id: 'records-read', title: 'Read records', scopes: ['records:read'] }],
       },
       localCredentials: async request => request.headers.get('authorization') === `Bearer ${env.LOCAL_TOKEN}` ? { sponsor: { id: (await env.DB.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{claim_id:string}>())!.claim_id }, agent: { id: 'synthetic-base-local', name: 'Synthetic Local' }, scopes: ['records:read','records:write','events:read'] } : null,

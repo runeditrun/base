@@ -63,6 +63,11 @@
     {
       "binding": "MAIL_API_KEY",
       "environment": "MAIL_API_KEY"
+    },
+    {
+      "binding": "RER_AGENT_INSTALLER_KEYS",
+      "environment": "RER_AGENT_INSTALLER_KEYS",
+      "optional": true
     }
   ],
   "queues": [

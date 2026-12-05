@@ -36,21 +36,21 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     if (request.method !== 'GET') return error('method_not_allowed', 405)
     const rows = (await rt.options.db.prepare('SELECT id,name,specialist,sponsor,sponsor_name,revoked FROM agent_door_agents ORDER BY id').all<{ id: string; name: string; specialist: string | null; sponsor: string; sponsor_name: string; revoked: number }>()).results
     return json({ agents: rows.map(row => ({ id: row.id, name: row.name, specialist: row.specialist, sponsor: { id: row.sponsor, name: row.sponsor_name }, revoked: !!row.revoked })),
-      ...(rt.options.installer ? { grants: await installerGrants(rt) } : {}) })
+      ...(rt.options.installer && role === 'owner' ? { grants: await installerGrants(rt) } : {}) })
   }
   const revoke = /^\/agents\/api\/agents\/([^/]+)\/revoke$/.exec(path)
   if (revoke) {
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
     const id = decodeURIComponent(revoke[1]!)
-    // An installer agent that has granted itself but not yet called is still the owner's to revoke.
-    const grant = rt.options.installer ? await rt.options.db.prepare('SELECT agent,agent_name,sponsor FROM agent_door_installer_grants WHERE agent=? ORDER BY issued_at DESC,rowid DESC LIMIT 1').bind(id).first<{ agent: string; agent_name: string; sponsor: string }>() : null
-    const statements = [
-      ...(grant ? [rt.options.db.prepare("INSERT INTO agent_door_agents(id,name,specialist,sponsor,sponsor_name,revoked) SELECT ?,?,NULL,?,COALESCE((SELECT sponsor_name FROM agent_door_agents WHERE id=?),''),1 WHERE NOT EXISTS(SELECT 1 FROM agent_door_agents WHERE id=?)").bind(grant.agent, grant.agent_name, grant.sponsor, grant.agent, grant.agent)] : []),
+    // One batch: an installer agent that has granted itself but never called gets a revoked row, so no mint can slip between.
+    const results = await rt.options.db.batch([
       rt.options.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(id),
-      ...(rt.options.installer ? [revokeInstallerGrants(rt, id, person)] : []),
-    ]
-    const results = await rt.options.db.batch(statements)
+      ...(rt.options.installer ? [
+        rt.options.db.prepare("INSERT INTO agent_door_agents(id,name,specialist,sponsor,sponsor_name,revoked) SELECT agent,agent_name,NULL,sponsor,'',1 FROM agent_door_installer_grants WHERE agent=? ORDER BY issued_at DESC,rowid DESC LIMIT 1 ON CONFLICT(id) DO NOTHING").bind(id),
+        revokeInstallerGrants(rt, id, person),
+      ] : []),
+    ])
     return results.some(result => result.meta.changes) ? json({ revoked: true }) : error('not_found', 404)
   }
   const approval = /^\/agents\/api\/approvals(?:\/([^/]+)(?:\/(approve|reject))?)?$/.exec(path)
