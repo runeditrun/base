@@ -1,4 +1,4 @@
-import { createHash, createECDH, randomUUID } from 'node:crypto';
+import { createHash, createECDH, randomUUID, webcrypto } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -16,6 +16,7 @@ async function publicRing(file) {
     assert(info.isFile() && info.uid === process.getuid() && (info.mode & 0o777) === 0o600
       && info.size < 4096 && info.nlink === 1, 'installer-private-key-unavailable');
     const {kid, jwk} = JSON.parse(await handle.readFile('utf8'));
+    await webcrypto.subtle.importKey('jwk', jwk, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']);
     const ec = createECDH('prime256v1');
     ec.setPrivateKey(Buffer.from(jwk.d, 'base64url'));
     const point = ec.getPublicKey();

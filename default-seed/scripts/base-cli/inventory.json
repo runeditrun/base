@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.198-dev.g4885cdad",
+  "cliVersion": "0.2.198-dev.gb9e6056e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3351,7 +3351,7 @@
     },
     "modules/deploy-kit/installer-key.mjs": {
       "source": "modules/deploy-kit/installer-key.mjs",
-      "sha256": "b8d84247ade1e916cbfc9fc4cef9642dbe51350244b4c9da46fbf5b24be4949b"
+      "sha256": "d366a1109561502959564afb145325c64b027f9fe88427b0012bfc23d8f2ee9d"
     },
     "modules/deploy-kit/jsonc.mjs": {
       "source": "modules/deploy-kit/jsonc.mjs",
