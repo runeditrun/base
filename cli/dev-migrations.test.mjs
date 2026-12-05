@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -249,17 +249,13 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const {running}=JSON.parse(await readFile(join(f.registry,'state.json'),'utf8'));
  const checkout=await realpath(f.root);
  const owner=running.find(record=>record.checkout===checkout);
- // An unavailable control socket cannot confirm a stop. The independent
- // lifetime socket still identifies this live server for an authenticated retry.
- const parked=owner.control+'.parked';
- await rename(owner.control,parked);
- try {
-  const refused=await f.run(['dev','--stop','--json'],4);
-  assert.equal(events(refused).at(-1).ok,false);
-  const registry=JSON.parse(await readFile(join(f.registry,'state.json'),'utf8'));
-  assert.ok(registry.running.some(record=>record.generation===owner.generation));
-  assert.equal((await fetch(repeated.url+'/health')).status,200);
- } finally {await rename(parked,owner.control);}
+ // The old Linux-only live-owner check also needs coverage on Linux CI.
+ // Select Darwin in both the isolated registry owner and its stopping client.
+ const darwin='data:text/javascript,Object.defineProperty(process,%22platform%22,{value:%22darwin%22})';
+ const unconfirmed=f.launch(['--import',darwin,join(import.meta.dirname,'./fixtures/unconfirmed-preview.mjs')],process.execPath,{
+  RER_SERVERS_DIR:join(f.registry,'unconfirmed-preview'),RER_SERVER_JOURNEY:'1',
+ });
+ assert.equal(await unconfirmed.done,0,unconfirmed.stderrText);
  const {readOwnedTree}=await import('../onboarding/process-tree.mjs');
  const tree=await readOwnedTree(restarted);
  assert.ok(tree.some(member=>member.pid===owner.runtimeProcess.pid));
