@@ -121,6 +121,7 @@ export async function runJourney(c, phase, { held = false, injections = false, r
    }
    c.add(`BASE-AGENT-013.4.${phase}.${step.id}`, answer.status === 200 && answer.result && !answer.result.isError && answer.result.resultType !== 'input_required', `${step.tool} did not complete (${errorCode(answer) ?? answer.status}).`);
    if (answer.result?.isError || answer.result?.structuredContent === undefined) continue;
+   if (observe) await observe(phase);
    outputs.set(step.id, answer.result.structuredContent);
    checkOutput(c, step, answer, phase);
    await checkResources(c, step, answer, phase, held, outputs);
@@ -133,13 +134,10 @@ export async function runJourney(c, phase, { held = false, injections = false, r
     const smuggled = await c.stepTool(step, { ...args, idempotency_key: randomUUID(), grant_to_add: 'admin' });
     c.add(`BASE-AGENT-005.narrowing.${step.tool}.undeclared`, errorCode(smuggled) === 'invalid_arguments' && isDeepStrictEqual(beforeInjection, await c.witness()), `${step.tool} must refuse an undeclared widening argument without an effect.`);
    }
-   if (offers(c.surface.capabilities, 'events') && !c.surface.tools.find(tool => tool.name === step.tool)?.readOnly) {
-    if (observe) (c.effectEvents ??= []).push(...await observe(phase));
-    else {
-     const snapshot = await c.tool(`${c.surface.seed}.events.list`, { limit: 200 }, { client: step.client });
-     if (!Array.isArray(snapshot.result?.structuredContent?.events)) throw new Error('Post-effect events.list must return events');
-     (c.effectEvents ??= []).push(...snapshot.result.structuredContent.events);
-    }
+   if (!observe && offers(c.surface.capabilities, 'events') && !declared.readOnly) {
+    const snapshot = await c.tool(`${c.surface.seed}.events.list`, { limit: 200 }, { client: step.client });
+    if (!Array.isArray(snapshot.result?.structuredContent?.events)) throw new Error('Post-effect events.list must return events');
+    (c.effectEvents ??= []).push(...snapshot.result.structuredContent.events);
    }
    if (injections && step.inject) {
     const injected = await injectionArgs(c, step, outputs, args);

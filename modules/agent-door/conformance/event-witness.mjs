@@ -9,7 +9,7 @@ async function observedEvents(c, resourceScope, after) {
   const content = answer.result?.structuredContent;
   if (answer.status !== 200 || answer.result?.isError || !Array.isArray(content?.events)) throw new Error('The event witness could not read events.');
   for (const event of content.events) {
-   if (!event?.id || event.id === after || seen.has(event.id)) throw new Error('The event witness received a repeated or missing event ID.');
+   if (typeof event?.id !== 'string' || !event.id || event.id === after || seen.has(event.id)) throw new Error('The event witness received a repeated or missing event ID.');
    seen.add(event.id);
    events.push(event);
   }
@@ -24,6 +24,8 @@ async function observedEvents(c, resourceScope, after) {
 export async function beginEventWitness(c, step) {
  const { resourceScope, type } = step.eventWitness;
  const before = await observedEvents(c, resourceScope);
+ const previous = new Set(before.map(event => event.id));
+ (c.effectEvents ??= []).push(...before);
  return async phase => {
   const name = `${c.surface.seed}.events.list`;
   const refused = await c.tool(name, { limit: 200 }, { client: step.client });
@@ -32,9 +34,10 @@ export async function beginEventWitness(c, step) {
    'The writing client must receive the events:read scope challenge with no result.');
   const events = await observedEvents(c, resourceScope, before.at(-1)?.id);
   const writer = c.clients.get(step.client);
-  c.add(`BASE-AGENT-010.1.event-witness.${phase}.${step.id}`, events.some(event => event.type === type
+  c.add(`BASE-AGENT-010.1.event-witness.${phase}.${step.id}`, events.some(event => !previous.has(event.id) && event.type === type
+   && typeof event.uri === 'string' && event.uri.length > 0 && Number.isFinite(Date.parse(event.at))
    && event.actor?.kind === 'agent' && event.actor.agent?.id === writer.agent.id && event.actor.for?.id === c.sponsor.id),
    `The observer must see a new ${type} event attributed to the writing client and its sponsor.`);
-  return events;
+  c.effectEvents.push(...events);
  };
 }
