@@ -1063,7 +1063,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "60a9bd75dc7070c3cd914a1bb203d09a0a48a073cd3d6ef983fba21e3c8716b9"
+      "sha256": "a0be3c64399527fe7fcfe0881e7255d0320cff55eca3b80f3055a8839ecc1c17"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",

@@ -42,7 +42,11 @@ export { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 
 export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
- return Object.assign(async ({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, declarationPath = adapter.deployDeclaration ?? defaultPath, brand, answerInput }) => {
+ return Object.assign(async function deploy({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, declarationPath: selectedPath, brand, answerInput }) {
+  // A directly registered controller uses the declaration validated by the lifecycle.
+  // A wrapper can prepare its own declaration between preflight and calling ownerDeploy.
+  const hookPath = adapter.deploy === deploy ? undefined : defaultPath;
+  const declarationPath = hookPath ?? selectedPath ?? adapter.deployDeclaration ?? defaultPath;
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
   let {value: declaration} = await readDeployDeclaration(root, declarationPath, {environment:options.environment, localOnlyKeys});
   // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.

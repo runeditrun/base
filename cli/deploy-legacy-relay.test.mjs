@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
+import { checkHookDeclaration } from './fixtures/hook-declaration.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as launch } from '../global/main.mjs';
@@ -68,6 +69,7 @@ test('the installed launcher repairs missing relay bindings on a Worker deployed
  }
  assert.equal(await readFile(built, 'utf8'), 'legacy build');
  await checkCheckoutFiles(t, f.root);
+ await checkHookDeclaration(t, output);
 });
 
 async function checkCheckoutFiles(t, root) {
