@@ -80,10 +80,12 @@ export async function managedServer(project,options,out,{clock={}}={}){
  // with no init, an exited child nothing reaps stays in its group) must not keep
  // the checkout's operation lock, the registry entry or the stop reply: a stop
  // that never answered made the stopping rer parse an empty reply (SyntaxError).
+ let closingProxy;
+ const closeProxy=()=>proxy&&(closingProxy??=proxy.close());
  const unclosed=[],livePids=new Set();
  const cleanup=()=>cleanupPromise??=(async()=>{
   scheduling.abort();clearTimeout(demoEnd);activity?.close();
-  for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&!unclosed.length&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
+  for(const close of [closeProxy,()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&!unclosed.length&&rm(demo.state,{recursive:true,force:true}),()=>operation?.release()]){
    try{await close();}catch(error){
     for(const pid of error?.livePids??[])livePids.add(pid);
     const text=String(error?.message??error);
@@ -91,7 +93,15 @@ export async function managedServer(project,options,out,{clock={}}={}){
    }
   }
  })();
- const stop=async why=>{reason??=why;controller.abort();finished();await cleanupDone;return unclosed.length?{unclosed,...(livePids.size?{livePids:[...livePids]}:{})}:{};};
+ const stop=async why=>{
+  reason??=why;
+  scheduling.abort();
+  // Release public sockets (including upgraded connections) before the
+  // serving owner drains them. cleanup awaits this same close on every exit.
+  void closeProxy()?.catch(()=>{});
+  controller.abort();finished();await cleanupDone;
+  return unclosed.length?{unclosed,...(livePids.size?{livePids:[...livePids]}:{})}:{};
+ };
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>{termination=name;void stop(name);} ]));
  for(const [name,handler]of handlers)process.on(name,handler);
  try{
@@ -283,7 +293,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   try{while(activityWriting)await activityWrites;await registry.close();}
   finally{for(const [name,handler]of handlers)process.off(name,handler);}
   if(unclosed.length)throw refuse(`Local shutdown could not be confirmed (${unclosed.join('; ')}). Preserve the local state before retrying.`);
-  if(reason&&!termination&&!infrastructureFailure&&!appExit)out.progress(`Server stopped: ${reason}.\n`);
+  if(['explicit stop','idle timeout','demo ended'].includes(reason)&&!termination)out.progress(`Server stopped: ${reason}.\n`);
  }
 }
 function reportScheduled(out,options,run){

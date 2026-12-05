@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -243,7 +243,22 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const restarted=f.start(['dev','--foreground','--json']);
  const repeated = await awaitReady(restarted);
  assert.equal((await fetch(repeated.url + '/health')).status, 200, 'an up-to-date database starts without reapplying SQL');
- await f.stop(restarted);
+ // Freeze this fixture's registered runtime while the dispatcher is still
+ // responsive. Forced group cleanup must fail both public commands, even
+ // though the port and the checkout lock are released afterwards.
+ const {running}=JSON.parse(await readFile(join(f.registry,'state.json'),'utf8'));
+ const checkout=await realpath(f.root);
+ const owner=running.find(record=>record.checkout===checkout);
+ const {readOwnedTree}=await import('../onboarding/process-tree.mjs');
+ const tree=await readOwnedTree(restarted);
+ assert.ok(tree.some(member=>member.pid===owner.runtimeProcess.pid));
+ assert.ok(owner.runtimeProcess.pid>1);
+ process.kill(owner.runtimeProcess.pid,'SIGSTOP');
+ const failedStop=await f.run(['dev','--stop','--json'],4);
+ assert.equal(events(failedStop).at(-1).ok,false);
+ assert.equal(await restarted.done,4);
+ assert.equal(events(restarted).at(-1).ok,false);
+
  // Another program on [::1] alone takes the saved port: a localhost URL could
  // reach it there. An explicit --port refuses by name; a plain dev moves this
  // run to a free port, serves it on both loopbacks and keeps the saved origin.

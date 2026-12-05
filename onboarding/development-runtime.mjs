@@ -3,12 +3,11 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {developmentFileScope} from './development-file-scope.mjs';
 import {unchangedSettingsEvents} from './development-settings-events.mjs';
-
-// Bind first, then announce the actual application listener over the private
-// parent channel. No free-port probe is released before Vite binds.
 import {manageWorkerd} from './workerd-drain.mjs';
 import {runtimeShutdown} from './runtime-drain.mjs';
 
+// Bind first, then announce the actual application listener over the private
+// parent channel. No free-port probe is released before Vite binds.
 const finishWorkers=manageWorkerd();
 const projectDirectory=process.cwd();
 let configFile;
@@ -25,7 +24,7 @@ process.send?.({type:'rer-startup-phase',phase:'build'});
 const require=createRequire(join(projectDirectory,'package.json'));
 const {createServer}=await import(pathToFileURL(require.resolve('vite')).href);
 const args=process.argv.slice(2),port=Number(args[args.indexOf('--port')+1]);
-const server=await createServer({
+const starting=createServer({
  plugins:[
   developmentFileScope(projectDirectory),
   unchangedSettingsEvents(projectDirectory),
@@ -33,12 +32,21 @@ const server=await createServer({
  ],
  server:{host:'127.0.0.1',port,strictPort:true},
 });
-const stop=runtimeShutdown(async()=>{await server.close();await finishWorkers();});
+let closing=false;
+const stop=runtimeShutdown(async()=>{
+ closing=true;
+ const server=await starting;
+ await server.close();
+ await finishWorkers();
+});
+const server=await starting;
 try {
  process.send?.({type:'rer-startup-phase',phase:'bind'});
- await server.listen();
+ if(!closing)await server.listen();
  process.removeListener('uncaughtExceptionMonitor',reportStartupFailure);
- const actual=server.httpServer.address().port;
- process.send?.({type:'rer-listening',requestedPort:port,port:actual});
- server.printUrls();
+ if(!closing){
+  const actual=server.httpServer.address().port;
+  process.send?.({type:'rer-listening',requestedPort:port,port:actual});
+  server.printUrls();
+ }
 }catch(error){await stop();throw error;}

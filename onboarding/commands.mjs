@@ -124,7 +124,7 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
   if(capture.stopping)return capture.stopping;
   capture.stopping=(async()=>{
    let drainFailure;
-   if(capture.runtimeDrain&&active.has(child)){
+   if(capture.runtimeDrain&&child.exitCode==null&&child.signalCode==null){
     try{await drainRuntime(child);}catch(error){drainFailure=error;}
    }
    if(capture.custody)await capture.custody.stop();
@@ -147,16 +147,14 @@ export async function createCommands(directory,state,{terminal=text=>writeSync(1
  const stopCommands=async commandScope=>{
   const children=[...managed].filter(child=>!commandScope||captures.get(child).scope===commandScope);
   const stopping=children.map(stopCommand);
-  if(process.platform==='linux'){
-   const outcomes=await Promise.allSettled(stopping);
-   const failures=outcomes.filter(outcome=>outcome.status==='rejected').map(outcome=>outcome.reason);
-   if(failures.length===1)throw failures[0];
-   if(failures.length>1){
-    const error=commandFailure(failures.map(failure=>String(failure?.message??failure)).join(' '));
-    error.livePids=[...new Set(failures.flatMap(failure=>failure?.livePids??[]))];
-    throw error;
-   }
-  }else await Promise.all(stopping);
+  const outcomes=await Promise.allSettled(stopping);
+  const failures=outcomes.filter(outcome=>outcome.status==='rejected').map(outcome=>outcome.reason);
+  if(failures.length===1)throw failures[0];
+  if(failures.length>1){
+   const error=commandFailure(failures.map(failure=>String(failure?.message??failure)).join(' '));
+   error.livePids=[...new Set(failures.flatMap(failure=>failure?.livePids??[]))];
+   throw error;
+  }
   for(const [scope, actions] of [...cleanups])if(!commandScope||scope===commandScope){cleanups.delete(scope);for(const action of actions)await action();}
  };
  const spawnCommand=(label,command,args=[],options={})=>{

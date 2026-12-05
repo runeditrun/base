@@ -3,14 +3,13 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {projectMiniflare} from './production-options.mjs';
 import {watchProductionAssets} from './production-assets.mjs';
+import {manageWorkerd} from './workerd-drain.mjs';
+import {runtimeShutdown} from './runtime-drain.mjs';
 
 // Preview's resident process. Wrangler resolves the Worker's options in a
 // short-lived child that exits before serving starts; this process then holds
 // only the pinned Miniflare, which owns one workerd and no bundler or
 // source/config watcher. Built-asset changes refresh its manifest.
-import {manageWorkerd} from './workerd-drain.mjs';
-import {runtimeShutdown} from './runtime-drain.mjs';
-
 const finishWorkers=manageWorkerd();
 let planner,stopping,runtime,closeAssets;
 const stop=runtimeShutdown(async()=>{stopping=true;planner?.kill('SIGTERM');await closeAssets?.();await runtime?.dispose();await finishWorkers();});
@@ -27,12 +26,11 @@ try{
  const options=await plan();
  if(options){
   const {Miniflare,convertV4MiniflareOptions}=await projectMiniflare(process.cwd());
-  if(stopping)throw Error('Preview stopped during startup.');
-  runtime=new Miniflare({...convertV4MiniflareOptions(options),resourcePersistencePath:resolve(process.cwd(),'.wrangler/state/v3')});
-  if(stopping)await runtime.dispose();
-  else {
+  if(!stopping){
+   runtime=new Miniflare({...convertV4MiniflareOptions(options),resourcePersistencePath:resolve(process.cwd(),'.wrangler/state/v3')});
+
    const address=await runtime.ready;
-   process.send?.({type:'rer-listening',requestedPort:options.port,port:Number(address.port)});
+   if(!stopping)process.send?.({type:'rer-listening',requestedPort:options.port,port:Number(address.port)});
    options.port=Number(address.port);
    if (!stopping) closeAssets=watchProductionAssets(runtime,options,value=>({...convertV4MiniflareOptions(value),resourcePersistencePath:resolve(process.cwd(),'.wrangler/state/v3')}),error=>{process.stderr.write(`Preview asset refresh failed: ${error.message}\n`);process.exitCode=1;void stop();});
   }
