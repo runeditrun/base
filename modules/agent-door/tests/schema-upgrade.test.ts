@@ -21,6 +21,7 @@ const retiredSql = section.match(/<!-- schema-upgrade:retired-refs:begin -->\n``
 assert.ok(retiredSql, 'the retirement delta comes directly from the documented SQL block')
 const relaySql = await read('../../../default-seed/migrations/core/0040_agent_door_relay.sql')
 const privacySql = await read('../../../default-seed/migrations/core/0043_agent_door_relay_privacy.sql')
+const installerSql = await read('../../../default-seed/migrations/core/0048_agent_installer_grants.sql')
 const apply = async (db: D1Database, sql: string) => {
  if (sql.trim()) for (const statement of split(sql)) await db.prepare(statement).run()
 }
@@ -70,7 +71,7 @@ for (const [start, schema, delta] of [
   assert.ok(row, 'each starting release has a documented upgrade')
   const expected = delta ? 'The (?:same )?older-schema SQL below, then the relay SQL and retirement SQL below'
    : start === '0.2.96' ? 'The retirement SQL below, then the relay privacy SQL below' : 'The relay SQL and retirement SQL below'
-  assert.match(row, new RegExp(`\\| ${version.replaceAll('.', '\\.')} \\| ${expected}`), 'the documented row must prescribe every delta actually executed below')
+  assert.match(row, new RegExp(`\\| ${version.replaceAll('.', '\\.')} \\| ${expected}.*installer grant SQL`), 'the documented row must prescribe every delta actually executed below')
  }
  const before = await inventory(db)
  const createdAt = 1000
@@ -88,10 +89,11 @@ for (const [start, schema, delta] of [
  if (start !== '0.2.96') await apply(db, relaySql)
  await apply(db, retiredSql)
  await apply(db, privacySql)
+ await apply(db, installerSql)
  const after = await inventory(db)
  assert.deepEqual(after, await inventory(fresh), 'tables, PRAGMA columns, indexes and trigger definitions must all match')
- assert.equal(after.filter(object => object.type === 'table').length, 11)
- assert.equal(after.filter(object => object.type === 'index').length, 7)
+ assert.equal(after.filter(object => object.type === 'table').length, 12)
+ assert.equal(after.filter(object => object.type === 'index').length, 8)
  assert.equal(after.filter(object => object.type === 'trigger').length, 5)
  assert.equal(await db.prepare('SELECT name FROM agent_door_agents').first('name'), 'Synthetic Agent')
  if (delta) assert.deepEqual((await db.prepare('SELECT key,expires_at FROM agent_door_calls ORDER BY key').all()).results, [

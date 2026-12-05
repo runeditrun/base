@@ -14,7 +14,7 @@ export const platformTables=Object.freeze([
   'rer_installation_sealed_columns','rer_installation_retired_seals',
   'rer_dependency_keys','rer_dependency_pending','rer_dependency_codes',
   'rer_command_receipts','rer_erasure_blobs','rer_erasure_guard',
-  'rer_erasure_scope','rer_erasure_rates','rer_demo','agent_door_replay_aliases',
+  'rer_erasure_scope','rer_erasure_rates','rer_demo','agent_door_replay_aliases','agent_door_installer_grants',
   // modules/first-run's applied marker: this installation's own record that it applied
   // the company's first content. A restored copy keeps the restored rows, and its hook
   // leaves what they already hold.
