@@ -41,9 +41,22 @@ any row in the table counts as the owner's. Values compare exactly as the column
 does not pass for a default of `TRUE`. SQLite stores a decimal default on a text column two ways, so
 declare that one as a string. Name a column the migration fills with a generated value
 the owner never edits, such as a random origin, in `"generated": ["origin"]`.
-The guard accepts an empty table or one untouched row, and skips after an edit or an extra row. The
-starter never writes to a bootstrap table. If a destination table has triggers, use the seed's native
-setup instead, since trigger writes can reach other tables.
+A single bootstrap entry accepts an empty table or one untouched row. For a table with several
+migration-created rows, repeat its name in `bootstrap` and list the entire migrated set. For example:
+
+```json
+{ "bootstrap": [
+  { "table": "profiles", "values": { "id": "staff", "enabled": 1 } },
+  { "table": "profiles", "values": { "id": "visitor", "enabled": 0 } }
+] }
+```
+
+Use the same value and generated columns for every entry in a table and include each row's stable
+identity. Order is immaterial. Each stored row must match exactly one declaration and each declaration
+must match exactly one stored row. A missing row (including an empty table), extra row, edit, or
+ambiguous match makes first health record a skip. Take the values from the shipped migrations before
+first health. The starter never writes to a bootstrap table. If a destination table has triggers, use
+the seed's native setup, since trigger writes can reach other tables.
 
 Base keeps the inserts, their archive provenance and the first decision on that D1 database in the same
 transaction. A failed or ignored insert rolls back the batch so a corrected deploy can retry. Existing rows

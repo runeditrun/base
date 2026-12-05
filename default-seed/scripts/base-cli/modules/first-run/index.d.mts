@@ -9,7 +9,7 @@ export interface FirstRunStarter {
   rows: readonly FirstRunRow[];
   /** Additional bootstrap tables that must be empty. */
   whenEmpty?: readonly string[];
-  /** Migration-created singletons considered empty while every column holds its declared value or, when undeclared, its literal column default. */
+  /** Migration-created rows. One entry permits an empty table or the untouched singleton. Repeated entries require the entire set, matched one-to-one using the same declared and generated columns. Other columns must hold their literal defaults. */
   bootstrap?: readonly (FirstRunRow & {
     /** Columns the migration fills with a generated value, such as a random origin, that the owner never edits. */
     generated?: readonly string[] | undefined;
