@@ -56,16 +56,30 @@ export function ownerResourceName(worker, binding) {
   assert(resourceName(`${worker}-${slug}`), 'owner-name-too-long');
   return `${worker}-${slug}`;
 }
-/* A 401 or 403 on a known path names the token permission that failed, never the request. */
+/* A 401 or 403 on a known path gets a scope hint. Only fixed Workers operations
+ * and phases travel with the hint so a renderer need not inspect the request. */
 const SCOPES = [[/^\/d1\//,'d1'],[/^\/r2\//,'r2'],[/^\/storage\/kv\//,'kv'],[/^\/queues(?:[/?]|$)/,'queues'],[/^\/workers\//,'workers']];
+const WORKERS_OPERATIONS = [
+  ['GET', /^\/workers\/scripts\/[^/?]+\/secrets$/, 'secret-list', 'secret-bindings'],
+  ['POST', /^\/workers\/scripts\/[^/?]+\/assets-upload-session$/, 'asset-session', 'worker-publishing'],
+];
 export function withScopeHints(api) {
   if (api.scopeHints) return api;
-  const hint = (path, error) => {
+  const hint = (path, method, error) => {
     const scope = (error.status === 401 || error.status === 403) && SCOPES.find(([pattern]) => pattern.test(path));
-    if (scope) error.message = `token-scope-missing-${scope[1]}`;
+    if (scope) {
+      error.message = `token-scope-missing-${scope[1]}`;
+      if (scope[1] === 'workers') {
+        const match = WORKERS_OPERATIONS.find(([verb, pattern]) => verb === method && pattern.test(path));
+        if (match) error.workersScope = {operation:match[2],phase:match[3]};
+      }
+    }
     throw error;
   };
-  const guard = method => async (path, ...rest) => { try { return await api[method](path, ...rest); } catch (error) { return hint(path, error); } };
+  const guard = method => async (path, ...rest) => {
+    try { return await api[method](path, ...rest); }
+    catch (error) { return hint(path, method === 'list' ? 'GET' : rest[0]?.method ?? 'GET', error); }
+  };
   return {...api, scopeHints:true, request:guard('request'), envelope:guard('envelope'), list:guard('list')};
 }
 /** Right after a create, an account listing can disagree with its own page counts

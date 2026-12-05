@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
-import { secretFailureMessage } from './deploy-secret-error.mjs';
+import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
@@ -285,7 +285,7 @@ async function deployScoped(context) {
   const again = deployAgain(options);
   const { commandFailure } = await shared('failures.mjs');
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
-  const secrets = secretFailureMessage(error);
+  const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
   if (step === 'check browser entry pages' && error instanceof RerError) throw error;

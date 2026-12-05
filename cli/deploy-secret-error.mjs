@@ -1,6 +1,15 @@
+export function workersScopeMessage(error) {
+ if (error.message !== 'token-scope-missing-workers') return;
+ const {operation, phase} = error.workersScope ?? {};
+ const status = error.status === 401 || error.status === 403 ? ` (HTTP ${error.status})` : '';
+ let refused = 'Cloudflare denied access to the Workers API';
+ if (operation === 'secret-list' && phase === 'secret-bindings') refused = 'Cloudflare refused to read the target’s secret list while checking secret bindings';
+ if (operation === 'asset-session' && phase === 'worker-publishing') refused = 'Cloudflare refused to create the asset upload session during Worker publishing';
+ return `${refused}${status}. Check the Cloudflare token and its Workers Scripts permission (${error.message}).`;
+}
+
 // Both deploy paths render the shared resolver's complete missing-input list.
 export function secretFailureMessage(error) {
- if (error.message === 'token-scope-missing-workers') return `Cannot read the target's secret list; required secret bindings could not be checked. The Cloudflare token needs Workers Scripts permission (${error.message}). Nothing was uploaded.`;
  const first = /^missing-secret-([A-Z][A-Z0-9_]*)$/.exec(error.message)?.[1];
  if (!first) return;
  const names = error.missingSecrets?.map(({binding,environment}) => binding === environment ? binding : `${binding} (${environment})`) ?? [first];
