@@ -362,6 +362,20 @@ RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment c
 
 Use absolute paths outside the checkout for the private settings and answers files. Supply Cloudflare credentials only to the real deploy. The launcher supplies the hook with the selected public mail provider and approved public branding. It accepts a hook that builds through the public `ownerDeploy` factory and returns its prepared product. A self-uploading hook, a secret-dependent policy, or a function that claims the owner requires a different contract. Use a public preparation hook and declarative bootstrap for outside-authored source. Use the same control directory and `deploy --remove --yes` for removal.
 
+#### Binding the deploy to a signed build
+
+A signed release can carry a deployment-build attestation (`documents/DEPLOYMENT-BUILD.json`, schema `runeditrun/deployment-build@1`): the publisher's record of every Worker module, asset, migration, limit and the declaration that this isolated build produces from the tagged source. Before deploying, verify it and record what this installation will upload:
+
+```sh
+RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment production --env-file "$settings" \
+  --expect-release "$signed_release_dir" --anchors "$anchors"
+RER_DEPLOY_CONTROL="$control" RER_DEPLOY_EXPECTED=required "$launcher" deploy --cwd "$source" --environment production --env-file "$settings" --non-interactive
+```
+
+`--expect-release` verifies the signed release directory with the anchors file, requires the checkout to be its committed source, rebuilds with no installation inputs and requires the attested files exactly, builds this installation's brand companion (`$settings.brand.json`) and first-run inputs, and writes `expected-deploy.json` into the control directory. It needs Docker but no Cloudflare credentials, and makes no provider request. `--anchors-environment test` accepts a test-signed release for qualification; the record names the anchors environment it was verified with.
+
+While `expected-deploy.json` is present, the isolated deploy refuses a different checkout, environment, Worker, brand or first-run input before building, and refuses any prepared module, asset, migration, limit or declaration that differs from the record before its first provider write. Without the file, deploys behave as before. `RER_DEPLOY_EXPECTED=required` makes the record mandatory: a missing or invalid record is refused before any build or provider request, and the variable never runs an operator-trusted deploy. Keep `expected-deploy.json`, the release's payload asset and the brand companion with the installation's put-back records.
+
 ### Isolated static Site deployment
 
 Use the operator-installed launcher for `deploy --site --cwd "$source"`. The source must be the root of an ordinary Git checkout with a declared static Site and a supported frozen pnpm lock. Inside the isolated guest the checkout's pinned rer loads its Site adapter, builds the pages and returns the public asset bytes. The operator's launcher constructs the assets-only Worker, its redirect and its Custom Domain requests.
