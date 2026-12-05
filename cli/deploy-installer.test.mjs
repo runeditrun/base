@@ -57,8 +57,15 @@ test('a claimed release provisions and retains the installing manager’s signin
   };
   await checkGrant();
   f.update();
-  const overlap = await Promise.all([f.run(), f.run()]);
-  assert.ok(overlap.includes(0));
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+  f.access.onStatus = async () => { entered.resolve(); await resume.promise; };
+  const deploying = f.run();
+  let concurrent;
+  try {
+    await Promise.race([entered.promise,deploying.then(() => { throw Error('update finished before authority check'); })]);
+    concurrent = f.run();
+  } finally { resume.resolve(); delete f.access.onStatus; }
+  assert.deepEqual(await Promise.all([deploying,concurrent]),[0,0]);
   assert.equal((await f.read()).installerKey.kid,kid);
   await proveKey();
   const writes = f.provider.state.writes.length;

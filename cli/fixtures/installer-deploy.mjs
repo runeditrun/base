@@ -68,6 +68,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
     if (body.method === 'notifications/initialized') return new Response(null,{status:202});
     const {name,arguments:args} = body.params;
     if (name === 'installation.status') {
+      await access.onStatus?.();
       assert.equal(args.installation_id,installationId);
       return rpc({structuredContent:{installation:{id:installationId,business_id:access.business,state:{lifecycle:'active',
         selfHost:{origin,releaseId:'fixture-release',verifiedAt: claims ? new Date().toISOString() : null}}}}});
