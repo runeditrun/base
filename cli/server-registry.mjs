@@ -5,7 +5,7 @@ import { chmod, realpath, unlink, lstat, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { processInfo, replaced, unverifiedStart } from '../modules/job-queue/processes.mjs';
-import { identity, alive } from '../modules/job-queue/identity.mjs';
+import { identity, alive, probeIdentity } from '../modules/job-queue/identity.mjs';
 import { socketPath } from '../modules/job-queue/socket-path.mjs';
 import { transaction } from '../modules/job-queue/storage.mjs';
 import { refuse, invalid } from './errors.mjs';
@@ -50,13 +50,14 @@ async function request(record, action, {timeoutMs=35000,signal}={}) {
  });
 }
 export const serverStatus = record => request(record,'status');
+const departed=(owner,current)=>current===null||current?.zombie||Boolean(current&&replaced(owner,current));
 // A server that closed a stop without answering is given ten seconds to exit.
 async function stillRunning(owner){
  for(const deadline=performance.now()+10000;;){
   // Failure to authenticate a socket does not establish that its owner
   // exited. Only a confirmed departure or a different birth releases it.
   const current=await processInfo(owner.pid).catch(error=>{if(!error.processUnread)throw error;});
-  if(current===null||current?.zombie||current&&replaced(owner,current))return false;
+  if(departed(owner,current))return false;
   const live=current&&current.start!==unverifiedStart&&current.start===owner.start?true:undefined;
   if(performance.now()>=deadline){
    if(live===undefined)throw refuse(`Could not verify whether the recorded server (PID ${owner.pid}) has exited. Inspect its process state and retry the stop.`);
@@ -137,30 +138,28 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
  async function inspect(state,{recover=false}={}) {
   const kept=[];
   for(const record of state.running){
-   // A process read that fails (ps starved or refused on a busy machine) is
-   // unknown, never dead: the record stays, so a healthy server is neither
-   // forgotten nor started twice, and the next inspection looks again.
-   let current,unknown=false;
-   try{current=await processInfo(record.owner?.pid);}catch(error){current=undefined;unknown=Boolean(error?.processUnread);}
-   let live=false;
-   // Other roots remain counted under their existing lifetime protocol; this
-   // client never acquires stop/recovery authority over those live records.
-   if(record.checkout!==checkout||record.owner?.checkout===record.checkout&&current&&
-      (current.title===undefined||record.owner.command===undefined||current.title===record.owner.command)){
-    try{live=await alive(record.owner);}catch(error){unknown=Boolean(error?.processUnread);}
-   }
-   if(live||unknown) kept.push(record);
-   else {
-    // Fleet inspection is passive. In particular --stop never recovers an
-    // abandoned runtime, nor grants custody to a replacement at a recycled PID.
-    // Only a new start in the owning checkout may recover its dead owner's scope.
-    if(recover&&record.checkout===checkout&&record.owner?.checkout===checkout&&(current===null||process.platform==='linux'&&current?.zombie)&&record.runtime) {
+   const owner=record.owner;
+   const current=await processInfo(owner?.pid).catch(error=>{if(!error.processUnread)throw error;});
+   if(departed(owner,current)){
+    // Only a new start in the owning checkout recovers an abandoned runtime.
+    if(recover&&record.checkout===checkout&&owner.checkout===checkout&&(current===null||process.platform==='linux'&&current?.zombie)&&record.runtime){
      const { shared }=await import('./shared.mjs');
      const { recoverCommand }=await shared('command-recovery.mjs');
      await recoverCommand(record.runtime);
     }
-    process.stderr.write(`Dropped stale or unverified ${record.mode} server entry for ${record.checkout}; no stop signal was sent to its recorded PID.\n`);
+    process.stderr.write(`Dropped departed ${record.mode} server entry for ${record.checkout}; no stop signal was sent to its recorded PID.\n`);
+    continue;
    }
+   // A failed identity check cannot release capacity or authorize a request.
+   // Other checkouts only count this reservation. Its own checkout needs a
+   // positive lifetime reply before approaching the management socket.
+   if(record.checkout===checkout){
+    const matches=owner.checkout===checkout&&(current?.title===undefined||owner.command===undefined||current.title===owner.command);
+    if(!matches||!await probeIdentity(owner).catch(()=>false)){
+     throw refuse(`Could not verify the lifetime of the recorded ${record.mode} server for ${checkout} (PID ${owner.pid}). Its reservation was retained. Retry ${stopInstruction(record)}.`);
+    }
+   }
+   kept.push(record);
   }
   state.running=kept;
  }
@@ -185,7 +184,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    catch(error){
     if(await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) is still running. Its control socket did not confirm its identity (${error.message}). Run ${stopInstruction(record)} again.`);
     await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
-    process.stderr.write(`Dropped foreign or unverified ${mode} server entry for ${checkout}; no stop request was sent.\n`);continue;
+    throw refuse(`The ${mode} server exited before confirming its status or cleanup. Preserve its local state.`);
    }
    let reply;
    try{reply=await request(record,'stop',{timeoutMs:60000});}

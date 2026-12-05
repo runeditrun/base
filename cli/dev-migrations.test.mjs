@@ -8,7 +8,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
-import { fixture, hostStatus } from './fixtures/reference.mjs';
+import { fixture, freePort, hostStatus } from './fixtures/reference.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
@@ -116,7 +116,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',
    address:'24 Alder Street\nAstoria, OR 97103',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]},
  }),{mode:0o600});
- const setupReady = events(await f.run(['setup', '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
+ const setupReady = events(await f.run(['setup', '--port', String(await freePort()), '--answers', companyAnswers, '--owner-email', 'migration-owner@example.test', '--non-interactive', '--json'])).find(event => event.event === 'setup-ready');
  const receipt=await f.sql('SELECT o.email FROM oa_first_run f JOIN oa_operators o ON o.id=f.completed_by WHERE f.singleton=1');
  assert.deepEqual(receipt[0].results,[{email:'migration-owner@example.test'}], 'first run persisted before any owner sign-in');
  assert.equal(JSON.parse(await readFile(join(f.root,'.seed/installer/setup-answers.json'),'utf8')).ONBOARDING_REGION,'local');
