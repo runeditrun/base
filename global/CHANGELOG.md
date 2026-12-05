@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.201
+
+- An operator-installed launcher can build a signed static Site in isolation, verify the frozen lock and approved asset manifest, and deploy the Site to the designated Worker and hostnames.
+- Workers permission errors distinguish a refused secret-list read from a refused asset upload session and identify the deployment phase.
+
 ## 0.2.200
 
 - First health checks occupancy in smaller SQL statements. Editions can declare a complete set of bootstrap rows for a table while preserving existing installation data.
