@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.198
+
+- A seed can declare an `eventWitness` on a native write step. The verifier checks that the writer is denied event history and that a separately scoped observer sees a new event of the declared type attributed to that writer and sponsor.
+- First-run company input stays available to the server during setup. The reference build and managed preview keep that input out of public responses.
+- Editions can declare sealed columns for installation-key rotation. Restore reports which columns need an older key to reopen, and guarded archive operations detect edition schema drift. A retry checks the serving deployment before publishing pending secrets or retiring the previous key.
+
 ## 0.2.197
 
 - An operator-installed launcher isolates application Worker deploys before loading checkout code. The frozen pnpm install, custom preparation hook and build run in a network-disabled Docker container. The launcher validates the resulting artifact, uploads it to the operator-selected destination, and completes the declarative owner claim. The legacy hook contract requires explicit operator trust for the checkout.
