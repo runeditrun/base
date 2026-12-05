@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.196-dev.ga3e851a7",
+  "cliVersion": "0.2.196-dev.g96131baf",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -425,7 +425,11 @@
     },
     "workerd-drain.mjs": {
       "source": "onboarding/workerd-drain.mjs",
-      "sha256": "0ff70e14a6649e40c4b27e9b9271dbf2cc07ca83fd1103b679d09d443795fcbb"
+      "sha256": "51bf313abc73529a32b33215bcbc3dc415d1dc02464611de6c20f2ab1a722b98"
+    },
+    "workerd-websockets.mjs": {
+      "source": "onboarding/workerd-websockets.mjs",
+      "sha256": "290a4944823baf8d8fe8ec7c61737b5948ad4d8fed4c835e009ec9eb3ba6f29f"
     },
     "wrangler-auth.mjs": {
       "source": "onboarding/wrangler-auth.mjs",

@@ -3,6 +3,7 @@
 // server. KJ_CLEAN_SHUTDOWN lets the storage owner close its SQLite handles.
 import {subscribe,unsubscribe} from 'node:diagnostics_channel';
 import {basename} from 'node:path';
+import {workerdWebSockets} from './workerd-websockets.mjs';
 
 export function manageWorkerd() {
  process.env.KJ_CLEAN_SHUTDOWN='1';
@@ -12,6 +13,7 @@ export function manageWorkerd() {
   const [executable,command,...args]=child.spawnargs;
   if(command!=='serve'||!args.includes('--control-fd=3')||
    (!/^workerd(?:\.exe)?$/i.test(basename(executable))&&executable!==process.env.MINIFLARE_WORKERD_PATH))return;
+  const closeSockets=workerdWebSockets(child);
   const kill=child.kill.bind(child);
   let timer,draining=false;
   const exited=new Promise(resolve=>child.once('exit',(code,signal)=>{
@@ -31,7 +33,11 @@ export function manageWorkerd() {
     failure??=Object.assign(Error('The local storage runtime timed out while draining.'),{code:'DRAIN_TIMEOUT'});
     kill('SIGKILL');
    },10000);
-   return kill('SIGTERM');
+   void closeSockets().then(()=>kill('SIGTERM')).catch(error=>{
+    failure??=error;
+    kill('SIGKILL');
+   });
+   return true;
   };
  });
  subscribe('child_process',observe);
