@@ -11,6 +11,7 @@ import { ownerTarget, ownerPlan, ownerDeploy } from '../index.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
 import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
+import { installationRotation } from './installation-rotation.mjs';
 import { ownerProvider } from './owner-provider.mjs';
 import { ownerPairingSettings } from '../pairing-inputs.mjs';
 import { withDeployEnvironment } from '../../../cli/deploy-inputs.mjs';
@@ -488,6 +489,7 @@ test('a replaced R2 bucket, or a D1, KV or Queue record without its identity, re
     await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
     assert.equal(state.writes.length,writes);
   });
+  await t.test('sealed D1 columns survive interrupted rotation and retirement', t => installationRotation(t, setup, declaration));
   for (const [kind,binding] of [['d1','DB'],['kv','CACHE'],['queues','JOBS']]) await t.test(kind,async t => {
     const declared = {...declaration,[kind]:[{binding}]};
     const {args,state} = await setup(t,declared);

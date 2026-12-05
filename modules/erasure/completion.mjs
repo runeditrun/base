@@ -1,4 +1,4 @@
-import { statement, guard, insist, ErasureError } from './sql.mjs';
+import { statement, guard, insist, ErasureError, erasureBatch } from './sql.mjs';
 import { collect, checkDeclared } from './plan.mjs';
 import { readScope, readRedaction, scopeStatements, forgetScope } from './scope.mjs';
 import { rootValues, rootStatements } from './root.mjs';
@@ -51,7 +51,7 @@ export async function settle(ctx, d, id) {
     batch.push(forgetScope(db, id));
   }
   batch.push(db.prepare('DELETE FROM rer_erasure_guard'));
-  try { await db.batch(batch); }
+  try { await erasureBatch(db, batch); }
   catch (error) {
     if (/erasure_scope_changed/.test(String(error?.message ?? error))) return 'changed';
     if (/erasure_retained_missing/.test(String(error?.message ?? error))) throw new ErasureError('retained_row_missing', 409);

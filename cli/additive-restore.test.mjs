@@ -1,11 +1,12 @@
+import { checkAdditivePutback } from './fixtures/additive-putback.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { D1 } from '../modules/container/adapters/d1.mjs';
-import { createPortability } from '../modules/portability/index.mjs';
+import { createPortability, editionSchemaIdentity } from '../modules/portability/index.mjs';
 import { exportArchive, importArchive } from '../modules/portability/files.mjs';
 import { migrationReplay } from '../modules/portability/migration-history.mjs';
 
@@ -17,6 +18,7 @@ CREATE INDEX computed_entries_priority ON computed_entries(priority);`;
 // add tables, defaulted columns or indexes must not strand it. Any other schema
 // difference is still refused before anything is written.
 test('an archive made before later additive migrations restores into the upgraded installation, over rows the migrations seed; other differences are refused', { timeout: 15 * 60_000 }, async t => {
+ await checkAdditivePutback();
  await checkColumnCopyRestores(t);
  const seed = await portabilityFixture(t);
  const migration = name => join(seed.root, 'migrations/core', name);
@@ -105,6 +107,26 @@ test('an archive made before later additive migrations restores into the upgrade
  assert.match(refusal, /\breset --yes and [^\n]+\bimport --input exports\/settings\.rer again\./);
  assert.doesNotMatch(refusal,/app_settings/);
  assert.deepEqual((await seed.data(settings))[0].results, [{ key: 'currency', value: 'USD' }, { key: 'locale', value: 'en-AU' }, defaults[1]]);
+
+ // Put the reviewed policy on an already migrated checkout. This path checks
+ // a private SQLite copy before starting the workerd import. Reuse the clean
+ // migrated installation that the refused newer archive leaves behind.
+ await refused('exports/newer.rer', /migration_ledger:unknown:1001_index\.sql/);
+ const directory = join(seed.root,'.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+ const stores = (await readdir(directory)).filter(name=>/^[a-f0-9]{64}\.sqlite$/.test(name));
+ assert.equal(stores.length,1);
+ const measured = new D1(join(directory,stores[0]));
+ let editionSchema;
+ try { editionSchema = await editionSchemaIdentity(measured); }
+ finally { await measured.close(); }
+ const policyPath = join(seed.root,'src/core/platform/portability-policy.mjs');
+ await writeFile(policyPath, (await readFile(policyPath,'utf8')) + `
+portabilityPolicy.editionSchema = ${JSON.stringify(editionSchema)};
+`);
+ await seed.data('CREATE TABLE unexpected_subject_notes(subject TEXT)');
+ const drift = await seed.run(['import','--input','exports/settings.rer','--yes'],4);
+ assert.match(drift.find(event=>event.event==='error').message,/schema_mismatch:edition/);
+ assert.equal((await seed.data('SELECT COUNT(*) AS n FROM rer_portability_jobs'))[0].results[0].n,0);
 });
 
 async function checkColumnCopyRestores(t) {

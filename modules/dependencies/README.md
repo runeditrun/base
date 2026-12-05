@@ -83,9 +83,10 @@ mid-rotation snapshot containing rows under multiple retired keys can be reopene
 with either retained ID. Only the selected pair is published to the Worker.
 Reopen/rekey reports the D1 `key_ids` tail and whether each history ID is in
 custody before opening rows, including when the tail check refuses the restore.
-It retains retired custody and resumes the same pair after interruption. Missing
-retired custody refuses with `installation_key_unavailable`; recover the private
-file before reopening. A whole pre-rotation D1 restore also restores `key_ids`:
+It retains retired custody and resumes the same pair after interruption. A missing
+selected retired key refuses with `installation_key_unavailable` before provider
+writes. If another required key is absent, earlier pages may already be resealed.
+Restore the missing private custody and repeat the same reopen command. A whole pre-rotation D1 restore also restores `key_ids`:
 if its tail is absent from configured custody, reads refuse with
 `installation_key_unavailable` before inspecting envelopes. When that custody
 check succeeds, a historically known envelope key ID whose key is no longer

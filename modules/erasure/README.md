@@ -218,6 +218,7 @@ modules/erasure/audit.mjs
 modules/erasure/receipt.mjs
 modules/erasure/fence.mjs
 modules/erasure/sql.mjs
+modules/portability/edition-schema-error.mjs
 modules/erasure/schema/erasure.sql
 modules/erasure/rate.mjs
 modules/erasure/schema/erasure-rates.sql   # only when the seed keeps attributable counters

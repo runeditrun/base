@@ -1,4 +1,6 @@
 import { assert, uuid } from './validation.mjs';
+import { installationKeyId } from '../dependencies/sealing.mjs';
+import { rotateSealedColumns } from '../dependencies/installation-seals/rotate.mjs';
 import { activeWorker } from './worker.mjs';
 import { assertSettledReceipt, checkResourceIdentity, readOwnerState, sameDeployment, withStateLock, ownerResourceName } from './owner.mjs';
 import { retiredInstallationKeys } from '../dependencies/custody.mjs';
@@ -50,11 +52,12 @@ export async function ownerRekey({ api, target, statePath, declaration, env, not
    config[key] = env[secret.environment];
    assert(live.settings?.bindings?.some(item => item.name === key && item.type === 'secret_text'), 'dependency-rekey-missing-key');
   }
-  let result;
+  let result, verifiedSealedColumns;
   try {
    const { resealDependencyKeys } = await import('../dependencies/store.mjs');
    const retired = await retiredInstallationKeys(env.INSTALLATION_KEY_RETIRED);
-   result = await resealDependencyKeys(database(api, entry.id), config, {
+   const db = database(api, entry.id);
+   result = await resealDependencyKeys(db, config, {
     retiredKeys:[...retired.values()],
     report: status => {
      // D1 is untrusted: only well-formed public key IDs enter diagnostics.
@@ -62,8 +65,12 @@ export async function ownerRekey({ api, target, statePath, declaration, env, not
      notice(`D1 key_ids tail: ${status.tail === null ? '(empty)' : publicId(status.tail)}; custody: ${status.custody.map(({kid,available}) => `${publicId(kid)}=${available ? 'in custody' : 'unavailable'}`).join(', ') || '(empty)'}`);
     },
    });
-  } catch { throw new Error('dependency-rekey-failed'); }
+   verifiedSealedColumns = await rotateSealedColumns(db, declaration, config, [...retired.values()], api.reserveRekeyRequests);
+  } catch (error) {
+   // Name a declared column the controller refuses; other causes stay generic.
+   throw new Error(/^(?:invalid-installation-seal(?:s|-column|-row|-value)|registered-installation-seal-missing)$/.test(error?.message) ? error.message : 'dependency-rekey-failed');
+  }
   await owned();
-  return { ok: true, resealed: result.resealed };
+  return { ok: true, provider: state.receipt.provider, resealed: result.resealed, verifiedSealedColumns, verifiedKeyId: await installationKeyId(config.INSTALLATION_KEY) };
  });
 }

@@ -346,9 +346,12 @@ export function assertSettledReceipt(state) {
  * `deployCopy` when given and when it runs what the live version runs; one that does not is
  * never deployed and leaves the live Worker unchanged. Anything later is left to the identity
  * check, which refuses it. */
-export async function settlePendingSecret(api, worker, state, {preflight = false, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
+export async function settlePendingSecret(api, worker, state, {preflight = false, expectedProvider, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
   if (!state.pendingSecret || !state.receipt) return false;
   const live = await activeWorker(api, worker);
+  // An identity-bound caller can recover a pending copy only from its expected deployment.
+  if (expectedProvider && !live) throw refuse('owned-resource-missing', 'worker', worker);
+  if (expectedProvider && !sameDeployment(live, expectedProvider)) throw refuse('owned-resource-replaced', 'worker', worker);
   if (sameDeployment(live, state.receipt.provider)) {
     // Both deployment and newest version must corroborate an unapplied write.
     // A stale deployment alone must not erase an accepted but unsettled intent.

@@ -107,6 +107,10 @@
     "./modules/demo/label": "./modules/demo/label.mjs",
     "./modules/demo/vite": "./modules/demo/vite.mjs",
     "./modules/owner-claim": "./modules/owner-claim/index.mjs",
+    "./installation-seals": {
+      "types": "./modules/dependencies/installation-seals/index.d.mts",
+      "default": "./modules/dependencies/installation-seals/index.mjs"
+    },
     "./modules/dependencies": "./modules/dependencies/index.mjs",
     "./internal/*": "./*",
     "./package.json": "./package.json",

@@ -1,7 +1,16 @@
+import { editionSchemaMismatch, racedEditionSchema } from '../portability/edition-schema-error.mjs';
+
 export class ErasureError extends Error {
   constructor(code, status = 400) { super(code); this.code = code; this.status = status; }
 }
 export function insist(condition, code, status = 400) { if (!condition) throw new ErasureError(code, status); }
+export async function erasureBatch(db, statements) {
+  try { return await db.batch(statements); }
+  catch (error) {
+    if (racedEditionSchema(error)) throw new ErasureError(editionSchemaMismatch, 409);
+    throw error;
+  }
+}
 export const quote = name => '"' + name.replaceAll('"', '""') + '"';
 export const statement = (db, sql, ...values) => values.length ? db.prepare(sql).bind(...values) : db.prepare(sql);
 export const all = async (db, sql, ...values) => (await statement(db, sql, ...values).all()).results;
