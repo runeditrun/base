@@ -860,7 +860,7 @@ an empty result is not proof that a repository has no business dependencies.
 
 `INSTALLATION_KEY` has a dedicated rotation path: `rer deploy --rotate-secret INSTALLATION_KEY`
 saves current and previous values privately before publishing both as one Worker
-version, reseals and verifies all dependency keys in the recorded D1, then retires
+version, reseals and verifies dependency keys and declared installation-sealed columns in the recorded D1, then retires
 the previous binding. Routine rotation uses only the current/previous pair;
 older retired keys require explicit reopen. By default, every retired key remains
 in the same private 0600,
@@ -881,7 +881,14 @@ and the file's owned 0600 permissions. There is no per-key removal command;
 reopening a removed ID refuses before provider writes unless its custody is restored.
 
 A D1 backup or Time Travel restore from before a rotation can restore ciphertext
-that needs retired keys. Select a retained key explicitly:
+that needs retired keys. So can a portability restore (`rer import`) of an archive
+made during or before a rotation. The transfer keeps the rows. Its status and
+receipt (`installationKeyReopen`) identify restored columns, row counts and
+public key IDs that need checking. On a fresh destination, every included
+seal value is unverified until checked with the edition's native reader.
+If a populated restore lacks a column inventory, the receipt records
+`installationKeyInventoryUnknown`. When any value needs an older key, recover
+the private custody file and select a retained retired key explicitly:
 
 ```sh
 rer deploy --reopen-installation-key KID
@@ -902,9 +909,10 @@ restore whose history tail is unavailable reports `installation_key_unavailable`
 `installation_key_version_unknown` applies to a known row ID only after that
 history custody check succeeds.
 A failure preserves the exact pair and reopen marker;
-repeat the same command before other deploy changes. Missing retired custody
-refuses with `installation_key_unavailable` before any provider write: recover
-the private file before reopening. For backups spanning several rotations,
+repeat the same command before other deploy changes. If the selected retired key is absent, reopen
+refuses with `installation_key_unavailable` before any provider write. If another
+required key is missing, the binding update and earlier pages may already have
+committed. Restore the missing private custody and repeat the same reopen command. For backups spanning several rotations,
 retain every historical key they need; unrelated ciphertext never silently regenerates keys.
 
 Base versions before #367 cannot open sealed dependency keys. Roll forward to a

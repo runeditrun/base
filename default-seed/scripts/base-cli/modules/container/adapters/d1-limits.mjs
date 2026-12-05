@@ -156,16 +156,17 @@ export function createD1RowGuard() {
   const state = new WeakMap();
   const key = name => name.replace(/[A-Z]/g, char => char.toLowerCase());
   return function guardD1Rows(db, prepare, exec, query, schemaEdit = false) {
-    // Internal TEMP triggers must not participate in application schema edits.
-    // SQLite validates every trigger when a column is dropped, even though
-    // these guards will be regenerated against the resulting schema.
-    if (exec && schemaEdit) {
-      for (const name of state.get(db)?.names ?? []) exec(`DROP TRIGGER IF EXISTS temp.${quote(name)}`);
-      state.delete(db);
-      return;
-    }
     const version = exec ? prepare('PRAGMA main.schema_version').get().schema_version : undefined;
-    if (exec && state.get(db)?.version === version) return;
+    if (exec) {
+      if (!schemaEdit && state.get(db) === version) return;
+      // SQLite rolls TEMP trigger DDL back with its transaction. Read the
+      // installed guards, including those left by a table dropped elsewhere.
+      state.delete(db);
+      const installed = prepare(`SELECT name FROM temp.sqlite_schema WHERE type='trigger'
+        AND name IN ('rer_d1_row_INSERT_' || tbl_name, 'rer_d1_row_UPDATE_' || tbl_name)`).all();
+      for (const { name } of installed) exec(`DROP TRIGGER temp.${quote(name)}`);
+      if (schemaEdit) return;
+    }
     const tables = prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'").all();
     let touched;
     if (query) {
@@ -200,7 +201,6 @@ export function createD1RowGuard() {
       for (const table of tables) if (touched.has(key(table.name)) && /^CREATE\s+VIRTUAL\s+TABLE\b/i.test(table.sql))
         for (const shadow of tables) if (key(shadow.name).startsWith(key(table.name) + '_')) touched.add(key(shadow.name));
     }
-    const names = [];
     for (const table of tables) {
       if (touched && !touched.has(key(table.name))) continue;
       // Cloudflare owns reserved metadata; its authorizer forbids user access.
@@ -259,14 +259,11 @@ export function createD1RowGuard() {
         continue;
       }
       for (const action of ['INSERT', 'UPDATE']) {
-        const rawName = `rer_d1_row_${action}_${table.name}`;
-        names.push(rawName);
-        const name = quote(rawName);
-        exec(`DROP TRIGGER IF EXISTS temp.${name}`);
+        const name = quote(`rer_d1_row_${action}_${table.name}`);
         exec(`CREATE TEMP TRIGGER ${name} BEFORE ${action} ON main.${quote(table.name)} BEGIN SELECT CASE WHEN measured>${d1NativeLimits.length} THEN RAISE(ABORT,'D1 limit exceeded: table row bytes maximum ${d1NativeLimits.length}, measured '||measured) END FROM (${measured}); END`);
       }
     }
-    if (exec) state.set(db, {version,names});
+    if (exec) state.set(db, version);
   };
 }
 
