@@ -53,5 +53,6 @@ try {
  await run('/work/bin/pnpm',['install','--offline','--frozen-lockfile','--store-dir=/work/store']);
 } catch { process.exit(42); }
 try {
- await run('/usr/local/bin/node',['/trusted/cli/isolated-build-prepare.mjs'],{output:'inherit',environment:{...env,npm_config_offline:'true'}});
-} catch (error) { process.exitCode = error.code >= 43 && error.code <= 48 ? error.code : 1; }
+ const driver = inputs.site === true ? 'isolated-site-prepare.mjs' : 'isolated-build-prepare.mjs';
+ await run('/usr/local/bin/node',['/trusted/cli/' + driver],{output:'inherit',environment:{...env,npm_config_offline:'true'}});
+} catch (error) { process.exitCode = error.code >= 43 && error.code <= 51 ? error.code : 1; }

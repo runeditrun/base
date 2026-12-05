@@ -37,22 +37,27 @@ export async function isolatedDeploy(argv) {
    throw refuse('Choose one operator deploy trust level. Use RER_DEPLOY_CONTROL for isolated deploy and unset RER_DEPLOY_TRUST.');
   const control = process.env.RER_DEPLOY_CONTROL;
   if (!control || !isAbsolute(control)) throw refuse('Isolated deploy requires RER_DEPLOY_CONTROL to name an absolute, operator-owned directory outside the source checkout. See the isolated deploy instructions.');
-  if (options.site || options.demo || options.platform === 'container' || options.putBack || options.versionOnly || options.forwarded.length)
-   throw refuse('Isolated deploy supports an application Worker deploy, its offline dry run, and removal of its recorded installation.');
+  if (options.demo || options.platform === 'container' || options.putBack || options.versionOnly || options.forwarded.length)
+   throw refuse('Isolated deploy supports a static Site, an application Worker, their dry runs, and recorded application removal.');
   if (options.remove && !options.yes) throw refuse('Use --remove --yes to remove the recorded installation.');
   const {root,checkout} = await sourceDirectory(options);
   const controller = await realpath(fileURLToPath(new URL('..', import.meta.url)));
   const rel = relative(checkout, controller);
   if (rel === '' || (rel !== '..' && !rel.startsWith('../'))) throw refuse('Use an operator-installed rer launcher outside the source checkout.');
   const controlRoot = resolve(control);
-  const { isolatedOwnerDeploy } = await import('./isolated-deploy-controller.mjs');
-  const { isolatedRevision } = await import('./isolated-revision.mjs');
-  const { isolatedBuild } = await import('./isolated-build.mjs');
-  const source = options.remove ? undefined : await isolatedRevision(root);
   const cancellation = new AbortController();
   const interrupt = () => cancellation.abort(new Error('Isolated deploy interrupted.'));
   process.once('SIGTERM', interrupt); process.once('SIGINT', interrupt);
   try {
+   if (options.site) {
+    const { isolatedSiteDeploy } = await import('./isolated-site-deploy.mjs');
+    out.result(true, 0, await isolatedSiteDeploy({root,checkout,controlRoot,options,out,signal:cancellation.signal}));
+    return 0;
+   }
+   const { isolatedOwnerDeploy } = await import('./isolated-deploy-controller.mjs');
+   const { isolatedRevision } = await import('./isolated-revision.mjs');
+   const { isolatedBuild } = await import('./isolated-build.mjs');
+   const source = options.remove ? undefined : await isolatedRevision(root);
    const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,options,out,signal:cancellation.signal,
     prepare: inputs => isolatedBuild({root,sourceSha:source.sha,inputs:{...inputs,dryRun:Boolean(options.dryRun)},signal:cancellation.signal})});
    out.result(true, 0, result);
