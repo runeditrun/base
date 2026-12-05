@@ -26,37 +26,32 @@ test('refuses foreign or credential-bearing URLs and omits private callback erro
   assert.equal(navigated, false);
 });
 
-test('bounds a pending callback and ignores its late URL', async () => {
-  let release, hookSignal, navigated = false;
-  const page = { goto: async () => { navigated = true; } };
-  await assert.rejects(signIn(page, { origin, timeoutMs: 30, open: (_, signal) => {
-    hookSignal = signal;
-    return new Promise(resolve => { release = resolve; });
-  } }), /Sign-in failed/);
-  assert.equal(hookSignal.aborted, true);
-  release('/auth/oneclick');
-  await delay(0);
-  assert.equal(navigated, false);
-});
-
-test('cancellation interrupts a pending callback and prevents late navigation', async () => {
-  const controller = new AbortController();
-  let release, hookSignal, navigated = false;
-  const signingIn = signIn({ goto: async () => { navigated = true; } }, { origin, signal: controller.signal, open: (_, signal) => {
-    hookSignal = signal;
-    return new Promise(resolve => { release = resolve; });
-  } });
-  await delay(0);
-  controller.abort();
-  await assert.rejects(signingIn, /Sign-in failed/);
-  assert.equal(hookSignal.aborted, true);
-  release('/auth/oneclick');
-  await delay(0);
-  assert.equal(navigated, false);
-});
-
-test('an already cancelled sign-in never starts the callback', async () => {
+test('sign-in cancellation skips an unopened callback and ignores late URLs after abort or timeout', async () => {
+  const visits = [];
+  const page = { goto: async url => { visits.push(url); } };
   let started = false;
-  await assert.rejects(signIn({}, { origin, signal: AbortSignal.abort(), open: () => { started = true; } }), /Sign-in failed/);
+  await assert.rejects(signIn(page, { origin, signal: AbortSignal.abort(), open: () => { started = true; } }), /Sign-in failed/);
   assert.equal(started, false);
+
+  const controller = new AbortController();
+  for (const [reason, options] of [
+    ['caller abort', { signal: controller.signal }],
+    ['timeout', { timeoutMs: 30 }],
+  ]) {
+    const pending = Promise.withResolvers();
+    let hookSignal;
+    const signingIn = signIn(page, { origin, ...options, open: (_, signal) => {
+      hookSignal = signal;
+      return pending.promise;
+    } });
+    if (options.signal) {
+      await delay(0);
+      controller.abort();
+    }
+    await assert.rejects(signingIn, /Sign-in failed/, reason);
+    assert.equal(hookSignal?.aborted, true, reason);
+    pending.resolve('/auth/oneclick');
+    await delay(0);
+    assert.deepEqual(visits, [], reason);
+  }
 });
