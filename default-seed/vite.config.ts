@@ -1,3 +1,4 @@
+import { firstRunInput } from './scripts/base-onboarding/first-run-input.mjs'
 import { seedIcons } from './scripts/base-onboarding/icon-files.mjs'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -26,9 +27,10 @@ export default defineConfig(({ command, isPreview }) => ({
   // `vite dev` serves only the folders the app is built from (and what they
   // import, plus the public run site declaration its identity reads), never the rest of the checkout: not rer's private folders (the dev
   // key, installer state), export archives, settings or local data.
-  server: { fs: { allow: ['src', 'public', 'node_modules', 'deploy-site.json'], deny: ['**/.rer/**', '**/.seed/**', normalizePath(process.cwd() + '/exports') + '/**', '**/*.rer'] } },
+  server: { fs: { allow: ['src', 'public', 'node_modules', 'deploy-site.json'], deny: ['**/src/first-run.json', '**/.rer/**', '**/.seed/**', normalizePath(process.cwd() + '/exports') + '/**', '**/*.rer'] } },
   plugins: [seedIcons(),
     demoSockets(),
+    firstRunInput(),
     cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' },
       config: command === 'serve' && !isPreview ? serve : built,
     }),

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { fixture, freePort, hostStatus } from './fixtures/reference.mjs';
+import { addFirstRunReview, checkFirstRunReview } from './fixtures/first-run-review.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
@@ -208,19 +209,22 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const adapter=join(f.root,'scripts/installer/local.mjs'),adapterBytes=await readFile(adapter,'utf8');
  const config=join(f.root,'vite.config.ts'),configBytes=await readFile(config,'utf8');
  await writeFile(adapter,adapterBytes+`\ncommandAdapter.dev=async context=>{const [program,args,{timeoutMs,...options}]=await developmentTarget(context);return [program,args,options];};\n`);
- await writeFile(config,configBytes+'\nawait new Promise(resolve=>setTimeout(resolve,70000));\n');
+ await addFirstRunReview(f);
+ await writeFile(config,configBytes.replace('./src/server.dev.ts', './src/company-review.dev.ts')+'\nawait new Promise(resolve=>setTimeout(resolve,70000));\n');
  let ready,upgradeCapture;
  const startupStarted=performance.now();
  const startup=f.start(['dev','--foreground','--json']);
  try{
   ready=await awaitReady(startup);
   assert.equal((await fetch(ready.url+'/health')).status,200);
+  await checkFirstRunReview(f, ready.url);
   assert.match(startup.stderrText,/Still starting/,'startup reports progress before it becomes ready');
   t.diagnostic(`no-timeout managed rer dev: ${((performance.now()-startupStarted)/1000).toFixed(2)} s to real readiness`);
   upgradeCapture=await readFile(join(f.root,'.seed/installer/install.log'),'utf8');
  }finally{
   await f.stop(startup);
   await writeFile(adapter,adapterBytes);await writeFile(config,configBytes);
+  await rm(join(f.root, 'src/company-review.dev.ts'));
  }
  const serving=f.start(['dev','--foreground','--json']);
  ready = await awaitReady(serving);
