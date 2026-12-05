@@ -14,7 +14,7 @@ import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.m
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
-import { secretFailureMessage, secretChangeMessage } from './deploy-secret-error.mjs';
+import { secretFailureMessage, secretChangeMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
@@ -101,7 +101,13 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const liveSecrets = async () => {
     const state = await hookState(root, environment);
     try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal, checkMail: true })).liveSecrets; }
-    catch (error) { signal?.throwIfAborted(); if (error instanceof RerError) throw error; throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`); }
+    catch (error) {
+     signal?.throwIfAborted();
+     if (error instanceof RerError) throw error;
+     const scope = workersScopeMessage(error);
+     if (scope) throw refuse(scope);
+     throw refuse(`rer could not read which settings this environment's Worker holds${/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? ` (${error.message})` : ''}. Restore Cloudflare access and deploy again. Nothing was built or uploaded.`);
+    }
    };
    const reachable = !options.dryRun && cloudflareCredentials.every(name => production.env[name]?.trim());
    if (reachable && !Object.keys(relayMail).length) {
@@ -330,7 +336,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  if (limitsMessage) return limitsMessage;
  if (code === 'cron-readback-mismatch') return `Cloudflare accepted the scheduled trigger update, but the Worker's live schedules do not match the declaration (cron-readback-mismatch). The Worker may already be serving. Run ${again} to reconcile its schedules again.`;
  const at = step === 'deploy' ? diagnostic?.step ?? 'prepare deploy' : step;
- const secrets = secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
+ const secrets = workersScopeMessage(error) ?? secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
  if (secrets) return secrets;
  if (code === 'nothing-to-remove') return `The deployment record selected by ${again} has no resources that rer owns, so --remove deletes nothing.`;
  if (code === 'owner-token-retirement-failed') return `The application is deployed at ${deployed?.origin}; owner ${error.owner}; setup token retirement failed (${redact(String(error.cause))}${providerFailure(error,redact) ? `; ${providerFailure(error,redact)}` : ''}). Run ${again} --unset-secret ${error.tokenKey ?? 'SETUP_TOKEN'} using the same environment credentials, or run ${again} again to finish.`;

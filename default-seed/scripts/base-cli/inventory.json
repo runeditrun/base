@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.200-dev.g7360d208",
+  "cliVersion": "0.2.201-dev.g78cd95c6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -967,7 +967,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "868c1e1b1b971390d02b21fd42d9016163675f14ab4dfbbafbab18304c555b94"
+      "sha256": "7646219fa01baf36fb747d0fbf1411d9b0744908835b38a6538158da3777573b"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1059,7 +1059,7 @@
     },
     "cli/deploy-secret-error.mjs": {
       "source": "cli/deploy-secret-error.mjs",
-      "sha256": "9db9853752da1c905e495cfbcd4499edae1f78d5479a8f3b106306f949458ca9"
+      "sha256": "b5d7f73ff21d92d0615b177963f8589b537dda3fe0741700adc495e842756208"
     },
     "cli/deploy-secrets.mjs": {
       "source": "cli/deploy-secrets.mjs",
@@ -1095,7 +1095,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "686a84f1f5bf03860d50c7add189ec99cd7cdb3196538a6d4ea1c094e59c063e"
+      "sha256": "a20c9d12638020b8295cc8b04bd3a0e9303ff7ef943b69e030659038a0ad223f"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -3463,7 +3463,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "0aebcf7af8c06098cfca9975ed803ac8c587e8d731cec2fa9868386a28cbe220"
+      "sha256": "4b9ee29531f8fd9f78204cab1a4c7ef1121ca26892ab9e61cae9e1fc98a3fd57"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
@@ -3503,7 +3503,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "b7bb02e94f2c3d77bfc909ae6e19d9e6140f7a47115dd65089618453b75d0c16"
+      "sha256": "ae40cd80c6e7150183778936ce3a99e484748665e0855686c0e567e86ad53e55"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",

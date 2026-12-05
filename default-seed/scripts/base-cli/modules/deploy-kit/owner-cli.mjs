@@ -207,7 +207,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       checkDomainMailReplacement(settings, declaration, env, false, {receipt:state.receipt, pendingMail, version:live?.version, providerInput});
     }
     const exists = settings !== null;
-    const rows = exists ? await api.request(`/workers/scripts/${target.worker}/secrets`) : [];
+    const rows = exists ? await withScopeHints(api).request(`/workers/scripts/${target.worker}/secrets`) : [];
     assert(Array.isArray(rows), 'invalid-secret-list');
     let origin = target.origin ?? null;
     if (!origin && declaration.workersDev !== false) {
@@ -268,7 +268,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
     const live = await activeWorker(api, target.worker);
     assertRecipientDeployment(state, live);
-    const rows = await api.request(`/workers/scripts/${target.worker}/secrets`);
+    const rows = await withScopeHints(api).request(`/workers/scripts/${target.worker}/secrets`);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Whatever mail this deploy selects, a proof left on an earlier version admits no bootstrap
     // while nobody owns the auth D1: this read precedes every hosted owner claim.
