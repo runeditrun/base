@@ -33,10 +33,11 @@ const reported = new Set();
 const once = (key, text) => { if (reported.has(key)) return; reported.add(key); process.stdout.write(text); };
 
 // Choices with no way to take effect for the agent on this computer. The rules
-// are Claude Code's own settings, so they apply only when the computer's agent
-// is Claude Code. For Codex, which has no equivalent Business can write yet, and
-// for any other agent, nothing is written under ~/.claude and nothing asks for a
-// run outside the sandbox. It is recorded and said once.
+// are Claude Code's own settings, so they apply where Claude Code runs: a Claude
+// Code computer, or a pool whose connections include it. For Codex, which has no
+// equivalent Business can write yet, and for any other agent, nothing is written
+// under ~/.claude and nothing asks for a run outside the sandbox. It is recorded
+// and said once.
 const notApplicable = {
  installPermissions: {
   codex: 'Secret-file rules do not apply on Codex: Business has no way yet to stop Codex from reading your secret files, so it added no rules and needs nothing more for this choice.\n',
@@ -66,9 +67,9 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
  const available = state.joinService ? names.filter(name => name !== 'installService') : names;
  const decided = Object.fromEntries(available.map(name => [name, typeof self?.optIns?.[name] === 'boolean' ? self.optIns[name] : null]));
  // The agent this computer reported when it paired, as the owner's browser words its choices:
- // the Claude Code rules apply only to Claude Code. An unknown agent (no route yet) decides nothing.
+ // the Claude Code rules apply to Claude Code and to a pool. An unknown agent (no route yet) decides nothing.
  const agent = self?.device?.agent_kind?.value;
- const inapplicable = Object.fromEntries(Object.entries(notApplicable).filter(() => agent && agent !== 'claude').map(([name, text]) => [name, text[agent] ?? text.other]));
+ const inapplicable = Object.fromEntries(Object.entries(notApplicable).filter(() => agent && !['claude', 'pool'].includes(agent)).map(([name, text]) => [name, text[agent] ?? text.other]));
  const applied = state.applied ?? {}, lines = [], refused = [], unavailable = [];
  let serviceInstalled = false;
  for (const name of available) {
