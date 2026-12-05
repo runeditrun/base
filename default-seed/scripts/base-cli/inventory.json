@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.195-dev.g1844b268",
+  "cliVersion": "0.2.196-dev.gc67b474e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -73,7 +73,7 @@
     },
     "commands.mjs": {
       "source": "onboarding/commands.mjs",
-      "sha256": "cf584773f0ad2fbaf29f092574cf755f6b3b57dc9a155d402f04a94ad2b6e907"
+      "sha256": "e90ca29bc7074152e8dccfe0d9b97205515abb9252397b72ebca3199d3e38b11"
     },
     "dependency-approval.mjs": {
       "source": "onboarding/dependency-approval.mjs",
@@ -93,7 +93,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "b7c1ad52fd029722fe3c02d2a1a044c9853cbb082899a7a471e9e3f879f887c8"
+      "sha256": "2f48c4f8e94e7497859e512699a90c339efc7a0391e2be3de3a1262d11f4042e"
     },
     "development-settings-events.mjs": {
       "source": "onboarding/development-settings-events.mjs",
@@ -209,7 +209,7 @@
     },
     "operator-installer.mjs": {
       "source": "onboarding/operator-installer.mjs",
-      "sha256": "89133ad463c1e9cf30789b56d873abc09f8c1ae0514afc011ac65580411c0010"
+      "sha256": "3f970ddfe3b52e7097fb6f885fca04120a3a399337b307db97c075b31e6bf53c"
     },
     "operator-migrations.mjs": {
       "source": "onboarding/operator-migrations.mjs",
@@ -289,7 +289,7 @@
     },
     "production-runtime.mjs": {
       "source": "onboarding/production-runtime.mjs",
-      "sha256": "ca8b0827c1cec97d5eea2b6a106f9b0f2e3a9e03b887580b9ed5e617cc07f1aa"
+      "sha256": "5802d4cbf65c594654aec58910d669048ced4c3e3772de7bbd9aec05323c019c"
     },
     "project-vite.mjs": {
       "source": "onboarding/project-vite.mjs",
@@ -326,6 +326,10 @@
     "rer-invocation.mjs": {
       "source": "onboarding/rer-invocation.mjs",
       "sha256": "1b50c49242a7e014781066fc872d8b63dba95ba750b95fb4e7413d4e2c4b8408"
+    },
+    "runtime-drain.mjs": {
+      "source": "onboarding/runtime-drain.mjs",
+      "sha256": "a989f3e74c190413e993bbe6922342ec476ce22eede66491a4aa62fe32b94d7d"
     },
     "schema/SETUP.schema.json": {
       "source": "onboarding/schema/SETUP.schema.json",
@@ -418,6 +422,10 @@
     "ui/workspace-art.js": {
       "source": "onboarding/ui/workspace-art.js",
       "sha256": "711def24cf59028cba80a2471f5f59bf0394a7a9bdc83267d118547f3b607f17"
+    },
+    "workerd-drain.mjs": {
+      "source": "onboarding/workerd-drain.mjs",
+      "sha256": "c78e85d9fe82b99ed6b9b546208663fe8ff020a08ba85bf08dabd066c392f9a5"
     },
     "wrangler-auth.mjs": {
       "source": "onboarding/wrangler-auth.mjs",
@@ -1259,7 +1267,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "a9827fa19bea36b48d83bfe14e57e2ffc8869970c93295e82969694cb03e5062"
+      "sha256": "4ed4e531b09f2494b795e43f7be60f4ff090be0d646ef2f6907b8364e468dae1"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
@@ -1503,7 +1511,7 @@
     },
     "cli/server-registry.mjs": {
       "source": "cli/server-registry.mjs",
-      "sha256": "2c956ba2bd8fb8e6ba20c26e91175f0babe6eee67f38fe5324d38d817f39d84c"
+      "sha256": "60cdede25eaa2a928ea4fcf4349d35ef41d8f93d8d45cfcd585e570980940729"
     },
     "cli/server-resources.mjs": {
       "source": "cli/server-resources.mjs",

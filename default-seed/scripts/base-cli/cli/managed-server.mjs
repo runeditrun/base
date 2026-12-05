@@ -83,7 +83,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  const unclosed=[],livePids=new Set();
  const cleanup=()=>cleanupPromise??=(async()=>{
   scheduling.abort();clearTimeout(demoEnd);activity?.close();
-  for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
+  for(const close of [()=>site?.close(),()=>ownerEntry?.close(),()=>store?.closeCommands(),()=>demo&&!unclosed.length&&rm(demo.state,{recursive:true,force:true}),()=>proxy?.close(),()=>operation?.release()]){
    try{await close();}catch(error){
     for(const pid of error?.livePids??[])livePids.add(pid);
     const text=String(error?.message??error);
@@ -267,7 +267,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);
   if(infrastructureFailure)throw new RerError('server_bookkeeping_failed','Server bookkeeping failed; owned serving was stopped.',1);
   if(result?.code)throw appExit;
-  out.progress(`Server stopped: ${reason}.\n`);return {};
+  return {};
  }catch(error){
   if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);
   if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};
@@ -278,7 +278,13 @@ export async function managedServer(project,options,out,{clock={}}={}){
    if(failure.humanMessage)failure.humanMessage=prefix+failure.humanMessage;
   }
   throw failure;
- }finally{await cleanup();cleaned();if(unclosed.length)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The server's lock and registry entry are released.\n`);while(activityWriting)await activityWrites;await registry.close();for(const [name,handler]of handlers)process.off(name,handler);}
+ }finally{
+  await cleanup();cleaned();
+  try{while(activityWriting)await activityWrites;await registry.close();}
+  finally{for(const [name,handler]of handlers)process.off(name,handler);}
+  if(unclosed.length)throw refuse(`Local shutdown could not be confirmed (${unclosed.join('; ')}). Preserve the local state before retrying.`);
+  if(reason&&!termination&&!infrastructureFailure&&!appExit)out.progress(`Server stopped: ${reason}.\n`);
+ }
 }
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;

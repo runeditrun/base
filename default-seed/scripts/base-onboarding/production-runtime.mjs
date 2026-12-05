@@ -8,9 +8,12 @@ import {watchProductionAssets} from './production-assets.mjs';
 // short-lived child that exits before serving starts; this process then holds
 // only the pinned Miniflare, which owns one workerd and no bundler or
 // source/config watcher. Built-asset changes refresh its manifest.
+import {manageWorkerd} from './workerd-drain.mjs';
+import {runtimeShutdown} from './runtime-drain.mjs';
+
+const finishWorkers=manageWorkerd();
 let planner,stopping,runtime,closeAssets;
-const stop=()=>stopping??=(async()=>{planner?.kill('SIGTERM');await closeAssets?.();await runtime?.dispose();if(process.connected)process.disconnect();})();
-process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
+const stop=runtimeShutdown(async()=>{stopping=true;planner?.kill('SIGTERM');await closeAssets?.();await runtime?.dispose();await finishWorkers();});
 async function plan(){
  let text='';
  planner=spawn(process.execPath,[fileURLToPath(new URL('./production-plan.mjs',import.meta.url))],{cwd:process.cwd(),env:process.env,stdio:['ignore',2,'inherit','pipe']});
@@ -24,6 +27,7 @@ try{
  const options=await plan();
  if(options){
   const {Miniflare,convertV4MiniflareOptions}=await projectMiniflare(process.cwd());
+  if(stopping)throw Error('Preview stopped during startup.');
   runtime=new Miniflare({...convertV4MiniflareOptions(options),resourcePersistencePath:resolve(process.cwd(),'.wrangler/state/v3')});
   if(stopping)await runtime.dispose();
   else {

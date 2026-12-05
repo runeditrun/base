@@ -194,16 +194,17 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
     process.stderr.write(`Dropped foreign or unverified ${mode} server entry for ${checkout}; no stop request was sent.\n`);continue;
    }
    let reply;
-   try{reply=await request(record,'stop');}
+   try{reply=await request(record,'stop',{timeoutMs:60000});}
    catch(error){
     // No answer: the server ended mid-stop (an older rer whose cleanup failed
     // exits without replying) or is still cleaning up. Only its process says which.
     if(await stillRunning(record.owner))throw refuse(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) did not confirm the stop and is still running (${error.message}). Run ${stopInstruction(record)} again.`);
-    process.stderr.write(`The ${mode} server for ${checkout} (PID ${record.owner.pid}) exited without confirming the stop; it is no longer running.\n`);
+    await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
+    throw refuse(`The ${mode} server exited without confirming cleanup. Preserve its local state.`);
    }
    await change(state=>{state.running=state.running.filter(item=>item.generation!==record.generation);});
    if(reply?.livePids?.length)throw refuse(`The ${mode} server for ${checkout} could not stop its helper processes (PID ${reply.livePids.join(', ')}). ${reply.unclosed.join('; ')}.`);
-   if(reply?.unclosed?.length)process.stderr.write(`The ${mode} server for ${checkout} stopped; its cleanup could not confirm that every helper process exited (${reply.unclosed.join('; ')}). Its lock and registry entry are released.\n`);
+   if(reply?.unclosed?.length)throw refuse(`The ${mode} server could not confirm cleanup (${reply.unclosed.join('; ')}). Preserve its local state.`);
   }
  }
  async function reserve(mode,options) {
@@ -236,6 +237,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
     try{
      const request=JSON.parse(text);
      if(request.token!==owned.token||request.action==='stop'&&(request.checkout!==checkout||request.generation!==owned.generation))throw Error('Invalid checkout capability');
+     if(request.action==='stop')socket.setTimeout(60000);
      socket.end(JSON.stringify({...await handler(request.action),token:owned.token,checkout,generation:owned.generation}));
     }
     catch{socket.destroy();}
