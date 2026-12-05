@@ -1235,7 +1235,7 @@
     },
     "cli/isolated-build.mjs": {
       "source": "cli/isolated-build.mjs",
-      "sha256": "463c0898da97532231ce46c1243a65bbe5aa3e76d4076d2c479e1b60fff0c721"
+      "sha256": "796b0127f8e883ed84d98d8e5cfd2bdbd0ac230ed62f1225cc749e08b30f9c4a"
     },
     "cli/isolated-deploy-controller-authority.mjs": {
       "source": "cli/isolated-deploy-controller-authority.mjs",
@@ -1251,7 +1251,7 @@
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
-      "sha256": "c373a51a4dae6bbecde8caec58dfb2952a68a7a5e4bbbf0b6f493ce987cdefd5"
+      "sha256": "4ba1d93cc9a19cef1afcea0d9c86326687f4979d3b48a40281010151b9d08f63"
     },
     "cli/isolated-hook-owner.mjs": {
       "source": "cli/isolated-hook-owner.mjs",

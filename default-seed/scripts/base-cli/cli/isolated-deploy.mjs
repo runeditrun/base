@@ -12,14 +12,14 @@ export function requiresIsolation(argv, env = process.env) {
 }
 
 async function sourceDirectory(options) {
- let dir = await realpath(options.cwd);
- if (options.supplied.has('--cwd')) return dir;
+ const requested = await realpath(options.cwd);
+ let dir = requested;
  while (!(await lstat(join(dir, '.git')).catch(() => undefined))) {
   const parent = dirname(dir);
   if (parent === dir) throw refuse('Isolated deploy requires a Git checkout with committed source.');
   dir = parent;
  }
- return dir;
+ return {checkout:dir, root:options.supplied.has('--cwd') ? requested : dir};
 }
 
 export async function isolatedDeploy(argv) {
@@ -39,9 +39,9 @@ export async function isolatedDeploy(argv) {
       options.rotateSecret || options.putBack || options.versionOnly || options.reopenInstallationKey || options.forwarded.length)
    throw refuse('Isolated deploy supports an application Worker deploy, its offline dry run, and removal of its recorded installation.');
   if (options.remove && !options.yes) throw refuse('Use --remove --yes to remove the recorded installation.');
-  const root = await sourceDirectory(options);
+  const {root,checkout} = await sourceDirectory(options);
   const controller = await realpath(fileURLToPath(new URL('..', import.meta.url)));
-  const rel = relative(root, controller);
+  const rel = relative(checkout, controller);
   if (rel === '' || (rel !== '..' && !rel.startsWith('../'))) throw refuse('Use an operator-installed rer launcher outside the source checkout.');
   const controlRoot = resolve(control);
   const { isolatedOwnerDeploy } = await import('./isolated-deploy-controller.mjs');
@@ -52,7 +52,7 @@ export async function isolatedDeploy(argv) {
   const interrupt = () => cancellation.abort(new Error('Isolated deploy interrupted.'));
   process.once('SIGTERM', interrupt); process.once('SIGINT', interrupt);
   try {
-   const result = await isolatedOwnerDeploy({root,controlRoot,source,options,out,signal:cancellation.signal,
+   const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,options,out,signal:cancellation.signal,
     prepare: inputs => isolatedBuild({root,sourceSha:source.sha,inputs:{...inputs,dryRun:Boolean(options.dryRun)},signal:cancellation.signal})});
    out.result(true, 0, result);
    return 0;

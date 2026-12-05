@@ -81,9 +81,10 @@ export async function isolatedBuild({root,sourceSha,inputs={},signal}) {
   } catch (error) {
    signal?.throwIfAborted();
    const stages = {41:'cache the locked dependencies', 42:'install the locked dependencies offline',
-    43:'load the declared project adapter', 44:'prepare this deployment hook and owner contract',
+    43:'load the declared project adapter',
     45:'build the project', 46:'package the Worker artifact', 47:'apply the public prepare inputs',
     48:'return the prepared product', 49:'install its Linux socket isolation policy'};
+   if (error.exitCode === 44) throw new Error('The project hook could not prepare an isolated deployment. Use a public ownerDeploy preparation and a declarative owner bootstrap. Self-upload and hooks requiring credentials need an operator-trusted checkout.', {cause:error});
    const stage = stages[error.exitCode] ?? 'prepare the project';
    throw new Error('The isolated container could not ' + stage + '.', {cause:error});
   }

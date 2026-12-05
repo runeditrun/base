@@ -339,13 +339,13 @@ A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin
 
 For outside-authored code, run an installed copy of this launcher from a trusted directory. Pass the source checkout with `--cwd`. The launcher reads committed source, provisions the pinned Node 22.20.0 image and public npm tarballs, and runs pnpm 10.12.4, its dependency scripts and the project's deploy preparation inside a network-disabled Linux container. Docker Engine must be available over a local Unix socket. Keep both the launcher and the operator's state outside the source directory. The isolated deploy installs its own dependencies.
 
-Set `RER_DEPLOY_CONTROL` to the absolute path of an operator-owned directory with mode 0700. Keep it for later updates and removal. Place the approved `deploy.json`, `rer-setup.json` and `target.json` there. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For a disposable Pencil installation, the target can be:
+Set `RER_DEPLOY_CONTROL` to the absolute path of an operator-owned directory with mode 0700. Keep it for later updates and removal. Place the approved `deploy.json`, `rer-setup.json` and `target.json` there. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For example, an operator can deploy a survey application to a separate preview Worker.
 
 ```json
 {
-  "sourceProject": "just-every/pencil",
-  "project": "just-every/wave-pencil",
-  "worker": "wave-pencil-check",
+  "sourceProject": "example/survey",
+  "project": "example/survey-preview",
+  "worker": "survey-preview-check",
   "environment": "check",
   "ownerPath": "/auth/bootstrap",
   "returnTo": "/setup",
