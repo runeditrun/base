@@ -521,8 +521,12 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const exists = priorWorker !== null;
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
-  const managedInstaller = plan.installerJob && priorWorker && !firstClaim && !heldFirstClaim(state) &&
-    (state.ownerClaim || state.installerKey || state.receipt);
+  // The first claim and installations without a Business pairing keep their ordinary lifecycle.
+  // A missing grant on an already-paired installation must hold its update.
+  const priorVars = state.receipt?.config.vars;
+  const pairedInstall = state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
+    priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === 'RER_AGENT_INSTALLER_KEYS');
+  const managedInstaller = plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
   const installerKey = live => provisionInstallerKey({target, plan, live, state, statePath, save, signal:settle.signal});
   if (managedInstaller) {
     const ring = await installerKey(priorWorker);
