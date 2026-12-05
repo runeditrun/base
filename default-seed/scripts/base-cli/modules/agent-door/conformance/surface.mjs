@@ -65,6 +65,14 @@ export function validateAgentSurface(surface, { contract } = {}) {
   const expect = Array.isArray(step?.expect) ? step.expect : [];
   add(`journey.${id}.classes`, new Set(expect.map(item => item?.class)).size === expect.length && expect.every(item => object(item) && Array.isArray(tool?.classes) && tool.classes.includes(item.class) && (item.facts === undefined || object(item.facts))), `${id} expects duplicate, undeclared or malformed classes.`);
   if (step?.client !== undefined) add(`journey.${id}.client`, text(step.client) && text(surface.verification?.fixtures?.module), `${id} requires a named native client and verification.fixtures.`);
+  if (step?.eventWitness !== undefined) {
+   const witness = step.eventWitness, scope = witness?.resourceScope;
+   add(`journey.${id}.eventWitness`, offers(surface.capabilities, 'events') && tool?.readOnly === false && text(step.client)
+    && object(witness) && Object.keys(witness).every(key => ['type', 'resourceScope'].includes(key))
+    && text(witness.type) && !/^(policy|approval)\./.test(witness.type)
+    && (scope === undefined || text(scope) && !/\s/.test(scope) && ![...tools.values()].some(declared => !declared.readOnly && declared.scope === scope)),
+    `${id}.eventWitness requires a native writer, events, a record-change event type and an optional read scope.`);
+  }
   for (const item of expect) coverage.get(step?.tool)?.add(item?.class);
   checkReferences(step?.args, `journey.${id}`, steps);
   if (step?.resource !== undefined && offers(surface.capabilities, 'resources')) {
