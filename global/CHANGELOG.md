@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.203
+
+- On Linux, `rer dev` can start checkouts that pin rer below 0.2.178 even when PID 1 leaves exited build processes in the process table. The checkout keeps its pinned CLI and adapter.
+- Failed launches report the delegated error and the private launch log in terminal and JSON output. Repository restart commands reuse the npm cache after changing into the checkout.
+
 ## 0.2.202
 
 - An operator can bind an isolated Worker deploy to a signed build. `rer deploy --expect-release DIR --anchors FILE` verifies the signed release and its deployment-build attestation, reproduces the attested build and records this installation's expected deploy in the control directory. The approval also requires the rebuilt deployment payload to match the signed payload digest and size, which covers each migration's reviewed rewrites. The deploy then refuses any other source, inputs, prepared bytes or migration history rules before its first provider write. `RER_DEPLOY_EXPECTED=required` refuses a deploy without a valid record. Deploys without either are unchanged.
