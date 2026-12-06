@@ -59,12 +59,15 @@ async function context(argv, options) {
 const json = async path => JSON.parse(String(await regularBytes(path, 1024 * 1024)));
 const text = async path => String(await regularBytes(path, 1024 * 1024));
 
-// The checkout's adapter, read as text: isolation builds only through rer's public ownerDeploy with a literal owner hook.
+// The checkout's adapter, read as text: isolation builds only through rer's public ownerDeploy with a literal owner hook,
+// or with Base's default one (operatorInstaller's, which the adapter leaves alone: no owner or hooks of its own).
 async function declarativeOwner(root) {
  const adapter = (await json(join(root, 'OPERATIONS.json')))?.seedContract?.adapter;
  if (typeof adapter !== 'string' || isAbsolute(adapter) || adapter.split('/').includes('..')) return;
  const source = await text(join(root, adapter));
  if (!/\bdeploy\s*:\s*ownerDeploy\s*\(/.test(source)) return;
+ if (/\bimport\s*\{[^}]*\boperatorInstaller\b[^}]*\}\s*from\s*['"]@runeditrun\/rer\/operator-installer['"]/.test(source)
+  && /\boperatorInstaller\s*\(/.test(source) && !/\b(?:owner|hooks)\s*:/.test(source)) return {ownerPath:'/auth/bootstrap', returnTo:'/'};
  const owner = /\bowner\s*:\s*\{([^{}]*)\}/g;
  for (const [, body] of source.matchAll(owner)) {
   if (/=>|\bfunction\b|\.\.\./.test(body)) continue;

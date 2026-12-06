@@ -32,8 +32,13 @@ try {
  const { commandAdapter: adapter } = await import(pathToFileURL(resolve(root, adapterFile)));
  stage = 44;
  if (typeof adapter?.deploy !== 'function' || adapter.deployPolicy !== undefined) throw Error('This hook requires a separate public preparation step for isolated deploy.');
+ // Base's default owner hook names its owner with a function (displayName). The operator's controller never calls it:
+ // it bootstraps the owner from target.json and verifyProduct holds the built route to it. Every other function, and
+ // any route that is not a literal, is still refused.
  const owner = adapter.hooks?.owner;
- if (!owner || typeof owner !== 'object' || Array.isArray(owner) || Object.values(owner).some(value => typeof value === 'function')) {
+ if (!owner || typeof owner !== 'object' || Array.isArray(owner)
+  || Object.entries(owner).some(([key, value]) => typeof value === 'function' && key !== 'displayName')
+  || ['path', 'returnTo'].some(key => owner[key] !== undefined && typeof owner[key] !== 'string')) {
   throw Error('Isolated deploy requires a declarative owner bootstrap.');
  }
  const requireProject = createRequire(join(root, 'package.json'));

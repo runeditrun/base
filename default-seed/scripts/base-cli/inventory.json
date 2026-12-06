@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.g773e0047",
+  "cliVersion": "0.2.207-dev.g3a488749",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1243,7 +1243,7 @@
     },
     "cli/isolated-build-prepare.mjs": {
       "source": "cli/isolated-build-prepare.mjs",
-      "sha256": "24b26d8e1ea555414a5fe053e019fda83e57906428262d9f02756d20d0db6243"
+      "sha256": "14e43a464cc139b0ea7be78cf128033f8dc426be06b42105964fa28e5d7a13d4"
     },
     "cli/isolated-build-registry.mjs": {
       "source": "cli/isolated-build-registry.mjs",
@@ -1283,7 +1283,7 @@
     },
     "cli/isolated-deploy-next-step.mjs": {
       "source": "cli/isolated-deploy-next-step.mjs",
-      "sha256": "769b0a30bd032a0e04b695d7b42d91a845ac9d998e9fcbd18d45a66e13a338be"
+      "sha256": "bf1987f43db0f3ad1f9e4dd1fb9ea4e19532a8c00a6951e642d889f2782c52fd"
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
