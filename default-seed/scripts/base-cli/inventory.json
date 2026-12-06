@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.204-dev.g7b4636f9",
+  "cliVersion": "0.2.205-dev.g7b4636f9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -263,9 +263,13 @@
       "source": "onboarding/process-cleanup.mjs",
       "sha256": "a6c0b81ead97db077314e5b616a422a2ae6670010d7387f2300c8859513647ae"
     },
+    "process-command.mjs": {
+      "source": "onboarding/process-command.mjs",
+      "sha256": "5b91cfcb6777bb8f54a99dda30fecdff63c1d16c1e6732e1de76f26eec7bf8e7"
+    },
     "process-diagnostics.mjs": {
       "source": "onboarding/process-diagnostics.mjs",
-      "sha256": "ef5d2706a19250d1c4c5de5864c28bc5918b31d0b51681f54371ebe8547e3dd6"
+      "sha256": "a9add142c72adca07deedb3cdf76805239b899f193c15d4cf1139dcb448a63ac"
     },
     "process-scope.mjs": {
       "source": "onboarding/process-scope.mjs",

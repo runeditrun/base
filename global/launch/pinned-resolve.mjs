@@ -1,0 +1,23 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// `package` is the pinned package's physical directory; `fixes` names what this
+// launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
+const options = new URL(import.meta.url).searchParams;
+const directory = options.get('package'), fixes = new Set((options.get('fixes') ?? '').split(','));
+const pinned = file => pathToFileURL(join(directory, 'onboarding', file)).href;
+const pinnedGroup = pinned('owned-group.mjs'), pinnedDiagnostics = pinned('process-diagnostics.mjs');
+const diagnostics = new URL('./pinned-diagnostics.mjs', import.meta.url);
+diagnostics.searchParams.set('pinned', pinnedDiagnostics);
+
+const target = (specifier, parent) => { try { return new URL(specifier, parent).href; } catch { return undefined; } };
+
+export function resolve(specifier, context, nextResolve) {
+ if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
+  return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };
+ }
+ if (fixes.has('holder') && specifier.endsWith('process-diagnostics.mjs') && target(specifier, context.parentURL) === pinnedDiagnostics) {
+  return { url: diagnostics.href, shortCircuit: true };
+ }
+ return nextResolve(specifier, context);
+}

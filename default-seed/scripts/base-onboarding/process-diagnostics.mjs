@@ -8,6 +8,7 @@ import {commandFailure,approvedFailure} from './failures.mjs';
 import {stateFiles} from './local/state-files.mjs';
 import {inspectionCommand} from './inspection-command.mjs';
 import {refusedByHost} from './process-table.mjs';
+import {namesCheckout} from './process-command.mjs';
 // macOS supplies lsof in /usr/sbin, which a command PATH may omit.
 // Diagnose sockets with the system utility even when that PATH is constrained.
 const lsof=process.platform==='darwin'?'/usr/sbin/lsof':'lsof';
@@ -247,7 +248,9 @@ export async function localProcessConflict(root,savedOrigin,context=inspectionCo
   // A listener running somewhere else is another program's or another checkout's
   // server: it does not use this checkout's state, so it only blocks the port.
   if(onSavedPort&&places.length&&!places.some(place=>place===root||place.startsWith(root+'/')))continue;
-  if(onSavedPort||inCheckout){
+  // A listener that only started here (an agent's browser) neither serves nor
+  // writes this checkout; one running the checkout's code still does.
+  if(onSavedPort||(inCheckout&&await namesCheckout(row.pid,root))){
    let command;try{command=await processName(row.pid,context);}catch(error){if(!uncheckedInspection(error))throw error;}
    return {pid:row.pid,command:command||'process',reason:onSavedPort?`saved local port ${port}`:'this checkout'};
   }

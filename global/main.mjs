@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
 import { checkoutBootstrap, checkoutVerbs } from '../cli/contract.mjs';
-import { dispatcher, legacyGroupEnvironment, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
+import { adoptPinnedFixes, dispatcher, locate, ownEntry, pinnedPackage, unsupportedMessage } from './checkout.mjs';
 import { delegate } from './delegate.mjs';
 import { localDefaults } from './launch/local-defaults.mjs';
 import { handleBrokenPipes } from './output.mjs';
@@ -207,7 +207,7 @@ export async function main(argv) {
  if (verb === 'queue') {
   const [, name, separator, command] = argv;
   if (!name || separator !== '--' || !command) { process.stderr.write(`Usage: ${rerInvocation()} queue NAME -- COMMAND [ARGS]\n`); return 2; }
-  if (mode === 'package') return delegate(target, target.args);
+  if (mode === 'package') { await adoptPinnedFixes(target.root); return delegate(target, target.args); }
   return (await import('../onboarding/queued-entry.mjs')).queuedCommandLine(argv.slice(1));
  }
  // A checkout that pins its own rer package normally runs it, launching included.
@@ -229,6 +229,8 @@ export async function main(argv) {
   }
  }
  if (mode === 'package' && installsFirst) await (await import('./launch/install-pinned.mjs')).settledPin(target.root);
+ // Every verb on an older pinned package, run here or in its own launcher.
+ if (first && !argv.includes('--help')) await adoptPinnedFixes(target.root);
  // Prepare the checkout's pinned browser before handing preview to an older launcher.
  if (previewOptions && !previewOptions.help && previewOptions.platform !== 'container') {
   await (await import('../cli/preview-chromium.mjs')).reusePreviewChromium(target.root);
@@ -237,9 +239,6 @@ export async function main(argv) {
  if (first && dispatcher(target.root).mode !== 'bundled' && verb === 'verify' && !argv.includes('--help') && !argv.includes('--site')) {
   const code = await (await import('./browser-runtime.mjs')).browserPreflight(target.root, target.args);
   if (code !== undefined) return code;
- }
- if (first && verb === 'dev' && mode === 'package' && !argv.includes('--help')) {
-  Object.assign(process.env, legacyGroupEnvironment(target.root, dispatcher(target.root), process.env));
  }
  if (first && ['setup', 'dev'].includes(verb) && !argv.some(arg => ['--help', '-h', '--stop', '--demo'].includes(arg))) {
   await (await import('../cli/business/carry.mjs')).refreshCheckout(target.root);

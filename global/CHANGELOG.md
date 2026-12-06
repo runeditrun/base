@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.205
+
+- `rer dev` and setup no longer refuse a checkout because a browser or another program that only started there has a listening port. A listener in the checkout still blocks when its command line runs something in the checkout, as does any process holding the checkout's local state or its saved port. The launcher applies this to checkouts that pin rer 0.2.150 through 0.2.204.
+- On Linux, every checkout verb run through the launcher, not only `dev`, uses zombie-aware cleanup for checkouts that pin rer below 0.2.178. That includes `setup`, `demo`, `build` and `verify`. The README explains how to run a clone you have changed with the current launcher.
+
 ## 0.2.204
 
 - Linux launches of older checkouts also use zombie-aware cleanup when pnpm starts rer through a symlink or a project build script imports its command store.

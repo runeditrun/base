@@ -6,7 +6,7 @@ import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // settings are never changed. An install or setup this launcher started and
 // that did not finish runs again on the next launch.
 import { realpath } from 'node:fs/promises';
-import { dispatcher, legacyGroupEnvironment, pinnedPackage, fileDispatcher } from '../checkout.mjs';
+import { dispatcher, pinnedEnvironment, pinnedPackage, fileDispatcher } from '../checkout.mjs';
 import { liveServers } from '../registry.mjs';
 import { checkCapacity, personEnvironment, pinPolicy } from './capacity.mjs';
 import { bringBackDoor, doorPlan } from './door.mjs';
@@ -47,7 +47,7 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const checkout = await realpath(root), selected = dispatcher(root), { mode, entry } = selected;
  const described = await describeCheckout(root, entry, env, signal);
  const pin = await pinPolicy(root, mode, described);
- const added = { ...personEnvironment(env, args, pin), ...legacyGroupEnvironment(root, selected, env) };
+ const added = { ...personEnvironment(env, args, pin), ...pinnedEnvironment(root, selected, env) };
  const childEnv = { ...env, ...added };
  const plan = await doorPlan(described, args, env);
  if (plan.note) report({ phase: 'note', message: plan.note });

@@ -588,6 +588,13 @@ async function managedDevStartup(t) {
   await rm(setupLock,{force:true});
   const heldByLeftover=await busyPortMessage({port:setupPort,host:'127.0.0.1',root:p.root,saved:true});
   assert.match(heldByLeftover,new RegExp(`PID ${setupHolder.pid}.*kill ${setupHolder.pid}.*dev --port ${setupPort}`));
+  // Off the saved port, a listener that only started here (an agent's browser) does not hold the checkout; one running its code does.
+  const {localProcessConflict}=await import('../onboarding/process-diagnostics.mjs');
+  assert.equal(await localProcessConflict(p.root),undefined);
+  await writeFile(join(p.root,'listen.mjs'),'import("node:net").then(({createServer})=>createServer().listen(0,"127.0.0.1",()=>console.log("up")));');
+  const server=spawn(process.execPath,['listen.mjs'],{cwd:p.root,stdio:['ignore','pipe','ignore']});
+  try { await once(server.stdout,'data'); assert.equal((await localProcessConflict(p.root))?.pid,server.pid); }
+  finally { server.kill('SIGTERM'); await once(server,'exit'); }
  } finally {
   await rm(setupLock,{force:true});
   setupHolder.kill('SIGTERM');

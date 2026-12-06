@@ -80,6 +80,24 @@ without a repository work as before. Dev follows the usual terminal behaviour:
 Ctrl-C stops a foreground app; without a terminal it returns once ready and
 leaves the app running. The restart command includes `cd` into the checkout.
 
+### Run a clone you have changed
+
+To run a seed you cloned and edited, use the current launcher from the checkout,
+not the rer version the checkout pins:
+
+```sh
+cd run-barrow                 # your clone, with your changes
+npx -y @runeditrun/rer dev    # or rer dev, after installing rer below
+```
+
+The launcher still runs the checkout's own pinned rer, adapter, lockfile and
+Node, and adds what has been fixed since that pin: an exited build process that
+PID 1 never reaps (a Codex Cloud container, `docker run` without `--init`), a
+browser you started from inside the checkout, an answers file outside it.
+The same holds for `setup`, `demo`, `build`, `verify` and the other checkout
+verbs. `npx @runeditrun/rer@<pinned version>`, `pnpm exec rer` and
+`node_modules/.bin/rer` run the old pin alone, without those fixes.
+
 Install `rer` with one of these commands:
 
 ```sh
