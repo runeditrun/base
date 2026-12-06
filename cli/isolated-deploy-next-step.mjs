@@ -73,6 +73,15 @@ async function declarativeOwner(root) {
  }
 }
 
+// A release without a root deploy.json may name its declaration in its adapter (deployDeclaration). Read as data,
+// for its secrets and the token permissions; the isolated controller still approves only a root deploy.json.
+async function adapterDeclaration(root) {
+ const adapter = (await json(join(root, 'OPERATIONS.json')))?.seedContract?.adapter;
+ if (typeof adapter !== 'string' || isAbsolute(adapter) || adapter.split('/').includes('..')) return;
+ const name = /\bdeployDeclaration\s*:\s*['"]([\w-]+(?:\/[\w-]+)*\.json)['"]/.exec(await text(join(root, adapter)))?.[1];
+ return name && json(join(root, name));
+}
+
 // The environment name the checkout's installer reads the owner's display name from (its input.names.name, else
 // rer's displayName). A deploy in operator-trusted mode asks for it before uploading; a seed without the field ignores it.
 async function ownerNameKey(root) {
@@ -123,7 +132,7 @@ function operatorInputs({declaration, setup, claim, operations, owner}) {
 async function inspect(root, environment) {
  // A release without a root deploy.json still deploys through its own hook in operator-trusted mode.
  const raw = await json(join(root, 'deploy.json')).catch(() => undefined);
- const declaration = raw ? await readDeployDeclaration(root, 'deploy.json', {environment}).then(({value}) => value, () => raw) : {};
+ const declaration = raw ? await readDeployDeclaration(root, 'deploy.json', {environment}).then(({value}) => value, () => raw) : await adapterDeclaration(root).catch(() => undefined) ?? {};
  const setup = await json(join(root, 'rer-setup.json')).catch(() => ({}));
  const operations = await json(join(root, 'OPERATIONS.json')).catch(() => undefined);
  if (!raw && !operations) throw Error('no deploy declaration');
