@@ -19,9 +19,10 @@ export interface OwnerClaimStatusOptions {
    * installation, owner email and app origin, at most 300 seconds, action `owner-claim-status`. */
   verify: (request: Request, trust: OwnerClaimStatusTrust, action: 'owner-claim-status') => Promise<{ grant: { jti: string }, kid: string }>
   db: { prepare(sql: string): Statement }
-  /** The seed's import door installation key: its revoked key ids and its Business import switch. */
-  doorKey: string
-  /** Whether the Business import door is open; defaults to the door's stored switch. */
+  /** The seed's import door installation key: its revoked key ids and its Business import switch. A seed with no
+   * Business import door omits it: no key is revoked there and the door reports closed. */
+  doorKey?: string
+  /** Whether the Business import door is open; defaults to the door's stored switch, or closed without a door. */
   importDoor?: OwnerClaimStatusSql
   deployment: Parameters<typeof deploymentHealth>[0]
 }
@@ -49,14 +50,18 @@ export async function ownerClaimStatusResponse(request: Request, options: OwnerC
     let input: unknown = null
     try { input = body.length <= 64 ? JSON.parse(body) : null } catch { /* refused below */ }
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length) return answer({ error: 'invalid_input' }, 400)
-    const door = options.importDoor ?? { sql: 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0)', params: [options.doorKey] }
+    const { doorKey } = options
+    const door: OwnerClaimStatusSql = options.importDoor ?? (doorKey === undefined ? { sql: '0' }
+      : { sql: 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0)', params: [doorKey] })
+    const revoked: OwnerClaimStatusSql = doorKey === undefined ? { sql: '0' }
+      : { sql: 'EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)', params: [doorKey, kid] }
     // One snapshot: an active owner operator with the configured mailbox, on an installation whose owner is admitted.
     const state = await options.db.prepare(`SELECT
-      EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?) AS revoked,
+      (${revoked.sql}) AS revoked,
       (SELECT o.id FROM oa_operators o WHERE o.role='owner' AND o.status='active' AND o.email=? COLLATE NOCASE
         AND EXISTS(SELECT 1 FROM oa_bootstrap WHERE singleton=1) ORDER BY o.created_at, o.id LIMIT 1) AS owner_id,
       (${door.sql}) AS enabled`)
-      .bind(options.doorKey, kid, trust.expectedEmail, ...door.params ?? [])
+      .bind(...revoked.params ?? [], trust.expectedEmail, ...door.params ?? [])
       .first<{ revoked: number, owner_id: string | null, enabled: number }>()
     if (!state || state.revoked) return answer({ error: 'invalid_grant' }, 403)
     if (!state.owner_id) return answer({ error: 'native_owner_unavailable' }, 409)
