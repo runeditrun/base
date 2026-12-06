@@ -7,6 +7,13 @@ import { refuse } from './errors.mjs';
 // A refusal that the operator-trusted mode can get past. The isolated deploy appends the exact command.
 export const unavailable = (message, extra = {}) => Object.assign(refuse(message), {trustedAlternative:true, ...extra});
 
+// The self-hosted Business operation can add the proved domain and keep older widget domains.
+// Its response arrives after the widget and Worker secret writes. Managed grants cannot call it.
+export function checkIsolatedTurnstile(turnstile) {
+ if (turnstile && process.env.RER_BUSINESS_GRANT)
+  throw refuse('Isolated Turnstile deploy needs a Business grant bound to this installation and its exact workers.dev hostname. On self-hosted accounts, turnstile.widget can include additional domains. Managed hosting has no widget operation.');
+}
+
 // What the isolated controller requires of a release's own declarations, as data. The plain deploy's route choice
 // reads the same checks, so a checkout it sends to isolation is not refused here for its declarations.
 export function isolationBlocker(declaration, claim, dependencies = []) {
