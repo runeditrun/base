@@ -359,21 +359,29 @@ A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin
 
 ### Isolated Worker deployment
 
-`rer deploy` builds a checkout's code in an isolated container unless the operator chooses otherwise. Run in a checkout without that choice, a plain `rer deploy` (or `npx -y @runeditrun/rer@latest deploy`) refuses with exit 4 before it loads any project code. It builds nothing, uploads nothing, and prints the exact commands for that checkout. For Spool run from `~/run-spool`, the commands look like this:
+`rer deploy` builds a checkout's code in an isolated container unless the operator chooses otherwise. Run in a checkout without that choice, a plain `rer deploy` (or `npx -y @runeditrun/rer@latest deploy`) refuses with exit 4. It loads no project code, builds and uploads nothing, and prints the route that checkout can take, with exact commands. Every path in the message is written out in full.
+
+**Isolated first** applies when the checkout meets everything the isolated controller and build require. The controller checks the release's declarations: an owner claim with a setup token and owner mailbox declared as secrets, the Worker's own workers.dev origin, and no required dependency link. The route choice reads these with the same code. The build requires pnpm 10.12.4, committed source within 96 MiB, and a deploy hook that is rer's `ownerDeploy` with a literal owner bootstrap. For Spool run from `~/run-spool`, the printed commands look like this:
 
 ```sh
-(umask 077 && mkdir -p ~/.rer/deploy-control/spool-production && cp ~/run-spool/deploy.json ~/run-spool/rer-setup.json ~/.rer/deploy-control/spool-production/ && printf '%s\n' '{"project":"just-every/spool","environment":"production","worker":"spool-production","ownerPath":"/auth/bootstrap","limits":{"cpu_ms":30000}}' > ~/.rer/deploy-control/spool-production/target.json)
-RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --dry-run
+(umask 077 && mkdir -p ~/.rer/deploy-control/spool-production && cp ~/run-spool/deploy.json ~/run-spool/rer-setup.json ~/.rer/deploy-control/spool-production/ && printf '%s\n' '{"project":"just-every/spool","environment":"production","worker":"spool-production","ownerPath":"/auth/bootstrap","returnTo":"/","mailOffSignIn":"rer signin","limits":{"cpu_ms":30000}}' > ~/.rer/deploy-control/spool-production/target.json && printf '%s\n' CLOUDFLARE_ACCOUNT_ID= CLOUDFLARE_API_TOKEN= OWNER_EMAIL= MAIL_PROVIDER=none > ~/.rer/deploy-control/spool-production/settings.env)
+# then put your values after each = in settings.env
+RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --env-file ~/.rer/deploy-control/spool-production/settings.env --dry-run
+RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --env-file ~/.rer/deploy-control/spool-production/settings.env
 ```
 
-The real message writes every path out in full. The first line copies the checkout's `deploy.json` and `rer-setup.json` into a private control folder outside it, which approves them, and writes `target.json`. `target.json` names the checkout's own project, the environment (production, or `--environment`), the Worker rer derives from them, the owner claim route (`/auth/bootstrap`) and the CPU limits from the checkout's `wrangler.jsonc` or `wrangler.json`. The second line reruns the same command with that folder. The same refusal also names the operator-trusted alternative for that checkout (see [Operator-trusted deployment](#operator-trusted-deployment)). With `--json`, the error event carries the same commands as `nextSteps` (`isolated`, `trusted`, `control`).
+The first line copies the checkout's `deploy.json` and `rer-setup.json` into a private control folder outside it, which approves them. It writes `target.json` and a 0600 `settings.env`. `target.json` holds the checkout's own project, the environment (production, or `--environment`), the Worker rer derives from them, the owner route from the checkout's hook, mail-off sign-in, and the CPU limits from its `wrangler.jsonc` or `wrangler.json`. The message names each value `settings.env` needs. These are the Cloudflare account ID, an API token with the permissions this declaration uses, and each required setting that setup does not generate, such as the owner's email. `MAIL_PROVIDER=none` deploys with outbound mail off, and the owner signs in with `rer signin`. The plan line makes no Cloudflare request. The deploy line uploads, claims the app for the owner and prints its address. The message ends with the operator-trusted alternative for the same checkout.
+
+**Operator-trusted first** applies to any other checkout. The message gives one clause saying why isolation is not offered, for example: "its committed source is 112.3 MiB, over the isolated build's 96 MiB limit"; "its deploy hook is not rer's ownerDeploy with a declarative owner bootstrap"; "its setup declares no owner claim"; "it has no root deploy.json". It then prints the settings-file line, names every input that route asks for, and gives the plan and deploy lines with `RER_DEPLOY_TRUST=operator-trusted` on those two invocations only. Those lines also carry the owner's display name as `displayName=Owner`, under the name the checkout's installer reads. Replace `Owner` with the owner's name. An older pinned rer then deploys without stopping to ask for it. A release with its own deploy hook also gets the inputs its `OPERATIONS.json` documents in `requiredEnvironment` and `environmentSources`, and the link to its `deployGuide`. Lamp's custom domains and page settings are an example.
+
+With `--json`, the error event carries the same commands and names as `nextSteps`: `route`, `isolationUnavailable`, `prepare`, `settings`, `inputs`, `control`, `isolated` and `trusted`.
 
 Isolated deploy needs a launcher installed outside the source checkout: the `rer` that install.sh or `rer cli install` installed, or `npx -y @runeditrun/rer@latest`. It also needs Docker Engine on a local Unix socket. The launcher reads committed source and provisions the pinned Node 22.20.0 image and public npm tarballs. It then runs pnpm 10.12.4, the dependency scripts and the project's deploy preparation inside a network-disabled Linux container, and installs dependencies there itself. Keep the control folder for later updates and removal. It holds the deployment receipts.
 
-Some refusals come after the build. Each one names its next step:
+Some isolated refusals come after the build. Each one names its next step:
 
 - The build declares a different owner route or Worker limits from `target.json`. The refusal names the values the build declared and the `target.json` edit that approves them.
-- The checkout cannot be built in isolation. Its committed source exceeds 96 MiB, its deploy hook needs credentials or uploads by itself, its owner bootstrap is not declarative, or it uses another pnpm. The refusal prints the operator-trusted command for that checkout.
+- The checkout cannot be built or claimed in isolation after all. The refusal prints the operator-trusted command for that checkout. Examples are a deploy hook that needs credentials or uploads by itself, an owner bootstrap that is not declarative, or a missing owner claim.
 - Docker is not running. Start it and rerun, or use the operator-trusted command the refusal prints.
 
 The operator can also write the control folder by hand. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For example, an operator can deploy a survey application to a separate preview Worker.
@@ -445,7 +453,7 @@ For disconnected preparation, set `offlineDependencies: true` in the target. Pre
 For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it. Secret changes (`--set-secret`, `--unset-secret`, `--rotate-secret`) need this mode.
 
 ```sh
-RER_DEPLOY_TRUST=operator-trusted rer deploy --cwd ~/run-spool --dry-run
+RER_DEPLOY_TRUST=operator-trusted displayName=Owner rer deploy --cwd ~/run-uptime --env-file ~/.rer/deploy-control/uptime-monitor-production/settings.env --dry-run
 ```
 
 When `RER_DEPLOY_CONTROL` is exported in the shell, unset it for that invocation (`env -u RER_DEPLOY_CONTROL RER_DEPLOY_TRUST=operator-trusted rer deploy …`). A set control folder always selects isolated deploy. The refusals in [Isolated Worker deployment](#isolated-worker-deployment) print this line with the checkout's own path.

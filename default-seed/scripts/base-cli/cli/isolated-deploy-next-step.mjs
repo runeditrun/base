@@ -1,24 +1,27 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { parseJsonc } from '../modules/deploy-kit/jsonc.mjs';
 import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 import { validateLimits } from '../modules/deploy-kit/validation.mjs';
+import { readDeployDeclaration } from './deploy-declaration.mjs';
+import { deployGuide, deployPermissions } from './deploy-needs.mjs';
 import { refuse } from './errors.mjs';
+import { committedSourceSize, maxSource } from './isolated-build-source.mjs';
+import { isolationBlocker } from './isolated-deploy-controller-authority.mjs';
 import { rerInvocation } from './shared.mjs';
 import { runningVersion } from './version.mjs';
 
-// The exact commands an operator copies after an isolated deploy refuses. They are built from caller
-// input and the checkout's deploy files read as bounded data; nothing here loads or runs project code.
+// The exact commands an operator copies after a deploy refuses for want of a deploy mode. They are built from
+// caller input, Git metadata and the checkout's files read as bounded data; nothing here loads or runs project code.
 
 const guide = 'https://github.com/runeditrun/base/blob/main/global/README.md';
+const tokenPage = 'https://dash.cloudflare.com/profile/api-tokens';
 const sh = value => /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 const inside = (root, path) => { const part = relative(root, path); return part === '' || !part.startsWith('..') && !isAbsolute(part); };
-
-// A refusal that the operator-trusted mode can get past. The isolated deploy appends the exact command.
-export const unavailable = (message, extra = {}) => Object.assign(refuse(message), {trustedAlternative:true, ...extra});
+const MiB = 1024 * 1024;
 
 async function checkoutRoot(cwd) {
  let dir = await realpath(cwd);
@@ -30,6 +33,8 @@ async function checkoutRoot(cwd) {
  return dir;
 }
 
+// The caller's own deploy, repeated with --cwd made absolute. `deploy(setting, extra)` runs it with `setting` in its
+// environment and `extra` flags; --dry-run and --env-file are taken out so each printed line states its own.
 async function context(argv, options) {
  const requested = await realpath(options.cwd ?? process.cwd()).catch(() => undefined);
  const checkout = requested && await checkoutRoot(requested);
@@ -40,71 +45,171 @@ async function context(argv, options) {
  const prefix = pinned ? `cd ${sh(homedir())} && ` : '';
  const launcher = pinned ? `npx -y -- @runeditrun/rer@${runningVersion({stampSource:false})}` : rerInvocation();
  const args = [];
+ let envFile;
  for (let i = 1; i < argv.length; i++) {
   if (argv[i] === '--cwd') { i++; continue; }
+  if (argv[i] === '--env-file') { envFile = resolve(argv[i + 1] ?? ''); i++; continue; }
+  if (argv[i] === '--dry-run') continue;
   args.push(sh(argv[i]));
  }
- // `deploy(setting)` runs the same deploy with `setting` in its environment.
- const deploy = setting => prefix + [setting, launcher, 'deploy', ...(root ? ['--cwd', sh(root)] : []), ...args].join(' ');
- return {root, checkout, deploy, environment:options.environment ?? 'production'};
+ const deploy = (setting, extra = []) => prefix + [setting, launcher, 'deploy', ...(root ? ['--cwd', sh(root)] : []), ...extra, ...args].filter(Boolean).join(' ');
+ return {root, checkout, deploy, envFile, dryRun:Boolean(options.dryRun), environment:options.environment ?? 'production'};
 }
 
 const json = async path => JSON.parse(String(await regularBytes(path, 1024 * 1024)));
+const text = async path => String(await regularBytes(path, 1024 * 1024));
 
-// The approved target for this checkout's own production (or --environment) installation.
-async function proposedTarget(root, environment) {
- const declaration = await json(join(root, 'deploy.json'));
- await regularBytes(join(root, 'rer-setup.json'), 1024 * 1024);
- const project = declaration?.project;
- const target = {project, environment, worker:ownerWorkerName(project, environment), ownerPath:'/auth/bootstrap'};
+// The checkout's adapter, read as text: isolation builds only through rer's public ownerDeploy with a literal owner hook.
+async function declarativeOwner(root) {
+ const adapter = (await json(join(root, 'OPERATIONS.json')))?.seedContract?.adapter;
+ if (typeof adapter !== 'string' || isAbsolute(adapter) || adapter.split('/').includes('..')) return;
+ const source = await text(join(root, adapter));
+ if (!/\bdeploy\s*:\s*ownerDeploy\s*\(/.test(source)) return;
+ const owner = /\bowner\s*:\s*\{([^{}]*)\}/g;
+ for (const [, body] of source.matchAll(owner)) {
+  if (/=>|\bfunction\b|\.\.\./.test(body)) continue;
+  const path = /\bpath\s*:\s*['"](\/[A-Za-z0-9_~/-]*)['"]/.exec(body)?.[1];
+  if (path) return {ownerPath:path, returnTo:/\breturnTo\s*:\s*['"](\/[A-Za-z0-9_~/-]*)['"]/.exec(body)?.[1] ?? '/'};
+ }
+}
+
+// The environment name the checkout's installer reads the owner's display name from (its input.names.name, else
+// rer's displayName). A deploy in operator-trusted mode asks for it before uploading; a seed without the field ignores it.
+async function ownerNameKey(root) {
+ const adapter = (await json(join(root, 'OPERATIONS.json')))?.seedContract?.adapter;
+ if (typeof adapter !== 'string' || isAbsolute(adapter) || adapter.split('/').includes('..')) return 'displayName';
+ const source = await text(join(root, adapter));
+ return /\bnames\s*:\s*\{[^{}]*\bname\s*:\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]/.exec(source)?.[1] ?? 'displayName';
+}
+
+// Why isolation would refuse this checkout, judged before any build: the controller's own declaration checks,
+// then the isolated build's package manager, source limits and hook shape. Undefined when it can take it.
+async function blockerFor(root, declaration, setup, claim, owner) {
+ const declared = isolationBlocker(declaration, claim, setup?.dependencies ?? []);
+ if (declared) return declared.reason;
+ const manager = (await json(join(root, 'package.json')).catch(() => ({})))?.packageManager ?? 'no pinned package manager';
+ if (!/^pnpm@10\.12\.4(?:\+sha\d+\.[a-f0-9]+)?$/.test(manager)) return `it uses ${String(manager).split('+')[0]}, and the isolated build runs pnpm 10.12.4`;
+ const source = await committedSourceSize(root).catch(() => undefined);
+ if (!source) return 'its committed source could not be measured from Git';
+ if (!source.fits) return `its committed source is ${(source.bytes / MiB).toFixed(1)} MiB, over the isolated build's ${maxSource / MiB} MiB limit`;
+ if (!owner) return 'its deploy hook is not rer\'s ownerDeploy with a declarative owner bootstrap, which the isolated build requires';
+}
+
+const named = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
+
+// The values the operator supplies: the Cloudflare account and token, each required secret the setup neither generates
+// nor marks optional, and, for a release with its own deploy hook, the inputs its OPERATIONS.json documents.
+function operatorInputs({declaration, setup, claim, operations, owner}) {
+ const fields = Array.isArray(setup?.fields) ? setup.fields : [];
+ const field = name => fields.find(item => item?.name === name);
+ const generated = name => field(name)?.generate || name === claim?.tokenField;
+ const supplied = name => generated(name) || field(name)?.required === false;
+ const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
+ const required = secrets.filter(item => item && !item.optional).map(item => item.environment ?? item.binding).filter(name => named(name) && !supplied(name));
+ const sources = operations?.environmentSources && typeof operations.environmentSources === 'object' ? operations.environmentSources : {};
+ const set = new Set([declaration.originVar, declaration.publicOriginSetting, ...Object.keys(declaration.vars ?? {})]);
+ const documented = owner ? [] : (Array.isArray(operations?.requiredEnvironment) ? operations.requiredEnvironment : [])
+  .filter(name => named(name) && typeof sources[name] === 'string' && !/^generate\b/i.test(sources[name]) && !generated(name) && !set.has(name) && !/^(?:RER_|CLOUDFLARE_)/.test(name));
+ const guide = deployGuide(declaration);
+ const what = name => name === claim?.emailField ? 'the owner\'s email address' : (typeof sources[name] === 'string' ? sources[name].replace(/^Deploy guide step \d+:\s*/i, '').slice(0, 160) : field(name)?.label) ?? 'a required setting';
+ return [
+  ['CLOUDFLARE_ACCOUNT_ID', 'your Cloudflare account ID'],
+  ['CLOUDFLARE_API_TOKEN', `an account API token from ${tokenPage} with ${deployPermissions(declaration).join(', ')}`],
+  ...[...new Set([...(named(claim?.emailField) ? [claim.emailField] : []), ...required, ...documented])].map(name => [name, what(name)]),
+ ].map(([name, description]) => [name, description, guide]);
+}
+
+// Everything the plan needs for this checkout's own installation: its target, route and the operator's inputs.
+async function inspect(root, environment) {
+ // A release without a root deploy.json still deploys through its own hook in operator-trusted mode.
+ const raw = await json(join(root, 'deploy.json')).catch(() => undefined);
+ const declaration = raw ? await readDeployDeclaration(root, 'deploy.json', {environment}).then(({value}) => value, () => raw) : {};
+ const setup = await json(join(root, 'rer-setup.json')).catch(() => ({}));
+ const operations = await json(join(root, 'OPERATIONS.json')).catch(() => undefined);
+ if (!raw && !operations) throw Error('no deploy declaration');
+ const project = raw ? declaration?.project : operations?.project;
+ const worker = ownerWorkerName(project, environment);
+ const claim = (setup?.steps ?? []).find(step => step?.type === 'owner-claim');
+ const owner = await declarativeOwner(root).catch(() => undefined);
+ const target = {project, environment, worker, ownerPath:owner?.ownerPath ?? '/auth/bootstrap', returnTo:owner?.returnTo ?? '/', mailOffSignIn:'rer signin'};
  for (const name of ['wrangler.jsonc', 'wrangler.json']) {
   const config = await regularBytes(join(root, name), 1024 * 1024).then(bytes => parseJsonc(String(bytes)), () => undefined);
   if (config === undefined) continue;
   if (config?.limits !== undefined) { validateLimits(config.limits); target.limits = config.limits; }
   break;
  }
- return target;
+ const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
+ const mailOff = [...secrets.flatMap(item => [item?.binding, item?.environment]), ...Object.keys(declaration.vars ?? {}), ...(setup?.fields ?? []).map(item => item?.name)].includes('MAIL_PROVIDER');
+ const blocker = raw ? await blockerFor(root, declaration, setup, claim, owner) : 'it has no root deploy.json, which the isolated controller approves';
+ // With outbound mail off (MAIL_PROVIDER=none), the mail provider's sender and keys are not asked for.
+ const mailInput = name => /^MAIL_|^(?:SENDGRID|RESEND|MAILGUN|POSTMARK)_/.test(name);
+ const inputs = operatorInputs({declaration, setup, claim, operations, owner}).filter(([name]) => !mailOff || !mailInput(name));
+ return {target, inputs, mailOff, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
 }
 
 // An expected deploy binds only the isolated mode, so no trusted command is offered for it.
 const expectsBuild = options => Boolean(options.expectRelease) || process.env.RER_DEPLOY_EXPECTED !== undefined;
 
-const trustedNote = 'To deploy code you trust, together with its installed dependencies, run it once in operator-trusted mode instead (secret changes need this mode):';
-
-// The refusal for a plain `rer deploy`: the control folder this checkout needs, and the exact rerun.
+// The refusal for a plain `rer deploy`: the route this checkout can take, with every input it asks for.
 export async function controlRequired(argv, options) {
  const lead = 'Isolated deploy requires RER_DEPLOY_CONTROL to name an absolute, operator-owned directory outside the source checkout. Nothing was built or uploaded.';
- const {root, checkout, deploy, environment} = await context(argv, options).catch(() => ({}));
- const trusted = checkout && !expectsBuild(options) ? deploy('RER_DEPLOY_TRUST=operator-trusted') : undefined;
- const target = !options.site && root ? await proposedTarget(root, environment).catch(() => undefined) : undefined;
- if (!target) {
+ const {root, checkout, deploy, envFile, dryRun, environment} = await context(argv, options).catch(() => ({}));
+ const trustedOffered = checkout && !expectsBuild(options);
+ const plan = !options.site && root ? await inspect(root, environment).catch(() => undefined) : undefined;
+ if (!plan) {
+  const trusted = trustedOffered && deploy('RER_DEPLOY_TRUST=operator-trusted', [...(envFile ? ['--env-file', sh(envFile)] : []), ...(dryRun ? ['--dry-run'] : [])]);
   const anchor = options.site ? '#isolated-static-site-deployment' : '#isolated-worker-deployment';
   const missing = options.site ? '' : root ? `\n\nNo readable deploy.json and rer-setup.json were found in ${root}. Run this from the checkout you want to deploy, or pass --cwd with its path.` : '';
-  return Object.assign(refuse(`${lead}${missing}\n\nIsolated deploy instructions: ${guide}${anchor}${trusted ? `\n\n${trustedNote}\n\n  ${trusted}` : ''}`), {nextSteps:{...(trusted ? {trusted} : {})}});
+  return Object.assign(refuse(`${lead}${missing}\n\nIsolated deploy instructions: ${guide}${anchor}${trusted ? `\n\nTo deploy code you trust, with its installed dependencies, run it once in operator-trusted mode instead:\n\n  ${trusted}` : ''}`), {nextSteps:{...(trusted ? {trusted} : {})}});
  }
+ const {target, inputs, mailOff, guide:projectGuide, blocker, ownerName} = plan;
  const control = join(homedir(), '.rer', 'deploy-control', target.worker);
- const prepare = `(umask 077 && mkdir -p ${sh(control)} && cp ${sh(join(root, 'deploy.json'))} ${sh(join(root, 'rer-setup.json'))} ${sh(control + '/')} && printf '%s\\n' ${sh(JSON.stringify(target))} > ${sh(join(control, 'target.json'))})`;
- const rerun = deploy(`RER_DEPLOY_CONTROL=${sh(control)}`);
- return Object.assign(refuse([
-  lead,
-  'To deploy isolated (the default, for code you did not write; needs Docker), copy this checkout\'s deploy files into a private folder outside it, which approves them, then rerun with that folder:',
-  `  ${prepare}\n  ${rerun}`,
-  ...(trusted ? [trustedNote, `  ${trusted}`] : []),
-  `Isolated deploy instructions: ${guide}#isolated-worker-deployment`,
- ].join('\n\n')), {nextSteps:{isolated:[prepare, rerun], ...(trusted ? {trusted} : {}), control}});
+ const settings = envFile ?? join(control, 'settings.env');
+ const isolated = !blocker;
+ if (!isolated && !trustedOffered) return refuse(`${lead}\n\nIsolation is not offered for this release: ${blocker}. An expected deploy binds only isolated deploy.`);
+ const lines = [...inputs.map(([name]) => `${name}=`), ...(mailOff ? ['MAIL_PROVIDER=none'] : [])];
+ const files = [
+  ...(isolated ? [`cp ${sh(join(root, 'deploy.json'))} ${sh(join(root, 'rer-setup.json'))} ${sh(control + '/')}`, `printf '%s\\n' ${sh(JSON.stringify(target))} > ${sh(join(control, 'target.json'))}`] : []),
+  ...(envFile ? [] : [`printf '%s\\n' ${lines.map(sh).join(' ')} > ${sh(settings)}`]),
+ ];
+ const prepare = `(umask 077 && mkdir -p ${sh(control)}${files.map(command => ` && ${command}`).join('')})`;
+ const fill = `${envFile ? `Make sure ${settings} sets` : `Then put your values after each = in ${settings}:`}\n${inputs.map(([name, what]) => `  - ${name}: ${what}`).join('\n')}${projectGuide ? `\nThis project's deploy guide explains each: ${projectGuide}` : ''}${mailOff && !envFile ? '\nMAIL_PROVIDER=none deploys with outbound mail off; the owner signs in with rer signin.' : ''}`;
+ const run = setting => [deploy(setting, ['--env-file', sh(settings), '--dry-run']), deploy(setting, ['--env-file', sh(settings)])];
+ const trustedSetting = `${isolated ? 'env -u RER_DEPLOY_CONTROL ' : ''}RER_DEPLOY_TRUST=operator-trusted ${ownerName}=Owner`;
+ const trusted = trustedOffered ? run(trustedSetting) : undefined;
+ const opened = 'The deploy prints the app\'s address and claims it for the owner; open that address to use it.';
+ const body = isolated ? [
+  'This checkout can deploy isolated, the default for code you did not write (needs Docker). Make its private deploy folder, which approves the checkout\'s deploy files:',
+  `  ${prepare}`,
+  fill,
+  'Check the plan, then deploy:',
+  run(`RER_DEPLOY_CONTROL=${sh(control)}`).map(line => `  ${line}`).join('\n'),
+  opened,
+  ...(trusted ? [`To deploy your own code with your own Cloudflare access without isolation, use the same settings in operator-trusted mode instead (secret changes need this mode; ${ownerName}=Owner is the owner's display name):`, `  ${trusted[1]}`] : []),
+ ] : [
+  `Isolation is not offered for this release: ${blocker}. To deploy it as the operator of your own code with your own Cloudflare access, make a private settings file outside the checkout:`,
+  `  ${prepare}`,
+  fill,
+  `Check the plan, then deploy, in operator-trusted mode for these two invocations only. ${ownerName}=Owner is the owner's display name; put theirs in its place:`,
+  trusted.map(line => `  ${line}`).join('\n'),
+  opened,
+ ];
+ return Object.assign(refuse([lead, ...body, `Deploy instructions: ${guide}#isolated-worker-deployment`].join('\n\n')),
+  {nextSteps:{route:isolated ? 'isolated' : 'operator-trusted', ...(blocker ? {isolationUnavailable:blocker} : {}), prepare, settings,
+   inputs:inputs.map(([name]) => name), ...(isolated ? {control, isolated:run(`RER_DEPLOY_CONTROL=${sh(control)}`)} : {}), ...(trusted ? {trusted} : {})}});
 }
 
 // Appended to a refusal that only the operator-trusted mode can get past.
 export async function trustedNextStep(error, argv, options) {
  const docker = error.dockerUnavailable ? 'Start Docker Engine and rerun the same command.' : '';
- const {checkout, deploy} = await context(argv, options).catch(() => ({}));
+ const {checkout, deploy, envFile, dryRun} = await context(argv, options).catch(() => ({}));
  if (!checkout || expectsBuild(options)) {
   if (docker) error.message = `${error.message}\n\n${docker}`;
   return error;
  }
- const trusted = deploy('env -u RER_DEPLOY_CONTROL RER_DEPLOY_TRUST=operator-trusted');
+ const trusted = deploy('env -u RER_DEPLOY_CONTROL RER_DEPLOY_TRUST=operator-trusted', [...(envFile ? ['--env-file', sh(envFile)] : []), ...(dryRun ? ['--dry-run'] : [])]);
  const start = `${docker ? `${docker} Or, i` : 'I'}f you trust this checkout's code and its installed dependencies, run it once in operator-trusted mode instead:`;
  error.message = `${error.message}\n\n${start}\n\n  ${trusted}`;
- error.nextSteps = {trusted};
+ error.nextSteps = {trusted:[trusted]};
  return error;
 }

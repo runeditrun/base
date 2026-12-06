@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.g6add1c8b",
+  "cliVersion": "0.2.207-dev.g2bd1eb59",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1255,7 +1255,7 @@
     },
     "cli/isolated-build-source.mjs": {
       "source": "cli/isolated-build-source.mjs",
-      "sha256": "0aef5b1bf864221c7e8891406a2f7d576e6de388c1f2bc3797526dee7ecf46fc"
+      "sha256": "edf63e22cdc5856083cb2fbbe143558cb5f9d2f508512d15f59587480abf37b7"
     },
     "cli/isolated-build-tree.mjs": {
       "source": "cli/isolated-build-tree.mjs",
@@ -1267,7 +1267,7 @@
     },
     "cli/isolated-deploy-controller-authority.mjs": {
       "source": "cli/isolated-deploy-controller-authority.mjs",
-      "sha256": "343a5b0bd8946340d3795ca96ee54df14d7cbe22a95fb3cb2e111a383e613fca"
+      "sha256": "61a199362a415cb43e0a7cc2f69f6954147f15c2ecc74731f0632a0c43ad4c29"
     },
     "cli/isolated-deploy-controller-mail.mjs": {
       "source": "cli/isolated-deploy-controller-mail.mjs",
@@ -1275,7 +1275,7 @@
     },
     "cli/isolated-deploy-controller.mjs": {
       "source": "cli/isolated-deploy-controller.mjs",
-      "sha256": "d14978736185d22ecc0efe7933d55abc41cc85fc39565f83903eba7c9ebd3127"
+      "sha256": "77fe774314d1c8726b75584e82c37577971506bc94c45fb6555518b624dca96a"
     },
     "cli/isolated-deploy-installation.mjs": {
       "source": "cli/isolated-deploy-installation.mjs",
@@ -1283,11 +1283,11 @@
     },
     "cli/isolated-deploy-next-step.mjs": {
       "source": "cli/isolated-deploy-next-step.mjs",
-      "sha256": "f4f018e800324617dd7c9d5a3005e06a9e7e15331c288d51b45c98c9d867bc57"
+      "sha256": "e7662b9c90c261c879803e9037f45bff17ea6463779c9c913cc0f0fa4de0b0bf"
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
-      "sha256": "189b949ff2e255df5c70e10feb3ec9f7baa2830ab25e94913974aab5ae4b6f58"
+      "sha256": "870f19bd0ee888ed4382ee0d8928a188b41d468d12caaa44b5b8eb7c60d047e7"
     },
     "cli/isolated-hook-owner.mjs": {
       "source": "cli/isolated-hook-owner.mjs",

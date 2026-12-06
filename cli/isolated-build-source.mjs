@@ -6,7 +6,7 @@ import { verifySiteTree } from './isolated-build-tree.mjs';
 import { withIsolatedGit } from './isolated-revision.mjs';
 
 const MiB = 1024 * 1024;
-const maxSource = 96 * MiB;
+export const maxSource = 96 * MiB;
 const privateNames = new Set(['.git', '.rer', '.rer-home', '.seed', '.wrangler', '.ssh', '.aws', '.config', '.docker', '.gnupg', '.kube', '.npmrc', '.netrc', '.yarnrc', '.yarnrc.yml', '.git-credentials', '.pypirc', '.envrc', 'node_modules', 'dist', '.cache', 'exports']);
 const privateFile = /^(?:\.env(?:\..*)?|\.dev\.vars(?:\..*)?|.*\.env|.*\.(?:pem|key|p12|pfx|sqlite|sqlite3|db|rer)|id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?|(?:credentials|secrets)(?:\.(?:json|yaml|yml|toml|txt))?)$/i;
 const safePath = path => path.length <= 1024 && !/[\\\u0000-\u001f\u007f]/.test(path) &&
@@ -77,4 +77,18 @@ export async function trustedBuildFiles({site = false} = {}) {
  }
  await visit(site ? 'cli/isolated-site-prepare.mjs' : 'cli/isolated-build-prepare.mjs');
  return [...files.values()];
+}
+
+// What the isolated build would take from HEAD, measured from Git metadata alone (no blob is read).
+export async function committedSourceSize(root, signal) {
+ return withIsolatedGit(root, async ({git,prefix,sha}) => {
+  const listing = await git(['ls-tree','-rlz','--full-tree', prefix ? sha + ':' + prefix : sha], {signal,limit:8 * MiB});
+  let bytes = 0, files = 0, largest = 0;
+  for (const line of new TextDecoder().decode(listing).split('\0').filter(Boolean)) {
+   const tab = line.indexOf('\t'), length = /^(?:100644|100755) blob [a-f0-9]{40}\s+(\d+)$/.exec(line.slice(0, tab))?.[1];
+   if (tab < 0 || length === undefined || !selected(line.slice(tab + 1))) continue;
+   bytes += Number(length); files++; largest = Math.max(largest, Number(length));
+  }
+  return {bytes, fits: bytes <= maxSource && largest <= 32 * MiB && files < 20000};
+ });
 }

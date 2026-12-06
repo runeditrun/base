@@ -84,22 +84,35 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   delete declaration.publicOriginSetting;
   await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
   await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
-  for (const mode of [[], ['--site']]) {
-   const isolated = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
-   assert.equal(isolated.status, 4, isolated.stderr);
-   await assert.rejects(stat(marker), {code:'ENOENT'});
-   if (mode.length) continue;
-   // The refusal's own commands make a control folder the isolated controller accepts, and rerun with it.
-   const {nextSteps} = isolated.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
-   const [prepare, rerun] = nextSteps.isolated;
-   execFileSync('sh', ['-c', prepare], {cwd:parent, env:caller});
-   const { protectedControl } = await import('./isolated-deploy-controller-authority.mjs');
-   const { approvedInstallation } = await import('./isolated-deploy-installation.mjs');
-   const { control } = await protectedControl(root, nextSteps.control);
-   assert.equal((await approvedInstallation(control, 'production')).target.worker, 'default-seed-reference-production');
-   assert.ok(rerun.startsWith(`RER_DEPLOY_CONTROL=${nextSteps.control} `) && rerun.includes(` deploy --cwd '${await realpath(root)}' --dry-run --json`), rerun);
-   await assert.rejects(stat(marker), {code:'ENOENT'});
-  }
+  const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
+  git(['init', '-q']); git(['add', '-A']); git(['commit', '-qm', 'fixture']);
+  const refusal = mode => {
+   const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
+   assert.equal(result.status, 4, result.stderr);
+   return result.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error').nextSteps;
+  };
+  assert.ok(refusal(['--site']).trusted);
+  await assert.rejects(stat(marker), {code:'ENOENT'});
+  // A checkout the isolated build cannot take (its hook is not ownerDeploy) is sent to the trusted route first,
+  // with a private settings file naming every input; one that can (read as text, never run) gets the isolated folder.
+  const trusted = refusal([]);
+  assert.equal(trusted.route, 'operator-trusted');
+  execFileSync('sh', ['-c', trusted.prepare], {cwd:parent, env:caller});
+  assert.equal((await stat(trusted.settings)).mode & 0o777, 0o600);
+  assert.deepEqual((await readFile(trusted.settings, 'utf8')).trim().split('\n').map(line => line.split('=')[0]).slice(0, trusted.inputs.length), trusted.inputs);
+  assert.ok(trusted.inputs.includes('OWNER_EMAIL') && trusted.trusted.every(line => line.startsWith('RER_DEPLOY_TRUST=operator-trusted ') && line.includes(`--env-file ${trusted.settings}`)));
+  await writeFile(adapterFile, `${await readFile(adapterFile, 'utf8')}\n// deploy: ownerDeploy('deploy.json', lifecycle), hooks: { owner: { path: '/auth/bootstrap', returnTo: '/' } }\n`);
+  const isolated = refusal([]);
+  assert.equal(isolated.route, 'isolated', isolated.isolationUnavailable);
+  execFileSync('sh', ['-c', isolated.prepare], {cwd:parent, env:caller});
+  const { protectedControl } = await import('./isolated-deploy-controller-authority.mjs');
+  const { approvedInstallation } = await import('./isolated-deploy-installation.mjs');
+  const { control } = await protectedControl(root, isolated.control);
+  assert.equal((await approvedInstallation(control, 'production')).target.worker, 'default-seed-reference-production');
+  const cwd = await realpath(root);
+  assert.ok(isolated.isolated.every(line => line.startsWith(`RER_DEPLOY_CONTROL=${isolated.control} `) && line.includes(` deploy --cwd '${cwd}' --env-file ${isolated.settings}`)));
+  await assert.rejects(stat(marker), {code:'ENOENT'});
+  await rm(join(root, '.git'), {recursive:true, force:true});
   for (const file of ['deploy.json', 'rer-setup.json']) await rm(join(root, file));
  } finally { await writeFile(adapterFile, original); }
 

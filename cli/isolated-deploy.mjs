@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { help, parse } from './parse.mjs';
 import { output } from './output.mjs';
 import { refuse, RerError } from './errors.mjs';
-import { controlRequired, trustedNextStep, unavailable } from './isolated-deploy-next-step.mjs';
+import { controlRequired, trustedNextStep } from './isolated-deploy-next-step.mjs';
+import { unavailable } from './isolated-deploy-controller-authority.mjs';
 
 // Read only caller input at the public entry, before checkout bootstrap, tool
 // selection, adapter discovery or any project-controlled code. An expected-deploy

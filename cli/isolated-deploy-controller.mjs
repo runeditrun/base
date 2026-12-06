@@ -16,7 +16,7 @@ import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { deployDependencyInputs } from './deploy-signin-inputs.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { refuse } from './errors.mjs';
-import { unavailable } from './isolated-deploy-next-step.mjs';
+import { unavailable } from './isolated-deploy-controller-authority.mjs';
 import { shared } from './shared.mjs';
 
 const canonicalRoute = /^\/(?:[A-Za-z0-9_~-]+(?:\/[A-Za-z0-9_~-]+)*)?$/;
