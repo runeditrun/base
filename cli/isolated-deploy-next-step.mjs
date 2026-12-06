@@ -109,9 +109,17 @@ async function blockerFor(root, declaration, setup, claim, owner) {
 
 const named = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
 
+// Secrets an operator makes up rather than looks up: the release only needs them long and random.
+const randomSecret = name => /(?:^|_)(?:SESSION_SECRET|SETUP_TOKEN|SIGNING_KEY|HASH_SALT)$/.test(name);
+// A second Cloudflare account for a release's own separate controller job; rer deploy itself uses CLOUDFLARE_*.
+const ownCloudflare = name => /^CF_[A-Z0-9_]*(?:ACCOUNT_ID|API_TOKEN)$/.test(name);
+// The release's own name for the environment it deploys to, which is the one this deploy targets.
+const deployEnvironment = name => /_DEPLOY_ENV(?:IRONMENT)?$/.test(name);
+
 // The values the operator supplies: the Cloudflare account and token, each required secret the setup neither generates
-// nor marks optional, and, for a release with its own deploy hook, the inputs its OPERATIONS.json documents.
-function operatorInputs({declaration, setup, claim, operations, owner}) {
+// nor marks optional, and, for a release with its own deploy hook, the inputs its OPERATIONS.json documents. Each entry
+// is [name, description, guide, preset value, optional].
+function operatorInputs({declaration, setup, claim, operations, owner, environment}) {
  const fields = Array.isArray(setup?.fields) ? setup.fields : [];
  const field = name => fields.find(item => item?.name === name);
  const generated = name => field(name)?.generate || name === claim?.tokenField;
@@ -123,12 +131,18 @@ function operatorInputs({declaration, setup, claim, operations, owner}) {
  const documented = owner ? [] : (Array.isArray(operations?.requiredEnvironment) ? operations.requiredEnvironment : [])
   .filter(name => named(name) && typeof sources[name] === 'string' && !/^generate\b/i.test(sources[name]) && !generated(name) && !set.has(name) && !/^(?:RER_|CLOUDFLARE_)/.test(name));
  const guide = deployGuide(declaration);
- const what = name => name === claim?.emailField ? 'the owner\'s email address' : (typeof sources[name] === 'string' ? sources[name].replace(/^Deploy guide step \d+:\s*/i, '').slice(0, 160) : field(name)?.label) ?? 'a required setting';
+ const secretFor = name => secrets.find(item => item?.environment === name)?.binding ?? name;
+ const documentedAs = name => typeof sources[name] === 'string' ? sources[name].replace(/^Deploy guide step \d+:\s*/i, '').slice(0, 160) : undefined;
+ const what = name => name === claim?.emailField || secretFor(name) === claim?.emailField ? 'the owner\'s email address'
+  : randomSecret(secretFor(name)) ? 'a long random value, such as the output of openssl rand -hex 32'
+  : deployEnvironment(name) ? `${environment}, the environment this deploy targets`
+  : ownCloudflare(name) ? `optional: leave it empty for rer deploy, which uses CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN${documentedAs(name) ? ` (${documentedAs(name)})` : ''}`
+  : documentedAs(name) ?? field(name)?.label ?? 'a required setting';
  return [
   ['CLOUDFLARE_ACCOUNT_ID', 'your Cloudflare account ID'],
   ['CLOUDFLARE_API_TOKEN', `an account API token from ${tokenPage} with ${deployPermissions(declaration).join(', ')}`],
   ...[...new Set([...(named(claim?.emailField) ? [claim.emailField] : []), ...required, ...documented])].map(name => [name, what(name)]),
- ].map(([name, description]) => [name, description, guide]);
+ ].map(([name, description]) => [name, description, guide, deployEnvironment(name) ? environment : undefined, ownCloudflare(name)]);
 }
 
 // Everything the plan needs for this checkout's own installation: its target, route and the operator's inputs.
@@ -152,11 +166,13 @@ async function inspect(root, environment) {
  }
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const mailOff = [...secrets.flatMap(item => [item?.binding, item?.environment]), ...Object.keys(declaration.vars ?? {}), ...(setup?.fields ?? []).map(item => item?.name)].includes('MAIL_PROVIDER');
+ // Mail off is MAIL_PROVIDER=none, written under every name the release reads it from (Pencil's PENCIL_MAIL_PROVIDER).
+ const mailSettings = mailOff ? [...new Set([...secrets.filter(item => item?.binding === 'MAIL_PROVIDER').map(item => item.environment).filter(named), 'MAIL_PROVIDER'])] : [];
  const blocker = raw ? await blockerFor(root, declaration, setup, claim, owner) : 'it has no root deploy.json, which the isolated controller approves';
  // With outbound mail off (MAIL_PROVIDER=none), the mail provider's sender and keys are not asked for.
- const mailInput = name => /^MAIL_|^(?:SENDGRID|RESEND|MAILGUN|POSTMARK)_/.test(name);
- const inputs = operatorInputs({declaration, setup, claim, operations, owner}).filter(([name]) => !mailOff || !mailInput(name));
- return {target, inputs, mailOff, turnstile:declaration.turnstile, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
+ const mailInput = name => /^MAIL_|^(?:SENDGRID|RESEND|MAILGUN|POSTMARK)_/.test(name) || mailSettings.includes(name);
+ const inputs = operatorInputs({declaration, setup, claim, operations, owner, environment}).filter(([name]) => !mailOff || !mailInput(name));
+ return {target, inputs, mailOff, mailSettings, turnstile:declaration.turnstile, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
 }
 
 // Whether this run already belongs to someone else's choice of isolated deploy: a Business grant (rer business run,
@@ -178,20 +194,21 @@ export async function controlRequired(argv, options) {
   const missing = options.site ? '' : root ? `\n\nNo readable deploy.json and rer-setup.json were found in ${root}. Run this from the checkout you want to deploy, or pass --cwd with its path.` : '';
   return Object.assign(refuse(`${lead}${missing}\n\nIsolated deploy instructions: ${guide}${anchor}${trusted ? `\n\nTo deploy code you trust, with its installed dependencies, run it once in operator-trusted mode instead:\n\n  ${trusted}` : ''}`), {nextSteps:{...(trusted ? {trusted} : {})}});
  }
- const {target, inputs, mailOff, guide:projectGuide, blocker, ownerName} = plan;
+ const {target, inputs, mailOff, mailSettings, guide:projectGuide, blocker, ownerName} = plan;
  const control = join(homedir(), '.rer', 'deploy-control', target.worker);
  const settings = envFile ?? join(control, 'settings.env');
  const isolated = !blocker;
  if (!isolated && !trustedOffered) return Object.assign(refuse(`${lead}\n\nThis release cannot deploy isolated yet: ${blocker}. ${report}`), {nextSteps:{route:'none', isolationUnavailable:blocker}});
  // Under a Business grant the run's lease, not the operator's own keys, reaches Cloudflare.
  const asked = process.env.RER_BUSINESS_GRANT !== undefined ? inputs.filter(([name]) => !name.startsWith('CLOUDFLARE_')) : inputs;
- const lines = [...asked.map(([name]) => `${name}=`), ...(mailOff ? ['MAIL_PROVIDER=none'] : [])];
+ const lines = [...asked.map(([name, , , value]) => `${name}=${value ?? ''}`), ...mailSettings.map(name => `${name}=none`)];
+ const mailLine = `${mailSettings.map(name => `${name}=none`).join(' and ')} ${mailSettings.length > 1 ? 'deploy' : 'deploys'} with outbound mail off; the owner signs in with rer signin.`;
  const files = [
   ...(isolated ? [`cp ${sh(join(root, 'deploy.json'))} ${sh(join(root, 'rer-setup.json'))} ${sh(control + '/')}`, `printf '%s\\n' ${sh(JSON.stringify(target))} > ${sh(join(control, 'target.json'))}`] : []),
   ...(envFile ? [] : [`printf '%s\\n' ${lines.map(sh).join(' ')} > ${sh(settings)}`]),
  ];
  const prepare = `(umask 077 && mkdir -p ${sh(control)}${files.map(command => ` && ${command}`).join('')})`;
- const fill = `${envFile ? `Make sure ${settings} sets` : `Then put your values after each = in ${settings}:`}\n${asked.map(([name, what]) => `  - ${name}: ${what}`).join('\n')}${projectGuide ? `\nThis project's deploy guide explains each: ${projectGuide}` : ''}${mailOff && !envFile ? '\nMAIL_PROVIDER=none deploys with outbound mail off; the owner signs in with rer signin.' : ''}`;
+ const fill = `${envFile ? `Make sure ${settings} sets` : `Then put your values after each = in ${settings}:`}\n${asked.map(([name, what]) => `  - ${name}: ${what}`).join('\n')}${projectGuide ? `\nThis project's deploy guide explains each: ${projectGuide}` : ''}${mailOff && !envFile ? `\n${mailLine}` : ''}`;
  const run = setting => [deploy(setting, ['--env-file', sh(settings), '--dry-run']), deploy(setting, ['--env-file', sh(settings)])];
  const trustedSetting = `${isolated ? 'env -u RER_DEPLOY_CONTROL ' : ''}RER_DEPLOY_TRUST=operator-trusted ${ownerName}=Owner`;
  const trusted = trustedOffered ? run(trustedSetting) : undefined;
@@ -214,7 +231,7 @@ export async function controlRequired(argv, options) {
  ];
  return Object.assign(refuse([lead, ...body, `Deploy instructions: ${guide}#isolated-worker-deployment`].join('\n\n')),
   {nextSteps:{route:isolated ? 'isolated' : 'operator-trusted', ...(blocker ? {isolationUnavailable:blocker} : {}), prepare, settings,
-   inputs:asked.map(([name]) => name), ...(isolated ? {control, isolated:run(`RER_DEPLOY_CONTROL=${sh(control)}`)} : {}), ...(trusted ? {trusted} : {})}});
+   inputs:asked.map(([name]) => name), ...(asked.some(item => item[4]) ? {optional:asked.filter(item => item[4]).map(([name]) => name)} : {}), ...(isolated ? {control, isolated:run(`RER_DEPLOY_CONTROL=${sh(control)}`)} : {}), ...(trusted ? {trusted} : {})}});
 }
 
 // Appended to a refusal that only the operator-trusted mode can get past.
