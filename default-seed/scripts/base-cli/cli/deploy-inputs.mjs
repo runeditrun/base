@@ -13,6 +13,17 @@ import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs'
 import { postalAddressLine } from './setup-postal-address.mjs';
 import { savedSetupAnswers } from './setup-answers.mjs';
 
+async function readFileSettings(root, options, localOnlyKeys) {
+ if (!options.envFile) return {};
+ try { return await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
+ catch (error) {
+  if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
+  if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
+  if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, options.envFile))}.`);
+  throw invalid(`The --env-file ${options.envFile} could not be used: ${error.message}.`);
+ }
+}
+
 // The values a Workers deploy reads for its declared secrets: this process's
 // environment, then the --env-file (which wins), then what rer supplies itself:
 // the local setup owner's email, and for each secret the setup manifest generates
@@ -21,17 +32,8 @@ import { savedSetupAnswers } from './setup-answers.mjs';
 // The owner kit sends a value only to a Worker that lacks that secret.
 export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput, baseEnv = process.env }) {
  const env = { ...baseEnv }, supplied = [];
- let values = {};
- if (options.envFile) {
-  try { values = await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
-  catch (error) {
-   if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
-   if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
-   if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, options.envFile))}.`);
-   throw invalid(`The --env-file ${options.envFile} could not be used: ${error.message}.`);
-  }
-  Object.assign(env, values);
- }
+ const values = await readFileSettings(root, options, localOnlyKeys);
+ Object.assign(env, values);
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
   const { answers, email, name, callerEnv, postalAddress } = answerInput;
@@ -79,7 +81,6 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  }
  // Reuse the company's saved installer and runtime settings for required hosted fields.
  supplied.push(...await fillOwnerAnswers({ root, declaration, setupManifest, settings, env }));
- // withDeployEnvironment reads only the --env-file, with no declaration to rotate in.
  const kept = keptSecrets(declaration, setupManifest), rotate = setupManifest || declaration.project ? rotations(options, kept, env) : [];
  const saved = kept.some(absent) || kept.some(item => item.binding === 'INSTALLATION_KEY') ? await savedSecrets(root, options.environment ?? 'production') : {};
  if (kept.some(item => item.binding === 'INSTALLATION_KEY')) {
@@ -118,18 +119,19 @@ export function withDeployEnvironment(project, options, out, run) {
 
 async function runWithDeployEnvironment(project, options, out, run) {
  const saved = { ...process.env };
- const { env } = await deployEnvironment({ root: project.root, options, declaration: {} });
+ const file = await readFileSettings(project.root, options);
  // An adapter may select its credential mappings from values in --env-file.
  // Use that selection for redaction as well as for the deployment itself.
- Object.assign(process.env, env);
- try { return await runSelectedEnvironment(project, options, out, run, env, saved); }
+ Object.assign(process.env, file);
+ try { return await runSelectedEnvironment(project, options, out, run, saved, file); }
  finally {
   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
   Object.assign(process.env, saved);
  }
 }
 
-async function runSelectedEnvironment(project, options, out, run, env, saved) {
+async function runSelectedEnvironment(project, options, out, run, saved, file) {
+ const env = { ...process.env };
  const { createRedaction } = await shared('redaction.mjs');
  const { declaredSettings, settingKinds, undeclaredNotice } = await import('./deploy-settings.mjs');
  const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
@@ -144,7 +146,8 @@ async function runSelectedEnvironment(project, options, out, run, env, saved) {
  }
  await applyPublicAssignments(env, options, declared.declaration ?? {}, declared.setupManifest);
  const redaction = createRedaction();
- const supplied = Object.entries(env).filter(([key, value]) => saved[key] !== value);
+ // A file input is supplied even when the caller exported the same value.
+ const supplied = Object.entries(env).filter(([key, value]) => Object.hasOwn(file, key) || saved[key] !== value);
  redaction.addSecrets([...kinds.privateValues(env), ...supplied.filter(([key, value]) => !kinds.shown(key, value)).map(([, value]) => value)]);
  const undeclared = declared.declaration ? kinds.undeclared(supplied.map(([key]) => key)) : [];
  if (undeclared.length) {

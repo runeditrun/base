@@ -28,6 +28,21 @@ export const commandAdapter = { ...seed, mailOffSignIn:'rer signin',
  }
 };`);
  const dry = ['deploy','--dry-run','--environment','canary','--env-file','production.env'];
+ // The public door can be shown. If an undeclared file input holds the same
+ // two letters, they must be masked even when the caller already exported it.
+ const settings = 'MAIL_PROVIDER=none\nRER_IMPORT_DOOR=on\nCANARY_LABEL=on\n';
+ const fileOutput = async (extra, env = {}) => {
+  await writeFile(file('production.env'), settings + extra, {mode:0o600});
+  const {stdout, stderr} = await seed.text(dry, 0, {env});
+  return stdout + stderr;
+ };
+ const publicPlan = await fileOutput('');
+ assert.match(publicPlan, /environment canary/);
+ assert.match(publicPlan, /Preflight label: on\b/);
+ const collision = await fileOutput('UNLISTED_INPUT=on\n', {UNLISTED_INPUT:'on'});
+ assert.match(collision, /envir\[REDACTED\]ment canary/);
+ assert.match(collision, /Preflight label: \[REDACTED\]/);
+ assert.match(collision, /Undeclared --env-file settings[^\n]*UNLISTED_INPUT/);
  for (const [mode, path] of [['none',selected],['rer',managed]]) {
   await writeFile(file('production.env'), 'MAIL_PROVIDER=' + mode + '\nCANARY_LABEL=orchid-fixture\n', {mode:0o600});
   const result = (await seed.run(dry)).find(event => event.event === 'result');
