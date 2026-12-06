@@ -93,13 +93,13 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   {binding:'WAREHOUSE_ADDRESS',environment:'WAREHOUSE_ADDRESS'},
  );
  await writeFile(declarationPath, JSON.stringify(declaration));
- // A hosted-only choice is refused by name before setup can save it.
+ // An answer the manifest does not offer is refused by name before setup can save it.
  const answers=join(f.root,'hosted-mail-answers.json');
  // Settings the installer's setup does not declare (the relay sender's answer as given) are ignored and named once.
- await writeFile(answers,JSON.stringify({MAIL_PROVIDER:'none',TEXT_RELAY_URL:'https://relay.example.test/text',MAIL_SUBSCRIBE_SITE_KEY:'1x00000000000000000000AA'}),{mode:0o600});
- const refusedEvents=events(await f.run(['setup','--answers','hosted-mail-answers.json','--owner-email','migration-owner@example.test','--non-interactive','--json'],1));
+ await writeFile(answers,JSON.stringify({MAIL_PROVIDER:'pigeon',TEXT_RELAY_URL:'https://relay.example.test/text',MAIL_SUBSCRIBE_SITE_KEY:'1x00000000000000000000AA'}),{mode:0o600});
+ const refusedEvents=events(await f.run(['setup','--answers','hosted-mail-answers.json','--owner-email','migration-owner@example.test','--non-interactive','--json'],3));
  const refusedMail=refusedEvents.find(event=>event.event==='error')?.message;
- assert.match(refusedMail,/MAIL_PROVIDER[^]*none[^]*development/);
+ assert.match(refusedMail,/MAIL_PROVIDER[^]*"development" \| "none" \| "sendgrid"/);
  assert.doesNotMatch(refusedMail,/undeclared|TEXT_RELAY_URL/);
  assert.deepEqual(refusedEvents.find(event=>event.code==='undeclared_setup_answer')?.names,['TEXT_RELAY_URL','MAIL_SUBSCRIBE_SITE_KEY']);
  // A failed setup names its stage and cause, keeps its own log and gives the exact command that resumes it.
@@ -112,8 +112,9 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  // A field for the company's own site (Uptime's site to watch) declares prefill company-website.
  await writeFile(manifestPath,JSON.stringify({...manifest,fields:[...manifest.fields,{name:'START_URL',label:'Your website',kind:'url',prefill:'company-website'}]}));
  const companyAnswers=join(f.root,'..','company-answers.json');
+ // The manifest's hosted mail-off choice is taken: this computer keeps the development outbox.
  await writeFile(companyAnswers,JSON.stringify({
-  RETURNS_ADDRESS:'PO Box 5, Astoria, OR 97103',
+  MAIL_PROVIDER:'none',RETURNS_ADDRESS:'PO Box 5, Astoria, OR 97103',
   company:{name:'Thistlewood Physical Therapy',timeZone:'America/Denver',website:'thistlewood-physical-therapy.example',
    address:'24 Alder Street\nAstoria, OR 97103',offers:[{name:'First visit',minutes:60}],people:[{name:'Marit Halvorsrud'}]},
  }),{mode:0o600});
