@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.204
+
+- Linux launches of older checkouts also use zombie-aware cleanup when pnpm starts rer through a symlink or a project build script imports its command store.
+
 ## 0.2.203
 
 - On Linux, `rer dev` can start checkouts that pin rer below 0.2.178 even when PID 1 leaves exited build processes in the process table. The checkout keeps its pinned CLI and adapter.
