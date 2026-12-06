@@ -2,6 +2,7 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {developmentFileScope} from './development-file-scope.mjs';
+import {firstRunDevelopment} from './first-run-input.mjs';
 import {unchangedSettingsEvents} from './development-settings-events.mjs';
 import {manageWorkerd} from './workerd-drain.mjs';
 import {runtimeShutdown} from './runtime-drain.mjs';
@@ -27,6 +28,7 @@ const args=process.argv.slice(2),port=Number(args[args.indexOf('--port')+1]);
 const starting=createServer({
  plugins:[
   developmentFileScope(projectDirectory),
+  firstRunDevelopment(),
   unchangedSettingsEvents(projectDirectory),
   {name:'rer:dev-startup-context',configResolved(config){configFile=config.configFile;}},
  ],

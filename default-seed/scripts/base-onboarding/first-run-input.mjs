@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
-export function firstRunInput() {
+const pattern = '**/src/first-run.json';
+// Vite's own server.fs.deny, which a configured list replaces.
+const viteDeny = ['.env', '.env.*', '*.{crt,pem}', '**/.git/**'];
+
+// The client may never load src/first-run.json (the company content setup writes); the Worker's own plain JSON import
+// still does. `check` sees the resolved config and the file before any request.
+function firstRunLoaders(check) {
  let file, foldedFile;
  return [{
   name: 'rer:private-first-run',
@@ -9,9 +15,7 @@ export function firstRunInput() {
   configResolved(config) {
    file = join(config.root, 'src/first-run.json').split(sep).join('/');
    foldedFile = file.toLowerCase();
-   if (!config.server.fs.strict || !config.fsDenyGlob(file)) {
-    throw new Error('firstRunInput requires strict Vite file serving and **/src/first-run.json in server.fs.deny.');
-   }
+   check?.(config, file);
   },
   applyToEnvironment: environment => environment.config.consumer === 'client',
   // Vite can pre-transform client dependencies before their HTTP request.
@@ -30,4 +34,26 @@ export function firstRunInput() {
    if (id === file) return readFile(file, 'utf8');
   } },
  }];
+}
+
+export function firstRunInput() {
+ return firstRunLoaders((config, file) => {
+  if (!config.server.fs.strict || !config.fsDenyGlob(file)) {
+   throw new Error('firstRunInput requires strict Vite file serving and **/src/first-run.json in server.fs.deny.');
+  }
+ });
+}
+
+// rer's own development server applies the same rule to every checkout it starts, whatever the seed's Vite config
+// says: src/first-run.json joins server.fs.deny (beside Vite's defaults when the seed lists none).
+export function firstRunDevelopment() {
+ return [{
+  name: 'rer:dev-first-run-deny',
+  apply: 'serve',
+  config(config) {
+   const deny = config.server?.fs?.deny;
+   if (deny?.includes(pattern)) return;
+   return { server: { fs: { deny: [...(deny ? [] : viteDeny), pattern] } } };
+  },
+ }, ...firstRunLoaders()];
 }

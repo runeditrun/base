@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.g72f65cbe",
+  "cliVersion": "0.2.207-dev.g8ce42ff3",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -93,7 +93,7 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "a4bcefd732eb0b188843b206c720b7e55917e4ee7e0870c2c052f3304a9bedcf"
+      "sha256": "a7ded4349dbe2a8baf0f29fa5ba57fe1ee663dad21cb00e5bd2271920062d2ad"
     },
     "development-settings-events.mjs": {
       "source": "onboarding/development-settings-events.mjs",
@@ -109,11 +109,11 @@
     },
     "first-run-input.d.mts": {
       "source": "onboarding/first-run-input.d.mts",
-      "sha256": "9e31fd2cd8468dce554b3ea6b8cce9c7754a9e791488c7f28a8c5b6eb21c861a"
+      "sha256": "ffd31407076bd3e59de64671963c19b4d723a97aa77f723330094d449c916860"
     },
     "first-run-input.mjs": {
       "source": "onboarding/first-run-input.mjs",
-      "sha256": "2c6a21660543f648015b5384bd09966fc676c80bf36d2d8d6cf897996c40a153"
+      "sha256": "97941ad45ec52b4ac92ff969f50afcd132dc27b40ba80a4b6aae952c7843ed22"
     },
     "icon-files.d.mts": {
       "source": "onboarding/icon-files.d.mts",

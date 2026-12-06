@@ -100,6 +100,8 @@ export function pinnedEnvironment(root, selected, env) {
  const fixes = [];
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
+ if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');
+ if (compareVersions(version, '0.2.159') >= 0 && compareVersions(version, '0.2.208') < 0) fixes.push('firstrun');
  if (!fixes.length) return {};
  const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
  preload.searchParams.set('package', dirname(dirname(selected.entry)));
