@@ -88,6 +88,22 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
   const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
   git(['init', '-q']); git(['add', '-A', '--', '.', ':(exclude).rer']); git(['commit', '-qm', 'fixture']);
+  // A repository's own push workflow deploying the commit it runs at takes the trusted route (here it reaches the
+  // env-file check); a grant, an event running someone else's proposal or another commit still refuses.
+  const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {encoding:'utf8'}).trim();
+  const ownWorkflow = {GITHUB_ACTIONS:'true', GITHUB_EVENT_NAME:'push', GITHUB_REPOSITORY:'example/seed', GITHUB_SHA:head,
+   GITHUB_WORKFLOW_SHA:head, GITHUB_WORKFLOW_REF:'example/seed/.github/workflows/run-site.yml@refs/heads/main', GITHUB_WORKSPACE:root};
+  const ci = extra => spawnSync(process.execPath, ['--', launcher, 'deploy', '--env-file', envFile, '--cwd', basename(root), '--dry-run', '--json'],
+   {cwd:parent, env:{...caller, ...ownWorkflow, ...extra}, encoding:'utf8', timeout:15000});
+  const ownRun = ci({});
+  assert.equal(ownRun.status, 2, ownRun.stderr);
+  assert.match(ownRun.stderr, /Operator-trusted deploy: example\/seed's own GitHub Actions workflow/);
+  for (const extra of [{RER_BUSINESS_GRANT:'grant-fixture'}, {GITHUB_EVENT_NAME:'pull_request_target'}, {GITHUB_SHA:'0'.repeat(40)}]) {
+   const refused = ci(extra);
+   assert.equal(refused.status, 4, refused.stderr);
+   assert.doesNotMatch(refused.stderr, /Operator-trusted deploy/);
+  }
+  await rm(marker, {force:true});
   const refusal = (mode, extra = {}) => {
    const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:{...caller, ...extra},encoding:'utf8'});
    assert.equal(result.status, 4, result.stderr);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.ga226c990",
+  "cliVersion": "0.2.207-dev.g773e0047",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1287,7 +1287,7 @@
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
-      "sha256": "870f19bd0ee888ed4382ee0d8928a188b41d468d12caaa44b5b8eb7c60d047e7"
+      "sha256": "8fd5cb68c6edacbf47deaa3e42a97052eacb3e52c738eba91f239d6e3aee2026"
     },
     "cli/isolated-hook-owner.mjs": {
       "source": "cli/isolated-hook-owner.mjs",
@@ -1408,6 +1408,10 @@
     "cli/output.mjs": {
       "source": "cli/output.mjs",
       "sha256": "0d6fe139f14dfc4296c99bb487cc2fb12c67eca72e0b313d41ccb5df1e1d56de"
+    },
+    "cli/own-workflow-deploy.mjs": {
+      "source": "cli/own-workflow-deploy.mjs",
+      "sha256": "cc994989dfe6a017761c575023162558d6e1fbd5545a9cb9b4a2e5686f6c3a83"
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",

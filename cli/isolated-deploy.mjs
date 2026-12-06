@@ -6,13 +6,24 @@ import { output } from './output.mjs';
 import { refuse, RerError } from './errors.mjs';
 import { controlRequired, trustedNextStep } from './isolated-deploy-next-step.mjs';
 import { unavailable } from './isolated-deploy-controller-authority.mjs';
+import { ownWorkflowDeploy } from './own-workflow-deploy.mjs';
 
 // Read only caller input at the public entry, before checkout bootstrap, tool
 // selection, adapter discovery or any project-controlled code. An expected-deploy
 // requirement or preparation never reaches the trusted path, which cannot honour it.
+// A repository's own CI deploying its own commit is operator-trusted unless the caller
+// chose otherwise: any RER_DEPLOY_TRUST, a control folder or a Business grant.
 export function requiresIsolation(argv, env = process.env) {
- return argv[0] === 'deploy' && (env.RER_DEPLOY_TRUST !== 'operator-trusted' || env.RER_DEPLOY_CONTROL !== undefined
-  || env.RER_DEPLOY_EXPECTED !== undefined || argv.includes('--expect-release'));
+ if (argv[0] !== 'deploy') return false;
+ if (env.RER_DEPLOY_CONTROL !== undefined || env.RER_DEPLOY_EXPECTED !== undefined || argv.includes('--expect-release')) return true;
+ if (env.RER_DEPLOY_TRUST === 'operator-trusted') return false;
+ if (env.RER_DEPLOY_TRUST !== undefined || env.RER_BUSINESS_GRANT !== undefined) return true;
+ const own = ownWorkflowDeploy(argv, env);
+ if (!own) return true;
+ // A pinned rer this launcher hands the deploy to reads the same setting.
+ env.RER_DEPLOY_TRUST = 'operator-trusted';
+ process.stderr.write(`Operator-trusted deploy: ${own.repository}'s own GitHub Actions workflow (${own.workflow}) is deploying the commit it runs at, ${own.sha}. Set RER_DEPLOY_TRUST=isolated and RER_DEPLOY_CONTROL to deploy it isolated instead.\n`);
+ return false;
 }
 
 const expectFlags = new Set(['--expect-release','--anchors','--anchors-environment','--cwd','--environment','--env-file','--non-interactive','--json']);
