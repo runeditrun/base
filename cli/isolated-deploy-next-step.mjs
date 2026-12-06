@@ -9,6 +9,7 @@ import { validateLimits } from '../modules/deploy-kit/validation.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
 import { deployGuide, deployPermissions } from './deploy-needs.mjs';
 import { refuse } from './errors.mjs';
+import { lockedPackages } from './isolated-build-lock.mjs';
 import { committedSourceSize, maxSource } from './isolated-build-source.mjs';
 import { checkIsolatedTurnstile, isolationBlocker } from './isolated-deploy-controller-authority.mjs';
 import { rerInvocation } from './shared.mjs';
@@ -61,11 +62,15 @@ const text = async path => String(await regularBytes(path, 1024 * 1024));
 
 // The checkout's adapter, read as text: isolation builds only through rer's public ownerDeploy with a literal owner hook,
 // or with Base's default one (operatorInstaller's, which the adapter leaves alone: no owner or hooks of its own).
-async function declarativeOwner(root) {
+async function adapterSource(root) {
  const adapter = (await json(join(root, 'OPERATIONS.json')))?.seedContract?.adapter;
  if (typeof adapter !== 'string' || isAbsolute(adapter) || adapter.split('/').includes('..')) return;
- const source = await text(join(root, adapter));
- if (!/\bdeploy\s*:\s*ownerDeploy\s*\(/.test(source)) return;
+ return text(join(root, adapter));
+}
+
+async function declarativeOwner(root) {
+ const source = await adapterSource(root);
+ if (!source || !/\bdeploy\s*:\s*ownerDeploy\s*\(/.test(source)) return;
  if (/\bimport\s*\{[^}]*\boperatorInstaller\b[^}]*\}\s*from\s*['"]@runeditrun\/rer\/operator-installer['"]/.test(source)
   && /\boperatorInstaller\s*\(/.test(source) && !/\b(?:owner|hooks)\s*:/.test(source)) return {ownerPath:'/auth/bootstrap', returnTo:'/'};
  const owner = /\bowner\s*:\s*\{([^{}]*)\}/g;
@@ -95,16 +100,22 @@ async function ownerNameKey(root) {
 }
 
 // Why isolation would refuse this checkout, judged before any build: the controller's own declaration checks,
-// then the isolated build's package manager, source limits and hook shape. Undefined when it can take it.
+// then the isolated build's package manager and lockfile, its source export and limits, and the hook shape.
+// Undefined when it can take it.
 async function blockerFor(root, declaration, setup, claim, owner) {
  const declared = isolationBlocker(declaration, claim, setup?.dependencies ?? []);
  if (declared) return declared.reason;
  const manager = (await json(join(root, 'package.json')).catch(() => ({})))?.packageManager ?? 'no pinned package manager';
  if (!/^pnpm@10\.12\.4(?:\+sha\d+\.[a-f0-9]+)?$/.test(manager)) return `it uses ${String(manager).split('+')[0]}, and the isolated build runs pnpm 10.12.4`;
+ // The isolated install fetches only exact public npm registry versions (Balm's xlsx comes from its vendor's CDN).
+ try { lockedPackages(String(await regularBytes(join(root, 'pnpm-lock.yaml'), 4 * MiB))); }
+ catch { return 'its pnpm-lock.yaml has a package the isolated build cannot install, which takes only exact public npm registry versions'; }
  const source = await committedSourceSize(root).catch(() => undefined);
  if (!source) return 'its committed source could not be measured from Git';
  if (!source.fits) return `its committed source is ${(source.bytes / MiB).toFixed(1)} MiB, over the isolated build's ${maxSource / MiB} MiB limit`;
+ if (source.dropped) return `its committed folder ${source.dropped} is left out of the isolated build, which never copies a folder named like a secret file`;
  if (!owner) return 'its deploy hook is not rer\'s ownerDeploy with a declarative owner bootstrap, which the isolated build requires';
+ if (/\bdeployPolicy\s*:/.test(await adapterSource(root).catch(() => '') ?? '')) return 'its adapter declares a deployPolicy, which the isolated build cannot run';
 }
 
 const named = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);

@@ -79,16 +79,22 @@ export async function trustedBuildFiles({site = false} = {}) {
  return [...files.values()];
 }
 
-// What the isolated build would take from HEAD, measured from Git metadata alone (no blob is read).
+// What the isolated build would take from HEAD, measured from Git metadata alone (no blob is read). `dropped` names the
+// first committed folder the build leaves out because its name reads like a secret file (credentials, secrets, ...).
 export async function committedSourceSize(root, signal) {
  return withIsolatedGit(root, async ({git,prefix,sha}) => {
   const listing = await git(['ls-tree','-rlz','--full-tree', prefix ? sha + ':' + prefix : sha], {signal,limit:8 * MiB});
-  let bytes = 0, files = 0, largest = 0;
+  let bytes = 0, files = 0, largest = 0, dropped;
   for (const line of new TextDecoder().decode(listing).split('\0').filter(Boolean)) {
    const tab = line.indexOf('\t'), length = /^(?:100644|100755) blob [a-f0-9]{40}\s+(\d+)$/.exec(line.slice(0, tab))?.[1];
-   if (tab < 0 || length === undefined || !selected(line.slice(tab + 1))) continue;
+   const path = line.slice(tab + 1), parts = path.split('/');
+   if (tab >= 0 && !dropped) {
+    const folder = parts.slice(0, -1).findIndex(part => privateFile.test(part));
+    if (folder >= 0 && parts.slice(0, folder).every(part => !privateNames.has(part.toLowerCase()))) dropped = parts.slice(0, folder + 1).join('/');
+   }
+   if (tab < 0 || length === undefined || !selected(path)) continue;
    bytes += Number(length); files++; largest = Math.max(largest, Number(length));
   }
-  return {bytes, fits: bytes <= maxSource && largest <= 32 * MiB && files < 20000};
+  return {bytes, fits: bytes <= maxSource && largest <= 32 * MiB && files < 20000, dropped};
  });
 }
