@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.g8ad101e0",
+  "cliVersion": "0.2.207-dev.ga4df47b6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1283,7 +1283,7 @@
     },
     "cli/isolated-deploy-next-step.mjs": {
       "source": "cli/isolated-deploy-next-step.mjs",
-      "sha256": "75787db67692a9e09abe187e538d769b8ae0fa1b7757c84083083630f00b4503"
+      "sha256": "61589914cbd6a235011b4919c5f10cd4beb6c08607220be487ef54ba39148935"
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",

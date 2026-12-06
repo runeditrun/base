@@ -86,10 +86,18 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
   const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
   git(['init', '-q']); git(['add', '-A']); git(['commit', '-qm', 'fixture']);
-  const refusal = mode => {
-   const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
+  const refusal = (mode, extra = {}) => {
+   const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:{...caller, ...extra},encoding:'utf8'});
    assert.equal(result.status, 4, result.stderr);
-   return result.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error').nextSteps;
+   return {...result.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error').nextSteps, output:result.stdout + result.stderr};
+  };
+  // Under a Business grant or a caller-chosen control folder, trusting the checkout is not the agent's choice: no
+  // operator-trusted command is printed anywhere, whichever route the release has.
+  const bound = () => {
+   for (const extra of [{RER_BUSINESS_GRANT:'grant-fixture'}, {RER_DEPLOY_CONTROL:'relative-control'}]) {
+    const printed = refusal([], extra).output;
+    assert.ok(!/RER_DEPLOY_TRUST|operator-trusted/.test(printed), printed);
+   }
   };
   assert.ok(refusal(['--site']).trusted);
   await assert.rejects(stat(marker), {code:'ENOENT'});
@@ -97,6 +105,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   // with a private settings file naming every input; one that can (read as text, never run) gets the isolated folder.
   const trusted = refusal([]);
   assert.equal(trusted.route, 'operator-trusted');
+  bound();
   execFileSync('sh', ['-c', trusted.prepare], {cwd:parent, env:caller});
   assert.equal((await stat(trusted.settings)).mode & 0o777, 0o600);
   assert.deepEqual((await readFile(trusted.settings, 'utf8')).trim().split('\n').map(line => line.split('=')[0]).slice(0, trusted.inputs.length), trusted.inputs);
@@ -104,6 +113,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   await writeFile(adapterFile, `${await readFile(adapterFile, 'utf8')}\n// deploy: ownerDeploy('deploy.json', lifecycle), hooks: { owner: { path: '/auth/bootstrap', returnTo: '/' } }\n`);
   const isolated = refusal([]);
   assert.equal(isolated.route, 'isolated', isolated.isolationUnavailable);
+  bound();
   execFileSync('sh', ['-c', isolated.prepare], {cwd:parent, env:caller});
   const { protectedControl } = await import('./isolated-deploy-controller-authority.mjs');
   const { approvedInstallation } = await import('./isolated-deploy-installation.mjs');

@@ -156,14 +156,17 @@ async function inspect(root, environment) {
  return {target, inputs, mailOff, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
 }
 
-// An expected deploy binds only the isolated mode, so no trusted command is offered for it.
-const expectsBuild = options => Boolean(options.expectRelease) || process.env.RER_DEPLOY_EXPECTED !== undefined;
+// Whether this run already belongs to someone else's choice of isolated deploy: a Business grant (rer business run,
+// managed hosting), a caller-chosen control folder, or an expected deploy. There rer prints no operator-trusted command
+// at all: trusting the checkout is not this agent's choice to make.
+const callerBound = options => Boolean(options.expectRelease) || ['RER_DEPLOY_EXPECTED', 'RER_DEPLOY_CONTROL', 'RER_BUSINESS_GRANT'].some(name => process.env[name] !== undefined);
+const report = 'Nothing in this run can deploy it; report this to whoever runs this deploy.';
 
 // The refusal for a plain `rer deploy`: the route this checkout can take, with every input it asks for.
 export async function controlRequired(argv, options) {
  const lead = 'Isolated deploy requires RER_DEPLOY_CONTROL to name an absolute, operator-owned directory outside the source checkout. Nothing was built or uploaded.';
  const {root, checkout, deploy, envFile, dryRun, environment} = await context(argv, options).catch(() => ({}));
- const trustedOffered = checkout && !expectsBuild(options);
+ const trustedOffered = checkout && !callerBound(options);
  const plan = !options.site && root ? await inspect(root, environment).catch(() => undefined) : undefined;
  if (!plan) {
   const trusted = trustedOffered && deploy('RER_DEPLOY_TRUST=operator-trusted', [...(envFile ? ['--env-file', sh(envFile)] : []), ...(dryRun ? ['--dry-run'] : [])]);
@@ -175,14 +178,16 @@ export async function controlRequired(argv, options) {
  const control = join(homedir(), '.rer', 'deploy-control', target.worker);
  const settings = envFile ?? join(control, 'settings.env');
  const isolated = !blocker;
- if (!isolated && !trustedOffered) return refuse(`${lead}\n\nIsolation is not offered for this release: ${blocker}. An expected deploy binds only isolated deploy.`);
- const lines = [...inputs.map(([name]) => `${name}=`), ...(mailOff ? ['MAIL_PROVIDER=none'] : [])];
+ if (!isolated && !trustedOffered) return Object.assign(refuse(`${lead}\n\nThis release cannot deploy isolated yet: ${blocker}. ${report}`), {nextSteps:{route:'none', isolationUnavailable:blocker}});
+ // Under a Business grant the run's lease, not the operator's own keys, reaches Cloudflare.
+ const asked = process.env.RER_BUSINESS_GRANT !== undefined ? inputs.filter(([name]) => !name.startsWith('CLOUDFLARE_')) : inputs;
+ const lines = [...asked.map(([name]) => `${name}=`), ...(mailOff ? ['MAIL_PROVIDER=none'] : [])];
  const files = [
   ...(isolated ? [`cp ${sh(join(root, 'deploy.json'))} ${sh(join(root, 'rer-setup.json'))} ${sh(control + '/')}`, `printf '%s\\n' ${sh(JSON.stringify(target))} > ${sh(join(control, 'target.json'))}`] : []),
   ...(envFile ? [] : [`printf '%s\\n' ${lines.map(sh).join(' ')} > ${sh(settings)}`]),
  ];
  const prepare = `(umask 077 && mkdir -p ${sh(control)}${files.map(command => ` && ${command}`).join('')})`;
- const fill = `${envFile ? `Make sure ${settings} sets` : `Then put your values after each = in ${settings}:`}\n${inputs.map(([name, what]) => `  - ${name}: ${what}`).join('\n')}${projectGuide ? `\nThis project's deploy guide explains each: ${projectGuide}` : ''}${mailOff && !envFile ? '\nMAIL_PROVIDER=none deploys with outbound mail off; the owner signs in with rer signin.' : ''}`;
+ const fill = `${envFile ? `Make sure ${settings} sets` : `Then put your values after each = in ${settings}:`}\n${asked.map(([name, what]) => `  - ${name}: ${what}`).join('\n')}${projectGuide ? `\nThis project's deploy guide explains each: ${projectGuide}` : ''}${mailOff && !envFile ? '\nMAIL_PROVIDER=none deploys with outbound mail off; the owner signs in with rer signin.' : ''}`;
  const run = setting => [deploy(setting, ['--env-file', sh(settings), '--dry-run']), deploy(setting, ['--env-file', sh(settings)])];
  const trustedSetting = `${isolated ? 'env -u RER_DEPLOY_CONTROL ' : ''}RER_DEPLOY_TRUST=operator-trusted ${ownerName}=Owner`;
  const trusted = trustedOffered ? run(trustedSetting) : undefined;
@@ -205,14 +210,18 @@ export async function controlRequired(argv, options) {
  ];
  return Object.assign(refuse([lead, ...body, `Deploy instructions: ${guide}#isolated-worker-deployment`].join('\n\n')),
   {nextSteps:{route:isolated ? 'isolated' : 'operator-trusted', ...(blocker ? {isolationUnavailable:blocker} : {}), prepare, settings,
-   inputs:inputs.map(([name]) => name), ...(isolated ? {control, isolated:run(`RER_DEPLOY_CONTROL=${sh(control)}`)} : {}), ...(trusted ? {trusted} : {})}});
+   inputs:asked.map(([name]) => name), ...(isolated ? {control, isolated:run(`RER_DEPLOY_CONTROL=${sh(control)}`)} : {}), ...(trusted ? {trusted} : {})}});
 }
 
 // Appended to a refusal that only the operator-trusted mode can get past.
 export async function trustedNextStep(error, argv, options) {
  const docker = error.dockerUnavailable ? 'Start Docker Engine and rerun the same command.' : '';
  const {checkout, deploy, envFile, dryRun} = await context(argv, options).catch(() => ({}));
- if (!checkout || expectsBuild(options)) {
+ if (callerBound(options)) {
+  error.message = `${error.message}\n\n${docker || `This release cannot deploy isolated yet. ${report}`}`;
+  return error;
+ }
+ if (!checkout) {
   if (docker) error.message = `${error.message}\n\n${docker}`;
   return error;
  }
