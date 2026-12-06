@@ -4,6 +4,7 @@
 
 - A plain `rer deploy` in a checkout, run without a deploy mode chosen, now prints the exact next commands for that checkout. One line makes the private control folder from the checkout's own `deploy.json` and `rer-setup.json` plus a `target.json` (project, environment, Worker, owner route and the checkout's Worker limits). The next line reruns the same command with `RER_DEPLOY_CONTROL`, and a last line gives the operator-trusted alternative. Isolation stays the default, and nothing is built, uploaded or approved until the operator runs them. With `--json`, the error event carries the same commands as `nextSteps`.
 - Isolated refusals that only operator-trusted mode can get past now print the exact trusted command for the checkout. These cover source over the isolated size limit, hooks that cannot prepare in isolation, secret changes and Docker not running. An owner-route or Worker-limits mismatch names the values the build declared and the `target.json` edit that approves them.
+- `rer dev --as ROLE` on a checkout pinned to rer 0.2.123 through 0.2.168 provisions the checkout's own headless browser before it proves the persona sign-in link, as a fresh start does. Before, an agent container with an older global Playwright refused with exit 3 ("Owner entry verification needs the checkout's headless browser"), which hit Mallet and Slate.
 
 ## 0.2.206
 
