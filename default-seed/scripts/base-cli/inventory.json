@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.207-dev.ga4df47b6",
+  "cliVersion": "0.2.207",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1267,7 +1267,7 @@
     },
     "cli/isolated-deploy-controller-authority.mjs": {
       "source": "cli/isolated-deploy-controller-authority.mjs",
-      "sha256": "61a199362a415cb43e0a7cc2f69f6954147f15c2ecc74731f0632a0c43ad4c29"
+      "sha256": "a6a46fdcedaa35fc5f9475b302df9fb3c17be8984107866ad987fec204f35681"
     },
     "cli/isolated-deploy-controller-mail.mjs": {
       "source": "cli/isolated-deploy-controller-mail.mjs",
@@ -1275,7 +1275,7 @@
     },
     "cli/isolated-deploy-controller.mjs": {
       "source": "cli/isolated-deploy-controller.mjs",
-      "sha256": "77fe774314d1c8726b75584e82c37577971506bc94c45fb6555518b624dca96a"
+      "sha256": "0516e902ae6d79c7451830ba6241921b8635ce5ae4e24f5e38553b4b347fe8f3"
     },
     "cli/isolated-deploy-installation.mjs": {
       "source": "cli/isolated-deploy-installation.mjs",
@@ -1283,7 +1283,7 @@
     },
     "cli/isolated-deploy-next-step.mjs": {
       "source": "cli/isolated-deploy-next-step.mjs",
-      "sha256": "61589914cbd6a235011b4919c5f10cd4beb6c08607220be487ef54ba39148935"
+      "sha256": "769b0a30bd032a0e04b695d7b42d91a845ac9d998e9fcbd18d45a66e13a338be"
     },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",

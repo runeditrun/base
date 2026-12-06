@@ -5,7 +5,7 @@ import { validateMigrations } from '../modules/deploy-kit/migrations.mjs';
 import { ownerResources } from '../modules/deploy-kit/owner.mjs';
 import { withPreparedOwnerArtifact } from '../modules/deploy-kit/owner-cli.mjs';
 import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
-import { protectedControl, externalInput, checkRecordedTarget } from './isolated-deploy-controller-authority.mjs';
+import { protectedControl, externalInput, checkRecordedTarget, checkIsolatedTurnstile } from './isolated-deploy-controller-authority.mjs';
 import { resolveTargetMail } from './isolated-deploy-controller-mail.mjs';
 import { approvedInstallation, installationPublicFiles } from './isolated-deploy-installation.mjs';
 import { checkExpectedProduct, checkExpectedPublicFiles, checkExpectedTarget, readExpectedDeploy } from './deploy-expected.mjs';
@@ -81,7 +81,7 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
   const dependencies = setupManifest.dependencies ?? [];
   const inputs = await deployDependencyInputs(project,answerInput,declaration,env);
   if (dependencies.some(item => !item.optional || inputs[item.address])) throw unavailable('This isolated controller supports declarative owner bootstrap without dependency link credentials. Resolve the required dependency before deploying.');
-  if (declaration.turnstile && process.env.RER_BUSINESS_GRANT) throw refuse('Isolated deploy requires an operator-authorized Cloudflare Turnstile configuration. Business delegation is unavailable here.');
+  checkIsolatedTurnstile(declaration.turnstile);
  }
  const {mailProvider,origin,checkMail} = await resolveTargetMail({target,declaration,env,options,signal,recordedOrigin});
  // Resolve the display name through the standard local choices without implicitly opening a paired Business.

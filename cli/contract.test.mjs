@@ -82,10 +82,12 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   // The reference declaration with the Worker's own workers.dev origin, as isolated owner bootstrap requires.
   const declaration = JSON.parse(await readFile(join(base, 'default-seed/deploy.json'), 'utf8'));
   delete declaration.publicOriginSetting;
+  declaration.turnstile = {siteKey:'TURNSTILE_SITE_KEY', secret:'TURNSTILE_SECRET'};
+  for (const binding of Object.values(declaration.turnstile)) declaration.secrets.push({binding, environment:binding, optional:true});
   await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
   await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
   const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
-  git(['init', '-q']); git(['add', '-A']); git(['commit', '-qm', 'fixture']);
+  git(['init', '-q']); git(['add', '-A', '--', '.', ':(exclude).rer']); git(['commit', '-qm', 'fixture']);
   const refusal = (mode, extra = {}) => {
    const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:{...caller, ...extra},encoding:'utf8'});
    assert.equal(result.status, 4, result.stderr);
@@ -121,6 +123,28 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   assert.equal((await approvedInstallation(control, 'production')).target.worker, 'default-seed-reference-production');
   const cwd = await realpath(root);
   assert.ok(isolated.isolated.every(line => line.startsWith(`RER_DEPLOY_CONTROL=${isolated.control} `) && line.includes(` deploy --cwd '${cwd}' --env-file ${isolated.settings}`)));
+  await assert.rejects(stat(marker), {code:'ENOENT'});
+  // Even with an approved target and a grant, the Business cannot promise a widget for exactly this host.
+  git(['add', descriptor.seedContract.adapter]); git(['commit', '-qm', 'Approve isolated adapter']);
+  const network = join(parent, 'network-called'), edge = join(parent, 'network.mjs');
+  await writeFile(edge, `import {writeFileSync} from 'node:fs'; globalThis.fetch = () => { writeFileSync(${JSON.stringify(network)}, 'called'); throw Error('Unexpected network request'); };\n`);
+  const credential = randomBytes(32).toString('hex');
+  for (const selection of [{RER_DEPLOY_CONTROL:control}, {}]) {
+   const denied = spawnSync(process.execPath, ['--import', edge, launcher, 'deploy', '--cwd', root, '--non-interactive', '--json'], {
+    cwd:parent, encoding:'utf8', timeout:30000, env:{...caller, ...selection, RER_BUSINESS_GRANT:'fixture-grant',
+     CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32), CLOUDFLARE_API_TOKEN:credential},
+   });
+   assert.ifError(denied.error);
+   const output = denied.stdout + denied.stderr;
+   assert.ok(!output.includes(credential), 'the refusal exposed the command credential');
+   assert.equal(denied.status, 4, denied.stderr);
+   const error = denied.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
+   assert.match(error.message, /turnstile\.widget can include additional domains/);
+   assert.match(error.message, /Managed hosting has no widget operation/);
+   assert.equal(error.nextSteps, undefined);
+   assert.doesNotMatch(output, /operator-trusted/);
+  }
+  await assert.rejects(stat(network), {code:'ENOENT'});
   await assert.rejects(stat(marker), {code:'ENOENT'});
   await rm(join(root, '.git'), {recursive:true, force:true});
   for (const file of ['deploy.json', 'rer-setup.json']) await rm(join(root, file));

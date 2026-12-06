@@ -10,7 +10,7 @@ import { readDeployDeclaration } from './deploy-declaration.mjs';
 import { deployGuide, deployPermissions } from './deploy-needs.mjs';
 import { refuse } from './errors.mjs';
 import { committedSourceSize, maxSource } from './isolated-build-source.mjs';
-import { isolationBlocker } from './isolated-deploy-controller-authority.mjs';
+import { checkIsolatedTurnstile, isolationBlocker } from './isolated-deploy-controller-authority.mjs';
 import { rerInvocation } from './shared.mjs';
 import { runningVersion } from './version.mjs';
 
@@ -153,7 +153,7 @@ async function inspect(root, environment) {
  // With outbound mail off (MAIL_PROVIDER=none), the mail provider's sender and keys are not asked for.
  const mailInput = name => /^MAIL_|^(?:SENDGRID|RESEND|MAILGUN|POSTMARK)_/.test(name);
  const inputs = operatorInputs({declaration, setup, claim, operations, owner}).filter(([name]) => !mailOff || !mailInput(name));
- return {target, inputs, mailOff, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
+ return {target, inputs, mailOff, turnstile:declaration.turnstile, guide:deployGuide(declaration), blocker, ownerName:await ownerNameKey(root).catch(() => 'displayName')};
 }
 
 // Whether this run already belongs to someone else's choice of isolated deploy: a Business grant (rer business run,
@@ -168,6 +168,7 @@ export async function controlRequired(argv, options) {
  const {root, checkout, deploy, envFile, dryRun, environment} = await context(argv, options).catch(() => ({}));
  const trustedOffered = checkout && !callerBound(options);
  const plan = !options.site && root ? await inspect(root, environment).catch(() => undefined) : undefined;
+ if (!options.remove) checkIsolatedTurnstile(plan?.turnstile);
  if (!plan) {
   const trusted = trustedOffered && deploy('RER_DEPLOY_TRUST=operator-trusted', [...(envFile ? ['--env-file', sh(envFile)] : []), ...(dryRun ? ['--dry-run'] : [])]);
   const anchor = options.site ? '#isolated-static-site-deployment' : '#isolated-worker-deployment';
