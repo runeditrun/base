@@ -12,7 +12,7 @@ const image = 'docker.io/library/node:22.20.0-bookworm-slim@sha256:b21fe589dfbe5
 const flags = ['--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private',
  '--cgroupns=private','--pids-limit=256','--cpus=2','--log-driver=none'];
 const notIsolable = message => Object.assign(new Error(message), {trustedAlternative:true});
-const noDocker = message => Object.assign(new Error(message), {trustedAlternative:true, dockerUnavailable:true});
+const noDocker = (message = 'Isolated deployment requires a running local Docker Engine.') => Object.assign(new Error(message), {trustedAlternative:true, dockerUnavailable:true});
 const fileBytes = (files,path) => Buffer.from(files.find(file => file.path === path)?.data ?? '', 'base64');
 
 async function dockerClient() {
@@ -23,11 +23,17 @@ async function dockerClient() {
   if (!(await stat(socket).catch(() => null))?.isSocket()) continue;
   const env = {PATH:'/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin', HOME:'/nonexistent', DOCKER_CONFIG:'/nonexistent', DOCKER_HOST:'unix://' + socket};
   const run = (args,options={}) => docker(args,env,options);
-  const security = JSON.parse(await run(['info','--format','{{json .SecurityOptions}}']));
+  let info;
+  try { info = await run(['info','--format','{{json .SecurityOptions}}']); }
+  catch (cause) {
+   if (!Object.hasOwn(cause, 'exitCode')) throw cause;
+   throw Object.assign(noDocker(), {cause});
+  }
+  const security = JSON.parse(info);
   if (!security.includes('name=seccomp,profile=builtin')) throw new Error('Isolated builds require Docker’s built-in seccomp policy.');
   return run;
  }
- throw noDocker('Isolated deployment requires a running local Docker Engine.');
+ throw noDocker();
 }
 
 function docker(args,env,{input,signal,limit=4096,timeout=60_000}={}) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.209
+
+- When Docker leaves its local socket behind after the engine stops, isolated deploy tells you to start Docker Engine and rerun the command. It offers the operator-trusted command wherever the existing deploy rules allow it.
+
 ## 0.2.208
 
 - A repository's own GitHub Actions workflow deploys its own commit in operator-trusted mode again, without a control folder: a `push`, `workflow_dispatch`, `schedule` or `release` run of a workflow file in that repository, in the repository checkout at `GITHUB_WORKSPACE` at `GITHUB_SHA`, for a project whose `OPERATIONS.json`, `package.json` and adapter that commit holds unchanged. Since 0.2.200 every seed's Run site and Run demo step (`pnpm exec rer deploy --site`, `--demo`) refused with exit 4. rer says on stderr that it took the trusted route. A Business grant, a caller-set `RER_DEPLOY_CONTROL`, an expected deploy, any caller-set `RER_DEPLOY_TRUST`, pull-request and comment events, and checkouts of another commit still decide as before.
