@@ -89,20 +89,25 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
   git(['init', '-q']); git(['add', '-A', '--', '.', ':(exclude).rer']); git(['commit', '-qm', 'fixture']);
   // A repository's own push workflow deploying the commit it runs at takes the trusted route (here it reaches the
-  // env-file check); a grant, an event running someone else's proposal or another commit still refuses.
+  // env-file check); a grant, an event running someone else's proposal, another commit, or a project folder in the
+  // workspace that the commit does not hold (someone else's release downloaded there) still refuses.
   const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {encoding:'utf8'}).trim();
   const ownWorkflow = {GITHUB_ACTIONS:'true', GITHUB_EVENT_NAME:'push', GITHUB_REPOSITORY:'example/seed', GITHUB_SHA:head,
    GITHUB_WORKFLOW_SHA:head, GITHUB_WORKFLOW_REF:'example/seed/.github/workflows/run-site.yml@refs/heads/main', GITHUB_WORKSPACE:root};
-  const ci = extra => spawnSync(process.execPath, ['--', launcher, 'deploy', '--env-file', envFile, '--cwd', basename(root), '--dry-run', '--json'],
+  const ci = (extra, cwd = basename(root)) => spawnSync(process.execPath, ['--', launcher, 'deploy', '--env-file', envFile, '--cwd', cwd, '--dry-run', '--json'],
    {cwd:parent, env:{...caller, ...ownWorkflow, ...extra}, encoding:'utf8', timeout:15000});
   const ownRun = ci({});
   assert.equal(ownRun.status, 2, ownRun.stderr);
   assert.match(ownRun.stderr, /Operator-trusted deploy: example\/seed's own GitHub Actions workflow/);
-  for (const extra of [{RER_BUSINESS_GRANT:'grant-fixture'}, {GITHUB_EVENT_NAME:'pull_request_target'}, {GITHUB_SHA:'0'.repeat(40)}]) {
-   const refused = ci(extra);
+  const downloaded = join(root, 'release');
+  await mkdir(downloaded);
+  for (const file of ['OPERATIONS.json', 'package.json']) await cp(join(root, file), join(downloaded, file));
+  for (const [extra, cwd] of [[{RER_BUSINESS_GRANT:'grant-fixture'}], [{GITHUB_EVENT_NAME:'pull_request_target'}], [{GITHUB_SHA:'0'.repeat(40)}], [{}, downloaded]]) {
+   const refused = ci(extra, cwd);
    assert.equal(refused.status, 4, refused.stderr);
    assert.doesNotMatch(refused.stderr, /Operator-trusted deploy/);
   }
+  await rm(downloaded, {recursive:true});
   await rm(marker, {force:true});
   const refusal = (mode, extra = {}) => {
    const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:{...caller, ...extra},encoding:'utf8'});
@@ -129,6 +134,8 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   assert.deepEqual((await readFile(trusted.settings, 'utf8')).trim().split('\n').map(line => line.split('=')[0]).slice(0, trusted.inputs.length), trusted.inputs);
   assert.ok(trusted.inputs.includes('OWNER_EMAIL') && trusted.trusted.every(line => line.startsWith('RER_DEPLOY_TRUST=operator-trusted ') && line.includes(`--env-file ${trusted.settings}`)));
   await writeFile(adapterFile, `${await readFile(adapterFile, 'utf8')}\n// deploy: ownerDeploy('deploy.json', lifecycle), hooks: { owner: { path: '/auth/bootstrap', returnTo: '/' } }\n`);
+  // The isolated build installs only from a pnpm v9 lockfile of exact public registry versions.
+  await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n\nimporters: {}\n\npackages: {}\n");
   const isolated = refusal([]);
   assert.equal(isolated.route, 'isolated', isolated.isolationUnavailable);
   bound();
@@ -163,7 +170,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   await assert.rejects(stat(network), {code:'ENOENT'});
   await assert.rejects(stat(marker), {code:'ENOENT'});
   await rm(join(root, '.git'), {recursive:true, force:true});
-  for (const file of ['deploy.json', 'rer-setup.json']) await rm(join(root, file));
+  for (const file of ['deploy.json', 'rer-setup.json', 'pnpm-lock.yaml']) await rm(join(root, file));
  } finally { await writeFile(adapterFile, original); }
 
  assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);

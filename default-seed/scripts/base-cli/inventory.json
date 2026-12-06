@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.208-dev.ge1d46b79",
+  "cliVersion": "0.2.208-dev.g5f3515a9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1411,7 +1411,7 @@
     },
     "cli/own-workflow-deploy.mjs": {
       "source": "cli/own-workflow-deploy.mjs",
-      "sha256": "cc994989dfe6a017761c575023162558d6e1fbd5545a9cb9b4a2e5686f6c3a83"
+      "sha256": "8c218845fecdfd37bd930fa5cd5591a2d000ccf0b412ed3e8471ea6f50b5e125"
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
