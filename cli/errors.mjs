@@ -1,6 +1,8 @@
 import { transferDiagnostic } from '../modules/portability/http-client.mjs';
 import { nativeFailure } from './portability-progress.mjs';
-import { basename, relative } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getSystemErrorMessage } from 'node:util';
 
 export class RerError extends Error {
@@ -11,15 +13,27 @@ export const missing = message => new RerError('missing_input', message, 3);
 export const refuse = message => new RerError('safety_refusal', message, 4);
 export const refuseLocalOperation = error => new RerError('safety_refusal', error.message, 4, { localOperation: error.localOperation });
 
-export async function lifecycleError(error, store) {
+// A newer launcher can run a checkout's pinned adapter in this process. That pin
+// approves its failures in its own copy of failures.mjs, a module instance this
+// launcher's copy cannot read, so the pin's own copy is asked as well.
+export async function approvedFailureFor(error, root) {
+ const { shared, onboardingURL } = await import('./shared.mjs');
+ const approved = (await shared('failures.mjs')).approvedFailure(error);
+ if (approved || !root) return approved;
+ let pinned;
+ try { pinned = pathToFileURL(createRequire(join(root, 'package.json')).resolve('@runeditrun/rer/failures')).href; }
+ catch { return undefined; } // No pinned package: nothing else approved it.
+ if (pinned === new URL('failures.mjs', onboardingURL).href) return undefined;
+ return (await import(pinned)).approvedFailure?.(error);
+}
+
+export async function lifecycleError(error, store, root) {
  let failure = error, classified = error instanceof RerError;
  if (!(error instanceof RerError)) {
   const transfer = transferDiagnostic(error);
   if (transfer) { classified = true; failure = new RerError('transfer_failed', transfer, 1, { cause: error }); }
   else {
-   const { shared } = await import('./shared.mjs');
-   const { approvedFailure } = await shared('failures.mjs');
-   const approved = approvedFailure(error), native = nativeFailure(error);
+   const approved = await approvedFailureFor(error, root), native = nativeFailure(error);
    classified = Boolean(approved);
    failure = new RerError(['owner_conflict', 'machine_busy'].includes(approved?.code) ? 'safety_refusal' : 'command_failed', approved?.message ?? `${store?.state?.step ?? 'Local lifecycle'} failed (${native.class}${native.code ? `, code ${native.code}` : ''}).`, approved?.exitCode ?? 1, { cause: error, childExitCode: approved?.childExitCode, signal: approved?.signal, ...(approved?.d1Import ? { d1Import: approved.d1Import } : {}) });
   }
