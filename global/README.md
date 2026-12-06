@@ -86,9 +86,13 @@ To run a seed you cloned and edited, use the current launcher from the checkout,
 not the rer version the checkout pins:
 
 ```sh
-cd run-barrow                 # your clone, with your changes
-npx -y @runeditrun/rer dev    # or rer dev, after installing rer below
+cd run-barrow                        # your clone, with your changes
+npx -y @runeditrun/rer@latest dev    # or rer dev, after installing rer below
 ```
+
+Keep `@latest` (or an exact version) in that command. Once the checkout's
+dependencies are installed, `npx -y @runeditrun/rer` without a version finds
+the checkout's own pinned copy first and runs that instead.
 
 The launcher still runs the checkout's own pinned rer, adapter, lockfile and
 Node, and adds what has been fixed since that pin: an exited build process that
@@ -102,7 +106,7 @@ Install `rer` with one of these commands:
 
 ```sh
 curl -fsSL https://runeditrun.com/install.sh | sh  # user install in ~/.local/share/rer, launcher ~/.local/bin/rer; no Node needed
-npx -y @runeditrun/rer cli install                # the same user install, with Node 22 or later on PATH
+npx -y @runeditrun/rer@latest cli install         # the same user install, with Node 22 or later on PATH
 npm install -g @runeditrun/rer                    # npm's own global layout, with Node 22 or later on PATH
 ```
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.206
+
+- The README's command for a changed clone names `@latest`: inside a checkout whose dependencies are installed, `npx` without a version runs the checkout's own pinned rer. The `cli install` line names `@latest` for the same reason, so run inside a checkout it installs the current launcher, not the pin.
+
 ## 0.2.205
 
 - `rer dev` and setup no longer refuse a checkout because a browser or another program that only started there has a listening port. A listener in the checkout still blocks when its command line runs something in the checkout, as does any process holding the checkout's local state or its saved port. The launcher applies this to checkouts that pin rer 0.2.150 through 0.2.204.
