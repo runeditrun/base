@@ -1,10 +1,8 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-let pinnedGroup;
-export function initialize(directory) {
- pinnedGroup = pathToFileURL(join(directory, 'onboarding/owned-group.mjs')).href;
-}
+const directory = new URL(import.meta.url).searchParams.get('package');
+const pinnedGroup = pathToFileURL(join(directory, 'onboarding/owned-group.mjs')).href;
 
 export function resolve(specifier, context, nextResolve) {
  if (specifier === './owned-group.mjs' && new URL(specifier, context.parentURL).href === pinnedGroup) {
