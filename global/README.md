@@ -359,9 +359,24 @@ A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin
 
 ### Isolated Worker deployment
 
-For outside-authored code, run an installed copy of this launcher from a trusted directory. Pass the source checkout with `--cwd`. The launcher reads committed source, provisions the pinned Node 22.20.0 image and public npm tarballs, and runs pnpm 10.12.4, its dependency scripts and the project's deploy preparation inside a network-disabled Linux container. Docker Engine must be available over a local Unix socket. Keep both the launcher and the operator's state outside the source directory. The isolated deploy installs its own dependencies.
+`rer deploy` builds a checkout's code in an isolated container unless the operator chooses otherwise. Run in a checkout without that choice, a plain `rer deploy` (or `npx -y @runeditrun/rer@latest deploy`) refuses with exit 4 before it loads any project code. It builds nothing, uploads nothing, and prints the exact commands for that checkout. For Spool run from `~/run-spool`, the commands look like this:
 
-Set `RER_DEPLOY_CONTROL` to the absolute path of an operator-owned directory with mode 0700. Keep it for later updates and removal. Place the approved `deploy.json`, `rer-setup.json` and `target.json` there. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For example, an operator can deploy a survey application to a separate preview Worker.
+```sh
+(umask 077 && mkdir -p ~/.rer/deploy-control/spool-production && cp ~/run-spool/deploy.json ~/run-spool/rer-setup.json ~/.rer/deploy-control/spool-production/ && printf '%s\n' '{"project":"just-every/spool","environment":"production","worker":"spool-production","ownerPath":"/auth/bootstrap","limits":{"cpu_ms":30000}}' > ~/.rer/deploy-control/spool-production/target.json)
+RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --dry-run
+```
+
+The real message writes every path out in full. The first line copies the checkout's `deploy.json` and `rer-setup.json` into a private control folder outside it, which approves them, and writes `target.json`. `target.json` names the checkout's own project, the environment (production, or `--environment`), the Worker rer derives from them, the owner claim route (`/auth/bootstrap`) and the CPU limits from the checkout's `wrangler.jsonc` or `wrangler.json`. The second line reruns the same command with that folder. The same refusal also names the operator-trusted alternative for that checkout (see [Operator-trusted deployment](#operator-trusted-deployment)). With `--json`, the error event carries the same commands as `nextSteps` (`isolated`, `trusted`, `control`).
+
+Isolated deploy needs a launcher installed outside the source checkout: the `rer` that install.sh or `rer cli install` installed, or `npx -y @runeditrun/rer@latest`. It also needs Docker Engine on a local Unix socket. The launcher reads committed source and provisions the pinned Node 22.20.0 image and public npm tarballs. It then runs pnpm 10.12.4, the dependency scripts and the project's deploy preparation inside a network-disabled Linux container, and installs dependencies there itself. Keep the control folder for later updates and removal. It holds the deployment receipts.
+
+Some refusals come after the build. Each one names its next step:
+
+- The build declares a different owner route or Worker limits from `target.json`. The refusal names the values the build declared and the `target.json` edit that approves them.
+- The checkout cannot be built in isolation. Its committed source exceeds 96 MiB, its deploy hook needs credentials or uploads by itself, its owner bootstrap is not declarative, or it uses another pnpm. The refusal prints the operator-trusted command for that checkout.
+- Docker is not running. Start it and rerun, or use the operator-trusted command the refusal prints.
+
+The operator can also write the control folder by hand. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For example, an operator can deploy a survey application to a separate preview Worker.
 
 ```json
 {
@@ -427,7 +442,13 @@ For disconnected preparation, set `offlineDependencies: true` in the target. Pre
 
 ### Operator-trusted deployment
 
-For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it.
+For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it. Secret changes (`--set-secret`, `--unset-secret`, `--rotate-secret`) need this mode.
+
+```sh
+RER_DEPLOY_TRUST=operator-trusted rer deploy --cwd ~/run-spool --dry-run
+```
+
+When `RER_DEPLOY_CONTROL` is exported in the shell, unset it for that invocation (`env -u RER_DEPLOY_CONTROL RER_DEPLOY_TRUST=operator-trusted rer deploy …`). A set control folder always selects isolated deploy. The refusals in [Isolated Worker deployment](#isolated-worker-deployment) print this line with the checkout's own path.
 
 In explicitly trusted mode on a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain

@@ -11,6 +11,8 @@ import { socketFilter } from './isolated-build-seccomp.mjs';
 const image = 'docker.io/library/node:22.20.0-bookworm-slim@sha256:b21fe589dfbe5cc39365d0544b9be3f1f33f55f3c86c87a76ff65a02f8f5848e';
 const flags = ['--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private',
  '--cgroupns=private','--pids-limit=256','--cpus=2','--log-driver=none'];
+const notIsolable = message => Object.assign(new Error(message), {trustedAlternative:true});
+const noDocker = message => Object.assign(new Error(message), {trustedAlternative:true, dockerUnavailable:true});
 const fileBytes = (files,path) => Buffer.from(files.find(file => file.path === path)?.data ?? '', 'base64');
 
 async function dockerClient() {
@@ -25,7 +27,7 @@ async function dockerClient() {
   if (!security.includes('name=seccomp,profile=builtin')) throw new Error('Isolated builds require Docker’s built-in seccomp policy.');
   return run;
  }
- throw new Error('Isolated deployment requires a running local Docker Engine.');
+ throw noDocker('Isolated deployment requires a running local Docker Engine.');
 }
 
 function docker(args,env,{input,signal,limit=4096,timeout=60_000}={}) {
@@ -38,7 +40,7 @@ function docker(args,env,{input,signal,limit=4096,timeout=60_000}={}) {
    else child.kill('SIGKILL');
   });
   child.stdin.on('error',() => {});
-  child.once('error',error => reject(signal?.aborted ? signal.reason : new Error('Local Docker Engine unavailable.', {cause:error})));
+  child.once('error',error => reject(signal?.aborted ? signal.reason : Object.assign(noDocker('Local Docker Engine unavailable.'), {cause:error})));
   child.once('close',code => {
    if (size > limit) reject(new Error('Isolated build output exceeds the permitted size.'));
    else if (code !== 0) reject(Object.assign(new Error('Isolated container operation failed.'), {exitCode:code}));
@@ -57,7 +59,7 @@ export async function isolatedBuild({root,sourceSha,expectedSource,tarballCache,
  try { manifest = JSON.parse(fileBytes(source.files,'package.json')); }
  catch { throw new Error('The isolated build requires a committed package.json.'); }
  if (!/^pnpm@10\.12\.4(?:\+sha\d+\.[a-f0-9]+)?$/.test(manifest?.packageManager ?? ''))
-  throw new Error('Isolated builds currently require pnpm 10.12.4.');
+  throw notIsolable('Isolated builds currently require pnpm 10.12.4.');
  const lock = fileBytes(source.files,'pnpm-lock.yaml');
  if (inputs.site === true && (expectedSource?.sha !== sourceSha || expectedSource.tree !== source.tree ||
   expectedSource.lockSha256 !== createHash('sha256').update(lock).digest('hex'))) {
@@ -101,7 +103,7 @@ export async function isolatedBuild({root,sourceSha,expectedSource,tarballCache,
     45:'build the project', 46:'package the Worker artifact', 47:'apply the public prepare inputs',
     48:'return the prepared product', 49:'install its Linux socket isolation policy',
     50:'build the declared static run site', 51:'prepare a static run site without a runtime'};
-   if (error.exitCode === 44) throw new Error('The project hook could not prepare an isolated deployment. Use a public ownerDeploy preparation and a declarative owner bootstrap. Self-upload and hooks requiring credentials need an operator-trusted checkout.', {cause:error});
+   if (error.exitCode === 44) throw Object.assign(notIsolable('The project hook could not prepare an isolated deployment. Use a public ownerDeploy preparation and a declarative owner bootstrap. Self-upload and hooks requiring credentials need an operator-trusted checkout.'), {cause:error});
    const stage = stages[error.exitCode] ?? 'prepare the project';
    throw new Error('The isolated container could not ' + stage + '.', {cause:error});
   }

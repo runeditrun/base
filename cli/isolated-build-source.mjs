@@ -39,7 +39,8 @@ async function filesAtCommit(git, prefix, sha, signal, site) {
   if (!match) throw new Error('The isolated build requires regular committed source files.');
   const [,mode,id,length] = match;
   size += Number(length);
-  if (size > maxSource || Number(length) > 32 * MiB || records.length >= 20000) throw new Error('Committed build inputs exceed the isolated build limits.');
+  if (size > maxSource || Number(length) > 32 * MiB || records.length >= 20000)
+   throw Object.assign(new Error(`Committed build inputs exceed the isolated build limits (${maxSource / MiB} MiB in total, 32 MiB per file, 20,000 files).`), {trustedAlternative:true});
   records.push({path,mode,id});
   objects.set(id, Number(length));
  }

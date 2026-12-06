@@ -30,7 +30,7 @@ export function output(options) {
    else if (!['describe', 'check', 'dev', 'preview', 'setup'].includes(options.verb) || !ok) this.human(`${options.verb}: ${ok ? 'complete' : 'failed'} (exit ${exitCode})`);
   },
   error(error) {
-   if (structuredResult) this.event('error', { code: error.code, message: error.message, exitCode: error.exitCode, ...(!options.json && error.humanMessage ? { humanMessage: error.humanMessage } : {}), ...(error.availableDeployments ? { environment: error.environment, availableDeployments: error.availableDeployments } : {}), ...(error.siteDeploy ? {siteDeploy:error.siteDeploy} : {}), ...(error.step ? { step: error.step } : {}), ...(error.setupAttempt ? { setupAttempt: error.setupAttempt } : {}), ...(error.d1Import ? {d1Import:error.d1Import} : {}), ...(error.localOperation && process.env.RER_BOUNDED_OUTPUT === '1' ? { localOperation: error.localOperation } : {}) });
+   if (structuredResult) this.event('error', { code: error.code, message: error.message, exitCode: error.exitCode, ...(!options.json && error.humanMessage ? { humanMessage: error.humanMessage } : {}), ...(error.availableDeployments ? { environment: error.environment, availableDeployments: error.availableDeployments } : {}), ...(error.siteDeploy ? {siteDeploy:error.siteDeploy} : {}), ...(error.nextSteps ? {nextSteps:error.nextSteps} : {}), ...(error.step ? { step: error.step } : {}), ...(error.setupAttempt ? { setupAttempt: error.setupAttempt } : {}), ...(error.d1Import ? {d1Import:error.d1Import} : {}), ...(error.localOperation && process.env.RER_BOUNDED_OUTPUT === '1' ? { localOperation: error.localOperation } : {}) });
    else write(2, humanError(error) + '\n');
   },
  };

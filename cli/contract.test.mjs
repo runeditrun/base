@@ -77,12 +77,30 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const marker = join(parent, 'adapter-loaded');
  await writeFile(adapterFile, `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'loaded');\n` + original);
  try {
-  const caller = { ...env }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
+  const caller = { ...env, HOME: join(parent, 'operator') }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
+  await mkdir(caller.HOME);
+  // The reference declaration with the Worker's own workers.dev origin, as isolated owner bootstrap requires.
+  const declaration = JSON.parse(await readFile(join(base, 'default-seed/deploy.json'), 'utf8'));
+  delete declaration.publicOriginSetting;
+  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
+  await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
   for (const mode of [[], ['--site']]) {
    const isolated = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:caller,encoding:'utf8'});
    assert.equal(isolated.status, 4, isolated.stderr);
    await assert.rejects(stat(marker), {code:'ENOENT'});
+   if (mode.length) continue;
+   // The refusal's own commands make a control folder the isolated controller accepts, and rerun with it.
+   const {nextSteps} = isolated.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
+   const [prepare, rerun] = nextSteps.isolated;
+   execFileSync('sh', ['-c', prepare], {cwd:parent, env:caller});
+   const { protectedControl } = await import('./isolated-deploy-controller-authority.mjs');
+   const { approvedInstallation } = await import('./isolated-deploy-installation.mjs');
+   const { control } = await protectedControl(root, nextSteps.control);
+   assert.equal((await approvedInstallation(control, 'production')).target.worker, 'default-seed-reference-production');
+   assert.ok(rerun.startsWith(`RER_DEPLOY_CONTROL=${nextSteps.control} `) && rerun.includes(` deploy --cwd '${await realpath(root)}' --dry-run --json`), rerun);
+   await assert.rejects(stat(marker), {code:'ENOENT'});
   }
+  for (const file of ['deploy.json', 'rer-setup.json']) await rm(join(root, file));
  } finally { await writeFile(adapterFile, original); }
 
  assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);

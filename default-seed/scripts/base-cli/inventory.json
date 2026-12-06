@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.206-dev.gb95f9fec",
+  "cliVersion": "0.2.207-dev.ga2f08a82",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1255,7 +1255,7 @@
     },
     "cli/isolated-build-source.mjs": {
       "source": "cli/isolated-build-source.mjs",
-      "sha256": "3ce705831020dd83aef5cdc92542d60d02d70333a1ca2b31d62789998cee8d75"
+      "sha256": "0aef5b1bf864221c7e8891406a2f7d576e6de388c1f2bc3797526dee7ecf46fc"
     },
     "cli/isolated-build-tree.mjs": {
       "source": "cli/isolated-build-tree.mjs",
@@ -1263,11 +1263,11 @@
     },
     "cli/isolated-build.mjs": {
       "source": "cli/isolated-build.mjs",
-      "sha256": "d8f576a4a5fbdef49f37f674e18da3befba2089d35d43d3c5dfe5d159bf79ba0"
+      "sha256": "244d0f535ce9abe003867461333c1c67adbda8697f05086f3059f00f964faecc"
     },
     "cli/isolated-deploy-controller-authority.mjs": {
       "source": "cli/isolated-deploy-controller-authority.mjs",
-      "sha256": "37d05e4bb09566ffa0209c98339503bfb12c2204c30604c8b21ca25a5d0e56a2"
+      "sha256": "343a5b0bd8946340d3795ca96ee54df14d7cbe22a95fb3cb2e111a383e613fca"
     },
     "cli/isolated-deploy-controller-mail.mjs": {
       "source": "cli/isolated-deploy-controller-mail.mjs",
@@ -1275,15 +1275,19 @@
     },
     "cli/isolated-deploy-controller.mjs": {
       "source": "cli/isolated-deploy-controller.mjs",
-      "sha256": "b8f0ef0653d23ec9e2731ecd9a7c9aa7282f0573703f0eaec6588762f5ed80da"
+      "sha256": "d14978736185d22ecc0efe7933d55abc41cc85fc39565f83903eba7c9ebd3127"
     },
     "cli/isolated-deploy-installation.mjs": {
       "source": "cli/isolated-deploy-installation.mjs",
       "sha256": "7a39c06899510eaf2dc95e865b8d52653547a8a5316c20c1fcb02d0e1ca9b8d4"
     },
+    "cli/isolated-deploy-next-step.mjs": {
+      "source": "cli/isolated-deploy-next-step.mjs",
+      "sha256": "f4f018e800324617dd7c9d5a3005e06a9e7e15331c288d51b45c98c9d867bc57"
+    },
     "cli/isolated-deploy.mjs": {
       "source": "cli/isolated-deploy.mjs",
-      "sha256": "cbe18301e6d5f7c88d7b7284bf50606d07b2e348c7779e18e5859af6784a0aaa"
+      "sha256": "189b949ff2e255df5c70e10feb3ec9f7baa2830ab25e94913974aab5ae4b6f58"
     },
     "cli/isolated-hook-owner.mjs": {
       "source": "cli/isolated-hook-owner.mjs",
@@ -1403,7 +1407,7 @@
     },
     "cli/output.mjs": {
       "source": "cli/output.mjs",
-      "sha256": "2a2f1626b0854f62de4dcb85f90500ebb5c9f8be2f2bd869003d1f8498645628"
+      "sha256": "0d6fe139f14dfc4296c99bb487cc2fb12c67eca72e0b313d41ccb5df1e1d56de"
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { help, parse } from './parse.mjs';
 import { output } from './output.mjs';
 import { refuse, RerError } from './errors.mjs';
+import { controlRequired, trustedNextStep, unavailable } from './isolated-deploy-next-step.mjs';
 
 // Read only caller input at the public entry, before checkout bootstrap, tool
 // selection, adapter discovery or any project-controlled code. An expected-deploy
@@ -20,7 +21,7 @@ async function sourceDirectory(options) {
  let dir = requested;
  while (!(await lstat(join(dir, '.git')).catch(() => undefined))) {
   const parent = dirname(dir);
-  if (parent === dir) throw refuse('Isolated deploy requires a Git checkout with committed source.');
+  if (parent === dir) throw unavailable('Isolated deploy requires a Git checkout with committed source.');
   dir = parent;
  }
  return {checkout:dir, root:options.supplied.has('--cwd') ? requested : dir};
@@ -36,7 +37,7 @@ export async function isolatedDeploy(argv) {
    return 0;
   }
   if (options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey)
-   throw refuse('Isolated deploy cannot change secrets or reopen installation keys. Use the deploying checkout only if you trust its code and installed dependencies. For that invocation, unset RER_DEPLOY_CONTROL and set RER_DEPLOY_TRUST=operator-trusted.');
+   throw unavailable('Isolated deploy cannot change secrets or reopen installation keys.');
   const requireExpected = process.env.RER_DEPLOY_EXPECTED !== undefined;
   if (requireExpected && process.env.RER_DEPLOY_EXPECTED !== 'required')
    throw refuse('RER_DEPLOY_EXPECTED accepts only required. Unset it to deploy without an operator-approved expected build.');
@@ -45,9 +46,9 @@ export async function isolatedDeploy(argv) {
   if (process.env.RER_DEPLOY_TRUST && process.env.RER_DEPLOY_TRUST !== 'isolated')
    throw refuse('Choose one operator deploy trust level. Use RER_DEPLOY_CONTROL for isolated deploy and unset RER_DEPLOY_TRUST.');
   const control = process.env.RER_DEPLOY_CONTROL;
-  if (!control || !isAbsolute(control)) throw refuse('Isolated deploy requires RER_DEPLOY_CONTROL to name an absolute, operator-owned directory outside the source checkout. See the isolated deploy instructions.');
+  if (!control || !isAbsolute(control)) throw await controlRequired(argv, options);
   if (options.demo || options.platform === 'container' || options.putBack || options.versionOnly || options.forwarded.length)
-   throw refuse('Isolated deploy supports a static Site, an application Worker, their dry runs, and recorded application removal.');
+   throw unavailable('Isolated deploy supports a static Site, an application Worker, their dry runs, and recorded application removal.');
   if (options.remove && !options.yes) throw refuse('Use --remove --yes to remove the recorded installation.');
   const {root,checkout} = await sourceDirectory(options);
   const controller = await realpath(fileURLToPath(new URL('..', import.meta.url)));
@@ -86,7 +87,8 @@ export async function isolatedDeploy(argv) {
    process.removeListener('SIGTERM', interrupt); process.removeListener('SIGINT', interrupt);
   }
  } catch (cause) {
-  const error = cause instanceof RerError ? cause : refuse(cause.message);
+  let error = cause instanceof RerError ? cause : Object.assign(refuse(cause.message), {trustedAlternative:cause.trustedAlternative, dockerUnavailable:cause.dockerUnavailable});
+  if (error.trustedAlternative) error = await trustedNextStep(error, argv, options);
   out.error(error); out.result(false, error.exitCode); return error.exitCode;
  }
 }

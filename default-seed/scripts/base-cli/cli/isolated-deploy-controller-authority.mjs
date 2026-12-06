@@ -3,6 +3,7 @@ import { dirname, basename, isAbsolute, join, relative, resolve, sep } from 'nod
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { ownerStateTarget, ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 import { refuse } from './errors.mjs';
+import { unavailable } from './isolated-deploy-next-step.mjs';
 
 const contains = (root, path) => {
  const part = relative(root, path);
@@ -71,10 +72,10 @@ export async function targetAuthority(root, declaration, environment, claim) {
  if (target?.project !== declaration.project || target.environment !== environment || target.worker !== ownerWorkerName(declaration.project, environment))
   throw refuse('The operator-selected project, environment and Worker must match the approved deploy declaration.');
  if (declaration.workersDev === false || declaration.publicOriginSetting)
-  throw refuse('Isolated owner bootstrap requires the intended Worker’s own workers.dev origin.');
+  throw unavailable('Isolated owner bootstrap requires the intended Worker’s own workers.dev origin.');
  if (!claim?.tokenField || !claim.emailField || ![claim.tokenField, claim.emailField].every(key => declaration.secrets?.some(s => s.binding === key)))
   throw refuse('Declare the owner mailbox and setup token in the approved setup and deploy declarations.');
- if (claim.mode === 'idp') throw refuse('This isolated deploy supports a declarative setup-token owner bootstrap. Supply a compatible setup manifest.');
+ if (claim.mode === 'idp') throw unavailable('This isolated deploy supports a declarative setup-token owner bootstrap. Supply a compatible setup manifest.');
  if (target.mailOffSignIn !== undefined && target.mailOffSignIn !== 'rer signin') throw refuse('The supported declarative mail-off sign-in command is rer signin.');
  if (target.localOnlyKeys !== undefined && (!Array.isArray(target.localOnlyKeys) || !target.localOnlyKeys.every(key => /^[A-Z][A-Z0-9_]*$/.test(key)))) throw refuse('Declare local-only setting names as an array in target.json.');
  for (const item of declaration.secrets ?? []) {

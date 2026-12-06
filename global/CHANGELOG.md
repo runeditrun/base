@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.207
+
+- A plain `rer deploy` in a checkout, run without a deploy mode chosen, now prints the exact next commands for that checkout. One line makes the private control folder from the checkout's own `deploy.json` and `rer-setup.json` plus a `target.json` (project, environment, Worker, owner route and the checkout's Worker limits). The next line reruns the same command with `RER_DEPLOY_CONTROL`, and a last line gives the operator-trusted alternative. Isolation stays the default, and nothing is built, uploaded or approved until the operator runs them. With `--json`, the error event carries the same commands as `nextSteps`.
+- Isolated refusals that only operator-trusted mode can get past now print the exact trusted command for the checkout. These cover source over the isolated size limit, hooks that cannot prepare in isolation, secret changes and Docker not running. An owner-route or Worker-limits mismatch names the values the build declared and the `target.json` edit that approves them.
+
 ## 0.2.206
 
 - The README's command for a changed clone names `@latest`: inside a checkout whose dependencies are installed, `npx` without a version runs the checkout's own pinned rer. The `cli install` line names `@latest` for the same reason, so run inside a checkout it installs the current launcher, not the pin.

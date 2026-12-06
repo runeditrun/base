@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { MAX_ARTIFACT, validateArtifact } from '../modules/deploy-kit/artifact.mjs';
 import { validateMigrations } from '../modules/deploy-kit/migrations.mjs';
@@ -15,12 +16,19 @@ import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { deployDependencyInputs } from './deploy-signin-inputs.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { refuse } from './errors.mjs';
+import { unavailable } from './isolated-deploy-next-step.mjs';
 import { shared } from './shared.mjs';
 
-function verifyProduct(product, {declaration, sourceProject, project, worker, environment, mailProvider, source, owner, limits, expected}) {
+const canonicalRoute = /^\/(?:[A-Za-z0-9_~-]+(?:\/[A-Za-z0-9_~-]+)*)?$/;
+
+function verifyProduct(product, {declaration, sourceProject, project, worker, environment, mailProvider, source, owner, limits, expected, control}) {
  const sourceDeclaration = {...declaration,project:sourceProject};
  if (!isDeepStrictEqual(product?.declaration, sourceDeclaration)) throw refuse('The prepared deployment declaration differs from the operator-approved deploy.json. Review the declaration and its binding mappings before uploading.');
- if (!isDeepStrictEqual(product.owner, owner)) throw refuse('The prepared owner bootstrap differs from the operator-approved claim path or return destination.');
+ if (!isDeepStrictEqual(product.owner, owner)) {
+  const built = product.owner, approve = [built?.path, built?.returnTo].every(value => typeof value === 'string' && canonicalRoute.test(value));
+  throw refuse('The prepared owner bootstrap differs from the operator-approved claim path or return destination.' + (approve
+   ? ` This checkout claims its owner at ${built.path} and returns to ${built.returnTo}. To approve that, set "ownerPath": "${built.path}" and "returnTo": "${built.returnTo}" in ${join(control, 'target.json')} and rerun.` : ''));
+ }
  const alias = declaration.secrets?.some(item => item.binding === 'MAIL_PROVIDER');
  if (product.mailProvider !== (alias ? mailProvider : undefined)) throw refuse('The prepared provider mapping differs from the selected or inherited Worker mail provider.');
  validateArtifact(product.artifact);
@@ -30,7 +38,10 @@ function verifyProduct(product, {declaration, sourceProject, project, worker, en
  const resources = ownerResources({project,worker,environment},declaration,product.artifact.migrations);
  for (const database of resources.d1) validateMigrations(database.migrations);
  if (product.artifact.source.sha !== source?.sha || product.artifact.source.tree !== source?.tree) throw refuse('The prepared artifact does not identify the intended committed source and tree.');
- if (!isDeepStrictEqual(product.artifact.limits, limits)) throw refuse('The prepared Worker limits differ from the limits approved in target.json.');
+ if (!isDeepStrictEqual(product.artifact.limits, limits)) {
+  const built = product.artifact.limits;
+  throw refuse(`The prepared Worker limits differ from the limits approved in target.json. To approve this checkout's limits, ${built === undefined ? 'remove "limits" from' : `set "limits": ${JSON.stringify(built)} in`} ${join(control, 'target.json')} and rerun.`);
+ }
  if (expected) checkExpectedProduct(product, expected);
  return product.artifact;
 }
@@ -69,7 +80,7 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
  if (!options.remove) {
   const dependencies = setupManifest.dependencies ?? [];
   const inputs = await deployDependencyInputs(project,answerInput,declaration,env);
-  if (dependencies.some(item => !item.optional || inputs[item.address])) throw refuse('This isolated controller supports declarative owner bootstrap without dependency link credentials. Resolve the required dependency before deploying.');
+  if (dependencies.some(item => !item.optional || inputs[item.address])) throw unavailable('This isolated controller supports declarative owner bootstrap without dependency link credentials. Resolve the required dependency before deploying.');
   if (declaration.turnstile && process.env.RER_BUSINESS_GRANT) throw refuse('Isolated deploy requires an operator-authorized Cloudflare Turnstile configuration. Business delegation is unavailable here.');
  }
  const {mailProvider,origin,checkMail} = await resolveTargetMail({target,declaration,env,options,signal,recordedOrigin});
@@ -81,7 +92,7 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
   if (expected) checkExpectedPublicFiles(expected, publicFiles);
   const product = await prepare({project:target.project,worker:target.worker,environment,mailProvider,publicFiles});
   signal?.throwIfAborted();
-  prepared.artifact = verifyProduct(product,{...target,declaration,mailProvider,source,expected});
+  prepared.artifact = verifyProduct(product,{...target,declaration,mailProvider,source,expected,control});
  }
  adapter.deploy = ownerDeploy('deploy.json', adapter, {acquireBusinessSender:false,prepared});
  try {
