@@ -26,7 +26,7 @@ async function value(flag, text) {
 /** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json,
  * --wait, --publish, --timeout SECONDS and --interval SECONDS steer rer itself; --args JSON adds a whole arguments object, and
  * --args-file PATH (or - for stdin) reads that object from an owner-only file so its values never sit on a command line. */
-export async function parseArguments(args) {
+export async function parseArguments(args, { sender = false } = {}) {
  const control = {}, named = {}, words = [];
  for (let index = 0; index < args.length; index++) {
   const token = args[index];
@@ -37,6 +37,12 @@ export async function parseArguments(args) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(flag)) throw new Usage(`Unknown flag ${token.slice(0, 40)}.${kebab(written)}`);
   if (booleans.has(flag)) { control[flag] = true; continue; }
   const text = inline ?? args[++index];
+  if (sender && flag === 'env-file') {
+   if (!text || (inline === undefined && text.startsWith('--'))) throw new Usage('--env-file requires a private file path.');
+   if (control.envFile !== undefined) throw new Usage('Repeated flag --env-file.');
+   control.envFile = text;
+   continue;
+  }
   if (flag === 'args-file') {
    if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage('A value is required for --args-file: a file path, or - for stdin.');
    if (Object.hasOwn(control, 'argsFile')) throw new Usage('Repeated flag --args-file.');

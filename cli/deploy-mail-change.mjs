@@ -31,7 +31,7 @@ export function mailOnLater({ relay, own } = {}, environment = 'production', exp
  const lines = [];
  if (relay) {
   if (!explicitOff) lines.push(`from a computer connected to the Business, run ${deploy} with no MAIL_ settings to request a relay sender.`);
-  lines.push(`for Run Edit Run's owner-only relay, put the answer from \`${rerInvocation()} business call mail.sender\` in an owned 0600 env file, run ${deploy} --env-file FILE --set-secret ${RELAY.join(',')}, then delete the file.`);
+  lines.push(`for Run Edit Run's owner-only relay, run \`${rerInvocation()} business call mail.sender --tool NAME --address URL --env-file FILE\`, then ${deploy} --env-file FILE --set-secret NAMES using the returned set_secret list.`);
  }
  if (own?.length > 1) lines.push(`for your own provider, put ${own.join(', ')} in an owned 0600 env file and run ${deploy} --env-file FILE --set-secret ${own.join(',')}.`);
  if (!lines.length) lines.push(`deploy again with this seed's mail inputs (MAIL_PROVIDER, its sender and its key) in the environment or --env-file.`);
@@ -49,7 +49,7 @@ export function checkMailSecretChange(declaration, named, env, again) {
  const provider = named.includes('MAIL_PROVIDER') ? value('MAIL_PROVIDER').trim() : undefined;
  // The relay URL is only ever set with the relay selected: beside another provider's key it would hand a later connected
  // deploy all four relay names, and that deploy would replace the key with a relay sender.
- if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the values \`${rerInvocation()} business call mail.sender\` gave. Nothing was changed.`);
+ if (named.includes('MAIL_RELAY_URL') && provider !== 'rer') throw refuse(`MAIL_RELAY_URL is set only together with MAIL_PROVIDER=rer and the relay's MAIL_FROM and MAIL_API_KEY: ${full([...named, 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'])} with the private values installed by \`${rerInvocation()} business call mail.sender --tool NAME --address URL --env-file FILE\`. Nothing was changed.`);
  if (provider === undefined) return;
  if (provider === 'none') {
   const sending = named.filter(name => SENDING.includes(name));
@@ -61,7 +61,7 @@ export function checkMailSecretChange(declaration, named, env, again) {
   needed = ['MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].filter(name => item(name) && !named.includes(name));
   if (!needed.length) {
    try { validateRerConfig({ relayUrl: value('MAIL_RELAY_URL') }); }
-   catch { throw refuse(`MAIL_RELAY_URL must be the https relay URL that \`${rerInvocation()} business call mail.sender\` gave, exactly as given. Nothing was changed.`); }
+   catch { throw refuse(`MAIL_RELAY_URL must be the https relay URL installed by \`${rerInvocation()} business call mail.sender --tool NAME --address URL --env-file FILE\`. Nothing was changed.`); }
   }
  } else if (['sendgrid', 'resend'].includes(provider)) {
   if (item('MAIL_FROM') && !named.includes('MAIL_FROM') && !realSender(declaration.vars?.MAIL_FROM)) needed.push('MAIL_FROM');

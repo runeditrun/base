@@ -3,6 +3,7 @@ import { mcpClient } from './questions.mjs';
 import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
+import { senderCommand } from './mail-sender-call.mjs';
 import { withReplyKind } from './tool-list.mjs';
 
 const protocolVersion = '2025-11-25';
@@ -26,6 +27,7 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
   if (id === undefined || id === null) return; // A notification needs no answer.
   try {
    if (method === 'ping') return send({ id, result: {} });
+   if (method === 'tools/call' && params?.name === 'mail.sender') return fail(id, -32602, `This sender requires a private destination. Run ${senderCommand()}.`);
    const upstream = await connection();
    if (method === 'initialize') {
     const { capabilities, instructions } = upstream.initialized;

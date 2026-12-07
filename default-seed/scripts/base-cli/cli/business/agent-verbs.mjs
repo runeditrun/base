@@ -9,6 +9,7 @@ import { plain, refusalText, clean } from './agent-output.mjs';
 import { waitFor, failedState, stateName, exitStillWaiting } from './agent-wait.mjs';
 import { agentUsage } from './agent-help.mjs';
 import { refusalData, toolRefusal, serverSaid } from './refusal.mjs';
+import { issueSender, senderCommand, SenderCallError } from './mail-sender-call.mjs';
 import { fetchTools, withReplyKind } from './tool-list.mjs';
 
 export const exitNotBuilt = 3;
@@ -81,6 +82,10 @@ async function work(row, parsed, session, out) {
  for (const flag of ['wait', 'publish']) {
   if (control[flag] && !(row.wait && (flag === 'wait' || row.tool.startsWith('change.')))) throw new Usage(`${row.name} does not take --${flag}.`);
  }
+ if (row.tool === 'mail.sender') {
+  out.result(row.tool, await issueSender(session, args, control.envFile));
+  return;
+ }
  const say = line => out.line(line);
  out.result(row.tool, row.wait ? await waiters[row.wait](row, args, control, session, say) : await invoke(session, row.tool, args));
 }
@@ -114,7 +119,13 @@ export async function agentCommand(argv) {
   if (!row) return usage(`Unknown command: ${rerInvocation()} business ${first}${second ? ` ${clean(second, 40)}` : ''}.`);
  }
  let parsed;
- try { parsed = await parseArguments(tail); } catch (error) { if (error instanceof Usage) return usage(error.message); throw error; }
+ try { parsed = await parseArguments(tail, { sender: row.tool === 'mail.sender' }); } catch (error) { if (error instanceof Usage) return usage(error.message); throw error; }
+ if (row.tool === 'mail.sender' && !parsed.control.envFile) {
+  const message = `A private --env-file is required before issuing a sender. Run ${senderCommand()}.`;
+  if (parsed.control.json) process.stdout.write(JSON.stringify({ status: 'refused', message }) + '\n');
+  process.stderr.write(message + '\n');
+  return 2;
+ }
  const out = output(parsed.control.json);
  let state;
  try {
@@ -126,6 +137,12 @@ export async function agentCommand(argv) {
   return 0;
  } catch (error) {
   if (error instanceof Usage) return usage(error.message);
+  if (row.tool === 'mail.sender') {
+   const message = error instanceof SenderCallError ? error.message : 'Could not connect to Business to request a sender. Check this computer’s pairing and connection.';
+   if (parsed.control.json) process.stdout.write(JSON.stringify({ status: 'failed', message }) + '\n');
+   process.stderr.write(message + '\n');
+   return error.exitCode ?? 1;
+  }
   if (error instanceof Refused) {
    const text = refusalText(error.data, ownerLink(state));
    if (parsed.control.json) process.stdout.write(redact(JSON.stringify(error.data ?? {})) + '\n');

@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
+import { main } from './main.mjs';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { createMailSender, createOwnerRelaySender, MailValidationError } from '../modules/mail/index.mjs';
@@ -95,8 +96,6 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(held().MAIL_PROVIDER, 'none');
  assert.equal(door.calls.length, 0);
  assert.deepEqual(schedules(), crons.toSorted());
- // The mail-off notice names the one secret change that switches to the relay.
- assert.ok(off.text.includes('--set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY'), off.text);
 
  // The uploaded build can declare its schedule without a source declaration.
  const built = join(f.root, 'dist/server/wrangler.json');
@@ -220,11 +219,19 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.deepEqual(held(), offHeld);
  assert.equal((await change('provider.env', { MAIL_PROVIDER: 'rer' }, 'MAIL_PROVIDER')).code, 3, 'a relay without its URL and key is refused');
  assert.deepEqual(held(), offHeld);
- const manualOn = await change('relay.env', answer, relayNames);
- assert.equal(manualOn.code, 0, manualOn.text);
+ // Follow the managed handoff with its actual receipt, including the optional relay bindings.
+ output.length = 0;
+ const envFile = join(f.root, 'relay.env'), nextKey = keyFor(issued() + 1);
+ const setupCode = await main(['business', 'call', 'mail.sender', '--tool', 'fixture', '--address', address, '--env-file', envFile, '--json']);
+ assert.equal(setupCode, 0);
+ assert.ok(!output.join('').includes(nextKey));
+ const receipt = JSON.parse(output.join(''));
+ const manualOn = await deploy('--env-file', envFile, '--set-secret', receipt.set_secret);
+ assert.equal(manualOn.code, 0);
  assert.equal(held().MAIL_PROVIDER, 'rer');
- assert.equal(held().MAIL_API_KEY, manual);
- assert.ok(!manualOn.text.includes(manual));
+ assert.ok(held().MAIL_API_KEY === nextKey);
+ assert.equal(held().TEXT_RELAY_URL, origin + '/api/managed-mail/text');
+ assert.ok(!manualOn.text.includes(nextKey));
  // The seed's own provider is the same kind of change.
  assert.equal((await change('own.env', { MAIL_PROVIDER: 'resend', MAIL_FROM: productionSender, MAIL_API_KEY: 'r'.repeat(43) }, 'MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY')).code, 0);
  assert.equal(held().MAIL_PROVIDER, 'resend');
