@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.210-dev.g6f8aa369",
+  "cliVersion": "0.2.210-dev.g104f03c3",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3391,7 +3391,7 @@
     },
     "modules/deploy-kit/d1-import.mjs": {
       "source": "modules/deploy-kit/d1-import.mjs",
-      "sha256": "4eeef85c3b156d3c1faba6b9c81ae374d381f85a122cdeb01bfda167790fe357"
+      "sha256": "8cdcda3e87897d427655580cae13229f3aa58acfa7125d160c6d5bed2505ce4b"
     },
     "modules/deploy-kit/declaration.mjs": {
       "source": "modules/deploy-kit/declaration.mjs",
@@ -3471,7 +3471,7 @@
     },
     "modules/deploy-kit/migration-batches.mjs": {
       "source": "modules/deploy-kit/migration-batches.mjs",
-      "sha256": "3c980276a14197839f3bdffa636baffd8b2e38d970539660172415916d2d98a9"
+      "sha256": "6928b784d468ea3ca287dbb4e33e0bc6b4570f5d938de653365d01b058e4f474"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",

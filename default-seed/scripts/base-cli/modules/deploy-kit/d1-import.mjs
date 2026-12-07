@@ -58,7 +58,7 @@ export async function importD1({ envelope, upload, redact = String }, id, sql) {
     if (!(response?.success === true && response.type === 'import' && response.status !== 'error' && (!Object.hasOwn(response, 'errors') || Array.isArray(response.errors) && !response.errors.length))) {
       const failure = fail('d1-import-failed');
       // D1's own answer that this import failed: it rolled the whole file back (importRolledBack).
-      if (response?.success === true && response.type === 'import' && response.status === 'error') failure.importRolledBack = true;
+      if (typeof response?.success === 'boolean' && response.type === 'import' && response.status === 'error') failure.importRolledBack = true;
       // Only a poll that follows an active import can mean it finished; the caller
       // that knows the migration decides from the D1 ledger, never from this answer.
       if (step === 'poll' && response?.success === false && response.error === NOT_IMPORTING && !response.errors?.length) failure.importNotActive = true;
