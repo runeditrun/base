@@ -28,11 +28,14 @@ const lifetime = await identity({
   onPhase: phase => process.send({ phase })
 });
 process.send({ ready: { ...lifetime.info, marker, pgid: process.pid } });
-process.on('message', message => {
+process.on('message', async message => {
   if (started || stopping || !message.command) return;
   started = true;
+  const relay = message.deployLease ? (await import('../../cli/renewal-relay.mjs')).relayDeployLease : undefined;
+  if (stopping) return;
   const child = spawn('/usr/bin/nice', ['-n', String(message.nice), ...message.command],
-    { cwd: message.cwd, env: { ...process.env, RER_JOB_MEMBERSHIP: message.membership }, stdio: ['inherit', 'inherit', message.directStderr ? 4 : 'inherit'] });
+    { cwd: message.cwd, env: { ...process.env, RER_JOB_MEMBERSHIP: message.membership }, stdio: ['inherit', 'inherit', message.directStderr ? 4 : 'inherit', ...(relay ? ['ipc'] : [])] });
+  if (relay) relay(child);
   commandEnded = new Promise(resolve => { child.once('exit', resolve); child.once('error', resolve); });
   child.once('error', error => process.send?.({ done: { code: 127, error: error.message } }));
   child.once('exit', (code, signal) => {

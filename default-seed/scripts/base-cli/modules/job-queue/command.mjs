@@ -54,7 +54,7 @@ export async function execute(command, job, config, adopt, signal, onStarted, op
       else if (!ended()) {
         await onStarted?.(job);
         if (signal.aborted) abort();
-        else if (!ended()) child.send({ command, cwd: job.repository, nice: config.nice, directStderr: direct,
+        else if (!ended()) child.send({ command, cwd: job.repository, nice: config.nice, directStderr: direct, deployLease:options.deployLease,
           membership: JSON.stringify({ directory: config.directory, id: job.id, token: job.membership }) });
       }
       outcome = await done;

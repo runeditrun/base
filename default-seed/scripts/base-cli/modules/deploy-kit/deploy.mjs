@@ -81,17 +81,17 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
       apply:!unchanged,upgrade:true,locked,
       onApplying: (name, index, total) => { detail = `${item.name}: migration ${index} of ${total} (${name})`; },
       onReadback: () => { detail = `${item.name}: verifying migration history`; },
-      stopBefore: renewal?.due, onApplied: renewal?.applied,
+      renewalDue: renewal?.due, onApplied: renewal?.applied,
+      checkpoint: count => renewal.refresh({stage:'migrations',confirmed:confirmed + count,total}),
     }).catch(error => {
-      if (error.credentialRenewal) error.credentialRenewal = {stage:'migrations',confirmed:confirmed + error.credentialRenewal.confirmed,total};
-      else error.resource ??= `d1:${item.name}`;
+      error.resource ??= `d1:${item.name}`;
       throw error;
     });
     // Every migration of this database is applied: its own readback (or an unchanged ledger) confirmed it.
     confirmed += item.migrations.length;
     migrations.push({binding:item.binding,...result});
   }
-  if (renewal?.due()) throw Object.assign(new Error('credential-renewal'),{credentialRenewal:{stage:'publish',confirmed,total}});
+  if (renewal?.due()) await renewal.refresh({stage:'publish',confirmed,total});
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');

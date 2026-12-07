@@ -48,7 +48,7 @@ function verifyProduct(product, {declaration, sourceProject, project, worker, en
 
 const supported = new Set(['--cwd','--environment','--platform','--dry-run','--non-interactive','--owner-name','--answers','--env-file','--remove','--yes','--json']);
 
-export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,prepare,signal,requireExpected=false}) {
+export async function isolatedOwnerDeploy({root,controlRoot,source,currentSource,options,out,prepare,signal,requireExpected=false}) {
  const {control,source:checkout} = await protectedControl(root, controlRoot);
  const environment = options.environment ?? 'production';
  if ([...(options.supplied ?? [])].some(flag => !supported.has(flag)) || options.forwarded?.length || options.platform && options.platform !== 'workers' || options.remove && (!options.yes || options.dryRun))
@@ -86,7 +86,7 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
  const {mailProvider,origin,checkMail} = await resolveTargetMail({target,declaration,env,options,signal,recordedOrigin});
  // Resolve the display name through the standard local choices without implicitly opening a paired Business.
  const ownerInput = options.remove ? undefined : await deployOwnerInput({...project, options:{...options,dryRun:true}, signal, declaration, store, answerInput, env});
- const prepared = {...target, root:control, declaration, origin, env, ownerInput, checkMail};
+ const prepared = {...target, root:control, currentSource, declaration, origin, env, ownerInput, checkMail};
  if (!options.remove) {
   const publicFiles = await installationPublicFiles({checkout, control, envFile, answerFiles:answerInput?.files});
   if (expected) checkExpectedPublicFiles(expected, publicFiles);

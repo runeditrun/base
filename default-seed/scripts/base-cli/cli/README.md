@@ -1069,22 +1069,20 @@ a command at that expiry and reports that the credential expired, with
 obtain a new credential; the command's own behavior determines how work resumes.
 The old credential is not extended or renewed.
 
-One command continues by itself: a plain `rer deploy` (by name or the pinned
-`npx` form) under a Cloudflare grant. Its deploy, when rer's own controller runs
-it without a custom deploy hook, pauses at a safe point once it has confirmed at
-least one D1 migration and less than five minutes of the credential remain:
-before the next migration's claim, or after the last one and before publishing.
-It records its ledger-confirmed progress in a private folder only the wrapper
-gave it and exits 75. The wrapper then requires that record, an actual
-near-expiry, more confirmed migrations than any earlier pause, a confirmed
-revocation or expiry of the old credential and no interruption. It exchanges a
-fresh credential under the same grant through the same route, requires the same
-Cloudflare account, and runs the same command again; that deploy refuses to touch
-another account, Worker or commit. The Business can refuse that exchange (for
-example a stopped grant): the wrapper prints the refusal and exits 1, and the
-deploy continues from its confirmed migrations when run again. Any other
-command, a deploy that does not pause this way, and a deploy stopped at the
-expiry itself are never run again.
+A managed Workers deploy can span several credentials under one grant. Run
+`rer business run --grant G -- rer deploy` with the intended deploy arguments.
+Use the same installed rer for both commands. The equivalent pinned npx form
+also works when it resolves directly to that same launcher.
+
+After D1 confirms new migration work, the deploy can pause between migrations
+or before publishing if the credential has five minutes or less left. It holds
+the installation lock, the built artifact and the selected target in memory.
+The wrapper checks ledger progress and the server deadline, confirms revocation
+or expiry, and requests a fresh credential for the same grant and account. The
+same deploy process continues at the checkpoint. A build or custom hook that
+calls the owner controller runs once. A stopped grant, ambiguous cleanup,
+changed source, lost exchange response or deployment error ends the operation.
+An arbitrary command keeps its original expiry.
 Child exit codes and Unix terminating signals are preserved. At expiry the wrapper
 sends SIGTERM: shell status 143 holds only for a command that exits on SIGTERM.
 A process still running after the existing three-second grace is killed with
