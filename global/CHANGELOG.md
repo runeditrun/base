@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.210
+
+- Every seed whose Worker passes through `withDemo` answers Run Edit Run’s owner-claim-status read once its deploy carries the Business trust (`RER_OWNER_CLAIM_*`). It does this without seed code and without an import door, and answers 404 without the trust. A seed’s own door, from `foundation/runtime/owner-claim-status.ts`, keeps the path. A seed that answers 503 on the path answers for itself.
+- A newer rer launcher shows the pinned rer adapter’s own approved failure message, including the cause and the command to resume setup.
+- Setup accepts an offered hosted mail provider and uses `development` locally. The hosted choice goes in the private settings file supplied to `rer deploy --env-file`.
+
 ## 0.2.209
 
 - When Docker leaves its local socket behind after the engine stops, isolated deploy tells you to start Docker Engine and rerun the command. It offers the operator-trusted command wherever the existing deploy rules allow it.
