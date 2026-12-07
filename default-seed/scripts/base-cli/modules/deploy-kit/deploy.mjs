@@ -79,7 +79,10 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
     onProgress?.('Checking and applying D1 migrations', true, () => detail);
     const result = await migrate(api,resources.d1.find(x => x.binding === item.binding).id,item.migrations,{
       apply:!unchanged,upgrade:true,locked,
-      onApplying: (name, index, total) => { detail = `${item.name}: migration ${index} of ${total} (${name})`; },
+      onApplying: (name, index, total, end, last) => {
+        detail = end > index ? `${item.name}: migrations ${index}–${end} of ${total} (${name} through ${last})`
+          : `${item.name}: migration ${index} of ${total} (${name})`;
+      },
       onReadback: () => { detail = `${item.name}: verifying migration history`; },
       renewalDue: renewal?.due, onApplied: renewal?.applied,
       checkpoint: count => renewal.refresh({stage:'migrations',confirmed:confirmed + count,total}),

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
 
 // `package` is the pinned package's physical directory; `fixes` names what this
 // launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
@@ -20,17 +21,24 @@ const pinnedDeployExports = new Map([
  // The old hook still reports classified errors to the current dispatcher.
  ['@runeditrun/rer/errors', 'errors.mjs'],
 ]);
+const deployKit = new Map(fixes.has('d1-migrations') ? patchedDeployKitFiles.map(path => [
+ pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href,
+]) : []);
 
 const target = (specifier, parent) => { try { return new URL(specifier, parent).href; } catch { return undefined; } };
+function replaceDeployKit(resolved) {
+ const url = deployKit.get(resolved.url);
+ return url ? { ...resolved, url, shortCircuit: true } : resolved;
+}
 
 export function resolve(specifier, context, nextResolve) {
  if (fixes.has('deploy') && pinnedDeployExports.has(specifier)) {
-  const file = pinnedDeployExports.get(specifier);
+  const file = pinnedDeployExports.get(specifier), pinnedFile = pathToFileURL(join(directory, 'cli', file)).href;
+  const replace = resolved => resolved.url === pinnedFile
+   ? { url: new URL(`../../cli/${file}`, import.meta.url).href, shortCircuit: true } : resolved;
   const resolved = nextResolve(specifier, context);
-  if (resolved.url === pathToFileURL(join(directory, 'cli', file)).href) {
-   return { url: new URL(`../../cli/${file}`, import.meta.url).href, shortCircuit: true };
-  }
-  return resolved;
+  // Before Node 22.15 these hooks run async (modules.register) and nextResolve returns a promise.
+  return typeof resolved.then === 'function' ? resolved.then(replace) : replace(resolved);
  }
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
   return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };
@@ -44,5 +52,8 @@ export function resolve(specifier, context, nextResolve) {
  if (fixes.has('firstrun') && specifier === './development-file-scope.mjs' && context.parentURL === pinnedRuntime) {
   return { url: scope.href, shortCircuit: true };
  }
- return nextResolve(specifier, context);
+ const resolved = nextResolve(specifier, context);
+ if (!deployKit.size) return resolved;
+ // Node 22 provides the same resolver with async loader hooks before 22.15.
+ return typeof resolved.then === 'function' ? resolved.then(replaceDeployKit) : replaceDeployKit(resolved);
 }

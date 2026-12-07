@@ -3391,7 +3391,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "5b9efca1ec0519fb4035f9b9e3fac4ad0a812d71f81fdab529f98eddbc071e43"
+      "sha256": "73fac5fd913347c5e2f39d698ac2870669748e11ab2885a00dde0910102d65a9"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3427,7 +3427,7 @@
     },
     "modules/deploy-kit/d1-import.mjs": {
       "source": "modules/deploy-kit/d1-import.mjs",
-      "sha256": "4eeef85c3b156d3c1faba6b9c81ae374d381f85a122cdeb01bfda167790fe357"
+      "sha256": "8cdcda3e87897d427655580cae13229f3aa58acfa7125d160c6d5bed2505ce4b"
     },
     "modules/deploy-kit/declaration.mjs": {
       "source": "modules/deploy-kit/declaration.mjs",
@@ -3439,11 +3439,11 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "06cca43584ab87cd6e7a1a56a4724965e95720f23a535ccb5f7964afbf6c70c0"
+      "sha256": "c36b0ad786f9208f7130acf56869780ff887bdf2f5d7601fe461d94de371fe68"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
-      "sha256": "ae207d63d6a17e608c13915d5fd0d471da02ff49728780a471f1ba8ff5b6c76b"
+      "sha256": "57022680d43830bef5efb9d8bb188c5fee06e0cfd383a481ab40420997033247"
     },
     "modules/deploy-kit/domain-mail-input.mjs": {
       "source": "modules/deploy-kit/domain-mail-input.mjs",
@@ -3505,6 +3505,10 @@
       "source": "modules/deploy-kit/member-signin.mjs",
       "sha256": "343dc27fc972b11c7fc9e987873a23d9eb34e742ba1c0619fc38047222385814"
     },
+    "modules/deploy-kit/migration-batches.mjs": {
+      "source": "modules/deploy-kit/migration-batches.mjs",
+      "sha256": "2f4538ce4a19a4daa02b03ae329102de5d2e8592ee9234c449dc4620746dc9d9"
+    },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
       "sha256": "2834fd2a1bb35c000acb4749e53410a865946924d382cbd1e94221797afc1def"
@@ -3519,7 +3523,7 @@
     },
     "modules/deploy-kit/migrations.mjs": {
       "source": "modules/deploy-kit/migrations.mjs",
-      "sha256": "9f5c7def4b0adce95a7ab595ee77d223d7c0b426cc3af52a44c09568f517b6f0"
+      "sha256": "c949310c45a8bc434a04a4a2c336fcc013f9f1c0081039635e444c7167d5bd9e"
     },
     "modules/deploy-kit/native-upload.mjs": {
       "source": "modules/deploy-kit/native-upload.mjs",

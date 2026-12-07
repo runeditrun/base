@@ -3,8 +3,8 @@ import { assert, hash } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
 import { assertMigrationSqlSafe } from './sql-safety.mjs';
 import { sqlTokens } from './sql-tokens.mjs';
-import { ledger, literal, createLedger, readLedger, recorded } from './migration-ledger.mjs';
-import { assertRetryable } from './migration-retry.mjs';
+import { ledger, createLedger, readLedger, recorded } from './migration-ledger.mjs';
+import { applyPending } from './migration-batches.mjs';
 export function validateMigrations(migrations) {
   let previous = '';
   for (const migration of migrations) {
@@ -53,28 +53,9 @@ export async function query(api, id, sql) {
   assert(Array.isArray(rows) && rows.length > 0 && rows.every(x => x.success === true && Array.isArray(x.results)), 'd1-query-failed');
   return rows;
 }
-/** D1 answered a poll "not currently importing" after an active ingest: the import may
- * have committed before the poll. Complete only when the ledger holds this migration
- * applied on exactly its bytes; any other answer, or a read that fails, leaves the
- * import's own failure standing. */
-async function ledgerAppliesMigration(api, id, migration) {
-  try {
-    const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger} WHERE name=${literal(migration.name)}`))[0].results;
-    return rows.length === 1 && rows[0].state === 'applied' && rows[0].sha256 === migration.sha256;
-  } catch { return false; }
-}
-/** A claim this run made, whose import provably ran none of its SQL, is removed by rer
- * itself, so the next deploy runs the migration as new. Only under the deploy lock: no other
- * deploy of the install can have retried the claim meanwhile. `claimReleased` once the
- * ledger reads back without it; any other outcome leaves the claim for the next deploy's proof. */
-async function releaseClaim(api, id, migration, error) {
-  try {
-    await query(api,id,`DELETE FROM ${ledger} WHERE name=${literal(migration.name)} AND sha256=${literal(migration.sha256)} AND state='applying'`);
-    if (!(await query(api,id,`SELECT name FROM ${ledger} WHERE name=${literal(migration.name)}`))[0].results.length) error.claimReleased = true;
-  } catch { /* The claim stays: the failure does not say it was removed. */ }
-}
 /** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock).
- * At a lease boundary, read back exactly the history we expect before the next claim. */
+ * `renewalDue`/`checkpoint`/`onApplied` (cli/deploy-renewal.mjs): at a lease boundary between confirmed
+ * batches, read back exactly the history we expect before the next claim, then pause. */
 export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback, renewalDue, checkpoint, onApplied } = {}) {
   validateMigrations(migrations);
   const { applied, pending, transition, exists, claimed, claimedFrom } = await readLedger(api, id, migrations, query, { rewritten:locked });
@@ -86,41 +67,19 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
     assert(!verified.transition && verified.applied.length === applied.length, 'migration-readback-mismatch');
   }
   if (pending.length && !exists) await query(api,id,createLedger);
-  for (const [index, migration] of pending.entries()) {
-    // A claim an earlier attempt left is never paused on: its proof runs first.
-    if (!(claimed && index === 0) && renewalDue?.()) {
-      const verified = await readLedger(api,id,migrations,query);
-      assert(!verified.claimed && !verified.transition && verified.applied.length === applied.length + index &&
-        verified.pending.every((item, i) => item.name === pending[index + i]?.name), 'migration-readback-mismatch');
-      await checkpoint(verified.applied.length);
-    }
-    onApplying?.(migration.name,index + 1,pending.length);
-    // Claim before execution. A claim left by an import that did not complete runs
-    // again only when its effects are provably absent; otherwise it stays refused.
-    // A claim this run made, whose import never ran or D1 rolled back whole, is this run's
-    // to release; a retried claim may belong to an attempt rer cannot see, so it stays.
-    const fresh = !(claimed && index === 0);
-    if (!fresh) await assertRetryable(async sql => (await query(api,id,sql))[0].results, migration);
-    else await query(api,id,`INSERT INTO ${ledger}(name,sha256,state) VALUES (${literal(migration.name)},${literal(migration.sha256)},'applying')`);
-    const last = sqlTokens(migration.sql).at(-1);
-    // A second terminator after trailing comments creates an empty D1 statement.
-    // Keep the newline even when terminated: a final line comment must end.
-    const separator = last?.kind === 'symbol' && last.value === ';' ? '' : '; ';
-    // A claim on bytes a reviewed rewrite replaced moves to these bytes only when this
-    // import commits; an earlier attempt that commits first leaves it applied on those.
-    const done = claimedFrom && index === 0
-      ? `UPDATE ${ledger} SET sha256=${literal(migration.sha256)}, state='applied' WHERE name=${literal(migration.name)} AND sha256=${literal(claimedFrom)} AND state='applying'`
-      : `UPDATE ${ledger} SET state='applied' WHERE name=${literal(migration.name)} AND sha256=${literal(migration.sha256)}`;
-    await api.importSql(id,`${migration.sql}\n${separator}${done};`)
-      .catch(async error => {
-        if (error?.importNotActive && await ledgerAppliesMigration(api,id,migration)) return;
-        error.migration ??= migration.name;
-        if (locked && fresh && (error.importUnstarted || error.importRolledBack)) await releaseClaim(api,id,migration,error);
-        throw error;
-      });
-    onApplied?.(migration.name);
-  }
   if (pending.length) {
+    await applyPending(api, id, pending, {
+      query: async sql => (await query(api, id, sql))[0].results,
+      claimed, claimedFrom, locked, onApplying, onApplied, renewalDue,
+      // `offset` pending files are committed. Nothing is claimed or in transition, and the rest are pending in order.
+      checkpoint: checkpoint && (async offset => {
+        const verified = await readLedger(api, id, migrations, query);
+        assert(!verified.claimed && !verified.transition && verified.applied.length === applied.length + offset &&
+          verified.pending.length === pending.length - offset &&
+          verified.pending.every((item, i) => item.name === pending[offset + i].name), 'migration-readback-mismatch');
+        await checkpoint(verified.applied.length);
+      }),
+    });
     onReadback?.();
     // By name and bytes: rows applied after ones that sort above them keep their ids.
     const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger}`))[0].results, final = new Map(rows.map(x => [x.name, x]));

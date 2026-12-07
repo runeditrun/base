@@ -49,7 +49,10 @@ async function install(t, migrations) {
 test('an upgrade adding migrations that sort below applied ones applies exactly the missing ones, by name, and the next deploy has nothing to do', async t => {
   const { fixture, api, id, ledger, schema } = await install(t, released);
   const before = ledger();
-  const result = await migrate(api, id, current);
+  const imports = [];
+  const observing = { ...api, importSql: async (id, sql) => { imports.push(sql); await api.importSql(id, sql); } };
+  const result = await migrate(observing, id, current);
+  assert.ok(imports.length < added.length, 'one import carries multiple pending files');
   assert.deepEqual(result.applied, added.map(x => x.name), 'pending is the build\'s unapplied migrations in name order');
   assert.deepEqual(ledger(), [...before, ...added.map(({ name, sha256 }) => ({ name, sha256, state: 'applied' }))], 'applied rows keep their ids; new rows follow');
   const fresh = await install(t, current);
@@ -59,6 +62,17 @@ test('an upgrade adding migrations that sort below applied ones applies exactly 
   assert.equal(fixture.state.writes.length, writes);
   const later = [named('127_contact_merge.sql', table('merges')), named('192_audit.sql', table('audits'))];
   assert.deepEqual((await migrate(api, id, sorted([...current, ...later]))).applied, later.map(x => x.name), 'and the next release applies past it');
+
+  // An installed deferred FK must still hold at the end of each file on upgrade.
+  const first = named('01_schema.sql', 'CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED);');
+  const deferred = await install(t, [first]);
+  deferred.db.exec('PRAGMA foreign_keys=ON');
+  await assert.rejects(migrate(deferred.api, deferred.id, [first,
+    named('02_child.sql', 'INSERT INTO child VALUES(1);'),
+    named('03_parent.sql', 'INSERT INTO parent VALUES(1);')
+  ], {locked:true}), error => error.migration === '02_child.sql');
+  assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM child').get().n, 0);
+  assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 1);
 });
 
 test('applied history this build does not record stays refused and writes nothing; a rolled-back claim on the next migration is retried; readback checks every name and digest', async t => {
@@ -91,8 +105,32 @@ test('applied history this build does not record stays refused and writes nothin
     ['an unknown row', `INSERT INTO d1_migrations(name,sha256,state) VALUES ('199_unknown.sql','${hash('x')}','applied')`],
   ]) {
     const other = await install(t, released);
-    let imports = 0;
-    const tampering = { ...other.api, importSql: async (target, sql) => { await other.api.importSql(target, sql); if (++imports === added.length) other.db.exec(tamper); } };
+    const tampering = { ...other.api, importSql: async (target, sql) => {
+      await other.api.importSql(target, sql);
+      if (sql.includes(added.at(-1).name)) other.db.exec(tamper);
+    } };
     await assert.rejects(migrate(tampering, other.id, current), /migration-readback-mismatch/, label);
+  }
+
+  // A lost batch reply and a late competing ingest cannot duplicate data on resume.
+  for (const committed of [false, true]) {
+    const { api, id, db, ledger } = await install(t, [named('01_table.sql', 'CREATE TABLE events(value TEXT);')]);
+    const plan = [
+      named('01_table.sql', 'CREATE TABLE events(value TEXT);'),
+      named('02_first.sql', "INSERT INTO events VALUES ('first'); -- trailing comment"),
+      named('03_second.sql', "INSERT INTO events VALUES ('second')"),
+    ];
+    let late;
+    const lost = { ...api, importSql: async (id, sql) => {
+      late = () => api.importSql(id, sql);
+      if (committed) await late();
+      throw new Error('lost ingest response');
+    }};
+    await assert.rejects(migrate(lost, id, plan), /lost ingest response/);
+    assert.equal(ledger().length, committed ? 3 : 1);
+    assert.deepEqual((await migrate(api, id, plan)).applied, committed ? [] : plan.slice(1).map(m => m.name));
+    await assert.rejects(late(), /d1-import-failed/);
+    assert.deepEqual(db.prepare('SELECT value FROM events ORDER BY rowid').all().map(x => x.value), ['first','second']);
+    assert.deepEqual(ledger(), plan.map(({name, sha256}) => ({name, sha256, state:'applied'})));
   }
 });

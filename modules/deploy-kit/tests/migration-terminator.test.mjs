@@ -199,9 +199,9 @@ test('rer deploy removes its own claim when D1 rolls an import back; a claim lef
   const notices = [], deploy = () => main(['deploy', '--declaration', 'deploy.json', '--environment', 'production'], { CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token }, { fetch, cwd: root, notice: line => notices.push(line) });
   const db = () => provider.state.databases[0].db;
   const ledger = () => db().prepare('SELECT name,sha256,state FROM d1_migrations ORDER BY id').all().map(row => ({ ...row }));
-  // The upload failed before ingest, so D1 ran none of it: rer removes the claim it made, and says so.
+  // A batch that never reached ingest leaves neither migration nor a claim.
   uploadFails = true;
-  await assert.rejects(deploy(), error => error.migration === '0001_projects.sql' && error.claimReleased && /rer removed its claim.*do not edit d1_migrations/.test(migrationFailure(error)));
+  await assert.rejects(deploy(), error => error.migrationBatch?.first === '0001_projects.sql' && error.migrationBatch.last === '0002_custody.sql' && /did not start/.test(migrationFailure(error)));
   uploadFails = false;
   assert.deepEqual(ledger(), [], 'no claim is left behind');
   // D1 rolled the import back whole: the same.

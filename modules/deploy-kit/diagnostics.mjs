@@ -56,6 +56,8 @@ export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
   const safe = value => String(value).replace(/[^\w. -]/g,'?').slice(0,120);
   const database = /^d1:([a-z0-9-]+)$/.exec(error?.resource ?? '')?.[1];
   const where = database ? `D1 ${database}` : 'its D1 database';
+  const batch = error?.migrationBatch;
+  if (batch) return `D1 import of ${safe(batch.first)} through ${safe(batch.last)} in ${where} ${error.importUnstarted ? 'did not start' : 'was not confirmed'}. Run ${again} again. The migration rows commit with their SQL, and rer reads them before applying pending files.`;
   const claim = error?.migrationClaim;
   if (typeof claim?.name === 'string') {
     const name = safe(claim.name).replaceAll(' ','?');
