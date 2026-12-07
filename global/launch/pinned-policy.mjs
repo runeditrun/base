@@ -1,7 +1,7 @@
 // Pins 0.2.156 through 0.2.158 bind their job policy socket in TMPDIR whenever the jobs folder path is long. Under a
 // long TMPDIR that path passes the socket limit (104 bytes on macOS): Node binds it truncated and the chmod after
 // listen fails ENOENT, so the command stops. This is the pin's own callerPolicy, with its own queue modules, and this
-// launcher's socket placement: the jobs folder, else rer's short private rer-<uid> folder.
+// launcher's socket placement.
 import { createServer, createConnection } from 'node:net';
 import { chmod, mkdir, unlink } from 'node:fs/promises';
 import { unlinkSync } from 'node:fs';
@@ -32,9 +32,10 @@ async function inherited(value) {
 export async function callerPolicy(env = process.env) {
  const value = env.RER_JOB_POLICY, policy = await inherited(value);
  if (policy) return { ci: policy.ci, environment: { RER_JOB_POLICY: value }, close: async () => {} };
- const lifetime = await identity(), token = randomUUID();
+ const token = randomUUID();
  const jobs = jobsDirectory(env), path = socketPath(`rer-policy-${token}`, jobs);
  if (dirname(path) === jobs) await mkdir(jobs, { recursive: true, mode: 0o700 });
+ const lifetime = await identity();
  const gone = () => { try { unlinkSync(path); } catch {} };
  const ci = !value && env.CI === 'true';
  const server = createServer(socket => { socket.on('error', () => {}); socket.end(JSON.stringify({ token, ci })); });
