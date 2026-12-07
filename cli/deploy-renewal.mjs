@@ -44,11 +44,19 @@ export function deployRenewal({env, signal, checkSource, addSecret}) {
    signal?.throwIfAborted();
    if (typeof lease.credential !== 'string' || !lease.credential || !(Date.parse(lease.expiresAt) > Date.now()))
     throw refuse('The replacement credential was unavailable when the deploy resumed.');
-   await checkSource(target);
+   await checkSource(target, progress);
    addSecret(lease.credential);
    env.CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN = lease.credential;
    deadline = Date.parse(lease.expiresAt);
    applied = 0;
   },
  };
+}
+
+// Migrations already committed under an earlier lease stay committed; the pause publishes nothing.
+export function pausedSourceRefusal(changed, { confirmed, total }) {
+ const named = changed.length > 10 ? `${changed.slice(0, 10).join(', ')} and ${changed.length - 10} more` : changed.join(', ');
+ const reason = changed.length ? `these tracked files have changes that are not committed: ${named}` : 'the checkout is no longer at the source commit being deployed';
+ return refuse(`The managed deploy stopped at its pause: ${reason}. ${confirmed} of ${total} migrations are confirmed and nothing was published. `
+  + `${changed.length ? 'Commit or discard those changes' : 'Check out the intended commit'}, then run the same command again; it continues from the confirmed migrations.`);
 }

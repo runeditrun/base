@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.210-dev.g1ef5abfa",
+  "cliVersion": "0.2.210-dev.gcba69e9a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -767,7 +767,7 @@
     },
     "cli/business/run-grant.mjs": {
       "source": "cli/business/run-grant.mjs",
-      "sha256": "b8ccac364d500d1881f0da0c28dcc0bdb37c15f6ea5771b73aab3755e2f8d719"
+      "sha256": "17fce98e14dda24bbcbb621ae4f780afd783c086ee6a1718c99dbddcb7a6b152"
     },
     "cli/business/run-mask.mjs": {
       "source": "cli/business/run-mask.mjs",
@@ -1095,7 +1095,7 @@
     },
     "cli/deploy-renewal.mjs": {
       "source": "cli/deploy-renewal.mjs",
-      "sha256": "d9249efcc037acc0a91c6faca83fe1b465044a0bf32724429d57abe3c21e53f9"
+      "sha256": "0ca252760d60f721d0e8411cf3a2d0f45d063edb5506c37aa818d32fbc853fae"
     },
     "cli/deploy-secret-error.mjs": {
       "source": "cli/deploy-secret-error.mjs",
@@ -1135,7 +1135,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "4b9b7a534e777ec51ccf8b94859bf25831d9f2450e8a116319212dc6e27494aa"
+      "sha256": "92e38a6a49956501cd9c321b1420df6af28a8a012dd89321bb76d665882cf90c"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",

@@ -23,10 +23,10 @@ import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
-import { committedSource } from './deploy-source.mjs';
+import { committedSource, trackedChanges } from './deploy-source.mjs';
 import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
-import { deployRenewal } from './deploy-renewal.mjs';
+import { deployRenewal, pausedSourceRefusal } from './deploy-renewal.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
@@ -225,9 +225,10 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    await keepInstallationKey({ root, environment, declaration, env, generated });
    const renewal = deployRenewal({env, signal,
     addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
-    checkSource: async target => {
-     const sha = prepared ? (await prepared.currentSource()).sha : committedSource(root, options);
-     if (sha !== target.sha) throw refuse('The source commit changed while the managed deploy was paused. Run the deploy again with the intended checkout.');
+    checkSource: async (target, progress) => {
+     const changed = prepared ? [] : trackedChanges(root) ?? [];
+     const sha = changed.length ? undefined : prepared ? (await prepared.currentSource()).sha : committedSource(root, options);
+     if (changed.length || sha !== target.sha) throw pausedSourceRefusal(changed, progress);
     },
    });
    deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)), renewal });

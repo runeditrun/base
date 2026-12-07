@@ -70,7 +70,9 @@ function logExpiry(lease) {
 const exchangeRefusal = error => refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined);
 
 async function leased({ api, state, credential, grant, kind, command, signal }) {
+ // Every credential this run was handed. Business never replays one; a replay is refused before any use.
  let current, previous;
+ const issued = new Set();
  // Every request gets a preselected cleanup id, even when Business cannot deliver its response.
  const exchange = async exchangeSignal => {
   exchangeSignal.throwIfAborted();
@@ -79,6 +81,8 @@ async function leased({ api, state, credential, grant, kind, command, signal }) 
   const lease = attempt.lease = await api.post(routes[kind], {grant_id: grant, lease_id: id}, {quiet: true, signal: exchangeSignal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
   exchangeSignal.throwIfAborted();
   if (!validLease(lease, state, grant, id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
+  if (issued.has(lease.credential)) throw Object.assign(Error('the credential was reused'), { reused: true });
+  issued.add(lease.credential);
   return { ...lease, kind };
  };
  const release = attempt => attempt.cleanup ??= cleanup(api, attempt.id, kind).then(({ status, reason }) => {
@@ -107,13 +111,13 @@ async function leased({ api, state, credential, grant, kind, command, signal }) 
   try {
    const lease = await exchange(renewalSignal);
    if (lease.account_id !== record.target.accountId) throw Object.assign(Error('another account'), { otherAccount: true });
-   if (lease.credential === old.lease.credential) throw Error('the credential was reused');
    logExpiry(lease);
    previous = record;
    return lease;
   } catch (error) {
    if (!renewalSignal.aborted) process.stderr.write(error.otherAccount
-    ? 'Not continued: the fresh credential is for another Cloudflare account than the paused deploy. Nothing ran under it.\n' : exchangeRefusal(error));
+    ? 'Not continued: the fresh credential is for another Cloudflare account than the paused deploy. Nothing ran under it.\n'
+    : error.reused ? 'Not continued: Business returned a credential this run was already given. Nothing ran under it.\n' : exchangeRefusal(error));
    process.stderr.write(`The deploy stays paused at its safe point (${confirmed} of ${total} migrations confirmed). Run the same command again to continue it.\n`);
    throw error;
   }

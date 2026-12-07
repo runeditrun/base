@@ -25,8 +25,9 @@ const listen = async (t, handler) => {
 };
 const json = (response, status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
 
-/** `leaseMs`: each lease's life. `ingestMs`: how long each D1 migration import takes. `migrations`: their count. */
-export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3 }) {
+/** `leaseMs`: each lease's life. `ingestMs`: how long each D1 import takes. `migrations`: their count. `pad`: extra
+ * statements in each migration, so the deploy kit's grouped imports (at most 1,000 statements) hold fewer files. */
+export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3, pad = 0 }) {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-renewal-edge-')));
  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
  const provider = ownerProvider({ creationDates: true });
@@ -100,7 +101,8 @@ export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3 }) 
  await writeFile(join(checkout, 'deploy.json'), JSON.stringify({ version: 1, project: 'tests/renewal', compatibilityDate: '2026-09-08', r2: [], d1: [{ binding: 'DB' }] }));
  for (let index = 1; index <= migrations; index++) {
   const name = `${String(index).padStart(4, '0')}_step.sql`;
-  await writeFile(join(checkout, 'migrations/core', name), `${index === 1 ? 'CREATE TABLE runs(name TEXT NOT NULL);\n' : ''}CREATE TABLE step_${index}(id TEXT PRIMARY KEY);\nINSERT INTO runs(name) VALUES ('${name}');\n`);
+  const padding = Array.from({ length: pad }, (_, row) => `INSERT INTO step_${index}(id) VALUES ('${row}');\n`).join('');
+  await writeFile(join(checkout, 'migrations/core', name), `${index === 1 ? 'CREATE TABLE runs(name TEXT NOT NULL);\n' : ''}CREATE TABLE step_${index}(id TEXT PRIMARY KEY);\nINSERT INTO runs(name) VALUES ('${name}');\n${padding}`);
  }
  await writeFile(join(checkout, '.node-version'), process.versions.node + '\n');
  await writeFile(join(checkout, 'package.json'), JSON.stringify({ version: '1.4.2', engines: { node: process.versions.node }, packageManager: 'pnpm@10.12.4' }));
