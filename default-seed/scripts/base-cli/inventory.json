@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.209-dev.g9e5c8ecf",
+  "cliVersion": "0.2.209-dev.g22cebe3b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1143,7 +1143,7 @@
     },
     "cli/errors.mjs": {
       "source": "cli/errors.mjs",
-      "sha256": "85c5efba7257ad740442019fcbd695b15506980ead94ed762cae9f16ebeb6e09"
+      "sha256": "679fdb0eea7fe10a418ffc0be2185d0ec0849fa9c753760d4110fbe35db0cf04"
     },
     "cli/export-summary.mjs": {
       "source": "cli/export-summary.mjs",
@@ -1323,7 +1323,7 @@
     },
     "cli/lifecycle.mjs": {
       "source": "cli/lifecycle.mjs",
-      "sha256": "df112b6d27e3a5da2c4a24f6d474b06ff9ffd47b475e100b5740718ce282a8c5"
+      "sha256": "49e9a411f09778bba8bb8b45c44b0d05b6dd37f12f267162710d908cf2acd6de"
     },
     "cli/linux-reaper.mjs": {
       "source": "cli/linux-reaper.mjs",
@@ -1375,7 +1375,7 @@
     },
     "cli/managed-server.mjs": {
       "source": "cli/managed-server.mjs",
-      "sha256": "f43f784c300d88dfe596093c25bc1c6d19daabb07ccbc0038899a86578ffaa24"
+      "sha256": "3f1cc6b3c8f6a5c8a779e658bf9f03fa4d5cce23e874e494f54c2497da7a3ca5"
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",

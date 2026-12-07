@@ -281,7 +281,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  }catch(error){
   if(termination)throw new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,termination==='SIGINT'?130:143);
   if(['idle timeout','explicit stop','demo ended'].includes(reason))return {};
-  const failure=await lifecycleError(reason==='unexpected application exit'?appExit:error,store);
+  const failure=await lifecycleError(reason==='unexpected application exit'?appExit:error,store,project.root);
   if(startup){
    const prefix=`Dev startup failed during ${startup.phase}. ${startup.message}\n`;
    failure.message=prefix+failure.message;

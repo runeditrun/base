@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tools, doctor } from './inspect.mjs';
 import { availablePort, selectedOrigin, setupInput, stateSafety, refuseLegacyProcess } from './local.mjs';
-import { missing, refuse, refuseLocalOperation, RerError, lifecycleError, retainTransferFailure } from './errors.mjs';
+import { missing, refuse, refuseLocalOperation, RerError, approvedFailureFor, lifecycleError, retainTransferFailure } from './errors.mjs';
 import { executeDeclared } from './independent.mjs';
 import { transfer } from './transfers.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
@@ -244,11 +244,10 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   return {};
  } catch (error) {
   failed = true;
-  const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store);
+  const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store,project.root);
   if (answerInput) failure.message = store.redact(failure.message);
   if (attempt) {
-   const { approvedFailure } = await shared('failures.mjs');
-   const failedStage = attempt.stage === 'app' ? (approvedFailure(error)?.setupStage ?? await adapterStage(store?.state?.step)) : attempt.stage;
+   const failedStage = attempt.stage === 'app' ? ((await approvedFailureFor(error, project.root))?.setupStage ?? await adapterStage(store?.state?.step)) : attempt.stage;
    throw await retainSetupFailure(failure, { stage: failedStage, store, root: project.root, capture, logName: attempt.logName, argv: options.argv ?? process.argv.slice(2) });
   }
   throw ['export','import'].includes(options.verb) ? retainTransferFailure(failure,store,project.root) : failure;
