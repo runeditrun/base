@@ -1,6 +1,5 @@
 import { rerInvocation } from './rer-invocation.mjs';
 import { readSettings, replaceSavedSetting } from './adapter-settings.mjs';
-import { commandFailure } from './failures.mjs';
 import { writePrivateFile } from './private-files.mjs';
 
 export const localOperatorMailProvider = 'development';
@@ -11,13 +10,14 @@ export function localOperatorSettings(vars) {
  if(!vars.SESSION_SECRET)return {field:'SESSION_SECRET',found:'unset',expected:'set'};
 }
 
-// AUTH_LOCAL does not suppress remote senders in every adopting seed. Keep the
-// shared local contract explicit, including when a seed offers hosted mail-off.
-export async function prepareOperatorMail({root,input}) {
- const saved=(await readSettings(root,{})).values;
- if(input.MAIL_PROVIDER!==undefined&&input.MAIL_PROVIDER!==localOperatorMailProvider&&!saved.OWNER_EMAIL) {
-  throw commandFailure(`Local prerequisite MAIL_PROVIDER: found ${JSON.stringify(input.MAIL_PROVIDER)}; expected ${localOperatorMailProvider}; run ${rerInvocation()} setup with MAIL_PROVIDER=${localOperatorMailProvider} in the --answers file.`,{setupStage:'answers'});
- }
+// AUTH_LOCAL does not suppress remote senders in every adopting seed, so this
+// computer always runs MAIL_PROVIDER=development. A setup manifest may offer the
+// hosted choices too (none, rer, a provider): setup takes one, runs locally with
+// development and says where the hosted choice belongs.
+export async function prepareOperatorMail({input,store}) {
+ if(input.MAIL_PROVIDER===undefined||input.MAIL_PROVIDER===localOperatorMailProvider)return;
+ store.report(`MAIL_PROVIDER=${input.MAIL_PROVIDER} is a hosted choice; this computer uses MAIL_PROVIDER=${localOperatorMailProvider}, so local mail stays in its development outbox. Put MAIL_PROVIDER=${input.MAIL_PROVIDER} in the private settings file you pass to ${rerInvocation()} deploy --env-file.`);
+ input.MAIL_PROVIDER=localOperatorMailProvider;
 }
 
 export async function repairOperatorMail(context) {

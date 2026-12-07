@@ -229,7 +229,7 @@
     },
     "operator-settings.mjs": {
       "source": "onboarding/operator-settings.mjs",
-      "sha256": "490614c19e5d95c6ddf50b2178d9293327f611aefebee5d9ae398db1e0346e76"
+      "sha256": "a6e4f5ea2927e4cca1e78a181e6b0e1ff370a9d716bc224871ab949d64881dab"
     },
     "owned-group.mjs": {
       "source": "onboarding/owned-group.mjs",
@@ -455,7 +455,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "b107eac6d75b0fdc6a949f0e687bf840032b0613d990e2c3662de926804ecc76"
+      "sha256": "86343b6e349507e77f690fcc7406000611bf6fb9497d2019e9b5f2f28f9efca2"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
