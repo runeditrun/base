@@ -416,10 +416,11 @@ seed's declaration:
 - Run Edit Run's relay (a seed declaring the four relay settings below as deploy
   secrets): `rer deploy` from a computer connected to a Business, with no
   `MAIL_*` settings in the environment or `--env-file`, gets the sender and
-  switches the held `MAIL_PROVIDER=none` in one version. An agent that asked
-  `rer business call mail.sender` itself writes the answer's settings and key
-  to an owned 0600 env file and runs
-  `rer deploy --env-file FILE --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY`.
+  switches the held `MAIL_PROVIDER=none` in one version. For managed setup, run
+  `rer business call mail.sender --tool NAME --address URL --env-file FILE`.
+  rer writes the sender settings and key into the private file (0600), preserving
+  unrelated settings. Use the returned `set_secret` names for
+  `rer deploy --env-file FILE --set-secret NAMES` when changing a held sender.
 - The seed's own provider (`MAIL_PROVIDER` declared as a deploy secret):
   `rer deploy --env-file FILE --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_API_KEY`.
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { rerBusiness, platform } from './fixtures/business-platform.mjs';
+import { senderHandoff } from './fixtures/sender-handoff.mjs';
 import { createServer } from 'node:http';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,71 +15,14 @@ const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
 const dispatcher = fileURLToPath(new URL('../bin/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
-function rerBusiness(args, { cwd, env, input, entry = rer }) {
- return new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [entry, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-  if (input !== undefined) child.stdin.end(input);
-  let stdout = '', stderr = '';
-  child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
-  child.on('error', reject);
-  child.on('close', code => resolve({ code, stdout, stderr }));
- });
-}
-
-// The platform is the network edge: pairing, the device's own routes and the MCP door, as app.runeditrun.com answers them.
-// holdMs holds each poll's answer, as the owner's Approve landing mid-poll does; approve: false answers every poll
-// authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
-// the answer, and every later poll is refused with pairing_used.
-async function platform(t, { holdMs = 0, approve = true } = {}) {
- const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [], tools = [], replies = [];
- let consumed = false, answered, expireNextReply = false;
- const approved = new Promise(resolve => { answered = resolve; });
- const server = createServer(async (request, response) => {
-  let body = '';
-  for await (const chunk of request) body += chunk;
-  const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
-  const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
-  seen.push({ method, url, bearer, body });
-  if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
-  if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
-   if (consumed) return json(410, { error: 'pairing already used', code: 'pairing_used' });
-   await new Promise(resolve => setTimeout(resolve, holdMs));
-   if (!approve) return json(202, { status: 'authorization_pending', interval: 1, expires_at: new Date(Date.now() + 600_000).toISOString() });
-   consumed = true; answered();
-   return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
-  }
-  if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
-  if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
-   business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
-  });
-  if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
-  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
-  if (url === '/api/business/mcp') {
-   const rpc = JSON.parse(body);
-   // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.
-   if (rpc.params?.name === 'request.reply') replies.push(rpc.params.arguments);
-   if (rpc.params?.name === 'request.reply' && expireNextReply) { expireNextReply = false; return json(401, { error: 'token expired' }); }
-   if (rpc.method === 'tools/list') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { tools } });
-   if (rpc.method === 'notifications/initialized') { response.writeHead(202, { 'content-length': '0' }); return response.end(); }
-   if (rpc.method === 'initialize') return json(200, { jsonrpc: '2.0', id: rpc.id, result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'business' } } });
-   const structuredContent = rpc.params.name === 'next_question' ? { tasks } : { hand_off: 'connect Cloudflare next', ...(rpc.method === 'tools/call' ? { got: rpc.params?.arguments } : {}) };
-   return json(200, { jsonrpc: '2.0', id: rpc.id, result: { isError: false, structuredContent } });
-  }
-  json(404, { error: 'not here' });
- });
- await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
- t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
- const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, tools, replies, expireReply: () => { expireNextReply = true; } };
-}
-
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
  const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
- const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t);
+ const sender = senderHandoff(root);
+ const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer });
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -111,6 +55,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const legacy = async (binary, args) => args[0] === 'find-generic-password' ? { code: 0, stdout: 'bz_device_' + 'l'.repeat(43) + '\n', stderr: '' } : assert.fail('only a read was expected');
  assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'legacy') }, run: legacy }).get(probe), 'bz_device_' + 'l'.repeat(43));
 
+ await sender.check((args, options = {}) => rerBusiness(args, { cwd, env, ...options }));
  const status = await rerBusiness(['status', '--json'], { cwd, env });
  assert.equal(status.code, 0, status.stderr);
  assert.deepEqual([JSON.parse(status.stdout).paired, JSON.parse(status.stdout).credential_storage], [true, credentials]);

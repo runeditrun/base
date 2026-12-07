@@ -2,7 +2,7 @@ import { rerInvocation } from '../shared.mjs';
 import { rows, families } from './agent-table.mjs';
 
 const verb = name => name.split(' ')[1];
-const exits = `Exits 0 done, 1 refused or failed (the server's message is printed), 2 usage, 3 not built yet, 75 still working when\n--timeout ran out. A verb the owner has not granted this computer prints Business's own reason, which names where the owner grants it;\nwith no reason given, it names Business, under Computers.`;
+const exits = `Exits 0 done, 1 refused or failed, 2 usage, 3 not built yet, 75 still working when\n--timeout ran out. A verb the owner has not granted this computer prints Business's own reason, which names where the owner grants it;\nwith no reason given, it names Business, under Computers.`;
 const flags = `
   --app ID, --installation-id ID   The installed app (from ${rerInvocation()} business installations list)
   --FLAG VALUE                     Any other flag is an argument of the tool: --change-id, --preparation-id,
@@ -22,6 +22,8 @@ Act on the company's installed apps from this computer, with no browser. Needs $
 ${Object.entries(rows).map(([name, row]) => `  ${name.padEnd(24)} ${row.about}`).join('\n')}
   tools                    List the tools the Business server offers
   call TOOL [--flags]      Call a tool that has no verb of its own yet (--args-file PATH or - keeps values off the command line)
+  call mail.sender --tool NAME --address URL --env-file FILE
+                           Install the returned relay settings and key in a private deploy env file (0600)
   mcp                      A local stdio MCP server for Claude Code or Codex: add \`${rerInvocation()} business mcp\` as a server
                            and the agent never handles a token
   change request --app ID "WHAT TO CHANGE" [--wait] [--publish]
@@ -46,7 +48,9 @@ Call any Business tool by name, such as installation.status. Flags become the to
 --args-file PATH reads the arguments as a JSON object from a file only you can read (chmod 600; a file group or others can read is refused),
 and --args-file - reads it from stdin, so sign-in data and other secrets never sit on a command line or in shell history:
   ${rerInvocation()} business call TOOL --args-file - < args.json
-Exits 0 done, 1 refused or failed, 3 not built yet.
+For mail.sender, --env-file FILE is required. rer checks the destination before requesting the sender and saves its settings and key there.
+  ${rerInvocation()} business call mail.sender --tool NAME --address URL --env-file FILE
+Exits 0 done, 1 refused or failed, 2 usage, 3 not built yet.
 `,
  mcp: `Usage: ${rerInvocation()} business mcp
 Run a local MCP server on stdin and stdout (newline-delimited JSON-RPC, revision 2025-11-25) that forwards to the Business

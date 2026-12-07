@@ -18,7 +18,7 @@ export const classifications = ['uses', 'sells', 'both', 'product-dependency'];
 export async function mcpClient(api, state, { taskId, signal } = {}) {
  const cache = mcpTokenCache(api, state, taskId);
  let sequence = 0;
- async function post(body) {
+ async function post(body, retryUnauthorized) {
   const send = async token => {
    try { return await api.post('/api/business/mcp', body, { token, signal, headers }); }
    catch (error) {
@@ -27,12 +27,12 @@ export async function mcpClient(api, state, { taskId, signal } = {}) {
    }
   };
   const token = await cache.get(signal);
-  try { return await send(token); } catch (error) { if (error.status !== 401) throw error; }
+  try { return await send(token); } catch (error) { if (error.status !== 401 || !retryUnauthorized) throw error; }
   return send(await cache.get(signal));
  }
- async function exchange(method, params, notification = false) {
+ async function exchange(method, params, notification = false, retryUnauthorized = true) {
   const id = ++sequence;
-  const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params });
+  const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params }, retryUnauthorized);
   if (notification) return null;
   if (!result || result.id !== id || !result.error === !result.result) throw Error('Business MCP operation was refused.');
   return result;
@@ -45,8 +45,8 @@ export async function mcpClient(api, state, { taskId, signal } = {}) {
  const initialized = await rpc('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'rer-business', version: '1.0.0' } });
  if (initialized.protocolVersion !== protocolVersion) throw Error('Business MCP protocol revision is unsupported.');
  await rpc('notifications/initialized', {}, true);
- const call = async (name, args = {}) => {
-  const response = await exchange('tools/call', { name, arguments: args });
+ const call = async (name, args = {}, { retryUnauthorized = true } = {}) => {
+  const response = await exchange('tools/call', { name, arguments: args }, false, retryUnauthorized);
   if (response.error) throw Error(`Business MCP refused ${name}.${serverSaid(refusalView(response.error).sentence)}`);
   return response.result;
  };
