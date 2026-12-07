@@ -4,6 +4,7 @@ import { ApiError, identifier } from './api.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
 import { paired } from './local-commands.mjs';
 import { runChild, signalCode } from './run-child.mjs';
+import { deployRenewal } from './run-renewal.mjs';
 
 // A grant id names its provider: the Business's GitHub grants start with `github-`; every other grant is Cloudflare's.
 const routes = { cloudflare: '/api/business/executors/cloudflare-token', github: '/api/business/executors/github-token' };
@@ -60,37 +61,62 @@ export async function cleanupCommand(args) {
   return ['revoked','expired'].includes(status) ? 0 : 1;
  } catch (error) { process.stderr.write(`Cloud credential cleanup: unconfirmed. Lease ${id}.${serverSaid(error instanceof ApiError ? error.reason : null)}\n`); return 1; }
 }
+// One lease: exchange it, run the command under it, and always clean it up. `renewal` may continue a paused deploy.
+async function leased({ api, state, credential, grant, kind, command, signal, renewal }) {
+ const id = randomUUID();
+ let lease, cleaned, ran = false, result = { code: 1 };
+ try {
+  // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
+  process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s)…\n`);
+  lease = await api.post(routes[kind], {grant_id: grant, lease_id: id}, {quiet: true, signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
+  if (!validLease(lease, state, grant, id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
+  if (renewal && !renewal.matches(lease)) throw Object.assign(Error('another account'), { otherAccount: true });
+  const expiry = new Date(lease.credential_expires_at).toISOString(), minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
+  process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
+  ran = true;
+  result = await runChild(command, {...lease, kind}, {signal, source: {...process.env, RER_BUSINESS_GRANT: grant}, prepare: renewal && ((args, env) => renewal.prepare(args, env, lease))});
+  if (result.credentialExpired) process.stderr.write(`Command stopped because the credential expired; run it again to resume. Caller exit status: ${result.code}${result.signal ? ` (${result.signal})` : ''}.\n`);
+ } catch (error) {
+  result = { code: signal.aborted ? signalCode(signal.reason.signal) : 1 };
+  // A stop before the credential arrived is the caller's doing, not a refusal: say so, and keep the signal's status.
+  process.stderr.write(signal.aborted && !lease ? `Stopped by ${signal.reason.signal} before the credential arrived; nothing ran; the lease was cleaned up.\n`
+   : error.otherAccount ? 'Not continued: the fresh credential is for another Cloudflare account than the paused deploy. Nothing ran under it.\n' : refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
+ } finally {
+  const { status, reason } = await cleanup(api, id, kind);
+  cleaned = status;
+  const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
+  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
+ }
+ return { ...result, lease, ran, cleanup: cleaned };
+}
 export async function grantCommand(args) {
  if (args[0] !== '--grant' || !args[1] || args[2] !== '--' || !args[3]) { process.stderr.write(usage); return 2; }
  try { identifier(args[1]); } catch { process.stderr.write(usage); return 2; }
- const {state, credential, api} = await paired(), id = randomUUID(), kind = kindOf(args[1]);
+ const {state, credential, api} = await paired(), kind = kindOf(args[1]);
  const stop = new AbortController(), handlers = new Map();
  for (const signal of ['SIGINT','SIGTERM','SIGHUP']) {
   const handler = () => { if (!stop.signal.aborted) stop.abort({signal}); };
   handlers.set(signal, handler); process.on(signal, handler);
  }
- let lease, code = 1, exitSignal;
+ // Only a plain `rer deploy` under a Cloudflare grant can pause and continue (run-renewal.mjs); each continuation has
+ // confirmed new migrations, so the loop ends.
+ const renewal = kind === 'cloudflare' ? deployRenewal() : undefined;
+ let code, exitSignal;
  try {
-  // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
-  process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s)…\n`);
-  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
-  if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
-  const expiry = new Date(lease.credential_expires_at).toISOString(), minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
-  process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
-  const result = await runChild(args.slice(3), {...lease, kind}, {signal: stop.signal, source: {...process.env, RER_BUSINESS_GRANT: args[1]}});
-  code = result.code; exitSignal = result.signal;
-  if (result.credentialExpired) process.stderr.write(`Command stopped because the credential expired; run it again to resume. Caller exit status: ${code}${exitSignal ? ` (${exitSignal})` : ''}.\n`);
- } catch (error) {
-  code = stop.signal.aborted ? signalCode(stop.signal.reason.signal) : 1;
-  // A stop before the credential arrived is the caller's doing, not a refusal: say so, and keep the signal's status.
-  process.stderr.write(stop.signal.aborted && !lease ? `Stopped by ${stop.signal.reason.signal} before the credential arrived; nothing ran; the lease was cleaned up.\n`
-   : refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
+  for (let paused;;) {
+   const attempt = await leased({ api, state, credential, grant: args[1], kind, command: args.slice(3), signal: stop.signal, renewal });
+   code = attempt.code; exitSignal = attempt.signal;
+   if (paused && !attempt.ran) process.stderr.write(`The deploy stays paused at its safe point (${paused.confirmed} of ${paused.total} migrations confirmed). Run the same command again to continue it.\n`);
+   const next = attempt.lease && await renewal?.next({ ...attempt, aborted: stop.signal.aborted });
+   if (next?.declined) process.stderr.write(`The deploy was not continued: ${next.declined}. Run the same command again to resume. Caller exit status: ${code}.\n`);
+   if (!next?.record) break;
+   paused = next.record;
+   const { confirmed, total, applied } = paused;
+   process.stderr.write(`Deploy paused at a safe point: ${confirmed} of ${total} migrations confirmed, ${applied} by that run. Continuing it under a fresh credential from grant ${args[1]}.\n`);
+  }
  } finally {
-  const { status, reason } = await cleanup(api, id, kind);
-  const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
-  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
-  lease = undefined;
   for (const [signal, handler] of handlers) process.removeListener(signal, handler);
+  await renewal?.close();
  }
  // Keep the child's exit status even if cleanup is unconfirmed; cleanup has its own explicit status above.
  exitSignal ??= stop.signal.reason?.signal;

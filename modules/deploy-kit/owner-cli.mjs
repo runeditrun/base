@@ -75,7 +75,7 @@ async function ownerArtifact(root, product, signal) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer, renewal} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -313,7 +313,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress,renewal})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });

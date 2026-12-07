@@ -20,9 +20,11 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
  * `declaredSecrets` (default `plan.secrets`) are the secrets the fingerprint names: owner mode
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
- * claim on bytes a reviewed rewrite replaced. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
+ * claim on bytes a reviewed rewrite replaced. `renewal` (cli/deploy-renewal.mjs, owner mode under a Business lease) may
+ * pause the deploy between migrations or before publishing, with its ledger-confirmed progress. */
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress,renewal}) {
   validatePlan(plan); validateArtifact(artifact);
+  renewal?.continuity({accountId:api.accountId,worker:plan.worker,sha:artifact.source.sha,tree:artifact.source.tree});
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateMigrations(item.migrations);
   const existing = await activeWorker(api,plan.worker);
@@ -69,7 +71,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (requirePendingUpload && !resumedUpload) throw unconfirmedImportDoor();
   if (resumeOnly && !resumedUpload) throw uncertainMail();
   if (resumedUpload) verifyWorkerBindings(existing,bindings);
-  const migrations = [];
+  const migrations = [], total = plan.d1.reduce((sum,item) => sum + item.migrations.length,0);
+  let confirmed = 0;
   // A migration failure names its database, so the owner knows which one to inspect.
   for (const item of plan.d1) {
     let detail = `${item.name}: checking migration history`;
@@ -78,9 +81,17 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
       apply:!unchanged,upgrade:true,locked,
       onApplying: (name, index, total) => { detail = `${item.name}: migration ${index} of ${total} (${name})`; },
       onReadback: () => { detail = `${item.name}: verifying migration history`; },
-    }).catch(error => { error.resource ??= `d1:${item.name}`; throw error; });
+      stopBefore: renewal?.due, onApplied: renewal?.applied,
+    }).catch(error => {
+      if (error.credentialRenewal) error.credentialRenewal = {stage:'migrations',confirmed:confirmed + error.credentialRenewal.confirmed,total};
+      else error.resource ??= `d1:${item.name}`;
+      throw error;
+    });
+    // Every migration of this database is applied: its own readback (or an unchanged ledger) confirmed it.
+    confirmed += item.migrations.length;
     migrations.push({binding:item.binding,...result});
   }
+  if (renewal?.due()) throw Object.assign(new Error('credential-renewal'),{credentialRenewal:{stage:'publish',confirmed,total}});
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');

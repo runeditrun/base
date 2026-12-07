@@ -73,8 +73,17 @@ async function releaseClaim(api, id, migration, error) {
     if (!(await query(api,id,`SELECT name FROM ${ledger} WHERE name=${literal(migration.name)}`))[0].results.length) error.claimReleased = true;
   } catch { /* The claim stays: the failure does not say it was removed. */ }
 }
-/** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock). */
-export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback } = {}) {
+/** A deploy pausing for a fresh credential (cli/deploy-renewal.mjs) stops only between migrations, and only once the
+ * ledger reads back with no claim in flight: `confirmed` counts this build's migrations it holds applied. */
+async function renewalStop(api, id, migrations) {
+  const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger}`))[0].results;
+  assert(rows.every(row => row.state === 'applied'), 'migration-readback-mismatch');
+  const held = new Map(rows.map(row => [row.name, row]));
+  return Object.assign(new Error('credential-renewal'), {credentialRenewal:{confirmed:migrations.filter(x => held.has(x.name) && recorded(held.get(x.name), x)).length}});
+}
+/** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock). `stopBefore` is asked before each
+ * new claim; `onApplied` hears each migration this run committed. */
+export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback, stopBefore, onApplied } = {}) {
   validateMigrations(migrations);
   const { applied, pending, transition, exists, claimed, claimedFrom } = await readLedger(api, id, migrations, query, { rewritten:locked });
   assert(apply || pending.length === 0,'pending-migrations');
@@ -86,6 +95,8 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
   }
   if (pending.length && !exists) await query(api,id,createLedger);
   for (const [index, migration] of pending.entries()) {
+    // A claim an earlier attempt left is never paused on: its proof runs first.
+    if (!(claimed && index === 0) && stopBefore?.()) throw await renewalStop(api,id,migrations);
     onApplying?.(migration.name,index + 1,pending.length);
     // Claim before execution. A claim left by an import that did not complete runs
     // again only when its effects are provably absent; otherwise it stays refused.
@@ -110,6 +121,7 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
         if (locked && fresh && (error.importUnstarted || error.importRolledBack)) await releaseClaim(api,id,migration,error);
         throw error;
       });
+    onApplied?.(migration.name);
   }
   if (pending.length) {
     onReadback?.();

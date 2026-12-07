@@ -455,7 +455,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "4e9a78fd613a3aea9210c6ebf964566143aef1be24d6d17911f5409a770998c5"
+      "sha256": "dadfbaa28d9986fc0f7ff27b43daba35b011a6be3db70b93e3f0ea03be6d0b4f"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
@@ -755,15 +755,19 @@
     },
     "cli/business/run-child.mjs": {
       "source": "cli/business/run-child.mjs",
-      "sha256": "b0f1863ba89ac4d5fa9854916db2789decf2af236edfaa34ebf9138423067fae"
+      "sha256": "de7d2d434994faeead72714c28579e828e79760f764f64914e976d51ed5c5a34"
     },
     "cli/business/run-grant.mjs": {
       "source": "cli/business/run-grant.mjs",
-      "sha256": "b4e5076b8f815eeeefe9ff8edf3197eb51a2ae0e364e7d8c493f466d83df36a7"
+      "sha256": "65b79c85a5269f875e4fb9a353f50406befa6debce4ada20525c1cf0d8faf9b3"
     },
     "cli/business/run-mask.mjs": {
       "source": "cli/business/run-mask.mjs",
       "sha256": "023d4fbfe5e36aadf0e367d415ed9df847ebeb7753cfea2e9da13b73a1fc31ab"
+    },
+    "cli/business/run-renewal.mjs": {
+      "source": "cli/business/run-renewal.mjs",
+      "sha256": "305894745d9989df07bfaac61223476b930d2f0eeadfe1f3aeee3056eaeb2366"
     },
     "cli/business/scan-command.mjs": {
       "source": "cli/business/scan-command.mjs",
@@ -1081,6 +1085,10 @@
       "source": "cli/deploy-readiness.mjs",
       "sha256": "331bb95c8c3b1b9a756f15f5e03d705b6075accf2f26a28b9a4df2bff2d019ab"
     },
+    "cli/deploy-renewal.mjs": {
+      "source": "cli/deploy-renewal.mjs",
+      "sha256": "4a56c54ed07b4fb331b01c076bc8189b7df2bff464ee0da4081d01ada62810d6"
+    },
     "cli/deploy-secret-error.mjs": {
       "source": "cli/deploy-secret-error.mjs",
       "sha256": "b5d7f73ff21d92d0615b177963f8589b537dda3fe0741700adc495e842756208"
@@ -1119,7 +1127,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "a20c9d12638020b8295cc8b04bd3a0e9303ff7ef943b69e030659038a0ad223f"
+      "sha256": "858a4ff560024318a3478ed4ff2ffeddf9c7325061bb55742db9fda58ff80dfa"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -1592,6 +1600,10 @@
     "cli/render-warmup.mjs": {
       "source": "cli/render-warmup.mjs",
       "sha256": "91ed4072d655c6c0d08ab9026ee4f86fc3ae81aa7336ab702fbd4cba6f7767f7"
+    },
+    "cli/renewal-contract.mjs": {
+      "source": "cli/renewal-contract.mjs",
+      "sha256": "33164c915352dc4a3acb01ee55cb6979d71b4551204eef52e6d982ea4e304c04"
     },
     "cli/rer-home.mjs": {
       "source": "cli/rer-home.mjs",
@@ -3415,7 +3427,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "0ed8ec0e6eac2e69a899e2aa75be89b1b78e0dd4be13bc5a6b682f5cd9c5da87"
+      "sha256": "fb8bd961d970ac3d698c5fe972beff1e7328eddde387dee31be68e96b0384e37"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3495,7 +3507,7 @@
     },
     "modules/deploy-kit/migrations.mjs": {
       "source": "modules/deploy-kit/migrations.mjs",
-      "sha256": "bdf76d980a01a430bd0ce9ba53bddc3d097a68861c6d0e995ca69fa769445ecd"
+      "sha256": "079d9f7cba55ee2a65704ccc5c2262889a734f4ed879a27cf63509d42ea566b2"
     },
     "modules/deploy-kit/native-upload.mjs": {
       "source": "modules/deploy-kit/native-upload.mjs",
@@ -3507,7 +3519,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "4b9ee29531f8fd9f78204cab1a4c7ef1121ca26892ab9e61cae9e1fc98a3fd57"
+      "sha256": "41fd7a115ec87558276f739b6e5796d69e72be0d2398b58784a1c6fc5081f0b5"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
@@ -3547,7 +3559,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "ae40cd80c6e7150183778936ce3a99e484748665e0855686c0e567e86ad53e55"
+      "sha256": "20a3ace9f24f8880f4421100c65421b1e9e7b91c6c478f557560b2ba26a79a61"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",

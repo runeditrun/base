@@ -1068,6 +1068,23 @@ a command at that expiry and reports that the credential expired, with
 `run it again to resume` and the caller exit status. Invoke the command again to
 obtain a new credential; the command's own behavior determines how work resumes.
 The old credential is not extended or renewed.
+
+One command continues by itself: a plain `rer deploy` (by name or the pinned
+`npx` form) under a Cloudflare grant. Its deploy, when rer's own controller runs
+it without a custom deploy hook, pauses at a safe point once it has confirmed at
+least one D1 migration and less than five minutes of the credential remain:
+before the next migration's claim, or after the last one and before publishing.
+It records its ledger-confirmed progress in a private folder only the wrapper
+gave it and exits 75. The wrapper then requires that record, an actual
+near-expiry, more confirmed migrations than any earlier pause, a confirmed
+revocation or expiry of the old credential and no interruption. It exchanges a
+fresh credential under the same grant through the same route, requires the same
+Cloudflare account, and runs the same command again; that deploy refuses to touch
+another account, Worker or commit. The Business can refuse that exchange (for
+example a stopped grant): the wrapper prints the refusal and exits 1, and the
+deploy continues from its confirmed migrations when run again. Any other
+command, a deploy that does not pause this way, and a deploy stopped at the
+expiry itself are never run again.
 Child exit codes and Unix terminating signals are preserved. At expiry the wrapper
 sends SIGTERM: shell status 143 holds only for a command that exits on SIGTERM.
 A process still running after the existing three-second grace is killed with
