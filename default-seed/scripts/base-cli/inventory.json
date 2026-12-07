@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.210-dev.g417bf416",
+  "cliVersion": "0.2.210-dev.g6f8aa369",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3355,7 +3355,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "5b9efca1ec0519fb4035f9b9e3fac4ad0a812d71f81fdab529f98eddbc071e43"
+      "sha256": "73fac5fd913347c5e2f39d698ac2870669748e11ab2885a00dde0910102d65a9"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3403,11 +3403,11 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "0ed8ec0e6eac2e69a899e2aa75be89b1b78e0dd4be13bc5a6b682f5cd9c5da87"
+      "sha256": "d814e4a62bbbdfa071c92c9422937cc9947634ed7de21be5883bdda2609b8e4a"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
-      "sha256": "ae207d63d6a17e608c13915d5fd0d471da02ff49728780a471f1ba8ff5b6c76b"
+      "sha256": "57022680d43830bef5efb9d8bb188c5fee06e0cfd383a481ab40420997033247"
     },
     "modules/deploy-kit/domain-mail-input.mjs": {
       "source": "modules/deploy-kit/domain-mail-input.mjs",
@@ -3469,6 +3469,10 @@
       "source": "modules/deploy-kit/member-signin.mjs",
       "sha256": "343dc27fc972b11c7fc9e987873a23d9eb34e742ba1c0619fc38047222385814"
     },
+    "modules/deploy-kit/migration-batches.mjs": {
+      "source": "modules/deploy-kit/migration-batches.mjs",
+      "sha256": "3c980276a14197839f3bdffa636baffd8b2e38d970539660172415916d2d98a9"
+    },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
       "sha256": "2834fd2a1bb35c000acb4749e53410a865946924d382cbd1e94221797afc1def"
@@ -3483,7 +3487,7 @@
     },
     "modules/deploy-kit/migrations.mjs": {
       "source": "modules/deploy-kit/migrations.mjs",
-      "sha256": "bdf76d980a01a430bd0ce9ba53bddc3d097a68861c6d0e995ca69fa769445ecd"
+      "sha256": "05e6567c600dfcced32c08be3bfc9426c98e6feff1832b5b1361635741eaba62"
     },
     "modules/deploy-kit/native-upload.mjs": {
       "source": "modules/deploy-kit/native-upload.mjs",
