@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.210-dev.g815224d7",
+  "cliVersion": "0.2.210-dev.g1ef5abfa",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -81,7 +81,7 @@
     },
     "dependency-environment.mjs": {
       "source": "onboarding/dependency-environment.mjs",
-      "sha256": "428f148b7472ca7a847f7c95ddcb3237c953df80bf770c748e7203592eac4e49"
+      "sha256": "a76e5d88f651c17d7a77f3bb18835d24ec7e68e14454c12e9efc5ca716338765"
     },
     "dev-identity.mjs": {
       "source": "onboarding/dev-identity.mjs",
@@ -4779,7 +4779,7 @@
     },
     "modules/job-queue/policy.mjs": {
       "source": "modules/job-queue/policy.mjs",
-      "sha256": "3d5d3995e2540809fadeb7c2391f6d4b62b84ba8897a03972d46b7e1794e178a"
+      "sha256": "d44b44e55c6e8a8ac6b9f1d04ded6adc8da85b3244b528e181598113014e0939"
     },
     "modules/job-queue/processes.mjs": {
       "source": "modules/job-queue/processes.mjs",
@@ -4795,7 +4795,7 @@
     },
     "modules/job-queue/socket-path.mjs": {
       "source": "modules/job-queue/socket-path.mjs",
-      "sha256": "052782eb6d2c7656a52d9a260cdbfcd6fe580ed09568d1ae2f4300bd50241de6"
+      "sha256": "862f89fa368e73369e9bcc016d5941552e8b782a3749ebeccb971441b86a8868"
     },
     "modules/job-queue/startup.mjs": {
       "source": "modules/job-queue/startup.mjs",

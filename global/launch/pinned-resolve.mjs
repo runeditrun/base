@@ -9,6 +9,7 @@ const directory = options.get('package'), fixes = new Set((options.get('fixes') 
 const pinned = file => pathToFileURL(join(directory, 'onboarding', file)).href;
 const pinnedGroup = pinned('owned-group.mjs'), pinnedDiagnostics = pinned('process-diagnostics.mjs');
 const pinnedPolicy = pathToFileURL(join(directory, 'modules', 'job-queue', 'policy.mjs')).href;
+const pinnedSocket = new URL('socket-path.mjs', pinnedPolicy).href;
 const diagnostics = new URL('./pinned-diagnostics.mjs', import.meta.url);
 diagnostics.searchParams.set('pinned', pinnedDiagnostics);
 const policy = new URL('./pinned-policy.mjs', import.meta.url);
@@ -48,6 +49,9 @@ export function resolve(specifier, context, nextResolve) {
  }
  if (fixes.has('policy') && specifier.endsWith('policy.mjs') && target(specifier, context.parentURL) === pinnedPolicy) {
   return { url: policy.href, shortCircuit: true };
+ }
+ if (fixes.has('socket') && specifier.endsWith('socket-path.mjs') && target(specifier, context.parentURL) === pinnedSocket) {
+  return { url: new URL('../../modules/job-queue/socket-path.mjs', import.meta.url).href, shortCircuit: true };
  }
  if (fixes.has('firstrun') && specifier === './development-file-scope.mjs' && context.parentURL === pinnedRuntime) {
   return { url: scope.href, shortCircuit: true };

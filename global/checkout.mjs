@@ -92,10 +92,10 @@ export function dispatcher(root) {
 // An old package still owns its launch and adapter. This launcher replaces only
 // what it has fixed since: on Linux before 0.2.178, group cleanup that can tell
 // zombies from live PIDs; before 0.2.205, the checkout check that refused any
-// listener started in the checkout, such as an agent's browser. The trusted
-// deploy entry also supplies D1 batching for a compatible released deploy kit.
-// Pass the exact physical package location through Node re-execs and the
-// detached worker. A different package in the same tree keeps its own code.
+// listener started in the checkout, such as an agent's browser; through
+// 0.2.210, socket placement inside the company seal. The trusted deploy entry
+// also supplies D1 batching for a compatible released deploy kit. Pass the exact
+// physical package location through Node re-execs and the detached worker.
 export function pinnedEnvironment(root, selected, env, { deployKit = false } = {}) {
  if (selected.mode !== 'package') return {};
  const pin = pinnedPackage(root), version = pin?.installed;
@@ -106,6 +106,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
  if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');
  if (compareVersions(version, '0.2.159') >= 0 && compareVersions(version, '0.2.208') < 0) fixes.push('firstrun');
+ if (env.STARTER_SEALED === '1' && compareVersions(version, '0.2.210') <= 0) fixes.push('socket');
  if (deployKit && version === pin.declared && !version.includes('-') &&
      compareVersions(version, '0.2.190') >= 0 && compatibleDeployKit(directory)) fixes.push('d1-migrations');
  if (!fixes.length) return {};
