@@ -62,6 +62,17 @@ test('an upgrade adding migrations that sort below applied ones applies exactly 
   assert.equal(fixture.state.writes.length, writes);
   const later = [named('127_contact_merge.sql', table('merges')), named('192_audit.sql', table('audits'))];
   assert.deepEqual((await migrate(api, id, sorted([...current, ...later]))).applied, later.map(x => x.name), 'and the next release applies past it');
+
+  // An installed deferred FK must still hold at the end of each file on upgrade.
+  const first = named('01_schema.sql', 'CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED);');
+  const deferred = await install(t, [first]);
+  deferred.db.exec('PRAGMA foreign_keys=ON');
+  await assert.rejects(migrate(deferred.api, deferred.id, [first,
+    named('02_child.sql', 'INSERT INTO child VALUES(1);'),
+    named('03_parent.sql', 'INSERT INTO parent VALUES(1);')
+  ], {locked:true}), error => error.migration === '02_child.sql');
+  assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM child').get().n, 0);
+  assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 1);
 });
 
 test('applied history this build does not record stays refused and writes nothing; a rolled-back claim on the next migration is retried; readback checks every name and digest', async t => {
@@ -100,9 +111,8 @@ test('applied history this build does not record stays refused and writes nothin
     } };
     await assert.rejects(migrate(tampering, other.id, current), /migration-readback-mismatch/, label);
   }
-});
 
-test('a lost batch response and a late competing ingest cannot duplicate data on resume', async t => {
+  // A lost batch reply and a late competing ingest cannot duplicate data on resume.
   for (const committed of [false, true]) {
     const { api, id, db, ledger } = await install(t, [named('01_table.sql', 'CREATE TABLE events(value TEXT);')]);
     const plan = [
@@ -123,16 +133,4 @@ test('a lost batch response and a late competing ingest cannot duplicate data on
     assert.deepEqual(db.prepare('SELECT value FROM events ORDER BY rowid').all().map(x => x.value), ['first','second']);
     assert.deepEqual(ledger(), plan.map(({name, sha256}) => ({name, sha256, state:'applied'})));
   }
-});
-
-test('an installed deferred foreign key must hold at the end of each migration', async t => {
-  const first = named('01_schema.sql', 'CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED);');
-  const { api, id, db } = await install(t, [first]);
-  db.exec('PRAGMA foreign_keys=ON');
-  await assert.rejects(migrate(api, id, [first,
-    named('02_child.sql', 'INSERT INTO child VALUES(1);'),
-    named('03_parent.sql', 'INSERT INTO parent VALUES(1);')
-  ], {locked:true}), error => error.migration === '02_child.sql');
-  assert.equal(db.prepare('SELECT count(*) AS n FROM child').get().n, 0);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 1);
 });

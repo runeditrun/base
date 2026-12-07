@@ -65,11 +65,11 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
     assert(!verified.transition && verified.applied.length === applied.length, 'migration-readback-mismatch');
   }
   if (pending.length && !exists) await query(api,id,createLedger);
-  if (pending.length) await applyPending(api, id, pending, {
-    query: async sql => (await query(api, id, sql))[0].results,
-    claimed, claimedFrom, locked, onApplying,
-  });
   if (pending.length) {
+    await applyPending(api, id, pending, {
+      query: async sql => (await query(api, id, sql))[0].results,
+      claimed, claimedFrom, locked, onApplying,
+    });
     onReadback?.();
     // By name and bytes: rows applied after ones that sort above them keep their ids.
     const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger}`))[0].results, final = new Map(rows.map(x => [x.name, x]));

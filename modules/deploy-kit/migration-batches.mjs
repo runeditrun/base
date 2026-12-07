@@ -4,7 +4,7 @@ import { sqlTokens } from './sql-tokens.mjs';
 
 // Bound both import work and the amount to replay after a provider rollback.
 // A file is indivisible. The import transport enforces its own file-size cap.
-const maxBytes = 256 * 1024, maxStatements = 256;
+const maxBytes = 512 * 1024, maxStatements = 1000;
 const transactionWords = ['deferrable', 'last_insert_rowid', 'total_changes', 'changes'];
 const sensitive = tokens => tokens.some(t => transactionWords.includes(t.value.toLowerCase()));
 
@@ -13,12 +13,13 @@ function entry(migration) {
   const tokens = sqlTokens(sql);
   const terminator = token => token.kind === 'symbol' && token.value === ';';
   // End a trailing line comment even when the last statement already has its terminator.
-  const source = sql + (terminator(tokens.at(-1)) ? '\n' : '\n; ');
+  const terminated = terminator(tokens.at(-1));
+  const source = sql + (terminated ? '\n' : '\n; ');
   const insert = `INSERT INTO ${ledger}(name,sha256,state) VALUES (${literal(name)},${literal(sha256)},'applied');`;
   const batchSql = source + insert;
   return { migration, source, batchSql, bytes: Buffer.byteLength(batchSql) + 1,
     // Trigger-body terminators overestimate the count and never split the trigger.
-    statements: tokens.filter(terminator).length + (terminator(tokens.at(-1)) ? 1 : 2),
+    statements: tokens.filter(terminator).length + (terminated ? 1 : 2),
     sensitive: sensitive(tokens), isolated: tokens.some(t => t.kind === 'word' && /^(?:pragma|temp|temporary)$/i.test(t.value)) };
 }
 
@@ -48,7 +49,7 @@ async function applied(query, group) {
   try {
     const rows = await query(`SELECT name, sha256, state FROM ${ledger}`);
     const byName = new Map(rows.map(row => [row.name, row]));
-    return group.every(({migration}) => {
+    return byName.size === rows.length && group.every(({migration}) => {
       const row = byName.get(migration.name);
       return row?.state === 'applied' && row.sha256 === migration.sha256;
     });
@@ -69,7 +70,7 @@ async function applyOne(api, id, item, {query, claimed, claimedFrom, locked}) {
     await api.importSql(id, `${source}${done};`);
   } catch (error) {
     if (error.importNotActive && await applied(query, [item])) return;
-    error.migration = migration.name;
+    error.migration ??= migration.name;
     if (locked && !claimed && (error.importRolledBack || error.importUnstarted)) {
       try {
         await query(`DELETE FROM ${ledger} WHERE name=${name} AND sha256=${sha} AND state='applying'`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Hosted deploy groups pending D1 migrations into whole-file SQL imports. Each group commits its changes and migration hashes together. A rerun reads the ledger and skips committed files. Individual imports preserve outstanding claims and SQL that needs its own transaction. The external launcher also supplies batching to compatible pinned deploy kits, including those used by Uptime and HappyToHelp.
+
 ## 0.2.210
 
 - Every seed whose Worker passes through `withDemo` answers Run Edit Run’s owner-claim-status read once its deploy carries the Business trust (`RER_OWNER_CLAIM_*`). It does this without seed code and without an import door, and answers 404 without the trust. A seed’s own door, from `foundation/runtime/owner-claim-status.ts`, keeps the path. A seed that answers 503 on the path answers for itself.
