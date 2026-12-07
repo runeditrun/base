@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
 
 // `package` is the pinned package's physical directory; `fixes` names what this
 // launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
@@ -15,8 +16,15 @@ policy.searchParams.set('pinned', pinnedPolicy);
 const pinnedScope = pinned('development-file-scope.mjs'), pinnedRuntime = pinned('development-runtime.mjs');
 const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
+const deployKit = new Map(fixes.has('d1-migrations') ? patchedDeployKitFiles.map(path => [
+ pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href,
+]) : []);
 
 const target = (specifier, parent) => { try { return new URL(specifier, parent).href; } catch { return undefined; } };
+function replaceDeployKit(resolved) {
+ const url = deployKit.get(resolved.url);
+ return url ? { ...resolved, url, shortCircuit: true } : resolved;
+}
 
 export function resolve(specifier, context, nextResolve) {
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
@@ -31,5 +39,8 @@ export function resolve(specifier, context, nextResolve) {
  if (fixes.has('firstrun') && specifier === './development-file-scope.mjs' && context.parentURL === pinnedRuntime) {
   return { url: scope.href, shortCircuit: true };
  }
- return nextResolve(specifier, context);
+ const resolved = nextResolve(specifier, context);
+ if (!deployKit.size) return resolved;
+ // Node 22 provides the same resolver with async loader hooks before 22.15.
+ return typeof resolved.then === 'function' ? resolved.then(replaceDeployKit) : replaceDeployKit(resolved);
 }
