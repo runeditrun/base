@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.211
 
+- `rer business run --grant G -- rer deploy` carries a managed Workers deploy past its 15-minute Cloudflare credential. Once a lease has committed migration work and has at most five minutes left, the deploy pauses between confirmed migration imports or before publishing. The wrapper confirms the old credential's cleanup, exchanges a fresh one from the same grant, and the same process continues with the same artifact, plan and deploy lock. A stopped grant, a refused or lost exchange, another account, a credential already given in the run, unconfirmed cleanup or a changed checkout ends the run with the confirmed migrations kept and nothing published; the same command continues it. Shell wrappers and other commands keep one credential. Operator-trusted checkouts pinned to 0.2.199 through 0.2.210 get this through the current launcher.
+- Under the company seal (`STARTER_SEALED=1`), rer places its Unix sockets in the seal's private socket directory from `CLAUDE_CODE_TMPDIR`. Before listening it checks the path against the socket byte limit, and it names a missing, unusable or overlong directory. The launcher applies this to checkouts pinned through 0.2.210.
 - Hosted deploy groups pending D1 migrations into whole-file SQL imports. Each group commits its changes and migration hashes together. A rerun reads the ledger and skips committed files. Individual imports preserve outstanding claims and SQL that needs its own transaction. The external launcher also supplies batching to compatible pinned deploy kits, including those used by Uptime and HappyToHelp.
 
 ## 0.2.210
