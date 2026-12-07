@@ -3203,7 +3203,7 @@
     },
     "modules/demo/README.md": {
       "source": "modules/demo/README.md",
-      "sha256": "9af51ce8172da9bfd34f45e5670c8abd56c6c7d5bbc2aabbc47a19fb45543e11"
+      "sha256": "13b1eb2d87bae0a95dcd815afe9a33986a57139d0d03354ac0c9ee647fd0af22"
     },
     "modules/demo/declaration.mjs": {
       "source": "modules/demo/declaration.mjs",
@@ -3215,11 +3215,11 @@
     },
     "modules/demo/index.d.mts": {
       "source": "modules/demo/index.d.mts",
-      "sha256": "71caa39f5001ab8bd2891ae5bdb9bf1ab4910c121fb038d83ae549adaf8fcf10"
+      "sha256": "6d1ac97655746c439dce54e653d11e52a4b94737197d9bfbc5f8accb1eed51f7"
     },
     "modules/demo/index.mjs": {
       "source": "modules/demo/index.mjs",
-      "sha256": "a90f58afaf7d7d54121f1e49746a51631c1b12c603e44edba81b1570eaa68d96"
+      "sha256": "40af888eaa578741a3d7c64fa39afcee0f8e7a23c6be50f3c738ba9febb4cc0a"
     },
     "modules/demo/input-path.mjs": {
       "source": "modules/demo/input-path.mjs",
@@ -3236,6 +3236,14 @@
     "modules/demo/navigation.mjs": {
       "source": "modules/demo/navigation.mjs",
       "sha256": "7fdcc00237d250934c8e9963534c062baa2d326f2de28aacdeb5021841cfca00"
+    },
+    "modules/demo/owner-claim-status.d.mts": {
+      "source": "modules/demo/owner-claim-status.d.mts",
+      "sha256": "8874a0f85311eae9d96238f67f0f051d3399c96c8725932117574fc86d29aa60"
+    },
+    "modules/demo/owner-claim-status.mjs": {
+      "source": "modules/demo/owner-claim-status.mjs",
+      "sha256": "c44fa904f620e24b671c39d4e15d360751f91f552757aac5b440c8a88a3ef482"
     },
     "modules/demo/responses.mjs": {
       "source": "modules/demo/responses.mjs",
@@ -4375,7 +4383,7 @@
     },
     "modules/import-kit/src/door/grants.ts": {
       "source": "modules/import-kit/src/door/grants.ts",
-      "sha256": "93d87a2673a5e6c2ea33eee4e42aec4e9afe5fa32a795bb1dd56dfc5ae9b3b52"
+      "sha256": "b8aa24d055039d0bf59c560148816b8f14c49ea57a33c1b51b3e084d8cc6f88f"
     },
     "modules/import-kit/src/door/handler.ts": {
       "source": "modules/import-kit/src/door/handler.ts",
@@ -5571,11 +5579,11 @@
     },
     "modules/owner-claim/verify.d.mts": {
       "source": "modules/owner-claim/verify.d.mts",
-      "sha256": "2af3697c67421d2105e2f45cedcced5b1ed562978b7007003189f93d0dd597c5"
+      "sha256": "73a18431473199c8a01aa0199294b61d3e1469b29d62e3e11043b1d82f567cb9"
     },
     "modules/owner-claim/verify.mjs": {
       "source": "modules/owner-claim/verify.mjs",
-      "sha256": "a1cc5094a30415c60f739b67ad2eda40750e8d963d199fad45bdd562f7d0248b"
+      "sha256": "12624275593def7bc0e7bf5a705c9e4f480a1d3340e2c9163ef51580c90d9e23"
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",

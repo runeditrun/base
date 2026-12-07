@@ -21,7 +21,7 @@ export async function businessImportSigner() {
       const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(data))
       const response = await fetch(baseUrl + '/api/rer/owner-claim-status', { method: 'POST', body: '{}', headers: {
         authorization: authorization ?? 'Bearer ' + data + '.' + Buffer.from(signature).toString('base64url'), 'content-type': 'application/json' } })
-      return { status: response.status, body: await response.json(), jti: payload.jti }
+      return { status: response.status, body: await response.json(), jti: payload.jti, door: response.headers.get('rer-owner-claim-door') }
     },
     async upload(baseUrl, email) {
       const now = Math.floor(Date.now() / 1000)

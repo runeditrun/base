@@ -8,6 +8,7 @@ export async function ownerClaimStatus(signer, baseUrl, email) {
   await verifiedLocalOwnerGrant()
   const read = await signer.status(baseUrl, email)
   assert.equal(read.status, 200, JSON.stringify(read.body))
+  assert.equal(read.door, 'base', 'Base answers the read: withDemo mounts the door, the seed routes nothing')
   assert.deepEqual(Object.keys(read.body).sort(), ['appOrigin', 'challenge', 'deployment', 'email', 'importDoor', 'installationId', 'owner', 'v'])
   assert.equal(read.body.challenge, read.jti)
   assert.equal(read.body.email, email)
@@ -23,6 +24,7 @@ export async function ownerClaimStatus(signer, baseUrl, email) {
     ['unsigned', await signer.status(baseUrl, email, {}, { authorization: '' }), 401],
     ['another key', await signer.status(baseUrl, email, {}, { key: stranger.privateKey }), 403],
     ['expired', await signer.status(baseUrl, email, { iat: now - 400, exp: now - 100 }), 403],
+    ['another issuer', await signer.status(baseUrl, email, { iss: 'https://another-issuer.example.test' }), 403],
     ['another installation', await signer.status(baseUrl, email, { installationId: 'another-installation' }), 403],
     ['another origin', await signer.status(baseUrl, email, { aud: 'https://another.example.test' }), 403],
     ['another owner', await signer.status(baseUrl, 'someone@example.test'), 403],
