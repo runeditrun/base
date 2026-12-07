@@ -41,6 +41,11 @@ function* batches(entries, claimed, separate) {
 // Preserve commit boundaries when a migration or installed schema needs them.
 async function needsSeparateImports(query, entries) {
   if (entries.length < 2 || entries.some(item => item.sensitive)) return true;
+  // A late or concurrent import must collide on the ledger name for every row.
+  const uniqueName = await query(`SELECT 1 FROM pragma_index_list('${ledger}') AS idx
+    JOIN pragma_index_info(idx.name) AS col WHERE idx."unique" = 1 AND idx.partial = 0
+    GROUP BY idx.name HAVING count(*) = 1 AND max(col.name) = 'name' LIMIT 1`);
+  if (!uniqueName.length) return true;
   // Match whole words so ordinary names such as ticket_handle_changes do not
   // force every subsequent upgrade into separate imports.
   const conditions = transactionWords.map(word => `lower(sql) GLOB '*[^a-z0-9_]${word}[^a-z0-9_]*'`);

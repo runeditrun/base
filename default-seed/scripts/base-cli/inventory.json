@@ -3471,7 +3471,7 @@
     },
     "modules/deploy-kit/migration-batches.mjs": {
       "source": "modules/deploy-kit/migration-batches.mjs",
-      "sha256": "6928b784d468ea3ca287dbb4e33e0bc6b4570f5d938de653365d01b058e4f474"
+      "sha256": "e8af62ce3ebf04192e9d152708893a2df0b7168b9384510bc37a2169dfca9fce"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
