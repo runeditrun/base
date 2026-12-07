@@ -57,8 +57,10 @@ to report one door's revoked keys and switch; otherwise every door's revoked key
 where a door row is enabled.
 
 A seed that carries its own door keeps it: an answer marked `rer-owner-claim-door: seed` (every answer of
-`foundation/runtime/owner-claim-status.ts`) stands, and the path is never answered twice. Any other answer a seed
-gives on this path is replaced by Base's door, so no session or origin guard stands in front of the signed read.
+`foundation/runtime/owner-claim-status.ts`) stands, and the path is never answered twice. A seed's 503 also stands:
+a busy seed (an overloaded store, a Durable Object reset) may not have reached its own door, so Base's door never
+answers over it. Any other answer a seed gives on this path is replaced by Base's door, so no session or origin guard
+stands in front of the signed read.
 
 Public sockets, WebSockets and event streams remain usable for checks. The
 local sockets guard and hosted egress retain a small direct mail/SMS denylist;

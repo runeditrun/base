@@ -3203,7 +3203,7 @@
     },
     "modules/demo/README.md": {
       "source": "modules/demo/README.md",
-      "sha256": "bb12c4e2f4a91ae0fc74678379c0aca22111ca591dfd581d17ffdb01877ce3d7"
+      "sha256": "13b1eb2d87bae0a95dcd815afe9a33986a57139d0d03354ac0c9ee647fd0af22"
     },
     "modules/demo/declaration.mjs": {
       "source": "modules/demo/declaration.mjs",
@@ -3243,7 +3243,7 @@
     },
     "modules/demo/owner-claim-status.mjs": {
       "source": "modules/demo/owner-claim-status.mjs",
-      "sha256": "bb915eb65cfc98f3395de99ad35241a52398f8b7a85f2b75ef2035e8a317dfec"
+      "sha256": "c44fa904f620e24b671c39d4e15d360751f91f552757aac5b440c8a88a3ef482"
     },
     "modules/demo/responses.mjs": {
       "source": "modules/demo/responses.mjs",

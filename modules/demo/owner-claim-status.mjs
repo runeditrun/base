@@ -87,8 +87,10 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
 /**
  * Mounts the door on a seed's Worker. The seed is asked first, exactly as it would be without Base's door: an answer
  * from the seed's own door (marked `rer-owner-claim-door: seed`) stands, so a seed that carries its own door keeps it
- * and the path is never answered twice. Any other answer the seed gives on this path is discarded unread and this
- * door answers instead, so the seed's own session and origin guards never stand in front of the signed read.
+ * and the path is never answered twice. A seed that is unavailable (503, such as an overloaded store or a Durable Object
+ * reset) answers for itself, as a seed that throws does: its own door may sit behind the layer that answered, so this
+ * door never answers over it. Any other answer the seed gives on this path is discarded unread and this door answers
+ * instead, so the seed's own session and origin guards never stand in front of the signed read.
  */
 export function withOwnerClaimStatus(worker, options) {
   if (typeof worker?.fetch !== 'function') return worker;
@@ -97,7 +99,7 @@ export function withOwnerClaimStatus(worker, options) {
     async fetch(request, env, execution) {
       if (new URL(request.url).pathname !== OWNER_CLAIM_STATUS_PATH) return worker.fetch(request, env, execution);
       const seed = await worker.fetch(request.clone(), env, execution);
-      if (seed.headers.get(OWNER_CLAIM_DOOR_HEADER) === 'seed') return seed;
+      if (seed.headers.get(OWNER_CLAIM_DOOR_HEADER) === 'seed' || seed.status === 503) return seed;
       await seed.body?.cancel();
       return ownerClaimStatusResponse(request, env, options);
     },
