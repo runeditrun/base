@@ -41,8 +41,10 @@ function* batches(entries, claimed, separate) {
 // Preserve commit boundaries when a migration or installed schema needs them.
 async function needsSeparateImports(query, entries) {
   if (entries.length < 2 || entries.some(item => item.sensitive)) return true;
-  return (await query(`SELECT 1 FROM sqlite_master WHERE instr(lower(sql),'deferrable') > 0
-    OR (type IN ('view','trigger') AND (instr(lower(sql),'changes') > 0 OR instr(lower(sql),'last_insert_rowid') > 0)) LIMIT 1`)).length > 0;
+  // Match whole words so ordinary names such as ticket_handle_changes do not
+  // force every subsequent upgrade into separate imports.
+  const conditions = transactionWords.map(word => `lower(sql) GLOB '*[^a-z0-9_]${word}[^a-z0-9_]*'`);
+  return (await query(`SELECT 1 FROM sqlite_master WHERE ${conditions.join(' OR ')} LIMIT 1`)).length > 0;
 }
 
 async function applied(query, group) {

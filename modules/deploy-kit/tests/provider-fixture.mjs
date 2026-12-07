@@ -76,7 +76,7 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
         } catch (error) {
           // D1 rolls the whole file back and reports SQLite's reason, as Wrangler reads it.
           if (row.db.isTransaction) row.db.exec('ROLLBACK');
-          return ok({success:true,type:'import',status:'error',errors:[error.message],messages:[]});
+          return ok({success:false,type:'import',status:'error',error:error.message,messages:[]});
         }
       }
       // Bound single queries and batch requests use the real SQLite transaction.
