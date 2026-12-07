@@ -91,7 +91,7 @@ export async function isolatedDeploy(argv) {
    const { isolatedRevision } = await import('./isolated-revision.mjs');
    const { isolatedBuild } = await import('./isolated-build.mjs');
    const source = options.remove ? undefined : await isolatedRevision(root);
-   const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,options,out,signal:cancellation.signal,requireExpected,
+   const result = await isolatedOwnerDeploy({root:checkout,controlRoot,source,currentSource:() => isolatedRevision(root),options,out,signal:cancellation.signal,requireExpected,
     prepare: inputs => isolatedBuild({root,sourceSha:source.sha,inputs:{...inputs,dryRun:Boolean(options.dryRun)},signal:cancellation.signal})});
    out.result(true, 0, result);
    return 0;

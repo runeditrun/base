@@ -15,10 +15,23 @@ policy.searchParams.set('pinned', pinnedPolicy);
 const pinnedScope = pinned('development-file-scope.mjs'), pinnedRuntime = pinned('development-runtime.mjs');
 const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
+const pinnedDeployExports = new Map([
+ ['@runeditrun/rer/deploy', 'deploy.mjs'],
+ // The old hook still reports classified errors to the current dispatcher.
+ ['@runeditrun/rer/errors', 'errors.mjs'],
+]);
 
 const target = (specifier, parent) => { try { return new URL(specifier, parent).href; } catch { return undefined; } };
 
 export function resolve(specifier, context, nextResolve) {
+ if (fixes.has('deploy') && pinnedDeployExports.has(specifier)) {
+  const file = pinnedDeployExports.get(specifier);
+  const resolved = nextResolve(specifier, context);
+  if (resolved.url === pathToFileURL(join(directory, 'cli', file)).href) {
+   return { url: new URL(`../../cli/${file}`, import.meta.url).href, shortCircuit: true };
+  }
+  return resolved;
+ }
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
   return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };
  }

@@ -3,14 +3,13 @@
 // account (the deploy kit's SQLite-backed fake) that honours only a lease's credential, only while that lease is live.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { saveState } from '../business/state.mjs';
+import { credentialHandle, saveState } from '../business/state.mjs';
 import { createCredentialStore } from '../business/keychain.mjs';
-import { credentialHandle } from '../business/state.mjs';
 import { ownerProvider } from '../../modules/deploy-kit/tests/owner-provider.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
@@ -34,7 +33,7 @@ export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3 }) 
  t.after(() => provider.close());
  // What happened at the edge, in order: exchanges, revocations, and every provider call made with a lease credential.
  const events = [], leases = new Map(), uses = [];
- const plan = { refuse: new Set(), lose: new Set(), otherAccount: new Set() };
+ const plan = { refuse: new Set(), lose: new Set(), otherAccount: new Set(), expire: new Set(), unconfirmed: new Set() };
  const business = { id: 'biz_renewal', executor: 'exe_renewal', grant: 'grant-renewal' };
  const device = randomBytes(32).toString('hex');
 
@@ -56,6 +55,12 @@ export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3 }) 
    const lease = leases.get(revoke[1]);
    events.push({ kind: 'revoke', lease: revoke[1], number: lease?.number, at: Date.now() });
    if (!lease) return json(response, 200, { lease_id: revoke[1], cleanup_status: 'expired', provider_credential_revoked: false });
+   if (plan.unconfirmed.has(lease.number)) return json(response, 200, {lease_id:lease.lease_id, cleanup_status:'unconfirmed'});
+   if (plan.expire.has(lease.number)) {
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(lease.credential_expires_at) - Date.now()) + 10));
+    events.push({kind:'expiry',lease:lease.lease_id,number:lease.number,at:Date.now()});
+    return json(response, 200, {lease_id:lease.lease_id, cleanup_status:'expired',provider_credential_revoked:false});
+   }
    lease.revoked ??= Date.now();
    return json(response, 200, { lease_id: lease.lease_id, cleanup_status: 'revoked', provider_credential_revoked: true });
   }
@@ -101,8 +106,16 @@ export async function renewalEdge(t, { leaseMs, ingestMs = 0, migrations = 3 }) 
  await writeFile(join(checkout, 'package.json'), JSON.stringify({ version: '1.4.2', engines: { node: process.versions.node }, packageManager: 'pnpm@10.12.4' }));
  await writeFile(join(checkout, '.gitignore'), 'dist/\n.rer/\n.seed/\n');
  await writeFile(join(checkout, 'adapter.mjs'), `import {ownerDeploy} from ${JSON.stringify(new URL('../deploy.mjs', import.meta.url).href)};
-const lifecycle = {run:async()=>{},settings:{},hooks:{}};
-export const commandAdapter = {...lifecycle,deploy:ownerDeploy('deploy.json',lifecycle)};`);
+import {appendFile} from 'node:fs/promises';
+const log = step => appendFile(new URL('./dist/steps', import.meta.url), step+'\\n');
+const lifecycle = {run:()=>log('build'),settings:{},hooks:{}};
+const deploy = ownerDeploy('deploy.json',lifecycle);
+export const commandAdapter = {...lifecycle,deploy:Object.assign(async context => {
+ await log('enter');
+ const result = await deploy(context);
+ await log('return');
+ return result;
+}, deploy)};`);
  await writeFile(join(checkout, 'OPERATIONS.json'), JSON.stringify({ version: 2, project: 'tests/renewal', runtime: { requirements: [] }, requiredEnvironment: [], seedContract: { version: 1, profile: 'first-party', adapter: 'adapter.mjs' },
   commands: { deploy: { argv: ['node', 'adapter.mjs'], inputs: ['adapter.mjs', 'deploy.json'], effects: 'Deploy the fixture to the fake Cloudflare account.' } } }));
  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: checkout, stdio: 'pipe' });
@@ -111,7 +124,7 @@ export const commandAdapter = {...lifecycle,deploy:ownerDeploy('deploy.json',lif
  // The computer's pairing, as `rer business connect` leaves it, and `rer` on PATH.
  const bin = join(root, 'bin');
  await mkdir(bin);
- await writeFile(join(bin, 'rer'), `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repo, 'bin/rer.mjs'))} "$@"\n`, { mode: 0o700 });
+ await symlink(join(repo, 'bin/rer.mjs'), join(bin, 'rer'));
  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME, CI: 'true', RER_DEPLOY_TRUST: 'operator-trusted',
   RER_BUSINESS_STATE_DIR: join(root, 'state'), RER_BUSINESS_CREDENTIAL_DIR: join(root, 'credentials'), RER_JOBS_DIR: join(root, 'jobs'),
   NODE_OPTIONS: `--import=${new URL('./forward-fetch.mjs', import.meta.url).href}`, RER_TEST_PROVIDER_EDGE: edge };
@@ -123,8 +136,8 @@ export const commandAdapter = {...lifecycle,deploy:ownerDeploy('deploy.json',lif
  } finally { for (const key of ['RER_BUSINESS_STATE_DIR', 'RER_BUSINESS_CREDENTIAL_DIR']) saved[key] === undefined ? delete process.env[key] : process.env[key] = saved[key]; }
 
  /** Run `rer business run --grant G -- <command>` (default: the plain deploy) to its end. `onStderr` sees output as it comes. */
- const run = ({ command = [join(bin, 'rer'), 'deploy', '--cwd', checkout, '--environment', 'production'], onStderr } = {}) => new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [join(repo, 'bin/rer.mjs'), 'business', 'run', '--grant', business.grant, '--', ...command], { cwd: checkout, env, stdio: ['ignore', 'pipe', 'pipe'] });
+ const run = ({ command = [join(bin, 'rer'), 'deploy', '--cwd', checkout, '--environment', 'production'], onStderr, environment } = {}) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [join(repo, 'bin/rer.mjs'), 'business', 'run', '--grant', business.grant, '--', ...command], { cwd: checkout, env:{...env,...environment}, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; });
   child.stderr.on('data', chunk => { stderr += chunk; onStderr?.(String(chunk), child); });
@@ -135,6 +148,7 @@ export const commandAdapter = {...lifecycle,deploy:ownerDeploy('deploy.json',lif
  const rows = (sql, table) => db()?.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) ? db().prepare(sql).all().map(row => ({ ...row })) : [];
  return {
   root, checkout, provider, events, uses, plan, business, run,
+  hookCalls: async () => (await readFile(join(checkout, 'dist/steps'), 'utf8')).trim().split('\n'),
   exchanges: () => events.filter(event => event.kind === 'exchange'),
   // How many times each migration's own work ran in D1, and what the ledger holds.
   runs: () => rows("SELECT name, count(*) AS times FROM runs GROUP BY name ORDER BY name", 'runs'),

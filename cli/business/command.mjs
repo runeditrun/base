@@ -91,6 +91,7 @@ GitHub credential variables never reach the child. Output is masked and cleanup
 is reported separately; the child’s exit status is kept.
 Before starting, stderr shows the credential's UTC expiry and minutes remaining
 (rounded up). At expiry the command is interrupted and says: run it again to resume.
+A direct managed rer deploy can exchange a fresh lease at a confirmed D1 checkpoint.
 The reported caller exit status keeps the child's code or terminating signal
 (normally SIGTERM, shell status 143); a child that handles it keeps its own code.
 A refused exchange starts nothing and exits 1. When Business says why (a pending

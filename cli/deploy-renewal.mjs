@@ -1,35 +1,54 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { renewalExpiry, renewalReserveMs } from './renewal-contract.mjs';
 import { refuse, RerError } from './errors.mjs';
-import { renewalExitCode, renewalReserveMs, renewalVariables, resumeRecord, stopRecord } from './renewal-contract.mjs';
 
-// See renewal-contract.mjs for the whole exchange with rer business run.
-const readRecord = path => readFile(path, 'utf8').then(JSON.parse, error => { if (error.code === 'ENOENT') return undefined; throw error; });
+function replacement(record, signal) {
+ return new Promise((resolve, reject) => {
+  const stopped = () => finish(new RerError('credential_renewal', 'The credential exchange stopped. Run the same deploy again to continue from confirmed migrations.', 1));
+  const receive = message => {
+   if (message?.type === 'rer-deploy-stop') stopped();
+   if (message?.type === 'rer-deploy-lease') finish(undefined, message);
+  };
+  function finish(error, lease) {
+   process.off('message', receive);
+   process.off('disconnect', stopped);
+   signal?.removeEventListener('abort', stopped);
+   if (error) reject(error); else resolve(lease);
+  }
+  process.on('message', receive);
+  process.once('disconnect', stopped);
+  signal?.addEventListener('abort', stopped, { once:true });
+  if (!process.connected || signal?.aborted) return stopped();
+  process.send({type:'rer-deploy-renew',record}, error => { if (error) stopped(); });
+ });
+}
 
-/** Always removes the variables, so no build step, hook or later child sees the folder. Returns the deploy's renewal
- * (handed to the deploy kit) only when `eligible()` holds: a plain deploy by rer's own controller, without a custom hook. */
-export async function armRenewal(env, { eligible, now = Date.now } = {}) {
- const folder = env[renewalVariables.folder], deadline = Date.parse(env[renewalVariables.expiry] ?? '');
- delete env[renewalVariables.folder]; delete env[renewalVariables.expiry];
- if (typeof folder !== 'string' || !folder || !Number.isFinite(deadline) || !await eligible()) return;
- const resumed = await readRecord(join(folder, resumeRecord));
- let committed = 0, target;
+// Only the managed child has the wrapper's IPC channel. Its build has already
+// finished. Keep the same artifact, plan, provisioned resources and deploy lock.
+export function deployRenewal({env, signal, checkSource, addSecret}) {
+ let deadline = Date.parse(process.env[renewalExpiry]);
+ if (!process.connected || !Number.isFinite(deadline)) return;
+ const account = env.CLOUDFLARE_ACCOUNT_ID;
+ let target, applied = 0;
  return {
-  // The kit names what it deploys before it provisions, migrates or uploads: a resumed run must be the same one.
+  token: () => env.CLOUDFLARE_API_TOKEN,
   continuity(identity) {
+   if (identity.accountId !== account) throw refuse('The deploy target differs from its leased Cloudflare account.');
    target = identity;
-   if (resumed && !isDeepStrictEqual(resumed.target, identity))
-    throw refuse('This deploy continues an earlier one under a fresh credential, but its Cloudflare account, Worker or commit changed. Nothing was changed. Run the deploy again yourself to start it afresh.');
   },
-  applied() { committed++; },
-  // Never without progress this run: a stop must always leave the next attempt less to do.
-  due: () => committed > 0 && deadline - now() < renewalReserveMs,
-  async stopped({ stage, confirmed, total }) {
-   const record = { version: 1, stage, applied: committed, confirmed, total, target, expiresAt: new Date(deadline).toISOString() };
-   await writeFile(join(folder, `${stopRecord}.partial`), JSON.stringify(record), { mode: 0o600 });
-   await rename(join(folder, `${stopRecord}.partial`), join(folder, stopRecord));
-   return new RerError('credential_renewal', `Deploy paused at a safe point before its Cloud credential expires: ${confirmed} of ${total} D1 migrations are applied and confirmed, ${committed} by this run. Nothing was published yet. rer business run continues it under a fresh credential.`, renewalExitCode);
+  applied() { applied++; },
+  due: () => applied > 0 && deadline - Date.now() <= renewalReserveMs,
+  async refresh(progress) {
+   signal?.throwIfAborted();
+   const record = {version:1, ...progress, applied, target, expiresAt:new Date(deadline).toISOString()};
+   const lease = await replacement(record, signal);
+   signal?.throwIfAborted();
+   if (typeof lease.credential !== 'string' || !lease.credential || !(Date.parse(lease.expiresAt) > Date.now()))
+    throw refuse('The replacement credential was unavailable when the deploy resumed.');
+   await checkSource(target);
+   addSecret(lease.credential);
+   env.CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN = lease.credential;
+   deadline = Date.parse(lease.expiresAt);
+   applied = 0;
   },
  };
 }

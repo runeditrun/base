@@ -1,6 +1,5 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renewalEdge } from './fixtures/renewal-edge.mjs';
+import { renewalEdge } from './renewal-edge.mjs';
 
 const once = names => names.map(name => ({ name, times: 1 }));
 const steps = count => Array.from({ length: count }, (_, index) => `${String(index + 1).padStart(4, '0')}_step.sql`);
@@ -16,15 +15,19 @@ function leaseDiscipline(edge) {
  assert.deepEqual(uses.filter(use => !use.live), [], 'no Cloudflare call used a revoked or expired credential');
 }
 
-test('rer business run carries a deploy whose D1 migrations outlast its lease to exit 0, each migration once, under fresh leases from the same grant; a stopped grant or an arbitrary command ends it safely and runs nothing again', async t => {
+export async function grantDeployChecks(t) {
  // Three 5-second migrations (15 s) against 12-second leases: one lease cannot carry the deploy.
  const edge = await renewalEdge(t, { leaseMs: 12_000, ingestMs: 5_000, migrations: 3 });
+ edge.plan.expire.add(1);
  const result = await edge.run();
  assert.equal(result.code, 0, result.stderr);
  assert.deepEqual(edge.runs(), once(steps(3)), 'each migration\'s work ran once');
  assert.deepEqual(edge.ledger(), steps(3).map(name => ({ name, state: 'applied' })));
+ assert.deepEqual(await edge.hookCalls(), ['enter','build','return'], 'the custom hook and build each ran once');
  assert.equal(edge.uploads(), 1, 'the Worker was published once');
  assert.ok(edge.exchanges().length >= 2, 'the deploy needed more than one lease');
+ assert.ok(edge.events.findIndex(event => event.kind === 'expiry') > 0);
+ assert.ok(edge.events.indexOf(edge.exchanges()[1]) > edge.events.findIndex(event => event.kind === 'expiry'));
  leaseDiscipline(edge);
  assert.match(result.stderr, /Deploy paused at a safe point: 1 of 3 migrations confirmed, 1 by that run\. Continuing it under a fresh credential from grant grant-renewal\./);
  assert.doesNotMatch(result.stderr, /credential expired/);
@@ -54,4 +57,4 @@ test('rer business run carries a deploy whose D1 migrations outlast its lease to
  assert.equal(shell.exchanges().length, 1);
  assert.equal(shell.uploads(), 0);
  assert.deepEqual(shell.uses.filter(use => !use.live), []);
-});
+}

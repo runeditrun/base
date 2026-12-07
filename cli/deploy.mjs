@@ -26,7 +26,7 @@ import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { committedSource } from './deploy-source.mjs';
 import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
-import { armRenewal } from './deploy-renewal.mjs';
+import { deployRenewal } from './deploy-renewal.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
@@ -63,8 +63,6 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
   const retry = options.remove ? `${again} --remove` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
   if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
-  // Read and removed before any build step or hook runs. Only a plain deploy by this controller may pause for a fresh lease.
-  const renewal = await armRenewal(process.env, { eligible: async () => !hookPath && !change.length && !options.dryRun && !await hookState(root, environment) });
   const productDirectory = change.length || prepared ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
@@ -225,6 +223,13 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
+   const renewal = deployRenewal({env, signal,
+    addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
+    checkSource: async target => {
+     const sha = prepared ? (await prepared.currentSource()).sha : committedSource(root, options);
+     if (sha !== target.sha) throw refuse('The source commit changed while the managed deploy was paused. Run the deploy again with the intended checkout.');
+    },
+   });
    deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)), renewal });
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
@@ -273,7 +278,6 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    else if (mailOff) store.report(mailOffNotice(mailOff, environment, liveSecrets), { names: mailOff.credentialNames });
    return { deployed: true, origin: deployed.origin, ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
   } catch (error) {
-   if (error.credentialRenewal && renewal) throw await renewal.stopped(error.credentialRenewal);
    if (error instanceof RerError) throw error;
    const { commandFailure } = await shared('failures.mjs');
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;

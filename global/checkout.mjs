@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
+import { managedDeployIpc } from '../cli/renewal-relay.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
 
@@ -103,10 +104,7 @@ export function pinnedEnvironment(root, selected, env) {
  if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');
  if (compareVersions(version, '0.2.159') >= 0 && compareVersions(version, '0.2.208') < 0) fixes.push('firstrun');
  if (!fixes.length) return {};
- const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
- preload.searchParams.set('package', dirname(dirname(selected.entry)));
- preload.searchParams.set('fixes', fixes.join(','));
- const option = `--import=${preload.href}`;
+ const option = `--import=${pinnedPreload(selected, fixes.join(','))}`;
  if (env.NODE_OPTIONS?.includes(option)) return {};
  return { NODE_OPTIONS: [env.NODE_OPTIONS, option].filter(Boolean).join(' ') };
 }
@@ -118,6 +116,28 @@ export async function adoptPinnedFixes(root, env = process.env) {
  if (!added.NODE_OPTIONS) return;
  Object.assign(env, added);
  await import(/--import=(\S+)$/.exec(added.NODE_OPTIONS)[1]);
+}
+
+function pinnedPreload(selected, fixes) {
+ const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
+ preload.searchParams.set('package', dirname(dirname(selected.entry)));
+ preload.searchParams.set('fixes', fixes);
+ return preload.href;
+}
+
+// The public ownerDeploy used by .199 through .210 has the same lifecycle
+// contract but predates in-process lease renewal. Keep the checkout's hook and
+// build on that pin while the current dispatcher carries the managed channel.
+export async function adoptPinnedDeploy(selected, version, options) {
+ if (selected.mode !== 'package' || compareVersions(version, '0.2.199') < 0 || compareVersions(version, '0.2.210') > 0 ||
+     process.env.RER_DEPLOY_TRUST !== 'operator-trusted' || !managedDeployIpc(options)) return false;
+ const preload = pinnedPreload(selected, 'deploy');
+ await import(preload);
+ const option = `--import=${preload}`;
+ if (!process.env.NODE_OPTIONS?.includes(option)) {
+  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, option].filter(Boolean).join(' ');
+ }
+ return true;
 }
 
 // Setup with answers uses the launcher's migration diagnostics and the seed's
