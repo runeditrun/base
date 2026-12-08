@@ -53,10 +53,8 @@ export async function query(api, id, sql) {
   assert(Array.isArray(rows) && rows.length > 0 && rows.every(x => x.success === true && Array.isArray(x.results)), 'd1-query-failed');
   return rows;
 }
-/** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock).
- * `renewalDue`/`checkpoint`/`onApplied` (cli/deploy-renewal.mjs): at a lease boundary between confirmed
- * batches, read back exactly the history we expect before the next claim, then pause. */
-export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback, renewalDue, checkpoint, onApplied } = {}) {
+/** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock). */
+export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback } = {}) {
   validateMigrations(migrations);
   const { applied, pending, transition, exists, claimed, claimedFrom } = await readLedger(api, id, migrations, query, { rewritten:locked });
   assert(apply || pending.length === 0,'pending-migrations');
@@ -70,15 +68,7 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
   if (pending.length) {
     await applyPending(api, id, pending, {
       query: async sql => (await query(api, id, sql))[0].results,
-      claimed, claimedFrom, locked, onApplying, onApplied, renewalDue,
-      // `offset` pending files are committed. Nothing is claimed or in transition, and the rest are pending in order.
-      checkpoint: checkpoint && (async offset => {
-        const verified = await readLedger(api, id, migrations, query);
-        assert(!verified.claimed && !verified.transition && verified.applied.length === applied.length + offset &&
-          verified.pending.length === pending.length - offset &&
-          verified.pending.every((item, i) => item.name === pending[offset + i].name), 'migration-readback-mismatch');
-        await checkpoint(verified.applied.length);
-      }),
+      claimed, claimedFrom, locked, onApplying,
     });
     onReadback?.();
     // By name and bytes: rows applied after ones that sort above them keep their ids.

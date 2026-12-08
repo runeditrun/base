@@ -23,10 +23,9 @@ import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
 import { mutationReadinessFailure } from './deploy-readiness.mjs';
-import { committedSource, trackedChanges } from './deploy-source.mjs';
+import { committedSource } from './deploy-source.mjs';
 import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
-import { deployRenewal, pausedSourceRefusal } from './deploy-renewal.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
@@ -223,15 +222,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    }
    store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
-   const renewal = deployRenewal({env, signal,
-    addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
-    checkSource: async (target, progress) => {
-     const changed = prepared ? [] : trackedChanges(root) ?? [];
-     const sha = changed.length ? undefined : prepared ? (await prepared.currentSource()).sha : committedSource(root, options);
-     if (changed.length || sha !== target.sha) throw pausedSourceRefusal(changed, progress);
-    },
-   });
-   deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)), renewal });
+   deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });

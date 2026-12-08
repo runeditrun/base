@@ -43,10 +43,10 @@ const redactValues = (text, values) => values.filter(Boolean).flatMap(value=>[va
   return at >= 0 && secret.startsWith(value.slice(at)) ? value.slice(0,at)+'[REDACTED]' : value;
 },text);
 /** Only this fixed origin and the explicitly selected account ever receive the token. */
-export function cloudflare({ accountId, token:initialToken, currentToken = () => initialToken, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false }) {
+export function cloudflare({ accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false }) {
   assert(hexId(accountId), 'invalid-cloudflare-account-id');
   assert(Number.isFinite(minUploadKBps) && minUploadKBps > 0, 'invalid-upload-min-kbps');
-  assert(typeof initialToken === 'string' && initialToken.trim() && !/[\r\n]/.test(initialToken), 'invalid-cloudflare-api-token');
+  assert(typeof token === 'string' && token.trim() && !/[\r\n]/.test(token), 'invalid-cloudflare-api-token');
   // Capture an outer deadline once per operation, before transport retries.
   const deadlineSignal = caller => {
     const deadline = requestSignal();
@@ -78,7 +78,6 @@ export function cloudflare({ accountId, token:initialToken, currentToken = () =>
     assert(!zone || /^\/zones(?:[/?]|$)/.test(path), 'invalid-provider-path');
     assert(++requests <= maxRequests, 'provider-request-budget');
     assert(!assetToken || path === '/workers/assets/upload?base64=true', 'invalid-asset-auth-target');
-    const token = currentToken();
     // Asset-session credentials are discovered at runtime, outside the CLI env.
     // Preserve complete text for the CLI's remaining redaction before truncation.
     const redactCredentials = text => redactValues(text,[accountId,token,assetToken]);
@@ -192,7 +191,6 @@ export function cloudflare({ accountId, token:initialToken, currentToken = () =>
   async function workerContent(worker, versionId) {
     assert(/^[a-z0-9-]{1,63}$/.test(worker) && /^[0-9a-f-]{36}$/.test(versionId), 'invalid-provider-path');
     assert(++requests <= maxRequests, 'provider-request-budget');
-    const token = currentToken();
     const operation = 'GET /workers/scripts/[worker]/content/v2';
     const endpoint = '/client/v4/accounts/[REDACTED]/workers/scripts/[worker]/content/v2', started = performance.now();
     const retain = (error,status,cause,output) => recordDeployFailure(error,{step:'reading Worker content',
@@ -215,7 +213,7 @@ export function cloudflare({ accountId, token:initialToken, currentToken = () =>
   async function upload(url, bytes, etag) {
     const destination = importUploadURL(url);
     assert(++requests <= maxRequests, 'provider-request-budget');
-    const redact = text => redactValues(text,[accountId,currentToken(),destination]);
+    const redact = text => redactValues(text,[accountId,token,destination]);
     const failure = (cause, attempts, status = null) => recordDeployFailure(importDiagnostic(Object.assign(new Error('d1-import-upload-transport-failed'),
       {providerTransport:{operation:'PUT D1 import upload',endpoint:'https://[REDACTED].r2.cloudflarestorage.com/[D1 import upload]',attempts,status,reason:transportReason(cause)}}),
       {step:'upload',status,redact,cause}), {});
@@ -233,6 +231,6 @@ export function cloudflare({ accountId, token:initialToken, currentToken = () =>
     if (response.status !== 200) throw fail('d1-import-upload-failed');
     if (response.headers.get('etag')?.replace(/^"|"$/g, '') !== etag) throw fail('d1-import-upload-etag-mismatch');
   }
-  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,currentToken()])}, id, sql); }, request:requestResult, workerContent,
+  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
     zoneRequest(path, options = {}) { return requestResult(path, { ...options, zone: true }); } };
 }
