@@ -2,6 +2,8 @@
 
 ## 0.2.209
 
+- `rer business run` takes a Cloudflare key of up to 24 hours from a Business that offers one, and a scoped tool bearer of up to 24 hours. rer asks for the day-long Cloudflare lease with one request header on its Cloudflare key exchange. An older rer, or a Business that has not taken up the longer lease, still gets a short lease (15 minutes).
+
 - `rer business call mail.sender --tool NAME --address URL --env-file FILE` saves the sender settings and key directly to a private deploy env file. Plain and JSON output report the installed binding names. A call without a destination stops before issuing a key.
 
 - When Docker leaves its local socket behind after the engine stops, isolated deploy tells you to start Docker Engine and rerun the command. It offers the operator-trusted command wherever the existing deploy rules allow it.

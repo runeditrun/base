@@ -11,9 +11,12 @@ const providers = { cloudflare: 'Cloudflare', github: 'GitHub' };
 // rer waits this long for the Business to answer the exchange, then gives up.
 const exchangeSeconds = 30;
 const kindOf = grant => grant.startsWith('github-') ? 'github' : 'cloudflare';
-// A Cloudflare child lasts at most 15 minutes; a GitHub installation token at most an hour (GitHub's own fixed lifetime,
-// timed from GitHub's clock, so a minute of skew is allowed).
-const longest = { cloudflare: 900_000, github: 3_660_000 };
+// A Cloudflare child lasts at most a day; a GitHub installation token at most an hour (GitHub's own fixed lifetime).
+// Each is timed from the provider's or Business's clock, so a minute of skew is allowed.
+const longest = { cloudflare: 86_460_000, github: 3_660_000 };
+// rer says it can hold a day-long Cloudflare key. A Business that does not know the header ignores it and keeps its
+// shorter lease, and one that does know it gives a client that omits it a short lease.
+const dayLease = { 'Rer-Cloudflare-Lease-Max-Seconds': '86400' };
 const usage = `Usage: ${rerInvocation()} business run --grant G -- <command> [args...]\n`;
 const refused = 'Business command refused or its credential exchange failed. Check pairing, selected account, deploy action, grant and Cloudflare consent in Business.';
 // Read only safe prose, the pending flag and the catalogue's two counts.
@@ -73,7 +76,7 @@ export async function grantCommand(args) {
  try {
   // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
   process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s)…\n`);
-  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
+  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, ...(kind === 'cloudflare' ? { headers: dayLease } : {}), signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
   if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
   const expiry = new Date(lease.credential_expires_at).toISOString(), minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
   process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
@@ -87,7 +90,7 @@ export async function grantCommand(args) {
    : refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
  } finally {
   const { status, reason } = await cleanup(api, id, kind);
-  const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
+  const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : 'a day'})`;
   process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
   lease = undefined;
   for (const [signal, handler] of handlers) process.removeListener(signal, handler);

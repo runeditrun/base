@@ -22,7 +22,11 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
  const sender = senderHandoff(root);
- const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer });
+ // The Business gives a day-long Cloudflare key to a rer that asks with the header, and a day-long tool bearer.
+ const lease = (body, hours) => ({ lease_id: body.lease_id, grant_id: body.grant_id, business_id: 'biz_1', executor_id: 'exe_1', account_id: 'a'.repeat(32),
+  credential: 'cfut_' + 'k'.repeat(40), cleanup_status: 'active', provider_credential_revoked: false, credential_expires_at: new Date(Date.now() + hours * 3_600_000).toISOString() });
+ const cloudflare = ({ headers, body }) => ({ body: lease(body, headers['rer-cloudflare-lease-max-seconds'] === '86400' ? 23 : 0.25) });
+ const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer, cloudflare, tokenSeconds: 86_400 });
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -62,6 +66,13 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ // `business run` takes the day-long key through the real entry; the day lease is asked for on the Cloudflare exchange only, never in its body or on the bearer's mint.
+ const run = await rerBusiness(['run', '--grant', 'grant_cf_1', '--', process.execPath, '-e', 'process.stdout.write(process.env.CLOUDFLARE_API_TOKEN ? "key" : "none")'], { cwd, env });
+ assert.equal(run.code, 0, run.stderr); assert.match(run.stdout, /key/);
+ const exchange = seen.find(request => request.url === '/api/business/executors/cloudflare-token');
+ assert.equal(exchange.headers['rer-cloudflare-lease-max-seconds'], '86400');
+ assert.deepEqual(Object.keys(JSON.parse(exchange.body)).sort(), ['grant_id', 'lease_id']);
+ assert.equal(seen.find(request => request.url === '/api/business/executors/token').headers['rer-cloudflare-lease-max-seconds'], undefined);
  // A flag spelled in snake_case is the kebab-case flag, with a space or =; a name that is neither is refused with the kebab form to use.
  for (const flags of [['--grant_id', 'g1'], ['--grant_id=g1'], ['--grant-id', 'g1']]) {
   const spelled = await rerBusiness(['call', 'read_handover', ...flags, '--json'], { cwd, env });

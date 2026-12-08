@@ -76,7 +76,7 @@ export class Api {
  }
  async mintToken(audience, { taskId, signal } = {}) {
   const result = await this.post('/api/business/executors/token', { audience, ...(taskId ? { task_id: identifier(taskId) } : {}) }, { signal });
-  const maximum = audience === 'mcp' ? 300 : 900;
+  const maximum = 86_400;
   if (typeof result?.access_token !== 'string' || !result.access_token.startsWith('bz_task_') || result.token_type !== 'Bearer'
    || result.audience !== `${this.origin}/api/business/${audience}` || result.task_id !== (taskId ?? null)
    || !Number.isInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > maximum
