@@ -2,7 +2,7 @@ import { nameAssetFailure } from './diagnostics.mjs';
 import { extname } from 'node:path';
 import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
-import { RUN_WORKER_FIRST } from './render.mjs';
+import { RUN_WORKER_FIRST, deployedCompatibilityFlags } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
 import { importDoor, importDoorValue, omittedPairingBindings } from './pairing-inputs.mjs';
 
@@ -117,7 +117,7 @@ export async function uploadWorker(api, {plan,artifact,bindings,secrets,migratio
   const kept = replacesSecret || omitted.size
     ? {bindings:[...sent,...secrets.names.filter(name => !omitted.has(name) && !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
     : {bindings:sent,keep_bindings:['secret_text']};
-  const metadata = {main_module:artifact.main,compatibility_date:plan.compatibilityDate,compatibility_flags:plan.compatibilityFlags ?? [],...kept,annotations:{'workers/message':`rer-deploy:${fingerprint}`}};
+  const metadata = {main_module:artifact.main,compatibility_date:plan.compatibilityDate,compatibility_flags:deployedCompatibilityFlags(plan),...kept,annotations:{'workers/message':`rer-deploy:${fingerprint}`}};
   if (plan.limits !== undefined) metadata.limits = plan.limits;
   if (migration) metadata.migrations = migration;
   if (artifact.assets.length) { metadata.assets = {jwt:await uploadAssets(api,plan.worker,artifact.assets),config:{run_worker_first:RUN_WORKER_FIRST}}; }

@@ -5,6 +5,7 @@
 - A deploy under `rer business run` keeps one Cloudflare key for the whole run: the day-long key rer asks for since 0.2.209, or a shorter one if that is what the Business gives, and rer keeps the lease's own expiry. A deploy whose key ends mid-run stops at that expiry; run the same deploy again to continue from the confirmed migrations.
 - Under the company seal (`STARTER_SEALED=1`), rer places its Unix sockets in the seal's private socket directory from `CLAUDE_CODE_TMPDIR`. Before listening it checks the path against the socket byte limit, and it names a missing, unusable or overlong directory. The launcher applies this to checkouts pinned through 0.2.210.
 - Hosted deploy groups pending D1 migrations into whole-file SQL imports. Each group commits its changes and migration hashes together. A rerun reads the ledger and skips committed files. Individual imports preserve outstanding claims and SQL that needs its own transaction. The external launcher also supplies batching to compatible pinned deploy kits, including those used by Uptime and HappyToHelp.
+- Workers rer deploys reach sibling Workers' workers.dev addresses on the same Cloudflare account (global_fetch_strictly_public by default).
 
 ## 0.2.210
 

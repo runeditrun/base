@@ -3367,7 +3367,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "73fac5fd913347c5e2f39d698ac2870669748e11ab2885a00dde0910102d65a9"
+      "sha256": "32f781f898c9b9c6eee4103d6a15c7335cda074434d8d32e50f989b1a8365dbf"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3615,7 +3615,7 @@
     },
     "modules/deploy-kit/render.mjs": {
       "source": "modules/deploy-kit/render.mjs",
-      "sha256": "cb79723174ac57b3f25ddc1c2b1f3ce703a6320ed05d3ed979e3bc082ea9d358"
+      "sha256": "d9e50cfe0116b5306674fffc2220308d012df588c0ab825615bee1a828ac7fc2"
     },
     "modules/deploy-kit/resources.mjs": {
       "source": "modules/deploy-kit/resources.mjs",
@@ -3687,7 +3687,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "e5d752e39e7e33ba42ede05d4bdc5a10c099b1093d96aed6bfa5ea31e65914a5"
+      "sha256": "c1e3745590cf4a2ef86712ce8629b01bf2507050a756e19fed872c0ffd295f46"
     },
     "modules/deploy-kit/write-readback.mjs": {
       "source": "modules/deploy-kit/write-readback.mjs",

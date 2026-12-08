@@ -4,6 +4,14 @@ import { assert, stable } from './validation.mjs';
  * refusals decide what is served; the Worker serves built files from env.ASSETS itself.
  * `rer verify` serves the local build with this same setting (cli/hosted-output.mjs). */
 export const RUN_WORKER_FIRST = true;
+/** A Worker's global fetch() reaches a sibling Worker's workers.dev address on the same Cloudflare account only
+ * with `global_fetch_strictly_public`; without it Cloudflare answers 404 (error 1042). Every Worker the kit deploys
+ * gets it, after the seed's own flags, unless the seed already chose either side (`global_fetch_private_origin`). */
+const fetchFlags = ['global_fetch_strictly_public', 'global_fetch_private_origin'];
+export function deployedCompatibilityFlags(plan) {
+  const flags = plan.compatibilityFlags ?? [];
+  return flags.some(flag => fetchFlags.includes(flag)) ? flags : [...flags, fetchFlags[0]];
+}
 const plainTextBinding = (name, text) => ({type:'plain_text',name,text});
 export function deployVersionBinding(source) {
   return source.version ? plainTextBinding('RER_DEPLOY_VERSION', source.version) : undefined;
@@ -11,7 +19,7 @@ export function deployVersionBinding(source) {
 /** `source` is the artifact's: its commit, and the released version (package.json) when the build had one. */
 export function renderConfig(plan, resources, accountId, source, fingerprint, main, hasAssets = false) {
   const version = deployVersionBinding(source);
-  return { name:plan.worker, account_id:accountId, main, compatibility_date:plan.compatibilityDate, compatibility_flags:plan.compatibilityFlags ?? [], workers_dev:plan.workersDev !== false,
+  return { name:plan.worker, account_id:accountId, main, compatibility_date:plan.compatibilityDate, compatibility_flags:deployedCompatibilityFlags(plan), workers_dev:plan.workersDev !== false,
     ...(plan.limits === undefined ? {} : {limits:plan.limits}),
     ...(hasAssets ? {assets:{directory:'__static',binding:'ASSETS',run_worker_first:RUN_WORKER_FIRST}} : {}),
     vars:{...plan.vars,RER_DEPLOY_SOURCE:source.sha,RER_DEPLOY_FINGERPRINT:fingerprint,...(version ? {[version.name]:version.text} : {})}, version_metadata:{binding:'RER_VERSION'},
