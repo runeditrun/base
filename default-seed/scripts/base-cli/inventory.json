@@ -3507,7 +3507,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "4b9ee29531f8fd9f78204cab1a4c7ef1121ca26892ab9e61cae9e1fc98a3fd57"
+      "sha256": "0bd2c3eaeb4855a7315dcbd8bc40757f620211ead14f2a78dc7d412882e7d93b"
     },
     "modules/deploy-kit/owner-recipient.mjs": {
       "source": "modules/deploy-kit/owner-recipient.mjs",
@@ -3547,7 +3547,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "ae40cd80c6e7150183778936ce3a99e484748665e0855686c0e567e86ad53e55"
+      "sha256": "6f90c86a399544792de6b0d802eea0700238b88cd4f3e3dfbff82a08c3bf2256"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3644,6 +3644,10 @@
     "modules/deploy-kit/sql-tokens.mjs": {
       "source": "modules/deploy-kit/sql-tokens.mjs",
       "sha256": "a4d6449ac2a64252af6a94e8bbbebb2defeb584578ee2f5bcf7fc29d298ca82b"
+    },
+    "modules/deploy-kit/switchable-setting.mjs": {
+      "source": "modules/deploy-kit/switchable-setting.mjs",
+      "sha256": "a4bfb5750656ee3841e19cdc40be7bedac69092ec2236beebe7bc5330bb008ea"
     },
     "modules/deploy-kit/teardown.mjs": {
       "source": "modules/deploy-kit/teardown.mjs",

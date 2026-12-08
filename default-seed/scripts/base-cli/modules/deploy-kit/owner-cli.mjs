@@ -34,6 +34,7 @@ import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
 import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
+import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
 const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
@@ -127,17 +128,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (recorded.retainedOff) env = {...env, ...recorded.retainedOff};
   }
   declaration = withMailInputs(declaration, env);
-  if (publicOff && declaration.secrets?.some(item => item?.binding === 'MAIL_PROVIDER')) {
-    // Replace an opaque held provider in the same version. Keeping it by
-    // inheritance would discard the owner's explicit off selection.
-    declaration = {...declaration, vars:{...declaration.vars, MAIL_PROVIDER:'none'},
-      secrets:declaration.secrets.filter(item => item.binding !== 'MAIL_PROVIDER'),
-      publicSettings:declaration.publicSettings?.filter(name => name !== 'MAIL_PROVIDER')};
-  }
+  // Mail off binds the plain MAIL_PROVIDER=none in place of the seed's setting, except over a provider the Worker
+  // holds as a secret: a plain deploy keeps the mail secrets a Worker holds, and the owner changes a held provider with
+  // --set-secret or --unset-secret. Only the deploy reads the Worker, just before it plans (switchable-setting.mjs).
+  const declaredSetting = publicOff && declaration.secrets?.some(item => item?.binding === 'MAIL_PROVIDER') ? declaration : undefined;
+  if (declaredSetting) declaration = mailOffDeclaration(declaredSetting);
   // Validate even direct kit invocations before any provider request or write.
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
-  const planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
+  let planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
   let artifact = prepared?.artifact;
   if (command === 'dry-run' || command === 'local-plan') {
     artifact ??= await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product});
@@ -286,6 +285,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
   artifact ??= await ownerArtifact(root,values.product,signal);
+  if (declaredSetting && ['deploy','dry-run'].includes(command) && await holdsProviderSecret(withScopeHints(api),target.worker)) {
+    declaration = declaredSetting;
+    planOptions = {...planOptions,publicDefaults:await switchableDefaults(declaredSetting)};
+  }
   const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});
   if (command === 'dry-run') {
     const checked = withScopeHints(api);

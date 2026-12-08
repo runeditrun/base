@@ -1,5 +1,6 @@
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor } from './import-door-receipt.mjs';
+import { recordSwitchedSettings } from './switchable-setting.mjs';
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
 import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
@@ -331,6 +332,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
     assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
     recordChangedDoor(state.receipt, current, expected);
   }
+  recordSwitchedSettings(state.receipt, bindings, present);
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);

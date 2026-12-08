@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import { main } from './main.mjs';
+import { main as ownerKit } from '../modules/deploy-kit/owner-cli.mjs';
 import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { createMailSender, createOwnerRelaySender, MailValidationError } from '../modules/mail/index.mjs';
@@ -406,6 +407,37 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.deepEqual([alone.asked, alone.provider], [0, 'none']);
  assert.match(alone.text, /Mail is off/);
  assert.ok(g.provider.state.version?.id);
+
+ // An install deployed with mail off from its settings file (MAIL_PROVIDER=none, as Uptime declares it: publicSettings,
+ // vars and an optional secret) turns mail on in one secret change. Health reads back the owner's provider, a redeploy
+ // with the same settings file keeps it and says so, and removing it brings back the public off, read back again.
+ process.env.RER_BUSINESS_STATE_DIR = join(home, 'disconnected');
+ const u = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, r2: [], publicSettings: ['MAIL_PROVIDER'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'SENDGRID_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
+ await writeFile(join(u.root, 'adapter.mjs'), `import { ownerDeploy } from ${JSON.stringify(new URL('./deploy.mjs', import.meta.url).href)};
+ const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
+ export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };`);
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'mail-less sign-in'], { cwd: u.root });
+ await writeFile(join(u.root, 'deploy.env'), 'MAIL_PROVIDER=none\n', { mode: 0o600 });
+ const uDeploy = async (...flags) => { output.length = 0; const code = await u.run(...flags); return { code, text: output.join('') }; };
+ const uProvider = () => { const row = u.provider.state.settings.bindings.find(({ name }) => name === 'MAIL_PROVIDER'); return row.type === 'plain_text' ? row.text : u.provider.state.secrets.find(({ name }) => name === 'MAIL_PROVIDER').value; };
+ const uHealth = () => ownerKit(['health', '--declaration', 'deploy.json', '--environment', 'production'], { ...process.env }, { cwd: u.root });
+ const mailOff = await uDeploy('--env-file', 'deploy.env');
+ assert.equal(mailOff.code, 0, mailOff.text);
+ assert.equal(uProvider(), 'none');
+ await writeFile(join(u.root, '.rer/mail.env'), `MAIL_PROVIDER=sendgrid\nMAIL_FROM=${productionSender}\nSENDGRID_API_KEY=${'s'.repeat(40)}\n`, { mode: 0o600 });
+ const mailOn = await uDeploy('--env-file', '.rer/mail.env', '--set-secret', 'MAIL_PROVIDER,MAIL_FROM,SENDGRID_API_KEY');
+ assert.equal(mailOn.code, 0, mailOn.text);
+ assert.equal(uProvider(), 'sendgrid');
+ await uHealth();
+ const keptOn = await uDeploy('--env-file', 'deploy.env');
+ assert.equal(keptOn.code, 0, keptOn.text);
+ assert.equal(uProvider(), 'sendgrid');
+ assert.match(keptOn.text, /keeps the MAIL_PROVIDER it holds/);
+ const backOff = await uDeploy('--unset-secret', 'MAIL_PROVIDER,MAIL_FROM,SENDGRID_API_KEY');
+ assert.equal(backOff.code, 0, backOff.text);
+ assert.equal(uProvider(), 'none');
+ await uHealth();
+ process.env.RER_BUSINESS_STATE_DIR = stateDir;
 
  // The rer mail adapter names the exact field or header the relay refuses without echoing values, and sends once omitted.
  const recorded = [];
