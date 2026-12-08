@@ -205,7 +205,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   insist(archiveHash===archive.digest(),'archive_checksum',409);
   const checked=await fence(db,row.metadata.restoreManifest??manifest,row.metadata.copies,laterJournal);
   if(row.metadata.legacyRecovery)await requireLegacyEmpty(context,row.metadata.legacyRecovery);
-  const {seeded,replaceable,replaced}=await destinationState(context,row);
+  const {seeded,replaceable,replaced,firstRun}=await destinationState(context,row);
   const empty=row.metadata.targets.filter(t=>!replaceable.includes(t.name) && !seeded.some(s=>s.name===t.name));
   // Include local mail authority in the same guarded replacement transaction.
   // Keep consumed claim history and protect unrelated cascading dependents.
@@ -257,7 +257,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
       ...row.metadata.triggers.map(t=>db.prepare(`DROP TRIGGER ${quote(t.name)}`)),
       ...localMail.map(t=>db.prepare(`DELETE FROM ${quote(t.name)}`)),
-      ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...restoredFirstRun(db,row.metadata.targets.map(t=>t.name)),
+      ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...restoredFirstRun(db,row.metadata.targets.map(t=>t.name),firstRun),
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),...unverifySealedColumns(db,sealStatus.installationKeyReopen),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
       // Publication and removal of this import's scratch commit together. A lost

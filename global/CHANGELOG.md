@@ -2,6 +2,7 @@
 
 ## 0.2.210
 
+- `rer import` no longer adds the first-run tables (`rer_first_run`, `rer_first_run_rows`) to an installation that has none. rer 0.2.209 created them on every completed restore, so a seed that names every table of its database refused the next `rer export` with an unclassified-table error (Uptime: `transfer_failed`). Where a seed keeps first-run tables, the restore still marks them, and the completed import still keeps a starter from applying over restored rows.
 - Every seed whose Worker passes through `withDemo` answers Run Edit Run’s owner-claim-status read once its deploy carries the Business trust (`RER_OWNER_CLAIM_*`). It does this without seed code and without an import door, and answers 404 without the trust. A seed’s own door, from `foundation/runtime/owner-claim-status.ts`, keeps the path. A seed that answers 503 on the path answers for itself.
 - A newer rer launcher shows the pinned rer adapter’s own approved failure message, including the cause and the command to resume setup.
 - Setup accepts an offered hosted mail provider and uses `development` locally. The hosted choice goes in the private settings file supplied to `rer deploy --env-file`.
