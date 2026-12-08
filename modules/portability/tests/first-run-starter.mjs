@@ -134,11 +134,12 @@ async function archiveCustody(t) {
   assert.equal(result.phase, 'complete');
  };
  await restore(fresh, empty);
- assert.deepEqual(await open(initial, fresh.db, '/health'), []);
- // A completed restore from a pre-starter Base has its job record but never
- // wrote a first-run marker. The first starter-enabled release must respect it.
- await fresh.db.prepare('DROP TABLE rer_first_run').run();
+ // A restore adds no first-run table to an installation that has none, so a seed
+ // whose own inventory names every table can export again after an import. Its
+ // completed job keeps any later starter, and a pre-starter restore, from applying.
+ assert.equal(await fresh.db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name GLOB 'rer_first_run*'").first('n'), 0);
  assert.deepEqual(await open(fixtureWorker(starter('After the upgrade')), fresh.db, '/health'), []);
+ assert.deepEqual(await open(initial, fresh.db, '/health'), []);
  await open(initial, used.db);
  await used.db.batch(['DELETE FROM pages', 'DELETE FROM collections'].map(sql => used.db.prepare(sql)));
  await restore(used, populated);

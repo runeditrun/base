@@ -19,7 +19,9 @@ export function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // holdMs holds each poll's answer, as the owner's Approve landing mid-poll does; approve: false answers every poll
 // authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
 // the answer, and every later poll is refused with pairing_used.
-export async function platform(t, { holdMs = 0, approve = true, sender } = {}) {
+// cloudflare answers POST /executors/cloudflare-token as the Business would: ({ headers, body }) => { status?, body }.
+// tokenSeconds is the lifetime the Business gives a scoped tool bearer.
+export async function platform(t, { holdMs = 0, approve = true, sender, cloudflare, tokenSeconds = 300 } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [], tools = [], replies = [];
  let consumed = false, answered, expireNextReply = false;
  const approved = new Promise(resolve => { answered = resolve; });
@@ -28,7 +30,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender } = {}) {
   for await (const chunk of request) body += chunk;
   const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
   const { url, method } = request, origin = `http://127.0.0.1:${server.address().port}`, bearer = request.headers.authorization;
-  seen.push({ method, url, bearer, body });
+  seen.push({ method, url, bearer, body, headers: request.headers });
   if (method === 'POST' && url === '/api/business/executors/device-pairings') return json(201, { device_code: 'bz_pairing_' + 'p'.repeat(43), user_code: 'WDJB-MJHT', verification_uri: `${origin}/business/biz_1/pair`, business_id: 'biz_1', interval: 1, expires_in: 600, expires_at: new Date(Date.now() + 600_000).toISOString() });
   if (method === 'POST' && url === '/api/business/executors/device-pairings/poll') {
    if (consumed) return json(410, { error: 'pairing already used', code: 'pairing_used' });
@@ -42,7 +44,13 @@ export async function platform(t, { holdMs = 0, approve = true, sender } = {}) {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
   });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
-  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 86400, expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: tokenSeconds, expires_at: new Date(Date.now() + tokenSeconds * 1000).toISOString() });
+  if (cloudflare && method === 'POST' && url === '/api/business/executors/cloudflare-token') {
+   const answer = cloudflare({ headers: request.headers, body: JSON.parse(body) });
+   return json(answer.status ?? 200, answer.body);
+  }
+  const revoked = /^\/api\/business\/executors\/cloudflare-token\/([a-f0-9-]{36})\/revoke$/.exec(url);
+  if (cloudflare && method === 'POST' && revoked) return json(200, { lease_id: revoked[1], cleanup_status: 'revoked', provider_credential_revoked: true });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
    // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.

@@ -1061,9 +1061,11 @@ Commands may load their own files and credentials. The wrapper supplies only the
 approved credential, never retries with broader or ambient access, and does not
 protect a process from its own deliberate credential loading.
 
-The Cloudflare key lasts at most 24 hours, bounded also by the grant and the
-provider authorization. Before starting the command, stderr shows the key's
-UTC expiry and minutes remaining, rounded up. The wrapper interrupts
+The child expires when the Business's lease ends, at most 24 hours later and bounded
+also by the grant and the provider authorization. rer asks for the day-long
+Cloudflare lease; an older rer, or a Business that has not taken up the longer
+lease, gets a short one (15 minutes). Before starting the command, stderr shows the child's
+UTC credential expiry and minutes remaining, rounded up. The wrapper interrupts
 a command at that expiry and reports that the credential expired, with
 `run it again to resume` and the caller exit status. Invoke the command again to
 obtain a new credential; the command's own behavior determines how work resumes.

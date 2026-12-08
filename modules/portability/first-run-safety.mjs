@@ -1,4 +1,4 @@
-import { completedRestore, createFirstRun, createFirstRunRows, firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows, restoredFirstRunMarker } from './first-run-rows.mjs';
+import { completedRestore, firstRunColumns, firstRunFingerprint, firstRunImage, firstRunRows, restoredFirstRunMarker } from './first-run-rows.mjs';
 import { asciiFold } from './sqlite-tokens.mjs';
 import { all, quote, statement } from './storage.mjs';
 
@@ -24,6 +24,8 @@ export async function firstRunState(db) {
  }
  return {
   restored,
+  // The first-run tables this installation already has. A restore adds neither.
+  tables: { marker: has('rer_first_run'), rows: has(firstRunRows) },
   has: name => records.has(asciiFold(name)),
   async seeded(name) {
    const hashes = records.get(asciiFold(name));
@@ -37,15 +39,16 @@ export async function firstRunState(db) {
  };
 }
 
-export function restoredFirstRun(db, tables) {
+export function restoredFirstRun(db, tables, present) {
  // A completed archive initializes this database even if the archive is empty
- // and no Worker has served yet. Restored rows are the owner's data, including
- // rows that match old starter images in tables that were empty before restore.
+ // and no Worker has served yet: its completed import job records that, and the
+ // marker repeats it where first run already keeps one. Restored rows are the
+ // owner's data, including rows that match old starter images in tables that
+ // were empty before restore. Write only the first-run tables this installation
+ // already has, so a seed's own table inventory still accepts its next export.
  return [
-  db.prepare(createFirstRun),
-  statement(db, 'INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)', restoredFirstRunMarker, new Date().toISOString()),
-  db.prepare(createFirstRunRows),
-  statement(db, `UPDATE ${firstRunRows} SET fingerprints='[]' WHERE name IN (SELECT value FROM json_each(?))`, JSON.stringify(tables)),
+  ...(present.marker ? [statement(db, 'INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)', restoredFirstRunMarker, new Date().toISOString())] : []),
+  ...(present.rows ? [statement(db, `UPDATE ${firstRunRows} SET fingerprints='[]' WHERE name IN (SELECT value FROM json_each(?))`, JSON.stringify(tables))] : []),
  ];
 }
 

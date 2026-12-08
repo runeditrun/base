@@ -2,17 +2,21 @@
 
 ## 0.2.211
 
-- `rer business run` accepts a Cloudflare key that lasts up to 24 hours, and the Business's task and tool bearers may last 24 hours too. A deploy whose key ends mid-run stops at the expiry; run the same deploy again to continue from the confirmed migrations.
+- A deploy under `rer business run` keeps one Cloudflare key for the whole run: the day-long key rer asks for since 0.2.209, or a shorter one if that is what the Business gives, and rer keeps the lease's own expiry. A deploy whose key ends mid-run stops at that expiry; run the same deploy again to continue from the confirmed migrations.
 - Under the company seal (`STARTER_SEALED=1`), rer places its Unix sockets in the seal's private socket directory from `CLAUDE_CODE_TMPDIR`. Before listening it checks the path against the socket byte limit, and it names a missing, unusable or overlong directory. The launcher applies this to checkouts pinned through 0.2.210.
 - Hosted deploy groups pending D1 migrations into whole-file SQL imports. Each group commits its changes and migration hashes together. A rerun reads the ledger and skips committed files. Individual imports preserve outstanding claims and SQL that needs its own transaction. The external launcher also supplies batching to compatible pinned deploy kits, including those used by Uptime and HappyToHelp.
 
 ## 0.2.210
 
+- A seed whose deploy went out with mail off (`MAIL_PROVIDER=none`) can turn mail on with one grouped secret change (`rer deploy --set-secret MAIL_PROVIDER,MAIL_FROM,SENDGRID_API_KEY --env-file FILE`) and still verify. rer 0.2.209 kept expecting the plain `MAIL_PROVIDER=none` the mail-off deploy recorded, so health, and the next deploy whose settings still said `MAIL_PROVIDER=none`, stopped with `binding-readback-mismatch` (Uptime's `owner-deploy-lifecycle`). The deployment record now follows a secret change of a switchable public setting: it expects the owner's secret once set and the public default once removed. A deploy with mail off binds the plain `none` only when the Worker holds no `MAIL_PROVIDER` secret. A provider the Worker holds is kept, as a plain deploy keeps every mail secret a Worker holds, and rer names the `--set-secret` change that replaces it.
+- `rer import` no longer adds the first-run tables (`rer_first_run`, `rer_first_run_rows`) to an installation that has none. rer 0.2.209 created them on every completed restore, so a seed that names every table of its database refused the next `rer export` with an unclassified-table error (Uptime: `transfer_failed`). Where a seed keeps first-run tables, the restore still marks them, and the completed import still keeps a starter from applying over restored rows.
 - Every seed whose Worker passes through `withDemo` answers Run Edit Run’s owner-claim-status read once its deploy carries the Business trust (`RER_OWNER_CLAIM_*`). It does this without seed code and without an import door, and answers 404 without the trust. A seed’s own door, from `foundation/runtime/owner-claim-status.ts`, keeps the path. A seed that answers 503 on the path answers for itself.
 - A newer rer launcher shows the pinned rer adapter’s own approved failure message, including the cause and the command to resume setup.
 - Setup accepts an offered hosted mail provider and uses `development` locally. The hosted choice goes in the private settings file supplied to `rer deploy --env-file`.
 
 ## 0.2.209
+
+- `rer business run` takes a Cloudflare key of up to 24 hours from a Business that offers one, and a scoped tool bearer of up to 24 hours. rer asks for the day-long Cloudflare lease with one request header on its Cloudflare key exchange. An older rer, or a Business that has not taken up the longer lease, still gets a short lease (15 minutes).
 
 - `rer business call mail.sender --tool NAME --address URL --env-file FILE` saves the sender settings and key directly to a private deploy env file. Plain and JSON output report the installed binding names. A call without a destination stops before issuing a key.
 

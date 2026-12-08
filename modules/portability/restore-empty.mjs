@@ -18,5 +18,5 @@ export async function emptyDestination({ db, config, migrations }, targets) {
  const remaining = filled.filter(name => !installer.some(table => table.name === name));
  const seeded = firstRun.restored ? [] : await migrationSeeded(db, remaining, migrations);
  for (const name of remaining) insist(seeded.some(table => table.name === name), 'target_not_empty:' + name, 409);
- return {seeded: [...seeded, ...installer], replaceable};
+ return {seeded: [...seeded, ...installer], replaceable, firstRun: firstRun.tables};
 }
