@@ -1061,28 +1061,14 @@ Commands may load their own files and credentials. The wrapper supplies only the
 approved credential, never retries with broader or ambient access, and does not
 protect a process from its own deliberate credential loading.
 
-The child expires after at most 15 minutes, bounded also by the grant and the
-provider authorization. Before starting the command, stderr shows the child's
-UTC credential expiry and minutes remaining, rounded up. The wrapper interrupts
+The Cloudflare key lasts at most 24 hours, bounded also by the grant and the
+provider authorization. Before starting the command, stderr shows the key's
+UTC expiry and minutes remaining, rounded up. The wrapper interrupts
 a command at that expiry and reports that the credential expired, with
 `run it again to resume` and the caller exit status. Invoke the command again to
 obtain a new credential; the command's own behavior determines how work resumes.
-The old credential is not extended or renewed.
-
-A managed Workers deploy can span several credentials under one grant. Run
-`rer business run --grant G -- rer deploy` with the intended deploy arguments.
-Use the same installed rer for both commands. The equivalent pinned npx form
-also works when it resolves directly to that same launcher.
-
-After D1 confirms new migration work, the deploy can pause between migrations
-or before publishing if the credential has five minutes or less left. It holds
-the installation lock, the built artifact and the selected target in memory.
-The wrapper checks ledger progress and the server deadline, confirms revocation
-or expiry, and requests a fresh credential for the same grant and account. The
-same deploy process continues at the checkpoint. A build or custom hook that
-calls the owner controller runs once. A stopped grant, ambiguous cleanup,
-changed source, lost exchange response or deployment error ends the operation.
-An arbitrary command keeps its original expiry.
+A deploy resumes from its confirmed migrations. The old credential is not
+extended or renewed.
 Child exit codes and Unix terminating signals are preserved. At expiry the wrapper
 sends SIGTERM: shell status 143 holds only for a command that exits on SIGTERM.
 A process still running after the existing three-second grace is killed with

@@ -6,7 +6,7 @@
 // The dispatcher sets process.exitCode itself.
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { adoptPinnedDeploy, dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
+import { dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
 
 export async function delegate(target, args) {
@@ -15,7 +15,7 @@ export async function delegate(target, args) {
   process.env.PWD = process.cwd();
  }
  const selected = target.profile === 'first-party' ? fileDispatcher(target.root, args) : dispatcher(target.root);
- const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args, selected)
+ const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
   ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
  const entry = own ?? selected.launcher ?? selected.entry;
  if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
@@ -52,7 +52,7 @@ async function usesLauncherInstall(target, args) {
 
 // A normal hosted deploy can use a newer controller from the launcher with
 // the seed's pinned adapter and build dependencies.
-async function usesLauncherDeploy(target, args, selected) {
+async function usesLauncherDeploy(target, args) {
  if (args[0] !== 'deploy' || target.profile !== 'first-party') return false;
  const pin = pinnedPackage(target.root);
  if (!pin?.ready) return false;
@@ -66,7 +66,6 @@ async function usesLauncherDeploy(target, args, selected) {
  const { parse } = await import('../cli/parse.mjs');
  try {
   const options = parse(args, target.root);
-  if (await adoptPinnedDeploy(selected, pin.installed, options)) return true;
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.remove || options.reopenInstallationKey) return false;

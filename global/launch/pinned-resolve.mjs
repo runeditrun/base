@@ -17,11 +17,6 @@ policy.searchParams.set('pinned', pinnedPolicy);
 const pinnedScope = pinned('development-file-scope.mjs'), pinnedRuntime = pinned('development-runtime.mjs');
 const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
-const pinnedDeployExports = new Map([
- ['@runeditrun/rer/deploy', 'deploy.mjs'],
- // The old hook still reports classified errors to the current dispatcher.
- ['@runeditrun/rer/errors', 'errors.mjs'],
-]);
 const deployKit = new Map(fixes.has('d1-migrations') ? patchedDeployKitFiles.map(path => [
  pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href,
 ]) : []);
@@ -33,14 +28,6 @@ function replaceDeployKit(resolved) {
 }
 
 export function resolve(specifier, context, nextResolve) {
- if (fixes.has('deploy') && pinnedDeployExports.has(specifier)) {
-  const file = pinnedDeployExports.get(specifier), pinnedFile = pathToFileURL(join(directory, 'cli', file)).href;
-  const replace = resolved => resolved.url === pinnedFile
-   ? { url: new URL(`../../cli/${file}`, import.meta.url).href, shortCircuit: true } : resolved;
-  const resolved = nextResolve(specifier, context);
-  // Before Node 22.15 these hooks run async (modules.register) and nextResolve returns a promise.
-  return typeof resolved.then === 'function' ? resolved.then(replace) : replace(resolved);
- }
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
   return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };
  }

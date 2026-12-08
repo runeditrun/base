@@ -10,9 +10,8 @@ import { readRegularJson } from './files.mjs';
 
 const unavailable = error => ['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes(error.code);
 
-export async function executableOnPath(command, env, cwd = process.cwd()) {
- const directories = command.includes(sep) ? ['.'] : (env.PATH ?? '/usr/bin:/bin').split(delimiter);
- for (const directory of directories) {
+async function executableOnPath(command, env, cwd) {
+ for (const directory of (env.PATH ?? '/usr/bin:/bin').split(delimiter)) {
   const candidate = resolve(cwd, directory, command);
   try {
    if (!(await stat(candidate)).isFile()) continue;
@@ -62,7 +61,7 @@ export async function pinnedNpx(command, env, cwd = process.cwd()) {
    await access(entry, constants.X_OK);
    // Use the current Node and the verified entry, in the caller's cwd. Only
    // resolving the launcher is offline. A seed installer retains its policy.
-   return { command: [process.execPath, '--', entry, ...args], entry, args, cache: resolve(cwd, cache) };
+   return { command: [process.execPath, '--', entry, ...args], args, cache: resolve(cwd, cache) };
   } catch (error) {
    if (!unavailable(error) && !(error instanceof SyntaxError)) throw error;
   }

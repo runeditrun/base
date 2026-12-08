@@ -7,7 +7,6 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { grantDeployChecks } from './fixtures/grant-deploy.mjs';
 import { grantChildChecks } from './fixtures/grant-child.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { credentialHandle } from './business/state.mjs';
@@ -22,7 +21,6 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
- await t.test('one managed deploy finishes across Cloudflare leases while its hook and build run once', grantDeployChecks);
  const sender = senderHandoff(root);
  const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer });
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.

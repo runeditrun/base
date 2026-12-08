@@ -42,7 +42,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender } = {}) {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
   });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
-  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 300, expires_at: new Date(Date.now() + 300_000).toISOString() });
+  if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: 86400, expires_at: new Date(Date.now() + 86_400_000).toISOString() });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
    // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.

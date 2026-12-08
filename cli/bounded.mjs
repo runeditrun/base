@@ -4,7 +4,6 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {shared} from './shared.mjs';
 import {checkoutArgs} from './parse.mjs';
-import {managedDeployIpc, relayDeployLease} from './renewal-relay.mjs';
 import {RerError} from './errors.mjs';
 
 // Admit the complete bounded workflow before it can acquire checkout custody. rer size's installs queue as verify does.
@@ -16,7 +15,6 @@ export async function boundedCommand(project,options,argv,out){
  if(!['install','setup','build','verify','deploy','export','import','size'].includes(options.verb))return null;
  const {commandPolicy,queuedCommand,queueLabel,maxWaitSeconds}=await shared('queue.mjs');
  const {localOperationMessage}=await shared('local/operation.mjs');
- const deployLease=project.profile==='first-party' && managedDeployIpc(options);
  const childArgs=checkoutArgs(argv,options,project.root);
  const directory=await mkdtemp(join(tmpdir(),'rer-bounded-'));
  let policy,store,result,finalEvent,errorEvent,buffer='';const unclosed=[];
@@ -28,11 +26,10 @@ export async function boundedCommand(project,options,argv,out){
   const {createCommands}=await shared('commands.mjs');
   store=await createCommands(directory,{logs:[]},{terminal:()=>{}});
   result=await queuedCommand(process.execPath,['--',fileURLToPath(new URL('../bin/rer.mjs',import.meta.url)),...childArgs],{
-   cwd:project.root,deployLease,verb:options.verb==='size'?'verify':options.verb,signal:cancellation.signal,stdio:[!options.json&&!options.nonInteractive?'inherit':'ignore','pipe','pipe'],originalCI:policy.ci,env:{...process.env,...policy.environment,PWD:project.root,RER_BOUNDED_OUTPUT:'1'},
+   cwd:project.root,verb:options.verb==='size'?'verify':options.verb,signal:cancellation.signal,stdio:[!options.json&&!options.nonInteractive?'inherit':'ignore','pipe','pipe'],originalCI:policy.ci,env:{...process.env,...policy.environment,PWD:project.root,RER_BOUNDED_OUTPUT:'1'},
    label:await queueLabel(project.root,options.verb,'workflow'),report:text=>out.progress(store.redact(text)+'\n'),onWaiting:options.json?details=>out.event('waiting',details):undefined,
    spawn:(command,args,native)=>{
     const child=store.spawn('Running bounded workflow',command,args,native);
-    if(deployLease)relayDeployLease(child,{addSecret:value=>store.addSecrets([value])});
     const stderr=store.redactionStream(text=>out.progress(text));
     child.stderr.on('data',chunk=>stderr.write(chunk));child.stderr.once('end',()=>stderr.end());
     child.stdout.on('data',chunk=>{buffer+=chunk;let end;while((end=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,end);buffer=buffer.slice(end+1);

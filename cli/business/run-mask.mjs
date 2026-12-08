@@ -35,6 +35,6 @@ export function commandMask(values, output) {
   pending = pending.slice(boundary);
   if (ready) output.write(ready);
  }
- return { add, write, end() { pending = replace(pending + decoder.end()); if (pending) output.write('[credential]'); pending = ''; },
+ return { write, end() { pending = replace(pending + decoder.end()); if (pending) output.write('[credential]'); pending = ''; },
   text: replace };
 }

@@ -88,27 +88,23 @@ async function applyOne(api, id, item, {query, claimed, claimedFrom, locked}) {
   }
 }
 
-/** `onApplied(name)` runs once per member migration, only after the import that committed it resolved.
- * `checkpoint(offset)` with `renewalDue()` may pause between confirmed top-level batches: never inside
- * the rollback bisection, and never before an ambiguous first claim has been proven. */
 export async function applyPending(api, id, pending, options) {
   const entries = pending.map(entry);
   const separate = await needsSeparateImports(options.query, entries);
-  const confirmed = group => { for (const { migration } of group) options.onApplied?.(migration.name); };
   async function apply(group, offset) {
     const first = group[0].migration.name, last = group.at(-1).migration.name;
     options.onApplying?.(first, offset + 1, pending.length, offset + group.length, last);
     if (group.length === 1) {
       await applyOne(api, id, group[0], { ...options,
         claimed: offset === 0 && options.claimed, claimedFrom: offset === 0 && options.claimedFrom });
-      return confirmed(group);
+      return;
     }
     // Each unique ledger insert and all the migration SQL commit in one import.
     // Even a late ingest racing a rerun cannot commit the same data change twice.
     try {
       await api.importSql(id, group.map(item => item.batchSql).join('\n'));
     } catch (error) {
-      if (error.importNotActive && await applied(options.query, group)) return confirmed(group);
+      if (error.importNotActive && await applied(options.query, group)) return;
       if (!error.importRolledBack) {
         error.migrationBatch = { first, last };
         throw error;
@@ -119,12 +115,9 @@ export async function applyPending(api, id, pending, options) {
       await apply(group.slice(0, mid), offset);
       return apply(group.slice(mid), offset + mid);
     }
-    confirmed(group);
   }
   let offset = 0;
   for (const group of batches(entries, options.claimed, separate)) {
-    // A claim an earlier attempt left is never paused on: its proof runs first.
-    if (!(options.claimed && offset === 0) && options.checkpoint && options.renewalDue?.()) await options.checkpoint(offset);
     await apply(group, offset);
     offset += group.length;
   }

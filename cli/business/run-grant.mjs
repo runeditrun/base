@@ -4,7 +4,6 @@ import { ApiError, identifier } from './api.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
 import { paired } from './local-commands.mjs';
 import { runChild, signalCode } from './run-child.mjs';
-import { renewalRefusal } from './run-renewal.mjs';
 
 // A grant id names its provider: the Business's GitHub grants start with `github-`; every other grant is Cloudflare's.
 const routes = { cloudflare: '/api/business/executors/cloudflare-token', github: '/api/business/executors/github-token' };
@@ -12,9 +11,9 @@ const providers = { cloudflare: 'Cloudflare', github: 'GitHub' };
 // rer waits this long for the Business to answer the exchange, then gives up.
 const exchangeSeconds = 30;
 const kindOf = grant => grant.startsWith('github-') ? 'github' : 'cloudflare';
-// A Cloudflare child lasts at most 15 minutes; a GitHub installation token at most an hour (GitHub's own fixed lifetime,
-// timed from GitHub's clock, so a minute of skew is allowed).
-const longest = { cloudflare: 900_000, github: 3_660_000 };
+// A Cloudflare key lasts at most 24 hours; a GitHub installation token at most an hour (GitHub's own fixed lifetime).
+// Both are timed from the provider's or the Business's clock, so a minute of skew is allowed.
+const longest = { cloudflare: 86_460_000, github: 3_660_000 };
 const usage = `Usage: ${rerInvocation()} business run --grant G -- <command> [args...]\n`;
 const refused = 'Business command refused or its credential exchange failed. Check pairing, selected account, deploy action, grant and Cloudflare consent in Business.';
 const leaseDeadline = lease => typeof lease?.credential_expires_at === 'string' ? Date.parse(lease.credential_expires_at) : NaN;
@@ -70,9 +69,7 @@ function logExpiry(lease) {
 const exchangeRefusal = error => refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined);
 
 async function leased({ api, state, credential, grant, kind, command, signal }) {
- // Every credential this run was handed. Business never replays one; a replay is refused before any use.
- let current, previous;
- const issued = new Set();
+ let current;
  // Every request gets a preselected cleanup id, even when Business cannot deliver its response.
  const exchange = async exchangeSignal => {
   exchangeSignal.throwIfAborted();
@@ -81,51 +78,18 @@ async function leased({ api, state, credential, grant, kind, command, signal }) 
   const lease = attempt.lease = await api.post(routes[kind], {grant_id: grant, lease_id: id}, {quiet: true, signal: exchangeSignal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
   exchangeSignal.throwIfAborted();
   if (!validLease(lease, state, grant, id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
-  if (issued.has(lease.credential)) throw Object.assign(Error('the credential was reused'), { reused: true });
-  issued.add(lease.credential);
   return { ...lease, kind };
  };
  const release = attempt => attempt.cleanup ??= cleanup(api, attempt.id, kind).then(({ status, reason }) => {
   const { id, lease } = attempt, deadline = leaseDeadline(lease);
-  const expiry = Number.isFinite(deadline) ? new Date(deadline).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '15 minutes'})`;
+  const expiry = Number.isFinite(deadline) ? new Date(deadline).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : '24 hours'})`;
   process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
   return status;
  });
- // runChild offers renewal only to a recognized rer deploy. The child waits at a safe point until this returns a lease.
- const renew = async (record, { signal: childSignal, atCheckpoint }) => {
-  const renewalSignal = AbortSignal.any([signal, childSignal]), old = current;
-  const decline = reason => {
-   process.stderr.write(`The deploy was not continued: ${reason}. Run the same command again to resume.${renewalSignal.aborted ? '' : ' Caller exit status: 1.'}\n`);
-   throw Error(reason);
-  };
-  if (renewalSignal.aborted) decline('it was stopped');
-  const reason = renewalRefusal(record, old.lease, previous);
-  if (reason) decline(reason);
-  atCheckpoint();
-  const status = await release(old);
-  if (renewalSignal.aborted) decline('it was stopped');
-  if (!['revoked', 'expired'].includes(status)) decline('the cleanup of its credential is unconfirmed');
-  if (status === 'expired' && Date.now() < leaseDeadline(old.lease)) decline('the reported expiry precedes its credential deadline');
-  const { confirmed, total, applied } = record;
-  process.stderr.write(`Deploy paused at a safe point: ${confirmed} of ${total} migrations confirmed, ${applied} by that run. Continuing it under a fresh credential from grant ${grant}.\n`);
-  try {
-   const lease = await exchange(renewalSignal);
-   if (lease.account_id !== record.target.accountId) throw Object.assign(Error('another account'), { otherAccount: true });
-   logExpiry(lease);
-   previous = record;
-   return lease;
-  } catch (error) {
-   if (!renewalSignal.aborted) process.stderr.write(error.otherAccount
-    ? 'Not continued: the fresh credential is for another Cloudflare account than the paused deploy. Nothing ran under it.\n'
-    : error.reused ? 'Not continued: Business returned a credential this run was already given. Nothing ran under it.\n' : exchangeRefusal(error));
-   process.stderr.write(`The deploy stays paused at its safe point (${confirmed} of ${total} migrations confirmed). Run the same command again to continue it.\n`);
-   throw error;
-  }
- };
  try {
   const lease = await exchange(signal);
   logExpiry(lease);
-  const result = await runChild(command, lease, {signal, source: {...process.env, RER_BUSINESS_GRANT: grant}, renew: kind === 'cloudflare' ? renew : undefined});
+  const result = await runChild(command, lease, {signal, source: {...process.env, RER_BUSINESS_GRANT: grant}});
   if (result.credentialExpired) process.stderr.write(`Command stopped because the credential expired; run it again to resume. Caller exit status: ${result.code}${result.signal ? ` (${result.signal})` : ''}.\n`);
   return result;
  } catch (error) {
