@@ -1,4 +1,5 @@
 import { needsLegacyConsent, preflightLegacyConsent } from './legacy-consent.mjs';
+import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { rememberRerInvocation } from './shared.mjs';
 import './sqlite-notice.mjs';
@@ -72,6 +73,13 @@ export async function main(argv) {
    }
   }
   if(options.noQueue){const {shared}=await import('./shared.mjs');const {commandPolicy}=await shared('queue.mjs');const policy=await commandPolicy();try{if(!policy.ci)throw invalid('--no-queue requires the original caller CI=true.');}finally{await policy.close();}}
+  // The `rer` launcher gives a checkout pinned to an older rer package this package's fixes for that pin's deploy kit
+  // (global/checkout.mjs). Run directly, this dispatcher deploys such a checkout through the pin's own controller, so it
+  // adopts the same fixes before the checkout's adapter loads. A CLI vendored into a seed has no launcher.
+  if (options.verb === 'deploy') {
+   const launcher = new URL('../global/checkout.mjs', import.meta.url);
+   if (existsSync(launcher)) await (await import(launcher.href)).adoptPinnedFixes(options.cwd, { deployKit: true });
+  }
   if (options.verb === 'verify') {
    const { checkoutProjectHashProblems } = await import('../edition-authoring/project-hashes.mjs');
    const problems = checkoutProjectHashProblems(options.cwd);

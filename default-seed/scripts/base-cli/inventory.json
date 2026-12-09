@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.218-dev.ga5c10752",
+  "cliVersion": "0.2.218-dev.g71d863f2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1291,7 +1291,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "8fd40e6d87a9383dbe101a037a3a31f8afce59ce1dcdd1bda7a5fdfcab0dde91"
+      "sha256": "3ab90168a770df9fdeaa5c423032e794a29672582a42039ccbece86802a150d3"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",

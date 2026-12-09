@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.219
+
+- `rer deploy` run through the package's own dispatcher (`node <rer>/bin/rer.mjs deploy --cwd <seed>`) now gives a seed pinned to an older rer package the same deploy-kit fixes the `rer` launcher gives it: D1 batching for a compatible kit and, for pins 0.2.199-0.2.217, the Business-bound installer key. In 0.2.218 only the launcher (`rer`, `global/rer.mjs`) did, so a manager who ran the dispatcher deployed through the pin's own kit and was still refused `installer-manager-mismatch` after a re-Connect, with nothing written. A seed's own pinned entry (`node <seed>/node_modules/@runeditrun/rer/bin/rer.mjs`) is that older package and gets no fixes: deploy such a seed with `rer deploy`.
+
 ## 0.2.218
 
 - A company's manager updates the tools its Business deployed after its computer re-Connects or its starter changes. The installer key (`installerKey` in `.rer/deploy/<environment>.json`) was named by a hash that included the executor id, so a new executor of the same Business was refused `installer-manager-mismatch` and nothing was deployed. The key now belongs to the Business: its name binds the issuer, Business, installation, origin, account, Worker, environment and job, and the executor must still hold that Business's approved grant. A manager refused today does nothing but deploy again with this rer: its existing record is accepted and renamed once, when the Business confirms the installation and the Worker already serves that exact key. A different Business, a changed key, or a key the Worker does not serve is still refused, and nothing is written.

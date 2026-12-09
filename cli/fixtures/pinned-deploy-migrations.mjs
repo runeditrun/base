@@ -4,7 +4,9 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deployProviderFixture } from './deploy-provider.mjs';
-import { main as launch } from '../../global/main.mjs';
+// The installed package's own dispatcher (bin/rer.mjs), as a company's manager runs it: it gives the pin the same
+// deploy-kit fixes the `rer` launcher does.
+import { main as dispatch } from '../../cli/main.mjs';
 
 export async function checkPinnedDeployMigrations(t) {
  const fixture = await deployProviderFixture(t, { vars: { MAIL_PROVIDER: 'none' }, d1: [{ binding: 'DB' }], r2: [] });
@@ -44,7 +46,7 @@ export async function checkPinnedDeployMigrations(t) {
  const argv = process.argv, cwd = process.cwd(), pwd = process.env.PWD, exitCode = process.exitCode, nodeOptions = process.env.NODE_OPTIONS;
  let timeout;
  try {
-  const code = await launch(['deploy', '--cwd', root, '--json']);
+  const code = await dispatch(['deploy', '--cwd', root, '--json']);
   assert.ok(code === undefined || code === 0, output.join(''));
   // Released launchers load their dispatcher asynchronously after import.
   const timedOut = new Promise(resolve => { timeout = setTimeout(resolve, 12000); });
