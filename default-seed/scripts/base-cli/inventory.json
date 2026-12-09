@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.216-dev.g058137f6",
+  "cliVersion": "0.2.216-dev.g1147913e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5415,7 +5415,7 @@
     },
     "modules/operator-auth/owner-key.mjs": {
       "source": "modules/operator-auth/owner-key.mjs",
-      "sha256": "2d887bf574ed0f72d6e6ba72b139dd8d07cb70c9a2f8b0af6855c196ef1e02c9"
+      "sha256": "d05f9408c441cdbd2733d20a452ffb7f8d38a94dd25af06947ba325076cab09b"
     },
     "modules/operator-auth/owner-signin-grant.mjs": {
       "source": "modules/operator-auth/owner-signin-grant.mjs",

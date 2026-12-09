@@ -69,7 +69,8 @@ export function ownerSigninRequest(request, token) {
  */
 export function createOwnerKeyHandler({ db, config, owner, signIn, clock = Date.now }) {
   const branding = config.branding;
-  const page = (request, heading, content, status = 200) => pageResponse({ branding, heading, content, status, method: request.method });
+  // Its forms post natively: keep the Origin header they need (no-referrer would send Origin: null).
+  const page = (request, heading, content, status = 200) => pageResponse({ branding, heading, content, status, method: request.method, referrer: 'strict-origin' });
   const signInForm = (request, status = 200, notice = '') => page(request, 'Sign in with your owner key', `${notice}<p>Paste the owner key you saved when you made it in this app. It signs in the owner, with or without email.</p>
 <form method="post" action="${OWNER_KEY_SIGNIN_PATH}"><label for="owner-key">Owner key</label><input id="owner-key" name="key" type="password" autocomplete="current-password" required maxlength="80" spellcheck="false"><button type="submit">Sign in</button></form>
 <p class="secondary-link"><a href="${escapeHtml(branding.signInPath)}">Other ways to sign in</a></p>`, status);
