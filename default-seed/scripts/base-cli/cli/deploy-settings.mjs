@@ -1,5 +1,5 @@
 import { shared } from './shared.mjs';
-import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
+import { MAIL_INPUTS, withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 import { importDoor, pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
@@ -13,8 +13,12 @@ const PRIVATE_KEYS = ['CLOUDFLARE_ACCOUNT_ID', DOMAIN_MAIL_INPUT];
 // What a Business's mail.sender hands every tool, whole. A seed that does not text or take subscribers does not declare
 // TEXT_RELAY_URL or MAIL_SUBSCRIBE_SITE_KEY: an agent writes the answer as given, and these stay redacted without a notice.
 const MAIL_SENDER_ANSWER = new Set(['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY']);
+// What rer itself reads from a deploy's environment (its provider account, its own controls), never a Worker setting.
+const rerOwn = key => /^(?:CLOUDFLARE_|CF_|RER_)/.test(key) && !MAIL_INPUTS.includes(key);
+// The names a deploy of rer's own Worker declaration leaves out (see `undeclared`), so its notice says so.
+const leftOut = new WeakSet();
 
-export async function settingKinds({ declaration = {}, setupManifest } = {}) {
+export async function settingKinds({ declaration = {}, setupManifest, worker = false } = {}) {
  const { credentialName, credentialValue, credentialValues } = await shared('redaction.mjs');
  const secrets = Array.isArray(declaration.secrets) ? declaration.secrets : [];
  const names = list => (Array.isArray(list) ? list : []).filter(name => typeof name === 'string');
@@ -34,7 +38,14 @@ export async function settingKinds({ declaration = {}, setupManifest } = {}) {
   // The values to keep out of output, from every key that is not shown.
   privateValues: env => Object.entries(env).flatMap(([key, value]) => typeof value !== 'string' || shown(key, value) ? [] : (secret.has(key) || credentialValue(value)) ? (value ? [value] : []) : credentialValues({ [key]: value })),
   // Keys the deploy hides by default and the person may declare (mail.sender's answer is written whole, so never named).
-  undeclared: keys => keys.filter(key => !open.has(key) && !secret.has(key) && !credentialName(key) && !MAIL_SENDER_ANSWER.has(key)),
+  // rer's own Worker deploy (`worker`) binds only what the declaration names, so there each given setting it does not
+  // name is left out of the Worker and named, a mail step's answer and a credential included.
+  undeclared: keys => {
+   if (!worker) return keys.filter(key => !open.has(key) && !secret.has(key) && !credentialName(key) && !MAIL_SENDER_ANSWER.has(key));
+   const names = keys.filter(key => !open.has(key) && !secret.has(key) && !rerOwn(key));
+   leftOut.add(names);
+   return names;
+  },
  };
 }
 
@@ -47,14 +58,16 @@ export async function declaredSettings(project, options) {
  if (!project.adapter) return {};
  try { ({ path, value: declaration } = await (await import('./deploy-command.mjs')).declarationFor(project.root, project.adapter, options)); } catch { return {}; }
  // An owner deploy binds Base's mail inputs as given (mail-inputs.mjs): they are declared, not undeclared --env-file settings.
- if (project.adapter.deploy?.managesHostedOwner) declaration = withMailInputs(declaration);
+ const worker = project.adapter.deploy?.managesHostedOwner === true;
+ if (worker) declaration = withMailInputs(declaration);
  if (!setupManifest && project.adapter.setup) {
   try { setupManifest = (await (await shared('setup-manifest.mjs')).loadInstallerSeed(project.root, project.adapter)).manifest; } catch { /* the lifecycle reports an invalid manifest */ }
  }
- return { declaration, path, setupManifest };
+ return { declaration, path, setupManifest, worker };
 }
 
 export function undeclaredNotice(names, path) {
+ if (leftOut.has(names)) return `This deploy leaves out ${names.join(', ')}: ${path} does not declare ${names.length > 1 ? 'them' : 'it'}, so the Worker gets ${names.length > 1 ? 'none of them' : 'no such setting'} (values are never printed). To deploy one, declare it in ${path} as a secrets entry, and add its name to "publicSettings" when it is a public setting.`;
  return `Undeclared --env-file settings stay out of rer's output: ${names.join(', ')}. To print one, declare it as a non-secret setting: add its name to "publicSettings" in ${path}.`;
 }
 

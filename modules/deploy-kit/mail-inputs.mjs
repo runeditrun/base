@@ -1,17 +1,20 @@
 import { withDomainMailInput } from './domain-mail-input.mjs';
 export { DOMAIN_MAIL_INPUT } from './domain-mail-input.mjs';
 
-// The names Base's mail code reads and mail.sender hands out. A seed that has mail (its declaration names MAIL_PROVIDER)
-// takes each of them as an optional deploy secret even where its deploy.json does not list it, so an owner who gives one
-// (mail.sender's answer, or their own provider's settings, in the environment or an owned 0600 --env-file) gets it bound
+// The names Base's mail code reads and a Business's mail steps hand out: mail.sender's, and mail.mailbox's for a
+// HappyToHelp tool (its conversation mailbox; without them HappyToHelp's mail stays owner-only and its mailbox never
+// binds). A seed that has mail (its declaration names MAIL_PROVIDER) takes each of them as an optional deploy secret
+// even where its deploy.json does not list it, so an owner who gives one (a mail step's answer, or their own provider's
+// settings, in the environment or an owned 0600 --env-file) gets it bound
 // as given, over the release's shipped default, with no edit to deploy.json. A name the owner does not give binds the
 // shipped default (a public setting, as before) or stays unbound; a name the Worker holds is kept. A seed that lists one of
 // the public names itself as an optional secret and keeps its shipped default in vars has declared the same thing, so it
 // is the same public setting: without this, the var and the secret of one name could not both bind and the deploy refused
 // it as invalid-public-variable (Easel 0.2.2, walk e, MAIL_FROM).
-const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL'];
+const PUBLIC = ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'TEXT_RELAY_URL',
+ 'MAIL_MODE', 'MAIL_RECIPIENTS', 'H2H_RER_MAIL_VERSION', 'RER_MAILBOX_ID', 'RER_MAIL_ADDRESS', 'RER_MAIL_CONTROL_URL'];
 // Key-shaped names are always redacted, so they cannot carry a public default: one the seed ships as a var stays a var.
-const PRIVATE = ['MAIL_SUBSCRIBE_SITE_KEY', 'MAIL_API_KEY'];
+const PRIVATE = ['MAIL_SUBSCRIBE_SITE_KEY', 'MAIL_API_KEY', 'RER_MAIL_INGRESS_KEY'];
 export const MAIL_INPUTS = Object.freeze([...PUBLIC, ...PRIVATE]);
 const present = value => typeof value === 'string' && Boolean(value.trim());
 

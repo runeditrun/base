@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
-import { compatibleDeployKit, executorBoundInstallerKit } from './launch/pinned-deploy-kit.mjs';
+import { compatibleDeployKit, executorBoundInstallerKit, mailSettingsKit } from './launch/pinned-deploy-kit.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
 function cwdFlag(args) {
@@ -106,9 +106,11 @@ export function dispatcher(root) {
 // zombies from live PIDs; before 0.2.205, the checkout check that refused any
 // listener started in the checkout, such as an agent's browser; through
 // 0.2.210, socket placement inside the company seal. The trusted deploy entry
-// also supplies D1 batching for a compatible released deploy kit and, through
-// 0.2.217, the Business-bound installer key. Pass the exact physical package
-// location through Node re-execs and the detached worker.
+// also supplies D1 batching for a compatible released deploy kit, through
+// 0.2.217 the Business-bound installer key and, from 0.2.194 through 0.2.221,
+// mail.mailbox's settings and a line naming each setting a deploy leaves out.
+// Pass the exact physical package location through Node re-execs and the
+// detached worker.
 export function pinnedEnvironment(root, selected, env, { deployKit = false } = {}) {
  if (selected.mode !== 'package') return {};
  const pin = pinnedPackage(root), version = pin?.installed;
@@ -123,6 +125,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (deployKit && version === pin.declared && !version.includes('-') &&
      compareVersions(version, '0.2.190') >= 0 && compatibleDeployKit(directory)) fixes.push('d1-migrations');
  if (deployKit && version === pin.declared && !version.includes('-') && executorBoundInstallerKit(directory)) fixes.push('installer-key');
+ if (deployKit && version === pin.declared && !version.includes('-') && mailSettingsKit(directory)) fixes.push('mail-settings');
  if (!fixes.length) return {};
  const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
  preload.searchParams.set('package', dirname(dirname(selected.entry)));

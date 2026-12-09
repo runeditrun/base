@@ -20,12 +20,25 @@ const executorBound = ['modules/deploy-kit/installer-authority.mjs', 'modules/de
 const executorBoundDigest = 'eba74b8e609ab0365b9a1903ede4109624f75cc48e455879640120f20320b925';
 export const installerKeyFiles = ['modules/deploy-kit/installer-key.mjs'];
 
+// rer 0.2.194 through 0.2.221 shipped these two files unchanged. Their deploy dropped the settings a Business's
+// mail.mailbox hands a HappyToHelp tool (so its mailbox never bound) and named no setting it left out. This launcher's
+// mail inputs replace the pin's, and its setting kinds take the pin's own declaration loading (pinned-deploy-settings.mjs).
+const mailSettings = {
+ 'modules/deploy-kit/mail-inputs.mjs': '9acf2616d3ab61ff1eb2da13e94fe7fb716c475f8e57b03b258fecb040f41da6',
+ 'cli/deploy-settings.mjs': 'aa23c2a20f84e4c5310f94a06f0fc72010f6216c295e0643db40e7b898cbc617',
+};
+export const mailSettingsFiles = Object.keys(mailSettings);
+
 const regular = (directory, path) => {
  const file = join(directory, path), stat = lstatSync(file);
  return stat.isFile() && stat.size <= 64 * 1024 && realpathSync(file) === file ? readFileSync(file) : undefined;
 };
 export function compatibleDeployKit(directory) {
  try { return Object.entries(sources).every(([path, digest]) => createHash('sha256').update(regular(directory, path)).digest('hex') === digest); }
+ catch { return false; }
+}
+export function mailSettingsKit(directory) {
+ try { return Object.entries(mailSettings).every(([path, digest]) => createHash('sha256').update(regular(directory, path)).digest('hex') === digest); }
  catch { return false; }
 }
 export function executorBoundInstallerKit(directory) {

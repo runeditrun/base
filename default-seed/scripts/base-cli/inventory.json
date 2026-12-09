@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.221-dev.gdfe8affb",
+  "cliVersion": "0.2.221-dev.g9ce88164",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1083,7 +1083,7 @@
     },
     "cli/deploy-settings.mjs": {
       "source": "cli/deploy-settings.mjs",
-      "sha256": "aa23c2a20f84e4c5310f94a06f0fc72010f6216c295e0643db40e7b898cbc617"
+      "sha256": "8460adee4d47c5a57e76900132b2a255e3f38ee245e4b1eccd629b4ba47951ff"
     },
     "cli/deploy-setup.mjs": {
       "source": "cli/deploy-setup.mjs",
@@ -3391,7 +3391,7 @@
     },
     "modules/deploy-kit/mail-inputs.mjs": {
       "source": "modules/deploy-kit/mail-inputs.mjs",
-      "sha256": "9acf2616d3ab61ff1eb2da13e94fe7fb716c475f8e57b03b258fecb040f41da6"
+      "sha256": "f942c640439b335241978d880c384db40f6fc93e17268cf84535dc142ab7c2f0"
     },
     "modules/deploy-kit/member-signin.mjs": {
       "source": "modules/deploy-kit/member-signin.mjs",

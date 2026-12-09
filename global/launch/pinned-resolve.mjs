@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installerKeyFiles, patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
+import { installerKeyFiles, mailSettingsFiles, patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
 
 // `package` is the pinned package's physical directory; `fixes` names what this
 // launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
@@ -19,10 +19,16 @@ const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
 const deployKit = new Map([...fixes.has('d1-migrations') ? patchedDeployKitFiles : [], ...fixes.has('installer-key') ? installerKeyFiles : []]
  .map(path => [pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href]));
+// mail.mailbox's settings and the left-out line: this launcher's mail inputs, and its setting kinds over the pin's own
+// declaration loading (pinned-deploy-settings.mjs).
+const [mailInputs, deploySettings] = mailSettingsFiles.map(path => pathToFileURL(join(directory, path)).href);
+const settings = new URL('./pinned-deploy-settings.mjs', import.meta.url);
+settings.searchParams.set('pinned', deploySettings);
+const mailSettings = new Map(fixes.has('mail-settings') ? [[mailInputs, new URL('../../modules/deploy-kit/mail-inputs.mjs', import.meta.url).href], [deploySettings, settings.href]] : []);
 
 const target = (specifier, parent) => { try { return new URL(specifier, parent).href; } catch { return undefined; } };
 function replaceDeployKit(resolved) {
- const url = deployKit.get(resolved.url);
+ const url = deployKit.get(resolved.url) ?? mailSettings.get(resolved.url);
  return url ? { ...resolved, url, shortCircuit: true } : resolved;
 }
 
@@ -43,7 +49,7 @@ export function resolve(specifier, context, nextResolve) {
   return { url: scope.href, shortCircuit: true };
  }
  const resolved = nextResolve(specifier, context);
- if (!deployKit.size) return resolved;
+ if (!deployKit.size && !mailSettings.size) return resolved;
  // Node 22 provides the same resolver with async loader hooks before 22.15.
  return typeof resolved.then === 'function' ? resolved.then(replaceDeployKit) : replaceDeployKit(resolved);
 }
