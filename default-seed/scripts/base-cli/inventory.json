@@ -1147,7 +1147,7 @@
     },
     "cli/dot-folder-pin.mjs": {
       "source": "cli/dot-folder-pin.mjs",
-      "sha256": "bb01033d93b5492f671e5e1d6dafb82a42a28bcec06a971f16d87b0a68b882f6"
+      "sha256": "6c1bbc208d2d608b15a5e3cd4522f399cee5e2cd07fb8e4549117710bed39561"
     },
     "cli/errors.mjs": {
       "source": "cli/errors.mjs",

@@ -9,6 +9,8 @@ import { refuse } from './errors.mjs';
 // refuses the app's own entry mid-start ("Failed to load url /src/server.dev.ts").
 // Say so before anything starts.
 const privateNames = ['.rer', '.seed', 'exports'];
+// The names `rer clone` refuses as a destination's ancestor: rer's own dot folders. Other dot folders (a company's .orchestrator) serve any seed.
+export const privateDotNames = privateNames.filter(name => name.startsWith('.'));
 const servesFromContainer = ['node_modules/@runeditrun/rer/onboarding', 'scripts/base-onboarding'];
 const exists = path => access(path).then(() => true, () => false);
 

@@ -1,6 +1,6 @@
 import { rerInvocation } from '../../onboarding/rer-invocation.mjs';
 // rer clone <seed-id> [DIR]: the catalogue's latest release of a seed, cloned at
-// its tag into a plain folder, its commit checked against the catalogue, and the
+// its tag into a folder outside rer's private ones, its commit checked against the catalogue, and the
 // setup fields printed. The catalogue is the one
 // runeditrun.com publishes (RER_CATALOGUE_URL overrides it, http(s) or file).
 import { execFile } from 'node:child_process';
@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { runCommand } from './repository.mjs';
 import { companyFields, firstRunTakes } from '../../cli/seed-defaults.mjs';
 import { RerError } from '../../cli/errors.mjs';
+import { privateDotNames } from '../../cli/dot-folder-pin.mjs';
 
 const git = promisify(execFile);
 export const catalogueUrl = (env = process.env) => env.RER_CATALOGUE_URL || 'https://runeditrun.com/data/seeds.json';
@@ -43,9 +44,10 @@ function release(seeds, wanted, url) {
  return { id: seed.id, name: seed.name ?? seed.id, version: seed.version, folder: seed.slug ?? seed.id, repository: pin.repository, tag: pin.tag, commit };
 }
 
-// Vite and other dev tools refuse to serve a checkout under a dot folder (.rer/run-balm).
+// rer's own dot folders (.rer, .seed) are private: its dev server denies them by name and an older runtime cannot
+// serve a checkout inside one. Any other dot folder (a company's .orchestrator) is an ordinary place for a clone.
 function dotFolder(root) {
- const parts = root.split(sep), index = parts.findIndex(part => part.startsWith('.') && part !== '.' && part !== '..');
+ const parts = root.split(sep), index = parts.findIndex(part => privateDotNames.includes(part.toLowerCase()));
  if (index < 0) return undefined;
  return { folder: parts[index], plain: join(parts.slice(0, index).join(sep) || sep, basename(root)) };
 }
@@ -95,14 +97,14 @@ async function emptyOrMissing(root) {
 
 export async function cloneCommand(args, { env = process.env, cwd = process.cwd(), write = text => process.stdout.write(text) } = {}) {
  const positional = args.filter(arg => !arg.startsWith('-'));
- const help = `${usage()}\nClones the catalogue's latest release of a seed at its tag into ./<seed> (or DIR), never under a dot folder,\nchecks its commit against the catalogue and prints the fields ${rerInvocation()} setup accepts.\n`;
+ const help = `${usage()}\nClones the catalogue's latest release of a seed at its tag into ./<seed> (or DIR), never under rer's private .rer or .seed folders,\nchecks its commit against the catalogue and prints the fields ${rerInvocation()} setup accepts.\n`;
  if (args.includes('--help') || args.includes('-h')) { write(help); return 0; }
  if (args.some(arg => arg.startsWith('-')) || !positional.length || positional.length > 2) { process.stderr.write(help); return 2; }
  try {
   const url = catalogueUrl(env), seed = release(await catalogue(url), positional[0], url);
   const root = resolve(cwd, positional[1] ?? seed.folder);
   const dot = dotFolder(root);
-  if (dot) throw new Refusal(`${shown(root, cwd)} is under the dot folder ${dot.folder}, where a seed's dev server can refuse its own source; clone into a plain folder: ${rerInvocation()} clone ${seed.id} ${shown(dot.plain, cwd)}`, 2);
+  if (dot) throw new Refusal(`${shown(root, cwd)} is under rer's private folder ${dot.folder}, where a seed's dev server can refuse its own source; clone outside it: ${rerInvocation()} clone ${seed.id} ${shown(dot.plain, cwd)}`, 2);
   if (!await emptyOrMissing(root)) throw new Refusal(`${shown(root, cwd)} is not an empty folder. Name another: ${rerInvocation()} clone ${seed.id} DIR`);
   const created = !await lstat(root).catch(() => undefined);
   // Every commit and tag arrives; file contents only for the release's checkout.

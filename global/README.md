@@ -312,9 +312,9 @@ clones the latest release the Run Edit Run catalogue
 (`https://runeditrun.com/data/seeds.json`; `RER_CATALOGUE_URL` overrides it) lists
 for that seed id: its repository at its release tag, into `./SEED` or `DIR`. It
 checks that the tag is the commit the catalogue records, and removes the clone if
-it is not. It refuses a folder under a dot folder such as `.rer/`, because a seed's
-dev server can refuse to load its own source there, and names a plain folder
-instead. It lists the seed's setup fields and defaults from `rer-setup.json`. A production deploy reports company settings that still use seed defaults. The checkout is on the release commit with no branch.
+it is not. It refuses a folder under rer's private `.rer/` or `.seed/`, because a seed's
+dev server can refuse to load its own source there, and names a folder outside
+them instead; any other dot folder (a company's `.orchestrator/`) is fine. It lists the seed's setup fields and defaults from `rer-setup.json`. A production deploy reports company settings that still use seed defaults. The checkout is on the release commit with no branch.
 
 ## Find what to launch
 
