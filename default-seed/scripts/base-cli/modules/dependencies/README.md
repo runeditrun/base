@@ -55,9 +55,8 @@ optional `INSTALLATION_KEY_PREVIOUS` permits reads across rotation; old rows
 are re-sealed under the current key. Missing keys, malformed envelopes, wrong
 keys and changed interface AAD fail closed with `installation_key_missing` or
 `installation_key_unavailable` (503), without treating ciphertext as plaintext.
-Use the deploying checkout only when you trust its code and installed dependencies. Leave `RER_DEPLOY_CONTROL` unset for rotation and reopen.
 
-Rotate hosted custody with `RER_DEPLOY_TRUST=operator-trusted rer deploy --rotate-secret INSTALLATION_KEY`:
+Rotate hosted custody with `rer deploy --rotate-secret INSTALLATION_KEY`:
 rer retains both values privately, publishes both bindings in one Worker version,
 re-seals every row, checks that every row opens with only the current key, then
 retires the previous Worker binding. Routine rotation uses only the current/previous
@@ -77,7 +76,7 @@ and the file's owned 0600 permissions. There is no per-key removal command;
 reopening a removed ID refuses before provider writes unless its custody is restored.
 
 Restoring D1 backups or Time Travel from before a rotation may require an older
-key. `RER_DEPLOY_TRUST=operator-trusted rer deploy --reopen-installation-key KID` explicitly publishes the current
+key. `rer deploy --reopen-installation-key KID` explicitly publishes the current
 key and that retained retired key as `INSTALLATION_KEY_PREVIOUS`, re-seals and
 verifies every row under the current key, then removes the previous binding.
 CLI-side reopen rekey uses every validated retired key in private custody, so a

@@ -51,3 +51,13 @@ export async function readDeployEnvFile(root, envFile, localOnlyKeys = []) {
   if (local) throw new Error(`Local-only key ${local} is refused for deploy; remove it from the file`);
   return settings;
 }
+
+/** Several --env-file files read as one: a name set in two of them is refused. */
+export async function readDeployEnvFiles(root, envFiles, localOnlyKeys = []) {
+  const settings = {};
+  for (const envFile of envFiles) for (const [name, value] of Object.entries(await readDeployEnvFile(root, envFile, localOnlyKeys))) {
+    if (Object.hasOwn(settings, name)) throw new Error(`${envFile} sets ${name} again (an earlier --env-file sets it); keep one line per name`);
+    settings[name] = value;
+  }
+  return settings;
+}

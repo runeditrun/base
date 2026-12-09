@@ -2,7 +2,7 @@ import { confirmedPendingMail } from './pending-domain-mail.mjs';
 import { readinessWindow, rememberReadiness, readinessTimeout } from './readiness-window.mjs';
 import { deploymentDiagnostics, deployDiagnostic } from './diagnostics.mjs';
 import { execFile } from 'node:child_process';
-import { isDeepStrictEqual, promisify } from 'node:util';
+import { promisify } from 'node:util';
 import { combinedSignal } from './cancellation.mjs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,8 +45,6 @@ const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|insp
 const localPlans = new AsyncLocalStorage();
 const ownerSignals = new AsyncLocalStorage();
 const progressScope = new AsyncLocalStorage();
-const preparedScope = new AsyncLocalStorage();
-export const withPreparedOwnerArtifact = (prepared, run) => preparedScope.run(prepared, run);
 export const withOwnerDeploySignal = (signal, run) => ownerSignals.run(signal, run);
 const execute = promisify(execFile);
 export const withLocalDeployPlan = run => localPlans.run(true, run);
@@ -97,20 +95,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assert(hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
   }
   const root = resolve(cwd);
-  const prepared = preparedScope.getStore();
-  if (prepared) assert(root === prepared.root && values.environment === prepared.environment && values.declaration === 'deploy.json' && !values.state, 'isolated-owner-target-mismatch');
   let source;
   try { source = await regularBytes(resolve(root,values.declaration),256 * 1024); }
   catch (error) { throw new Error(error.code === 'ENOENT' ? 'missing-owner-declaration' : 'invalid-owner-declaration'); }
   let declaration;
   try { declaration = await parseOwnerDeclaration(source, {declarationPath:values.declaration, environment:values.environment, localOnlyKeys}); }
   catch (error) { if (error instanceof SyntaxError) throw new Error('invalid-owner-declaration'); throw error; }
-  if (prepared) {
-    assert(isDeepStrictEqual(declaration, prepared.declaration), 'isolated-owner-declaration-changed');
-    const target = await ownerStateTarget({accountId:env.CLOUDFLARE_ACCOUNT_ID}, {project:prepared.project,environment:prepared.environment,
-      statePath:join(root,'.rer','deploy',prepared.environment + '.json'),offline:command === 'local-plan'});
-    assert(target.worker === prepared.worker && (['local-plan','remove'].includes(command) || !target.origin || target.origin === prepared.origin), 'isolated-owner-target-mismatch');
-  }
   // A declaration that names no crons deploys the Cron Triggers the seed's own Worker configuration declares (`crons`, read by rer).
   if (crons !== undefined && declaration.crons === undefined) declaration = {...declaration,crons:[...crons]};
   // Base's mail inputs the owner gives are bound as given, listed in deploy.json or not (mail-inputs.mjs).
@@ -138,9 +128,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   publicOrigin(declaration, env);
   const publicDefaults = await switchableDefaults(declaration);
   let planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
-  let artifact = prepared?.artifact;
   if (command === 'dry-run' || command === 'local-plan') {
-    artifact ??= await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product,declaration});
+    const artifact = await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product,declaration});
     const worker = ownerWorkerName(declaration.project,values.environment);
     const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateDatabaseMigrations(item);
@@ -188,19 +177,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // Transport must see the same outer signal when deciding whether to retry.
   const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
   const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
-  if (prepared) {
-    const request = api.request.bind(api);
-    api.request = async (path, options) => {
-      const result = await request(path, options);
-      if (path === `/workers/scripts/${prepared.worker}/settings` && (!options?.method || options.method === 'GET')) prepared.checkMail(result);
-      return result;
-    };
-  }
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
     const target = await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath});
-    if (prepared) assert(target.worker === prepared.worker && (!target.origin || target.origin === prepared.origin), 'isolated-owner-target-mismatch');
     const settings = await workerSettings(api,target.worker);
     const state = await readOwnerState(statePath, target);
     if (checkMail && settings && (declaration.send_email || state.receipt?.config?.send_email || settings.bindings?.some(row => row.type === 'send_email'))) {
@@ -229,7 +209,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     : command === 'remove'
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
-  if (prepared) assert(target.worker === prepared.worker && (command === 'remove' || target.origin === prepared.origin), 'isolated-owner-target-mismatch');
   if (command === 'remove') return {ok:true,...await ownerRemove({api,target,statePath,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')
@@ -291,7 +270,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof sourceSha === 'string' ? {sourceSha} : {}),
       retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
-  artifact ??= await ownerArtifact(root,values.product,signal,declaration);
+  const artifact = await ownerArtifact(root,values.product,signal,declaration);
   if (declaredSetting && ['deploy','dry-run'].includes(command) && await holdsProviderSecret(withScopeHints(api),target.worker)) {
     declaration = declaredSetting;
     planOptions = {...planOptions,publicDefaults:await switchableDefaults(declaredSetting)};

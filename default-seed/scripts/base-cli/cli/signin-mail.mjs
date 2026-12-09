@@ -17,7 +17,7 @@ const DEFAULT_PATH = '/auth/owner-magic-link';
 export async function signinMailCommand(project, options, out, { fetch = globalThis.fetch } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin --mail needs a seed with an owner-account deploy declaration.`);
  const { root, adapter } = project, environment = options.environment ?? 'production';
- const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${options.envFile ? ` --env-file ${options.envFile}` : ''}`;
+ const again = `${rerInvocation()} signin --mail${environment === 'production' ? '' : ` --environment ${environment}`}${(options.envFiles ?? []).map(file => ` --env-file ${file}`).join('')}`;
  const door = mailDoor(adapter.ownerSignInMailPath);
  if (new URL(door, 'https://signin.invalid').pathname === '/auth/magic-link' || door === adapter.signInMailPath && door !== DEFAULT_PATH)
   throw invalid('Declare a dedicated owner-only mail endpoint as ownerSignInMailPath. The ordinary magic-link endpoint accepts member requests.');
