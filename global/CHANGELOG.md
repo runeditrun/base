@@ -1,17 +1,15 @@
 # Changelog
 
-## 0.2.212
-
-- A product that serves two hostnames from one build deploys isolated: `deploy.json` `publicWorker` (`suffix`, `hostSetting`, `appHostSetting`, `serviceBinding`) adds a companion public Worker `<project>-<suffix>-<env>` beside the app Worker, approved by name in `target.json`. It runs the app's build and storage with the app's Durable Objects and no schedules, queue consumers, migrations or setup token; the app binds it as a service, both get both hostnames, and removal deletes it first. Lamp's status page is the first user.
-- A declared `publicOriginSetting` (Base's `PUBLIC_ORIGIN`) no longer stops an isolated deploy while it is unset or empty: the Worker keeps its workers.dev origin, which isolated owner sign-in needs. A value still refuses. An empty value now means unset in every deploy.
-- The isolated route accepts a deploy hook that wraps `ownerDeploy`, in the adapter or in the checkout module the adapter imports its hook from, and an owner hook without a `path` (`/auth/bootstrap`), as the isolated build already did, so a seed can keep its own trusted pipeline. Pencil 0.7.5 and Mango 0.5.7 now get the isolated route.
-
 ## 0.2.211
 
 - A deploy under `rer business run` keeps one Cloudflare key for the whole run: the day-long key rer asks for since 0.2.209, or a shorter one if that is what the Business gives, and rer keeps the lease's own expiry. A deploy whose key ends mid-run stops at that expiry; run the same deploy again to continue from the confirmed migrations.
 - Under the company seal (`STARTER_SEALED=1`), rer places its Unix sockets in the seal's private socket directory from `CLAUDE_CODE_TMPDIR`. Before listening it checks the path against the socket byte limit, and it names a missing, unusable or overlong directory. The launcher applies this to checkouts pinned through 0.2.210.
 - Hosted deploy groups pending D1 migrations into whole-file SQL imports. Each group commits its changes and migration hashes together. A rerun reads the ledger and skips committed files. Individual imports preserve outstanding claims and SQL that needs its own transaction. The external launcher also supplies batching to compatible pinned deploy kits, including those used by Uptime and HappyToHelp.
 - Workers rer deploys reach sibling Workers' workers.dev addresses on the same Cloudflare account (global_fetch_strictly_public by default).
+- A product that serves two hostnames from one build deploys isolated: `deploy.json` `publicWorker` (`suffix`, `hostSetting`, `appHostSetting`, `serviceBinding`) adds a companion public Worker `<project>-<suffix>-<env>` beside the app Worker, approved by name in `target.json`. It runs the app's build and storage with the app's Durable Objects and no schedules, queue consumers, migrations or setup token; the app binds it as a service, both get both hostnames, and removal deletes it first. Lamp's status page is the first user.
+- A declared `publicOriginSetting` (Base's `PUBLIC_ORIGIN`) no longer stops an isolated deploy while it is unset or empty: the Worker keeps its workers.dev origin, which isolated owner sign-in needs. A value still refuses. An empty value now means unset in every deploy.
+- The isolated route accepts a deploy hook that wraps `ownerDeploy`, in the adapter or in the checkout module the adapter imports its hook from, and an owner hook without a `path` (`/auth/bootstrap`), as the isolated build already did, so a seed can keep its own trusted pipeline. Pencil 0.7.5 and Mango 0.5.7 now get the isolated route.
+- A seed can keep SQL beyond its Wrangler `migrations_dir` under a permanent ledger of its own and still deploy isolated: `deploy.json` `d1[].ownerMigrations` (`[{"directory", "ledger"}]`). rer packages those files, applies them after the core migrations into the ledger table Base's owner-migrations runner already writes, and never runs a recorded file again, whichever route applied it. An older rer refuses the key, so a seed declares it only on a pin of this release or later.
 
 ## 0.2.210
 
