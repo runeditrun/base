@@ -28,7 +28,7 @@ import { deployBrandFiles, brandingFile } from './deploy-brand.mjs';
 import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
-import { cloudflareCredentials, missingCredentialsMessage, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
+import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
 import { keptSecrets, keepSecrets, forgetSecrets } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
@@ -40,7 +40,7 @@ import { relative } from 'node:path';
 
 export { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 
-export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = true, prepared } = {}) {
+export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = true } = {}) {
  // rer verify serves the build with this declaration's vars and secrets.
  return Object.assign(async function deploy({ root, options, store, signal, operationToken, localOnlyKeys = [], checkBuild = async () => {}, setupManifest, setupSeed, linkDependencies, adapter = lifecycle, declarationPath: selectedPath, brand, answerInput }) {
   // A directly registered controller uses the declaration validated by the lifecycle.
@@ -48,21 +48,19 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const hookPath = adapter.deploy === deploy ? undefined : defaultPath;
   const declarationPath = hookPath ?? selectedPath ?? adapter.deployDeclaration ?? defaultPath;
   try { await refuseLocalModels(root); } catch { throw refuse('Deploy refuses the local-only key file .rer/local/models.json. Remove live-dev credentials before deployment.'); }
-  let declaration = prepared?.declaration ?? (await readDeployDeclaration(root, declarationPath, {environment:options.environment, localOnlyKeys})).value;
+  let declaration = (await readDeployDeclaration(root, declarationPath, {environment:options.environment, localOnlyKeys})).value;
   // The plan binds Base's mail inputs the owner gives, listed in deploy.json or not: every check below reads the same list.
   let sourceDeclaration = declaration;
   declaration = withMailInputs(sourceDeclaration);
   const environment = options.environment ?? 'production';
   const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
-  // The isolated controller already opened and checked the private file. All later
-  // reads use that snapshot and the approved environment, including during finalization.
-  const readInputs = data => deployEnvironment({root, options:prepared ? {...options,envFile:undefined} : options, baseEnv:prepared?.env, ...data});
+  const readInputs = data => deployEnvironment({root, options, ...data});
   const again = deployAgain(options);
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
   const retry = options.remove ? `${again} --remove` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
   if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
-  const productDirectory = change.length || prepared ? undefined : deployProductDirectory(declaration);
+  const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && options.envFile) await readInputs({ declaration, localOnlyKeys });
@@ -122,13 +120,11 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const held = asked.length ? await liveSecrets() : [];
    const unheld = asked.filter(item => !held.includes(item.binding));
    if (unheld.length) throw ownerAnswersMissing(unheld, { product: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), again, envFile: options.envFile });
-   if (!prepared && !options.dryRun) committedSource(root, options);
-   ownerInput = prepared?.ownerInput ?? await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, answerInput, env: production.env });
-   if (!prepared) {
-    await withoutLocalSettings(root, { settings: [...(Array.isArray(lifecycle.settings) ? lifecycle.settings : []), answerInput?.inside], operationToken, replacements }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
-    await checkBuild();
-    await refuseLocalEnvOutput(root);
-   }
+   if (!options.dryRun) committedSource(root, options);
+   ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, answerInput, env: production.env });
+   await withoutLocalSettings(root, { settings: [...(Array.isArray(lifecycle.settings) ? lifecycle.settings : []), answerInput?.inside], operationToken, replacements }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
+   await checkBuild();
+   await refuseLocalEnvOutput(root);
   }
   const { env: inputs, supplied, generated, reused, rotated } = await readInputs({ declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
   const env = Object.assign(domainMailEnvironment(sourceDeclaration, inputs), relayMail);
@@ -138,7 +134,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
   // A change command (--remove, a secret change) plans nothing, so it reads no Worker configuration.
-  const crons = change.length || prepared ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
+  const crons = change.length ? undefined : await deployCrons(root, adapter, declaration, productDirectory).catch(error => { throw refuse(`The declared scheduled triggers cannot be deployed: ${error.message} Nothing was uploaded.`); });
   if (crons?.length) store.report(`Scheduled triggers from the Worker configuration (${declarationPath} names none): ${crons.join(', ')}`);
   const { createRedaction } = await shared('redaction.mjs');
   const redaction = createRedaction();
@@ -157,11 +153,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     for (const line of deployPlanLines(plan, declaration)) store.report(line);
     if (plan.pairingSettings?.length) store.report(`  Business pairing settings (set): ${plan.pairingSettings.join(', ')}`, { names: plan.pairingSettings });
     store.report(`Full plan: repeat this command with --json.${store.logPath ? ` Redacted capture log: ${relative(root, store.logPath)}` : ''}`);
-    const needed = prepared ? neededForRealDeploy({declaration,env,signIn,setupManifest}) : ownerInput.neededForRealDeploy;
-    if (prepared) {
-     store.report('Local dry run complete. No Cloudflare requests were made.');
-     reportNeeded(store, needed);
-    }
+    const needed = ownerInput.neededForRealDeploy;
     return { dryRun: true, deployed: false, providerChecked: false, plan, ...(needed?.length ? { neededForRealDeploy:needed } : {}) };
    }
    // A custom hook's own state file, when its deploy named one.
@@ -233,7 +225,6 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    await owner('health', [], env, {propagation:deployed.propagation, automaticMail: Boolean(sender)});
    step = 'claim owner';
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
-   if (prepared && (deployed.worker !== prepared.worker || deployed.origin !== prepared.origin)) throw refuse('The deployed Worker or hosted origin differs from the isolated deploy target. Owner bootstrap was refused.');
    const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'), declaration, env);
    const claimed = await claimHostedOwner({ hook: lifecycle.hooks?.owner, setupManifest, declaration, deployed: { ...deployed, propagation:deployed.propagation, liveSecrets, retiredSecrets, ownerClaim }, env, ...ownerInput, supplied, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
     secret: (extra, values, options) => owner('secret', extra, values, options), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });

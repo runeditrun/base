@@ -2,7 +2,7 @@ import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
 import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
-import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFile, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
+import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { importDoor, savedPairing, withSavedImportDoor } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { localSettingKeys } from './settings.mjs';
@@ -15,11 +15,11 @@ import { savedSetupAnswers } from './setup-answers.mjs';
 
 async function readFileSettings(root, options, localOnlyKeys) {
  if (!options.envFile) return {};
- try { return await readDeployEnvFile(root, options.envFile, localOnlyKeys); }
+ try { return await readDeployEnvFiles(root, options.envFiles ?? [options.envFile], localOnlyKeys); }
  catch (error) {
   if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
   if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
-  if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, options.envFile))}.`);
+  if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(relative(root, error.path ?? options.envFile) || options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, error.path ?? options.envFile))}.`);
   throw invalid(`The --env-file ${options.envFile} could not be used: ${error.message}.`);
  }
 }
@@ -30,8 +30,8 @@ async function readFileSettings(root, options, localOnlyKeys) {
 // the value kept for this environment (deploy-secrets.mjs), else a fresh one
 // (`generated`; always fresh for the one-time setup token and --rotate-secret).
 // The owner kit sends a value only to a Worker that lacks that secret.
-export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput, baseEnv = process.env }) {
- const env = { ...baseEnv }, supplied = [];
+export async function deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys = [], answerInput }) {
+ const env = { ...process.env }, supplied = [];
  const values = await readFileSettings(root, options, localOnlyKeys);
  Object.assign(env, values);
  await applyPublicAssignments(env, options, declaration, setupManifest);
@@ -161,7 +161,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${options.envFile ? ` --env-file ${quote(options.envFile)}` : ''}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

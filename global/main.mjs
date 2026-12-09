@@ -1,5 +1,4 @@
 import { needsLegacyConsent, preflightLegacyConsent } from '../cli/legacy-consent.mjs';
-import { requiresIsolation, isolatedDeploy } from '../cli/isolated-deploy.mjs';
 import { resolve } from 'node:path';
 import { rememberRerInvocation, rerInvocation } from '../onboarding/rer-invocation.mjs';
 import { humanError } from '../cli/human-error.mjs';
@@ -25,8 +24,7 @@ ${repositoryHelp}
 Inside a project (the nearest OPERATIONS.json at or above this folder, or --cwd DIR),
 commands normally run that checkout's own pinned rer: the @runeditrun/rer version its package.json
 pins (installed first for commands that run project code when node_modules holds another),
-else its vendored scripts/rer.mjs. Worker deploy uses the operator's external launcher and isolated build.
-Run ${rerInvocation()} deploy --help for the required operator configuration.
+else its vendored scripts/rer.mjs.
 
   ${rerInvocation()} dev              Launch a first-party checkout with no setup steps: installs dependencies,
                        sets up a local owner and a free port when needed, starts the app and prints
@@ -78,7 +76,8 @@ ${appSignInHelp}
 
 export async function main(argv) {
  rememberRerInvocation();
- if (requiresIsolation(argv)) return isolatedDeploy(argv);
+ // rer has one deploy route. A checkout pinned to an older rer reads these settings to take it too.
+ if (argv[0] === 'deploy') { process.env.RER_DEPLOY_TRUST = 'operator-trusted'; delete process.env.RER_DEPLOY_CONTROL; delete process.env.RER_DEPLOY_EXPECTED; }
  handleBrokenPipes();
  if (needsLegacyConsent(argv)) {
   const target = locate(argv);

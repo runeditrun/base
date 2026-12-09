@@ -21,7 +21,8 @@ export function plain(tool, data) {
  for (const [key, value] of Object.entries(data)) {
   if (value === null || value === undefined) continue;
   if (Array.isArray(value)) { lines.push(`${key}: ${value.length ? '' : 'none'}`.trimEnd(), ...value.map(entry => `  - ${item(entry)}`)); }
-  else if (scalar(value)) lines.push(`${key}: ${clean(value)}`);
+  // A top-level value prints whole: an access_token cut short is no token.
+  else if (scalar(value)) lines.push(`${key}: ${clean(value, Infinity)}`);
   else lines.push(`${key}: ${item(value)}`);
  }
  return lines.length ? lines : ['Done.'];

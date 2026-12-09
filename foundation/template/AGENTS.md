@@ -12,53 +12,40 @@ If this seed has a vendored launcher, use `node scripts/rer.mjs VERB` for
 ## Launch for review
 
 Run `rer dev` for a local look. It sets up a fresh checkout on its own.
-Share the ready address and keep `RER_OPEN`, a sign-in credential, private to
-the owner. Stop with `rer dev --stop` before building or verifying.
+Share the ready address; `RER_OPEN` is a sign-in credential for the owner only.
+Stop with `rer dev --stop`.
 
 ## Set up for a company
 
 Run `rer install`, then `rer setup --answers PATH --non-interactive` with
-a private mode-0600 JSON file keyed by `rer-setup.json`. Use the company's
-approved details and owner mailbox. Keep answers, credentials and sign-in
-links out of Git and logs. Use `rer dev` to check setup and sign-in locally.
-Follow [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md)
+a private mode-0600 JSON file keyed by `rer-setup.json`, using the company's
+details and owner mailbox. Follow
+[bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md)
 for handover and owner approvals.
 
 ## Change, deploy and prove
 
 Read `CONTRACT.md` and the seed notes below. Change the UI, rules, schema or
-infrastructure to meet the company’s requirements. Run typecheck, the tests
-your change touches and `rer build`. Exercise the affected journeys. CI runs
-`rer verify`. Use the owner-approved account and settings for
-`rer deploy`. After an authorized deployment, run `rer smoke` against that
-environment and check the declared job and its cleanup. Use synthetic records
-and local mail sinks during development. The owner handles provider sign-in
-and payments.
-
-Every private route and server function checks the native session and role
-itself; a route guard is not enough. A lookup by a request-derived name uses
-`Object.hasOwn`. Deploy secrets and mail settings go in a private mode-0600
-`--env-file`, never in deploy.json or on a command line.
+infrastructure to meet the company’s requirements. CI runs `rer verify`.
+`rer deploy` deploys to the owner's account with settings in a private
+`--env-file`; `rer smoke` then checks that environment. Every private route and
+server function checks the native session and role itself. The owner handles
+provider sign-in and payments.
 
 ## Take an update
 
 Follow [take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md)
-to merge the release tag and rehearse schema changes on restored data.
-For a rer pin move, run `node /path/to/base/foundation/pin-move.mjs --to VERSION`
-from the seed root. Review the reported migrations and run the door tests.
+to merge the release tag. For a rer pin move, run
+`node /path/to/base/foundation/pin-move.mjs --to VERSION` from the seed root.
 Regenerate the edition source lock after the last source or documentation change.
 
 ## Agent door and data
 
 Keep the shared [agent door](https://github.com/runeditrun/base/blob/main/modules/agent-door/ADOPTING.md)
-and its declared conformance journey current with the rer pin. Enforce live
-authority, scoped grants and consent at the server. Require native human
-approval when the door declares it. Preserve audit and erasure guarantees.
-
-Keep applied migrations byte-for-byte and put schema changes in new numbered
-files. Back up before destructive work and rehearse restore in an empty
-destination. Use the product’s signed-in move-in flow to review and reconcile
-incoming records. Keep exports private and follow
+current with the rer pin, and enforce its authority, grants and consent at the
+server. Keep applied migrations byte-for-byte; schema changes go in new
+numbered files. Incoming records go through the product's signed-in move-in
+flow; follow
 [backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
 <!-- if docs/site.json -->
 List new Markdown in `docs/site.json` as a page or GitHub-only file.
@@ -69,7 +56,5 @@ List new Markdown in `docs/site.json` as a page or GitHub-only file.
 ## Work on {{name}}
 
 Use native owner/operator sessions and enforce the actor’s role in each private
-server handler. Keep secrets and data access in server-only modules. Add the
-product’s reviewable import flow through the shared move-in door when it adopts
-an import format. Keep the seed’s setup answers and declared journeys aligned
-with the behavior in its contract.
+server handler. Keep secrets and data access in server-only modules. Keep the
+seed’s setup answers and declared journeys aligned with its contract.

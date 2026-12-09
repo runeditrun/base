@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.212
+
+- `rer deploy` has one route, the trusted one, under a Business grant (`rer business run`, managed hosting) or not. The isolated route is removed: its Docker build, control folder (`RER_DEPLOY_CONTROL`), expected deploy (`--expect-release`, `--anchors`, `--anchors-environment`, `RER_DEPLOY_EXPECTED`) and its refusals and printed next steps. `RER_DEPLOY_TRUST=operator-trusted` is still accepted and ignored, so today's command lines keep working, and `RER_DEPLOY_CONTROL` and `RER_DEPLOY_EXPECTED` are ignored. The launcher sets `RER_DEPLOY_TRUST=operator-trusted` and clears the other two before handing a deploy to a checkout pinned to an older rer, so that pin takes the trusted route too. Owner migration ledgers, the companion public Worker and page Worker removal are unchanged on this route.
+- `rer business call` prints top-level values whole in its plain output. An `access_token` was cut to 300 characters.
+- `rer deploy` takes `--env-file` more than once and reads the files as one; a name set in two of them is refused. A container deploy still reads one.
+- Base's R2 object delete and its owner-migrations runner (`deployment/owner-migrations.mjs`) reach Cloudflare at `CLOUDFLARE_API_BASE_URL` when it is set, and on managed hosting (a `bz_cf_` lease with `RER_MANAGED_CLOUDFLARE_ORIGIN`) at the platform's proxy, as the run's other Cloudflare requests do.
+- Base's and seeds' agent guides (`AGENTS.md`, `export/AGENTS.md`, `export/AGENTS.consumer.md`, `foundation/template/AGENTS.md`) are cut to the goal, access, what is the owner's alone and command names.
+
 ## 0.2.211
 
 - A deploy under `rer business run` keeps one Cloudflare key for the whole run: the day-long key rer asks for since 0.2.209, or a shorter one if that is what the Business gives, and rer keeps the lease's own expiry. A deploy whose key ends mid-run stops at that expiry; run the same deploy again to continue from the confirmed migrations.

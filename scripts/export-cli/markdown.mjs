@@ -56,11 +56,6 @@ export function rewritePackageMarkdown(path, source) {
    '- **Refresh shared behavior.** Update the exact `@runeditrun/rer` pin with `pnpm add -D -E @runeditrun/rer@VERSION`. Copy `foundation/runtime/` from the Base commit you adopt into the seed\'s `src/base/` folder.');
  }
 
- if (path === 'AGENTS.md') {
-  text = replaceParagraph(text, 'Queue waits report immediately with a reason',
-   'Queue waits report their reason and live position while the command waits. Package mode has no queue status command.');
- }
-
  if (path === 'src/base/hydration/README.md' || path === 'foundation/runtime/hydration/README.md') {
   text = replaceNumberedItem(text, '3. Bring the shared check forward',
    '3. Update the exact `@runeditrun/rer` pin to a version that contains the shared check.', 4);

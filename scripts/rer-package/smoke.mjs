@@ -91,10 +91,9 @@ export async function smoke(tarball, { port } = {}) {
   process.stdout.write(reference.transcript);
   assert.equal(JSON.parse(await readFile(join(packaged, 'package.json'), 'utf8')).devDependencies['@runeditrun/rer'], version, 'the package-mode reference pins this tarball');
   await launch(packaged, reference.env, 'package mode');
-  // The maintained reference is trusted for this invocation. Hosted demos
-  // use the trusted deploy path, and --dry-run keeps the build local.
+  // --dry-run keeps the build local.
   const demo = await run(rer, ['deploy', '--demo', '--dry-run'], {
-   cwd: packaged, env: { ...reference.env, RER_DEPLOY_TRUST: 'operator-trusted' },
+   cwd: packaged, env: reference.env,
   });
   assert.equal(demo.code, 0, 'rer deploy --demo --dry-run (package mode)');
   const demoConfig = JSON.parse(await readFile(join(packaged, '.rer/demo-host/wrangler.json'), 'utf8'));

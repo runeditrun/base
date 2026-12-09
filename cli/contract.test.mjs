@@ -48,7 +48,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
    const duplicate = check();
    assert.equal(duplicate.status, 1, `${path}: repeated origins must fail check`);
    assert.ok(duplicate.report.clauses.some(clause => !clause.ok && ['APP_URL', `surfaces.${first}`, `surfaces.${second}`].every(name => clause.message?.includes(name))));
-   const deploy = spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'deploy', '--dry-run'], { cwd: root, env:{...process.env,RER_DEPLOY_TRUST:'operator-trusted'}, encoding: 'utf8', timeout: 10000 });
+   const deploy = spawnSync(process.execPath, [join(root, 'scripts/rer.mjs'), 'deploy', '--dry-run'], { cwd: root, encoding: 'utf8', timeout: 10000 });
    assert.equal(deploy.status, 1);
    for (const name of ['APP_URL', `surfaces.${first}`, `surfaces.${second}`]) assert.ok((deploy.stdout + deploy.stderr).includes(name));
    spec.surfaces[second].originVariable = 'PREVIEW_URL';
@@ -61,7 +61,7 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const envFile = '.rer/local/deploy.env';
  await mkdir(join(root, dirname(envFile)), { recursive: true });
  await writeFile(join(root, envFile), '# private deploy settings\ninvalid checkout line\n', { mode: 0o600 });
- const env = await isolatedQueue(t, { RER_DEPLOY_TRUST: 'operator-trusted', PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR });
+ const env = await isolatedQueue(t, { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR });
  const dryRun = (program, prefix) => {
   const result = spawnSync(program, [...prefix, 'deploy', '--env-file', envFile, '--cwd', basename(root), '--dry-run', '--json'], { cwd: parent, env, encoding: 'utf8', timeout: 15000 });
   assert.ifError(result.error);
@@ -70,125 +70,9 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  };
  const launcher = join(base, 'global/rer.mjs');
  const vendored = ['--', join(root, 'scripts/rer.mjs')];
- // Without an operator selection the external launcher must refuse before
- // evaluating an adapter, even for an offline plan.
- const adapterFile = join(root, descriptor.seedContract.adapter);
- const original = await readFile(adapterFile, 'utf8');
- const marker = join(parent, 'adapter-loaded');
- await writeFile(adapterFile, `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'loaded');\n` + original);
- try {
-  const caller = { ...env, HOME: join(parent, 'operator') }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
-  await mkdir(caller.HOME);
-  // The reference declaration as Base makes it. Its PUBLIC_ORIGIN is declared but unset here, so the Worker keeps its
-  // own workers.dev origin, as isolated owner bootstrap requires.
-  const declaration = JSON.parse(await readFile(join(base, 'default-seed/deploy.json'), 'utf8'));
-  declaration.turnstile = {siteKey:'TURNSTILE_SITE_KEY', secret:'TURNSTILE_SECRET'};
-  for (const binding of Object.values(declaration.turnstile)) declaration.secrets.push({binding, environment:binding, optional:true});
-  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
-  await cp(join(base, 'default-seed/rer-setup.json'), join(root, 'rer-setup.json'));
-  const git = args => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {stdio:'ignore'});
-  git(['init', '-q']); git(['add', '-A', '--', '.', ':(exclude).rer']); git(['commit', '-qm', 'fixture']);
-  // A repository's own push workflow deploying the commit it runs at takes the trusted route (here it reaches the
-  // env-file check); a grant, an event running someone else's proposal, another commit, or a project folder in the
-  // workspace that the commit does not hold (someone else's release downloaded there) still refuses.
-  const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {encoding:'utf8'}).trim();
-  const ownWorkflow = {GITHUB_ACTIONS:'true', GITHUB_EVENT_NAME:'push', GITHUB_REPOSITORY:'example/seed', GITHUB_SHA:head,
-   GITHUB_WORKFLOW_SHA:head, GITHUB_WORKFLOW_REF:'example/seed/.github/workflows/run-site.yml@refs/heads/main', GITHUB_WORKSPACE:root};
-  const ci = (extra, cwd = basename(root)) => spawnSync(process.execPath, ['--', launcher, 'deploy', '--env-file', envFile, '--cwd', cwd, '--dry-run', '--json'],
-   {cwd:parent, env:{...caller, ...ownWorkflow, ...extra}, encoding:'utf8', timeout:15000});
-  const ownRun = ci({});
-  assert.equal(ownRun.status, 2, ownRun.stderr);
-  assert.match(ownRun.stderr, /Operator-trusted deploy: example\/seed's own GitHub Actions workflow/);
-  const downloaded = join(root, 'release');
-  await mkdir(downloaded);
-  for (const file of ['OPERATIONS.json', 'package.json']) await cp(join(root, file), join(downloaded, file));
-  for (const [extra, cwd] of [[{RER_BUSINESS_GRANT:'grant-fixture'}], [{GITHUB_EVENT_NAME:'pull_request_target'}], [{GITHUB_SHA:'0'.repeat(40)}], [{}, downloaded]]) {
-   const refused = ci(extra, cwd);
-   assert.equal(refused.status, 4, refused.stderr);
-   assert.doesNotMatch(refused.stderr, /Operator-trusted deploy/);
-  }
-  await rm(downloaded, {recursive:true});
-  await rm(marker, {force:true});
-  const refusal = (mode, extra = {}) => {
-   const result = spawnSync(process.execPath, ['--', launcher, 'deploy', ...mode, '--cwd', root, '--dry-run', '--json'], {cwd:parent,env:{...caller, ...extra},encoding:'utf8'});
-   assert.equal(result.status, 4, result.stderr);
-   return {...result.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error').nextSteps, output:result.stdout + result.stderr};
-  };
-  // Under a Business grant or a caller-chosen control folder, trusting the checkout is not the agent's choice: no
-  // operator-trusted command is printed anywhere, whichever route the release has.
-  const bound = () => {
-   for (const extra of [{RER_BUSINESS_GRANT:'grant-fixture'}, {RER_DEPLOY_CONTROL:'relative-control'}]) {
-    const printed = refusal([], extra).output;
-    assert.ok(!/RER_DEPLOY_TRUST|operator-trusted/.test(printed), printed);
-   }
-  };
-  assert.ok(refusal(['--site']).trusted);
-  await assert.rejects(stat(marker), {code:'ENOENT'});
-  // A checkout the isolated build cannot take (its hook is not ownerDeploy) is sent to the trusted route first,
-  // with a private settings file naming every input; one that can (read as text, never run) gets the isolated folder.
-  const trusted = refusal([]);
-  assert.equal(trusted.route, 'operator-trusted');
-  bound();
-  execFileSync('sh', ['-c', trusted.prepare], {cwd:parent, env:caller});
-  assert.equal((await stat(trusted.settings)).mode & 0o777, 0o600);
-  assert.deepEqual((await readFile(trusted.settings, 'utf8')).trim().split('\n').map(line => line.split('=')[0]).slice(0, trusted.inputs.length), trusted.inputs);
-  assert.ok(trusted.inputs.includes('OWNER_EMAIL') && trusted.trusted.every(line => line.startsWith('RER_DEPLOY_TRUST=operator-trusted ') && line.includes(`--env-file ${trusted.settings}`)));
-  // A hook that wraps ownerDeploy in its own module (keeping its own trusted pipeline) builds isolated as the guest runs
-  // it; an owner hook without a path takes the guest's /auth/bootstrap.
-  await writeFile(join(root, 'wrapped-deploy.mjs'), `import { ownerDeploy } from '@runeditrun/rer/deploy';\nexport const wrappedDeploy = lifecycle => ownerDeploy('deploy.json', lifecycle);\n`);
-  const unwrapped = await readFile(adapterFile, 'utf8');
-  assert.ok(unwrapped.includes('owner:{}') && unwrapped.includes('deploy:()=>{}'));
-  await writeFile(adapterFile, `import { wrappedDeploy } from './wrapped-deploy.mjs';\n${unwrapped.replace('owner:{}', "owner:{existingOwnerViaSignIn:true,returnTo:'/setup'}").replace('deploy:()=>{}', 'deploy:wrappedDeploy(lifecycle)')}`);
-  // The isolated build installs only from a pnpm v9 lockfile of exact public registry versions.
-  await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n\nimporters: {}\n\npackages: {}\n");
-  const isolated = refusal([]);
-  assert.equal(isolated.route, 'isolated', isolated.isolationUnavailable);
-  bound();
-  execFileSync('sh', ['-c', isolated.prepare], {cwd:parent, env:caller});
-  const { protectedControl } = await import('./isolated-deploy-controller-authority.mjs');
-  const { approvedInstallation } = await import('./isolated-deploy-installation.mjs');
-  const { control } = await protectedControl(root, isolated.control);
-  const approved = (await approvedInstallation(control, 'production')).target;
-  assert.equal(approved.worker, 'default-seed-reference-production');
-  assert.deepEqual(approved.owner, {path:'/auth/bootstrap', returnTo:'/setup'});
-  const cwd = await realpath(root);
-  assert.ok(isolated.isolated.every(line => line.startsWith(`RER_DEPLOY_CONTROL=${isolated.control} `) && line.includes(` deploy --cwd '${cwd}' --env-file ${isolated.settings}`)));
-  await assert.rejects(stat(marker), {code:'ENOENT'});
-  // Even with an approved target and a grant, the Business cannot promise a widget for exactly this host.
-  git(['add', descriptor.seedContract.adapter, 'wrapped-deploy.mjs']); git(['commit', '-qm', 'Approve isolated adapter']);
-  const network = join(parent, 'network-called'), edge = join(parent, 'network.mjs');
-  await writeFile(edge, `import {writeFileSync} from 'node:fs'; globalThis.fetch = () => { writeFileSync(${JSON.stringify(network)}, 'called'); throw Error('Unexpected network request'); };\n`);
-  const credential = randomBytes(32).toString('hex');
-  for (const selection of [{RER_DEPLOY_CONTROL:control}, {}]) {
-   const denied = spawnSync(process.execPath, ['--import', edge, launcher, 'deploy', '--cwd', root, '--non-interactive', '--json'], {
-    cwd:parent, encoding:'utf8', timeout:30000, env:{...caller, ...selection, RER_BUSINESS_GRANT:'fixture-grant',
-     CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32), CLOUDFLARE_API_TOKEN:credential},
-   });
-   assert.ifError(denied.error);
-   const output = denied.stdout + denied.stderr;
-   assert.ok(!output.includes(credential), 'the refusal exposed the command credential');
-   assert.equal(denied.status, 4, denied.stderr);
-   const error = denied.stdout.trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
-   assert.match(error.message, /turnstile\.widget can include additional domains/);
-   assert.match(error.message, /Managed hosting has no widget operation/);
-   assert.equal(error.nextSteps, undefined);
-   assert.doesNotMatch(output, /operator-trusted/);
-  }
-  await assert.rejects(stat(network), {code:'ENOENT'});
-  await assert.rejects(stat(marker), {code:'ENOENT'});
-  // A companion public Worker (no Turnstile widget beside it) is approved by name in the printed target.json.
-  delete declaration.turnstile;
-  declaration.secrets = declaration.secrets.filter(item => !item.binding.startsWith('TURNSTILE_'));
-  declaration.publicWorker = {suffix:'page', hostSetting:'PAGE_HOST', appHostSetting:'APP_HOST', serviceBinding:'PUBLIC_PAGE_WORKER'};
-  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
-  git(['add', 'deploy.json']); git(['commit', '-qm', 'Declare a public Worker']);
-  const paired = refusal([]);
-  assert.equal(paired.route, 'isolated', paired.isolationUnavailable);
-  assert.ok(paired.prepare.includes('"publicWorker":"default-seed-reference-page-production"'), paired.prepare);
-  await rm(join(root, '.git'), {recursive:true, force:true});
-  for (const file of ['deploy.json', 'rer-setup.json', 'pnpm-lock.yaml', 'wrapped-deploy.mjs']) await rm(join(root, file));
- } finally { await writeFile(adapterFile, original); }
-
+ // One deploy route: under a Business grant, with a leftover control folder setting, the launcher reaches the
+ // checkout's own settings file check.
+ Object.assign(env, { RER_BUSINESS_GRANT: 'grant-fixture', RER_DEPLOY_CONTROL: 'relative-control' });
  assert.match(dryRun(launcher, []), /deploy\.env:2 is not a NAME=VALUE line/);
  await rm(join(root, envFile));
  await mkdir(join(parent, dirname(envFile)), { recursive: true });

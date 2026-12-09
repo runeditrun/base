@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { firstRunPath } from './company-files.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { invalid, RerError } from './errors.mjs';
-import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
+import { readDeployEnvFiles } from '../modules/deploy-kit/env-file.mjs';
 
 // The company setup requirements a seed declares. Production deploy checks
 // them, and rer clone marks them among the setup questions. They cover:
@@ -130,7 +130,7 @@ async function deployedAnswers(project, options) {
  if (typeof adapter?.deploy !== 'function') return {};
  const env = { ...process.env };
  // A --env-file that does not read is refused, with its own reason, by the deploy that follows.
- if (options.envFile) Object.assign(env, await readDeployEnvFile(root, options.envFile, adapter.localOnlyKeys ?? []).catch(() => ({})));
+ if (options.envFile) Object.assign(env, await readDeployEnvFiles(root, options.envFiles ?? [options.envFile], adapter.localOnlyKeys ?? []).catch(() => ({})));
  const { declarationFor } = await import('./deploy-command.mjs');
  const secrets = (await declarationFor(root, adapter, options)).value.secrets;
  const hook = !adapter.deploy.managesHostedOwner;

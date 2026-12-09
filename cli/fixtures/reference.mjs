@@ -76,7 +76,7 @@ export async function fixture(kind,t) {
  }
  // Keep the prepared manager cache when the runner gives each job a fresh HOME.
  const tools=Object.fromEntries(['HTTP_PROXY','HTTPS_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE','PLAYWRIGHT_BROWSERS_PATH','COREPACK_HOME','TMPDIR','TMP','TEMP'].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
- const env=await isolatedQueue(t,{...tools,RER_DEPLOY_TRUST:'operator-trusted',PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_SERVERS_DIR:join(directory,'servers'),WRANGLER_SEND_METRICS:'false',npm_config_child_concurrency:'1',npm_config_network_concurrency:'2'});
+ const env=await isolatedQueue(t,{...tools,PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_SERVERS_DIR:join(directory,'servers'),WRANGLER_SEND_METRICS:'false',npm_config_child_concurrency:'1',npm_config_network_concurrency:'2'});
  // Wall time of each launched command, by kind, for `timingSummary`.
  const timings=new Map();
  const timingKind=(program,args)=>program!==process.execPath?'program':args[0].includes('wrangler')?'wrangler '+args.slice(1,3).join(' '):args[0]==='scripts/rer.mjs'?'rer '+args[1]:'node';

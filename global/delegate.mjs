@@ -74,8 +74,8 @@ async function usesLauncherDeploy(target, args) {
    if (compareVersions(pin.installed, '0.2.153') >= 0) return false;
    const names = changing.split(',');
    if (!names.includes('MAIL_RELAY_URL') && !names.includes('TEXT_RELAY_URL')) {
-    const { readDeployEnvFile } = await import('../modules/deploy-kit/env-file.mjs');
-    const file = options.envFile ? await readDeployEnvFile(target.root, options.envFile) : {};
+    const { readDeployEnvFiles } = await import('../modules/deploy-kit/env-file.mjs');
+    const file = options.envFile ? await readDeployEnvFiles(target.root, options.envFiles ?? [options.envFile]) : {};
     if ((options.setSecretValues?.MAIL_PROVIDER ?? file.MAIL_PROVIDER ?? process.env.MAIL_PROVIDER)?.trim() !== 'rer') return false;
    }
   }

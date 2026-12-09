@@ -64,8 +64,7 @@ fresh default-seed exports: a vendored one, and one in package mode, converted b
 `scripts/export-cli.mjs --to-package` to pin this tarball's version, which a
 local registry serves (`registry.mjs`; `reference.mjs` builds that reference).
 The package-mode export then runs
-`RER_DEPLOY_TRUST=operator-trusted rer deploy --demo --dry-run`. The opt-in
-applies to this invocation on the maintained reference. The smoke checks the
+`rer deploy --demo --dry-run`. The smoke checks the
 local demo build for Worker Loader, native visitor state, and built assets. It
 needs `pnpm` and `npm` on PATH.
 

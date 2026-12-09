@@ -67,7 +67,7 @@ commandAdapter.portability.export=async context=>{
  if(generated)await writeFile(join(root,'migrations/core/0999_computed_entries.sql'),generatedSQL);
  // Local archive commands exercise real workerd D1. Looking up the host’s
  // geolocation on each Wrangler start adds a network dependency to this fixture.
- const env=await isolatedQueue(t,{RER_DEPLOY_TRUST:'operator-trusted',CLOUDFLARE_CF_FETCH_ENABLED:'false',PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',WRANGLER_SEND_METRICS:'false',RER_NODE_AUTO:'0'});
+ const env=await isolatedQueue(t,{CLOUDFLARE_CF_FETCH_ENABLED:'false',PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',WRANGLER_SEND_METRICS:'false',RER_NODE_AUTO:'0'});
  async function command(args,expected=0,extraEnv={}) {
   t.signal.throwIfAborted();
   assert.ok(!closing,'Fixture is shutting down');

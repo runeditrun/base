@@ -10,7 +10,7 @@ export async function deployProviderFixture(t, declaration = {}) {
  const provider = ownerProvider({ creationDates: true });
  const saved = { ...process.env };
  t.after(async () => { provider.close(); for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]; Object.assign(process.env, saved); await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); });
- Object.assign(process.env, { RER_DEPLOY_TRUST: 'operator-trusted', CI: 'true', CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token });
+ Object.assign(process.env, { CI: 'true', CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token });
  t.mock.method(globalThis, 'fetch', provider.fetch);
  for (const path of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, path), { recursive: true });
  await writeFile(join(root, 'dist/server/wrangler.json'), JSON.stringify({ main: 'index.js', no_bundle: true, rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }] }));

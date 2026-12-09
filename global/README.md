@@ -357,116 +357,19 @@ dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
 `dev --as` on a pin from 0.2.123 to 0.2.168 is `launch/persona-pin.mjs`'s.
 A newer launcher also handles `refresh-base --copy` without `--ref`. For `signin --mail` it uses the dedicated owner-only mail endpoint, including when the checkout pins rer 0.2.190. The deployed app must serve that endpoint.
 
-### Isolated Worker deployment
+### Worker deployment
 
-`rer deploy` builds a checkout's code in an isolated container unless the operator chooses otherwise. Run in a checkout without that choice, a plain `rer deploy` (or `npx -y @runeditrun/rer@latest deploy`) refuses with exit 4. It loads no project code, builds and uploads nothing, and prints the route that checkout can take, with exact commands. Every path in the message is written out in full.
+`rer deploy` has one route: it builds the checkout here with the checkout's own hooks and uploads with the Cloudflare
+credentials it is given, under a Business grant (`RER_BUSINESS_GRANT`, managed hosting) or not. Secret changes
+(`--set-secret`, `--unset-secret`, `--rotate-secret`) take the same route. Since 0.2.212 `RER_DEPLOY_TRUST` is accepted
+and ignored, and `RER_DEPLOY_CONTROL` and `RER_DEPLOY_EXPECTED` are ignored; the launcher sets the first and clears the
+other two for a checkout pinned to an older rer, so the pin takes the same route.
 
-**Isolated first** applies when the checkout meets everything the isolated controller and build require. The controller checks the release's declarations: an owner claim with a setup token and owner mailbox declared as secrets, the Worker's own workers.dev origin, and no required dependency link. The route choice reads these with the same code. A declared `publicOriginSetting` (Base's `PUBLIC_ORIGIN`) keeps the workers.dev origin while it is unset or empty: the controller refuses only when the deploy's settings give it a value, and the route choice, which reads no settings, offers isolation. The build requires pnpm 10.12.4, committed source within 96 MiB, and a deploy hook that is rer's `ownerDeploy` (called directly or wrapped by the seed's own hook, which keeps its trusted pipeline; the route choice reads, as text and never running them, the adapter and the checkout module its `deploy` hook is imported from) with a literal owner bootstrap (its `path` defaults to `/auth/bootstrap`, as in the build) or Base's default one (an adapter built with `operatorInstaller` that declares no owner hook of its own; the controller supplies the owner's display name). For Spool run from `~/run-spool`, the printed commands look like this:
+**Owner migration ledgers.** A seed whose database has SQL beyond its Wrangler `migrations_dir`, with its own permanent ledger table, declares it on the `d1` entry: `"d1": [{"binding": "DB", "ownerMigrations": [{"directory": "migrations/ext", "ledger": "lamp_ext_migrations"}]}]`. The directory is relative to the product directory, and the ledger is an SQL identifier other than `d1_migrations`; neither may repeat. The deploy packages the directory's `.sql` files by name beside the core migrations and applies each ledger's pending files after the core ones, each file together with its row, into a table of the shape Base's owner-migrations runner gets from Wrangler (`id`, `name`, `applied_at`). A file already recorded is never run again. A ledger row naming a file the build lacks stops the deploy before any write.
 
-```sh
-(umask 077 && mkdir -p ~/.rer/deploy-control/spool-production && cp ~/run-spool/deploy.json ~/run-spool/rer-setup.json ~/.rer/deploy-control/spool-production/ && printf '%s\n' '{"project":"just-every/spool","environment":"production","worker":"spool-production","ownerPath":"/auth/bootstrap","returnTo":"/","mailOffSignIn":"rer signin","limits":{"cpu_ms":30000}}' > ~/.rer/deploy-control/spool-production/target.json && printf '%s\n' CLOUDFLARE_ACCOUNT_ID= CLOUDFLARE_API_TOKEN= OWNER_EMAIL= MAIL_PROVIDER=none > ~/.rer/deploy-control/spool-production/settings.env)
-# then put your values after each = in settings.env
-RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --env-file ~/.rer/deploy-control/spool-production/settings.env --dry-run
-RER_DEPLOY_CONTROL=~/.rer/deploy-control/spool-production rer deploy --cwd ~/run-spool --env-file ~/.rer/deploy-control/spool-production/settings.env
-```
+**A companion public Worker.** A product that serves two hostnames from one build, such as Lamp's public page beside its operator app, declares one in `deploy.json`: `"publicWorker": {"suffix": "page", "hostSetting": "LAMP_PAGE_HOST", "appHostSetting": "LAMP_APP_HOST", "serviceBinding": "PUBLIC_PAGE_WORKER"}`. rer then deploys two Workers, both on workers.dev: the app Worker `<project>-<env>` and the page Worker `<project>-<suffix>-<env>` (`lamp-page-production`). Both Workers get both host settings, as hostnames (`lamp-page-production.<subdomain>.workers.dev`). The app Worker binds the page Worker as the `serviceBinding` service. The page Worker runs the same build with the app's storage, its vars and its declared secrets except the setup token; its Durable Object bindings name the app Worker (`script_name`), and it has no Cron triggers, queue consumers or Durable Object migrations. Only the app Worker takes the owner claim. On a first install rer uploads the page Worker's modules first, so the app can bind it, then the app, then the page with its bindings. The deployment record holds both, and `deploy --remove --yes` removes the page Worker first. A secret change (`--set-secret`, `--unset-secret`, `--rotate-secret`) refuses a secret the page Worker holds, and installation-key rotation refuses for such a declaration, since they change the app Worker only; a declared `turnstile` widget cannot be combined with `publicWorker`. Retiring the setup token after the claim is unaffected.
 
-The first line copies the checkout's `deploy.json` and `rer-setup.json` into a private control folder outside it, which approves them. It writes `target.json` and a 0600 `settings.env`. `target.json` holds the checkout's own project, the environment (production, or `--environment`), the Worker rer derives from them, the owner route from the checkout's hook, mail-off sign-in, and the CPU limits from its `wrangler.jsonc` or `wrangler.json`. The message names each value `settings.env` needs. These are the Cloudflare account ID, an API token with the permissions this declaration uses, and each required setting that setup does not generate, such as the owner's email. Secrets the operator makes up are described as a long random value. `MAIL_PROVIDER=none` deploys with outbound mail off, and the owner signs in with `rer signin`; rer also writes `none` under any other name the release reads its mail provider from, such as Pencil's `PENCIL_MAIL_PROVIDER`. The plan line makes no Cloudflare request. The deploy line uploads, claims the app for the owner and prints its address. The message ends with the operator-trusted alternative for the same checkout.
-
-**Operator-trusted first** applies to any other checkout. The message gives one clause saying why isolation is not offered, for example: "its committed source is 112.3 MiB, over the isolated build's 96 MiB limit"; "its deploy hook is not rer's ownerDeploy with a declarative owner bootstrap"; "its setup declares no owner claim"; "it has no root deploy.json". It then prints the settings-file line, names every input that route asks for, and gives the plan and deploy lines with `RER_DEPLOY_TRUST=operator-trusted` on those two invocations only. Those lines also carry the owner's display name as `displayName=Owner`, under the name the checkout's installer reads. Replace `Owner` with the owner's name. An older pinned rer then deploys without stopping to ask for it. A release with its own deploy hook also gets the inputs its `OPERATIONS.json` documents in `requiredEnvironment` and `environmentSources`, and the link to its `deployGuide`. Lamp's custom domains and page settings are an example. An input naming the deploy environment, such as Mango's `MANGO_DEPLOY_ENV`, is filled with the environment this deploy targets, and a second Cloudflare account for a release's own controller job (`CF_*_ACCOUNT_ID`, `CF_*_API_TOKEN`) is listed as optional.
-
-Some runs already belong to someone else's choice of isolated deploy: a Business grant (`RER_BUSINESS_GRANT`, as in `rer business run` and managed hosting), a caller-chosen `RER_DEPLOY_CONTROL`, or an expected deploy (`RER_DEPLOY_EXPECTED`, `--expect-release`). In those runs rer prints no operator-trusted command anywhere, in neither text nor JSON. It prints the isolated route where the release has one; under a grant, the run's lease reaches Cloudflare, so no Cloudflare keys are asked for. If Docker is missing, it says to start Docker Engine and rerun the same command. A release that cannot deploy isolated yet gets the one-clause reason and is told to report it to whoever runs the deploy. This changes only what rer prints. Whether operator-trusted mode runs under a grant is unchanged.
-
-With `--json`, the error event carries the same commands and names as `nextSteps`: `route`, `isolationUnavailable`, `prepare`, `settings`, `inputs`, `optional`, `control`, `isolated` and `trusted`.
-
-Isolated deploy needs a launcher installed outside the source checkout: the `rer` that install.sh or `rer cli install` installed, or `npx -y @runeditrun/rer@latest`. It also needs Docker Engine on a local Unix socket. The launcher reads committed source and provisions the pinned Node 22.20.0 image and public npm tarballs. It then runs pnpm 10.12.4, the dependency scripts and the project's deploy preparation inside a network-disabled Linux container, and installs dependencies there itself. Keep the control folder for later updates and removal. It holds the deployment receipts.
-
-**Owner migration ledgers.** A seed whose database has SQL beyond its Wrangler `migrations_dir`, with its own permanent ledger table, declares it on the `d1` entry: `"d1": [{"binding": "DB", "ownerMigrations": [{"directory": "migrations/ext", "ledger": "lamp_ext_migrations"}]}]`. The directory is relative to the product directory, and the ledger is an SQL identifier other than `d1_migrations`; neither may repeat. The isolated build packages the directory's `.sql` files by name beside the core migrations, and the deploy applies each ledger's pending files after the core ones, each file together with its row, into a table of the shape Base's owner-migrations runner gets from Wrangler (`id`, `name`, `applied_at`). An installation that moves between operator-trusted and isolated deploys keeps one history per ledger and never runs a recorded file again. A ledger row naming a file the build lacks stops the deploy before any write. `--expect-release` and `expected-deploy.json` record each of these files under its ledger.
-
-Some isolated refusals come after the build. Each one names its next step:
-
-- The build declares a different owner route or Worker limits from `target.json`. The refusal names the values the build declared and the `target.json` edit that approves them.
-- The checkout cannot be built or claimed in isolation after all. The refusal prints the operator-trusted command for that checkout. Examples are a deploy hook that needs credentials or uploads by itself, an owner bootstrap that is not declarative, or a missing owner claim.
-- Docker is not running. Start it and rerun, or use the operator-trusted command the refusal prints.
-
-**A companion public Worker.** A product that serves two hostnames from one build, such as Lamp's public page beside its operator app, declares one in `deploy.json`: `"publicWorker": {"suffix": "page", "hostSetting": "LAMP_PAGE_HOST", "appHostSetting": "LAMP_APP_HOST", "serviceBinding": "PUBLIC_PAGE_WORKER"}`. rer then deploys two Workers, both on workers.dev: the app Worker `<project>-<env>` and the page Worker `<project>-<suffix>-<env>` (`lamp-page-production`). `target.json` approves the page Worker by name (`"publicWorker": "lamp-page-production"`), and the printed first line writes it. Both Workers get both host settings, as hostnames (`lamp-page-production.<subdomain>.workers.dev`). The app Worker binds the page Worker as the `serviceBinding` service. The page Worker runs the same build with the app's storage, its vars and its declared secrets except the setup token; its Durable Object bindings name the app Worker (`script_name`), and it has no Cron triggers, queue consumers or Durable Object migrations. Only the app Worker takes the owner claim. On a first install rer uploads the page Worker's modules first, so the app can bind it, then the app, then the page with its bindings. The deployment record holds both, and `deploy --remove --yes` removes the page Worker first. A secret change (`--set-secret`, `--unset-secret`, `--rotate-secret`) refuses a secret the page Worker holds, and installation-key rotation refuses for such a declaration, since they change the app Worker only; a declared `turnstile` widget cannot be combined with `publicWorker`. Retiring the setup token after the claim is unaffected.
-
-The operator can also write the control folder by hand. Select the project, Worker, bindings, owner route and environment independently of the submitted build. For example, an operator can deploy a survey application to a separate preview Worker.
-
-```json
-{
-  "sourceProject": "example/survey",
-  "project": "example/survey-preview",
-  "worker": "survey-preview-check",
-  "environment": "check",
-  "ownerPath": "/auth/bootstrap",
-  "returnTo": "/setup",
-  "mailOffSignIn": "rer signin"
-}
-```
-
-The approved deploy declaration names `target.project`. The source declaration may name `sourceProject`. Every other field must match. If the Worker uses explicit limits, include its approved `limits` in the target. A brand or first-run configuration used by the answers file needs its approved source JSON under the same relative path in the control directory.
-
-```sh
-RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment check --non-interactive --env-file "$settings" --answers "$answers" --dry-run
-RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment check --non-interactive --env-file "$settings" --answers "$answers"
-```
-
-Use absolute paths outside the checkout for the private settings and answers files. Supply Cloudflare credentials only to the real deploy. The launcher supplies the hook with the selected public mail provider and approved public branding. It accepts a hook that builds through the public `ownerDeploy` factory and returns its prepared product. A self-uploading hook, a secret-dependent policy, or a function that claims the owner requires a different contract. Use a public preparation hook and declarative bootstrap for outside-authored source. Use the same control directory and `deploy --remove --yes` for removal.
-
-#### Binding the deploy to a signed build
-
-A signed release can carry a deployment-build attestation (`documents/DEPLOYMENT-BUILD.json`, schema `runeditrun/deployment-build@1`): the publisher's record of every Worker module, asset, migration, limit and the declaration that this isolated build produces from the tagged source. Before deploying, verify it and record what this installation will upload:
-
-```sh
-RER_DEPLOY_CONTROL="$control" "$launcher" deploy --cwd "$source" --environment production --env-file "$settings" \
-  --expect-release "$signed_release_dir" --anchors "$anchors"
-RER_DEPLOY_CONTROL="$control" RER_DEPLOY_EXPECTED=required "$launcher" deploy --cwd "$source" --environment production --env-file "$settings" --non-interactive
-```
-
-`--expect-release` verifies the signed release directory with the anchors file, requires the checkout to be its committed source, rebuilds with no installation inputs and requires the attested files exactly, and requires the rebuilt deployment payload to have the digest and size the attestation signs for its Release asset (`rer-deployment-artifact-<tag>.json`). That payload covers the whole build, including each migration's reviewed rewrites (`migrations/rewrites.json`), which decide what already-applied D1 history the deploy accepts. It then builds this installation's brand companion (`$settings.brand.json`) and first-run inputs, and writes `expected-deploy.json` into the control directory. It needs Docker but no Cloudflare credentials, and makes no provider request. `--anchors-environment test` accepts a test-signed release for qualification; the record names the anchors environment it was verified with.
-
-While `expected-deploy.json` is present, the isolated deploy refuses a different checkout, environment, Worker, brand or first-run input before building, and refuses any prepared module, asset, migration, limit or declaration that differs from the record before its first provider write. Each recorded migration carries the digest of its SQL and the sorted digests of the earlier bytes its reviewed rewrites accept, so a product that would accept different applied history is refused. Records written by an earlier candidate format (`runeditrun/expected-deploy@1`) are refused; prepare them again. Without the file, deploys behave as before. `RER_DEPLOY_EXPECTED=required` makes the record mandatory: a missing or invalid record is refused before any build or provider request, and the variable never runs an operator-trusted deploy. Keep `expected-deploy.json`, the release's payload asset and the brand companion with the installation's put-back records.
-
-### Isolated static Site deployment
-
-Use the operator-installed launcher for `deploy --site --cwd "$source"`. The source must be the root of an ordinary Git checkout with a declared static Site and a supported frozen pnpm lock. Inside the isolated guest the checkout's pinned rer loads its Site adapter, builds the pages and returns the public asset bytes. The operator's launcher constructs the assets-only Worker, its redirect and its Custom Domain requests.
-
-Prepare a private control directory outside the checkout with these inputs.
-
-| File | Source and contents |
-| --- | --- |
-| `anchors.json` | The operator's current production rer publisher anchors. |
-| `release.dsse.json` | The signed rer release statement for the repository, project, commit and tree. |
-| `site-event.json` | A fresh operator record for this job. Include the canonical GitHub repository URL, `ref`, job commit `sha`, independently resolved `mainSha`, `eventName` and `jobEnvironment`. Obtain these from the authenticated runner and repository service before running project code. |
-| `site-target.json` | The operator's eligible revision and permitted deployment. Include `repository`, `source: {sha, tree}`, `lockSha256` for the committed pnpm lock, `eventName`, `jobEnvironment`, `project`, rer `environment`, Cloudflare `accountId`, `compatibilityDate`, `worker` and the exact ordered `hostnames` array containing the apex and its www hostname. |
-
-Both the job SHA and the independently observed tip of `refs/heads/main` must equal the approved signed commit. Provision the job record per invocation under operator custody. A record from a prior run cannot establish eligibility for a new job. The controller checks the signature against the production anchors, reconstructs the Git object identities and checks the frozen lock before passing any source to the build guest.
-
-```sh
-RER_DEPLOY_CONTROL="$control" "$launcher" deploy --site --cwd "$source" --dry-run --json
-```
-
-The dry run returns `site.manifest` and its SHA-256. The manifest binds the source, lock, target account, installed Worker module, plan and each asset's path, content type, size and SHA-256. Independently verify the build and approve that digest in `site-target.json` as `manifestSha256`. An apply rebuilds and checks all inputs again. Supply the provider credentials only to the operator invocation. The existing Site deployer checks ownership before upload, attaches the two Custom Domains and reads back the result.
-
-```sh
-RER_DEPLOY_CONTROL="$control" "$launcher" deploy --site --cwd "$source" --json
-```
-
-For disconnected preparation, set `offlineDependencies: true` in the target. Preload the pinned Docker image and place the locked public registry tarballs for the image architecture, including pnpm 10.12.4, in `tarballs/` inside the control directory. Name each file by the lowercase hexadecimal SHA-512 of its compressed bytes. The provisioner verifies each file with the lock's integrity and runs with networking and image pulls disabled. The build guest runs the frozen install and renderer with networking disabled in both modes.
-
-### Operator-trusted deployment
-
-For a checkout and installed dependencies the operator explicitly trusts, setting `RER_DEPLOY_TRUST=operator-trusted` on that invocation enables the legacy credentialed hooks. Keep this setting out of shell profiles and outside-code automation. A release signature alone does not select it. Secret changes (`--set-secret`, `--unset-secret`, `--rotate-secret`) need this mode.
-
-```sh
-RER_DEPLOY_TRUST=operator-trusted displayName=Owner rer deploy --cwd ~/run-uptime --env-file ~/.rer/deploy-control/uptime-monitor-production/settings.env --dry-run
-```
-
-A repository's own CI deploys its own code in this mode without the setting. When `rer deploy` runs in GitHub Actions on a `push`, `workflow_dispatch`, `schedule` or `release` event, from a workflow file of that repository, in the repository actions/checkout made at `GITHUB_WORKSPACE`, whose commit is `GITHUB_SHA` (and `GITHUB_WORKFLOW_SHA`) and holds the deployed project's `OPERATIONS.json`, `package.json` and adapter unchanged, the workflow that holds the token and the code it deploys are one commit, so rer takes the trusted route and says so on stderr. This is how a seed's Run site and Run demo workflows (`pnpm exec rer deploy --site`, `--demo`) deploy. Pull-request and comment events, a checkout of another commit or repository, a folder in the workspace the commit does not hold, a Business grant, `RER_DEPLOY_CONTROL`, an expected deploy and any `RER_DEPLOY_TRUST` the caller sets are decided as without it; `RER_DEPLOY_TRUST=isolated` with a control folder isolates such a run.
-
-When `RER_DEPLOY_CONTROL` is exported in the shell, unset it for that invocation (`env -u RER_DEPLOY_CONTROL RER_DEPLOY_TRUST=operator-trusted rer deploy …`). A set control folder always selects isolated deploy. The refusals in [Isolated Worker deployment](#isolated-worker-deployment) print this line with the checkout's own path.
-
-In explicitly trusted mode on a first-party checkout pinned to an older rer, the current launcher runs its
+On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain
 `ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
 deploy hook, including one that wraps `ownerDeploy`, runs with the pin.

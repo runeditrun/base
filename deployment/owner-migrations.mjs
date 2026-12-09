@@ -8,6 +8,12 @@ export async function ownerMigrationFiles(directory) {
   catch (cause) { if (cause.code === 'ENOENT') return []; throw cause; }
 }
 
+// On managed hosting (a bz_cf_ lease) Wrangler reaches Cloudflare through the platform's proxy, as the run's fetch does.
+function managedApiBase(env) {
+  if (env.CLOUDFLARE_API_BASE_URL || !env.RER_MANAGED_CLOUDFLARE_ORIGIN || !/^bz_cf_/.test(env.CLOUDFLARE_API_TOKEN ?? '')) return {};
+  return { CLOUDFLARE_API_BASE_URL: new URL('/api/business/managed-cloudflare', env.RER_MANAGED_CLOUDFLARE_ORIGIN).href.replace(/\/$/, '') };
+}
+
 /** Edition policy supplies the directory, binding and permanent migration ledger. */
 export async function applyOwnerMigrations({ configPath, directory, binding, ledger, databaseFlags }) {
   if (!(await ownerMigrationFiles(directory)).length) return;
@@ -27,6 +33,6 @@ export async function applyOwnerMigrations({ configPath, directory, binding, led
   try {
     // Keep relative asset/main paths and Wrangler's local persistence root intact.
     await writeFile(temporary, source.replace(databases[0], database), { mode: 0o600, flag: 'wx' });
-    execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', binding, '--config', temporary, ...databaseFlags], { stdio: 'inherit', env: { ...process.env, CI: 'true' } });
+    execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', binding, '--config', temporary, ...databaseFlags], { stdio: 'inherit', env: { ...process.env, CI: 'true', ...managedApiBase(process.env) } });
   } finally { await rm(temporary, { force: true }); }
 }

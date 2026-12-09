@@ -48,7 +48,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
    throw invalid(`Unsupported flag ${/^--[a-zA-Z-]{1,40}$/.test(flag)?flag:'(invalid)'} for ${verb}.${suggestion?` Did you mean ${suggestion}?`:''} Run ${rerInvocation()} ${verb} --help.`);
   }
   // Several secrets change in one deploy: --set-secret A --set-secret B is --set-secret A,B.
-  const listed = ['--set-secret', '--unset-secret', '--edition-migration', '--copy'].includes(flag);
+  const listed = ['--set-secret', '--unset-secret', '--edition-migration', '--copy', '--env-file'].includes(flag);
   if (options.supplied.has(flag) && !listed) throw invalid(`Repeated flag ${flag} for ${verb}. Run ${rerInvocation()} ${verb} --help.`);
   options.supplied.add(flag);
   const key = flag.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -56,7 +56,10 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
   else {
    const value = args[++i];
    if (value === undefined || value.startsWith('--') || !value.trim()) throw invalid(`A value is required for ${flag}.`);
+   // Several --env-file files are read as one; envFile names the first.
+   if (flag === '--env-file') options.envFiles = [...(options.envFiles ?? []), value];
    options[key] = flag === '--copy' ? [...(options[key] ?? []), value]
+    : flag === '--env-file' ? options[key] ?? value
     : listed && options[key] !== undefined ? `${options[key]},${value}` : value;
   }
  }
@@ -117,9 +120,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  }
  if (options.rotateSecret !== undefined && !/^[A-Z][A-Z0-9_]{0,63}(?:,[A-Z][A-Z0-9_]{0,63}){0,15}$/.test(options.rotateSecret)) throw invalid('--rotate-secret names generated secret bindings, separated by commas, such as SESSION_SECRET.');
  if (options.reopenInstallationKey !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(options.reopenInstallationKey)) throw invalid('--reopen-installation-key takes the installation key ID from a sealed envelope or private retired custody.');
- if (verb === 'deploy' && (options.anchors !== undefined || options.anchorsEnvironment !== undefined) && options.expectRelease === undefined) throw invalid('--anchors and --anchors-environment verify the signed release named by --expect-release.');
- if (verb === 'deploy' && options.anchorsEnvironment !== undefined && options.anchorsEnvironment !== 'test') throw invalid('--anchors-environment takes test; production anchors are the default.');
- if (verb === 'deploy' && options.expectRelease !== undefined && (options.anchors === undefined || ['site','demo','remove','dryRun','answers','ownerName','versionOnly','putBack','setSecret','unsetSecret','rotateSecret','reopenInstallationKey','platform','image','host'].some(key => options[key] !== undefined))) throw invalid('--expect-release prepares an isolated application deploy: give it --anchors and the deploy\'s --cwd, --environment and --env-file only.');
+ if (options.envFiles?.length > 1 && options.platform === 'container') throw invalid('A container deploy reads one --env-file.');
  if (verb === 'deploy' && options.answers !== undefined && (options.site || options.demo || options.platform === 'container' || options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey)) throw invalid('--answers is for first-party application deploys and their dry runs.');
  if(verb==='deploy'&&options.demo&&(options.site||['platform','image','bindAddress','httpPort','httpsPort','envFile','host','setSecret','unsetSecret','rotateSecret','reopenInstallationKey'].some(key=>options[key]!==undefined)))throw invalid('--demo takes only --environment, --dry-run and --remove: the hosted demo is its own Worker on demo.<domain>.');
  if(verb==='deploy'&&options.demo&&options.remove&&options.dryRun)throw invalid('Use --remove and --dry-run on separate runs.');
@@ -156,7 +157,7 @@ export function help(verb) {
  const known = verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined);
  const door = ['export', 'import'].includes(verb) ? `To move records, start the app and open its signed-in owner import door:\n\n  ${rerInvocation()} dev\n\nOpen its Move in page (/app/import in the Base reference; the project's own docs name its path), then export or upload and review supported records there.\n\nTo back up or restore this installation:\n` : '';
  const browser = ['dev', 'preview'].includes(verb) ? '\nThe headless owner-entry probe uses a temporary browser profile. Set RER_OWNER_BROWSER_HOME to override the Chromium process home (the system account home on macOS). Set PLAYWRIGHT_BROWSERS_PATH to choose its browser cache.\n' : '';
- return `${door}Usage: ${rerInvocation()} ${verb} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}${verb === 'deploy' ? 'For outside code, use an operator-installed launcher and set RER_DEPLOY_CONTROL to its private deployment directory. See the isolated Worker deployment instructions.\n' : ''}`;
+ return `${door}Usage: ${rerInvocation()} ${verb} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}`;
 }
 
 function distance(a,b){let row=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next;}return row[b.length];}
