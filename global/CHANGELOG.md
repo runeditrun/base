@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `rer business` offers only verbs the Business server has. `change request|follow|publish`, `update list|prepare|build|follow`, `domain attach|records|check|remove`, `import follow`, `app owner-signed-in` and `app send-sign-in-link` named tools the server no longer declares, so every call was refused `Invalid parameters`; they are gone, with their `--wait`, `--publish`, `--timeout` and `--interval` flags. A tool takes a new version by deploying its signed release (`rer business call read_handover` names it). `domain set` and `domain prove` call `business.domain.set` and `business.domain.prove`, and `import start APP --source TOOL` sends the arguments the server takes.
+
 ## 0.2.221
 
 - A `rer setup` that fails after it saved the company's details no longer leaves them uncommitted. Setup writes the company's name, time zone and website into tracked files (`src/branding.json`) and commits them when it succeeds, so `rer deploy` publishes them. When setup stopped part-way (Spool's refused a hosted `MAIL_PROVIDER=rer` answer), the files stayed changed; the retry then counted them as already changed before setup, did not commit them, and the first deploy stopped on "tracked files have changes that are not committed". Setup now puts back the tracked files it wrote itself when it fails, and the retry commits them. A file that was already changed before setup is never touched.

@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { aliases } from './agent-table.mjs';
 import { readArgsFile } from './agent-args-file.mjs';
 
-const booleans = new Set(['json', 'wait', 'publish', 'help']);
-const numbers = new Set(['timeout', 'interval']);
+const booleans = new Set(['json', 'help']);
 export class Usage extends Error {}
 
 const snake = flag => flag.replaceAll('-', '_');
@@ -23,8 +22,8 @@ async function value(flag, text) {
  try { return JSON.parse(source); } catch { throw new Usage(`--${flag} is not valid JSON.`); }
 }
 
-/** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json,
- * --wait, --publish, --timeout SECONDS and --interval SECONDS steer rer itself; --args JSON adds a whole arguments object, and
+/** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json
+ * steers rer itself; --args JSON adds a whole arguments object, and
  * --args-file PATH (or - for stdin) reads that object from an owner-only file so its values never sit on a command line. */
 export async function parseArguments(args, { sender = false } = {}) {
  const control = {}, named = {}, words = [];
@@ -50,14 +49,9 @@ export async function parseArguments(args, { sender = false } = {}) {
    continue;
   }
   if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage(`A value is required for --${flag}.`);
-  const target = numbers.has(flag) ? control : named;
-  const key = numbers.has(flag) ? flag : snake(flag);
-  if (Object.hasOwn(target, key)) throw new Usage(`Repeated flag --${flag}.`);
-  if (numbers.has(flag)) {
-   const number = Number(text);
-   if (!Number.isFinite(number) || number <= 0 || number > 86400) throw new Usage(`--${flag} takes a number of seconds.`);
-   control[flag] = number;
-  } else named[key] = await value(flag, text);
+  const key = snake(flag);
+  if (Object.hasOwn(named, key)) throw new Usage(`Repeated flag --${flag}.`);
+  named[key] = await value(flag, text);
  }
  const { args: inlineWhole, ...rest } = named;
  if (control.argsFile !== undefined && inlineWhole !== undefined) throw new Usage('Arguments are given both by --args and by --args-file. Use one.');
@@ -74,14 +68,14 @@ export async function parseArguments(args, { sender = false } = {}) {
  return { arguments: { ...whole, ...rest }, control, words };
 }
 
-/** Put the bare words into the row's positional argument: free text for a sentence, exactly one word for an identifier. */
+/** Put the bare word into the row's positional argument: exactly one. */
 export function place(row, parsed) {
  const { words } = parsed, into = row.positional;
  if (!words.length) return parsed.arguments;
  if (!into) throw new Usage(`Unexpected word "${words[0].slice(0, 40)}". Pass values as --flag VALUE.`);
  if (Object.hasOwn(parsed.arguments, into)) throw new Usage(`${into} is given both as a flag and as words.`);
- if (into !== 'intent' && words.length > 1) throw new Usage(`Expected one ${into.replaceAll('_', '-')}, got ${words.length} words.`);
- return { ...parsed.arguments, [into]: words.join(' ') };
+ if (words.length > 1) throw new Usage(`Expected one ${into.replaceAll('_', '-')}, got ${words.length} words.`);
+ return { ...parsed.arguments, [into]: words[0] };
 }
 
 /** A short flag goes to the argument the called tool declares under that name; only when the tool declares the long name

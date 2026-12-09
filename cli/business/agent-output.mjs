@@ -32,7 +32,6 @@ export function plain(tool, data) {
 export function refusalText(data, ownerPage) {
  data = refusalData(data);
  const message = data.message || null;
- if (data?.status === 'not_built') return `Not built yet: ${message ?? 'Business has not built this yet.'}`;
  if (data?.status === 'action_not_granted') {
   // The platform's own message names where this grant lives (Setup's tick for the move-in, say); the Computers page
   // is only the fallback when Business gave no reason.

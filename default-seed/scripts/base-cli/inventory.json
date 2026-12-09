@@ -583,27 +583,23 @@
     },
     "cli/business/agent-args.mjs": {
       "source": "cli/business/agent-args.mjs",
-      "sha256": "78e2a2b52e37a7712a1546413926eb38750722dd0f27f73897d523f847592274"
+      "sha256": "4ab237de5139327065b82214416f4f1589d1766e43ae5fb69aed379c5ff1e2b1"
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
-      "sha256": "b21944f105271719d3dd580f6b649fb608c8c4a9ffabc8f276e31a06126cd78d"
+      "sha256": "f01c71ee53768d58f34b349f6d57f66caabd4c87d5dc1f91550733a8c331ba9d"
     },
     "cli/business/agent-output.mjs": {
       "source": "cli/business/agent-output.mjs",
-      "sha256": "2426a9398aba01b54edd639cd332fbfda8380421b751c34bea0229d98261b5cf"
+      "sha256": "17788ae601d0ac5589732efbb2c9f91d6fbba85f794b85f88c1e7ad5c10694a0"
     },
     "cli/business/agent-table.mjs": {
       "source": "cli/business/agent-table.mjs",
-      "sha256": "465948862e27d3e7984cceda9b4c913ae742c423237eec0c4f4a972b8747fa4f"
+      "sha256": "e5dc6b3f1ce62249103a03181b5948fb24b45cdb16345792d165add2b6ec57b2"
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "f77869e9a0b2be63d6e6c2856d17c0e957b1c1924ea4682772799c2cb2dccfe9"
-    },
-    "cli/business/agent-wait.mjs": {
-      "source": "cli/business/agent-wait.mjs",
-      "sha256": "d1a04f26b24bcac7bac6841e03551aa707f221215eb20f3f1597937842c7f42c"
+      "sha256": "dfc4a240585bfb69810e14424f7f9f6278fd73d21c895e7ad7533fd2c706678a"
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
