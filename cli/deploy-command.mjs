@@ -20,6 +20,7 @@ import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { committedSource, uncommittedNotice } from './deploy-source.mjs';
 import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, hookState } from './deploy-hook-record.mjs';
+import { collisionNote } from './deploy-collision.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
 import { ownerStateTarget, withScopeHints } from '../modules/deploy-kit/owner.mjs';
@@ -305,6 +306,7 @@ async function deployScoped(context) {
   const exchange = error.ownerExchange ?? (error.message === 'owner-claim-failed' ? observedClaims.lastExchange ?? observedClaims.at(-1) : undefined);
   const ownerCause = ownerExchangeFailure(exchange);
   const d1Import = deployDiagnostic(error,redact)?.d1Import;
-  throw commandFailure(redact(`${state} Failed at ${step}: ${error.message}${refused ? ` (${refused})` : ''}${ownerCause ? ` (${ownerCause})` : ''}${error.cause ? ` (${error.cause})` : ''}.${typeof error.detail === 'string' ? ` ${error.detail}` : ''}${migration ? ` ${migration}` : ''} Fix the cause and run ${again} again using the same environment credentials. ${outcome && recorded ? `To retire the token without rebuilding: ${again} --unset-secret ${setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField ?? 'SETUP_TOKEN'}.` : ''}`), d1Import ? {d1Import} : {});
+  const collision = await collisionNote({ error, root, environment: options.environment ?? 'production', redact });
+  throw commandFailure(redact(`${state} Failed at ${step}: ${error.message}${refused ? ` (${refused})` : ''}${ownerCause ? ` (${ownerCause})` : ''}${error.cause ? ` (${error.cause})` : ''}.${typeof error.detail === 'string' ? ` ${error.detail}` : ''}${migration ? ` ${migration}` : ''} ${collision ?? `Fix the cause and run ${again} again using the same environment credentials.`} ${outcome && recorded ? `To retire the token without rebuilding: ${again} --unset-secret ${setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField ?? 'SETUP_TOKEN'}.` : ''}`), d1Import ? {d1Import} : {});
  }
 }

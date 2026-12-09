@@ -58,10 +58,10 @@ export async function checkPublicWorker(api, name, state, save, {removing = fals
   const live = await activeWorker(api, name);
   if (!live) {
     // Removal wants it gone: one already absent (deleted by hand, or a removal that stopped after its DELETE) leaves the record.
-    if (recorded?.status === 'created' && !removing) throw refuse('owned-resource-missing', name);
+    if (recorded?.status === 'created' && !removing) throw refuse('owned-resource-missing', 'worker', name);
     return null;
   }
-  if (!recorded) throw refuse('resource-name-collision', name);
+  if (!recorded) throw refuse('resource-name-collision', 'worker', name);
   if (same(live, recorded.provider)) return live;
   if (recorded.pending && live.version?.annotations?.['workers/message'] === recorded.pending) {
     Object.assign(recorded, {status:'created', provider:identity(live)});
@@ -69,7 +69,7 @@ export async function checkPublicWorker(api, name, state, save, {removing = fals
     await save();
     return live;
   }
-  throw Object.assign(refuse('owned-resource-replaced', name), {observed:{versionId:live.versionId, expected:recorded.provider?.versionId}});
+  throw Object.assign(refuse('owned-resource-replaced', 'worker', name), {observed:{versionId:live.versionId, expected:recorded.provider?.versionId}});
 }
 
 // Record the intent before a PUT, so a lost answer can be recognized; a definite refusal created nothing.
@@ -138,7 +138,7 @@ export async function removePublicWorker({api, state, save, live, signal, clock,
     try { await deleteWorker({api, worker:name, signal, clock, sleep, checkIdentity}); }
     catch (error) { if (await activeWorker(api, name) !== null) throw error; }
   }
-  if (await activeWorker(api, name) !== null) throw refuse('remove-incomplete', name);
+  if (await activeWorker(api, name) !== null) throw refuse('remove-incomplete', 'worker', name);
   delete state.owned.publicWorker;
   if (state.receipt) delete state.receipt.publicWorker;
   await save();

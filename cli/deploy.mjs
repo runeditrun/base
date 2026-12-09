@@ -37,6 +37,7 @@ import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy
 import { deployCrons } from './scheduled.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
+import { collisionNote } from './deploy-collision.mjs';
 
 export { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 
@@ -265,7 +266,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    if (error instanceof RerError) throw error;
    const { commandFailure } = await shared('failures.mjs');
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;
-   throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, redact: redaction.redact }),
+   const advice = await collisionNote({ error, root, environment, redact: redaction.redact });
+   throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact }),
     d1Import ? {d1Import} : {});
   }
  }, { declaration: defaultPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
@@ -301,7 +303,7 @@ function secretChangeInputs(declaration, options, env, again) {
 }
 
 // The failing step, its redacted cause, what this run created and the command that continues.
-function failureText({ error, step, created, again, retry, secretChange, deployed, redact }) {
+function failureText({ error, step, created, again, retry, secretChange, deployed, advice, redact }) {
  if (ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
  if (step === 'remove') {
   const remaining = error.remaining;
@@ -347,7 +349,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
  lines.push(`Resources created this attempt: ${created.join(', ') || 'none'}.`);
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
- if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange }));
+ if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice }));
  return lines.join('\n');
 }
 
@@ -360,11 +362,12 @@ function readinessFailure({ route, schedules, health }) {
  return `Not ready when the readiness wait ended: ${notReady.join(', ') || 'nothing, the wait ended during this step'}${ready.length ? `. Ready: ${ready.join('; ')}` : ''}`;
 }
 
-function recovery({ code, at, resource, again, retry, secretChange }) {
+function recovery({ code, at, resource, again, retry, secretChange, advice }) {
  const remove = `${again} --remove`, removing = retry === remove;
  if (code === 'provider-incomplete-pagination') return `Cloudflare did not supply a complete list. Inspect the named GET call in Cloudflare, resolve its missing continuation, then run ${retry} again with the same account and environment. Keep the deployment record so rer can reuse its resources.`;
  if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again);
- if (code === 'owned-resource-replaced' || code === 'resource-name-collision') return `rer refuses to change a resource it did not create or that was replaced after it did; nothing was changed. Choose another --environment name, or remove the other resource yourself.`;
+ if (code === 'resource-name-collision') return advice;
+ if (code === 'owned-resource-replaced') return `rer refuses to change a resource that was replaced after it created it; nothing was changed. Do not remove the other resource. For a separate deployment, choose another --environment name.`;
  // A lost create answer: the resource may exist, and rer cannot prove it made it.
  if (code === 'uncertain-resource-create' && resource && !resource.startsWith('worker:')) return `Found ${resource} at a pending create name, but its creation response and provider identity were not recorded. rer preserved the resource and deployment record without deleting, adopting or recreating it. This create cannot be safely repeated from its name alone. Inspect its ownership in Cloudflare before proceeding; keep any data. ${resource.startsWith('d1:') || resource.startsWith('kv:') ? `If it is the empty resource from this interrupted run and you want to discard this deployment, ${remove} verifies emptiness before removing it and the other recorded resources.` : 'This resource cannot be automatically removed without confirmed ownership.'}`;
  if (resource && (code === 'uncertain-resource-create' || code === 'provider-transport-failed' && at.startsWith('create '))) {
