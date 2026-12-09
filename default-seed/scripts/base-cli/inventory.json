@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.219-dev.gf4b373d1",
+  "cliVersion": "0.2.219-dev.ga826ff09",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1599,7 +1599,7 @@
     },
     "cli/signin-mail.mjs": {
       "source": "cli/signin-mail.mjs",
-      "sha256": "62f65fd45b9461c08e910c90ba8428c3fd518854032958cb1ed15f318fc87ab2"
+      "sha256": "6e1832c12dccbf51a632d3c0a56962e330f9fa23fbdaeb19f4753eafe421ee17"
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",
