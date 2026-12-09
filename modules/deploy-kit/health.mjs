@@ -7,7 +7,7 @@ import { assert, stable } from './validation.mjs';
 import { boundedJSON } from './provider.mjs';
 import { activeWorker, workerOrigin, durableNamespaces, verifyScheduledHandler } from './worker.mjs';
 import { reconcileResources, reconcileTriggers } from './resources.mjs';
-import { migrate } from './migrations.mjs';
+import { migrateDatabase } from './migrations.mjs';
 import { bindingsFor, verifyWorkerBindings } from './render.mjs';
 import { waitHealth } from './health-request.mjs';
 
@@ -74,7 +74,7 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
   await reconcileTriggers(api,plan,resources,{mutate:false});
   const namespaces = await durableNamespaces(api,plan,{requireAll:true});
   assert(stable(namespaces) === stable(receipt.durableObjects),'durable-object-identity-drift');
-  for (const item of plan.d1) await migrate(api,resources.d1.find(x => x.binding === item.binding).id,item.migrations,{apply:false});
+  for (const item of plan.d1) await migrateDatabase(api,resources.d1.find(x => x.binding === item.binding).id,item,{apply:false});
   for (;;) {
     assert(!readiness?.window || readiness.window.remaining() > 0, 'missing-deployed-secret');
     const secrets = await api.request(`/workers/scripts/${plan.worker}/secrets`);

@@ -62,7 +62,7 @@ try {
  }
  stage = 46;
  const artifact = await packageBuild({ root, source: {sha:process.env.RER_BUILD_SOURCE_SHA,tree:process.env.RER_BUILD_SOURCE_TREE},
-  runIdentity: { id: '0', attempt: '1' }, productDirectory: product.declaration.productDirectory ?? '' });
+  runIdentity: { id: '0', attempt: '1' }, productDirectory: product.declaration.productDirectory ?? '', declaration: product.declaration });
  stage = 48;
  process.stdout.write(JSON.stringify({ artifact, declaration: product.declaration, mailProvider: product.mailProvider,
   owner: { path: owner.path ?? '/auth/bootstrap', returnTo: owner.returnTo ?? '/' } }));

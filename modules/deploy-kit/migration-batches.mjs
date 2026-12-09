@@ -8,13 +8,18 @@ const maxBytes = 512 * 1024, maxStatements = 1000;
 const transactionWords = ['deferrable', 'last_insert_rowid', 'total_changes', 'changes'];
 const sensitive = tokens => tokens.some(t => transactionWords.includes(t.value.toLowerCase()));
 
+const terminator = token => token.kind === 'symbol' && token.value === ';';
+/** A migration's SQL ready for a statement after it. It ends a trailing line comment even when the last statement
+ * already has its terminator. */
+export function migrationSource(sql, tokens = sqlTokens(sql)) {
+  return sql + (terminator(tokens.at(-1)) ? '\n' : '\n; ');
+}
+
 function entry(migration) {
   const { sql, name, sha256 } = migration;
   const tokens = sqlTokens(sql);
-  const terminator = token => token.kind === 'symbol' && token.value === ';';
-  // End a trailing line comment even when the last statement already has its terminator.
   const terminated = terminator(tokens.at(-1));
-  const source = sql + (terminated ? '\n' : '\n; ');
+  const source = migrationSource(sql, tokens);
   const insert = `INSERT INTO ${ledger}(name,sha256,state) VALUES (${literal(name)},${literal(sha256)},'applied');`;
   const batchSql = source + insert;
   return { migration, source, batchSql, bytes: Buffer.byteLength(batchSql) + 1,

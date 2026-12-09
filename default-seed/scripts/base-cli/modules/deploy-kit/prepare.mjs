@@ -8,6 +8,7 @@ import { collectBuildModules } from './build-modules.mjs';
 import { refuseLocalEnvFiles, refuseLocalModels } from './local-only.mjs';
 import { readMigrationRewrites, withRewrites } from './migrations.mjs';
 import { migrationDirectory } from './migration-directory.mjs';
+import { validateOwnerMigrations } from './owner-ledgers.mjs';
 
 export function assertCredentialFree(env) {
   for (const [key,value] of Object.entries(env)) if (value && /(?:TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY|AUTHORIZATION|COOKIE|CREDENTIAL)/i.test(key)) throw new Error('prepare-credential-environment-forbidden');
@@ -24,7 +25,25 @@ async function releasedVersion(root) {
   const version = manifest?.version;
   return typeof version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(version) ? version : undefined;
 }
-export async function packageBuild({root,source,runIdentity,productDirectory = 'default-seed'}) {
+/** A declared owner ledger's files (deploy.json d1[].ownerMigrations, directory relative to the product directory),
+ * as Base's owner-migrations runner and Wrangler select them: the directory's .sql files, by name. */
+async function ownerMigrationFiles(product, core, declaration) {
+  validateOwnerMigrations(declaration?.d1);
+  const migrations = [];
+  for (const {binding, ownerMigrations = []} of declaration?.d1 ?? []) for (const {directory, ledger} of ownerMigrations) {
+    const path = join(product, directory);
+    assert(resolve(path) !== resolve(core), 'owner-migrations-repeat-core');
+    const names = await readdir(path).catch(error => { throw error.code === 'ENOENT' ? new Error('missing-owner-migration-directory') : error; });
+    for (const name of names.filter(name => name.endsWith('.sql')).sort()) {
+      assert(/^[0-9]+_[a-zA-Z0-9_-]+\.sql$/.test(name), 'unexpected-migration-file');
+      const sql = (await regularBytes(join(path, name), 512000)).toString('utf8');
+      migrations.push({binding, ledger, name, sql, sha256:hash(sql)});
+    }
+  }
+  return migrations;
+}
+/** `declaration`: the deployment declaration, whose owner ledgers are packaged after the core migrations. */
+export async function packageBuild({root,source,runIdentity,productDirectory = 'default-seed',declaration}) {
   assert(productDirectory === '' || localPath(productDirectory), 'invalid-product-directory');
   const product = join(root,productDirectory);
   await refuseLocalModels(root);
@@ -43,7 +62,7 @@ export async function packageBuild({root,source,runIdentity,productDirectory = '
     assert(/^[0-9]+_[a-zA-Z0-9_-]+\.sql$/.test(name),'unexpected-migration-file');
     const sql = (await regularBytes(join(directory,name),512000)).toString('utf8'); migrations.push({binding:'DB',name,sql,sha256:hash(sql)});
   }
-  migrations = withRewrites(migrations, await readMigrationRewrites(product));
+  migrations = [...withRewrites(migrations, await readMigrationRewrites(product)), ...await ownerMigrationFiles(product, directory, declaration)];
   const released = await releasedVersion(root);
   const artifact = {version:1,source:{...source,...(released ? {version:released} : {})},run:runIdentity,main,modules,assets,migrations,
     ...(config.limits === undefined ? {} : {limits:config.limits})}; validateArtifact(artifact);

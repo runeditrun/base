@@ -54,11 +54,13 @@ function assertClosedExpressions(tokens) {
   assert(scopes.length === 0, 'unsafe-migration-control');
 }
 
-export function assertMigrationSqlSafe(sql) {
+/** `ledgers`: the database's owner migration ledger tables, reserved like the controller's own. */
+export function assertMigrationSqlSafe(sql, ledgers = []) {
   const tokens = sqlTokens(sql);
   // SQLite also treats single-quoted text as identifiers and virtual-table
   // options as table names. Reserve exact controller names in every token.
-  assert(tokens.every(token => !reserved.has(token.value.toLowerCase())), 'unsafe-migration-control');
+  const owned = new Set(ledgers.map(name => name.toLowerCase()));
+  assert(tokens.every(token => !reserved.has(token.value.toLowerCase()) && !owned.has(token.value.toLowerCase())), 'unsafe-migration-control');
   // ROLLBACK also controls transactions in ON CONFLICT / OR clauses and
   // RAISE(ROLLBACK, ...), without beginning a standalone SQL statement.
   assert(tokens.every(token => keyword(token) !== 'ROLLBACK'), 'unsafe-migration-control');

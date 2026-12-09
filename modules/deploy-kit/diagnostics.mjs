@@ -73,6 +73,10 @@ export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
       ? `A reviewed rewrite in migrations/rewrites.json replaces those bytes; ~/.local/bin/rer deploy retries it under its deploy lock, and this run does not hold one. Run ~/.local/bin/rer deploy for this environment; do not edit d1_migrations.`
       : `rer cannot check bytes it does not have, so it changed nothing. To run this build's ${name}, record the change in migrations/rewrites.json as a reviewed rewrite from ${unconfirmed.sha256} to the file's current SHA-256 (deploy-kit README, Migration safety), then run ${again} again: rer runs it only when it proves none of it applied. Do not edit d1_migrations.`}`;
   }
+  // An owner ledger's file commits with its ledger row and makes no claim (owner-ledgers.mjs).
+  if (typeof error?.migration === 'string' && typeof error.ledger === 'string') return `Owner migration ${safe(error.migration)} (ledger ${safe(error.ledger)}) in ${where} ${error.importRolledBack
+    ? `did not apply: D1 rolled back its whole import. Fix what D1 reported, then run ${again} again`
+    : `${error.importUnstarted ? 'did not start' : 'was not confirmed'}. Run ${again} again`}; its ledger row commits with its SQL, so rer runs it only while that row is absent. Do not edit ${safe(error.ledger)}.`;
   if (typeof error?.migration === 'string') return error.claimReleased
     ? `Migration ${safe(error.migration)} did not apply: ${error.importRolledBack ? `D1 rolled back its whole import, so rer removed its claim. Fix what D1 reported, then run ${again} again` : `D1 never ran any of it, so rer removed its claim. Run ${again} again`}; do not edit d1_migrations.`
     : `Migration ${safe(error.migration)} was not confirmed, so its claim stays. Run ${again} again; do not edit d1_migrations: rer runs it again only when it proves none of it applied, and otherwise refuses and says why.`;

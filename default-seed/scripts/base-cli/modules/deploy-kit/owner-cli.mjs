@@ -26,7 +26,7 @@ import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
-import { validateMigrations } from './migrations.mjs';
+import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
@@ -51,7 +51,7 @@ const execute = promisify(execFile);
 export const withLocalDeployPlan = run => localPlans.run(true, run);
 
 /** The owner's committed source and existing local build. Run the seed's build first. */
-async function ownerArtifact(root, product, signal) {
+async function ownerArtifact(root, product, signal, declaration) {
   const git = async (...args) => {
     signal?.throwIfAborted();
     const grouped = process.platform !== 'win32';
@@ -72,7 +72,7 @@ async function ownerArtifact(root, product, signal) {
   const source = {sha:await git('rev-parse','HEAD'),tree:await git('rev-parse','HEAD^{tree}')};
   assert(!await git('status','--porcelain','--untracked-files=no'),'owner-source-not-committed');
   signal?.throwIfAborted();
-  return packageBuild({root,source,runIdentity:{id:'0',attempt:'1'},productDirectory:product});
+  return packageBuild({root,source,runIdentity:{id:'0',attempt:'1'},productDirectory:product,declaration});
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
@@ -139,17 +139,18 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   let planOptions = {localOnlyKeys,env,publicDefaults,declarationPath:values.declaration,listedSecrets:listed};
   let artifact = prepared?.artifact;
   if (command === 'dry-run' || command === 'local-plan') {
-    artifact ??= await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product});
+    artifact ??= await packageBuild({root,source:{sha:'0'.repeat(40),tree:'0'.repeat(40)},runIdentity:{id:'0',attempt:'1'},productDirectory:values.product,declaration});
     const worker = ownerWorkerName(declaration.project,values.environment);
     const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
-    if (command === 'local-plan') for (const item of plan.d1) validateMigrations(item.migrations);
+    if (command === 'local-plan') for (const item of plan.d1) validateDatabaseMigrations(item);
     const deployVersion = deployVersionBinding(artifact.source);
     const pairingSettings = Object.keys(pairingInputs(env));
     // Show the released version beside the names. Other settings and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
     if (command === 'local-plan') return {ok:true,dryRun:true,deployed:false,plan:{
       worker:plan.worker,
-      d1:plan.d1.map(({binding,name,migrations}) => ({binding,name,migrations:migrations.map(item => item.name)})),
+      d1:plan.d1.map(({binding,name,migrations,ownerMigrations}) => ({binding,name,migrations:migrations.map(item => item.name),
+        ...(ownerMigrations ? {ownerMigrations:ownerMigrations.map(group => ({ledger:group.ledger,migrations:group.migrations.map(item => item.name)}))} : {})})),
       r2:plan.r2,kv:plan.kv ?? [],queues:plan.queues,durableObjects:plan.durableObjects,services:plan.services ?? [],
       secrets:plan.secrets.map(({binding,optional}) => ({binding,optional:optional ?? false})),
       vars:[...Object.keys(plan.vars), ...(deployVersion ? [deployVersion.name] : [])],crons:plan.crons,
@@ -284,7 +285,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof sourceSha === 'string' ? {sourceSha} : {}),
       retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
-  artifact ??= await ownerArtifact(root,values.product,signal);
+  artifact ??= await ownerArtifact(root,values.product,signal,declaration);
   if (declaredSetting && ['deploy','dry-run'].includes(command) && await holdsProviderSecret(withScopeHints(api),target.worker)) {
     declaration = declaredSetting;
     planOptions = {...planOptions,publicDefaults:await switchableDefaults(declaredSetting)};

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { MAX_ARTIFACT, validateArtifact } from '../modules/deploy-kit/artifact.mjs';
-import { validateMigrations } from '../modules/deploy-kit/migrations.mjs';
+import { validateDatabaseMigrations } from '../modules/deploy-kit/migrations.mjs';
 import { ownerResources } from '../modules/deploy-kit/owner.mjs';
 import { withPreparedOwnerArtifact } from '../modules/deploy-kit/owner-cli.mjs';
 import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
@@ -36,7 +36,7 @@ function verifyProduct(product, {declaration, sourceProject, project, worker, en
  // An existing receipt can require recovery during sign-in preflight. Reject malformed
  // migrations before entering any path that could settle a pending provider operation.
  const resources = ownerResources({project,worker,environment},declaration,product.artifact.migrations);
- for (const database of resources.d1) validateMigrations(database.migrations);
+ for (const database of resources.d1) validateDatabaseMigrations(database);
  if (product.artifact.source.sha !== source?.sha || product.artifact.source.tree !== source?.tree) throw refuse('The prepared artifact does not identify the intended committed source and tree.');
  if (!isDeepStrictEqual(product.artifact.limits, limits)) {
   const built = product.artifact.limits;

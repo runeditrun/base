@@ -20,7 +20,7 @@ const cases = [
 ];
 
 for (const [label, sql] of cases) {
-  test(`rejects ${label} before migration reads or claims`, async t => {
+  test(`rejects ${label} before migration reads or claims, and a deployment before any provider request`, async t => {
     const fixture = providerFixture();
     t.after(() => fixture.close());
     const api = cloudflare(fixture);
@@ -32,18 +32,15 @@ for (const [label, sql] of cases) {
     assert.deepEqual(fixture.state.calls, []);
     assert.deepEqual(fixture.state.writes, []);
     assert.deepEqual(migrations, original);
-  });
 
-  test(`deployment rejects ${label} before any provider request`, async t => {
-    const fixture = providerFixture();
-    t.after(() => fixture.close());
+    // A deployment rejects it before any provider request.
     const source = 'export default {scheduled() {},fetch(){return new Response("test")}}';
     const artifact = {
       version: 1, source: { sha: '1'.repeat(40), tree: '2'.repeat(40) }, run: { id: '12345', attempt: '1' },
       main: 'index.js', modules: [{ path: 'index.js', base64: Buffer.from(source).toString('base64'), sha256: hash(source) }],
       assets: [], migrations: [schema, migration(sql)].map(row => ({ binding: 'DB', ...row })),
     };
-    const args = { api: cloudflare(fixture), plan: defaultStagePlan(artifact), artifact, artifactSha256: hash(artifact), fetch: fixture.fetch };
+    const args = { api, plan: defaultStagePlan(artifact), artifact, artifactSha256: hash(artifact), fetch: fixture.fetch };
     await assert.rejects(deploy(args), /invalid-migration-bytes/);
     assert.deepEqual(fixture.state.calls, []);
     assert.deepEqual(fixture.state.writes, []);

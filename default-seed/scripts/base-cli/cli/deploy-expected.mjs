@@ -45,12 +45,14 @@ export function inventory(artifact) {
  }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
  return {main:artifact.main, limits:artifact.limits ?? null, source:artifact.source, modules:files(artifact.modules), assets:files(artifact.assets),
   // A migration's digest is taken from the SQL that would be applied, never from its label.
-  migrations:artifact.migrations.map(({binding, name, sql, rewrites}) => ({binding, name, sha256:typeof sql === 'string' ? sha256(sql) : 'missing',
+  // An owner ledger's file names its ledger, which decides the table that records it.
+  migrations:artifact.migrations.map(({binding, ledger, name, sql, rewrites}) => ({binding, ...(ledger === undefined ? {} : {ledger}), name, sha256:typeof sql === 'string' ? sha256(sql) : 'missing',
    rewrites:[...new Set((rewrites ?? []).map(rewrite => rewrite?.from))].sort()}))};
 }
 
 /** What a deployment-build@1 inventory covers: no migration rewrites (the signed payload digest covers those). */
-export const attestedInventory = value => ({...value, migrations:value.migrations.map(({binding, name, sha256}) => ({binding, name, sha256}))});
+export const attestedInventory = value => ({...value, migrations:value.migrations.map(({binding, ledger, name, sha256}) => ({binding, ...(ledger === undefined ? {} : {ledger}), name, sha256}))});
+const migrationKey = item => item.binding + '/' + (item.ledger === undefined ? '' : item.ledger + '/') + item.name;
 
 /** A well-formed digest inventory: as an attestation records it, or with `rewrites` as an expected deploy records it. */
 export function validInventory(value, {rewrites = false} = {}) {
@@ -61,9 +63,10 @@ export function validInventory(value, {rewrites = false} = {}) {
   && (value.source.version === undefined || text(value.source.version))
   && Array.isArray(value.modules) && value.modules.length > 0 && value.modules.every(file) && unique(value.modules)
   && Array.isArray(value.assets) && value.assets.every(file) && unique(value.assets)
-  && Array.isArray(value.migrations) && value.migrations.every(item => exact(item, ['binding', 'name', 'sha256', ...(rewrites ? ['rewrites'] : [])])
-   && text(item.binding) && text(item.name) && hex(item.sha256) && (!rewrites || validRewrites(item.rewrites, item.sha256)))
-  && new Set(value.migrations.map(item => item.binding + '/' + item.name)).size === value.migrations.length;
+  && Array.isArray(value.migrations) && value.migrations.every(item => exact(item, ['binding', 'name', 'sha256', ...(rewrites ? ['rewrites'] : [])], ['ledger'])
+   && text(item.binding) && text(item.name) && hex(item.sha256) && (item.ledger === undefined || /^[A-Za-z_][A-Za-z0-9_]*$/.test(item.ledger))
+   && (!rewrites || validRewrites(item.rewrites, item.sha256)))
+  && new Set(value.migrations.map(migrationKey)).size === value.migrations.length;
 }
 const validRewrites = (list, current) => Array.isArray(list) && list.every((from, index) => hex(from) && from !== current && (index === 0 || list[index - 1] < from));
 
@@ -71,7 +74,7 @@ const validRewrites = (list, current) => Array.isArray(list) && list.every((from
 export function differences(a, b) {
  const flat = inv => new Map([['main', inv.main], ['limits', JSON.stringify(sortKeys(inv.limits))], ['source', JSON.stringify(sortKeys(inv.source))],
   ...inv.modules.map(f => ['worker/' + f.path, f.sha256 + ':' + f.size]), ...inv.assets.map(f => ['asset/' + f.path, f.sha256 + ':' + f.size]),
-  ...inv.migrations.map(m => ['migration/' + m.binding + '/' + m.name, [m.sha256, ...(m.rewrites ?? [])].join(' ')])]);
+  ...inv.migrations.map(m => ['migration/' + migrationKey(m), [m.sha256, ...(m.rewrites ?? [])].join(' ')])]);
  const x = flat(a), y = flat(b);
  return [...new Set([...x.keys(), ...y.keys()])].filter(key => x.get(key) !== y.get(key)).sort();
 }
