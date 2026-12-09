@@ -4,7 +4,7 @@
 
 - A product that serves two hostnames from one build deploys isolated: `deploy.json` `publicWorker` (`suffix`, `hostSetting`, `appHostSetting`, `serviceBinding`) adds a companion public Worker `<project>-<suffix>-<env>` beside the app Worker, approved by name in `target.json`. It runs the app's build and storage with the app's Durable Objects and no schedules, queue consumers, migrations or setup token; the app binds it as a service, both get both hostnames, and removal deletes it first. Lamp's status page is the first user.
 - A declared `publicOriginSetting` (Base's `PUBLIC_ORIGIN`) no longer stops an isolated deploy while it is unset or empty: the Worker keeps its workers.dev origin, which isolated owner sign-in needs. A value still refuses. An empty value now means unset in every deploy.
-- The isolated route accepts a deploy hook that wraps `ownerDeploy`, as the isolated build already did, so a seed can keep its own trusted pipeline.
+- The isolated route accepts a deploy hook that wraps `ownerDeploy`, in the adapter or in the checkout module the adapter imports its hook from, and an owner hook without a `path` (`/auth/bootstrap`), as the isolated build already did, so a seed can keep its own trusted pipeline. Pencil 0.7.5 and Mango 0.5.7 now get the isolated route.
 
 ## 0.2.211
 

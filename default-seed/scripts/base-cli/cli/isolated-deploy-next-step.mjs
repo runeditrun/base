@@ -69,17 +69,37 @@ async function adapterSource(root) {
  return text(join(root, adapter));
 }
 
-// A hook may wrap ownerDeploy and keep its own trusted pipeline: the isolated guest runs the wrapped preparation.
+// Whether the adapter's deploy hook builds through ownerDeploy: called in the adapter itself (directly or inside a
+// wrapper defined there, as Mango's deploy() is), or in the checkout module that the hook named by `deploy:` is imported
+// from (Pencil's pencilDeploy in scripts/installer/deploy.mjs). Only that module is read, as text: rer's own modules,
+// which call ownerDeploy themselves, are never taken for the seed's hook. The isolated guest runs the wrapper and
+// refuses at build when it does not return the ownerDeploy preparation.
+async function wrapsOwnerDeploy(root, adapter, source) {
+ const calls = text => /\bownerDeploy\s*\(/.test(text);
+ if (calls(source)) return true;
+ const hook = /\bdeploy\s*:\s*([A-Za-z_$][\w$]*)\s*\(/.exec(source)?.[1];
+ for (const [, names, specifier] of source.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+  if (!hook || !names.split(',').some(name => name.trim().split(/\s+as\s+/).pop() === hook)) continue;
+  const file = resolve(dirname(resolve(root, adapter)), specifier);
+  return !relative(root, file).startsWith('..') && calls(await text(file).catch(() => ''));
+ }
+ return false;
+}
+
+// The owner hook is the guest's: a literal whose path defaults to /auth/bootstrap.
 async function declarativeOwner(root) {
  const source = await adapterSource(root);
- if (!source || !/\bownerDeploy\s*\(/.test(source)) return;
+ if (!source || !await wrapsOwnerDeploy(root, (await json(join(root, 'OPERATIONS.json'))).seedContract.adapter, source)) return;
  if (/\bimport\s*\{[^}]*\boperatorInstaller\b[^}]*\}\s*from\s*['"]@runeditrun\/rer\/operator-installer['"]/.test(source)
   && /\boperatorInstaller\s*\(/.test(source) && !/\b(?:owner|hooks)\s*:/.test(source)) return {ownerPath:'/auth/bootstrap', returnTo:'/'};
  const owner = /\bowner\s*:\s*\{([^{}]*)\}/g;
  for (const [, body] of source.matchAll(owner)) {
   if (/=>|\bfunction\b|\.\.\./.test(body)) continue;
-  const path = /\bpath\s*:\s*['"](\/[A-Za-z0-9_~/-]*)['"]/.exec(body)?.[1];
-  if (path) return {ownerPath:path, returnTo:/\breturnTo\s*:\s*['"](\/[A-Za-z0-9_~/-]*)['"]/.exec(body)?.[1] ?? '/'};
+  const route = key => new RegExp(`\\b${key}\\s*:\\s*(?:['"](\\/[A-Za-z0-9_~/-]*)['"])?`).exec(body);
+  const [path, returnTo] = [route('path'), route('returnTo')];
+  // A route the text cannot read as a literal path is left to the guest, which refuses one that is not a string.
+  if ([path, returnTo].some(match => match && !match[1])) continue;
+  return {ownerPath:path?.[1] ?? '/auth/bootstrap', returnTo:returnTo?.[1] ?? '/'};
  }
 }
 
