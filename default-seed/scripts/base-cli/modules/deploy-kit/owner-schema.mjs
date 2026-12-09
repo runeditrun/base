@@ -5,11 +5,12 @@ import { deployGuide } from '../../cli/deploy-needs.mjs';
 import { ingressBindings } from './container-config.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
 import { validatePublicWorker } from './public-worker.mjs';
+import { validateOwnerMigrations } from './owner-ledgers.mjs';
 
 import { installationSeals } from '../dependencies/installation-seals/declaration.mjs';
 
 const entryKeys = {
-  d1: ['binding'], r2: ['binding','locationHint'], kv: ['binding'],
+  d1: ['binding','ownerMigrations'], r2: ['binding','locationHint'], kv: ['binding'],
   queues: ['binding','consumer','deadLetterQueue'],
   durableObjects: ['binding','className','storage'],
   secrets: ['binding','environment','verifyStandIn','optional','default'],
@@ -80,6 +81,7 @@ function validateFields(declaration) {
     const list = declaration[kind];
     assert(list === undefined || Array.isArray(list) && list.every(item => record(item) && Object.keys(item).every(key => keys.includes(key))), 'invalid-owner-declaration');
   }
+  validateOwnerMigrations(declaration.d1);
   const secrets = declaration.secrets ?? [];
   validateSecretFields(secrets, vars);
   for (const {verifyStandIn} of secrets) {

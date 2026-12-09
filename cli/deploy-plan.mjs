@@ -35,7 +35,9 @@ export function withSecretSources(plan, sources) {
 export function deployPlanLines(plan, declaration) {
  const lines = ['Would deploy (the Worker named above):'];
  if (plan.workersPaidLimits) lines.push(`  CPU limit: ${plan.workersPaidLimits.cpu_ms} ms on Workers Paid (account plan checked on deploy).`);
- for (const database of plan.d1) lines.push(`  D1 database: ${database.name} (${database.migrations.length} declared migration${database.migrations.length === 1 ? '' : 's'})`);
+ const declared = list => `${list.length} declared migration${list.length === 1 ? '' : 's'}`;
+ for (const database of plan.d1) lines.push(`  D1 database: ${database.name} (${[declared(database.migrations),
+  ...(database.ownerMigrations ?? []).map(group => `${declared(group.migrations)} in ${group.ledger}`)].join(', ')})`);
  if (!plan.d1.length) lines.push('  D1 databases: none');
  for (const [kind, label] of [['r2', 'R2 storage'], ['kv', 'KV storage'], ['queues', 'Queue'], ['services', 'Worker service']]) {
   for (const item of plan[kind]) lines.push(`  ${label}: ${item.name ?? item.service}`);

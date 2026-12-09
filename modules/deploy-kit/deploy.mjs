@@ -5,7 +5,7 @@ import { recordDeployFailure } from './diagnostics.mjs';
 import { verifyServiceGrants } from './service-grants.mjs';
 import { assert, hash, validatePlan } from './validation.mjs';
 import { validateArtifact, publicAssetPaths } from './artifact.mjs';
-import { validateMigrations, migrate } from './migrations.mjs';
+import { validateDatabaseMigrations, migrateDatabase } from './migrations.mjs';
 import { reconcileResources, reconcileTriggers, checkCronOwnership } from './resources.mjs';
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
 import { renderConfig, bindingsFor, verifyWorkerBindings } from './render.mjs';
@@ -24,7 +24,7 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
 export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
-  for (const item of plan.d1) validateMigrations(item.migrations);
+  for (const item of plan.d1) validateDatabaseMigrations(item);
   const existing = await activeWorker(api,plan.worker);
   const door = await retainImportDoor(api,plan,existing,pendingUpload,previousReceipt);
   plan = door.plan;
@@ -74,7 +74,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   for (const item of plan.d1) {
     let detail = `${item.name}: checking migration history`;
     onProgress?.('Checking and applying D1 migrations', true, () => detail);
-    const result = await migrate(api,resources.d1.find(x => x.binding === item.binding).id,item.migrations,{
+    const {core,owners} = await migrateDatabase(api,resources.d1.find(x => x.binding === item.binding).id,item,{
       apply:!unchanged,upgrade:true,locked,
       onApplying: (name, index, total, end, last) => {
         detail = end > index ? `${item.name}: migrations ${index}–${end} of ${total} (${name} through ${last})`
@@ -85,7 +85,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
       error.resource ??= `d1:${item.name}`;
       throw error;
     });
-    migrations.push({binding:item.binding,...result});
+    // Each owner ledger is recorded beside the core history, as its own entry.
+    migrations.push({binding:item.binding,...core},...owners.map(owner => ({binding:item.binding,...owner})));
   }
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   let upload;

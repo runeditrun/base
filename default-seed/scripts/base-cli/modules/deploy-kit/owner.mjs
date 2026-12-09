@@ -18,7 +18,7 @@ import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
 import { activeWorker, deployedFingerprint } from './worker.mjs';
-import { validateMigrations } from './migrations.mjs';
+import { validateDatabaseMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
@@ -184,7 +184,9 @@ export function localOnlyBinding(declaration, localOnlyKeys = []) {
 export function ownerResources(target, declaration, migrations = []) {
   const name = binding => ownerResourceName(target.worker, binding);
   const d1 = declaration.d1 ?? [];
-  assert(migrations.every(migration => d1.some(item => item.binding === migration.binding)), 'undeclared-migration-binding');
+  // A ledgered migration belongs to a ledger its database declares; the build never chooses a table.
+  assert(migrations.every(migration => d1.some(item => item.binding === migration.binding
+    && (migration.ledger === undefined || (item.ownerMigrations ?? []).some(entry => entry.ledger === migration.ledger)))), 'undeclared-migration-binding');
   const queues = declaration.queues ?? [];
   for (const item of queues) assert(item.deadLetterQueue === undefined || queues.some(other => other.binding === item.deadLetterQueue), 'invalid-dead-letter-queue');
   const kv = (declaration.kv ?? []).map(({binding}) => ({binding,name:name(binding)}));
@@ -192,7 +194,12 @@ export function ownerResources(target, declaration, migrations = []) {
   const services = (declaration.services ?? []).map(({binding,project,entrypoint,allowedHosts,grant}) => ({binding,service:ownerWorkerName(project,target.environment),
     ...(grant === undefined ? {} : {grant}),...(entrypoint === undefined ? {} : {entrypoint}),...(allowedHosts === undefined ? {} : {props:{allowedHosts}})}));
   return {worker:target.worker, crons:[...(declaration.crons ?? [])],
-    d1:d1.map(({binding}) => ({binding,name:name(binding),migrations:migrations.filter(x => x.binding === binding).map(({binding:_,...rest}) => rest)})),
+    d1:d1.map(({binding,ownerMigrations = []}) => {
+      const own = (ledger => migrations.filter(x => x.binding === binding && x.ledger === ledger).map(({binding:_,ledger:__,...rest}) => rest));
+      // Owner ledgers that hold files follow the core list, in declared order; a database without them plans as before.
+      const owners = ownerMigrations.map(({ledger}) => ({ledger,migrations:own(ledger)})).filter(group => group.migrations.length);
+      return {binding,name:name(binding),migrations:own(undefined),...(owners.length ? {ownerMigrations:owners} : {})};
+    }),
     r2:(declaration.r2 ?? []).map(item => ({...item,name:name(item.binding)})),
     ...(kv.length ? {kv} : {}),
     queues:queues.map(item => ({...item,name:name(item.binding),...(item.deadLetterQueue === undefined ? {} : {deadLetterQueue:name(item.deadLetterQueue)})})),
@@ -517,7 +524,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   validatePlan(plan); assertOwnerNames(target, plan);
-  for (const item of plan.d1) validateMigrations(item.migrations);
+  for (const item of plan.d1) validateDatabaseMigrations(item);
   return withStateLock(statePath, async () => {
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);

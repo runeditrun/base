@@ -5,15 +5,40 @@ import { assertMigrationSqlSafe } from './sql-safety.mjs';
 import { sqlTokens } from './sql-tokens.mjs';
 import { ledger, createLedger, readLedger, recorded } from './migration-ledger.mjs';
 import { applyPending } from './migration-batches.mjs';
-export function validateMigrations(migrations) {
+import { ledgerTables, migrateOwnerLedger, ownerLedgerName } from './owner-ledgers.mjs';
+/** `ledgers`: the database's owner migration ledger tables, which no migration may name. */
+export function validateMigrations(migrations, { ledgers = [] } = {}) {
   let previous = '';
   for (const migration of migrations) {
     assert(/^[0-9]+_[a-zA-Z0-9_-]+\.sql$/.test(migration.name) && migration.name > previous, 'migration-order-or-name'); previous = migration.name;
     assert(typeof migration.sql === 'string' && migration.sql.trim() && hash(migration.sql) === migration.sha256 && migration.sql.length <= 512000, 'invalid-migration-bytes');
-    assertMigrationSqlSafe(migration.sql);
+    assertMigrationSqlSafe(migration.sql, ledgers);
     assert(sqlTokens(migration.sql).length > 0, 'invalid-migration-bytes');
     assert(migration.rewrites === undefined || Array.isArray(migration.rewrites) && migration.rewrites.every(rewrite => /^[a-f0-9]{64}$/.test(rewrite?.from ?? '') && rewrite.from !== migration.sha256 && typeof rewrite.reason === 'string' && rewrite.reason.trim()), 'invalid-migration-rewrite');
   }
+}
+/** A planned database's migrations: its core list and each owner ledger's, every list ordered and checked on its own. */
+export function validateDatabaseMigrations(item) {
+  const ledgers = ledgerTables(item);
+  validateMigrations(item.migrations, { ledgers });
+  assert(item.ownerMigrations === undefined || Array.isArray(item.ownerMigrations) && item.ownerMigrations.length > 0
+    && new Set(ledgers.map(name => name.toLowerCase())).size === ledgers.length, 'invalid-owner-migrations');
+  for (const group of item.ownerMigrations ?? []) {
+    assert(ownerLedgerName(group?.ledger) && Object.keys(group).sort().join() === 'ledger,migrations' && Array.isArray(group.migrations) && group.migrations.length > 0, 'invalid-owner-migrations');
+    assert(group.migrations.every(migration => migration.rewrites === undefined), 'invalid-migration-rewrite');
+    validateMigrations(group.migrations, { ledgers });
+  }
+}
+/** The core migrations, then each owner ledger in declared order (deploy-kit README, Owner migration ledgers). */
+export async function migrateDatabase(api, id, item, options = {}) {
+  const core = await migrate(api, id, item.migrations, { ...options, ledgers:ledgerTables(item) });
+  const owners = [], earlier = [ledger];
+  for (const group of item.ownerMigrations ?? []) {
+    owners.push(await migrateOwnerLedger(api, id, group, { apply:options.apply ?? true, earlier:[...earlier], query,
+      onApplying:(name, index, total) => options.onApplying?.(`${name} in ${group.ledger}`, index, total, index, name) }));
+    earlier.push(group.ledger);
+  }
+  return { core, owners };
 }
 const rewriteKeys = ['migration','from','to','reason','reviewed'];
 /** A seed's reviewed rewrites of already released migrations, from
@@ -54,8 +79,8 @@ export async function query(api, id, sql) {
   return rows;
 }
 /** `locked`: the caller holds the install's deploy lock (owner.mjs withStateLock). */
-export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, onApplying, onReadback } = {}) {
-  validateMigrations(migrations);
+export async function migrate(api, id, migrations, { apply = true, upgrade = apply, locked = false, ledgers = [], onApplying, onReadback } = {}) {
+  validateMigrations(migrations, { ledgers });
   const { applied, pending, transition, exists, claimed, claimedFrom } = await readLedger(api, id, migrations, query, { rewritten:locked });
   assert(apply || pending.length === 0,'pending-migrations');
   if (apply && pending.length) api.reserveMigrationRequests?.(id, pending.length);
