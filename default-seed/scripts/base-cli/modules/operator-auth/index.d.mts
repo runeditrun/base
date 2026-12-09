@@ -225,6 +225,8 @@ export interface OperatorAuth<R extends string = Role> {
   readonly presentation: AuthPresentation;
   /** Whether this composition has a sender for email sign-in. */
   readonly emailSignInAvailable: boolean;
+  /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
+  readonly ownerKey: (request: Request) => Promise<Response | null>;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;
   readonly admission: Admission<R>;
@@ -291,6 +293,22 @@ export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { 
 export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
   Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
 ): (request: Request, env: Env) => Promise<Response | null>;
+/** The owner key: the signed-in owner makes it once (shown once) at /auth/owner-key and pastes it at
+ * /auth/owner-key/signin to sign in without mail. It mints the one-time grant `rer signin` writes, so the
+ * seed's own /auth/owner-signin completes it. Mount ahead of the seed's auth dispatcher; null for other paths. */
+export function createOwnerKeyHandler(options: {
+  db: Database;
+  config: { origin: string; local?: boolean; branding: { productName: string; accentColor: string; signInPath: string } & Record<string, unknown> };
+  /** The signed-in active owner's operator id, or null. */
+  owner(request: Request): Promise<string | null>;
+  /** Completes a minted one-time grant through the seed's own owner sign-in; omitted, the owner presses Confirm. */
+  signIn?(request: Request, token: string): Promise<Response>;
+  clock?: () => number;
+}): (request: Request) => Promise<Response | null>;
+/** A POST to /auth/owner-signin carrying `token`, with the browser's own headers. */
+export function ownerSigninRequest(request: Request, token: string): Request;
+export const OWNER_KEY_PATH: '/auth/owner-key';
+export const OWNER_KEY_SIGNIN_PATH: '/auth/owner-key/signin';
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;
 export { createSignInHandler } from './signin/index.mjs';
 export type { SignInPageOptions } from './signin/index.mjs';
