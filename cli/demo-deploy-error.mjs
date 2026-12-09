@@ -9,6 +9,6 @@ export function demoDeployFailure(error, store) {
  const reason = error.ownershipReason === 'missing-annotation'
   ? ': served version has no workers/message ownership annotation; unchanged secret-only history matching the previous rer deployment record could not be verified'
   : error.ownershipReason === 'different-annotation' ? ': served version workers/message ownership annotation does not match this demo' : '';
- const recovery = 'Nothing was changed. For your own demo, restore the verified previous rer deployment and its workers/message ownership annotation, then rerun the same command. For a foreign resource, choose another --environment name or remove it yourself.';
+ const recovery = 'Nothing was changed. For your own demo, restore the verified previous rer deployment and its workers/message ownership annotation, then rerun the same command. For a resource that is not your demo\'s, choose another --environment name; do not remove it.';
  return new RerError('deploy_refused', store.redact(`Demo deploy refused: ${error.message}${resource}${reason}. ${recovery}`), 1);
 }
