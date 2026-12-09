@@ -4,7 +4,6 @@ import { MAX_ARTIFACT, validateArtifact } from '../modules/deploy-kit/artifact.m
 import { validateMigrations } from '../modules/deploy-kit/migrations.mjs';
 import { ownerResources } from '../modules/deploy-kit/owner.mjs';
 import { withPreparedOwnerArtifact } from '../modules/deploy-kit/owner-cli.mjs';
-import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { protectedControl, externalInput, checkRecordedTarget, checkIsolatedTurnstile } from './isolated-deploy-controller-authority.mjs';
 import { resolveTargetMail } from './isolated-deploy-controller-mail.mjs';
 import { approvedInstallation, installationPublicFiles } from './isolated-deploy-installation.mjs';
@@ -58,12 +57,11 @@ export async function isolatedOwnerDeploy({root,controlRoot,source,options,out,p
  options = {...options,envFile,answers,environment};
  // Removal uploads nothing. Every other run reads the operator's expected deploy before any provider request.
  const expected = options.remove ? undefined : await readExpectedDeploy(control, {required:requireExpected});
- const {declaration,setupSeed,claim,target} = await approvedInstallation(control, environment);
+ const {declaration,setupSeed,claim,target,settings:fileEnv} = await approvedInstallation(control, environment, envFile);
  const setupManifest = setupSeed.manifest;
  const {localOnlyKeys} = target;
  if (expected) checkExpectedTarget(expected, {target, environment, source});
  const env = Object.fromEntries(cloudflareCredentials.filter(key => process.env[key] !== undefined).map(key => [key,process.env[key]]));
- const fileEnv = envFile ? await readDeployEnvFile(control,envFile,localOnlyKeys) : {};
  Object.assign(env,fileEnv);
  const recordedOrigin = await checkRecordedTarget(control,target,env,Boolean(options.dryRun));
  const adapter = {product:setupManifest.title, ownerBootstrap:true, input:{names:{email:claim.emailField,name:'displayName'}}, hooks:{owner:target.owner},

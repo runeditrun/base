@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { lstat, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { loadAnchors } from '../modules/release/signature.mjs';
 import { readArtifact } from '../modules/release/statement.mjs';
 import { verifyArtifact } from '../modules/release/verify.mjs';
@@ -74,8 +73,7 @@ export async function expectDeploy({checkout, controlRoot, source, options, buil
  const environment = options.environment ?? 'production';
  const anchorsEnvironment = options.anchorsEnvironment ?? 'production';
  const envFile = await externalInput(checkout, options.envFile);
- const {declaration, target} = await approvedInstallation(control, environment);
- const fileEnv = envFile ? await readDeployEnvFile(control, envFile, target.localOnlyKeys) : {};
+ const {declaration, target, settings:fileEnv} = await approvedInstallation(control, environment, envFile);
  // Offline: the mail provider the deploy will build with when the env file selects it.
  const {mailProvider} = await resolveTargetMail({target, declaration, env:{...fileEnv}, options:{dryRun:true}});
  const publicFiles = await installationPublicFiles({checkout, control, envFile});

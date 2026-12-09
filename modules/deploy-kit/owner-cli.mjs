@@ -20,6 +20,7 @@ import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { ownerRemove } from './owner-remove.mjs';
+import { checkPublicWorkerSecretChange, publicWorkerName } from './public-worker.mjs';
 import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
@@ -153,6 +154,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       r2:plan.r2,kv:plan.kv ?? [],queues:plan.queues,durableObjects:plan.durableObjects,services:plan.services ?? [],
       secrets:plan.secrets.map(({binding,optional}) => ({binding,optional:optional ?? false})),
       vars:[...Object.keys(plan.vars), ...(deployVersion ? [deployVersion.name] : [])],crons:plan.crons,
+      ...(plan.publicWorker ? {publicWorker:plan.publicWorker.worker} : {}),
       ...(pairingSettings.length ? {pairingSettings} : {}),
       ...(deployVersion ? {deployVersion} : {}),
       ...(plan.send_email ? {send_email:plan.send_email.map(({name}) => name)} : {}),
@@ -228,6 +230,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
   if (prepared) assert(target.worker === prepared.worker && (command === 'remove' || target.origin === prepared.origin), 'isolated-owner-target-mismatch');
   if (command === 'remove') return {ok:true,...await ownerRemove({api,target,statePath,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
+  // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
+  if (declaration.publicWorker && command === 'rekey')
+    throw new Error(`rer rotates the installation key on the app Worker only, and this installation also has the page Worker ${publicWorkerName(target.worker,values.environment,declaration.publicWorker.suffix)}. Nothing was changed.`);
   if (command === 'rekey') return ownerRekey({api,target,statePath,declaration,env,notice});
   // The declared bot-check widget: made (by this token, or by the Business through `delegate`) and bound unless held.
   if (command === 'turnstile') return {ok:true,...await ownerTurnstile({api,target,statePath,declaration,delegate,addSecret,secretOptions:{fetch,healthOptions,settle,signal,notice}}).catch(error => { throw api.annotateFailure(error,'turnstile'); })};
@@ -238,6 +243,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (undeclared.length) { const error = new Error('undeclared-secret'); error.resource = undeclared.map(binding => `secret:${binding}`).join(', '); throw error; }
     const changes = named.map(binding => ({binding, value:values.set === undefined ? undefined : env[declared.find(entry => entry?.binding === binding).environment], ...(values.unset !== undefined && Object.hasOwn(publicDefaults,binding) ? {publicDefault:publicDefaults[binding]} : {})}));
     if (values.set !== undefined) for (const {binding,value} of changes) assert(typeof value === 'string' && value.trim(),`missing-secret-${binding}`);
+    if (declaration.publicWorker) await checkPublicWorkerSecretChange(withScopeHints(api), publicWorkerName(target.worker,values.environment,declaration.publicWorker.suffix), named);
     return {ok:true,...await ownerSecret({api,target,statePath,changes,expectedProvider,automaticMail,renewFirstClaim,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.
@@ -316,7 +322,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
@@ -324,7 +330,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.
   const optionalUnset = declaredSecrets.filter(item => item?.optional && listed.has(item.binding) && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
-  const result = {ok:true,changed:receipt.changed,worker:target.worker,origin:receipt.origin,versionId:receipt.provider.versionId,created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
+  const result = {ok:true,changed:receipt.changed,worker:target.worker,origin:receipt.origin,versionId:receipt.provider.versionId,
+    ...(publicWorker ? {publicWorker:{worker:publicWorker.worker,origin:publicWorker.origin}} : {}),created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,sentSecrets,versionId:receipt.provider.versionId,
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});

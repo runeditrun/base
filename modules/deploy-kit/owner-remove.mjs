@@ -6,6 +6,7 @@ import { resourceKinds, findResource } from './resources.mjs';
 import { deleteWorker } from './teardown.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
 import { query } from './migrations.mjs';
+import { checkPublicWorker, removePublicWorker } from './public-worker.mjs';
 import { KINDS, readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, workerSettings, checkWorkerIdentity, deploymentIdentity, resourceId, checkResourceIdentity, refuse, settlePendingSecret, unsettledSecret } from './owner.mjs';
 
 const remove = {
@@ -59,12 +60,13 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
-    const remaining = new Set([...(state.owned.worker ? [`worker:${target.worker}`] : []), ...KINDS.flatMap(kind => Object.keys(state.owned[kind]).map(name => `${kind}:${name}`))]);
+    const page = state.owned.publicWorker;
+    const remaining = new Set([...(page ? [`worker:${page.name}`] : []), ...(state.owned.worker ? [`worker:${target.worker}`] : []), ...KINDS.flatMap(kind => Object.keys(state.owned[kind]).map(name => `${kind}:${name}`))]);
     const removed = [], failed = [];
     try {
       if (await settlePendingSecret(api, target.worker, state, {preflight:true})) await writeOwnerState(statePath, state);
       const owned = KINDS.flatMap(kind => Object.entries(state.owned[kind]).map(([name, entry]) => ({kind, name, entry})));
-      if (!state.owned.worker && !owned.length) {
+      if (!state.owned.worker && !owned.length && !page) {
         // An empty record (or one an earlier pass finished) never proves the names are free.
         if (await workerSettings(api, target.worker) !== null) throw refuse('resource-name-collision', 'worker', target.worker);
         for (const kind of KINDS) {
@@ -82,6 +84,8 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         workerIdentity = deploymentIdentity(live);
       } else remaining.delete(`worker:${target.worker}`);
       if (state.pendingSecret) throw unsettledSecret(state);
+      const save = () => writeOwnerState(statePath, state);
+      const pageLive = page ? await checkPublicWorker(api, page.name, state, save) : null;
       const listed = {}, doomed = [];
       for (const kind of KINDS) {
         const expected = expectedResources[kind] ?? [];
@@ -98,6 +102,13 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
           if (kind === 'r2' && entry.status === 'created' && entry.id) await checkBucket(api, name, entry);
           doomed.push({kind, name, entry, id:resourceId(kind, row)});
         }
+      }
+      // The page Worker binds the app's Durable Objects: it goes first, and a failure keeps the app and its data.
+      if (page) {
+        if (pageLive) onProgress(`Removing Worker ${page.name}`);
+        const gone = await removePublicWorker({api, state, save, live:pageLive, signal, clock, sleep});
+        remaining.delete(`worker:${page.name}`);
+        if (gone) removed.push(gone);
       }
       const worker = workerIdentity ? target.worker : null;
       let preparationFailed = false;

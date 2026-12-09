@@ -40,6 +40,7 @@ export function deployPlanLines(plan, declaration) {
  for (const [kind, label] of [['r2', 'R2 storage'], ['kv', 'KV storage'], ['queues', 'Queue'], ['services', 'Worker service']]) {
   for (const item of plan[kind]) lines.push(`  ${label}: ${item.name ?? item.service}`);
  }
+ if (plan.publicWorker) lines.push(`  Public Worker: ${plan.publicWorker} (the same build on its own workers.dev host, using this Worker's storage)`);
  for (const name of plan.send_email ?? []) lines.push(`  Email Sending binding: ${name}`);
  if (plan.durableObjects.length) lines.push(`  Durable Objects: ${plan.durableObjects.length}`);
  const yours = plan.secrets.filter(item => !item.optional && !item.suppliedByRer).map(item => item.binding);

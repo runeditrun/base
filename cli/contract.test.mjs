@@ -79,9 +79,9 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  try {
   const caller = { ...env, HOME: join(parent, 'operator') }; delete caller.RER_DEPLOY_TRUST; delete caller.RER_DEPLOY_CONTROL;
   await mkdir(caller.HOME);
-  // The reference declaration with the Worker's own workers.dev origin, as isolated owner bootstrap requires.
+  // The reference declaration as Base makes it. Its PUBLIC_ORIGIN is declared but unset here, so the Worker keeps its
+  // own workers.dev origin, as isolated owner bootstrap requires.
   const declaration = JSON.parse(await readFile(join(base, 'default-seed/deploy.json'), 'utf8'));
-  delete declaration.publicOriginSetting;
   declaration.turnstile = {siteKey:'TURNSTILE_SITE_KEY', secret:'TURNSTILE_SECRET'};
   for (const binding of Object.values(declaration.turnstile)) declaration.secrets.push({binding, environment:binding, optional:true});
   await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
@@ -133,7 +133,8 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   assert.equal((await stat(trusted.settings)).mode & 0o777, 0o600);
   assert.deepEqual((await readFile(trusted.settings, 'utf8')).trim().split('\n').map(line => line.split('=')[0]).slice(0, trusted.inputs.length), trusted.inputs);
   assert.ok(trusted.inputs.includes('OWNER_EMAIL') && trusted.trusted.every(line => line.startsWith('RER_DEPLOY_TRUST=operator-trusted ') && line.includes(`--env-file ${trusted.settings}`)));
-  await writeFile(adapterFile, `${await readFile(adapterFile, 'utf8')}\n// deploy: ownerDeploy('deploy.json', lifecycle), hooks: { owner: { path: '/auth/bootstrap', returnTo: '/' } }\n`);
+  // A hook that wraps ownerDeploy (keeping its own trusted pipeline) builds isolated as the guest runs it.
+  await writeFile(adapterFile, `${await readFile(adapterFile, 'utf8')}\n// deploy: trustedOr(ownerDeploy('deploy.json', lifecycle)), hooks: { owner: { path: '/auth/bootstrap', returnTo: '/' } }\n`);
   // The isolated build installs only from a pnpm v9 lockfile of exact public registry versions.
   await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n\nimporters: {}\n\npackages: {}\n");
   const isolated = refusal([]);
@@ -169,6 +170,15 @@ test('check diagnoses command and deployment declarations, accepts corrections a
   }
   await assert.rejects(stat(network), {code:'ENOENT'});
   await assert.rejects(stat(marker), {code:'ENOENT'});
+  // A companion public Worker (no Turnstile widget beside it) is approved by name in the printed target.json.
+  delete declaration.turnstile;
+  declaration.secrets = declaration.secrets.filter(item => !item.binding.startsWith('TURNSTILE_'));
+  declaration.publicWorker = {suffix:'page', hostSetting:'PAGE_HOST', appHostSetting:'APP_HOST', serviceBinding:'PUBLIC_PAGE_WORKER'};
+  await writeFile(join(root, 'deploy.json'), JSON.stringify(declaration));
+  git(['add', 'deploy.json']); git(['commit', '-qm', 'Declare a public Worker']);
+  const paired = refusal([]);
+  assert.equal(paired.route, 'isolated', paired.isolationUnavailable);
+  assert.ok(paired.prepare.includes('"publicWorker":"default-seed-reference-page-production"'), paired.prepare);
   await rm(join(root, '.git'), {recursive:true, force:true});
   for (const file of ['deploy.json', 'rer-setup.json', 'pnpm-lock.yaml']) await rm(join(root, file));
  } finally { await writeFile(adapterFile, original); }

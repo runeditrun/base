@@ -7,6 +7,11 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
   // Model the provider's detected-handler response at the network edge. Tests
   // can change this before any upload; Worker modules are inert upload bytes.
   state.uploadHandlers = structuredClone(handlers);
+  // A further script a test adds (a companion Worker) answers from its own fields while `state` keeps the first one's.
+  // Its requests must not overlap the first script's, which the deploy kit's sequential provider calls never do.
+  const scriptFields = ['settings','version','versions','deployments','secrets','schedules','subdomain'];
+  state.scripts = new Map();
+  state.addScript = name => state.scripts.set(name, {settings:null,version:null,versions:[],deployments:[],secrets:[],schedules:[],subdomain:false});
   const ok = (result, result_info) => Response.json({success:true,errors:[],result,...(result_info ? {result_info}:{})});
   const missing = () => Response.json({success:false,errors:[{code:100,message:'missing'}]},{status:404});
   function write(method,path,body) { state.writes.push({method,path,body}); }
@@ -141,7 +146,13 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
       }))});
     }
     const worker = /^\/workers\/scripts\/([^/]+)(.*)$/.exec(path); if (!worker) throw Error(`unexpected fixture path ${path}`);
-    const name = worker[1], suffix = worker[2];
+    const own = state.scripts.get(worker[1]);
+    if (!own) return script(worker[1], worker[2]);
+    const first = Object.fromEntries(scriptFields.map(key => [key, state[key]]));
+    Object.assign(state, own);
+    try { return await script(worker[1], worker[2]); }
+    finally { state.scripts.set(worker[1], Object.fromEntries(scriptFields.map(key => [key, state[key]]))); Object.assign(state, first); }
+  async function script(name, suffix) {
     if (suffix === '/assets-upload-session') {write(method,path,body);return ok({jwt:'fixture-upload-jwt',buckets:[Object.values(body.manifest).map(x => x.hash)]});}
     if (suffix === '/settings' && method === 'PATCH') {
       if (!state.version) return missing();
@@ -228,6 +239,7 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
       write(method,path,{bindings:bindings.map(x => ({name:x.name,type:x.type}))});return ok({id:name,deployment_id:id});
     }
     throw Error(`unexpected fixture ${method} ${path}`);
+  }
   };
   return {accountId,token,state,fetch,close(){for(const row of state.databases) row.db.close();}};
 }

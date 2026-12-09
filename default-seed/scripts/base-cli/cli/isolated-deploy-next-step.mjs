@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { parseJsonc } from '../modules/deploy-kit/jsonc.mjs';
 import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
+import { publicWorkerName } from '../modules/deploy-kit/public-worker.mjs';
 import { validateLimits } from '../modules/deploy-kit/validation.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
 import { deployGuide, deployPermissions } from './deploy-needs.mjs';
@@ -68,9 +69,10 @@ async function adapterSource(root) {
  return text(join(root, adapter));
 }
 
+// A hook may wrap ownerDeploy and keep its own trusted pipeline: the isolated guest runs the wrapped preparation.
 async function declarativeOwner(root) {
  const source = await adapterSource(root);
- if (!source || !/\bdeploy\s*:\s*ownerDeploy\s*\(/.test(source)) return;
+ if (!source || !/\bownerDeploy\s*\(/.test(source)) return;
  if (/\bimport\s*\{[^}]*\boperatorInstaller\b[^}]*\}\s*from\s*['"]@runeditrun\/rer\/operator-installer['"]/.test(source)
   && /\boperatorInstaller\s*\(/.test(source) && !/\b(?:owner|hooks)\s*:/.test(source)) return {ownerPath:'/auth/bootstrap', returnTo:'/'};
  const owner = /\bowner\s*:\s*\{([^{}]*)\}/g;
@@ -169,6 +171,9 @@ async function inspect(root, environment) {
  const claim = (setup?.steps ?? []).find(step => step?.type === 'owner-claim');
  const owner = await declarativeOwner(root).catch(() => undefined);
  const target = {project, environment, worker, ownerPath:owner?.ownerPath ?? '/auth/bootstrap', returnTo:owner?.returnTo ?? '/', mailOffSignIn:'rer signin'};
+ // A companion public Worker is approved by name beside the app Worker.
+ // An invalid declaration is left to the controller, which names what is wrong with it.
+ if (declaration.publicWorker !== undefined) try { target.publicWorker = publicWorkerName(worker, environment, declaration.publicWorker?.suffix); } catch { /* refused at deploy */ }
  for (const name of ['wrangler.jsonc', 'wrangler.json']) {
   const config = await regularBytes(join(root, name), 1024 * 1024).then(bytes => parseJsonc(String(bytes)), () => undefined);
   if (config === undefined) continue;

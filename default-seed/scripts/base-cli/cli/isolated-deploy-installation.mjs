@@ -2,19 +2,22 @@ import { lstat } from 'node:fs/promises';
 import { externalInput, targetAuthority } from './isolated-deploy-controller-authority.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
 import { brandingFile, deployBrandFiles, readDeployBrand } from './deploy-brand.mjs';
+import { readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { refuse } from './errors.mjs';
 import { shared } from './shared.mjs';
 
 // One installation as its control directory approves it. Isolated deploy and its expected-deploy
 // preparation both read it here, so they build with the same declaration, target and inputs.
-export async function approvedInstallation(control, environment) {
+// `settings` holds the values of the private settings file envFile (an absolute path externalInput checked).
+export async function approvedInstallation(control, environment, envFile) {
  const {value:declaration} = await readDeployDeclaration(control, 'deploy.json', {environment});
  const {loadInstallerSeed} = await shared('setup-manifest.mjs');
  const setupSeed = await loadInstallerSeed(control, {setup:{manifestFile:'rer-setup.json'},ownerBootstrap:true});
  const claim = setupSeed.manifest.steps.find(step => step.type === 'owner-claim');
- const target = await targetAuthority(control, declaration, environment, claim);
+ let settings = {};
+ const target = await targetAuthority(control, declaration, environment, claim, async keys => settings = envFile ? await readDeployEnvFile(control, envFile, keys) : {});
  if (target.localOnlyKeys.length) await readDeployDeclaration(control, 'deploy.json', {environment,localOnlyKeys:target.localOnlyKeys});
- return {declaration, setupSeed, claim, target};
+ return {declaration, setupSeed, claim, target, settings};
 }
 
 // The public build inputs the isolated prepare receives: answers files, then the env file's brand companion.

@@ -4,6 +4,7 @@ import { deployProductDirectory } from '../../cli/deploy-product.mjs';
 import { deployGuide } from '../../cli/deploy-needs.mjs';
 import { ingressBindings } from './container-config.mjs';
 import { turnstileNeed } from './turnstile-need.mjs';
+import { validatePublicWorker } from './public-worker.mjs';
 
 import { installationSeals } from '../dependencies/installation-seals/declaration.mjs';
 
@@ -17,7 +18,7 @@ const entryKeys = {
 const declarationKeys = [
   'version','project','compatibilityDate','compatibilityFlags',...Object.keys(entryKeys),'crons','vars',
   'originVar','publicOriginSetting','publicSettings','workersDev','platforms','container','deployGuide',
-  'productDirectory','turnstile','send_email','installationSeals','installerJob',
+  'productDirectory','turnstile','send_email','installationSeals','installerJob','publicWorker',
 ];
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const settingName = name => typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
@@ -95,6 +96,7 @@ function validateFields(declaration) {
     const binding = 'RER_AGENT_INSTALLER_KEYS';
     assert(!names.has(binding) && !Object.hasOwn(vars ?? {}, binding) && !publicSettings?.includes(binding) && declaration.originVar !== binding, 'installer-key-binding-reserved');
   }
+  validatePublicWorker(declaration, names);
   return names;
 }
 

@@ -29,6 +29,7 @@ import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
+import { bootstrapPublicWorker, checkPublicWorker, deployPublicWorker, publicWorkerPlan } from './public-worker.mjs';
 
 /* Owner-account mode: the owner's own Cloudflare account, token and account id.
  * Names are derived from the project id and the owner's environment. A local
@@ -218,9 +219,14 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     assert(!Object.hasOwn(pairing.vars,declaration.originVar), 'invalid-owner-origin-variable');
     vars[declaration.originVar] = origin ?? target.origin;
   }
+  // A companion public Worker: both Workers learn both hosts, and the app binds the companion as a service.
+  const page = declaration.publicWorker === undefined ? undefined : publicWorkerPlan(target, declaration);
+  if (page) Object.assign(vars, page.vars);
+  const resources = ownerResources(target, declaration, artifact.migrations);
   try { return Object.defineProperty(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
-    ...ownerResources(target, declaration, artifact.migrations),
+    ...resources,
+    ...(page ? {services:[...(resources.services ?? []), {binding:page.publicWorker.serviceBinding, service:page.publicWorker.worker}], publicWorker:page.publicWorker} : {}),
     ...(declaration.installerJob === undefined ? {} : {installerJob:declaration.installerJob}),
     // verifyStandIn is only `rer verify`'s hosted-check value: never planned, sent or stored.
     // An optional secret (`"optional": true`, an integration's credential) may stay unset: it is bound only once supplied.
@@ -264,6 +270,7 @@ export async function readOwnerState(path, target) {
   assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
+  assert(state.owned.publicWorker === undefined || resourceName(state.owned.publicWorker?.name) && ['pending','created'].includes(state.owned.publicWorker.status), 'invalid-owner-state');
   if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
     const error = new Error('owner-state-target-mismatch');
     error.ownerTargetMismatch = {recordedWorker:state.worker,requestedWorker:target.worker};
@@ -315,7 +322,8 @@ async function checkSavedResourceIdentities(api, state) {
 }
 /** Read-only: a bound service Worker must already exist in the account; deploy it first. */
 async function checkServiceWorkers(api, plan) {
-  for (const {service} of plan.services ?? []) if (await workerSettings(api, service) === null) throw refuse('service-worker-missing','service',service);
+  // The companion public Worker is this deploy's own: it is checked as owned, and made before the app's first upload.
+  for (const {service} of plan.services ?? []) if (service !== plan.publicWorker?.worker && await workerSettings(api, service) === null) throw refuse('service-worker-missing','service',service);
 }
 export async function workerSettings(api, worker) {
   try { return await api.request(`/workers/scripts/${worker}/settings`); }
@@ -525,6 +533,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
+  let pageWorker = plan.publicWorker ? await checkPublicWorker(api, plan.publicWorker.worker, state, save) : null;
   if (state.pendingSecret) throw unsettledSecret(state);
   const newMailChoice = !automaticMail && choosesMailProvider(plan, env, providerInput);
   const checkMail = async live => {
@@ -577,6 +586,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
       await listedAfterCreate(api,kind,item,settle);
     }
+    if (plan.publicWorker && !pageWorker) pageWorker = await bootstrapPublicWorker({api, plan, artifact, state, save, window});
     if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
   };
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
@@ -640,8 +650,13 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
+  const publicWorker = plan.publicWorker ? await deployPublicWorker({api, plan, artifact, receipt, env, state, save, live:pageWorker, ownerTokenField, window, onProgress}) : undefined;
+  if (publicWorker) {
+    state.receipt.publicWorker = {worker:publicWorker.worker, origin:publicWorker.origin, provider:publicWorker.provider};
+    await save();
+  }
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
-  return {receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
+  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
 }
 
 /** Independent read-only health of the last owner deployment recorded in the state file. */

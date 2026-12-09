@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.212
+
+- A product that serves two hostnames from one build deploys isolated: `deploy.json` `publicWorker` (`suffix`, `hostSetting`, `appHostSetting`, `serviceBinding`) adds a companion public Worker `<project>-<suffix>-<env>` beside the app Worker, approved by name in `target.json`. It runs the app's build and storage with the app's Durable Objects and no schedules, queue consumers, migrations or setup token; the app binds it as a service, both get both hostnames, and removal deletes it first. Lamp's status page is the first user.
+- A declared `publicOriginSetting` (Base's `PUBLIC_ORIGIN`) no longer stops an isolated deploy while it is unset or empty: the Worker keeps its workers.dev origin, which isolated owner sign-in needs. A value still refuses. An empty value now means unset in every deploy.
+- The isolated route accepts a deploy hook that wraps `ownerDeploy`, as the isolated build already did, so a seed can keep its own trusted pipeline.
+
 ## 0.2.211
 
 - A deploy under `rer business run` keeps one Cloudflare key for the whole run: the day-long key rer asks for since 0.2.209, or a shorter one if that is what the Business gives, and rer keeps the lease's own expiry. A deploy whose key ends mid-run stops at that expiry; run the same deploy again to continue from the confirmed migrations.

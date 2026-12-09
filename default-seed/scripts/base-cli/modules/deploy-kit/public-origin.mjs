@@ -1,12 +1,12 @@
 import { assert, identifier } from './validation.mjs';
 
-// This public setting changes only originVar, never the deployment target.
+// This public setting changes only originVar, never the deployment target. Unset or empty, the origin stays workers.dev.
 export function publicOrigin(declaration, env = {}) {
   const setting = declaration.publicOriginSetting;
   if (setting === undefined) return undefined;
   assert(identifier(setting) && identifier(declaration.originVar), 'invalid-public-origin-setting');
   const value = env[setting];
-  if (value === undefined) return undefined;
+  if (value === undefined || typeof value === 'string' && !value.trim()) return undefined;
   // Check the input as well as URL's result: URL normalizes away empty query,
   // fragment, dot paths, backslashes and whitespace that must be refused.
   assert(typeof value === 'string' && /^https:\/\/(?:\[[0-9a-fA-F:.]+\]|[^:/?#@\\\s]+)(?::[0-9]+)?$/.test(value), 'invalid-public-origin');

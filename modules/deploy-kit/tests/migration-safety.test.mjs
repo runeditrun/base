@@ -182,17 +182,6 @@ test('conflict and trigger ROLLBACK policies cannot implicitly end the provider 
   ]) assert.throws(() => validate(sql), /unsafe-migration-control/);
 });
 
-test('exact ledger tokens remain reserved even when SQLite would return them as data', t => {
-  const db = database(t);
-  for (const query of [
-    "SELECT '_rer_deploy_migrations', 'd1_migrations';",
-    "SELECT coalesce(NULL, '_rer_deploy_migrations');",
-    "SELECT 'd1_migrations' IS NOT DISTINCT FROM 'd1_migrations';",
-  ]) {
-    assert.doesNotThrow(() => db.prepare(query).get());
-    assert.throws(() => validate(query), /unsafe-migration-control/);
-  }
-});
 
 test('legacy quoted ledger relations cannot hide after FROM commas, joins or nested table groups', t => {
   const db = database(t);
@@ -341,8 +330,16 @@ test('END after OVER names a window: it cannot close an unfinished CASE, and wit
 });
 
 
-test('ledger tokens cannot be used as virtual-table content or introspection arguments', t => {
+test('exact ledger tokens stay reserved as data SQLite would return, as virtual-table content and as introspection arguments', t => {
   const db = database(t);
+  for (const query of [
+    "SELECT '_rer_deploy_migrations', 'd1_migrations';",
+    "SELECT coalesce(NULL, '_rer_deploy_migrations');",
+    "SELECT 'd1_migrations' IS NOT DISTINCT FROM 'd1_migrations';",
+  ]) {
+    assert.doesNotThrow(() => db.prepare(query).get());
+    assert.throws(() => validate(query), /unsafe-migration-control/);
+  }
   for (const name of ['_rer_deploy_migrations', 'd1_migrations']) {
     db.exec(`CREATE TABLE ${name}(name); INSERT INTO ${name} VALUES ('controller row');`);
     const shadow = `shadow${name}`;

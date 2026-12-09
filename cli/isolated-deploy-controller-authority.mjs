@@ -2,6 +2,7 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import { dirname, basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { ownerStateTarget, ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
+import { publicWorkerName } from '../modules/deploy-kit/public-worker.mjs';
 import { refuse } from './errors.mjs';
 
 // A refusal that the operator-trusted mode can get past. The isolated deploy appends the exact command.
@@ -16,8 +17,11 @@ export function checkIsolatedTurnstile(turnstile) {
 
 // What the isolated controller requires of a release's own declarations, as data. The plain deploy's route choice
 // reads the same checks, so a checkout it sends to isolation is not refused here for its declarations.
-export function isolationBlocker(declaration, claim, dependencies = []) {
- if (declaration.workersDev === false || declaration.publicOriginSetting)
+// `settings`: the deploy's settings values. A declared public origin setting serves a custom origin only when it has a
+// value there; unset, the Worker keeps its workers.dev origin. The route check passes none.
+export function isolationBlocker(declaration, claim, dependencies = [], settings = {}) {
+ const customOrigin = declaration.publicOriginSetting && String(settings[declaration.publicOriginSetting] ?? '').trim();
+ if (declaration.workersDev === false || customOrigin)
   return {reason:'it serves its own public address, and isolated owner sign-in needs the Worker\'s workers.dev address', message:'Isolated owner bootstrap requires the intended Worker’s own workers.dev origin.'};
  if (!claim?.tokenField || !claim.emailField || ![claim.tokenField, claim.emailField].every(key => declaration.secrets?.some(s => s.binding === key)))
   return {reason:'its setup declares no owner claim with a setup token and owner mailbox, which isolated owner bootstrap needs', message:'Declare the owner mailbox and setup token in the approved setup and deploy declarations.'};
@@ -88,14 +92,20 @@ function route(value) {
  return value;
 }
 
-export async function targetAuthority(root, declaration, environment, claim) {
+// `readSettings(localOnlyKeys)`: the deploy's private settings values, read once target.json names its local-only keys.
+export async function targetAuthority(root, declaration, environment, claim, readSettings = async () => ({})) {
  const target = JSON.parse(await regularBytes(join(root, 'target.json'), 16 * 1024));
  if (target?.project !== declaration.project || target.environment !== environment || target.worker !== ownerWorkerName(declaration.project, environment))
   throw refuse('The operator-selected project, environment and Worker must match the approved deploy declaration.');
- const blocker = isolationBlocker(declaration, claim);
- if (blocker) throw unavailable(blocker.message);
+ // A companion public Worker is a second upload: the operator approves its name too.
+ const publicWorker = declaration.publicWorker === undefined ? undefined : publicWorkerName(target.worker, environment, declaration.publicWorker.suffix);
+ if (target.publicWorker !== publicWorker)
+  throw refuse(publicWorker ? `The approved deploy declaration also uploads the public Worker ${publicWorker}. To approve it, set "publicWorker": "${publicWorker}" in ${join(root, 'target.json')} and rerun.`
+   : 'target.json names a public Worker that the approved deploy declaration does not declare. Remove "publicWorker" from target.json.');
  if (target.mailOffSignIn !== undefined && target.mailOffSignIn !== 'rer signin') throw refuse('The supported declarative mail-off sign-in command is rer signin.');
  if (target.localOnlyKeys !== undefined && (!Array.isArray(target.localOnlyKeys) || !target.localOnlyKeys.every(key => /^[A-Z][A-Z0-9_]*$/.test(key)))) throw refuse('Declare local-only setting names as an array in target.json.');
+ const blocker = isolationBlocker(declaration, claim, [], await readSettings(target.localOnlyKeys ?? []));
+ if (blocker) throw unavailable(blocker.message);
  for (const item of declaration.secrets ?? []) {
   if (/^(?:CLOUDFLARE_|CF_|RER_DEPLOY_CONTROL$|RER_LINK_TOKEN_)/i.test(item.environment)) throw refuse('Cloudflare and controller inputs cannot supply a Worker binding.');
  }
@@ -104,7 +114,7 @@ export async function targetAuthority(root, declaration, environment, claim) {
   throw refuse('The isolated controller requires its ordinary per-environment receipt. A deploy-hook state pointer cannot select this destination.');
  if (target.sourceProject !== undefined) ownerWorkerName(target.sourceProject, environment);
  const owner = {path:route(target.ownerPath ?? claim.path ?? '/auth/bootstrap'), returnTo:route(target.returnTo ?? '/')};
- return {project:target.project,sourceProject:target.sourceProject ?? target.project,environment,worker:target.worker,owner,mailOffSignIn:target.mailOffSignIn,localOnlyKeys:target.localOnlyKeys ?? [],limits:target.limits};
+ return {project:target.project,sourceProject:target.sourceProject ?? target.project,environment,worker:target.worker,...(publicWorker ? {publicWorker} : {}),owner,mailOffSignIn:target.mailOffSignIn,localOnlyKeys:target.localOnlyKeys ?? [],limits:target.limits};
 }
 
 export async function checkRecordedTarget(root, intended, env, offline) {
