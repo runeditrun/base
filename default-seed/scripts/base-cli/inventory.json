@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.214-dev.gc33c919a",
+  "cliVersion": "0.2.214-dev.gb6f4152a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1115,7 +1115,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "4e94baa679653b72afa88ffef48df85a81381c6a324680bb6256d457a36174a3"
+      "sha256": "e3055df93047be3b6fbc452f59c71b7eec04f27e6f4ade8c684bd0e748cf71bf"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -1811,7 +1811,7 @@
     },
     "cli/smoke-mail.mjs": {
       "source": "cli/smoke-mail.mjs",
-      "sha256": "047d85fd4b740209c287d160dc78f71013cd0944346a9a9f4da15adc2c0f1a2c"
+      "sha256": "75178c41643fba20e7d5c4ce8d518f86bfd1b88a5e4f6e6c30b257ae08a05f12"
     },
     "cli/smoke-session.mjs": {
       "source": "cli/smoke-session.mjs",
