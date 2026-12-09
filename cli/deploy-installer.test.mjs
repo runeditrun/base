@@ -8,7 +8,7 @@ import { issueInstallerGrant, installerPrincipal } from '../modules/agent-door/i
 import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
 import { claimedInstallerFixture } from './fixtures/installer-deploy.mjs';
 
-test('a claimed release provisions and retains the installing manager’s signing key', async t => {
+test('a claimed release provisions the Business’s signing key and keeps it across that Business’s re-Connect', async t => {
   const f = await claimedInstallerFixture(t);
   assert.equal((await f.read()).installerKey,undefined);
   delete process.env.RER_BUSINESS_GRANT;
@@ -78,4 +78,19 @@ test('a claimed release provisions and retains the installing manager’s signin
   assert.equal(f.claimCount(),1);
   await checkGrant();
   await proveKey();
+
+  // The key is the Business's: the same Business re-Connected as a new executor updates with it.
+  await f.pair('biz_fixture','exe_reconnected');
+  f.update();
+  assert.equal(await f.run(),0);
+  assert.ok(f.provider.state.writes.length > writes);
+  assert.equal((await f.read()).installerKey.kid,kid);
+  await proveKey();
+  // Another Business, even one the issuer now names for this installation, never takes it over.
+  const reconnected = f.provider.state.writes.length;
+  await f.pair('biz_other','exe_other');
+  f.update();
+  assert.notEqual(await f.run(),0);
+  assert.equal(f.provider.state.writes.length,reconnected);
+  assert.equal((await f.read()).installerKey.kid,kid);
 });

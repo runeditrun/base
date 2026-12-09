@@ -43,6 +43,12 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
   await saveState(manager);
   await createCredentialStore().set(credentialHandle(issuer,manager.businessId),device);
   const access = {stopped:false, business:manager.businessId, executor:manager.executorId, available:true};
+  // Connect this computer as an executor of a Business, which the issuer then names as the installation's Business.
+  const pair = async (business, executor) => {
+    await saveState({...manager, businessId:business, executorId:executor});
+    await createCredentialStore().set(credentialHandle(issuer,business),device);
+    Object.assign(access,{business, executor});
+  };
   let claims = 0;
   const sessionSecret = randomBytes(32).toString('hex');
   const db = () => database(provider.state.databases[0].db);
@@ -83,7 +89,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
   const deployFile = join(root,'deploy.json');
   await writeFile(deployFile,JSON.stringify({...JSON.parse(await readFile(deployFile)),installerJob:job}));
   git('commit','-qam','Declare installer job on upgrade');
-  return {run, read, access, provider, db, origin, issuer, installationId, root, statePath,
+  return {run, read, access, pair, provider, db, origin, issuer, installationId, root, statePath,
     keyFile:async () => join(root,'.rer','deploy',(await read()).installerKey.keyFile),
     publicRing:() => JSON.parse(provider.state.version.resources.bindings.find(row => row.name === binding).text),
     update:() => git('commit','--allow-empty','-qm','Next release'), claimCount:() => claims};

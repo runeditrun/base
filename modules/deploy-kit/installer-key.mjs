@@ -29,13 +29,42 @@ async function publicRing(file) {
   } finally { await handle.close(); }
 }
 
+const present = path => lstat(path).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
+const trusted = (state, existing, ring) => existing === undefined ? state.receipt.config.vars?.[binding] === undefined : existing === ring;
+
+async function syncDirectory(dir) {
+  const directory = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+  try { await directory.sync(); } finally { await directory.close(); }
+}
+
+// rer 0.2.217 and earlier named the key file by a hash that also held the manager's executor id, so the same
+// Business lost its own key at a re-Connect or on a new computer. Such a record carries no Business. Adopt it once
+// for the Business the issuer has just confirmed, only when it is this environment's key file, its key is the
+// recorded one, and the Worker serves exactly that key (or no key yet); then rename it to the Business-bound name.
+// A crash after the rename leaves only the new name, which the next deploy accepts on the same checks.
+async function adoptExecutorBoundKey({dir, environment, recorded, keyFile, business, existing, state, save}) {
+  const prefix = environment + '.installer-';
+  assert(typeof recorded.keyFile === 'string' && recorded.keyFile.startsWith(prefix)
+    && /^[0-9a-f]{64}\.key\.json$/.test(recorded.keyFile.slice(prefix.length)), 'installer-manager-mismatch');
+  const from = join(dir, recorded.keyFile), to = join(dir, keyFile);
+  const legacy = recorded.keyFile !== keyFile && await present(from);
+  assert(legacy !== await present(to), 'installer-private-key-unavailable');
+  const key = await publicRing(legacy ? from : to);
+  assert(key.kid === recorded.kid && trusted(state, existing, key.ring), 'installer-manager-mismatch');
+  if (legacy) { await rename(from, to); await syncDirectory(dir); }
+  state.installerKey = {keyFile, kid:key.kid, job:recorded.job, business};
+  await save();
+  return state.installerKey;
+}
+
 // Called under the existing owner-state lock after the authenticated Worker and
 // its claimed installation were checked. Publish a complete private file before
 // the first upload can reach the provider, including if its response gets lost.
+// The key is the Business's: its file name binds the issuer, Business, installation,
+// origin, account, Worker, environment and job, never the computer or executor.
 export async function provisionInstallerKey({target, plan, live, state, statePath, save, signal}) {
   const authority = await installerAuthority({target, plan, live, state, signal});
-  const ident = hash(authority);
-  const keyFile = target.environment + '.installer-' + ident + '.key.json';
+  const keyFile = target.environment + '.installer-' + hash(authority) + '.key.json';
   const dir = dirname(statePath);
   assert(basename(statePath) === target.environment + '.json' && basename(dir) === 'deploy' && basename(dirname(dir)) === '.rer', 'installer-custody-unavailable');
   for (const path of [dirname(dir), dir, statePath]) {
@@ -45,9 +74,11 @@ export async function provisionInstallerKey({target, plan, live, state, statePat
   }
   const {privateDirectory} = await shared('private-files.mjs');
   await privateDirectory(dirname(dirname(dir)), ['.rer','deploy']);
-  const file = join(dir, keyFile), recorded = state.installerKey;
-  const existing = installationBinding(live, binding);
-  if (recorded) assert(recorded.keyFile === keyFile, 'installer-manager-mismatch');
+  const file = join(dir, keyFile), existing = installationBinding(live, binding);
+  let recorded = state.installerKey;
+  if (recorded && recorded.business === undefined) recorded = await adoptExecutorBoundKey({dir, environment:target.environment,
+    recorded, keyFile, business:authority.business, existing, state, save});
+  if (recorded) assert(recorded.business === authority.business && recorded.keyFile === keyFile, 'installer-manager-mismatch');
   let key;
   try { key = await publicRing(file); }
   catch (error) {
@@ -60,15 +91,14 @@ export async function provisionInstallerKey({target, plan, live, state, statePat
       try { await handle.sync(); } finally { await handle.close(); }
       // The canonical environment state lock serializes promotion and recovery.
       await rename(stage, file);
-      const directory = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
-      try { await directory.sync(); } finally { await directory.close(); }
+      await syncDirectory(dir);
     } finally { await unlink(stage).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
     key = await publicRing(file);
   }
   assert(!recorded || recorded.kid === key.kid, 'installer-private-key-mismatch');
-  assert(existing === undefined ? state.receipt.config.vars?.[binding] === undefined : existing === key.ring, 'installer-key-binding-mismatch');
+  assert(trusted(state, existing, key.ring), 'installer-key-binding-mismatch');
   if (!recorded) {
-    state.installerKey = {keyFile, kid:key.kid, job:plan.installerJob};
+    state.installerKey = {keyFile, kid:key.kid, job:plan.installerJob, business:authority.business};
     await save();
   }
   return key.ring;
