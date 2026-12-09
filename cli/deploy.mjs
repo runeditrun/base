@@ -213,7 +213,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
-   store.report(`Deploying the ${environment} environment to your Cloudflare account.`);
+   store.report(`Deploying the ${environment} environment to your Cloudflare account. A deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log${store.logPath ? ` (${relative(root, store.logPath)})` : ''}. If it is cut, run the same command again: it resumes from what is recorded.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
    deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    // A generated value the kit did not send stays unknown: the Worker kept its own.

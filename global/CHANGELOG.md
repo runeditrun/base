@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.215
+
+- `rer deploy` now says, when it starts deploying, that a deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log. If it is cut, the same command run again resumes from what is recorded.
+- `rer smoke` no longer fails the owner-mail check for a company whose owner has not yet signed in with a verified email (or has changed the address since). It reports NOT RUN, "expected until the owner's first verified sign-in; not a fault, nothing to fix", sends no mail, and smoke exits 0 for that check. A Worker with no mail proof or a sender the proof cannot verify still fails.
+
 ## 0.2.214
 
 - A name-collision refusal (`resource-name-collision`, `unrecorded-resource`) no longer tells anyone to remove or delete the resource. When the environment's standard deploy record (`.rer/deploy/<environment>.json`) shows rer creating it, rer says it is yours, that the tool's deploy hook did not find that record, and not to remove it: point the hook at the record or update the tool. When no record shows it, rer says it may belong to another checkout, person or tool, changes nothing and stops. A replaced-resource refusal and a demo refusal also stop advising removal.

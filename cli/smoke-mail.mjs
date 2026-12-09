@@ -37,7 +37,7 @@ export async function smokeMail({ project, options, declaration, environment, or
  if (answer.protocol !== MAIL_PROOF_PROTOCOL || answer.versionId !== versionId || answer.version !== source.version) return fail('did not answer for the recorded Worker version');
  if (answer.status === 'none') return fail('advertised an available sender but answered the signed mail proof with mail off');
  if (answer.status === 'unverifiable') return fail('cannot verify its configured mail sender');
- if (answer.status === 'unverified') return fail('has no verified company owner mailbox');
+ if (answer.status === 'unverified') return { ran: false, status: 'unverified', detail: `${identity} has no verified owner mailbox yet. Expected until the owner's first verified sign-in (or the first one after the owner address changes); not a fault, nothing to fix. No test mail was sent` };
  const providers = { recorder: 'walk recorder', cloudflare: 'Cloudflare', rer: 'RER managed relay' };
  if (!Object.hasOwn(providers, answer.mode)) return fail('returned an unknown sender for the owner sender test');
  const provider = providers[answer.mode];

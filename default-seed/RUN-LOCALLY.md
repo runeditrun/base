@@ -375,9 +375,11 @@ authorizes one message through the tool's sender to the verified company owner.
 It reports the Worker name, its deployed version and the message ID returned by
 the mail service. A walk with an HTTPS loopback Business mail relay records the
 message in its test inbox. A Worker that sends no mail (mail off, or a demo) is
-NOT RUN, and smoke then ends "did not run owner mail", never "Smoke passed". A
-Worker with no mail proof, a sender the proof cannot verify, or no verified owner
-mailbox fails the mail check, named by Worker and version, and nothing is sent.
+NOT RUN, and smoke then ends "did not run owner mail", never "Smoke passed". So
+is a Worker whose owner has not yet signed in with a verified email: that is
+expected until the owner's first verified sign-in (or the first after the owner
+address changes), not a fault, and nothing is sent. A Worker with no mail proof or a sender the proof cannot verify fails the
+mail check, named by Worker and version, and nothing is sent.
 
 `rer deploy --dry-run` validates and builds locally, then reads the target
 secret bindings using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It uses

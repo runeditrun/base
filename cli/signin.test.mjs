@@ -108,7 +108,7 @@ async function proveProductionRelaySmoke(t) {
  t.mock.method(globalThis, 'fetch', fetch);
  const run = () => smokeCommand(project, { environment: 'production', companyName: 'Fixture Co' }, { human: line => report.push(line) });
  const mail = outcome => outcome.result.checks.find(item => item.name === 'owner mail');
- const unverified = async () => assert.match(mail(await run()).detail, /has no verified company owner mailbox/);
+ const unverified = async () => { const check = mail(await run()); assert.deepEqual([check.ok, check.ran], [true, false]); assert.match(check.detail, /not a fault, nothing to fix/); };
  // The older CLI's capability probe is answered before it could request a send.
  // An edition can mount only the packaged proof in front of its older auth routes.
  const standalone = createOwnerMailProofHandler(deployment => ({ db: h.db, config: h.app.config, mailProofDeployment: deployment }));
@@ -121,7 +121,7 @@ async function proveProductionRelaySmoke(t) {
  }
  const legacy = await h.app.call(MAIL_PROOF_PATH, { method: 'HEAD' });
  assert.equal(legacy.headers.get('rer-mail-proof-availability'), 'unverifiable');
- assert.equal((await run()).ok, false);
+ await unverified();
  assert.deepEqual(await h.app.mails(), []);
 
  // A bootstrap claim, and even a CLI owner link, can establish a session
@@ -522,8 +522,8 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  assert.equal((await run()).exit, 1, 'an available sender must confirm the signed request');
  published = undefined;
  const initial = await run('--company-name', 'Fixture Co');
- assert.equal(initial.exit, 1, 'the ordinary setup-token claim carries no verified address');
- assert.deepEqual(initial.result.checks.map(check => [check.name, check.ok]), [['health', true], ['signed-out entry', true], ['company name', true], ['owner mail', false]]);
+ assert.equal(initial.exit, 0, 'the ordinary setup-token claim carries no verified address yet; that is expected, not a failure');
+ assert.deepEqual(initial.result.checks.map(check => [check.name, check.ok, check.ran]), [['health', true, undefined], ['signed-out entry', true, undefined], ['company name', true, undefined], ['owner mail', true, false]]);
  assert.ok(initial.result.checks.at(-1).detail.includes(record.receipt.worker));
  assert.deepEqual(await h.app.mails(), []);
  // The core job still runs as the smoke's own admin account and cleans up.
@@ -615,13 +615,13 @@ test('rer smoke proves a deployed copy: health and entry, then the declared core
  const beforeChange = (await h.app.mails()).length;
  await h.db.prepare("UPDATE oa_operators SET email='member-reassigned@example.com' WHERE role='owner'").run();
  const changed = await run();
- assert.equal(changed.exit, 1, 'the changed address requires fresh verification');
+ assert.equal(changed.exit, 0, 'the changed address awaits fresh verification: owner mail is NOT RUN, expected, no failure');
  assert.ok(changed.result.checks.at(-1).detail.includes(record.receipt.worker));
  assert.equal((await h.app.mails()).length, beforeChange);
  const plainUnverified = await run();
- assert.deepEqual([plainUnverified.exit, plainUnverified.result.coreJob.declared], [1, false]);
+ assert.deepEqual([plainUnverified.exit, plainUnverified.result.coreJob.declared], [0, false]);
  await h.db.prepare("UPDATE oa_operators SET email='owner@example.com' WHERE role='owner'").run();
- assert.equal((await run()).exit, 1, 'returning to the old address requires fresh local verification');
+ assert.equal((await run()).exit, 0, 'returning to the old address awaits fresh local verification: owner mail is NOT RUN');
  assert.equal((await h.app.mails()).length, beforeChange);
  // With no declared operation and no applicable generic checks, smoke fails saying the seed declares no smoke.
  const emptyLines = [];
