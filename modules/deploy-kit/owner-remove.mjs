@@ -85,7 +85,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       } else remaining.delete(`worker:${target.worker}`);
       if (state.pendingSecret) throw unsettledSecret(state);
       const save = () => writeOwnerState(statePath, state);
-      const pageLive = page ? await checkPublicWorker(api, page.name, state, save) : null;
+      const pageLive = page ? await checkPublicWorker(api, page.name, state, save, {removing:true}) : null;
       const listed = {}, doomed = [];
       for (const kind of KINDS) {
         const expected = expectedResources[kind] ?? [];

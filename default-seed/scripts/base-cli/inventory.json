@@ -3527,7 +3527,7 @@
     },
     "modules/deploy-kit/owner-remove.mjs": {
       "source": "modules/deploy-kit/owner-remove.mjs",
-      "sha256": "32f2c76db01888e2892f3c2656069c1c402cef28ff022cc6f6b7d5daca687671"
+      "sha256": "272a650089086aa7dcca1750999780d116b4c5b8d7b6fa68a5721f3b64518022"
     },
     "modules/deploy-kit/owner-schema.mjs": {
       "source": "modules/deploy-kit/owner-schema.mjs",
@@ -3591,7 +3591,7 @@
     },
     "modules/deploy-kit/public-worker.mjs": {
       "source": "modules/deploy-kit/public-worker.mjs",
-      "sha256": "169a5f94cffef209c365c31728c7288dee463ffce7f598b2aa8ab4d3f61acfdd"
+      "sha256": "966a3d0709557b451b4954c31e587f8df6808903d6528580feabbf303ea3c47a"
     },
     "modules/deploy-kit/queue-consumer.mjs": {
       "source": "modules/deploy-kit/queue-consumer.mjs",
