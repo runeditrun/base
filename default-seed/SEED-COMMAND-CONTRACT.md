@@ -1259,7 +1259,7 @@ the message names. One line tells the agent to run every `rer` command as
 `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION`, never installing it or changing PATH, with one
 `VERSION` for the session: the newest npm has listed for at least 10 minutes, printed by the launch
 block's first line (`@latest` can name a version npm cannot install yet for minutes after a publish).
-Base's `export/AGENTS.md` holds the current wording; keep the section under
+Base's `foundation/template/AGENTS.md` holds the current wording; keep the section under
 about 25 lines.
 
 Below it, show the commands for a real owner installation from a runnable

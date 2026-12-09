@@ -14,7 +14,6 @@ set -euo pipefail
 base_dir="$(cd "$(dirname "$0")" && pwd)"
 files=(
   export/AGENTS.md
-  export/AGENTS.consumer.md
   export/BASELINE.md
   export/CLAUDE.md
   export/CONTRACT.example.md
