@@ -3,6 +3,7 @@
 ## 0.2.220
 
 - `rer setup --answers FILE` (and `rer deploy --answers FILE`) reads a relative FILE from the folder you ran `rer` in, wherever that is: the checkout, a folder inside it, or the folder beside it with `--cwd`. Before, rer moved into the checkout first, so `--answers ../answers.json` was refused as leaving the checkout, `--cwd site --answers answers.json` looked inside `site`, and the resume command a failed setup printed repeated the same path and failed the same way. A file outside the checkout is read when it is your own private regular file (mode 0600, not a symlink), whether the path is relative or absolute; the resume command now carries the full path.
+- `rer signin --mail` prints its repeat command the way `rer deploy` does: its `--env-file` paths are quoted (a path with spaces works as printed) and `--cwd` is kept.
 
 ## 0.2.219
 
