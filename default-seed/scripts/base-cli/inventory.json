@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.219-dev.g314f9506",
+  "cliVersion": "0.2.219-dev.g2479065a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1571,7 +1571,7 @@
     },
     "cli/setup-attempt.mjs": {
       "source": "cli/setup-attempt.mjs",
-      "sha256": "54cbde55b11d719c1f2a78109435e1c1039affcd9fc2d95ba7c8595d30439d62"
+      "sha256": "984530b8813fbc29af7caa8bd0c2dd5f158b94d65e280930fb0648feb9fe983b"
     },
     "cli/setup-business-prefill.mjs": {
       "source": "cli/setup-business-prefill.mjs",
@@ -1599,7 +1599,7 @@
     },
     "cli/signin-mail.mjs": {
       "source": "cli/signin-mail.mjs",
-      "sha256": "62f65fd45b9461c08e910c90ba8428c3fd518854032958cb1ed15f318fc87ab2"
+      "sha256": "6e1832c12dccbf51a632d3c0a56962e330f9fa23fbdaeb19f4753eafe421ee17"
     },
     "cli/signin.mjs": {
       "source": "cli/signin.mjs",

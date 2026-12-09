@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.220
+
+- The resume command a failed `rer setup` prints now works as printed. It repeated `--answers` as typed, but rer reads a relative answers path from the checkout, so a relative path to a file outside the checkout (`--answers ../answers.json`) was refused again every time it was run. The command now carries the answers file's absolute path, quoted when it holds spaces, and runs from any folder. `rer signin --mail` now prints its repeat command the way `rer deploy` does: its `--env-file` paths are quoted and `--cwd` is kept.
+
 ## 0.2.219
 
 - `rer deploy` run through the package's own dispatcher (`node <rer>/bin/rer.mjs deploy --cwd <seed>`) now gives a seed pinned to an older rer package the same deploy-kit fixes the `rer` launcher gives it: D1 batching for a compatible kit and, for pins 0.2.199-0.2.217, the Business-bound installer key. In 0.2.218 only the launcher (`rer`, `global/rer.mjs`) did, so a manager who ran the dispatcher deployed through the pin's own kit and was still refused `installer-manager-mismatch` after a re-Connect, with nothing written. A seed's own pinned entry (`node <seed>/node_modules/@runeditrun/rer/bin/rer.mjs`) is that older package and gets no fixes: deploy such a seed with `rer deploy`.

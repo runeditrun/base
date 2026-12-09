@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { rerInvocation, shared } from './shared.mjs';
 import { shellQuote } from './node-runtime-cache.mjs';
 
@@ -37,7 +37,7 @@ export async function retainSetupFailure(failure, { stage, store, root, capture,
  const lines = redact([
   `Setup stopped at stage ${stage}: ${cause}`,
   kept ? `This attempt's output: ${checkoutPath(root, path)} (each setup attempt keeps its own setup-*.log there).` : 'This attempt\'s output could not be written to its private log.',
-  `Once the cause is fixed, resume with the same answers (setup repeats safely and keeps what finished): ${resumeCommand(argv)}`,
+  `Once the cause is fixed, resume with the same answers (setup repeats safely and keeps what finished): ${resumeCommand(argv, root)}`,
  ].join('\n'));
  failure.message += `\n${lines}`;
  if (failure.humanMessage) failure.humanMessage += `\n${lines}`;
@@ -45,9 +45,13 @@ export async function retainSetupFailure(failure, { stage, store, root, capture,
  return failure;
 }
 
-// The same arguments from the same folder: rer resolves --cwd and relative
-// file options from there, and its own invocation is relative to it.
-function resumeCommand(argv) {
+// The same arguments from the same folder: rer resolves --cwd from there, and its
+// own invocation is relative to it. A relative --answers is read from the checkout,
+// not the folder, so it is printed as the absolute path it names: a path outside the
+// checkout is refused as written, and the command then works from any folder.
+function resumeCommand(argv, root) {
  const word = value => /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : shellQuote(value);
- return `cd ${word(process.cwd())} && ${rerInvocation()} ${argv.map(word).join(' ')}`;
+ const args = [...argv], answers = args.indexOf('--answers');
+ if (answers >= 0 && args[answers + 1] !== undefined) args[answers + 1] = resolve(root, args[answers + 1]);
+ return `cd ${word(process.cwd())} && ${rerInvocation()} ${args.map(word).join(' ')}`;
 }

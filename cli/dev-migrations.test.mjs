@@ -105,7 +105,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  // A failed setup names its stage and cause, keeps its own log and gives the exact command that resumes it.
  assert.match(refusedMail,/\nSetup stopped at stage answers: [^\n]*MAIL_PROVIDER/);
  assert.match(refusedMail,/This attempt's output: \.seed\/installer\/setup-\S+\.log/);
- assert.match(refusedMail,/resume with the same answers[^\n]*: cd [^\n]+? && [^\n]*rer\.mjs['"]? setup --answers hosted-mail-answers\.json --owner-email migration-owner@example\.test --non-interactive --json$/m);
+ assert.match(refusedMail,/resume with the same answers[^\n]*: cd [^\n]+? && [^\n]*rer\.mjs['"]? setup --answers '?\/[^\n]*\/hosted-mail-answers\.json'? --owner-email migration-owner@example\.test --non-interactive --json$/m);
  const setupLogs=async()=>(await readdir(join(f.root,'.seed/installer'))).filter(name=>/^setup-.*\.log$/.test(name)).sort();
  const [refusedLog]=await setupLogs();
  assert.match(await readFile(join(f.root,'.seed/installer',refusedLog),'utf8'),/MAIL_PROVIDER[^]*Setup stopped at stage answers/);
