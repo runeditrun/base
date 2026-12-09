@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.213
+
+- A name-collision refusal (`resource-name-collision`, `unrecorded-resource`) no longer tells anyone to remove or delete the resource. When the environment's standard deploy record (`.rer/deploy/<environment>.json`) shows rer creating it, rer says it is yours, that the tool's deploy hook did not find that record, and not to remove it: point the hook at the record or update the tool. When no record shows it, rer says it may belong to another checkout, person or tool, changes nothing and stops. A replaced-resource refusal and a demo refusal also stop advising removal.
+- The refusals for a companion page Worker named `<name>:undefined` as the resource. They now name `worker:<name>`.
+
 ## 0.2.212
 
 - `rer deploy` has one route, the trusted one, under a Business grant (`rer business run`, managed hosting) or not. The isolated route is removed: its Docker build, control folder (`RER_DEPLOY_CONTROL`), expected deploy (`--expect-release`, `--anchors`, `--anchors-environment`, `RER_DEPLOY_EXPECTED`) and its refusals and printed next steps. `RER_DEPLOY_TRUST=operator-trusted` is still accepted and ignored, so today's command lines keep working, and `RER_DEPLOY_CONTROL` and `RER_DEPLOY_EXPECTED` are ignored. The launcher sets `RER_DEPLOY_TRUST=operator-trusted` and clears the other two before handing a deploy to a checkout pinned to an older rer, so that pin takes the trusted route too. Owner migration ledgers, the companion public Worker and page Worker removal are unchanged on this route.
