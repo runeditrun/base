@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.217
+
+- The owner key pages (`/auth/owner-key`, `/auth/owner-key/signin`) keep the Origin header on their form posts. In 0.2.216 a browser posted `Origin: null` from them and every press of "Make an owner key" or "Sign in" was refused `invalid_origin`; only JSON callers worked.
+
 ## 0.2.216
 
 - An app's owner can sign in without mail and without anyone running `rer signin`: signed in once, the owner makes an owner key at `/auth/owner-key` (shown once, kept in a password manager), and later pastes it under "Sign in with your owner key" on the sign-in page. The key mints the same one-time grant `rer signin` writes, so it needs no new table in any seed that takes `rer signin` links; a new key ends the old one, and it works only while its operator is an active owner. Base's own auth serves it; a seed with its own auth mounts `createOwnerKeyHandler` from `@runeditrun/rer/modules/operator-auth`.
