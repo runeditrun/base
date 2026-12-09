@@ -12,12 +12,26 @@ const sources = {
 };
 export const patchedDeployKitFiles = Object.keys(sources);
 
+// rer 0.2.199 through 0.2.217 shipped modules/deploy-kit/installer-authority.mjs and installer-key.mjs unchanged.
+// They name the installer key by the deploying executor, so the same Business is refused its own update after a
+// re-Connect. This launcher's installer-key.mjs (bound to the Business, adopting those records) replaces the pinned
+// one and brings its own authority module. The digest is sha256 over the two files' bytes, authority first.
+const executorBound = ['modules/deploy-kit/installer-authority.mjs', 'modules/deploy-kit/installer-key.mjs'];
+const executorBoundDigest = 'eba74b8e609ab0365b9a1903ede4109624f75cc48e455879640120f20320b925';
+export const installerKeyFiles = ['modules/deploy-kit/installer-key.mjs'];
+
+const regular = (directory, path) => {
+ const file = join(directory, path), stat = lstatSync(file);
+ return stat.isFile() && stat.size <= 64 * 1024 && realpathSync(file) === file ? readFileSync(file) : undefined;
+};
 export function compatibleDeployKit(directory) {
+ try { return Object.entries(sources).every(([path, digest]) => createHash('sha256').update(regular(directory, path)).digest('hex') === digest); }
+ catch { return false; }
+}
+export function executorBoundInstallerKit(directory) {
  try {
-  return Object.entries(sources).every(([path, digest]) => {
-   const file = join(directory, path), stat = lstatSync(file);
-   return stat.isFile() && stat.size <= 64 * 1024 && realpathSync(file) === file &&
-    createHash('sha256').update(readFileSync(file)).digest('hex') === digest;
-  });
+  const hash = createHash('sha256');
+  for (const path of executorBound) hash.update(regular(directory, path));
+  return hash.digest('hex') === executorBoundDigest;
  } catch { return false; }
 }

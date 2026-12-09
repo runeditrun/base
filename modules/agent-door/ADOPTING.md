@@ -1587,8 +1587,11 @@ Business-granted deploy checks the pairing, active installation and manager's ac
 publishes the public ring. The manager reads `installerKey.{job,kid,keyFile}` from the private
 `.rer/deploy/<environment>.json` in its deployment control directory. Resolve the filename beside
 that state file and pass the absolute path to `rer agent-grant issue --key`. The live version and
-`receipt.config.vars.RER_AGENT_INSTALLER_KEYS` identify the public key. Updates reuse the same
-private file. A missing file or another manager's authority holds the update.
+`receipt.config.vars.RER_AGENT_INSTALLER_KEYS` identify the public key. The key belongs to the
+Business (`installerKey.business`), not to the computer or executor that deployed it: updates from
+that control directory reuse the same private file under whichever executor of the same Business
+now holds its approved grant, including after a re-Connect. A missing or changed key, a key the
+Worker does not serve, or another Business's authority holds the update.
 
 Wire it by passing `installer` to `createAgentDoor`:
 
