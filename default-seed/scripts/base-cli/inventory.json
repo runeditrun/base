@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.212-dev.gc8f5a5b5",
+  "cliVersion": "0.2.212-dev.gef793027",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -455,7 +455,7 @@
     },
     "cli/README.md": {
       "source": "cli/README.md",
-      "sha256": "d684253538c6da5f80735fa50c6b1512e95a83795f0c1f416e7c322f95dcd597"
+      "sha256": "49ad62feabee32f7a35082afb70972d5f6b6365c0428f9603627687e1bb6b05e"
     },
     "cli/adapter.mjs": {
       "source": "cli/adapter.mjs",
