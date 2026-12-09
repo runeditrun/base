@@ -37,7 +37,9 @@ export async function installerAuthority({target, plan, live, state, signal}) {
     assert(stopped === false && grants.some(grant => grant.id === process.env.RER_BUSINESS_GRANT
       && grant.state === 'approved' && grant.executor_id === manager.executorId && grant.account_id === target.accountId
       && grant.permissions.includes('workers:write')), 'installer-manager-unavailable');
-    return {issuer, business:manager.businessId, executor:manager.executorId, installationId, origin,
+    // The authority names the Business, not the computer: the executor is checked above (it must hold this
+    // Business's approved grant) but a re-Connect or a new computer for the same Business keeps the same key.
+    return {issuer, business:manager.businessId, installationId, origin,
       account:target.accountId, project:target.project, worker:target.worker, environment:target.environment, job:plan.installerJob};
   } catch {
     throw new Error('installer-manager-authority-unavailable');

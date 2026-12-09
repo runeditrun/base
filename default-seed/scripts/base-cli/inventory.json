@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.217-dev.g4fa7ff6f",
+  "cliVersion": "0.2.217-dev.geebcaaf5",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3379,11 +3379,11 @@
     },
     "modules/deploy-kit/installer-authority.mjs": {
       "source": "modules/deploy-kit/installer-authority.mjs",
-      "sha256": "ed15f03a0e55c9a8457df7c32689c2a40b70a70006a9fe414f0f116dd52ab63e"
+      "sha256": "a1eaf73fbb678566a0c3511441da8f338f419701d0dde5f7cd43be462e132b62"
     },
     "modules/deploy-kit/installer-key.mjs": {
       "source": "modules/deploy-kit/installer-key.mjs",
-      "sha256": "d366a1109561502959564afb145325c64b027f9fe88427b0012bfc23d8f2ee9d"
+      "sha256": "fadc19f188817e47c34d73a73f77247ae5acffcbfd3bd06755644a12f22b842f"
     },
     "modules/deploy-kit/jsonc.mjs": {
       "source": "modules/deploy-kit/jsonc.mjs",
