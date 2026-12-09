@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.221
+
+- A `rer setup` that fails after it saved the company's details no longer leaves them uncommitted. Setup writes the company's name, time zone and website into tracked files (`src/branding.json`) and commits them when it succeeds, so `rer deploy` publishes them. When setup stopped part-way (Spool's refused a hosted `MAIL_PROVIDER=rer` answer), the files stayed changed; the retry then counted them as already changed before setup, did not commit them, and the first deploy stopped on "tracked files have changes that are not committed". Setup now puts back the tracked files it wrote itself when it fails, and the retry commits them. A file that was already changed before setup is never touched.
+
 ## 0.2.220
 
 - `rer setup --answers FILE` (and `rer deploy --answers FILE`) reads a relative FILE from the folder you ran `rer` in, wherever that is: the checkout, a folder inside it, or the folder beside it with `--cwd`. Before, rer moved into the checkout first, so `--answers ../answers.json` was refused as leaving the checkout, `--cwd site --answers answers.json` looked inside `site`, and the resume command a failed setup printed repeated the same path and failed the same way. A file outside the checkout is read when it is your own private regular file (mode 0600, not a symlink), whether the path is relative or absolute; the resume command now carries the full path.

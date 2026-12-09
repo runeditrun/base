@@ -17,7 +17,7 @@ import { helperPorts } from './helper-port.mjs';
 import { localCliSessionProof, localSettingKeys } from './settings.mjs';
 import { rememberSetupAnswers } from './setup-answers.mjs';
 import { trackedChanges } from './deploy-source.mjs';
-import { commitSetupWrites, setupCommitLine } from './setup-commit.mjs';
+import { commitSetupWrites, discardSetupWrites, setupCommitLine } from './setup-commit.mjs';
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
@@ -52,7 +52,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
- let termination, operation, store, temporary, proxy, answerInput, migrationFailure, selected, failed = false, installingFrozen = false;
+ let termination, operation, store, temporary, proxy, answerInput, migrationFailure, selected, untouched, failed = false, installingFrozen = false;
  // Nested public commands stream into their caller's capture and keep their
  // own log separate, including the browser install/setup/preview journey.
  const capture = ['.seed', 'installer', ...(process.env.RER_LOCAL_OPERATION || process.env.RER_ONBOARDING_PROCESS_OWNER ? [`commands-${process.pid}`] : [])];
@@ -187,7 +187,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   const emailKey = localSettingKeys(project).email;
   const privateSettings = [...adapter.settings, '.rer/local/models.json', ...(project.privateInputs??[])];
   // The tracked files already changed before setup, so setup commits only its own writes.
-  const untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
+  untouched = options.verb === 'setup' ? trackedChanges(project.root) : undefined;
   // The company's details go into the tracked files the app reads before it builds.
   stage('company');
   if (options.verb === 'setup' && project.company) project.company.summary = await (await import('./company-setup.mjs')).applyCompany(project, input, store);
@@ -244,6 +244,8 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   return {};
  } catch (error) {
   failed = true;
+  // A setup that stops leaves nothing for deploy to refuse, and its retry commits what it writes again.
+  discardSetupWrites(project.root, untouched);
   const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store,project.root);
   if (answerInput) failure.message = store.redact(failure.message);
   if (attempt) {

@@ -26,6 +26,20 @@ export function commitSetupWrites(root, before) {
  }
 }
 
+// A setup that fails after writing those files would leave them uncommitted, and
+// its retry would then count them as already changed and not commit them, so a
+// deploy refused them. Put back what this attempt wrote; files that were already
+// changed before it are never touched.
+export function discardSetupWrites(root, before) {
+ if (!before || process.env.CI === 'true') return;
+ try {
+  const paths = (trackedChanges(root) ?? []).filter(path => !before.includes(path));
+  if (!paths.length) return;
+  const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('git', ['checkout', '-q', 'HEAD', '--', ...paths], { cwd: top, stdio: ['ignore', 'pipe', 'pipe'] });
+ } catch {}
+}
+
 // The branch setup commits on: the current one when it is a local branch with
 // no upstream (the company's own), otherwise a new branch named company (or
 // company-2, ...) at the current commit, so a checked-out tag or an upstream
