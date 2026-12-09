@@ -133,6 +133,8 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/oidc/<id>/start`, `/auth/oidc/<id>/callback` | POST / GET | each provider's own routes (see [identity/oidc](identity/oidc/README.md)) |
 | `/auth/owner-signin?token=…` | GET/HEAD | 200 owner sign-in confirmation for a live `rer signin` link, or 400 invalid/used/expired; **no writes** |
 | `/auth/owner-signin` | POST | token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
+| `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes a new owner key (shown once, 201) and ends the earlier one; signed out, 303 to sign-in; see "The owner key" |
+| `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
 | `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 409 `email_in_use` |
 | `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
 
@@ -552,6 +554,34 @@ provider bindings. An address another operator holds is refused with
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field
 that saves through it. Native accounts do not mount this route.
+
+## The owner key (sign-in without mail or rer)
+
+The owner's own durable way in, for an app with mail off, a new device, or an
+expired session: the signed-in owner opens `/auth/owner-key` and presses "Make an
+owner key". The page shows a 160-bit key once (eight groups of four Crockford
+base32 characters) to keep in a password manager. Later, the sign-in page's
+"Sign in with your owner key" (`/auth/owner-key/signin`) takes it; case, spaces
+and dashes do not matter. Making a new key ends the earlier one.
+
+The key never opens a session itself. It mints the one-time grant `rer signin`
+writes and completes it through `/auth/owner-signin`, so the session, its audit
+record (`owner:signin-link`) and its fresh step-up proof are exactly those of a
+`rer signin` link. Only the key's SHA-256 is stored, as a row of
+`oa_owner_signins` whose id starts with `owner-key:` and whose expiry is ten years
+away: every owner-signin consumer accepts only grants within 15 minutes and hashes
+under its own domain, so a key row is never usable as a link, and no seed needs a
+new table. The key admits only while its operator is an active owner in
+`oa_operators` (it sleeps while the owner is demoted or deactivated). The table
+is transient in archives: after a move the owner makes a new key.
+
+Base's composition serves both routes and puts the link on the sign-in page. A
+seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn})`
+ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
+id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
+seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
+confirmation page). The seed links its sign-in page to `/auth/owner-key/signin`
+and its settings to `/auth/owner-key`.
 
 ## Local dev identity and the key gate
 

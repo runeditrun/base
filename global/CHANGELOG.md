@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.216
+
+- An app's owner can sign in without mail and without anyone running `rer signin`: signed in once, the owner makes an owner key at `/auth/owner-key` (shown once, kept in a password manager), and later pastes it under "Sign in with your owner key" on the sign-in page. The key mints the same one-time grant `rer signin` writes, so it needs no new table in any seed that takes `rer signin` links; a new key ends the old one, and it works only while its operator is an active owner. Base's own auth serves it; a seed with its own auth mounts `createOwnerKeyHandler` from `@runeditrun/rer/modules/operator-auth`.
+
 ## 0.2.215
 
 - `rer deploy` now says, when it starts deploying, that a deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log. If it is cut, the same command run again resumes from what is recorded.

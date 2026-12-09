@@ -10,6 +10,7 @@ import { securityHeaders, requireLoopback } from './http.mjs';
 import { safeReturnTo } from './policy.mjs';
 import { readInput, readParameters } from './input.mjs';
 import { OWNER_SIGNIN_PATH } from './owner-signin-grant.mjs';
+import { OWNER_KEY_PATH, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs';
 import { MAIL_PROOF_PATH } from './mail-proof.mjs';
 import { mailProofRoute } from './mail-proof-route.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
@@ -41,6 +42,7 @@ export function createAuthHandler(auth) {
         const value = await auth.oneClick.enter(request, readParameters(url.searchParams));
         return seeOther(value.returnTo, value.cookie);
       }
+      if (path === OWNER_KEY_PATH || path === OWNER_KEY_SIGNIN_PATH) return auth.ownerKey ? await auth.ownerKey(request) : json({ error: 'not_found' }, 404);
       if (path.startsWith('/auth/oidc/')) return json({ error: 'not_found' }, 404);
       if (path === '/auth/review-session') requireLoopback(request);
       if (path === '/auth/confirm' && ['GET', 'HEAD'].includes(request.method)) {

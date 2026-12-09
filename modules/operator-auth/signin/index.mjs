@@ -6,6 +6,7 @@ import { escapeHtml } from '../http.mjs';
 import { normalizeEmail, safeReturnTo } from '../policy.mjs';
 import { pageResponse, signInWording } from '../page.mjs';
 import { oneClickPage } from './one-click.mjs';
+import { OWNER_KEY_SIGNIN_PATH } from '../owner-key.mjs';
 
 const NOTICES = {
   sent: ['status', 'If this address can sign in here, a sign-in link is on its way. Open it on this device and press Confirm.'],
@@ -76,6 +77,7 @@ export function createSignInHandler(auth, { setup, links, note, defaultReturnTo 
     for (const link of (await links?.(request)) ?? []) {
       if (typeof link?.href === 'string' && /^\/(?!\/)[^\s\\]*$/.test(link.href) && typeof link.label === 'string') parts.push(`<p class="secondary-link"><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`);
     }
+    if (auth.ownerKey) parts.push(`<p class="secondary-link"><a href="${OWNER_KEY_SIGNIN_PATH}">Sign in with your owner key</a></p>`);
     const firstOwner = await setup?.(request);
     if (firstOwner) {
       parts.push(`<h2>Set up the first owner</h2><p>${escapeHtml(firstOwner.instructions ?? 'Use the setup token from your deployment.')}</p><form method="post" action="/auth/bootstrap">${hidden(returnTo)}<label for="setup-name">Your name</label><input id="setup-name" name="displayName" autocomplete="name" required maxlength="120"><label for="setup-token">Setup token</label><input id="setup-token" name="token" type="password" autocomplete="off" required><button type="submit">Create owner and sign in</button></form>`);

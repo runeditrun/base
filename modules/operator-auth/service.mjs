@@ -12,7 +12,7 @@ import { AuthError, deny } from './errors.mjs';
 import { configure } from './config.mjs';
 import { constantEqual } from './crypto.mjs';
 import { normalizeEmail } from './policy.mjs';
-import { requirePost, requireLoopback, readCookie, sessionCookie } from './http.mjs';
+import { requirePost, requireLoopback, readCookie, sessionCookie, securityHeaders } from './http.mjs';
 import { AuthStore } from './accounts/store.mjs';
 import { administration, displayName } from './accounts/admin.mjs';
 import { emailAllowed, isActiveOperator, defaultRolePolicy } from './accounts/roles.mjs';
@@ -20,6 +20,7 @@ import { oaSessions, createOaAccounts } from './accounts/oa.mjs';
 import { createAdmission, legacyAdmission } from './identity/admission.mjs';
 import { createOidcProviders } from './identity/oidc/index.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
+import { createOwnerKeyHandler } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
 import { displayNameChange } from './accounts/display-name.mjs';
 import { isLocalCli } from './local-cli.mjs';
@@ -93,6 +94,14 @@ export function createOperatorAuth(options) {
   const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
   const external = legacyAdmission({ admission, config });
+  const owners = ownerSignIn({ config, store, clock, sessions, limit });
+  // The owner key mints the same one-time grant and completes it here in one step.
+  const ownerKey = createOwnerKeyHandler({ db, config, clock,
+    async owner(request) { const actor = await authenticate(request); return actor?.operator.role === 'owner' && actor.operator.status === 'active' ? actor.operator.id : null; },
+    async signIn(request, token) {
+      const value = await owners.confirmOwnerSignIn(request, { token });
+      return new Response(null, { status: 303, headers: { ...securityHeaders(), 'Set-Cookie': value.cookie, Location: value.returnTo } });
+    } });
   return Object.freeze({
     ...admin,
     ownerMailProof: ownerMailProof({ config, store, clock, mailSender: options.mailProofSender ?? mailSender, deployment: options.mailProofDeployment }),
@@ -102,7 +111,8 @@ export function createOperatorAuth(options) {
     ...(options.scheduledPolicies ? { scheduledPolicies: scheduledPolicies({ definitions: options.scheduledPolicies, store, config, clock, authenticate, requireFreshProof, rolePolicy }) } : {}),
     ...providerControl({ store, accounts, authenticate, config, clock }),
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
-    ...ownerSignIn({ config, store, clock, sessions, limit }),
+    ...owners,
+    ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),
     presentation: config.branding,

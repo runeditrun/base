@@ -200,6 +200,27 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  // The next link names the corrected owner.
  assert.equal((await h.signin()).owner, 'owner-real@example.com');
 
+ // The owner's own way back without mail or rer: an owner key, made once in the app and shown once.
+ const owned = cookie.split(';')[0];
+ assert.equal((await h.app.call('/auth/owner-key')).status, 303, 'signed out, the key page sends you to sign in');
+ assert.equal((await h.app.call('/auth/owner-key', { method: 'POST', input: {} })).status, 403);
+ const made = await h.app.call('/auth/owner-key', { method: 'POST', input: {}, cookie: owned });
+ assert.equal(made.status, 201);
+ const { key } = await made.json();
+ assert.match(key, /^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+ const stored = await h.db.prepare('SELECT * FROM oa_owner_signins').all();
+ assert.equal(JSON.stringify(stored.results).includes(key.replaceAll('-', '')), false, 'only a digest is stored');
+ const withKey = value => h.app.call('/auth/owner-key/signin', { method: 'POST', input: { key: value } });
+ const keyed = await withKey(` ${key.toLowerCase().replaceAll('-', ' ')} `);
+ assert.equal(keyed.status, 303, 'case, spaces and dashes do not matter');
+ const keyedSession = await (await h.app.call('/auth/session', { cookie: keyed.headers.get('set-cookie').split(';')[0] })).json();
+ assert.equal(keyedSession.operator.email, 'owner-real@example.com');
+ assert.equal((await withKey(key)).status, 303, 'the key works again: it is not used up');
+ assert.equal((await withKey('0000-0000-0000-0000-0000-0000-0000-0000')).status, 400);
+ const remade = await h.app.call('/auth/owner-key', { method: 'POST', input: {}, cookie: owned });
+ assert.equal((await withKey(key)).status, 400, 'a new key ends the old one');
+ assert.equal((await withKey((await remade.json()).key)).status, 303);
+
  // --mail asks the deployed tool itself, at its recorded address and through its own door, for OWNER_EMAIL's sign-in
  // mail, with no Cloudflare credentials. The tool here is Base operator-auth (a mail limit of one) at that address.
  const origin = JSON.parse(await readFile(join(h.root, '.rer/deploy/production.json'), 'utf8')).receipt.origin;
