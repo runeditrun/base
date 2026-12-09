@@ -109,7 +109,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   });
   const fileHelp=omitMail&&!Object.keys(shape).length?'Keep the other answers in the owner-only JSON file (chmod 600 FILE)':`Write ${JSON.stringify(shape)} to an owner-only JSON file (chmod 600 FILE)`;
   const flags=`--owner-email EMAIL sets ${names.email}${hasOwnerName?` and --owner-name NAME sets ${names.name}`:''} without a file`;
-  throw missing(`Headless setup needs these answers: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ${rerInvocation()} setup --answers FILE --non-interactive, where FILE is an absolute path anywhere or a path relative to the checkout. ${flags}. Use manifest field names inside the JSON, never an environment-file wrapper.`);
+  throw missing(`Headless setup needs these answers: ${details.join(', ')}.${mailHelp} ${fileHelp}, then run ${rerInvocation()} setup --answers FILE --non-interactive, where FILE is an absolute path anywhere or a path relative to the folder you run rer from. ${flags}. Use manifest field names inside the JSON, never an environment-file wrapper.`);
  }
  if(!mailbox(answers[names.email]))throw invalid('Provide a valid plain owner mailbox.');
  answers[names.email]=answers[names.email].toLowerCase();

@@ -31,7 +31,7 @@ const projectRoot = directory => { try { return statSync(join(directory, 'OPERAT
 // around the working directory (else this package's own) receives it
 // unchanged, as an absolute path, and refuses it with its own message.
 export function locate(argv) {
- const flag = cwdFlag(argv.slice(1)), args = [...argv];
+ const flag = cwdFlag(argv.slice(1)), args = answersFromHere(argv);
  if (flag?.value !== undefined) {
   // A value the dispatcher's parser rejects (empty, or another flag) reaches it as given.
   const usable = flag.value.trim() && !flag.value.startsWith('--'), named = resolve(process.cwd(), flag.value), root = usable ? projectRoot(named) : undefined;
@@ -42,6 +42,19 @@ export function locate(argv) {
  }
  const root = around(process.cwd());
  return { root, args, ...(root ? descriptorProfile(join(root, 'OPERATIONS.json')) : { profile: 'none' }) };
+}
+
+// rer moves into the project before it reads --answers, so a relative path would
+// then mean "from the project root", not from where the person typed it (a folder
+// inside the checkout, or the folder beside it with --cwd). Say it in full before.
+function answersFromHere(argv) {
+ const args = [...argv];
+ if (!['setup', 'deploy'].includes(args[0])) return args;
+ for (let i = 1; i < args.length - 1; i++) {
+  if (args[i] === '--') break;
+  if (args[i] === '--answers') { if (args[i + 1] && !args[i + 1].startsWith('--')) args[i + 1] = resolve(process.cwd(), args[i + 1]); break; }
+ }
+ return args;
 }
 
 // The nearest project root at or above a directory.

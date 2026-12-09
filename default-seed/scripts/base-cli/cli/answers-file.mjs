@@ -9,24 +9,21 @@ const shell = value => /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replac
 const within = (checkout, path) => { const rel = relative(checkout, path); return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)); };
 
 // The answers file's text, and its checkout-relative path when it sits in the
-// checkout (a build must hide it then). A file outside the checkout is read
-// only when it is the caller's own private regular file, opened without
-// following a link.
+// checkout (a build must hide it then). A relative path is read from the
+// checkout root, which is the folder rer runs from (the launcher resolves a
+// relative path against the folder the person typed it in before it moves
+// there). A file outside the checkout, however it is named, is read only when
+// it is the caller's own private regular file, opened without following a link.
 export async function readAnswersFile(root, given) {
  const checkout = await realpath(root);
- if (typeof given === 'string' && isAbsolute(given)) {
-  const folder = await realpath(dirname(given)).catch(() => resolve(dirname(given)));
-  const file = join(folder, basename(given));
+ if (typeof given === 'string') {
+  const named = resolve(checkout, given);
+  const folder = await realpath(dirname(named)).catch(() => resolve(dirname(named)));
+  const file = join(folder, basename(named));
   if (!within(checkout, file)) return { text: await readPrivate(given, file) };
   given = relative(checkout, file);
  }
- let path;
- try { path = await contained(root, given, { privateFile: true }); }
- catch (error) {
-  if (!error.outsideCheckout) throw error;
-  const absolute = resolve(checkout, String(given));
-  throw refuse(`Answers file ${JSON.stringify(given)} leaves the checkout; a relative --answers path is read from the checkout ${checkout}. For a file outside it, pass its absolute path: --answers ${shell(absolute)}. ${answersRule}.`);
- }
+ const path = await contained(root, given, { privateFile: true });
  return { text: await readPrivate(given, path), inside: relative(checkout, path) };
 }
 

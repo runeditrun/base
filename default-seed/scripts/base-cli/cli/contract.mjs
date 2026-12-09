@@ -4,7 +4,7 @@ export const pins = Object.freeze({ node: '22.20.0', pnpm: '10.12.4' });
 // RER_SERVER_IDLE_SECONDS or --idle-timeout). describe reports them.
 export const serverDefaults = Object.freeze({ serverLimit: 10, idleSeconds: 43200 });
 // The file rule shared by setup and deploy.
-export const answersRule = 'FILE is a path relative to the checkout, or an absolute path anywhere (a private file need not live in the checkout); either way a regular file you own with mode 0600 (chmod 600 FILE), not a symlink';
+export const answersRule = 'FILE is an absolute path anywhere, or a path relative to the folder you run rer from (a private file need not live in the checkout); either way a regular file you own with mode 0600 (chmod 600 FILE), not a symlink';
 export const commonFlags = ['--help', '--cwd', '--non-interactive', '--json'];
 const definitions = {
  install: [[], 'Frozen dependency installation; no setup or global tool changes.'],

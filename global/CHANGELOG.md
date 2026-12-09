@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.220
+
+- `rer setup --answers FILE` (and `rer deploy --answers FILE`) reads a relative FILE from the folder you ran `rer` in, wherever that is: the checkout, a folder inside it, or the folder beside it with `--cwd`. Before, rer moved into the checkout first, so `--answers ../answers.json` was refused as leaving the checkout, `--cwd site --answers answers.json` looked inside `site`, and the resume command a failed setup printed repeated the same path and failed the same way. A file outside the checkout is read when it is your own private regular file (mode 0600, not a symlink), whether the path is relative or absolute; the resume command now carries the full path.
+
 ## 0.2.219
 
 - `rer deploy` run through the package's own dispatcher (`node <rer>/bin/rer.mjs deploy --cwd <seed>`) now gives a seed pinned to an older rer package the same deploy-kit fixes the `rer` launcher gives it: D1 batching for a compatible kit and, for pins 0.2.199-0.2.217, the Business-bound installer key. In 0.2.218 only the launcher (`rer`, `global/rer.mjs`) did, so a manager who ran the dispatcher deployed through the pin's own kit and was still refused `installer-manager-mismatch` after a re-Connect, with nothing written. A seed's own pinned entry (`node <seed>/node_modules/@runeditrun/rer/bin/rer.mjs`) is that older package and gets no fixes: deploy such a seed with `rer deploy`.

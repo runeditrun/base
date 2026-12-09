@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.219-dev.g314f9506",
+  "cliVersion": "0.2.219-dev.gf4b373d1",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -539,7 +539,7 @@
     },
     "cli/answers-file.mjs": {
       "source": "cli/answers-file.mjs",
-      "sha256": "adaab879eb9f37bbbff3a8765510a1b9ec7759d5165a1ecf334cc074ca812b71"
+      "sha256": "c52a457bb7221023b00e6ad515c60f384e237ef5570e63ac986d56c7eeafd1e2"
     },
     "cli/app-address.mjs": {
       "source": "cli/app-address.mjs",
@@ -915,7 +915,7 @@
     },
     "cli/contract.mjs": {
       "source": "cli/contract.mjs",
-      "sha256": "e065cbdef27ce9af666ba54289848b48cc60beab51db765b2f77c95c1b95b995"
+      "sha256": "9bdde011b0add738b65fbab2385509a5754df68ed007f59d324f017e6ff8dcc2"
     },
     "cli/delivery-declarations.mjs": {
       "source": "cli/delivery-declarations.mjs",
@@ -1583,7 +1583,7 @@
     },
     "cli/setup-input.mjs": {
       "source": "cli/setup-input.mjs",
-      "sha256": "3c3f3ee1fcf730b011c226331659a471e2ac01fb55dc2f6688e98e1dac7283ef"
+      "sha256": "ca8d454f60359f3d5b68878b4a29e888aceb1d27b019a7c23a31c499658738f2"
     },
     "cli/setup-migration-failure.mjs": {
       "source": "cli/setup-migration-failure.mjs",
