@@ -1,5 +1,5 @@
 import { provisionInstallerKey } from './installer-key.mjs';
-import { recordChangedDoor, readImportDoor } from './import-door-receipt.mjs';
+import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
 import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
@@ -350,19 +350,24 @@ const plainBound = (version, vars) => Object.entries(vars).every(([name, text]) 
   return rows?.length === 1 && rows[0].type === 'plain_text' && rows[0].text === text;
 });
 export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor, vars}, renewedClaim = false) {
-  // A native uploader's receipt (a seed's own deploy hook) records no config: its hook binds the pairing from its inputs.
-  if (vars && state.receipt.config) {
-    state.receipt.config.vars = {...state.receipt.config.vars, ...vars};
-    state.receipt.configSha256 = hash(state.receipt.config);
+  // A native uploader's receipt (a seed's own deploy hook, native-upload.mjs) records no config: its hook binds every
+  // setting from its inputs at each deploy, so there is no recorded variable to move. What such a receipt can prove is
+  // still checked: the change's Worker version (settlePendingSecret), the import door on that version (below), and
+  // /health answering the receipt's source, fingerprint and that version (ownerSecret).
+  const config = state.receipt.config;
+  if (vars && config) {
+    config.vars = {...config.vars, ...vars};
+    state.receipt.configSha256 = hash(config);
   }
   if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !Object.hasOwn(vars, name));
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
     const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
     assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
-    recordChangedDoor(state.receipt, current, expected);
+    if (config) recordChangedDoor(state.receipt, current, expected);
+    else verifyImportDoor(current, expected);
   }
-  if (!vars) recordSwitchedSettings(state.receipt, bindings, present);
+  if (!vars && config) recordSwitchedSettings(state.receipt, bindings, present);
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);
