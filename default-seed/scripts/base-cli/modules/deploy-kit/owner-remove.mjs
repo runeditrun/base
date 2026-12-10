@@ -1,6 +1,6 @@
 import { pause } from './cancellation.mjs';
 import { checkBucket, requireBucketIdentity, removeOwnedBucket } from './r2-remove.mjs';
-import { rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import { assert, hexId } from './validation.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
 import { deleteWorker, stillShown } from './teardown.mjs';
@@ -74,7 +74,12 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
           const rows = expected.length ? await resourceKinds[kind].list(api) : [];
           for (const name of expected) if (findResource(rows, kind, name)) throw refuse('unrecorded-resource', kind, name);
         }
-        throw new Error('nothing-to-remove');
+        if (!await lstat(statePath).catch(error => { if (error.code === 'ENOENT') return false; throw error; })) throw new Error('nothing-to-remove');
+        // An earlier pass emptied this record and its read-back did not finish: this one finishes it.
+        for (const row of await api.list('/workers/durable_objects/namespaces')) if (row.script === target.worker) remaining.add(`durable-object:${row.class}`);
+        if (remaining.size) throw recordDeployFailure(new Error(`${remaining.size} resources remain (${[...remaining].join(', ')}).`), {code:'remove-incomplete',step:'remove'});
+        await rm(statePath, {force:true});
+        return {worker:target.worker, removed, remaining:[]};
       }
       // Preflight: provider reads only. Adopting a verified pending upload writes its ids to the record.
       let workerIdentity = null;

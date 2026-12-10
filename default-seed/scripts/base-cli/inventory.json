@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.228-dev.g4105bc3b",
+  "cliVersion": "0.2.229-dev.gfa23bfed",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1111,7 +1111,7 @@
     },
     "cli/deploy.mjs": {
       "source": "cli/deploy.mjs",
-      "sha256": "97e380a727b27d5932904b2a958c82d062e66dc1bbb9f85bfca42972291ef9ed"
+      "sha256": "dbbff2b9c8f1a8c3cc5b6e4dd417a4a697bcec1731f3cb8a4ce63ff24835cba0"
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
@@ -3375,7 +3375,7 @@
     },
     "modules/deploy-kit/installation-remove.mjs": {
       "source": "modules/deploy-kit/installation-remove.mjs",
-      "sha256": "8368b4d99be97c39b902608fc8049797c350a9159198f2b2c92bdc5442de7dc0"
+      "sha256": "065c1af3b834b01337a935be85cf27ba36f68c2811bd892230b95b920c661439"
     },
     "modules/deploy-kit/installer-authority.mjs": {
       "source": "modules/deploy-kit/installer-authority.mjs",
@@ -3447,7 +3447,7 @@
     },
     "modules/deploy-kit/owner-remove.mjs": {
       "source": "modules/deploy-kit/owner-remove.mjs",
-      "sha256": "8195da3f05a2ac56aecf039721f980aa4b66e656a171e55c2c9db0737abf6f6d"
+      "sha256": "df8ca9cacdcad2c42e0c22b178295979b8f835381cb6bee445de2f1ab07985ee"
     },
     "modules/deploy-kit/owner-schema.mjs": {
       "source": "modules/deploy-kit/owner-schema.mjs",
