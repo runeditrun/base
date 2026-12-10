@@ -19,7 +19,7 @@ import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { committedSource, uncommittedNotice } from './deploy-source.mjs';
 import { hookOrigin, waitForSource } from './deploy-hook.mjs';
-import { rememberHookState, hookState } from './deploy-hook-record.mjs';
+import { rememberHookState, hookState, ownRecordExists } from './deploy-hook-record.mjs';
 import { collisionNote } from './deploy-collision.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
@@ -221,8 +221,8 @@ async function deployScoped(context) {
   return linkResult;
  };
  try {
-  // The hook reads that record: settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
-  if (!options.dryRun && hookRecord) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
+  // The hook reads that record (the one it named, or rer's own): settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
+  if (!options.dryRun && (hookRecord || await ownRecordExists(root, environment))) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
   const result = await observeOwner({ paths: ['/auth/bootstrap', adapter.hooks?.owner?.path, setupManifest?.steps?.find(item => item.type === 'owner-claim')?.path].filter(Boolean), inspect, beforeClaim: link, addSecret, deployed: () => deployed, tokenKey: setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField, report: line => store.report(line) }, async claims => {
    observedClaims = claims;
    const saved = { ...process.env };

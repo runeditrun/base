@@ -1,7 +1,7 @@
 // A custom deploy hook that deploys with the kit under its own state file returns
 // that file as `state`. rer keeps a pointer to it beside its own records, so
 // `rer deploy --remove` finds and removes what the hook deployed.
-import { readFile, rm } from 'node:fs/promises';
+import { lstat, readFile, rm } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { contained } from './project.mjs';
 import { invalid } from './errors.mjs';
@@ -27,6 +27,13 @@ export async function hookState(root, environment) {
  try { ({ state } = JSON.parse(text)); } catch { throw invalid(`${pointer(environment)} is malformed. Restore it, or remove it to fall back to rer's own deployment record.`); }
  await contained(root, state, { optional: true });
  return state;
+}
+
+// Whether rer's own record for the environment exists. A hook that keeps the kit's record there without naming it (Lamp's
+// native upload) reads it, as every kit step after the hook does.
+export async function ownRecordExists(root, environment) {
+ try { await lstat(join(root, '.rer', 'deploy', `${environment}.json`)); return true; }
+ catch (error) { if (error.code === 'ENOENT') return false; throw error; }
 }
 
 export const forgetHookState = (root, environment) => rm(join(root, pointer(environment)), { force: true });

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.226",
+  "cliVersion": "0.2.226-dev.g6714cd5d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -983,7 +983,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "3f2cedea4880ebc23a59a5a0770db23b17ad85e74eed5fe29772c9e161631615"
+      "sha256": "f26f94c5d2ea045cb04a98857035df6a534c047c124bb69d8d6fc534dbb9454a"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1003,7 +1003,7 @@
     },
     "cli/deploy-hook-record.mjs": {
       "source": "cli/deploy-hook-record.mjs",
-      "sha256": "4bf8ced43d1a58e2202a18669e66c2a14362885b54b987293369754c58f417dd"
+      "sha256": "17848eac1c0417aabda519fb52f296d19d9ae71aebed96cc34f5e4e3f361b5c9"
     },
     "cli/deploy-hook-secrets.mjs": {
       "source": "cli/deploy-hook-secrets.mjs",
