@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.229
+
+- A `rer deploy --remove` whose deletes all went through but whose final read-back Cloudflare refused (its rate limit) now finishes when run again. rer had emptied the record by then, so every later run said "There are no recorded resources to remove", exited 1 and left the record file. It now checks the Worker and its Durable Objects are gone, drops the record and exits 0.
+
 ## 0.2.228
 
 - `rer deploy --remove --yes` leaves nothing of a Lamp running. It removed the app Worker and its database and left the public status-page Worker (`lamp-page-<env>`), so Cloudflare refused to delete the jobs queue that Worker still binds, and every re-run said "Removed nothing". rer now removes every Worker the environment's records hold: a seed's own uploader keeps each further Worker in `.rer/deploy/<env>.<label>.json` (Lamp: `<env>.page.json`), and those go first, before the queue and bucket they bind. Each is read back, and a run that stops part-way names what remains and finishes when run again, including a removal an older rer left stuck.
