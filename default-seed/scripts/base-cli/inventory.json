@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.228-dev.g58785bdf",
+  "cliVersion": "0.2.228-dev.g664e1945",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1115,7 +1115,7 @@
     },
     "cli/deployed-target.mjs": {
       "source": "cli/deployed-target.mjs",
-      "sha256": "95ca7d5483e9d47d56bf8aed5558b7825a5e894233ed0f226c9c9a4c54ecd8c7"
+      "sha256": "cf9990cfe762a5a0274bbcfa1044cbaaa2aa5c802a15b0d2d11316de3659dd0a"
     },
     "cli/deployment-record.mjs": {
       "source": "cli/deployment-record.mjs",
@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "84ce2e07be6242ac3f4586ae36e6818fd615a94f71322a624ac1ae8ab7f8fc62"
+      "sha256": "0e9f84e71b277dfba5e2f17e8805298488642214611f4f8faa9d292c7770a5ba"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3431,7 +3431,7 @@
     },
     "modules/deploy-kit/owner-cli.mjs": {
       "source": "modules/deploy-kit/owner-cli.mjs",
-      "sha256": "da7b2d075ece42cff25d7fb71141ff588dd988667e7fec74db3bcd47855db4cf"
+      "sha256": "fcf772a7ed507bc8c993eb2f73612c61885a4156a1b4e67e4649830255553ba5"
     },
     "modules/deploy-kit/owner-ledgers.mjs": {
       "source": "modules/deploy-kit/owner-ledgers.mjs",
@@ -3463,7 +3463,7 @@
     },
     "modules/deploy-kit/owner-secret.mjs": {
       "source": "modules/deploy-kit/owner-secret.mjs",
-      "sha256": "288938939d4a08e4022a2a76262ccb6e8be4d6663627a33157eddb202cb7f087"
+      "sha256": "f4d770559c67ff51f7913a58e8de801bbc1ec655839d00938284fd3d73a66ef1"
     },
     "modules/deploy-kit/owner-settings.mjs": {
       "source": "modules/deploy-kit/owner-settings.mjs",
@@ -3480,6 +3480,10 @@
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
       "sha256": "da4e6916404a061ddbee61d8ddf13c41f07cbc60db5db83bac005de5342a3f8e"
+    },
+    "modules/deploy-kit/pairing-identity.mjs": {
+      "source": "modules/deploy-kit/pairing-identity.mjs",
+      "sha256": "e41a61da2045c336915af53c7df2bc3ba8472f2b10c484f618caf1ea1ff07daa"
     },
     "modules/deploy-kit/pairing-inputs.mjs": {
       "source": "modules/deploy-kit/pairing-inputs.mjs",
@@ -3507,7 +3511,7 @@
     },
     "modules/deploy-kit/public-origin.mjs": {
       "source": "modules/deploy-kit/public-origin.mjs",
-      "sha256": "bbc1dba41dd135d8e7e93ee02931aeb4fdc3f55835a9bf8270b341a21c595031"
+      "sha256": "37653524de55b76833c8b4c8b70cf6a3ae70cacc050f2199e12e607da63d2e61"
     },
     "modules/deploy-kit/public-worker.mjs": {
       "source": "modules/deploy-kit/public-worker.mjs",

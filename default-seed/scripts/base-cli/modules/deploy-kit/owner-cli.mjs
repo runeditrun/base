@@ -29,6 +29,7 @@ import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
+import { checkPairingIdentity } from './pairing-identity.mjs';
 import { pairedBindings, pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
@@ -223,7 +224,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
     const changes = pairedBindings.map(binding => ({binding, value:env[binding], plain:true}));
-    return {ok:true,...await ownerSecret({api,target,statePath,changes,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+    const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live, target.origin);
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,checkPairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.

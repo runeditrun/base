@@ -15,3 +15,13 @@ export function publicOrigin(declaration, env = {}) {
   assert(url.protocol === 'https:' && url.hostname && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash, 'invalid-public-origin');
   return url.origin;
 }
+
+export function httpsOrigin(value) {
+ if (typeof value !== 'string') return undefined;
+ try {
+  const url = new URL(value);
+  // A deployment answers on HTTPS; a loopback address is a local stand-in for one.
+  const loopback = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  return (url.protocol === 'https:' || loopback) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash ? url.origin : undefined;
+ } catch { return undefined; }
+}

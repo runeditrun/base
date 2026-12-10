@@ -25,7 +25,7 @@ import { claimedOwnerEmail } from './owner-signin.mjs';
  * deployment is still live. An ambiguous one-secret rotation
  * re-PUTs the value before accepting its successor as proof of the rotation.
  * A removed declared secret is retired: later plans omit it until it is set again. */
-export async function ownerSecret({api: provider, target, statePath, changes, expectedProvider, renewFirstClaim = false, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
+export async function ownerSecret({api: provider, target, statePath, changes, checkPairing, expectedProvider, renewFirstClaim = false, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
   // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
   // writing a Turnstile widget's secret: rer records it as pending first and adopts the immediate successor as its own.
@@ -44,6 +44,8 @@ export async function ownerSecret({api: provider, target, statePath, changes, ex
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
+    // Recovery may activate a previously uploaded copy. Check a new pairing request before that write too.
+    if (checkPairing && state.pendingSecret) checkPairing(state, await activeWorker(api, target.worker));
     // A copy uploaded but never deployed is that earlier change: finish it first.
     const deployCopy = version => deploySecretCopy(api, target.worker, version);
     if (await settlePendingSecret(api, target.worker, state, {preflight:true, expectedProvider, deployCopy, notice})) await writeOwnerState(statePath, state);
@@ -53,6 +55,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, ex
     if (expectedProvider && !sameDeployment(live, expectedProvider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
     if (!sameDeployment(live, state.receipt.provider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
     if (state.pendingSecret) throw unsettledSecret(state);
+    checkPairing?.(state, live);
     if (automaticMail && state.mailOff) throw new Error('explicit-mail-off');
     const path = `/workers/scripts/${target.worker}/secrets`;
     const names = secretNames(await api.request(path));
