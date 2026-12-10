@@ -14,7 +14,7 @@ async function companionRecords({root, target, statePath}) {
   let names;
   try { names = await readdir(folder); }
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
-  const own = new RegExp(`^${target.environment}\\.[a-z0-9-]+\\.json$`);
+  const own = new RegExp(`^${target.environment}(\\.[a-z0-9-]+)?\\.json$`);
   const records = [];
   for (const name of names.filter(name => own.test(name)).sort()) {
     const path = join(folder, name);
