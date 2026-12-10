@@ -2,6 +2,8 @@ import { pause } from './cancellation.mjs';
 import { assert, uuid } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
+import { readinessAPI, readinessWindow } from './readiness-window.mjs';
+import { versionNotYetReadable } from './uploaded-worker.mjs';
 
 /* Existing-installation updates for native adapters (`rer deploy --version-only` and `--put-back VERSION_ID`).
  * A version-only update uploads a Worker version without deploying it, then deploys exactly that
@@ -29,6 +31,19 @@ export async function readVersion(api, worker, versionId, deploymentId) {
   assert(version?.id === versionId && typeof version.resources?.script?.etag === 'string' && version.resources.script.etag
     && Array.isArray(version.resources.bindings), 'invalid-active-version');
   return {versionId, deploymentId, etag:version.resources.script.etag, annotations:version.annotations ?? {}, bindings:version.resources.bindings};
+}
+
+async function readFreshVersion(api, worker, versionId, {clock, sleep, signal}) {
+  const window = readinessWindow({clock, sleep, signal}).begin();
+  const bounded = readinessAPI(api, window, 'uploaded-worker-timeout');
+  while (window.remaining() > 0) {
+    try { return await readVersion(bounded, worker, versionId); }
+    catch (error) {
+      if (!versionNotYetReadable(error, worker, versionId)) throw error;
+      await window.pause();
+    }
+  }
+  throw human('uploaded-worker-timeout', `Cloudflare did not make uploaded version ${versionId} of Worker ${worker} readable in time, so rer did not activate it.`);
 }
 
 /** The version that serves all traffic: the sole 100% version of the newest deployment. */
@@ -157,7 +172,7 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     await prepare(served);
     const versionId = await upload(served);
     assert(uuid(versionId), 'invalid-uploaded-version');
-    const uploaded = await readVersion(api, target.worker, versionId);
+    const uploaded = await readFreshVersion(api, target.worker, versionId, timing);
     if (!carries(uploaded, fingerprint))
       throw human('upload-unmarked', `Uploaded version ${versionId} of Worker ${target.worker} does not carry RER_DEPLOY_FINGERPRINT ${fingerprint} and message ${uploadMessage(fingerprint)}, so rer did not activate it. Version ${served.versionId} still serves.`);
     assertSameDatabases(state, target.worker, served, uploaded);

@@ -14,7 +14,7 @@ export function uploadVersionId(upload) {
 
 // Cloudflare can serve the uploaded version before its own version read finds it
 // (404, code 100146). Only that read of that version waits; other errors fail.
-const versionNotYetReadable = (error, worker, versionId) => error.status === 404
+export const versionNotYetReadable = (error, worker, versionId) => error.status === 404
  && error.providerCall?.operation === `GET /workers/scripts/${worker}/versions/${versionId}`
  && error.providerRefusal?.errors?.some(item => item.code === 100146);
 

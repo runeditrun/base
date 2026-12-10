@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { nativePutBack, nativeVersionUpdate } from '../native-version.mjs';
 import { checkWorkerIdentity, readOwnerState, writeOwnerState } from '../owner.mjs';
+import { cloudflare } from '../provider.mjs';
 
 const accountId = 'a'.repeat(32), worker = 'lamp-production', database = randomUUID();
 const target = {accountId, project:'just-every/lamp', environment:'production', worker};
@@ -14,6 +15,7 @@ const target = {accountId, project:'just-every/lamp', environment:'production', 
 // settings, which (as Cloudflare does) follow the latest upload, not what serves.
 function account() {
   const versions = new Map(), deployments = [], writes = [];
+  const versionRefusals = new Map(), reads = [];
   const fail = {};
   const version = (fingerprint, d1 = database) => {
     const id = randomUUID();
@@ -24,6 +26,14 @@ function account() {
   };
   let latest;
   const deploy = id => { deployments.unshift({id:randomUUID(), versions:[{version_id:id, percentage:100}]}); };
+  const versionAPI = cloudflare({accountId, token:'fixture-token', fetch:async url => {
+    const id = url.split('/').at(-1);
+    const result = versions.get(id);
+    const refusal = versionRefusals.get(id)?.() ?? (result ? undefined : {status:404, code:10007});
+    const status = refusal?.status ?? 200;
+    reads.push({id, status, activations:writes.length});
+    return Response.json(refusal ? {success:false, errors:[{code:refusal.code}]} : {success:true, result}, {status});
+  }});
   const api = {accountId, async request(path, options = {}) {
     const method = options.method ?? 'GET';
     if (fail[method + ' ' + path]) {
@@ -36,11 +46,11 @@ function account() {
     if (path === `/workers/scripts/${worker}/deployments` && method === 'GET') return {deployments};
     if (path === `/workers/scripts/${worker}/deployments` && method === 'POST') { writes.push(options.body); deploy(options.body.versions[0].version_id); return {id:deployments[0].id}; }
     const read = path.match(/\/versions\/([0-9a-f-]+)$/);
-    if (read) { if (!versions.has(read[1])) throw Object.assign(new Error('missing'), {status:404}); return versions.get(read[1]); }
+    if (read) return versionAPI.request(path, options);
     if (path === `/workers/scripts/${worker}/settings`) return {bindings:versions.get(latest).resources.bindings};
     throw new Error(`unexpected ${method} ${path}`);
   }, async list() { return []; }};
-  return {api, versions, deployments, writes, fail, version, deploy};
+  return {api, versions, deployments, writes, versionRefusals, reads, fail, version, deploy};
 }
 
 async function installed(t) {
@@ -60,11 +70,28 @@ async function installed(t) {
 }
 
 test('an existing installation updates in place, settles interruptions, puts back on the same D1 and refuses another installation', async t => {
-  await t.test('an interrupted put-back keeps its named version serving on the same D1 across retries', async t => {
+  await t.test('a fresh version becomes readable before activation and can be put back across interruptions', async t => {
     const {cf, statePath, first, common, update} = await installed(t);
     const prepared = [];
-    const receipt = await update('fp-next-0002', {prepare:async served => prepared.push(served.versionId)});
+    const fingerprint = 'fp-next-0002';
+    let uploaded, uploads = 0;
+    const receipt = await update(fingerprint, {
+      prepare:async served => prepared.push(served.versionId),
+      upload:async () => {
+        uploads++;
+        uploaded = cf.version(fingerprint);
+        cf.versionRefusals.set(uploaded, () => {
+          cf.versionRefusals.delete(uploaded);
+          return {status:404, code:100146};
+        });
+        return uploaded;
+      },
+    });
     assert.deepEqual(prepared, [first]);
+    assert.equal(uploads, 1);
+    assert.equal(receipt.provider.versionId, uploaded);
+    assert.deepEqual(cf.reads.filter(row => row.id === uploaded).map(({status, activations}) => [status, activations]),
+      [[404, 0], [200, 0], [200, 1]]);
     assert.equal(cf.deployments.length, 2);
     assert.notEqual(receipt.provider.versionId, first);
     assert.equal(receipt.previous.provider.versionId, first);
@@ -133,7 +160,7 @@ test('an existing installation updates in place, settles interruptions, puts bac
     assert.equal(cf.deployments[0].versions[0].version_id, done.provider.versionId);
   });
 
-  await t.test('a Worker this record did not deploy, or a version on another D1, is refused before any write', async t => {
+  await t.test('missing, inaccessible, or mismatched versions and other installations are refused before activation', async t => {
     const {cf, statePath, update, common} = await installed(t);
     const stranger = cf.version('fp-other-9999'); cf.deploy(stranger);
     const before = await readFile(statePath, 'utf8'), uploads = cf.versions.size;
@@ -143,6 +170,29 @@ test('an existing installation updates in place, settles interruptions, puts bac
     assert.equal(cf.versions.size, uploads);
 
     const fresh = await installed(t);
+    for (const {refusal, wrongId, expected, waits} of [
+      {refusal:{status:404, code:100146}, expected:{code:'uploaded-worker-timeout'}, waits:true},
+      {refusal:{status:404, code:10007}, expected:/provider-http-404/},
+      {refusal:{status:403, code:10000}, expected:/token-scope-missing-workers/},
+      {wrongId:true, expected:/invalid-active-version/},
+    ]) {
+      let uploaded, now = 0;
+      await assert.rejects(fresh.update('fp-next-0002', {
+        clock:() => now,
+        sleep:async ms => { now += ms; },
+        upload:async () => {
+          uploaded = fresh.cf.version('fp-next-0002');
+          if (refusal) fresh.cf.versionRefusals.set(uploaded, () => refusal);
+          if (wrongId) fresh.cf.versions.get(uploaded).id = randomUUID();
+          return uploaded;
+        },
+      }), expected);
+      const reads = fresh.cf.reads.filter(row => row.id === uploaded);
+      if (waits) assert.ok(reads.length > 1);
+      else assert.equal(reads.length, 1);
+      assert.equal(fresh.cf.writes.length, 0);
+      assert.equal(fresh.cf.deployments[0].versions[0].version_id, fresh.first);
+    }
     await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
     assert.equal(fresh.cf.writes.length, 0);
     await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), error => error.code === 'no-recorded-version');
