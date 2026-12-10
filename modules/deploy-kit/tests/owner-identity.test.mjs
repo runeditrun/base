@@ -576,14 +576,16 @@ async function pairWithoutBuild(t) {
 
   await refused(file({RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
   await refused(file({RER_OWNER_CLAIM_ISSUER:'https://another.example.test'}),/pairing-identity-mismatch/);
+  // The next ordinary deploy recognises the paired version as its own and keeps the pairing.
+  const inputs = {...pairing,PUBLIC_ORIGIN:custom};
+  const next = change(args);
+  await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs});
+  for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
+
   // A native receipt can lack config, leaving only the serving version's public ID and custom origin.
   const saved = JSON.parse(await readFile(args.statePath));
   delete saved.receipt.config;
   await writeFile(args.statePath,JSON.stringify(saved));
   await refused(file({RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
   await pair(file({RER_OWNER_CLAIM_PUBLIC_KEYS:'{"replacement":{"kty":"EC"}}'}));
-
-  // The next ordinary deploy recognises the paired version as its own and keeps the pairing.
-  await ownerDeploy({...change(args),plan:ownerPlan(args.target,declaration,change(args).artifact,{env:pairing}),env:pairing});
-  for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
 }
