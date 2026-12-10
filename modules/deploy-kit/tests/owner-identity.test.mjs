@@ -152,7 +152,7 @@ async function keepInterruptedSwitch(t, intended, {settings: settingsRead = 'kep
   if (!refused && settingsRead === 'kept' && servingRead === 'kept') assert.equal(uploads(),before.uploads);
 }
 
-test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt', async t => {
+test('owner re-pair replaces legacy trust, preserves unrelated secrets and still requires the prior receipt; a pairing applies without a build', async t => {
   const legacy = {...declaration,secrets:[...ownerPairingSettings,'OTHER_CREDENTIAL'].map(name => ({binding:name,environment:name}))};
   const {args,state,accountId,token} = await setup(t,legacy,{maxRequests:Infinity});
   const root = dirname(args.statePath);
@@ -347,6 +347,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
   // or, under an older record, from both current reads and its fingerprint; anything less asks.
   await keepInterruptedSwitch(t,'on',{legacy:true});
   for (const reads of [omitted,{settings:'omitted'},{serving:'omitted'}]) await keepInterruptedSwitch(t,'on',{...reads,legacy:true,refused:true});
+  await pairWithoutBuild(t);
 });
 
 test('Worker ownership checks each receipt identity even if a replacement preserves its fingerprint', async t => {
@@ -522,3 +523,36 @@ test('a Worker replaced during asset upload is refused immediately before the Wo
   assert.equal(state.writes.filter(x => x.method === 'PUT' && x.path === '/workers/scripts/penny-production').length,1);
   assert.deepEqual(await readFile(args.statePath),bytes);
 });
+
+// app.pair's trust applied by rer deploy --pair: one copy of the live version, no build, recorded for later deploys.
+async function pairWithoutBuild(t) {
+  const {args,state,accountId,token} = await setup(t,declaration,{maxRequests:Infinity});
+  const root = dirname(args.statePath);
+  await ownerDeploy({...args,env:{}});
+  await writeFile(join(root,'deploy.json'),JSON.stringify(declaration));
+  const cliEnv = {CLOUDFLARE_ACCOUNT_ID:accountId,CLOUDFLARE_API_TOKEN:token};
+  const cliOptions = {cwd:root,fetch:args.fetch,healthOptions:args.healthOptions};
+  const cliTarget = ['--declaration','deploy.json','--environment','production','--state',args.statePath];
+  const pairing = {RER_OWNER_CLAIM_ISSUER:'https://app.runeditrun.test',RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID(),
+    RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin,RER_OWNER_CLAIM_PUBLIC_KEYS:'{"k1":{"kty":"EC"}}',RER_BUSINESS_TRUST:'{"v":1}'};
+  const {RER_BUSINESS_TRUST,...partial} = pairing;
+  const before = {version:state.version.id,uploads:state.writes.filter(write => write.method === 'PUT' && /\/workers\/scripts\/[^/]+$/.test(write.path)).length};
+  await assert.rejects(ownerCli(['pair',...cliTarget],{...cliEnv,...partial},cliOptions),/missing-pairing-setting/);
+  assert.equal(state.version.id,before.version);
+
+  await ownerCli(['pair',...cliTarget],{...cliEnv,...pairing},cliOptions);
+  // One new version of the same code: the five as variables, every other binding kept, no script upload.
+  assert.notEqual(state.version.id,before.version);
+  assert.deepEqual(state.content.get(state.version.id),state.content.get(before.version));
+  assert.equal(state.writes.filter(write => write.method === 'PUT' && /\/workers\/scripts\/[^/]+$/.test(write.path)).length,before.uploads);
+  for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
+  assert.ok(state.version.resources.bindings.some(row => row.name === 'FILES' && row.type === 'r2_bucket'));
+  const {receipt} = JSON.parse(await readFile(args.statePath,'utf8'));
+  assert.equal(receipt.provider.versionId,state.version.id);
+  assert.deepEqual(Object.fromEntries(Object.keys(pairing).map(name => [name,receipt.config.vars[name]])),pairing);
+  assert.equal(receipt.configSha256,hash(receipt.config));
+
+  // The next ordinary deploy recognises the paired version as its own and keeps the pairing.
+  await ownerDeploy({...change(args),plan:ownerPlan(args.target,declaration,change(args).artifact,{env:pairing}),env:pairing});
+  for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
+}

@@ -29,7 +29,7 @@ import { ownerRekey } from './owner-rekey.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { pairingInputs } from './pairing-inputs.mjs';
+import { pairedBindings, pairingInputs } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
@@ -38,7 +38,7 @@ import { withMailInputs } from './mail-inputs.mjs';
 import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mjs';
 
 export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -84,7 +84,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
@@ -216,6 +216,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'rekey') return ownerRekey({api,target,statePath,declaration,env,notice});
   // The declared bot-check widget: made (by this token, or by the Business through `delegate`) and bound unless held.
   if (command === 'turnstile') return {ok:true,...await ownerTurnstile({api,target,statePath,declaration,delegate,addSecret,secretOptions:{fetch,healthOptions,settle,signal,notice}}).catch(error => { throw api.annotateFailure(error,'turnstile'); })};
+  if (command === 'pair') {
+    // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
+    // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door
+    // keeps what the installation holds.
+    const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
+    if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
+    const changes = pairedBindings.map(binding => ({binding, value:env[binding], plain:true}));
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+  }
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.
     const named = [...new Set(values.set ?? values.unset)], declared = Array.isArray(declaration.secrets) ? declaration.secrets : [];

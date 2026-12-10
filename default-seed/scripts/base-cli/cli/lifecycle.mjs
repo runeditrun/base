@@ -238,7 +238,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
      // What this run proved, so nobody starts it a second time to prove it again before a deploy.
      `This proved it on this computer: it built, its database is migrated, it started and answered its health check, and its first owner was claimed. If you have not changed its code, nothing more needs to run here before ${rerInvocation()} deploy, which builds it again, applies its migrations there and checks its health live.`,
      `To open it here: ${rerInvocation()} dev opens ${url} signed in as the owner. ${setupPath === '/setup' ? `For editions with their own first-run form, use the company's answers at ${url}/setup before handing over. ` : ''}${rerInvocation()} preview prints a one-time native owner link on loopback; ${rerInvocation()} demo also prints a separate native owner entry.`,
-     ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then check with ${rerInvocation()} deploy --dry-run.`] : [])].join('\n'));
+     ...(deployNeeds.length ? [`To host it on your own Cloudflare account later, ${rerInvocation()} deploy needs:`, ...deployNeeds.map(item => `  - ${item}`), `Set them in your environment or a private (mode 0600) file passed with --env-file, then run ${rerInvocation()} deploy: it names anything still missing before it changes anything, so no dry run is needed first.`] : [])].join('\n'));
    }
   } else if (options.verb !== 'build') throw refuse('The requested first-party capability is unavailable.');
   return {};

@@ -272,7 +272,8 @@ export async function readOwnerState(path, target) {
     && (pending.versionId === undefined || uuid(pending.versionId))
     && (pending.repeatVersionId === undefined || uuid(pending.repeatVersionId))
     && (pending.copy === undefined || /^[0-9a-f]{32}$/.test(pending.copy))
-    && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name))), 'invalid-owner-state');
+    && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name)))
+    && (pending.vars === undefined || pending.present === true && pending.copy !== undefined && plainChange(pending.vars, pending.bindings)), 'invalid-owner-state');
   assert(state.mailOff === undefined || typeof state.mailOff === 'boolean', 'invalid-owner-state');
   assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
@@ -340,14 +341,28 @@ export async function workerSettings(api, worker) {
  * its secrets are now retired (a removed declared secret stays out of later plans).
  * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
  * first-claim proof moves with it. Any other change leaves the proof on its own version. */
-export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor}, renewedClaim = false) {
+// A plain change (`vars`: the Business pairing's public trust, pairing-inputs.mjs) binds each name as a Worker variable with
+// its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets.
+const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
+  && Object.keys(vars).length === bindings.length && bindings.every(name => typeof vars[name] === 'string' && vars[name].trim());
+const plainBound = (version, vars) => Object.entries(vars).every(([name, text]) => {
+  const rows = version?.resources?.bindings?.filter?.(row => row?.name === name);
+  return rows?.length === 1 && rows[0].type === 'plain_text' && rows[0].text === text;
+});
+export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor, vars}, renewedClaim = false) {
+  // A native uploader's receipt (a seed's own deploy hook) records no config: its hook binds the pairing from its inputs.
+  if (vars && state.receipt.config) {
+    state.receipt.config.vars = {...state.receipt.config.vars, ...vars};
+    state.receipt.configSha256 = hash(state.receipt.config);
+  }
+  if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !Object.hasOwn(vars, name));
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
     const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
     assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
     recordChangedDoor(state.receipt, current, expected);
   }
-  recordSwitchedSettings(state.receipt, bindings, present);
+  if (!vars) recordSwitchedSettings(state.receipt, bindings, present);
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);
@@ -414,8 +429,8 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (ids[0] !== live.versionId || !(repeatVersionId ? repeated || preflight && immediate && live.versionId === repeatVersionId : immediate)) return false;
   if (copy && (live.version?.annotations?.['workers/message'] !== copyMessage(copy) || !await sameScript(api, worker, state.receipt.provider, live))) return false;
   const rows = await api.request(`/workers/scripts/${worker}/secrets`);
-  const names = secretNames(rows), {bindings, present} = state.pendingSecret;
-  if (!names || bindings.some(binding => names.includes(binding) !== present)) return false;
+  const names = secretNames(rows), {bindings, present, vars} = state.pendingSecret;
+  if (!names || bindings.some(binding => names.includes(binding) !== (present && !vars)) || vars && !plainBound(live.version, vars)) return false;
   const priorNames = await pendingSecretNames(api, worker, state);
   const otherNames = names.filter(name => !bindings.includes(name));
   if (!priorNames || priorNames.length !== otherNames.length || !priorNames.every(name => otherNames.includes(name))) return false;

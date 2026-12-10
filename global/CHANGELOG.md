@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.226
+
+- Pairing a tool with its Business no longer rebuilds and redeploys it. `rer deploy --pair` takes the five trust settings `app.pair` gives (its `trust_env_file`, from the environment or `--env-file`) and binds them on one new version of the code the Worker already runs, as a copy of the live version with every other setting kept, then checks hosted readiness: about 10 seconds, where the full redeploy `app.pair` asked for took 3 to 7 minutes in the owner's 12ui set-up (9 Dec, plus its wait for a job slot) and 82 to 96 seconds on an idle account. It builds nothing, runs no migrations, takes no job slot and keeps the import setting; all five settings are required. The deploy record notes them, so a later deploy, `rer signin` and an installer update recognise the paired version. A seed pinned to an older rer (every released seed today) gets it through the `rer` launcher. Keep the same lines in the tool's env file so later full deploys keep the pairing.
+- `rer setup` no longer ends by telling you to check a deploy with `rer deploy --dry-run`: a deploy names anything still missing before it changes anything, so a set-up deploys once.
+
 ## 0.2.225
 
 - A company's tools set up and deploy at once instead of two at a time. rer's job queue sized its slots by CPUs, min(3, CPUs/4, RAM/8 GiB): 2 on a 10-core, 32 GiB Mac, so five tools set up in parallel waited about 50 job-minutes to start (12ui, 9 Dec). A slot now stands for 3 GiB of memory, the measured peak of one setup, dry-run or deploy (HappyToHelp's dry-run peaked at 2.9 GiB of process-tree memory and 34 CPU-seconds; a deploy's remaining time is network): 10 slots on that Mac, 5 on 16 GiB. CPUs set no limit. The free-memory floor (2 GiB) still holds every job back, and `slots` in the queue's `config.json` or `RER_JOBS_SLOTS` still decide. A seed pinned to an older rer, or vendoring its CLI, gets the same count through the `rer` launcher; the queue shares the largest request among live jobs, so one such job is enough to lift a company's limit.

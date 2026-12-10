@@ -35,6 +35,7 @@ import { deployProductDirectory, deployProductArguments } from './deploy-product
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
+import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { relative } from 'node:path';
 import { collisionNote } from './deploy-collision.mjs';
@@ -57,9 +58,9 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const readInputs = data => deployEnvironment({root, options, ...data});
   const again = deployAgain(options);
-  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key'].filter(Boolean);
+  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
-  const retry = options.remove ? `${again} --remove` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
+  const retry = options.remove ? `${again} --remove` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
   if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
@@ -131,6 +132,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const env = Object.assign(domainMailEnvironment(sourceDeclaration, inputs), relayMail);
   declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
+  if (options.pair) pairingChangeInputs(env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
@@ -186,6 +188,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
      store.report(`Rotated ${binding} on this environment's Worker to a fresh value kept in .rer/deploy/${environment}.secrets.env, recorded its new version and verified hosted readiness.`, { names: [binding] });
     }
     return { rotated, deployed: false };
+   }
+   if (options.pair) {
+    step = 'pairing';
+    await owner('pair', state ? ['--state', state] : []);
+    store.report(`Applied the Business pairing (${pairedBindings.join(', ')}) to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. Keep the same settings in this environment's --env-file so later deploys keep the pairing.`, { names: pairedBindings });
+    return { paired: true, bindings: [...pairedBindings], deployed: false };
    }
    if (change.length) {
     step = 'secrets';
@@ -284,6 +292,12 @@ function replaceFailure(error, { sender, environment, again }) {
   ? `${revoke}, remove its key with ${again} --unset-secret MAIL_API_KEY, then ${again} to issue another.`
   : `${revoke}, then ${again} to issue another.`;
  return new RerError('safety_refusal', `The deploy is live, but turning Run Edit Run's relay mail on did not finish (${cause}). ${finish} Until then mail stays off.`, 4);
+}
+
+// --pair needs the whole pairing app.pair gives before any provider request: the trust is one unit.
+function pairingChangeInputs(env, again) {
+ const absent = pairedBindings.filter(name => !env[name]?.trim());
+ if (absent.length) throw missing(`--pair applies the Business pairing app.pair gives (its trust_env_file: ${pairedBindings.join(', ')}); ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} not set. Add that file's lines to the environment or an --env-file (owned, mode 0600), then run ${again} --pair again. Nothing was changed.`);
 }
 
 // Every secret named in --set-secret or --unset-secret is declared, and each one set has its
