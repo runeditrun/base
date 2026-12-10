@@ -6,7 +6,7 @@ import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { declarationFor } from './deploy-declaration.mjs';
 export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
 import { join } from 'node:path';
-import { invalid, refuse, RerError } from './errors.mjs';
+import { deployHookError, invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy } from './deploy.mjs';
 import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
@@ -165,7 +165,10 @@ async function deployScoped(context) {
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
- }) : withDeployProgress(line => store.report(line), () => deploy(hookContext), 'Running the application deployment');
+ }) : withDeployProgress(line => store.report(line), async () => {
+  try { return await deploy(hookContext); }
+  catch (error) { throw await deployHookError(error, root, store.redact); }
+ }, 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
  if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair) return ownerDeploy(path, adapter)(context);
