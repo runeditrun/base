@@ -8,7 +8,8 @@ import { usesManagedMail } from '../modules/delivery-producer/mail.mjs';
 // their own deploy declaration, even when packaging lists them.
 const credentials = new Set(['MAIL_API_KEY', 'MAIL_PROVIDER_API_KEY', 'RESEND_API_KEY', 'SENDGRID_API_KEY']);
 
-export async function hostedMailCredentials(root) {
+export async function hostedMailCredentials(root, provider) {
+ if (typeof provider === 'string' && provider.trim() === 'none') return [];
  const names = new Set();
  for (const [candidate, select] of deliveryDeclarationSources) {
   const path = await sourcePath(root, candidate, { optional: true });
