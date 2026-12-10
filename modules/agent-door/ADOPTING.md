@@ -268,6 +268,14 @@ Approved native actions receive `ctx.approvers`, while the agent remains the
 preparer. Native reversal receives `UndoContext`: the reviewer is `person`,
 `agent` is null, and `actor.kind` is person.
 
+A read tool whose `classify` performs the read itself, to refuse what the caller
+may not see or to classify what it returned, must not read again in `run`: the
+door classifies each call and then runs it, so a heavy read would cost twice.
+Wrap the read once with `preparedRead(read)` and call `prepare(args,ctx)` from
+`classify` and `take(args,ctx)` from `run`. One immediate call reads once; a call
+run later from saved arguments, after an approval or review wait, reads afresh.
+`prepared-read.ts` imports nothing, so an edition may copy that one file.
+
 Tools declaring access or security require `authority(args,ctx)`, returning the
 authority subject and whether the proposed change widens it. Name the native
 person id, email or agent id; the door normalises these and refuses self-widening
