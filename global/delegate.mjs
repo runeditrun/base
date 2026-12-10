@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
+import { launcherProvidesPair, withDeployPair } from './cli/deploy-pair.mjs';
 
 export async function delegate(target, args) {
  if (target.root) {
@@ -15,6 +16,12 @@ export async function delegate(target, args) {
   process.env.PWD = process.cwd();
  }
  const selected = target.profile === 'first-party' ? fileDispatcher(target.root, args) : dispatcher(target.root);
+ if (args[0] === 'deploy' && args.includes('--help') && selected.mode === 'package' && launcherProvidesPair(target)) {
+  const { verbs } = await import(pathToFileURL(join(dirname(selected.entry), '../cli/contract.mjs')));
+  const { main } = await import('../cli/main.mjs');
+  process.exitCode = await main(args, { helpCommand: withDeployPair(verbs.deploy) });
+  return;
+ }
  const own = await usesLauncherInstall(target, args) || await usesLauncherDeploy(target, args)
   ? join(ownRoot, 'bin/rer.mjs') : await ownEntry(target.root, args);
  const entry = own ?? selected.launcher ?? selected.entry;
@@ -50,9 +57,6 @@ async function usesLauncherInstall(target, args) {
  return compareVersions(pin.installed, '0.2.163') < 0;
 }
 
-// The first rer whose own deploy knows --pair.
-const PAIR_SINCE = '0.2.226';
-
 // The first rer whose --remove takes every Worker an installation recorded and empties a bucket under a managed grant.
 const REMOVE_ALL_SINCE = '0.2.228';
 
@@ -75,7 +79,7 @@ async function usesLauncherDeploy(target, args) {
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   // A pin older than --pair does not know it: this launcher applies the pairing to the Worker that pin deployed, through
   // the same deploy record, with no build of the seed.
-  if (options.pair) return compareVersions(pin.installed.split('-')[0], PAIR_SINCE) < 0;
+  if (options.pair) return launcherProvidesPair(target);
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.reopenInstallationKey) return false;
   // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.

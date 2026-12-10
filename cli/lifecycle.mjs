@@ -136,7 +136,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
    }
   }
-  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey)
+  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
   await tools(project.root, store, signal);

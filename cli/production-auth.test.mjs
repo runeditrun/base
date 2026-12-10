@@ -562,6 +562,9 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  const withoutBrand = await seed.run(brandArgs, 3);
  assert.ok(defaultsWarning(withoutBrand).names.includes('APP_NAME'));
  assert.match(error(withoutBrand).message, /CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required/);
+ const pair = await seed.run(['deploy', '--environment', 'production', '--pair'], 1);
+ assert.equal(defaultsWarning(pair), undefined);
+ assert.equal(error(pair).environment, 'production', 'pairing still requires the existing deployment');
  await writeFile(brandPath, JSON.stringify({ name: brandedManifest.title }));
  const seedBrand = await seed.run(brandArgs, 3);
  assert.match(defaultsWarning(seedBrand).message, /production\.env\.brand\.json/);

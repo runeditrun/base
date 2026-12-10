@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, cp, readFile, realpath, writeFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, cp, readFile, realpath, writeFile, rm, stat, symlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { exportCLI } from './export.mjs';
 import { verbs, aliases, pins } from './contract.mjs';
@@ -80,6 +81,30 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const missing = dryRun(process.execPath, vendored);
  assert.match(missing, /--env-file .*no such file/);
  assert.ok(missing.includes(join(await realpath(root), envFile)), missing);
+
+ // An installed launcher can pair a Worker deployed by an older package pin.
+ const pinManifest = fileURLToPath(import.meta.resolve('rer-domain-pin/package.json'));
+ const pin = JSON.parse(await readFile(pinManifest, 'utf8')).version;
+ const scope = join(root, 'node_modules/@runeditrun');
+ await mkdir(scope, { recursive: true });
+ await symlink(dirname(pinManifest), join(scope, 'rer'), 'dir');
+ const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+ await save(descriptor, { ...pkg, devDependencies: { '@runeditrun/rer': pin } });
+ const discover = (entry, ...args) => {
+  const result = spawnSync(process.execPath, [entry, ...args], { cwd: root, env, encoding: 'utf8', timeout: 15000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim().split('\n').map(JSON.parse);
+ };
+ const pinLauncher = join(dirname(pinManifest), 'global/rer.mjs');
+ const [pinned] = discover(pinLauncher, 'describe', '--json');
+ const [described] = discover(launcher, 'describe', '--json');
+ assert.ok(!pinned.verbs.deploy.flags.includes('--pair'));
+ assert.deepEqual(described.verbs.deploy.flags, [...pinned.verbs.deploy.flags, '--pair']);
+ const [{ usage: help }] = discover(launcher, 'deploy', '--pair', '--help', '--json');
+ const [{ usage: pinnedHelp }] = discover(pinLauncher, 'deploy', '--help', '--json');
+ const flags = usage => usage.split('\n').find(line => line.startsWith('Flags: ')).split(', ');
+ assert.deepEqual(flags(help), [...flags(pinnedHelp), '--pair']);
 
  const broken = structuredClone(descriptor);
  delete broken.commands.dev;
