@@ -53,6 +53,9 @@ async function usesLauncherInstall(target, args) {
 // The first rer whose own deploy knows --pair.
 const PAIR_SINCE = '0.2.226';
 
+// The first rer whose --remove takes every Worker an installation recorded and empties a bucket under a managed grant.
+const REMOVE_ALL_SINCE = '0.2.228';
+
 // A normal hosted deploy can use a newer controller from the launcher with
 // the seed's pinned adapter and build dependencies.
 async function usesLauncherDeploy(target, args) {
@@ -74,7 +77,9 @@ async function usesLauncherDeploy(target, args) {
   // the same deploy record, with no build of the seed.
   if (options.pair) return compareVersions(pin.installed.split('-')[0], PAIR_SINCE) < 0;
   if (options.help || options.site || options.demo || options.platform === 'container' ||
-      options.remove || options.reopenInstallationKey) return false;
+      options.reopenInstallationKey) return false;
+  // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.
+  if (options.remove) return compareVersions(pin.installed.split('-')[0], REMOVE_ALL_SINCE) < 0;
   const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret;
   if (changing) {
    if (compareVersions(pin.installed, '0.2.153') >= 0) return false;

@@ -75,6 +75,17 @@ export async function verifyTeardown({api,plan,receipt,prefix=plan?.worker,maxAt
   }
 }
 
+/** Cloudflare can answer a read with what a DELETE has just removed. `read` says whether an accepted removal still shows; it
+ * is asked again for up to a minute. Resolves true while one still does. */
+export async function stillShown(read, {clock = () => performance.now(), sleep, signal} = {}) {
+  const start = clock();
+  for (let delay = 500;; delay = Math.min(delay * 2, 4000)) {
+    if (!await read()) return false;
+    if (clock() - start >= 60000) return true;
+    await pause(delay, signal, sleep);
+  }
+}
+
 /**
  * Delete a Worker the caller has already proven it owns. The provider keeps dispatching a
  * deleted Worker's Cron (as failing invocations) until its next scheduler refresh, so clear the

@@ -19,7 +19,7 @@ import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, own
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
-import { ownerRemove } from './owner-remove.mjs';
+import { removeInstallation } from './installation-remove.mjs';
 import { checkPublicWorkerSecretChange, publicWorkerName } from './public-worker.mjs';
 import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
@@ -209,7 +209,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     : command === 'remove'
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
-  if (command === 'remove') return {ok:true,...await ownerRemove({api,target,statePath,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
+  if (command === 'remove') return {ok:true,...await removeInstallation({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')
     throw new Error(`rer rotates the installation key on the app Worker only, and this installation also has the page Worker ${publicWorkerName(target.worker,values.environment,declaration.publicWorker.suffix)}. Nothing was changed.`);

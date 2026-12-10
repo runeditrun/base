@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.228
+
+- `rer deploy --remove --yes` leaves nothing of a Lamp running. It removed the app Worker and its database and left the public status-page Worker (`lamp-page-<env>`), so Cloudflare refused to delete the jobs queue that Worker still binds, and every re-run said "Removed nothing". rer now removes every Worker the environment's records hold: a seed's own uploader keeps each further Worker in `.rer/deploy/<env>.<label>.json` (Lamp: `<env>.page.json`), and those go first, before the queue and bucket they bind. Each is read back, and a run that stops part-way names what remains and finishes when run again, including a removal an older rer left stuck.
+- Removal empties an R2 bucket under Run Edit Run's managed hosting. The grant refuses the bucket's bulk purge (403) and admits listing and deleting its objects, so rer deletes them one at a time there.
+- The `rer` launcher runs `--remove` itself for a seed pinned older than 0.2.228 (every released Lamp), so no seed needs a repin.
+
 ## 0.2.227
 
 - A tool that deploys through its own deploy hook (Lamp) finishes its full deploy with exit 0. Since 0.2.210, every such deploy run through the `rer` launcher (any deploy with `--answers`) ended with exit 1, `owner-token-retirement-failed (TypeError: Cannot read properties of undefined (reading 'vars'))`, after the app was live and its owner claimed: the setup token was already removed from the Worker, but rer then tried to update the deploy record's saved settings, and a hook's record has none (the hook sets every setting from its inputs on each deploy). rer now leaves those settings alone and still checks everything a hook's record can prove: the new Worker version, the import setting on that version, and `/health` answering with the recorded commit, fingerprint and version. A manager no longer needs to run `--unset-secret SETUP_TOKEN` after a Lamp deploy. A deploy that already stopped this way finishes when you run the same `rer deploy` command again, `--answers` included: rer now settles the token removal the earlier run left in the hook's record before the hook runs (before, the hook refused its own Worker). Seeds pinned to an older rer get the fix through the `rer` launcher.

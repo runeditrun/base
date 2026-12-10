@@ -37,7 +37,7 @@ import { bootstrapPublicWorker, checkPublicWorker, deployPublicWorker, publicWor
  * create is refused, never adopted. */
 
 const segment = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const STATE_KIND = 'rer-deploy-owner-state';
+export const STATE_KIND = 'rer-deploy-owner-state';
 export const KINDS = ['d1','r2','kv','queues'];
 export function refuse(code, kind, name) { const error = new Error(code); error.resource = `${kind}:${name}`; return error; }
 
