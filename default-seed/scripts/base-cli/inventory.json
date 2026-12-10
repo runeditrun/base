@@ -2555,7 +2555,7 @@
     },
     "modules/agent-door/conformance/audit.mjs": {
       "source": "modules/agent-door/conformance/audit.mjs",
-      "sha256": "0df0473acee2642ec12aa687446d9ca9548783daf3120626cb44183887e9a7d4"
+      "sha256": "739b23653d2d34f80083308db1a386b18bbeadbc78863bd22c2c15fa92569036"
     },
     "modules/agent-door/conformance/authority.d.mts": {
       "source": "modules/agent-door/conformance/authority.d.mts",
@@ -2579,11 +2579,11 @@
     },
     "modules/agent-door/conformance/erasure.mjs": {
       "source": "modules/agent-door/conformance/erasure.mjs",
-      "sha256": "1e33e00db3ba162c118ddfedc4802b3d073d82947603a1a02a4ae07adb8d8a02"
+      "sha256": "25c5ffa3c07bc0dbcb82b50f1eaed4cfb4d8b07a19039ad42578806a932965c9"
     },
     "modules/agent-door/conformance/event-witness.mjs": {
       "source": "modules/agent-door/conformance/event-witness.mjs",
-      "sha256": "9e404c4bbd75107b2664b30b396cac6021f4a123f46b558f9b2c6994e9ee797f"
+      "sha256": "1faf0b69a7daf2a0167d39aeb04bd1d12f7ab8f942f413894b704521cd05bf4c"
     },
     "modules/agent-door/conformance/fixtures.mjs": {
       "source": "modules/agent-door/conformance/fixtures.mjs",
@@ -2603,7 +2603,7 @@
     },
     "modules/agent-door/conformance/journey.mjs": {
       "source": "modules/agent-door/conformance/journey.mjs",
-      "sha256": "fea251b2c03b88e009d93cb7e5fc461a01f91a4bc9ef20998174946041a45f37"
+      "sha256": "5f4913f14c262e4b86d3137b57655b963c93f47e4ad23a5fbbfa038a9641233e"
     },
     "modules/agent-door/conformance/narrowing.d.mts": {
       "source": "modules/agent-door/conformance/narrowing.d.mts",
