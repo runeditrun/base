@@ -3,7 +3,7 @@ import { checkBucket, requireBucketIdentity, removeOwnedBucket } from './r2-remo
 import { rm } from 'node:fs/promises';
 import { assert, hexId } from './validation.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
-import { deleteWorker } from './teardown.mjs';
+import { deleteWorker, stillShown } from './teardown.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
 import { query } from './migrations.mjs';
 import { checkPublicWorker, removePublicWorker } from './public-worker.mjs';
@@ -163,28 +163,37 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
       // resource recorded even when its DELETE returned success.
       let readFailure;
       const readback = async read => { try { await read(); } catch (error) { readFailure ??= error; } };
-      await readback(async () => {
-        if (await workerSettings(api, target.worker) !== null) remaining.add(`worker:${target.worker}`);
-        else remaining.delete(`worker:${target.worker}`);
-      });
-      let namespacesKnown = false;
-      await readback(async () => {
-        const namespaces = await api.list('/workers/durable_objects/namespaces');
-        for (const row of namespaces) if (row.script === target.worker) remaining.add(`durable-object:${row.class}`);
-        namespacesKnown = true;
-      });
-      // Missing namespace readback cannot establish that the Worker's data is gone.
-      if (!namespacesKnown && state.owned.worker) remaining.add(`worker:${target.worker}`);
-      for (const kind of KINDS) {
-        if (!listed[kind]) continue;
+      const readAll = async () => {
+        readFailure = undefined;
         await readback(async () => {
-          const rows = await resourceKinds[kind].list(api);
-          for (const {name} of owned.filter(item => item.kind === kind)) {
-            if (findResource(rows, kind, name)) remaining.add(`${kind}:${name}`);
-            else remaining.delete(`${kind}:${name}`);
-          }
+          if (await workerSettings(api, target.worker) !== null) remaining.add(`worker:${target.worker}`);
+          else remaining.delete(`worker:${target.worker}`);
         });
-      }
+        let namespacesKnown = false;
+        await readback(async () => {
+          const namespaces = await api.list('/workers/durable_objects/namespaces');
+          for (const resource of remaining) if (resource.startsWith('durable-object:')) remaining.delete(resource);
+          for (const row of namespaces) if (row.script === target.worker) remaining.add(`durable-object:${row.class}`);
+          namespacesKnown = true;
+        });
+        // Missing namespace readback cannot establish that the Worker's data is gone.
+        if (!namespacesKnown && state.owned.worker) remaining.add(`worker:${target.worker}`);
+        for (const kind of KINDS) {
+          if (!listed[kind]) continue;
+          await readback(async () => {
+            const rows = await resourceKinds[kind].list(api);
+            for (const {name} of owned.filter(item => item.kind === kind)) {
+              if (findResource(rows, kind, name)) remaining.add(`${kind}:${name}`);
+              else remaining.delete(`${kind}:${name}`);
+            }
+          });
+        }
+      };
+      // What was accepted for deletion may still show for a moment; a refused DELETE is not waited for.
+      const asked = [ ...(worker ? [`worker:${worker}`] : []), ...(workerGone ? doomed : []).map(({kind,name}) => `${kind}:${name}`) ]
+        .filter(resource => !failed.some(item => item.resource === resource));
+      const accepted = resource => asked.includes(resource) || resource.startsWith('durable-object:') && asked.includes(`worker:${worker}`);
+      await stillShown(async () => { await readAll(); return !readFailure && [...remaining].some(accepted); }, {clock, sleep, signal});
       // A failed response can follow an applied delete or an ancillary cleanup
       // refusal. Only the independent readback decides what was removed.
       for (const resource of [ ...(worker ? [`worker:${worker}`] : []), ...doomed.map(({kind,name}) => `${kind}:${name}`) ]) {

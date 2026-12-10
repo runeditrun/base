@@ -1,6 +1,6 @@
 import { combinedSignal, pause } from './cancellation.mjs';
 import { checkResourceIdentity, refuse } from './owner.mjs';
-import { r2ObjectPages } from './r2-objects.mjs';
+import { r2ObjectPages, r2ObjectPath } from './r2-objects.mjs';
 import { assert, resourceName, uuid } from './validation.mjs';
 
 const activeStatuses = ['ENQUEUED', 'RUNNING'];
@@ -64,26 +64,51 @@ async function waitForClearJob(api, path, job, signal) {
   }
 }
 
-// Cloudflare can finish small jobs synchronously or continue after a CLI exits.
-// Discover a surviving full-bucket job before submitting a new one. The caller
-// must hold the ownership lock and independently read back bucket absence.
+// Cloudflare's bulk purge: one job for any number of objects, which it may finish after a CLI exits.
+// Discover a surviving full-bucket job before submitting a new one.
+async function purgeByJob(api, name, entry, signal, beforeRetry) {
+  const jobs = `/r2/buckets/${name}/jobs`;
+  let job = await activeClearJob(api, jobs, signal);
+  if (!job) {
+    // Cloudflare does not offer a conditional write based on creation date.
+    // Outside deletion/recreation of this bucket must be serialized.
+    await checkBucket(api, name, entry, signal);
+    job = clearJob(await api.request(jobs, {method:'POST',body:{jobType:'prefixDelete',prefix:''},signal,beforeRetry}));
+  }
+  await waitForClearJob(api, jobs, job, signal);
+}
+
+// A managed hosting grant refuses the bucket's jobs (403) and admits listing its objects and deleting them one at a time.
+// Always take the first page that still has objects: what was deleted is gone from the next listing.
+async function purgeByObject(api, name, signal) {
+  for (;;) {
+    let rows = [];
+    for await (const page of r2ObjectPages(api, name, {signal})) if (page.length) { rows = page; break; }
+    if (!rows.length) return;
+    for (let start = 0; start < rows.length; start += 8) {
+      const batch = await Promise.allSettled(rows.slice(start, start + 8).map(({key}) => api.request(r2ObjectPath(name, key), {method:'DELETE',signal})));
+      const failed = batch.find(item => item.status === 'rejected');
+      if (failed) throw failed.reason;
+    }
+  }
+}
+
+// The caller must hold the ownership lock and independently read back bucket absence.
 export async function removeOwnedBucket(api, {name, entry}, {signal, purgeMs = 600000} = {}) {
   requireBucketIdentity(name, entry);
   const deadline = AbortSignal.timeout(purgeMs);
   const bounded = combinedSignal(signal, deadline);
-  const bucket = `/r2/buckets/${name}`, jobs = `${bucket}/jobs`;
+  const bucket = `/r2/buckets/${name}`;
   const beforeRetry = retrySignal => checkBucket(api, name, entry, retrySignal);
   try {
     await checkBucket(api, name, entry, bounded);
     if (await hasObjects(api, name, bounded)) {
-      let job = await activeClearJob(api, jobs, bounded);
-      if (!job) {
-        // Cloudflare does not offer a conditional write based on creation date.
-        // Outside deletion/recreation of this bucket must be serialized.
+      try { await purgeByJob(api, name, entry, bounded, beforeRetry); }
+      catch (error) {
+        if (error.status !== 403) throw error;
         await checkBucket(api, name, entry, bounded);
-        job = clearJob(await api.request(jobs, {method:'POST',body:{jobType:'prefixDelete',prefix:''},signal:bounded,beforeRetry}));
+        await purgeByObject(api, name, bounded);
       }
-      await waitForClearJob(api, jobs, job, bounded);
     }
     await checkBucket(api, name, entry, bounded);
     await api.request(bucket, {method:'DELETE',signal:bounded,beforeRetry});

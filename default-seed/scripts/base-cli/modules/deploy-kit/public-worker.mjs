@@ -1,6 +1,6 @@
 import { definiteProviderRefusal } from './provider.mjs';
 import { bindingsFor, deployedCompatibilityFlags, verifyWorkerBindings } from './render.mjs';
-import { deleteWorker } from './teardown.mjs';
+import { deleteWorker, stillShown } from './teardown.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
 import { activeWorker, secretBindings, uploadWorker, workerOrigin } from './worker.mjs';
 import { moduleType } from './artifact.mjs';
@@ -138,7 +138,7 @@ export async function removePublicWorker({api, state, save, live, signal, clock,
     try { await deleteWorker({api, worker:name, signal, clock, sleep, checkIdentity}); }
     catch (error) { if (await activeWorker(api, name) !== null) throw error; }
   }
-  if (await activeWorker(api, name) !== null) throw refuse('remove-incomplete', 'worker', name);
+  if (await stillShown(async () => await activeWorker(api, name) !== null, {clock, sleep, signal})) throw refuse('remove-incomplete', 'worker', name);
   delete state.owned.publicWorker;
   if (state.receipt) delete state.receipt.publicWorker;
   await save();
