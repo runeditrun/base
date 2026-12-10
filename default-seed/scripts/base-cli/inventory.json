@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.228-dev.g2cbe069c",
+  "cliVersion": "0.2.228-dev.g4105bc3b",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3375,7 +3375,7 @@
     },
     "modules/deploy-kit/installation-remove.mjs": {
       "source": "modules/deploy-kit/installation-remove.mjs",
-      "sha256": "a0eae0209940a770e4ad5d7da3fd7b9dd6a03f88b5e7c68f04c90b0a5524ef6d"
+      "sha256": "8368b4d99be97c39b902608fc8049797c350a9159198f2b2c92bdc5442de7dc0"
     },
     "modules/deploy-kit/installer-authority.mjs": {
       "source": "modules/deploy-kit/installer-authority.mjs",
