@@ -66,6 +66,16 @@
       "guide": "modules/agent-door/ADOPTING.md",
       "edit": "Add default-seed/migrations/core/0048_agent_installer_grants.sql (agent_door_installer_grants) as a new numbered migration and classify the table where the seed lists its tables (installation authority: excluded from archives and exports). To open the installer door, pass `installer` to createAgentDoor; see ADOPTING.md \"Installer-issued agent grants\".",
       "deliver": []
+    },
+    {
+      "id": "agent-access-revocation",
+      "introduced": "ef203004d67210d83b7772585179c3db606a2ca6",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Apply default-seed/migrations/core/0049_agent_access_revocations.sql in a new numbered migration and preserve unexpired denials through upgrades and restores. Route POST /api/rer/agent-access/revoke to the agent door. See ADOPTING.md “Retiring a Business access token”.",
+      "deliver": [
+        "modules/agent-access-revocation/schema.sql"
+      ]
     }
   ]
 }
