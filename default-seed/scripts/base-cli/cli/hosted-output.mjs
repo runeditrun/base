@@ -130,11 +130,12 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  const secrets = Object.fromEntries((declaration.secrets ?? [])
   .filter(item => item.optional !== true || typeof item.verifyStandIn === 'string' && item.verifyStandIn)
   .map(item => [item.binding, standIn(item, manifest.fields?.find(field => field.name === item.binding))]));
- for (const binding of await hostedMailCredentials(root)) {
+ const publicVariables = await hostedPublicVariables(root, config, declaration, manifest);
+ const mailProvider = bindings.MAIL_PROVIDER ?? secrets.MAIL_PROVIDER ?? publicVariables.MAIL_PROVIDER;
+ for (const binding of await hostedMailCredentials(root, mailProvider)) {
   if (declaration.send_email && ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_API_KEY'].includes(binding)) continue;
   if (!Object.hasOwn(secrets, binding)) secrets[binding] = standIn({}, manifest.fields?.find(field => field.name === binding));
  }
- const publicVariables = await hostedPublicVariables(root, config, declaration, manifest);
  const options = { host: '127.0.0.1', port: 0, cf: false, workers: [{ name: 'ingress', modules: true, script: ingress, serviceBindings: { APP: 'app', ...nativeBindings } }, ...rpcServices.workers, {
   name: 'app', ...(outboundService ? { outboundService } : {}), modules, modulesRoot: build, compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags,
   bindings: { ...publicVariables, ...secrets, ...(declaration.originVar ? { [declaration.originVar]: HOSTED_ORIGIN } : {}),

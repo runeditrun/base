@@ -12,7 +12,7 @@ import { check, describe, doctorSummary } from './inspect.mjs';
 import { selectNodeRuntime } from './node-runtime.mjs';
 import { applyRerHome } from './rer-home.mjs';
 
-export async function main(argv) {
+export async function main(argv, { helpCommand } = {}) {
  rememberRerInvocation();
  // The executable entry points call main() without arguments. Callers supplying
  // their own argv get a status without changing the lifetime of their process.
@@ -34,8 +34,8 @@ export async function main(argv) {
  process.env.X_LOCAL_EXPLORER = 'false';
  let options = { verb: argv[0], json: argv.includes('--json') }, out = output(options);
  try {
-  options = parse(argv,process.cwd(),{deferTail:!['size','browser-install'].includes(argv[0])}); out = output(options);
-  if (options.help) return showHelp(options,out);
+  options = parse(argv,process.cwd(),{deferTail:!['size','browser-install'].includes(argv[0]),flags:helpCommand?.flags}); out = output(options);
+  if (options.help) return showHelp(options,out,helpCommand);
   if (options.verb === 'browser-install') {
    if (options.forwarded.length) throw invalid('browser-install accepts only the documented flags, without forwarded arguments.');
    return await (await import('./browser-install.mjs')).browserInstallCommand(options, out);
@@ -54,8 +54,8 @@ export async function main(argv) {
    return await (await import('./size/command.mjs')).sizeCommand(options, out);
   }
   const independent = await parsingProfile(options.cwd)==='independent'&&!['describe','check','doctor'].includes(options.verb);
-  options=parse(argv,process.cwd(),{independent});out=output(options);
-  if (options.help) return showHelp(options,out);
+  options=parse(argv,process.cwd(),{independent,flags:helpCommand?.flags});out=output(options);
+  if (options.help) return showHelp(options,out,helpCommand);
   if (executable && process.platform === 'linux' && !options.stop && !options.detach &&
       ['setup', 'dev', 'preview', 'verify'].includes(options.verb)) {
    const result = await (await import('./linux-reaper.mjs')).reapDescendants(argv);
@@ -155,7 +155,8 @@ async function unexpectedFailure(error) {
  return new RerError('command_failed', `${message || 'Command failed.'}\nUnexpected failure: run the command again, and if it repeats inspect the project operating documentation.`, 1);
 }
 
-function showHelp(options,out) {
- if(options.json){out.event('help',{usage:help(options.verb)});out.result(true,0);}else out.human(help(options.verb));
+function showHelp(options,out,command) {
+ const usage = help(options.verb, command);
+ if(options.json){out.event('help',{usage});out.result(true,0);}else out.human(usage);
  return 0;
 }

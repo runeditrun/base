@@ -22,7 +22,7 @@ export const listenHost = host => ['127.0.0.1', 'localhost', '::1'].includes(hos
 export const bindAddress = host => host === 'localhost' ? '127.0.0.1' : host;
 export const origin = (host, port) => `http://${host === '::1' ? '[::1]' : host}:${port}`;
 
-export function parse(argv, cwd = process.cwd(), { independent = false, deferTail = false } = {}) {
+export function parse(argv, cwd = process.cwd(), { independent = false, deferTail = false, flags } = {}) {
  const [verb, ...args] = argv;
  if (!verb || verb === '--help') return { help: true };
  if (verb === 'listing') return { verb, listingArgs: args };
@@ -34,7 +34,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  // Independent projects own verb names; only the common wrapper flags apply
  // to unknown names. Profile resolution rejects undeclared commands later.
  if (!/^[a-z][a-z0-9-]*$/.test(verb)) throw invalid(`Unknown rer command. Run ${rerInvocation()} --help.`);
- const allowed = new Set(independent ? [...commonFlags,...(['install','setup','build','verify','deploy','release','export','import','dev','preview'].includes(verb)?['--no-queue']:[])] : (verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined))?.flags ?? commonFlags), options = { verb, cwd: resolve(cwd), forwarded: [], supplied: new Set() };
+ const allowed = new Set(independent ? [...commonFlags,...(['install','setup','build','verify','deploy','release','export','import','dev','preview'].includes(verb)?['--no-queue']:[])] : flags ?? (verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined))?.flags ?? commonFlags), options = { verb, cwd: resolve(cwd), forwarded: [], supplied: new Set() };
  let separator = false;
  for (let i = 0; i < args.length; i++) {
   const flag = args[i];
@@ -153,9 +153,9 @@ export function checkoutArgs(argv, options, root) {
  return args;
 }
 
-export function help(verb) {
+export function help(verb, command) {
  if (!verb) return `Usage: ${rerInvocation()} VERB [FLAGS]\nCommands: ${Object.keys({...verbs, ...authoringVerbs}).join(', ')}, signin, smoke, size, browser-install, release, listing, rehearse\nRun ${rerInvocation()} VERB --help for flags.\n${appSignInHelp}\n`;
- const known = verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined);
+ const known = command ?? verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : undefined);
  const door = ['export', 'import'].includes(verb) ? `To move records, start the app and open its signed-in owner import door:\n\n  ${rerInvocation()} dev\n\nOpen its Move in page (/app/import in the Base reference; the project's own docs name its path), then export or upload and review supported records there.\n\nTo back up or restore this installation:\n` : '';
  const browser = ['dev', 'preview'].includes(verb) ? '\nThe headless owner-entry probe uses a temporary browser profile. Set RER_OWNER_BROWSER_HOME to override the Chromium process home (the system account home on macOS). Set PLAYWRIGHT_BROWSERS_PATH to choose its browser cache.\n' : '';
  return `${door}Usage: ${rerInvocation()} ${verb} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}`;
