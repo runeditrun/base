@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.230-dev.g682e8adc",
+  "cliVersion": "0.2.231-dev.g1fec8b81",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -987,7 +987,7 @@
     },
     "cli/deploy-command.mjs": {
       "source": "cli/deploy-command.mjs",
-      "sha256": "f26f94c5d2ea045cb04a98857035df6a534c047c124bb69d8d6fc534dbb9454a"
+      "sha256": "e97d3c259c6c1721aaefcbf778063ccc2d6c152ce4ae2e39f3e5a83143d02d44"
     },
     "cli/deploy-config.mjs": {
       "source": "cli/deploy-config.mjs",
@@ -1151,7 +1151,7 @@
     },
     "cli/errors.mjs": {
       "source": "cli/errors.mjs",
-      "sha256": "679fdb0eea7fe10a418ffc0be2185d0ec0849fa9c753760d4110fbe35db0cf04"
+      "sha256": "0bc909ce2d182be49145226f15110fcd2ba3e83266c28df0e92d836908059c16"
     },
     "cli/export-summary.mjs": {
       "source": "cli/export-summary.mjs",

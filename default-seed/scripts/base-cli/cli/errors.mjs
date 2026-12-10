@@ -13,6 +13,11 @@ export const missing = message => new RerError('missing_input', message, 3);
 export const refuse = message => new RerError('safety_refusal', message, 4);
 export const refuseLocalOperation = error => new RerError('safety_refusal', error.message, 4, { localOperation: error.localOperation });
 
+function pinnedExport(root, name) {
+ try { return pathToFileURL(createRequire(join(root, 'package.json')).resolve(`@runeditrun/rer/${name}`)).href; }
+ catch { return undefined; }
+}
+
 // A newer launcher can run a checkout's pinned adapter in this process. That pin
 // approves its failures in its own copy of failures.mjs, a module instance this
 // launcher's copy cannot read, so the pin's own copy is asked as well.
@@ -20,11 +25,19 @@ export async function approvedFailureFor(error, root) {
  const { shared, onboardingURL } = await import('./shared.mjs');
  const approved = (await shared('failures.mjs')).approvedFailure(error);
  if (approved || !root) return approved;
- let pinned;
- try { pinned = pathToFileURL(createRequire(join(root, 'package.json')).resolve('@runeditrun/rer/failures')).href; }
- catch { return undefined; } // No pinned package: nothing else approved it.
- if (pinned === new URL('failures.mjs', onboardingURL).href) return undefined;
+ const pinned = pinnedExport(root, 'failures');
+ if (!pinned || pinned === new URL('failures.mjs', onboardingURL).href) return undefined;
  return (await import(pinned)).approvedFailure?.(error);
+}
+
+// A deploy run by the launcher can still refuse through the seed's pinned
+// controller. Recognize its public input error by class as well as code.
+export async function deployHookError(error, root, redact) {
+ if (error instanceof RerError || error?.code !== 'missing_input') return error;
+ const path = pinnedExport(root, 'errors');
+ if (!path) return error;
+ const { RerError: PinnedError } = await import(path);
+ return typeof PinnedError === 'function' && error instanceof PinnedError ? missing(redact(error.message)) : error;
 }
 
 export async function lifecycleError(error, store, root) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.231
+
+- A deploy through an older pinned controller keeps its missing-input refusal. rer names the missing hosting inputs and exits 3. JSON output reports `missing_input`.
+
 ## 0.2.230
 
 - A version-only deploy waits for Cloudflare to make a fresh Worker version readable when the exact version GET returns the temporary 404 (100146). rer verifies the version and its bindings before activation. Other refusals still stop the update.
