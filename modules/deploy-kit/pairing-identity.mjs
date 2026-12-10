@@ -6,7 +6,7 @@ const origin = 'RER_OWNER_CLAIM_APP_ORIGIN';
 
 // Under the owner-state lock. Native receipts may omit config, and older secret_text bindings
 // expose names only. The first pairing establishes an installation ID if none can be read.
-export function checkPairingIdentity(pairing, originVar, state, live) {
+export function checkPairingIdentity(pairing, originVar, state, live, targetOrigin) {
   // app.pair emits this tuple in both the settings trust and the owner claim. Read only the
   // incoming app.pair document here: older installed settings trusts may use a Business/app subject.
   let trust;
@@ -35,5 +35,12 @@ export function checkPairingIdentity(pairing, originVar, state, live) {
   }
   // The declared public origin can be a custom domain while the receipt's health address is workers.dev.
   const configured = originVar ? [recorded[originVar], serving[originVar]].map(httpsOrigin).filter(Boolean) : [];
-  for (const address of configured.length ? configured : [httpsOrigin(state.receipt.origin)]) check(origin, address);
+  if (configured.length) {
+    for (const address of configured) check(origin, address);
+  } else {
+    // Without a recorded address the kit resolves the owned Worker's workers.dev origin. This
+    // identifies a workers.dev destination, but cannot confirm or disprove a custom-domain alias.
+    const workersDev = new URL(pairing[origin]).hostname.endsWith('.workers.dev');
+    check(origin, httpsOrigin(state.receipt.origin) ?? (workersDev ? targetOrigin : undefined));
+  }
 }

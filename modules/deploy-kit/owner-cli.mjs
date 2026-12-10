@@ -224,7 +224,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
     const changes = pairedBindings.map(binding => ({binding, value:env[binding], plain:true}));
-    const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live);
+    const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live, target.origin);
     return {ok:true,...await ownerSecret({api,target,statePath,changes,checkPairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }
   if (command === 'secret') {

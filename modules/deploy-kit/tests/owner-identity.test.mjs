@@ -560,6 +560,16 @@ async function pairWithoutBuild(t) {
   await assert.rejects(ownerCli(['pair',...cliTarget],{...cliEnv,...partial},cliOptions),/missing-pairing-setting/);
   assert.equal(state.version.id,before.version);
 
+  const initial = await readFile(args.statePath);
+  const native = JSON.parse(initial);
+  delete native.receipt.config;
+  delete native.receipt.origin;
+  await writeFile(args.statePath,JSON.stringify(native));
+  await writeFile(join(root,'deploy.json'),JSON.stringify(declaration));
+  await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:'https://other.fixture-account.workers.dev'}),/pairing-identity-mismatch/);
+  await writeFile(args.statePath,initial);
+  await writeFile(join(root,'deploy.json'),JSON.stringify(declared));
+
   await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin}),/pairing-identity-mismatch/);
   await refused({...pairing,RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()},/pairing-trust-identity-mismatch/);
   await pair(pairing);
