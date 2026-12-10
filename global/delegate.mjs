@@ -77,9 +77,8 @@ async function usesLauncherDeploy(target, args) {
  try {
   const options = parse(args, target.root);
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
-  // A pin older than --pair does not know it: this launcher applies the pairing to the Worker that pin deployed, through
-  // the same deploy record, with no build of the seed.
-  if (options.pair) return launcherProvidesPair(target);
+  // The launcher checks the deployment identity when applying trust. Older pins also need pairing help.
+  if (options.pair) return !options.help || launcherProvidesPair(target);
   if (options.help || options.site || options.demo || options.platform === 'container' ||
       options.reopenInstallationKey) return false;
   // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.

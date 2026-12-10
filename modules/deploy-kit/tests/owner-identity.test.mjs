@@ -526,21 +526,43 @@ test('a Worker replaced during asset upload is refused immediately before the Wo
 
 // app.pair's trust applied by rer deploy --pair: one copy of the live version, no build, recorded for later deploys.
 async function pairWithoutBuild(t) {
-  const {args,state,accountId,token} = await setup(t,declaration,{maxRequests:Infinity});
+  const id = randomUUID();
+  const declared = {...declaration,originVar:'AUTH_ORIGIN',publicOriginSetting:'PUBLIC_ORIGIN',
+    secrets:[{binding:'RER_OWNER_CLAIM_INSTALLATION_ID',environment:'RER_OWNER_CLAIM_INSTALLATION_ID',optional:true}]};
+  const {args,state,accountId,token} = await setup(t,declared,{maxRequests:Infinity});
   const root = dirname(args.statePath);
-  await ownerDeploy({...args,env:{}});
-  await writeFile(join(root,'deploy.json'),JSON.stringify(declaration));
+  const custom = 'https://app.example.test';
+  // The original installer stored the ID as a secret. Neither its name nor its redacted value proves an ID.
+  await ownerDeploy({...args,plan:ownerPlan(args.target,declared,args.artifact,{env:{PUBLIC_ORIGIN:custom}}),
+    env:{RER_OWNER_CLAIM_INSTALLATION_ID:id}});
+  await writeFile(join(root,'deploy.json'),JSON.stringify(declared));
   const cliEnv = {CLOUDFLARE_ACCOUNT_ID:accountId,CLOUDFLARE_API_TOKEN:token};
   const cliOptions = {cwd:root,fetch:args.fetch,healthOptions:args.healthOptions};
   const cliTarget = ['--declaration','deploy.json','--environment','production','--state',args.statePath];
-  const pairing = {RER_OWNER_CLAIM_ISSUER:'https://app.runeditrun.test',RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID(),
-    RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin,RER_OWNER_CLAIM_PUBLIC_KEYS:'{"k1":{"kty":"EC"}}',RER_BUSINESS_TRUST:'{"v":1}'};
+  const claim = {RER_OWNER_CLAIM_ISSUER:'https://app.runeditrun.test',RER_OWNER_CLAIM_INSTALLATION_ID:id,
+    RER_OWNER_CLAIM_APP_ORIGIN:custom,RER_OWNER_CLAIM_PUBLIC_KEYS:'{"k1":{"kty":"EC"}}'};
+  const file = fields => {
+    const trust = {...claim,...fields};
+    return {...trust,RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:trust.RER_OWNER_CLAIM_ISSUER,
+      subject:trust.RER_OWNER_CLAIM_INSTALLATION_ID,audience:trust.RER_OWNER_CLAIM_APP_ORIGIN,keys:JSON.parse(trust.RER_OWNER_CLAIM_PUBLIC_KEYS)})};
+  };
+  const pairing = file({});
+  const pair = inputs => ownerCli(['pair',...cliTarget],{...cliEnv,...inputs},cliOptions);
+  const refused = async (inputs, reason) => {
+    const record = await readFile(args.statePath);
+    const writes = state.writes.length;
+    await assert.rejects(pair(inputs),reason);
+    assert.equal(state.writes.length,writes);
+    assert.deepEqual(await readFile(args.statePath),record);
+  };
   const {RER_BUSINESS_TRUST,...partial} = pairing;
   const before = {version:state.version.id,uploads:state.writes.filter(write => write.method === 'PUT' && /\/workers\/scripts\/[^/]+$/.test(write.path)).length};
   await assert.rejects(ownerCli(['pair',...cliTarget],{...cliEnv,...partial},cliOptions),/missing-pairing-setting/);
   assert.equal(state.version.id,before.version);
 
-  await ownerCli(['pair',...cliTarget],{...cliEnv,...pairing},cliOptions);
+  await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin}),/pairing-identity-mismatch/);
+  await refused({...pairing,RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()},/pairing-trust-identity-mismatch/);
+  await pair(pairing);
   // One new version of the same code: the five as variables, every other binding kept, no script upload.
   assert.notEqual(state.version.id,before.version);
   assert.deepEqual(state.content.get(state.version.id),state.content.get(before.version));
@@ -551,6 +573,15 @@ async function pairWithoutBuild(t) {
   assert.equal(receipt.provider.versionId,state.version.id);
   assert.deepEqual(Object.fromEntries(Object.keys(pairing).map(name => [name,receipt.config.vars[name]])),pairing);
   assert.equal(receipt.configSha256,hash(receipt.config));
+
+  await refused(file({RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
+  await refused(file({RER_OWNER_CLAIM_ISSUER:'https://another.example.test'}),/pairing-identity-mismatch/);
+  // A native receipt can lack config, leaving only the serving version's public ID and custom origin.
+  const saved = JSON.parse(await readFile(args.statePath));
+  delete saved.receipt.config;
+  await writeFile(args.statePath,JSON.stringify(saved));
+  await refused(file({RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
+  await pair(file({RER_OWNER_CLAIM_PUBLIC_KEYS:'{"replacement":{"kty":"EC"}}'}));
 
   // The next ordinary deploy recognises the paired version as its own and keeps the pairing.
   await ownerDeploy({...change(args),plan:ownerPlan(args.target,declaration,change(args).artifact,{env:pairing}),env:pairing});

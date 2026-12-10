@@ -2,6 +2,7 @@ import { rerInvocation } from './shared.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { contained } from './project.mjs';
 import { refuse } from './errors.mjs';
+import { httpsOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 import { join } from 'node:path';
 
@@ -22,14 +23,4 @@ export async function deployedTarget(root, options, declaration, environment, ve
   if (origin) return { origin, receipt: record.receipt };
  }
  throw refuse(`The ${environment} deployment record names no HTTPS address for the tool. Run ${deploy} again to record it.`);
-}
-
-function httpsOrigin(value) {
- if (typeof value !== 'string') return undefined;
- try {
-  const url = new URL(value);
-  // A deployment answers on HTTPS; a loopback address is a local stand-in for one.
-  const loopback = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  return (url.protocol === 'https:' || loopback) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash ? url.origin : undefined;
- } catch { return undefined; }
 }
