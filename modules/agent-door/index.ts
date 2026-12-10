@@ -1,3 +1,4 @@
+import { ACCESS_REVOCATION_PATH, revokeAccess } from '../agent-access-revocation/index.ts'
 import type { AgentDoor, AgentDoorOptions, Runtime } from './types.ts'
 import { capabilitySet, offers } from './capabilities.mjs'
 import { registry } from './registry.ts'
@@ -45,6 +46,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
       const path = new URL(request.url).pathname
       if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(path)) return json({ resource: `${options.origin}/mcp`, authorization_servers: options.trust ? [options.trust.issuer] : [], scopes_supported: [...new Set([...rt.tools.filter(tool => tool.exposure !== 'invoke').map(tool => tool.scope), ...(offers(options.capabilities, 'resources') ? options.resources?.flatMap(resource => resource.scope ? [resource.scope] : []) ?? [] : [])])].sort(), bearer_methods_supported: ['header'] })
       if (path === '/api/rer/agent-decisions') return relayDecisions(rt, request)
+      if (path === ACCESS_REVOCATION_PATH) return revokeAccess(rt, request)
       if (path === INSTALLER_GRANT_PATH) return issueInstallerGrant(rt, request)
       if (path === '/api/rer/agent-policy') {
         const response = await adoptPolicy(rt, request)

@@ -1159,7 +1159,7 @@
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
-      "sha256": "06ed90b6f724f8a42147a9144d0dffc5fd99f8f36af27d4eb7961aaffb7fc6f2"
+      "sha256": "510e0383a6506b8ba82f3b27cbbe1e71fe528f2d5acf09dbe55dcc10fb68270d"
     },
     "cli/font-cache.mjs": {
       "source": "cli/font-cache.mjs",
@@ -2525,6 +2525,14 @@
       "source": "foundation/runtime/seed-contract.mjs",
       "sha256": "7beada5d271beaaf63d76e1f8cf2712ba906ec7d430f8312f4abedfad57428b4"
     },
+    "modules/agent-access-revocation/index.ts": {
+      "source": "modules/agent-access-revocation/index.ts",
+      "sha256": "ff2fface8cc7ad228bae2e0f6bb0887f664fb9f54ff99ddf7b1ae29ea4f4def0"
+    },
+    "modules/agent-access-revocation/schema.sql": {
+      "source": "modules/agent-access-revocation/schema.sql",
+      "sha256": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe"
+    },
     "modules/agent-door/CLAUSES.md": {
       "source": "modules/agent-door/CLAUSES.md",
       "sha256": "403180752aaf21591740d2e484e3ccc998914de0207d7e29a5ca3e8685a5b323"
@@ -2695,7 +2703,7 @@
     },
     "modules/agent-door/credentials.ts": {
       "source": "modules/agent-door/credentials.ts",
-      "sha256": "8fbbfb0d024bf056409c1a1e364fc476f3160795c911a41335fd6192c1ef2f2a"
+      "sha256": "f787587e2b4a7392c13966cade4a4fa635d919eec36435d038d42e2a5c0bb6a7"
     },
     "modules/agent-door/errors.ts": {
       "source": "modules/agent-door/errors.ts",

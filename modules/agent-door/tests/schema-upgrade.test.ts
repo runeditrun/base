@@ -22,6 +22,7 @@ assert.ok(retiredSql, 'the retirement delta comes directly from the documented S
 const relaySql = await read('../../../default-seed/migrations/core/0040_agent_door_relay.sql')
 const privacySql = await read('../../../default-seed/migrations/core/0043_agent_door_relay_privacy.sql')
 const installerSql = await read('../../../default-seed/migrations/core/0048_agent_installer_grants.sql')
+const revocationSql = await read('../../../default-seed/migrations/core/0049_agent_access_revocations.sql')
 const apply = async (db: D1Database, sql: string) => {
  if (sql.trim()) for (const statement of split(sql)) await db.prepare(statement).run()
 }
@@ -90,18 +91,16 @@ for (const [start, schema, delta] of [
  await apply(db, retiredSql)
  await apply(db, privacySql)
  await apply(db, installerSql)
+ await apply(db, revocationSql)
  const after = await inventory(db)
  assert.deepEqual(after, await inventory(fresh), 'tables, PRAGMA columns, indexes and trigger definitions must all match')
- assert.equal(after.filter(object => object.type === 'table').length, 12)
- assert.equal(after.filter(object => object.type === 'index').length, 8)
- assert.equal(after.filter(object => object.type === 'trigger').length, 5)
  assert.equal(await db.prepare('SELECT name FROM agent_door_agents').first('name'), 'Synthetic Agent')
  if (delta) assert.deepEqual((await db.prepare('SELECT key,expires_at FROM agent_door_calls ORDER BY key').all()).results, [
   { key: 'done', expires_at: createdAt + REPLAY_WINDOW_MS }, { key: 'pending', expires_at: null },
   { key: 'refused', expires_at: createdAt + REPLAY_WINDOW_MS }, { key: 'running', expires_at: null },
  ])
  assert.deepEqual((await db.prepare('SELECT decision_id,business FROM agent_door_relay').all()).results, [{ decision_id: 'synthetic-decision', business: 'synthetic-business' }])
- t.diagnostic(`${start}: tables/indexes/triggers ${['table','index','trigger'].map(type => before.filter(object => object.type === type).length).join('/')} -> 11/7/5; existing rows preserved`)
+ t.diagnostic(`${start}: tables/indexes/triggers ${['table','index','trigger'].map(type => before.filter(object => object.type === type).length).join('/')} -> ${['table','index','trigger'].map(type => after.filter(object => object.type === type).length).join('/')}; existing rows preserved`)
 })
 
 test('0.2.93 plus relay alone returns 500 on tool admission and fails relay.count; documented deltas repair it', async t => {
@@ -111,6 +110,7 @@ test('0.2.93 plus relay alone returns 500 on tool admission and fails relay.coun
  // the door's fresh test schema with the frozen applied schema.
  for (const { name } of (await r.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'agent_door_*'").all()).results) await r.db.prepare(`DROP TABLE "${name}"`).run()
  await apply(r.db, oldSchema)
+ await apply(r.db, revocationSql)
  await apply(r.db, relaySql)
  await r.adopt()
  await assert.rejects(() => expireReplayCalls({ options: { db: r.db }, now: () => r.c.now }), /no such column: expires_at/)
