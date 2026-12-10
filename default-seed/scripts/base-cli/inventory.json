@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.230-dev.g202971cf",
+  "cliVersion": "0.2.230-dev.g682e8adc",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -957,6 +957,10 @@
       "source": "cli/dependency-input.mjs",
       "sha256": "b686a1c685ad3b842a1815de96424faaa6cf457eb0e4a97d4a71f5a9ea7060fd"
     },
+    "cli/deploy-answer-preflight.mjs": {
+      "source": "cli/deploy-answer-preflight.mjs",
+      "sha256": "66444afeb705b7cf0dbd2828b64bab47d0ca0a902a6e55c1310e4d1cdb3fef2e"
+    },
     "cli/deploy-answers.mjs": {
       "source": "cli/deploy-answers.mjs",
       "sha256": "5d89070cec9b4cab1f92eb39e04853642133b844722c76d46ec43d6ecafeef7d"
@@ -1015,7 +1019,7 @@
     },
     "cli/deploy-inputs.mjs": {
       "source": "cli/deploy-inputs.mjs",
-      "sha256": "7103386cdd19e4e4e72cae095dcfef61e3110c7922657e6d870ad2ade2b5f15a"
+      "sha256": "f0c319c1a8734f8d5186216a310ea11075fb04e01003cf4261b028d966492e49"
     },
     "cli/deploy-installation-key.mjs": {
       "source": "cli/deploy-installation-key.mjs",
@@ -1047,7 +1051,7 @@
     },
     "cli/deploy-owner-answers.mjs": {
       "source": "cli/deploy-owner-answers.mjs",
-      "sha256": "d4b98f60a00fa1bd44ff7183ac7f18958463f5df638259482adb2866463f5a27"
+      "sha256": "7874357caa8ce7142652b7dab255e93deb97de4b6b767502f7141a7df43e7b63"
     },
     "cli/deploy-owner-input.mjs": {
       "source": "cli/deploy-owner-input.mjs",
@@ -1287,7 +1291,7 @@
     },
     "cli/main.mjs": {
       "source": "cli/main.mjs",
-      "sha256": "61be2bdf0af82a5ff76c26df19ba7bd1fe347fac974a1dbd01d77d79df5a5820"
+      "sha256": "72e01f4ba13ab862b08aecce446b5c6eb3a586fd0cc1bd178ef43611c868eb0f"
     },
     "cli/managed-data-schema.mjs": {
       "source": "cli/managed-data-schema.mjs",

@@ -4,6 +4,7 @@
 
 - A version-only deploy waits for Cloudflare to make a fresh Worker version readable when the exact version GET returns the temporary 404 (100146). rer verifies the version and its bindings before activation. Other refusals still stop the update.
 - `rer deploy --help` and `rer describe` advertise `--pair` on supported first-party checkouts with older pins. Pairing an existing deployment uses its recorded identity and skips local first-deploy defaults checks. rer refuses a trust file that disagrees with its own identity fields or the installation's readable Business identity before changing the Worker.
+- A first Workers deploy reports missing required company inputs before admission to the job queue, including via the launcher on older pins. A recorded installation can still redeploy with its existing settings.
 - Disposable hosted verification honors `MAIL_PROVIDER=none` without generating mail credentials. This lets Mango's hosted health and native owner checks finish with mail disabled.
 
 ## 0.2.229

@@ -128,6 +128,8 @@ export async function main(argv, { helpCommand } = {}) {
    const failures = (await deliveryDeclarationClauses(project.root)).filter(clause => !clause.ok);
    if (failures.length) throw new RerError('invalid_deployment_declaration', failures.map(clause => clause.message).join('\n'), 1);
   }
+  if (project.profile === 'first-party' && options.verb === 'deploy')
+   await (await import('./deploy-answer-preflight.mjs')).requireFirstDeployAnswers(project, options);
   const bounded=await (await import('./bounded.mjs')).boundedCommand(project,options,argv,out);
   if(bounded)return bounded.exitCode;
   if(options.platform==='container' && !['export','import'].includes(options.verb)) { const result = await (await import('./container.mjs')).containerCommand(project,options,out); out.result(true,0,result); return 0; }
