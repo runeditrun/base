@@ -45,13 +45,18 @@ function checkCost(rt: Runtime, event: AgentEvent) {
   if (event.tombstone || event.uri.startsWith(`${rt.options.origin}/agents/policy/`)) return 0
   return event.uri.startsWith(`${rt.options.origin}/agents/`) ? BASE_CHECK : RECORD_CHECK
 }
+// A seed may key events by the record they name, so a cursor past an event the caller may not see
+// is a position in the log, never that event's id.
+const CHECKPOINT = /^checkpoint:(0|[1-9][0-9]{0,15})$/
 /**
- * Events after `after`, oldest first. `cursor` is a checkpoint after the last event whose
- * visibility this call decided, shown or not, so it can move without returning events: a caller
- * reads on with `after: cursor` until a call returns no events and the same cursor.
+ * Events after `after`, oldest first. `cursor` marks the last event whose visibility this call
+ * decided: its id when that event was shown, else an opaque checkpoint. It can move without
+ * returning events: a caller reads on with `after: cursor` until a call returns no events and the
+ * same cursor.
  */
 export async function listEvents(rt: Runtime, principal: Principal, after: string | undefined, limit: number) {
-  const position = after ? await rt.options.db.prepare('SELECT sequence FROM agent_door_events WHERE id=?').bind(after).first<{ sequence: number }>() : null
+  const checkpoint = after ? CHECKPOINT.exec(after) : null
+  const position = checkpoint ? { sequence: Number(checkpoint[1]) } : after ? await rt.options.db.prepare('SELECT sequence FROM agent_door_events WHERE id=?').bind(after).first<{ sequence: number }>() : null
   if (after && !position) return { events: [], cursor: after }
   const events: AgentEvent[] = [], decided = new Map<string, boolean>()
   let sequence = position?.sequence ?? 0, cursor = after ?? null, spent = 0, scanned = 0
@@ -66,7 +71,7 @@ export async function listEvents(rt: Runtime, principal: Principal, after: strin
         spent += cost
         decided.set(event.uri, visible = await eventVisible(rt, principal, event))
       }
-      sequence = row.sequence; cursor = row.id; scanned++
+      sequence = row.sequence; cursor = visible ? row.id : `checkpoint:${row.sequence}`; scanned++
       if (visible) events.push(event)
       if (events.length === limit || scanned === SCAN_ROWS) return { events, cursor }
     }
