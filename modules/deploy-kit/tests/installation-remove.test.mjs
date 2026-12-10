@@ -18,7 +18,7 @@ const declaration = {version:1,project:'just-every/lamp',compatibilityDate:'2026
 const app = {...declaration,r2:[{binding:'FILES'}],queues:[{binding:'JOBS'}]};
 const refusal = (status,code) => Response.json({success:false,errors:[{code,message:'refused'}]},{status});
 
-test('rer deploy --remove takes a page Worker kept in its own record, then the queue and bucket it binds, and finishes on a re-run', async t => {
+test('rer deploy --remove takes a page Worker kept in its own record, then the queue and bucket it binds, and finishes on a re-run after a refusal or a lost read-back', async t => {
   const provider = ownerProvider({creationDates:true}); t.after(() => provider.close());
   const {state} = provider;
   const root = await realpath(await mkdtemp(join(tmpdir(),'installation-remove-'))); t.after(() => rm(root,{recursive:true,force:true}));
@@ -26,10 +26,13 @@ test('rer deploy --remove takes a page Worker kept in its own record, then the q
   await writeFile(join(root,'deploy.json'),JSON.stringify(app));
   // The account as a managed hosting grant shows it, with Cloudflare's rule that a bound queue stays.
   let pageRefused = true;
+  // Then Cloudflare's rate limit stops the read-back of two runs, after their deletes.
+  const throttled = ['/r2/buckets','/workers/durable_objects/namespaces'];
   const page = 'lamp-page-production';
   const fetch = async (input, init = {}) => {
     const {pathname} = new URL(input), method = init.method ?? 'GET';
     if (pathname.endsWith('/jobs')) return refusal(403,10000);
+    if (method === 'GET' && state.buckets.length === 0 && !state.queues.length && throttled.length && pathname.endsWith(throttled[0])) { throttled.shift(); return refusal(429,971); }
     if (method === 'DELETE' && pathname.endsWith(`/workers/scripts/${page}`) && pageRefused) return refusal(403,10000);
     if (method === 'DELETE' && /\/queues\/[0-9a-f]{32}$/.test(pathname) && state.scripts.get(page).settings) return refusal(400,11005);
     return provider.fetch(input,init);
@@ -65,9 +68,10 @@ test('rer deploy --remove takes a page Worker kept in its own record, then the q
   assert.equal(state.queues.length,1);
 
   pageRefused = false;
-  const result = await remove();
-  assert.deepEqual(result.remaining,[]);
-  assert.ok(result.removed.includes(`worker:${page}`));
+  await assert.rejects(remove());
+  await assert.rejects(remove());
+  assert.deepEqual(throttled,[]);
+  assert.deepEqual((await remove()).remaining,[]);
   assert.deepEqual([state.scripts.get(page).settings,state.settings,state.queues,state.buckets,state.databases],[null,null,[],[],[]]);
   assert.deepEqual(await readdir(join(root,'.rer','deploy')),[]);
 });

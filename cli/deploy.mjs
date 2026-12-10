@@ -328,7 +328,7 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
    const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again)}` : '';
    return redact(`Removal stopped (${cause}): rer could not prove it owns ${error.resource} because ${reason}. The Worker and remaining data were left in place. Inspect the Worker in Cloudflare and keep this deployment record.${recovery}`);
   }
-  const count = Array.isArray(remaining) ? `${remaining.length} resources remain (${remaining.join(', ') || 'none'})` : 'the remaining resource count could not be read';
+  const count = !Array.isArray(remaining) ? 'the remaining resource count could not be read' : remaining.length ? `${remaining.length} resources remain (${remaining.join(', ')})` : 'nothing recorded was seen to remain, but the final read-back did not finish';
   const detail = providerFailure(error, redact);
   const failed = error.failed?.map(item => `${item.resource}: ${providerFailure(item.error, redact) ?? item.code}`).join('; ');
   const removed = Array.isArray(error.removed) ? error.removed.join(', ') || 'nothing' : 'nothing confirmed';

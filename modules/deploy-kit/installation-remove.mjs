@@ -47,8 +47,6 @@ export async function removeInstallation({api, target, statePath, root, ...optio
   for (const [index, companion] of companions.entries()) {
     try { removed.push(...(await ownerRemove({api, target:companion.target, statePath:companion.path, ...options})).removed); }
     catch (error) {
-      // A record that holds nothing, whose Worker is absent, is finished work.
-      if (error.message === 'nothing-to-remove') continue;
       const untouched = [...companions.slice(index + 1), {target, state:await readOwnerState(statePath, target)}];
       error.remaining = [...new Set([...(error.remaining ?? []), ...untouched.flatMap(item => recordedNames(item.target, item.state))])];
       error.removed = [...removed, ...(error.removed ?? [])];
