@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.232
+
+- After removing the setup token, rer waits up to 30 seconds for Cloudflare to make the newly serving Worker version readable if its exact GET returns HTTP 404 with code 100146. rer checks the version history, deployment identity and remaining secrets before recording retirement. If the window expires, the pending change stays on disk for the next run.
+
 ## 0.2.231
 
 - A deploy through an older pinned controller keeps its missing-input refusal. rer names the missing hosting inputs and exits 3. JSON output reports `missing_input`.

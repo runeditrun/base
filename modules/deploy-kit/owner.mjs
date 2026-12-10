@@ -9,7 +9,7 @@ import { pause } from './cancellation.mjs';
 import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
-import { uploadedWorker, uploadVersionId } from './uploaded-worker.mjs';
+import { uploadedWorker, uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
@@ -385,6 +385,19 @@ export function assertSettledReceipt(state) {
   if (state.pendingSecret) throw unsettledSecret(state);
   assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
 }
+// The version history must link its newest entry to the starting version on the receipt.
+// A confirming rotation records a second starting point before its PUT. Recovery may
+// also see the original successor if that second PUT never took effect.
+async function pendingSuccessor(api, worker, {pendingSecret, receipt}, preflight) {
+  const {versionId, repeatVersionId} = pendingSecret;
+  if (versionId !== receipt.provider.versionId) return;
+  const versions = (await api.request(`/workers/scripts/${worker}/versions`))?.items;
+  if (!Array.isArray(versions)) return;
+  const ids = versions.map(item => item?.id);
+  if (!ids.every(uuid) || new Set(ids).size !== ids.length) return;
+  if (ids[1] === versionId && (!repeatVersionId || preflight && ids[0] === repeatVersionId)) return ids[0];
+  if (repeatVersionId && ids[1] === repeatVersionId && ids[2] === versionId) return ids[0];
+}
 /** A secret change rer recorded as pending but never confirmed (a lost response, or a run that
  * ended before the change settled). It is that change only when the Worker's versions list shows
  * exactly one version after the recorded starting version and it is the live one, with the build
@@ -401,7 +414,17 @@ export function assertSettledReceipt(state) {
  * check, which refuses it. */
 export async function settlePendingSecret(api, worker, state, {preflight = false, expectedProvider, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
   if (!state.pendingSecret || !state.receipt) return false;
-  const live = await activeWorker(api, worker);
+  let live;
+  try { live = await activeWorker(api, worker); }
+  catch (error) {
+    // A secret DELETE returns no version ID. Only the GET of the sole serving version
+    // can match here, and history must independently identify it as our successor.
+    const id = error.providerCall?.operation?.split('/').at(-1);
+    if (preflight || !uuid(id) || !versionNotYetReadable(error, worker, id)
+      || await pendingSuccessor(api, worker, state, preflight) !== id) throw error;
+    observe?.(null);
+    return false; // The post-write loop rechecks the whole deployment within its existing window.
+  }
   // An identity-bound caller can recover a pending copy only from its expected deployment.
   if (expectedProvider && !live) throw refuse('owned-resource-missing', 'worker', worker);
   if (expectedProvider && !sameDeployment(live, expectedProvider)) throw refuse('owned-resource-replaced', 'worker', worker);
@@ -421,17 +444,8 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   }
   observe?.(live);
   const {versionId, repeatVersionId, copy} = state.pendingSecret;
-  if (versionId !== state.receipt.provider.versionId || !live || !copy && live.etag !== state.receipt.provider.etag || deployedFingerprint(live.settings) !== state.receipt.fingerprint) return false;
-  // Newest first, as the provider lists them.
-  const versions = (await api.request(`/workers/scripts/${worker}/versions`))?.items;
-  const ids = Array.isArray(versions) ? versions.map(item => item?.id) : [];
-  if (!ids.every(uuid) || new Set(ids).size !== ids.length) return false;
-  const immediate = ids.indexOf(versionId) === 1;
-  const repeated = repeatVersionId && ids[1] === repeatVersionId && ids.indexOf(versionId) === 2;
-  // A rotation's ambiguous first answer requires a second PUT before success.
-  // Its starting version is saved before that PUT, so interruption can recover
-  // either the original immediate successor or the second write's successor.
-  if (ids[0] !== live.versionId || !(repeatVersionId ? repeated || preflight && immediate && live.versionId === repeatVersionId : immediate)) return false;
+  if (!live || !copy && live.etag !== state.receipt.provider.etag || deployedFingerprint(live.settings) !== state.receipt.fingerprint) return false;
+  if (await pendingSuccessor(api, worker, state, preflight) !== live.versionId) return false;
   if (copy && (live.version?.annotations?.['workers/message'] !== copyMessage(copy) || !await sameScript(api, worker, state.receipt.provider, live))) return false;
   const rows = await api.request(`/workers/scripts/${worker}/secrets`);
   const names = secretNames(rows), {bindings, present, vars} = state.pendingSecret;
