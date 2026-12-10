@@ -64,7 +64,7 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  const converted = run(root, [], journey);
  assert.equal(converted.status, 0, converted.stderr);
  assert.match(converted.stdout, /Usage:.*deploy/);
- // rer clone, also outside a checkout: the catalogue's release at its tag, its commit checked, never under a dot folder.
+ // rer clone, also outside a checkout: the catalogue's release at its tag, its commit checked, never under rer's private dot folders.
  const cloned = await mkdtemp(join(tmpdir(), 'rer-clone-')); t.after(() => rm(cloned, { recursive: true, force: true }));
  const source = join(cloned, 'source'), work = join(cloned, 'company'), git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8' });
  await mkdir(source); await mkdir(work);
@@ -86,8 +86,15 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  const clone = (...args) => spawnSync(process.execPath, [join(base, 'global/rer.mjs'), 'clone', ...args], { cwd: work, encoding: 'utf8', timeout: 30000,
   env: { ...environment(), RER_CATALOGUE_URL: pathToFileURL(join(cloned, 'seeds.json')).href } });
  await catalogue(commit);
- const dot = clone('shop', '.rer/shop');
- assert.equal(dot.status, 2, dot.stderr); assert.match(dot.stderr, /\.rer/); assert.deepEqual(await readdir(work), []);
+ for (const private_ of ['.rer/shop', '.seed/shop', '.RER/nested/shop']) {
+  const refused = clone('shop', private_);
+  assert.equal(refused.status, 2, refused.stderr); assert.match(refused.stderr, /private folder \.(?:rer|seed)/i); assert.deepEqual(await readdir(work), []);
+ }
+ // An ordinary dot folder (a company's .orchestrator) holds a clone like any other folder, and its commit is still checked.
+ const ordinary = clone('shop', '.orchestrator/companies/setup/shop');
+ assert.equal(ordinary.status, 0, ordinary.stderr);
+ assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, '.orchestrator/companies/setup/shop'), encoding: 'utf8' }).stdout.trim(), commit);
+ await rm(join(work, '.orchestrator'), { recursive: true, force: true });
  const done = clone('shop');
  assert.equal(done.status, 0, done.stderr);
  assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: join(work, 'shop'), encoding: 'utf8' }).stdout.trim(), commit);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.223
+
+- `rer clone SEED [DIR]` clones into a folder below an ordinary dot folder, such as a company's `~/.orchestrator/companies/<id>/`. In 0.2.221 and 0.2.222 it refused any destination whose path had a dot-prefixed folder anywhere in it, so a manager working in a fleet company folder had to clone elsewhere and move the checkout. It now refuses only rer's own private folders, `.rer` and `.seed` (any case, any depth), which a seed's dev server denies by name and which a seed pinning rer older than 0.2.167 cannot serve from; the message says which folder and to clone outside it. The catalogue commit check, the empty-folder check and the removal of a mismatched clone are unchanged. `rer setup`, `dev` and `demo` still stop up front under those private folders for a seed pinning an older rer.
+
 ## 0.2.222
 
 - `rer business` offers only verbs the Business server has. `change request|follow|publish`, `update list|prepare|build|follow`, `domain attach|records|check|remove`, `import follow`, `app owner-signed-in` and `app send-sign-in-link` named tools the server no longer declares, so every call was refused `Invalid parameters`; they are gone, with their `--wait`, `--publish`, `--timeout` and `--interval` flags. A tool takes a new version by deploying its signed release (`rer business call read_handover` names it). `domain set` and `domain prove` call `business.domain.set` and `business.domain.prove`, and `import start APP --source TOOL` sends the arguments the server takes.

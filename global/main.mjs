@@ -46,7 +46,7 @@ else its vendored scripts/rer.mjs.
                        Run a downloaded JavaScript file with rer's Node, including its private runtime.
                        Works outside a checkout; FILE is relative to here (or --cwd DIR).
   ${rerInvocation()} clone SEED [DIR]  Clone the catalogue's latest release of a seed (its id, as runeditrun.com lists it)
-                       at its tag into ./SEED or DIR (a plain folder, never under a dot folder such as .rer/),
+                       at its tag into ./SEED or DIR (never under rer's private .rer/ or .seed/ folders),
                        check its commit against the catalogue and print the set-up questions ${rerInvocation()} setup asks.
   ${rerInvocation()} list [DIR]       The checkouts in DIR (default: here), newest first, with whether ${rerInvocation()} dev can
                        launch them, whether they are set up, and their running URL. --json for data.
