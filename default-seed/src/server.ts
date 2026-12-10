@@ -1,3 +1,4 @@
+import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
 import { expireReplayCalls, INSTALLER_GRANT_PATH } from '../../modules/agent-door/index.ts'
 import { withDemo } from '../../modules/demo/index.mjs'
 import { dependenciesResponse } from './core/platform/auth/dependencies.server'
@@ -35,7 +36,7 @@ export default withDemo({
     if (asset) return asset
     bindings = requireBindings(bindings)
     const agentPath = new URL(request.url).pathname
-    if (agentPath === '/mcp' || agentPath === '/agents' || agentPath.startsWith('/agents/') || agentPath === '/api/rer/agent-decisions' || agentPath === '/api/rer/agent-policy' || agentPath === INSTALLER_GRANT_PATH || agentPath.startsWith('/.well-known/oauth-protected-resource')) {
+    if (agentPath === '/mcp' || agentPath === '/agents' || agentPath.startsWith('/agents/') || agentPath === '/api/rer/agent-decisions' || agentPath === '/api/rer/agent-policy' || agentPath === ACCESS_REVOCATION_PATH || agentPath === INSTALLER_GRANT_PATH || agentPath.startsWith('/.well-known/oauth-protected-resource')) {
       const agentResponse = await baseAgentDoor(bindings).handle(request)
       if (agentResponse) return rejectedResponse(request, agentResponse)
     }

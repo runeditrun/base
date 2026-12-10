@@ -11,7 +11,7 @@ export const sourceRoots = ['default-seed/public/rer-theme.css', 'default-seed/p
 sourceRoots.push('modules/agent-door/capabilities.mjs', 'modules/agent-door/capabilities.d.mts', 'modules/agent-door/conformance', 'modules/agent-door/CLAUSES.md');
 // Keep the reviewed challenge and its existing credentials verifier usable when
 // an edition consumes the package without a Base checkout.
-sourceRoots.push('modules/specialist-events', ...[
+sourceRoots.push('modules/specialist-events', 'modules/agent-access-revocation', ...[
  'credentials.ts', 'business-state.ts', 'types.ts', 'installer-grants.ts', 'errors.ts', 'audit.ts',
  'company-policy.ts', 'people.ts', 'retired-refs.ts', 'policy/catalogue.ts', 'policy/decide.ts', 'policy/document.ts',
 ].map(path => 'modules/agent-door/' + path));
