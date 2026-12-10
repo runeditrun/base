@@ -7,6 +7,7 @@ import { exactVersion } from '../cli/package-mode.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
 import { compatibleDeployKit, executorBoundInstallerKit, mailSettingsKit } from './launch/pinned-deploy-kit.mjs';
+import { defaultSlots } from '../modules/job-queue/config.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
 function cwdFlag(args) {
@@ -112,9 +113,10 @@ export function dispatcher(root) {
 // Pass the exact physical package location through Node re-execs and the
 // detached worker.
 export function pinnedEnvironment(root, selected, env, { deployKit = false } = {}) {
- if (selected.mode !== 'package') return {};
+ const slots = queueSlots(selected, env);
+ if (selected.mode !== 'package') return slots;
  const pin = pinnedPackage(root), version = pin?.installed;
- if (!exactVersion.test(version)) return {};
+ if (!exactVersion.test(version)) return slots;
  const directory = dirname(dirname(selected.entry));
  const fixes = [];
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
@@ -126,22 +128,32 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
      compareVersions(version, '0.2.190') >= 0 && compatibleDeployKit(directory)) fixes.push('d1-migrations');
  if (deployKit && version === pin.declared && !version.includes('-') && executorBoundInstallerKit(directory)) fixes.push('installer-key');
  if (deployKit && version === pin.declared && !version.includes('-') && mailSettingsKit(directory)) fixes.push('mail-settings');
- if (!fixes.length) return {};
+ if (!fixes.length) return slots;
  const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
  preload.searchParams.set('package', dirname(dirname(selected.entry)));
  preload.searchParams.set('fixes', fixes.join(','));
  const option = `--import=${preload.href}`;
- if (env.NODE_OPTIONS?.includes(option)) return {};
- return { NODE_OPTIONS: [env.NODE_OPTIONS, option].filter(Boolean).join(' ') };
+ if (env.NODE_OPTIONS?.includes(option)) return slots;
+ return { ...slots, NODE_OPTIONS: [env.NODE_OPTIONS, option].filter(Boolean).join(' ') };
+}
+
+// A pinned or vendored rer whose job queue still sizes its slots by CPUs (min(3, CPUs/4, RAM/8 GiB): 2 on a 10-core,
+// 32 GiB Mac) queued a company's five tool set-ups two at a time. Its queue takes this launcher's memory-sized count as
+// its request; the queue shares the largest live request, and config.json or a caller's RER_JOBS_SLOTS still decide.
+function queueSlots(selected, env) {
+ if (env.RER_JOBS_SLOTS !== undefined || selected.mode === 'bundled') return {};
+ const base = selected.mode === 'package' ? dirname(dirname(selected.entry)) : join(dirname(selected.entry), 'base-cli');
+ let source;
+ try { source = readFileSync(join(base, 'modules/job-queue/config.mjs'), 'utf8'); } catch { return {}; }
+ return source.includes('Math.floor(cpus().length / 4)') ? { RER_JOBS_SLOTS: String(defaultSlots()) } : {};
 }
 
 // The same fixes for a verb this process runs with the pinned package itself,
 // and for every Node process it starts.
 export async function adoptPinnedFixes(root, { env = process.env, deployKit = false } = {}) {
  const added = pinnedEnvironment(root, dispatcher(root), env, { deployKit });
- if (!added.NODE_OPTIONS) return;
  Object.assign(env, added);
- await import(/--import=(\S+)$/.exec(added.NODE_OPTIONS)[1]);
+ if (added.NODE_OPTIONS) await import(/--import=(\S+)$/.exec(added.NODE_OPTIONS)[1]);
 }
 
 // Setup with answers uses the launcher's migration diagnostics and the seed's

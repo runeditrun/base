@@ -36,7 +36,7 @@ threshold when one is set, and available memory is strictly above the floor. Def
 
 | Setting in config.json | Default | Environment override |
 | --- | --- | --- |
-| slots | max(1, min(3, floor(CPUs / 4), floor(RAM / 8 GiB))) | RER_JOBS_SLOTS (request; shared policy below) |
+| slots | max(1, floor(RAM / 3 GiB)): one heavy job's measured peak; CPUs set no limit | RER_JOBS_SLOTS (request; shared policy below) |
 | loadThreshold | none: a fleet sets one in its own environment | RER_JOBS_LOAD_THRESHOLD |
 | minFreeMemoryBytes | 2 GiB | RER_JOBS_MIN_FREE_MEMORY_BYTES |
 | pollMs | 3000 | RER_JOBS_POLL_MS |

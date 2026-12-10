@@ -1,4 +1,4 @@
-import { cpus, totalmem } from 'node:os';
+import { totalmem } from 'node:os';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -10,6 +10,13 @@ export const priorities = { owner: 0, normal: 1, background: 2 };
 const names = { slots: 'SLOTS', loadThreshold: 'LOAD_THRESHOLD',
   minFreeMemoryBytes: 'MIN_FREE_MEMORY_BYTES', pollMs: 'POLL_MS',
   nice: 'NICE', killGraceMs: 'KILL_GRACE_MS' };
+
+// What one heavy job (a seed's setup, dry-run or deploy: install, Vite build, wrangler bundle) holds at its
+// peak, measured on the five tools a company sets up first. The slot count only stops jobs admitted together from
+// outgrowing memory; a deploy is mostly network, so CPUs set no limit, and admission still waits above the free-memory
+// floor. Measured on the set-up host, 10 Dec 2026.
+export const JOB_MEMORY_BYTES = 3 * GIB;
+export const defaultSlots = (memory = totalmem()) => Math.max(1, Math.floor(memory / JOB_MEMORY_BYTES));
 
 export const jobsDirectory = (env = process.env) => resolve(env.RER_JOBS_DIR ?? join(rerHome(env), 'jobs'));
 
@@ -31,8 +38,7 @@ export async function configuration({ env = process.env, ...overrides } = {}) {
     } finally { await file.close(); }
   }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const config = { slots: Math.max(1, Math.min(3, Math.floor(cpus().length / 4),
-    Math.floor(totalmem() / (8 * GIB)))), loadThreshold: Infinity,
+  const config = { slots: defaultSlots(), loadThreshold: Infinity,
   minFreeMemoryBytes: 2 * GIB, pollMs: 3000, nice: 15, killGraceMs: 1000, ...disk };
   for (const [key, suffix] of Object.entries(names)) {
     if (env[`RER_JOBS_${suffix}`] !== undefined) config[key] = Number(env[`RER_JOBS_${suffix}`]);

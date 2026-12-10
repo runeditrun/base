@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.224
+
+- A company's tools set up and deploy at once instead of two at a time. rer's job queue sized its slots by CPUs, min(3, CPUs/4, RAM/8 GiB): 2 on a 10-core, 32 GiB Mac, so five tools set up in parallel waited about 50 job-minutes to start (12ui, 9 Dec). A slot now stands for 3 GiB of memory, the measured peak of one setup, dry-run or deploy (HappyToHelp's dry-run peaked at 2.9 GiB of process-tree memory and 34 CPU-seconds; a deploy's remaining time is network): 10 slots on that Mac, 5 on 16 GiB. CPUs set no limit. The free-memory floor (2 GiB) still holds every job back, and `slots` in the queue's `config.json` or `RER_JOBS_SLOTS` still decide. A seed pinned to an older rer, or vendoring its CLI, gets the same count through the `rer` launcher; the queue shares the largest request among live jobs, so one such job is enough to lift a company's limit.
+
 ## 0.2.223
 
 - `rer clone SEED [DIR]` clones into a folder below an ordinary dot folder, such as a company's `~/.orchestrator/companies/<id>/`. In 0.2.221 and 0.2.222 it refused any destination whose path had a dot-prefixed folder anywhere in it, so a manager working in a fleet company folder had to clone elsewhere and move the checkout. It now refuses only rer's own private folders, `.rer` and `.seed` (any case, any depth), which a seed's dev server denies by name and which a seed pinning rer older than 0.2.167 cannot serve from; the message says which folder and to clone outside it. The catalogue commit check, the empty-folder check and the removal of a mismatched clone are unchanged. `rer setup`, `dev` and `demo` still stop up front under those private folders for a seed pinning an older rer.

@@ -184,11 +184,12 @@ process took during setup moves to a free port by itself.
 Heavy work (install, setup, build, verify, and the setup, migrations and
 build that `rer dev` and `rer preview` run before they serve) waits in a
 machine-wide gate in `~/.rer/jobs` while every job slot is in use or available
-memory is at or below 2 GiB. The number of slots depends on the computer:
-one per 4 CPUs and per 8 GiB of memory, at most 3 and at least 1, unless
-`slots` in `~/.rer/jobs/config.json` (or `RER_JOBS_SLOTS`) sets it. A small
-container often has one, so a first `rer dev` can wait behind another
-checkout's `rer verify`. Available memory is what the OS can
+memory is at or below 2 GiB. The number of slots depends on the computer's
+memory: one per 3 GiB (what one setup, build or deploy holds at its peak), at
+least 1, unless `slots` in `~/.rer/jobs/config.json` (or `RER_JOBS_SLOTS`)
+sets it. CPUs set no limit: a deploy is mostly network. A 16 GiB computer runs
+five tools' setups or deploys at once; a small container often has one, so a
+first `rer dev` can wait behind another checkout's `rer verify`. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 command says so in one line naming the job it waits behind (its seed and verb),

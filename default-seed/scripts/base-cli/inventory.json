@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.223-dev.g5b766f9e",
+  "cliVersion": "0.2.223",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4647,7 +4647,7 @@
     },
     "modules/job-queue/README.md": {
       "source": "modules/job-queue/README.md",
-      "sha256": "a7207db287c926f0ed37f07d3199ef3913104389eae051a272df414cee35edd3"
+      "sha256": "b7508d7275930c642ed9ff88082d796b3fa6c66ab850f57749fe4ede40cab158"
     },
     "modules/job-queue/cli.mjs": {
       "source": "modules/job-queue/cli.mjs",
@@ -4659,7 +4659,7 @@
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
-      "sha256": "fcafcbcc5edd1dea125e4cc3c36effb2f254cca33fb9ca6dde31e6de545bc9e4"
+      "sha256": "b7947c2312024f96cf56b72dffc67e04499dc393dda3d6ffbce6241c38cb5623"
     },
     "modules/job-queue/identity.mjs": {
       "source": "modules/job-queue/identity.mjs",
