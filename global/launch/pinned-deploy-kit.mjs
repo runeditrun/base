@@ -12,6 +12,12 @@ const sources = {
 };
 export const patchedDeployKitFiles = Object.keys(sources);
 
+// rer 0.2.211 through 0.2.223 shipped this grouping, and the migration, ledger and import modules it runs beside,
+// unchanged. A first install whose files included one call of changes() or last_insert_rowid() imported every file
+// alone, about 5 s each. This launcher's grouping replaces it; those pins' other modules stay their own.
+const grouping = { 'modules/deploy-kit/migration-batches.mjs': 'b7fac81daf547de47218fed0a97e086ef1c5e8ffa4d5c84ca611617593a81a03' };
+export const groupingFiles = Object.keys(grouping);
+
 // rer 0.2.199 through 0.2.217 shipped modules/deploy-kit/installer-authority.mjs and installer-key.mjs unchanged.
 // They name the installer key by the deploying executor, so the same Business is refused its own update after a
 // re-Connect. This launcher's installer-key.mjs (bound to the Business, adopting those records) replaces the pinned
@@ -35,6 +41,10 @@ const regular = (directory, path) => {
 };
 export function compatibleDeployKit(directory) {
  try { return Object.entries(sources).every(([path, digest]) => createHash('sha256').update(regular(directory, path)).digest('hex') === digest); }
+ catch { return false; }
+}
+export function groupingKit(directory) {
+ try { return Object.entries(grouping).every(([path, digest]) => createHash('sha256').update(regular(directory, path)).digest('hex') === digest); }
  catch { return false; }
 }
 export function mailSettingsKit(directory) {

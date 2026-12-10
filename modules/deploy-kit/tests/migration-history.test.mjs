@@ -46,7 +46,7 @@ async function install(t, migrations) {
   return { fixture, api, id, db, ledger, schema };
 }
 
-test('an upgrade adding migrations that sort below applied ones applies exactly the missing ones, by name, and the next deploy has nothing to do', async t => {
+test('an upgrade adding migrations that sort below applied ones applies exactly the missing ones, by name, and the next deploy has nothing to do; a first install imports alone only the files that read earlier statements or defer constraints', async t => {
   const { fixture, api, id, ledger, schema } = await install(t, released);
   const before = ledger();
   const imports = [];
@@ -73,6 +73,37 @@ test('an upgrade adding migrations that sort below applied ones applies exactly 
   ], {locked:true}), error => error.migration === '02_child.sql');
   assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM child').get().n, 0);
   assert.equal(deferred.db.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 1);
+
+  // A first install groups around the files that need their own import; an upgrade imports each pending file alone.
+  const set = [
+    named('01_items.sql', table('items', 'id INTEGER PRIMARY KEY, changes INTEGER')),
+    named('02_audit.sql', table('audit', 'id INTEGER PRIMARY KEY, n INTEGER')),
+    named('03_guard.sql', 'INSERT INTO audit(n) VALUES (1); DELETE FROM audit WHERE rowid=last_insert_rowid();'),
+    named('04_notes.sql', table('notes')),
+    named('05_tags.sql', table('tags')),
+    named('06_one_row.sql', "CREATE TRIGGER items_one AFTER INSERT ON items BEGIN UPDATE audit SET n=n+1; SELECT CASE WHEN changes()>1 THEN RAISE(ABORT,'one row') END; END;"),
+    named('07_labels.sql', table('labels')),
+    named('08_item.sql', 'INSERT INTO items(id, changes) VALUES (1, 0);'),
+  ];
+  const run = async (installed, migrations) => {
+    const proof = await install(t, installed);
+    const imports = [];
+    const observing = { ...proof.api, importSql: async (id, sql) => {
+      imports.push(set.filter(m => sql.includes(`'${m.name}'`)).map(m => m.name.slice(0, 2)).join('+'));
+      await proof.api.importSql(id, sql);
+    } };
+    await migrate(observing, proof.id, migrations, { locked: true });
+    return { imports, ledger: proof.ledger(), schema: proof.schema() };
+  };
+  const firstInstall = await run(undefined, set);
+  assert.deepEqual(firstInstall.imports, ['01+02', '03', '04+05', '06', '07', '08'], 'grouped around the two files, and alone after the trigger that calls changes()');
+  const serial = await install(t);
+  for (let end = 1; end <= set.length; end++) await migrate(serial.api, serial.id, set.slice(0, end), { locked: true });
+  assert.deepEqual(firstInstall.ledger, serial.ledger(), 'the ledger one file at a time leaves');
+  assert.deepEqual(firstInstall.schema, serial.schema(), 'the schema one file at a time leaves');
+  const upgrade = await run(set.slice(0, 2), set);
+  assert.deepEqual(upgrade.imports, ['03', '04', '05', '06', '07', '08'], 'an existing database keeps one import per pending file');
+  assert.deepEqual(upgrade.ledger, firstInstall.ledger);
 });
 
 test('applied history this build does not record stays refused and writes nothing; a rolled-back claim on the next migration is retried; readback checks every name and digest', async t => {

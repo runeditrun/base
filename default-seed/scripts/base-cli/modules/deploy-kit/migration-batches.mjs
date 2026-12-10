@@ -7,6 +7,10 @@ import { sqlTokens } from './sql-tokens.mjs';
 const maxBytes = 512 * 1024, maxStatements = 1000;
 const transactionWords = ['deferrable', 'last_insert_rowid', 'total_changes', 'changes'];
 const sensitive = tokens => tokens.some(t => transactionWords.includes(t.value.toLowerCase()));
+// What a first install keeps in its own import: a call that reads what ran before it, or a deferred constraint.
+const calls = ['last_insert_rowid', 'total_changes', 'changes'];
+const needsBoundary = tokens => tokens.some((t, i) => t.kind === 'word' && (t.value.toLowerCase() === 'deferrable'
+  || calls.includes(t.value.toLowerCase()) && tokens[i + 1]?.kind === 'symbol' && tokens[i + 1].value === '('));
 
 const terminator = token => token.kind === 'symbol' && token.value === ';';
 /** A migration's SQL ready for a statement after it. It ends a trailing line comment even when the last statement
@@ -25,13 +29,14 @@ function entry(migration) {
   return { migration, source, batchSql, bytes: Buffer.byteLength(batchSql) + 1,
     // Trigger-body terminators overestimate the count and never split the trigger.
     statements: tokens.filter(terminator).length + (terminated ? 1 : 2),
-    sensitive: sensitive(tokens), isolated: tokens.some(t => t.kind === 'word' && /^(?:pragma|temp|temporary)$/i.test(t.value)) };
+    sensitive: sensitive(tokens), boundary: needsBoundary(tokens), isolated: tokens.some(t => t.kind === 'word' && /^(?:pragma|temp|temporary)$/i.test(t.value)) };
 }
 
-function* batches(entries, claimed, separate) {
+// `plan.separate` is read as each file is reached, so a file applied earlier can end grouping for the rest.
+function* batches(entries, claimed, plan) {
   let group = [], bytes = 0, statements = 0;
   for (const item of entries) {
-    const alone = separate || item.isolated || (claimed && item === entries[0]);
+    const alone = plan.separate || item.isolated || (plan.fresh && item.boundary) || (claimed && item === entries[0]);
     if (group.length && (alone || bytes + item.bytes > maxBytes || statements + item.statements > maxStatements)) {
       yield group;
       group = []; bytes = 0; statements = 0;
@@ -44,17 +49,28 @@ function* batches(entries, claimed, separate) {
 
 // An existing deferred FK may be exercised by ordinary INSERTs in later files.
 // Preserve commit boundaries when a migration or installed schema needs them.
-async function needsSeparateImports(query, entries) {
-  if (entries.length < 2 || entries.some(item => item.sensitive)) return true;
+// A first install reads the installed schema's statements for what needsBoundary names.
+async function schemaNeedsBoundaries(query, fresh) {
+  // Match whole words so ordinary names such as ticket_handle_changes do not
+  // force every subsequent upgrade into separate imports.
+  const conditions = transactionWords.map(word => `lower(sql) GLOB '*[^a-z0-9_]${word}[^a-z0-9_]*'`).join(' OR ');
+  if (fresh) return (await query(`SELECT sql FROM sqlite_master WHERE ${conditions}`)).some(row => needsBoundary(sqlTokens(row.sql)));
+  return (await query(`SELECT 1 FROM sqlite_master WHERE ${conditions} LIMIT 1`)).length > 0;
+}
+
+// An upgrade gives every pending file its own import when any of them is sensitive.
+// A first install (an empty ledger) gives only the files needsBoundary names their own import;
+// after each one commits, the schema it installed decides whether the rest still group.
+async function importPlan(query, entries) {
+  const sensitiveFiles = entries.some(item => item.sensitive);
+  const fresh = entries.length > 1 && sensitiveFiles && !(await query(`SELECT 1 FROM ${ledger} LIMIT 1`)).length;
+  if (entries.length < 2 || (sensitiveFiles && !fresh)) return { separate: true };
   // A late or concurrent import must collide on the ledger name for every row.
   const uniqueName = await query(`SELECT 1 FROM pragma_index_list('${ledger}') AS idx
     JOIN pragma_index_info(idx.name) AS col WHERE idx."unique" = 1 AND idx.partial = 0
     GROUP BY idx.name HAVING count(*) = 1 AND max(col.name) = 'name' LIMIT 1`);
-  if (!uniqueName.length) return true;
-  // Match whole words so ordinary names such as ticket_handle_changes do not
-  // force every subsequent upgrade into separate imports.
-  const conditions = transactionWords.map(word => `lower(sql) GLOB '*[^a-z0-9_]${word}[^a-z0-9_]*'`);
-  return (await query(`SELECT 1 FROM sqlite_master WHERE ${conditions.join(' OR ')} LIMIT 1`)).length > 0;
+  if (!uniqueName.length) return { separate: true };
+  return { fresh, separate: await schemaNeedsBoundaries(query, fresh) };
 }
 
 async function applied(query, group) {
@@ -95,7 +111,7 @@ async function applyOne(api, id, item, {query, claimed, claimedFrom, locked}) {
 
 export async function applyPending(api, id, pending, options) {
   const entries = pending.map(entry);
-  const separate = await needsSeparateImports(options.query, entries);
+  const plan = await importPlan(options.query, entries);
   async function apply(group, offset) {
     const first = group[0].migration.name, last = group.at(-1).migration.name;
     options.onApplying?.(first, offset + 1, pending.length, offset + group.length, last);
@@ -122,8 +138,9 @@ export async function applyPending(api, id, pending, options) {
     }
   }
   let offset = 0;
-  for (const group of batches(entries, options.claimed, separate)) {
+  for (const group of batches(entries, options.claimed, plan)) {
     await apply(group, offset);
     offset += group.length;
+    if (plan.fresh && group[0].boundary && !plan.separate) plan.separate = await schemaNeedsBoundaries(options.query, true);
   }
 }

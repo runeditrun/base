@@ -3279,7 +3279,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "10ff7448d0cdaa4ff22051681891b6b5da7f6d4b976eb7875a3023c244b151c6"
+      "sha256": "d54afe8c30a8582e30a364febfe720744dee0d5a098ad17b3ad8e4dd473be8c9"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3399,7 +3399,7 @@
     },
     "modules/deploy-kit/migration-batches.mjs": {
       "source": "modules/deploy-kit/migration-batches.mjs",
-      "sha256": "b7fac81daf547de47218fed0a97e086ef1c5e8ffa4d5c84ca611617593a81a03"
+      "sha256": "e7bb0833ad4f68f1a24dbe1a0f48e3be8feb2c6e8f4fcc399d1cebd4939fccce"
     },
     "modules/deploy-kit/migration-directory.mjs": {
       "source": "modules/deploy-kit/migration-directory.mjs",
