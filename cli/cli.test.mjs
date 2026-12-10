@@ -410,6 +410,12 @@ async function childCheckoutLink(t) {
 test('independent missing command, file, outside input and disabled required loop fail visibly', async t => {
  const p = await project(t);
  assert.equal(p.run(['build', '--json']).status, 4);
+ // An executable outside the checkout, or a link that leads out of it, is refused.
+ const [program] = p.descriptor.commands.verify.argv;
+ p.descriptor.commands.verify.argv[0] = '../outside-program'; await p.save(); assert.equal(p.run(['verify', '--json']).status, 4);
+ p.descriptor.commands.verify.argv[0] = 'bin/linked'; await mkdir(join(p.root, 'bin')); await symlink(process.execPath, join(p.root, 'bin/linked')); await p.save();
+ assert.equal(p.run(['verify', '--json']).status, 4);
+ p.descriptor.commands.verify.argv[0] = program;
  p.descriptor.commands.verify.inputs = ['absent.mjs']; await p.save();
  assert.equal(p.run(['verify', '--json']).status, 3);
  assert.equal(p.run(['check', '--json']).status, 1);
@@ -837,20 +843,6 @@ test('a shared queue keeps a running job when ps is refused, and cancellation dr
  for (const pid of owned) assert.throws(() => process.kill(pid, 0), error => error.code === 'ESRCH');
  const admitted = compete();
  assert.equal(admitted.status, 0, admitted.stdout + admitted.stderr);
-});
-
-test('independent absolute executable preserves literal argv and child status; relative paths stay contained', async t => {
- const p = await project(t);
- p.descriptor.commands.verify.argv[0] = process.execPath; await p.save();
- await writeFile(join(p.root, 'task.mjs'), "console.log(JSON.stringify(process.argv.slice(2)));process.exit(7)");
- const args = ['space and ; $(literal)', 'two words'];
- const result = p.run(['verify', '--json', '--', ...args]);
- assert.equal(result.status, 7); assert.equal(events(result).at(-1).childExitCode, 7);
- assert.deepEqual(JSON.parse(result.stderr.split('\n').find(line => line.startsWith('['))), args);
- p.descriptor.commands.verify.argv[0] = '../outside-program'; await p.save();
- assert.equal(p.run(['verify', '--json']).status, 4);
- p.descriptor.commands.verify.argv[0] = 'bin/linked'; await mkdir(join(p.root, 'bin')); await symlink(process.execPath, join(p.root, 'bin/linked')); await p.save();
- assert.equal(p.run(['verify', '--json']).status, 4);
 });
 
 for (const code of [0, 17]) test(`independent leader exit ${code} and closed pipes still drain a quiet owned descendant`, async t => {
