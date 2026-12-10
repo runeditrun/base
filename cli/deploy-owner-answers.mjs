@@ -41,7 +41,7 @@ export async function fillOwnerAnswers({ root, declaration, setupManifest, setti
 }
 
 const sentence = text => /[.!?]$/.test(text) ? text : `${text}.`;
-const described = item => `${item.label} (${item.environment})${item.help ? `: ${sentence(item.help)}` : '.'}`;
+const described = item => `${item.label} (${item.environment}${item.binding === item.environment ? '' : ` for ${item.binding}`})${item.help ? `: ${sentence(item.help)}` : '.'}`;
 
 /** One line per answer for a dry run's "Needed for a real deploy" list. */
 export const ownerAnswerNeeds = asked => asked.map(item => `company setup field: ${described(item)}`);

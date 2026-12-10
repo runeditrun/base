@@ -152,10 +152,10 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  const undeclared = declared.declaration ? kinds.undeclared(supplied.map(([key]) => key)) : [];
  if (undeclared.length) {
   const message = undeclaredNotice(undeclared, declared.path);
-  if (options.json) out.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out.progress(`${message}\n`);
+  if (options.json) out?.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out?.progress(`${message}\n`);
  }
  Object.assign(process.env, env);
- try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved)); }
+ try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved, declared)); }
  catch (error) { if (typeof error?.message === 'string') error.message = redaction.redact(error.message); throw error; }
 }
 

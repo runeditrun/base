@@ -15,6 +15,8 @@ import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { applyCompany } from './company-setup.mjs';
 import { withDefaults } from './company.mjs';
 
+const giveOwner = seed => writeFile(join(seed.root, '.dev.vars'), 'OWNER_EMAIL=fixture-owner@example.test\n', { mode: 0o600 });
+
 test('credentials-only deploy update uses declared live mail secrets with a valid declared sender', async t => {
  const f=await deployProviderFixture(t,{vars:{MAIL_PROVIDER:'sendgrid'},r2:[],d1:[{binding:'DB'}],secrets:[
   {binding:'MAIL_FROM',environment:'PRODUCT_MAIL_FROM',optional:true},
@@ -231,6 +233,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  // without content a first-run group is not refused; with content it needs a value even when an alternative declares a default
  {
   const seed = await portabilityFixture(t, { generated: false });
+  await giveOwner(seed);
   const manifest = { takes: { website: {}, open: { default: false } }, requiresAny: [['website', 'open']] };
   const firstRunPath = join(seed.root, 'src/first-run.json');
   await writeFile(firstRunPath, JSON.stringify(manifest));
@@ -245,6 +248,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  // first-run preflight distinguishes a company name from the setup placeholder
  {
   const seed = await portabilityFixture(t, { generated: false });
+  await giveOwner(seed);
   const setupManifest = JSON.parse(await readFile(join(seed.root, 'rer-setup.json'), 'utf8'));
   const firstRunPath = join(seed.root, 'src/first-run.json');
   const title = setupManifest.title;
@@ -327,6 +331,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
   });
  }
  const seed = await portabilityFixture(t, { generated: false });
+ await giveOwner(seed);
  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false',...args], {cwd:seed.root,stdio:'pipe'});
  git('init','-q');git('add','package.json');git('commit','-qm','fixture');
  await writeFile(join(seed.root,'package.json'),(await readFile(join(seed.root,'package.json'),'utf8'))+'\n');
@@ -460,6 +465,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify({...declaration,vars:{...declaration.vars,RER_DEMO:'1'}}));
  for(const flags of [[],['--dry-run']])assert.match(error(await seed.run(['deploy','--env-file','production.env',...flags],4)).message,/local-only key RER_DEMO/);
  await writeFile(join(seed.root,'deploy.json'),JSON.stringify(declaration));
+ await rm(join(seed.root, '.dev.vars'));
  const postalManifest = JSON.parse(manifest);
  postalManifest.fields.push({ name: 'MAIL_PHYSICAL_ADDRESS', kind: 'text', label: 'Newsletter address', prefill: 'company-address' });
  await writeFile(manifestPath, JSON.stringify(postalManifest));
@@ -550,6 +556,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  // Without Cloudflare values a real deploy says where to get them: the token
  // page and the permissions this declaration needs, or the project's own guide.
  git('checkout','package.json');
+ await giveOwner(seed);
  const noAccount=(await seed.text(['deploy','--owner-name','Maya Chen','--env-file','production.env'],3)).stderr;
  assert.match(noAccount,/CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required/);
  for(const text of ['https://dash.cloudflare.com/profile/api-tokens','Workers Scripts: Edit','D1: Edit','Queues: Edit'])assert.ok(noAccount.includes(text),noAccount);
@@ -599,6 +606,7 @@ test('rer deploy refuses missing production sign-in before building and accepts 
 
 test('rer deploy checks deferred mail and honors the custom hook’s selected offline inputs', async t => {
  const seed = await portabilityFixture(t, { generated: false });
+ await giveOwner(seed);
  // A real product adapter may wrap the shared deploy hook to resolve its own
  // declaration later. The public command must validate its source inputs first.
  const descriptorPath = join(seed.root, 'OPERATIONS.json');
@@ -670,6 +678,7 @@ export const commandAdapter = {...seed, deploy: context => seed.deploy(context)}
 
 test('rer deploy accepts an explicit MAIL_PROVIDER=none only for a seed that declares a sign-in without mail', async t => {
  const seed = await portabilityFixture(t, { generated: false });
+ await giveOwner(seed);
  const descriptorPath = join(seed.root, 'OPERATIONS.json');
  const descriptor = JSON.parse(await readFile(descriptorPath, 'utf8'));
  const original = descriptor.seedContract.adapter;

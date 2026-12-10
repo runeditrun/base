@@ -27,7 +27,32 @@ export async function delegate(target, args) {
  const entry = own ?? selected.launcher ?? selected.entry;
  if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
  process.argv = [process.argv[0], entry, ...args];
+ if (!own && selected.mode === 'package' && target.profile === 'first-party' && args[0] === 'deploy' &&
+     await refuseMissingPinnedDeployAnswers(target, args)) return;
  await import(pathToFileURL(entry).href);
+}
+
+// Older launchers still run their custom deploy hooks. Check before handing them the command.
+async function refuseMissingPinnedDeployAnswers(target, args) {
+ const { compareVersions } = await import('./update/registry.mjs');
+ if (compareVersions(pinnedPackage(target.root).installed, ownManifest().version) >= 0) return false;
+ const { parse } = await import('../cli/parse.mjs');
+ let options;
+ try { options = parse(args, target.root); } catch { return false; }
+ const { checksFirstDeployAnswers, requireFirstDeployAnswers } = await import('../cli/deploy-answer-preflight.mjs');
+ if (!checksFirstDeployAnswers(options)) return false;
+ try {
+  const { resolveProject } = await import('../cli/project.mjs');
+  await requireFirstDeployAnswers(await resolveProject(target.root), options);
+ } catch (error) {
+  if (error.code !== 'missing_input') return false;
+  const out = (await import('../cli/output.mjs')).output(options);
+  out.error(error);
+  out.result(false, error.exitCode);
+  process.exitCode = error.exitCode;
+  return true;
+ }
+ return false;
 }
 
 // A pinned dispatcher can re-exec Node without its option terminator. Node
