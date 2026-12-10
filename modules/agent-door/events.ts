@@ -79,6 +79,11 @@ export async function listEvents(rt: Runtime, principal: Principal, after: strin
   }
   return { events, cursor }
 }
+/** The cursor for the position of an event the caller is not shown, for a seed that narrows a page further. */
+export async function checkpointAt(db: D1Database, id: string): Promise<string | null> {
+  const row = await db.prepare('SELECT sequence FROM agent_door_events WHERE id=?').bind(id).first<{ sequence: number }>()
+  return row ? `checkpoint:${row.sequence}` : null
+}
 export const eventsTool = (rt: Runtime): ToolDefinition => ({
   name: `${rt.options.seed}.events.list`, title: 'List events', description: 'Read retained changes visible to the sponsoring person, oldest first. A call does a bounded amount of work, so it can return fewer than limit, or none, while cursor moves on: pass cursor as after and read on until a call returns no events and the same cursor.', scope: 'events:read', readOnly: true,
   inputSchema: { type: 'object', properties: { after: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 200 } }, additionalProperties: false },
