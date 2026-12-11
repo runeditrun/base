@@ -1,3 +1,4 @@
+import { inheritsSecrets } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
@@ -376,7 +377,10 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   // An unset of already-absent names records their retirement on the same deployment.
   // A settled write has a successor version; restoring across it could revive old credentials.
-  if (present || !sameDeployment(current, state.receipt.provider)) delete state.receipt.previous;
+  if (present || !sameDeployment(current, state.receipt.provider)) {
+    delete state.receipt.previous;
+    delete state.receipt.settingsInheritance;
+  }
   state.receipt.provider = deploymentIdentity(current);
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
@@ -535,6 +539,8 @@ export async function checkWorkerIdentity(api, worker, state, save, {adoptSettin
     if (successor) {
       const provider = deploymentIdentity(successor);
       state.settingsAdoption = {note:settingsAdoptionNote,previous:expected,provider};
+      delete state.receipt.previous;
+      delete state.receipt.settingsInheritance;
       state.receipt.provider = provider;
       await save();
       notice?.(`Worker ${worker}: ${settingsAdoptionNote}`);
@@ -646,6 +652,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   readiness = {...readiness,window};
   const upload = `/workers/scripts/${plan.worker}?bindings_inherit=strict`;
   const observed = {...api, async request(path, options) {
+    let inheritedFrom;
     const sending = path === upload && options?.method === 'PUT';
     if (sending) {
       await checkSavedResourceIdentities(api, state);
@@ -658,6 +665,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       const fingerprint = deployedFingerprint(metadata);
       assert(typeof fingerprint === 'string' && fingerprint, 'invalid-upload-metadata');
       beginUpload(state, fingerprint, current);
+      if (current && sameDeployment(current, state.receipt?.provider) && inheritsSecrets(metadata, current)) inheritedFrom = current.versionId;
       if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
       state.pendingUpload.domainMail = domainMailConfig(plan);
       state.pendingUpload.importDoor = uploadedDoor(metadata);
@@ -668,10 +676,14 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
+      const versionId = uploadVersionId(result);
+      if (inheritedFrom && versionId) {
+        state.pendingUpload.settingsInheritance = {from:inheritedFrom, to:versionId};
+        await save();
+      }
       if (state.pendingUpload.firstClaim) {
         // Persist the version returned by this PUT before the first readback.
         // Observing an identical build later cannot identify its opaque secrets.
-        const versionId = uploadVersionId(result);
         assert(versionId, 'missing-first-upload-version');
         state.pendingUpload.firstClaim.uploadVersionId = versionId;
         await save();
@@ -696,7 +708,9 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
           candidate.firstClaim = {...firstClaim, provider:candidate.provider};
         } else keepFirstClaim(state, candidate);
         if (state.receipt) {
-          const {previous: _, ...prior} = state.receipt;
+          const {previous: _, settingsInheritance: __, ...prior} = state.receipt;
+          const inherited = state.pendingUpload?.settingsInheritance;
+          if (inherited?.from === prior.provider.versionId && inherited.to === candidate.provider.versionId) candidate.settingsInheritance = inherited;
           candidate.previous = prior;
         }
         state.receipt = candidate;

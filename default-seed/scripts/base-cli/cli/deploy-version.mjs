@@ -78,6 +78,7 @@ export async function versionOnlyDeploy(context) {
   if (error instanceof RerError && step === 'check browser entry pages') throw error;
   const { commandFailure } = await shared('failures.mjs');
   if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
+  if (['put-back-settings-unverified', 'put-back-version-not-recorded'].includes(error.code)) throw commandFailure(redact(error.message));
   const refused = providerFailure(error, redact);
   throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
  }

@@ -1,3 +1,5 @@
+import { checkPutBackSettings, unprovenSettings } from './put-back-settings.mjs';
+import { pairedBindings } from './pairing-inputs.mjs';
 import { pause } from './cancellation.mjs';
 import { assert, uuid } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
@@ -23,7 +25,7 @@ import { readUploadedVersion } from './uploaded-worker.mjs';
 
 const human = (code, message) => Object.assign(new Error(message), {code});
 const identity = version => ({versionId:version.versionId, deploymentId:version.deploymentId, etag:version.etag});
-const withoutPrevious = ({previous: _, ...receipt}) => receipt;
+const withoutPrevious = ({previous: _, settingsInheritance: __, ...receipt}) => receipt;
 
 /** One Worker version as Cloudflare holds it, with that version's own bindings. */
 export async function readVersion(api, worker, versionId, deploymentId) {
@@ -77,7 +79,7 @@ function assertSameDatabases(state, worker, served, next) {
 
 /** The serving version, once the record proves it is this installation's: settles a journaled
  * change an earlier run left, then requires the receipt's exact identity. */
-async function settle(api, target, state, save, {commands, notice}) {
+async function settle(api, target, state, save, {commands, notice, putBack}) {
   const {worker} = target;
   assertNoPendingPutBack(state);
   if (!state.receipt || state.owned.worker?.status !== 'created')
@@ -92,12 +94,14 @@ async function settle(api, target, state, save, {commands, notice}) {
   }
   const journal = state.versionUpdate;
   if (journal) {
+    if (putBack && (journal.kind !== 'put-back' || journal.versionId !== putBack))
+      throw human('unsettled-deploy', 'Keep the deployment record and finish the interrupted version change before requesting a different put-back.');
     const before = journal.previous.provider;
     if (journal.versionId && served.versionId === journal.versionId && served.deploymentId !== before.deploymentId && fingerprinted(served, journal.receipt.fingerprint)) {
       state.receipt = {...journal.receipt, provider:identity(served), previous:journal.previous};
       delete state.versionUpdate; await save();
       notice(`Worker ${worker}: the interrupted ${journal.kind} had activated version ${served.versionId} (deployment ${served.deploymentId}); the record now names it.`);
-    } else if (sameDeployment(served, before)) {
+    } else if (!putBack && sameDeployment(served, before)) {
       delete state.versionUpdate; await save();
       notice(`Worker ${worker}: the interrupted ${journal.kind} did not activate a version; version ${served.versionId} still serves, unchanged.`);
     }
@@ -154,7 +158,10 @@ function options({api: provider, target, statePath, commands = {}, readbackMs = 
 /** `rer deploy --version-only` for a native adapter: settle and verify custody, journal the
  * update, `prepare` (the adapter's additive migrations on the installation's databases),
  * `upload` (a version upload that does not deploy, with both rer marks for `fingerprint`;
- * returns its version id), verify that version, activate it and record it. `check(served)`
+ * returns its version id), verify that version, activate it and record it.
+ * Only an uploader that inherited all held secrets without sending replacements
+ * may return {versionId, inheritedFrom:served.versionId} to authorize put-back
+ * with opaque bindings. A bare id proves the upload only. `check(served)`
  * verifies the installation; `check(candidate, served)` can compare its settings. `receipt` holds the
  * adapter's own receipt fields (origin, source). Returns the new receipt; `unchanged` when this
  * build already serves. */
@@ -171,13 +178,18 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     state.versionUpdate = {kind:'update', receipt:{...receipt, fingerprint}, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
     await save();
     await prepare(served);
-    const versionId = await upload(served);
+    const result = await upload(served);
+    const versionId = typeof result === 'string' ? result : result?.versionId;
     assert(uuid(versionId), 'invalid-uploaded-version');
     const uploaded = await readFreshVersion(api, target.worker, versionId, timing);
     if (!carries(uploaded, fingerprint))
       throw human('upload-unmarked', `Uploaded version ${versionId} of Worker ${target.worker} does not carry RER_DEPLOY_FINGERPRINT ${fingerprint} and message ${uploadMessage(fingerprint)}, so rer did not activate it. Version ${served.versionId} still serves.`);
     assertSameDatabases(state, target.worker, served, uploaded);
     await check(uploaded, served);
+    delete state.versionUpdate.receipt.settingsInheritance;
+    if (result?.inheritedFrom === served.versionId) {
+      state.versionUpdate.receipt.settingsInheritance = {from:served.versionId, to:versionId};
+    }
     state.versionUpdate.versionId = versionId; await save();
     return activateAndRecord(api, target.worker, state, save, served, uploaded, {...timing, commands});
   });
@@ -191,12 +203,12 @@ export async function nativePutBack({versionId, check = () => {}, ...rest}) {
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     const save = () => writeOwnerState(statePath, state);
-    const served = await settle(api, target, state, save, {commands, notice});
+    const served = await settle(api, target, state, save, {commands, notice, putBack:versionId});
     await check(served);
     if (served.versionId === versionId) return {...state.receipt, unchanged:true};
     const back = state.receipt.previous;
     if (!uuid(back?.provider?.versionId) || typeof back.fingerprint !== 'string')
-      throw human('no-recorded-version', `This deployment record holds no version from before the current one of Worker ${target.worker}, so there is nothing to put back and rer changed nothing.`);
+      throw unprovenSettings('no-recorded-version');
     if (versionId !== back.provider.versionId)
       throw human('unrecorded-version', `Worker ${target.worker} serves ${served.versionId}. Its recorded previous version is ${back.provider.versionId}. The requested version ${versionId} cannot be put back.`);
     let version;
@@ -209,7 +221,10 @@ export async function nativePutBack({versionId, check = () => {}, ...rest}) {
       throw human('recorded-version-changed', `Version ${back.provider.versionId} of Worker ${target.worker} is not the version this record holds (its script etag or RER_DEPLOY_FINGERPRINT differs), so rer changed nothing.`);
     assertSameDatabases(state, target.worker, served, version);
     await check(version, served);
-    state.versionUpdate = {kind:'put-back', receipt:withoutPrevious(back), versionId:version.versionId, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
+    // The adapter's check governs crossing first Business trust in either direction.
+    const {settingsInheritance} = state.receipt;
+    await checkPutBackSettings(api, target.worker, settingsInheritance, served, version, {ignored:pairedBindings, reversible:true});
+    state.versionUpdate = {kind:'put-back', receipt:{...withoutPrevious(back), settingsInheritance}, versionId:version.versionId, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
     await save();
     return activateAndRecord(api, target.worker, state, save, served, version, {...timing, commands});
   });

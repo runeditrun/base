@@ -282,7 +282,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
     }
     // Native uploaders record their configured app origin with the deployment identity.
-    const previousVersionId = state.receipt?.previous?.provider?.versionId;
+    // A native hook must not advertise a restore across unverified secrets.
+    const previous = state.receipt?.previous?.provider?.versionId;
+    const proof = state.receipt?.settingsInheritance;
+    const linked = proof && (proof.from === previous && proof.to === live.versionId || proof.to === previous && proof.from === live.versionId);
+    const previousVersionId = rows.length && !linked ? undefined : previous;
     const sourceSha = state.receipt?.source?.sha;
     return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, deploymentId:live.deploymentId,
       ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof sourceSha === 'string' ? {sourceSha} : {}),
