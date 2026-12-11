@@ -1,3 +1,4 @@
+import { checkPutBackSettings, unprovenSettings } from './put-back-settings.mjs';
 import { activateVersion, readVersion, servedVersion, versionText } from './native-version.mjs';
 import { deploymentIdentity, ownerResourceName, readOwnerState, sameDeployment, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { ownerPairingSettings } from './pairing-inputs.mjs';
@@ -72,6 +73,7 @@ export async function ownerPutBack({api: provider, target, statePath, versionId,
     if (!pending && currentServes && served.versionId === versionId) return {receipt:current, unchanged:true};
 
     const prior = current.previous;
+    if (!prior) throw unprovenSettings('put-back-version-not-recorded');
     assert(prior?.provider?.versionId === versionId && (!pending || pending.versionId === versionId), 'put-back-version-not-recorded');
     const activated = pending?.activating && matches(served, prior) && served.deploymentId !== prior.provider.deploymentId;
     assert(currentServes || activated, 'put-back-serving-deployment-changed');
@@ -80,7 +82,7 @@ export async function ownerPutBack({api: provider, target, statePath, versionId,
     const queues = addedConsumers(state, prior, current);
     if (!activated) {
       assert(unchanged(bindingIdentities(served, 'd1', 'id'), bindingIdentities(retained, 'd1', 'id')), 'put-back-database-bindings-changed');
-      assert(unchanged(bindingIdentities(served, 'secret_text'), bindingIdentities(retained, 'secret_text')), 'put-back-secret-bindings-changed');
+      await checkPutBackSettings(api, worker, current.settingsInheritance, served, retained);
     }
     const consumers = [];
     for (const queue of queues) consumers.push({queueId:queue.id, consumerId:await readConsumer(api, worker, queue)});

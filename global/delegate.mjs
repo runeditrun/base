@@ -98,19 +98,21 @@ async function usesLauncherDeploy(target, args) {
  // version but different mail-input capabilities.
  const version = ownManifest().version;
  if (compareVersions(pin.installed.split('-')[0], version.split('-')[0]) > 0) return false;
+ // A parse or project error must never fall through to a pin that trusts
+ // a stale predecessor. Let this launcher's dispatcher validate the command.
+ if (args.includes('--put-back')) return true;
  const { parse } = await import('../cli/parse.mjs');
  try {
   const options = parse(args, target.root);
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   // The launcher checks the deployment identity when applying trust. Older pins also need pairing help.
   if (options.pair) return !options.help || launcherProvidesPair(target);
-  if (options.help || options.site || options.demo || options.platform === 'container' ||
-      options.reopenInstallationKey) return false;
+  if (options.help || options.site || options.demo || options.platform === 'container') return false;
   // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.
   if (options.remove) return compareVersions(pin.installed.split('-')[0], REMOVE_ALL_SINCE) < 0;
-  const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret;
-  if (changing) {
-   if (compareVersions(pin.installed, '0.2.153') >= 0) return false;
+  const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret ?? options.reopenInstallationKey;
+  const legacyRelay = changing && compareVersions(pin.installed, '0.2.153') < 0;
+  if (legacyRelay) {
    const names = changing.split(',');
    if (!names.includes('MAIL_RELAY_URL') && !names.includes('TEXT_RELAY_URL')) {
     const { readDeployEnvFiles } = await import('../modules/deploy-kit/env-file.mjs');
@@ -125,6 +127,8 @@ async function usesLauncherDeploy(target, args) {
   const { resolveProject } = await import(pathToFileURL(join(dirname(pinnedDispatcher.entry), '../cli/project.mjs')));
   const { pinnedOwnerController } = await import('../cli/deploy-controller.mjs');
   const { adapter } = await resolveProject(target.root);
+  if (options.versionOnly && adapter?.deploy?.acceptsPutBackVersion === true) return true;
+  if (changing && !legacyRelay) return adapter?.deploy?.usesOwnerDeployKit === true || adapter?.deploy?.acceptsPutBackVersion === true;
   return !changing && !options.versionOnly && adapter?.deploy?.usesOwnerDeployKit === true
     || await pinnedOwnerController(target.root, adapter?.deploy);
  } catch {

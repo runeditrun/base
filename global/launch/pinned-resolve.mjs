@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { groupingFiles, installerKeyFiles, mailSettingsFiles, patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
+import { groupingFiles, installerKeyFiles, mailSettingsFiles, nativeVersionFiles, patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
 
 // `package` is the pinned package's physical directory; `fixes` names what this
 // launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
@@ -18,7 +18,7 @@ const pinnedScope = pinned('development-file-scope.mjs'), pinnedRuntime = pinned
 const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
 const deployKit = new Map([...fixes.has('d1-migrations') ? patchedDeployKitFiles : [], ...fixes.has('d1-grouping') ? groupingFiles : [],
- ...fixes.has('installer-key') ? installerKeyFiles : []]
+ ...fixes.has('native-version') ? nativeVersionFiles : [], ...fixes.has('installer-key') ? installerKeyFiles : []]
  .map(path => [pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href]));
 // mail.mailbox's settings and the left-out line: this launcher's mail inputs, and its setting kinds over the pin's own
 // declaration loading (pinned-deploy-settings.mjs).

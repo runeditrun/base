@@ -35,6 +35,21 @@ const mailSettings = {
 };
 export const mailSettingsFiles = Object.keys(mailSettings);
 
+// A native hook imports its own version controller, including in a child
+// process. Match the released implementations through 0.2.237.
+export const nativeVersionFiles = ['modules/deploy-kit/native-version.mjs'];
+export function nativeVersionKit(directory) {
+ try {
+  const digest = createHash('sha256').update(regular(directory, nativeVersionFiles[0])).digest('hex');
+  return [
+   'a6c3f60e9cc6a04fb0bb9e464dd98c3d30b53ed2bbcf76088af74d0d5e304ab8',
+   'a46a21cb624b5037a92f12c16b20d443c158470336b3bb69338cd48f044c8800',
+   '7a68bd179139c503fbd14d1fc715d5f5abc5032c974888c4e30cef2a71622cfb',
+   'a6aef2ad8ead8445816ad3db89c946bbdc8cb5c1198bcd16a0f70938585e860b',
+  ].includes(digest);
+ } catch { return false; }
+}
+
 const regular = (directory, path) => {
  const file = join(directory, path), stat = lstatSync(file);
  return stat.isFile() && stat.size <= 64 * 1024 && realpathSync(file) === file ? readFileSync(file) : undefined;

@@ -20,7 +20,8 @@ export async function pinnedOwnerController(root, deploy) {
  const source = fn => Function.prototype.toString.call(fn);
  // The mail-input parser is imported by the uploader. Identical factory text
  // alone does not establish that the installed kit understands this input.
- if (pinned.DOMAIN_MAIL_INPUT === DOMAIN_MAIL_INPUT) return false;
+ // Even a mail-compatible factory can predate recording settings inheritance.
+ if (!deploy.usesOwnerDeployKit && pinned.DOMAIN_MAIL_INPUT === DOMAIN_MAIL_INPUT) return false;
  const original = pinned.ownerDeploy(deploy.declaration, {});
  return source(deploy) === source(original);
 }

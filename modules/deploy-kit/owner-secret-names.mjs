@@ -5,6 +5,10 @@ import { deployedFingerprint } from './worker.mjs';
 // directives such as inherit, and unrecognized types, cannot classify history.
 const historicalBindingTypes = new Set(['assets','plain_text','version_metadata','d1','r2_bucket','kv_namespace','queue','durable_object_namespace','service','secret_text']);
 
+export const historicalBindings = (bindings, {mail = false} = {}) => Array.isArray(bindings)
+  && bindings.every(row => row && typeof row === 'object' && !Array.isArray(row) && (historicalBindingTypes.has(row.type) || mail && row.type === 'send_email'))
+  && validSecretNames(bindings.map(row => row.name));
+
 export const validSecretNames = names => Array.isArray(names) && names.every(identifier) && new Set(names).size === names.length;
 
 /** Provider secret listings contain names and types, never values to persist. */
@@ -25,7 +29,6 @@ export async function pendingSecretNames(api, worker, {pendingSecret, receipt}) 
   catch (error) { if (error.status === 404) return null; throw error; }
   const bindings = anchor?.resources?.bindings;
   if (anchor?.id !== pendingSecret.versionId || anchor?.resources?.script?.etag !== receipt.provider.etag
-    || !Array.isArray(bindings) || !bindings.every(row => row && typeof row === 'object' && !Array.isArray(row) && historicalBindingTypes.has(row.type))
-    || !validSecretNames(bindings.map(row => row.name)) || deployedFingerprint({bindings}) !== receipt.fingerprint) return null;
+    || !historicalBindings(bindings) || deployedFingerprint({bindings}) !== receipt.fingerprint) return null;
   return bindings.filter(row => row.type === 'secret_text' && !pendingSecret.bindings.includes(row.name)).map(row => row.name);
 }

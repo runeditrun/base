@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
-import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit } from './launch/pinned-deploy-kit.mjs';
+import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit, nativeVersionKit } from './launch/pinned-deploy-kit.mjs';
 import { defaultSlots } from '../modules/job-queue/config.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
@@ -120,6 +120,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (!exactVersion.test(version)) return slots;
  const directory = dirname(dirname(selected.entry));
  const fixes = [];
+ if (deployKit && version === pin.declared && nativeVersionKit(directory)) fixes.push('native-version');
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
  if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');

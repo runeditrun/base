@@ -48,6 +48,7 @@ function account() {
     if (path === `/workers/scripts/${worker}/deployments` && method === 'POST') { writes.push(options.body); deploy(options.body.versions[0].version_id); return {id:deployments[0].id}; }
     const read = path.match(/\/versions\/([0-9a-f-]+)$/);
     if (read) return versionAPI.request(path, options);
+    if (path === `/workers/scripts/${worker}/versions`) return {items:[...versions.keys()].reverse().map(id => ({id}))};
     if (path === `/workers/scripts/${worker}/settings`) return {bindings:versions.get(latest).resources.bindings};
     throw new Error(`unexpected ${method} ${path}`);
   }, async list() { return []; }};
@@ -102,6 +103,15 @@ test('an existing installation updates in place, settles interruptions, puts bac
     await assert.rejects(restore(), /put-back-migrations-changed/);
     state.receipt.migrations = [];
     await writeOwnerState(statePath, state);
+    // Legacy receipts cannot tell an upload from a same-name secret successor.
+    await assert.rejects(restore(), {code:'put-back-settings-unverified'});
+    // A pin can also advance provider while retaining both the original
+    // acknowledgement and the prior slot. No provider write may follow.
+    state.receipt.settingsInheritance = {from:first, to:randomUUID()};
+    await writeOwnerState(statePath, state);
+    await assert.rejects(restore(), {code:'put-back-settings-unverified'});
+    state.receipt.settingsInheritance = {from:first, to:trial};
+    await writeOwnerState(statePath, state);
     consumer.script_name = 'unrelated-worker';
     await assert.rejects(restore(), /put-back-queue-consumer-conflict/);
     assert.deepEqual([detached, cf.writes], [[], []]);
@@ -130,7 +140,7 @@ test('an existing installation updates in place, settles interruptions, puts bac
           cf.versionRefusals.delete(uploaded);
           return {status:404, code:100146};
         });
-        return uploaded;
+        return {versionId:uploaded, inheritedFrom:first};
       },
     });
     assert.deepEqual(prepared, [first]);
@@ -182,7 +192,7 @@ test('an existing installation updates in place, settles interruptions, puts bac
   });
 
   await t.test('an interrupted update is settled by the next run: an activation that landed is recorded, one that did not starts again', async t => {
-    const {cf, statePath, first, update} = await installed(t);
+    const {cf, statePath, first, update, common} = await installed(t);
     // The activation lands, its response is lost and the readback is refused: the run stops.
     cf.fail[`POST /workers/scripts/${worker}/deployments`] = {apply:true, error:{status:500}, then:{[`GET /workers/scripts/${worker}/deployments`]:{error:{status:400}}}};
     await assert.rejects(update('fp-next-0002'), /injected/);
@@ -196,6 +206,8 @@ test('an existing installation updates in place, settles interruptions, puts bac
     assert.equal(adopted.unchanged, true);
     assert.equal(adopted.provider.versionId, serving);
     assert.equal(cf.versions.size, uploads);
+    assert.equal(cf.writes.length, writes);
+    await assert.rejects(nativePutBack({...common, versionId:first}), {code:'put-back-settings-unverified'});
     assert.equal(cf.writes.length, writes);
 
     // Stopped after the upload, before activation: the next run starts from the version that serves.

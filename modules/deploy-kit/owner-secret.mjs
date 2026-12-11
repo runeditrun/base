@@ -45,6 +45,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
     assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
+    assert(!state.versionUpdate, 'Finish the interrupted version change before changing this installation.');
     // Recovery may activate a previously uploaded copy. Check a new pairing request before that write too.
     if (checkPairing && state.pendingSecret) checkPairing(state, await activeWorker(api, target.worker));
     // A copy uploaded but never deployed is that earlier change: finish it first.
