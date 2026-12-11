@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.233
+
+- `rer verify` reads a seed's whole review history. Audit, pre-erasure and Business relay conformance follow the review list's `Link: rel="next"` cursor (signed reads, at most 100 pages, empty windows traversed, each continuation replayed and refused without a session). Base's agent door review list takes `?after=` and scans at most 200 stored reviews per call; a seed with a vendored `reviews.ts` takes the same list to keep its earliest review links once a journey opens more than 200 reviews.
+
 ## 0.2.232
 
 - After removing the setup token, rer waits up to 30 seconds for Cloudflare to make the newly serving Worker version readable if its exact GET returns HTTP 404 with code 100146. rer checks the version history, deployment identity and remaining secrets before recording retirement. If the window expires, the pending change stays on disk for the next run.

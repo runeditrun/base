@@ -6,6 +6,8 @@ Keep the edition's existing interface and authorization decisions authoritative.
 
 A review-disposition call that completes must retain its linked review; a native refusal must audit `refused` with the returned code, open no review, and preserve any bracketing native witness.
 
+Conformance reads the whole review history by following the review list's `Link: rel="next"` cursor. A seed with a vendored `reviews.ts` takes the paged list from this module's `reviews.ts`; an unpaged copy shows only its newest 200 stored reviews, so a journey that opens more than 200 reviews loses its earliest links.
+
 ## Declare a native company-policy decision
 
 A seed may pass `companyPolicy: { decide }` to `createAgentDoor`. Omit it to keep

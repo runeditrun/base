@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.232-dev.ga96e9759",
+  "cliVersion": "0.2.233-dev.gcd391504",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2567,7 +2567,7 @@
     },
     "modules/agent-door/conformance/audit.mjs": {
       "source": "modules/agent-door/conformance/audit.mjs",
-      "sha256": "739b23653d2d34f80083308db1a386b18bbeadbc78863bd22c2c15fa92569036"
+      "sha256": "a4f69e5dbe41ef0f28b53ddaea7fdf5ff99f61ffff228bd9f496c0582445a415"
     },
     "modules/agent-door/conformance/authority.d.mts": {
       "source": "modules/agent-door/conformance/authority.d.mts",
@@ -2591,7 +2591,7 @@
     },
     "modules/agent-door/conformance/erasure.mjs": {
       "source": "modules/agent-door/conformance/erasure.mjs",
-      "sha256": "25c5ffa3c07bc0dbcb82b50f1eaed4cfb4d8b07a19039ad42578806a932965c9"
+      "sha256": "12a9b3dd2d371b768547780c61fd5c688cb9aaae476a0cce8062704c3b3a0b64"
     },
     "modules/agent-door/conformance/event-witness.mjs": {
       "source": "modules/agent-door/conformance/event-witness.mjs",
@@ -2647,11 +2647,15 @@
     },
     "modules/agent-door/conformance/relay.mjs": {
       "source": "modules/agent-door/conformance/relay.mjs",
-      "sha256": "875d74a0f7539b01c22473f3e3916fdd3ed56125520f654eb3f70e4f06489c04"
+      "sha256": "e96dbb2fd0c91358a4fe589a6924876ecc526baeb07477986090e0410896ee91"
     },
     "modules/agent-door/conformance/replay.mjs": {
       "source": "modules/agent-door/conformance/replay.mjs",
       "sha256": "407a6b7cc91574588617868317346abc3f0e2c286e73b08da6c1d7f1c8a220ff"
+    },
+    "modules/agent-door/conformance/review-pages.mjs": {
+      "source": "modules/agent-door/conformance/review-pages.mjs",
+      "sha256": "e7dbae88f54226babe8b5d8f60f53b451979c4aaa2eddd9b7d431a409503ccdd"
     },
     "modules/agent-door/conformance/schema.mjs": {
       "source": "modules/agent-door/conformance/schema.mjs",
