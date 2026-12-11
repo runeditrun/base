@@ -228,6 +228,7 @@ test('an existing installation updates in place, settles interruptions, puts bac
     assert.equal(cf.versions.size, uploads);
 
     const fresh = await installed(t);
+    await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), error => error.code === 'no-recorded-version');
     for (const {refusal, wrongId, expected, waits} of [
       {refusal:{status:404, code:100146}, expected:{code:'uploaded-worker-timeout'}, waits:true},
       {refusal:{status:404, code:10007}, expected:{code:'uploaded-worker-timeout'}, waits:true},
@@ -254,7 +255,10 @@ test('an existing installation updates in place, settles interruptions, puts bac
     }
     await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
     assert.equal(fresh.cf.writes.length, 0);
-    await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), error => error.code === 'no-recorded-version');
+    const pending = await readFile(fresh.statePath, 'utf8');
+    await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), {code:'unsettled-deploy'});
+    assert.equal(await readFile(fresh.statePath, 'utf8'), pending);
+    assert.equal(fresh.cf.writes.length, 0);
     // Another deployment of even the same version during upload must win.
     await assert.rejects(fresh.update('fp-race-0003', {upload:async () => {
       fresh.cf.deploy(fresh.first);
