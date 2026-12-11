@@ -264,6 +264,10 @@ export async function readOwnerState(path, target) {
     && (state.owned.worker === null || ['pending','created'].includes(state.owned.worker?.status))
     && KINDS.every(kind => state.owned[kind] && typeof state.owned[kind] === 'object' && Object.values(state.owned[kind]).every(entry => ['pending','created'].includes(entry?.status))), 'invalid-owner-state');
   assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string' && [undefined,null,'on','off'].includes(state.pendingUpload.importDoor), 'invalid-owner-state');
+  const putBack = state.pendingPutBack;
+  assert(putBack === undefined || uuid(putBack?.versionId) && typeof putBack.activating === 'boolean'
+    && Array.isArray(putBack.consumers) && putBack.consumers.every(item => hexId(item?.queueId)
+      && (item.consumerId === null || hexId(item.consumerId))), 'invalid-owner-state');
   // Declared secrets rer removed on purpose (the spent setup token): later plans omit them.
   // A change recorded by an older rer names one `binding`.
   if (typeof state.pendingSecret?.binding === 'string' && state.pendingSecret.bindings === undefined) { const {binding, ...rest} = state.pendingSecret; state.pendingSecret = {...rest, bindings:[binding]}; }
@@ -371,6 +375,8 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
   state.receipt.provider = deploymentIdentity(current);
+  // Restoring through a later explicit secret or trust change could revive retired credentials.
+  delete state.receipt.previous;
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
   if (retired.size) state.retiredSecrets = [...retired].sort(); else delete state.retiredSecrets;
@@ -382,8 +388,12 @@ export function unsettledSecret({pendingSecret}) {
 }
 /** The record holds a completed deployment and no change in flight. */
 export function assertSettledReceipt(state) {
+  assertNoPendingPutBack(state);
   if (state.pendingSecret) throw unsettledSecret(state);
   assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
+}
+export function assertNoPendingPutBack(state) {
+  assert(!state.pendingPutBack, 'Finish the interrupted rer deploy --put-back before changing this installation.');
 }
 // The version history must link its newest entry to the starting version on the receipt.
 // A confirming rotation records a second starting point before its PUT. Recovery may
@@ -413,6 +423,7 @@ async function pendingSuccessor(api, worker, {pendingSecret, receipt}, preflight
  * never deployed and leaves the live Worker unchanged. Anything later is left to the identity
  * check, which refuses it. */
 export async function settlePendingSecret(api, worker, state, {preflight = false, expectedProvider, observe, confirm, deployCopy, notice, acknowledged = false} = {}) {
+  assertNoPendingPutBack(state);
   if (!state.pendingSecret || !state.receipt) return false;
   let live;
   try { live = await activeWorker(api, worker); }
@@ -683,6 +694,10 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
           assert(firstClaim.uploadVersionId === candidate.provider.versionId, 'first-upload-version-mismatch');
           candidate.firstClaim = {...firstClaim, provider:candidate.provider};
         } else keepFirstClaim(state, candidate);
+        if (state.receipt) {
+          const {previous: _, ...prior} = state.receipt;
+          candidate.previous = prior;
+        }
         state.receipt = candidate;
         delete state.pendingUpload;
         delete state.pendingSecret;

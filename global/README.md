@@ -372,7 +372,16 @@ other two for a checkout pinned to an older rer, so the pin takes the same route
 On a first-party checkout pinned to an older rer, the current launcher runs its
 Worker deploy controller when the adapter uses the pinned package’s plain
 `ownerDeploy`. The seed supplies the adapter and build dependencies. A custom
-deploy hook, including one that wraps `ownerDeploy`, runs with the pin.
+deploy hook runs with the pin. A hook that wraps the owner kit can declare
+`usesOwnerDeployKit: true` and call the launcher's `context.ownerDeployKit` with
+its usual kit arguments and upload options.
+
+`rer deploy --put-back VERSION_ID` restores the prior recorded owner deployment
+on the same installation. The kit checks the receipts, migration histories and
+serving version, detaches any owned Queue consumers added by the superseded
+deployment, then reactivates the recorded version at 100%. The queues and their
+contents are kept. Run the same command again after an interruption to complete
+detachment or record the new deployment ID.
 
 The routed controller reconciles the seed’s Cron Triggers. On a computer
 connected to a Business it asks for day-one relay mail, or deploys with mail off

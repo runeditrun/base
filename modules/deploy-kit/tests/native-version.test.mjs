@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { nativePutBack, nativeVersionUpdate } from '../native-version.mjs';
+import { ownerPutBack } from '../owner-put-back.mjs';
 import { checkWorkerIdentity, readOwnerState, writeOwnerState } from '../owner.mjs';
 import { cloudflare } from '../provider.mjs';
 
@@ -70,6 +71,51 @@ async function installed(t) {
 }
 
 test('an existing installation updates in place, settles interruptions, puts back on the same D1 and refuses another installation', async t => {
+  await t.test('the owner kit detaches only authenticated additions and records the new deployment of the prior version', async t => {
+    const {cf, statePath, first, common} = await installed(t);
+    const state = await readOwnerState(statePath, target);
+    const queue = {name:`${worker}-checks`, id:randomUUID().replaceAll('-', ''), binding:'CHECKS'};
+    const consumer = {consumer_id:randomUUID().replaceAll('-', ''), type:'worker', script_name:worker};
+    const path = `/queues/${queue.id}`, detached = [];
+    let attached = [consumer];
+    const api = {...cf.api, async request(route, options) {
+      if (route === path) return {queue_id:queue.id, queue_name:queue.name};
+      if (route === `${path}/consumers`) return attached;
+      if (route === `${path}/consumers/${consumer.consumer_id}` && options.method === 'DELETE') {
+        attached = [];
+        detached.push(route);
+        return null;
+      }
+      return cf.api.request(route, options);
+    }};
+    const d1 = [{name:`${worker}-db`, binding:'DB', id:database}];
+    const prior = {...state.receipt, config:{vars:{},queues:{consumers:[]}}, resources:{d1,queues:[]}, migrations:[]};
+    const fingerprint = 'fp-trial-0002', trial = cf.version(fingerprint);
+    cf.deploy(trial);
+    const provider = {versionId:trial, deploymentId:cf.deployments[0].id, etag:cf.versions.get(trial).resources.script.etag};
+    state.owned.queues[queue.name] = {status:'created',id:queue.id};
+    state.receipt = {...prior, fingerprint, provider, previous:prior,
+      resources:{d1,queues:[queue]}, config:{vars:{},queues:{consumers:[{queue:queue.name}]}}};
+    const restore = () => ownerPutBack({...common, api, versionId:first});
+    state.receipt.migrations = [{binding:'DB', history:[{name:'next.sql'}]}];
+    await writeOwnerState(statePath, state);
+    await assert.rejects(restore(), /put-back-migrations-changed/);
+    state.receipt.migrations = [];
+    await writeOwnerState(statePath, state);
+    consumer.script_name = 'unrelated-worker';
+    await assert.rejects(restore(), /put-back-queue-consumer-conflict/);
+    assert.deepEqual([detached, cf.writes], [[], []]);
+    consumer.script_name = worker;
+    const restored = await restore();
+    assert.deepEqual(detached, [`${path}/consumers/${consumer.consumer_id}`]);
+    assert.equal(restored.receipt.provider.versionId, first);
+    assert.equal(restored.receipt.provider.deploymentId, cf.deployments[0].id);
+    assert.notEqual(restored.receipt.provider.deploymentId, prior.provider.deploymentId);
+    assert.equal((await restore()).unchanged, true);
+    assert.equal(cf.writes.length, 1);
+    assert.deepEqual((await readOwnerState(statePath, target)).owned.queues, state.owned.queues);
+  });
+
   await t.test('a fresh version becomes readable before activation and can be put back across interruptions', async t => {
     const {cf, statePath, first, common, update} = await installed(t);
     const prepared = [];

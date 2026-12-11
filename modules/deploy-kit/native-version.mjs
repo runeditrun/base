@@ -1,7 +1,7 @@
 import { pause } from './cancellation.mjs';
 import { assert, uuid } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
-import { readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
+import { assertNoPendingPutBack, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { readinessAPI, readinessWindow } from './readiness-window.mjs';
 import { versionNotYetReadable } from './uploaded-worker.mjs';
 
@@ -79,6 +79,7 @@ function assertSameDatabases(state, worker, served, next) {
  * change an earlier run left, then requires the receipt's exact identity. */
 async function settle(api, target, state, save, {commands, notice}) {
   const {worker} = target;
+  assertNoPendingPutBack(state);
   if (!state.receipt || state.owned.worker?.status !== 'created')
     throw human('not-installed', `This checkout has no completed deployment of Worker ${worker}, so there is no installation to update and rer changed nothing. ${commands.install}`);
   if (state.pendingUpload || state.pendingSecret)
@@ -109,7 +110,7 @@ async function settle(api, target, state, save, {commands, notice}) {
 
 /** Deploy exactly `version` at 100% and read it back as the sole serving version. A lost response
  * is settled by the readback; a definite refusal changed nothing. */
-async function activate(api, worker, version, {readbackMs, clock, sleep, signal, commands}) {
+export async function activateVersion(api, worker, version, {readbackMs = 60000, clock = () => performance.now(), sleep, signal, commands}) {
   try {
     await api.request(`/workers/scripts/${worker}/deployments`, {method:'POST', step:'activating the version',
       body:{strategy:'percentage', versions:[{version_id:version.versionId, percentage:100}]}});
@@ -135,7 +136,7 @@ async function activateAndRecord(api, worker, state, save, served, version, timi
     await save();
     throw human('owned-resource-replaced', `Worker ${worker} moved from deployment ${served.deploymentId} to ${current.deploymentId} (version ${current.versionId}) before activation. Rer left that deployment serving.`);
   }
-  const live = await activate(api, worker, version, timing);
+  const live = await activateVersion(api, worker, version, timing);
   state.receipt = {...state.versionUpdate.receipt, provider:identity(live), previous:state.versionUpdate.previous};
   delete state.versionUpdate;
   await save();

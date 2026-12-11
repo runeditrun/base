@@ -11,15 +11,15 @@ import { shared } from './shared.mjs';
 import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
 import { ownerTargetFailure, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 
-/* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID`: an existing installation changes only
- * the version that serves it. The deploy hook does the provider work through the kit's
- * native-version steps (modules/deploy-kit/native-version.mjs), which keep the ownership record.
+/* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID` keep the ownership record.
+ * Native hooks change the serving version. The owner kit can also detach consumers added by
+ * the version being replaced, using the two completed deployment receipts.
  * rer then reads that record back against the serving Worker, waits until /health names the
  * recorded commit and version, and checks setup and the browser entry pages. No owner claim,
  * setup token, secret or dependency link runs: the installation already has them. */
 
 export async function versionOnlyDeploy(context) {
- const { adapter, root, options, store, signal, setupManifest, settings, localOnlyKeys = [], declaration, declarationPath, operationToken } = context;
+ const { adapter, root, options, store, signal, setupManifest, settings, localOnlyKeys = [], declaration, declarationPath, operationToken, kitPutBack } = context;
  const environment = options.environment ?? 'production';
  const putBack = options.putBack;
  const again = deployAgain(options);
@@ -32,23 +32,32 @@ export async function versionOnlyDeploy(context) {
  const redact = value => store.redact?.(redaction.redact(value)) ?? redaction.redact(value);
  let step = putBack ? 'put back the recorded version' : 'update the serving version';
  try {
-  const saved = { ...process.env };
+  const kit = async (verb, extra = []) => {
+   const record = await hookState(root, environment);
+   return owner([verb, '--declaration', declarationPath, '--environment', environment,
+    ...(record ? ['--state', record] : []), ...extra], env, { cwd: root, localOnlyKeys, signal });
+  };
   let deployed;
-  try {
-   Object.assign(process.env, env);
-   // The hook builds and uploads by itself: it never sees the checkout's local settings.
-   deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken },
-    () => withDeployProgress(line => store.report(line), () => adapter.deploy({ ...context, input: {} }), putBack ? 'Putting back the recorded application version' : 'Updating the application version'));
-  } finally {
-   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
-   Object.assign(process.env, saved);
+  if (kitPutBack) {
+   deployed = await withDeployProgress(line => store.report(line), () => kit('put-back', ['--version', putBack]), 'Putting back the recorded application version');
+  } else {
+   const saved = { ...process.env };
+   try {
+    Object.assign(process.env, env);
+    // The hook builds and uploads by itself: it never sees the checkout's local settings.
+    deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken },
+     () => withDeployProgress(line => store.report(line), () => adapter.deploy({ ...context, input: {} }), putBack ? 'Putting back the recorded application version' : 'Updating the application version'));
+   } finally {
+    for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
+    Object.assign(process.env, saved);
+   }
   }
   const origin = hookOrigin(deployed, again);
   step = 'verify the deployment record';
-  const record = await hookState(root, environment);
-  const state = await owner(['inspect', '--declaration', declarationPath, '--environment', environment, ...(record ? ['--state', record] : [])], env, { cwd: root, localOnlyKeys, signal });
+  const state = await kit('inspect');
   if (state.origin !== origin) throw new Error(`the deploy hook reported ${origin}, but the deployment record names ${state.origin}`);
   if (deployed.versionId !== undefined && deployed.versionId !== state.versionId) throw new Error(`the deploy hook reported Worker version ${deployed.versionId}, but version ${state.versionId} serves`);
+  if (deployed.deploymentId !== undefined && deployed.deploymentId !== state.deploymentId) throw new Error('the serving deployment changed during put-back verification');
   if (!putBack && state.sourceSha !== sourceSha) throw new Error(`the deployment record names commit ${state.sourceSha ?? 'none'}, not this checkout's ${sourceSha}`);
   if (putBack && state.versionId !== putBack) throw new Error(`the requested put-back version is ${putBack}, but Worker version ${state.versionId} serves`);
   if (putBack && typeof state.sourceSha !== 'string') throw new Error('the deployment record names no commit for the version that serves');
@@ -61,8 +70,10 @@ export async function versionOnlyDeploy(context) {
   const unchanged = deployed.unchanged === true;
   const previousVersionId = state.previousVersionId;
   const restore = previousVersionId && adapter.deploy.acceptsPutBackVersion ? deployAgain({ ...options, versionOnly: false, putBack: previousVersionId }) : undefined;
-  store.report(`${unchanged ? 'Already serving' : putBack ? 'Put back' : 'Updated'} ${origin}: Worker version ${state.versionId} serves commit ${state.sourceSha.slice(0, 12)}. Routes, custom domains, schedules, queue consumers, secrets, the import setting and the D1 data were kept.${restore ? ` To restore the previous version, run ${restore}` : ''}`);
-  return { deployed: true, origin, versionId: state.versionId, sourceSha: state.sourceSha, ...(previousVersionId ? { previousVersionId } : {}), ...(putBack ? { putBack: true } : { versionOnly: true }), ...(unchanged ? { unchanged } : {}) };
+  const kept = kitPutBack ? 'Routes, schedules, D1 data and Queue messages were kept. Consumers added by the replaced version are detached.'
+   : 'Routes, custom domains, schedules, queue consumers, secrets, the import setting and the D1 data were kept.';
+  store.report(`${unchanged ? 'Already serving' : putBack ? 'Put back' : 'Updated'} ${origin}: Worker version ${state.versionId} serves commit ${state.sourceSha.slice(0, 12)}. ${kept}${restore ? ` To restore the previous version, run ${restore}` : ''}`);
+  return { deployed: true, origin, versionId: state.versionId, sourceSha: state.sourceSha, ...(kitPutBack ? { deploymentId:state.deploymentId } : {}), ...(previousVersionId ? { previousVersionId } : {}), ...(putBack ? { putBack: true } : { versionOnly: true }), ...(unchanged ? { unchanged } : {}) };
  } catch (error) {
   if (error instanceof RerError && step === 'check browser entry pages') throw error;
   const { commandFailure } = await shared('failures.mjs');
