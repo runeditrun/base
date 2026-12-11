@@ -125,7 +125,8 @@ async function usesLauncherDeploy(target, args) {
   const { resolveProject } = await import(pathToFileURL(join(dirname(pinnedDispatcher.entry), '../cli/project.mjs')));
   const { pinnedOwnerController } = await import('../cli/deploy-controller.mjs');
   const { adapter } = await resolveProject(target.root);
-  return await pinnedOwnerController(target.root, adapter?.deploy);
+  return !changing && !options.versionOnly && adapter?.deploy?.usesOwnerDeployKit === true
+    || await pinnedOwnerController(target.root, adapter?.deploy);
  } catch {
   // Let the checkout's command handle its own adapter and input errors.
   return false;

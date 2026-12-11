@@ -278,7 +278,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact }),
     d1Import ? {d1Import} : {});
   }
- }, { declaration: defaultPath, managesHostedOwner: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
+ }, { declaration: defaultPath, managesHostedOwner: true, usesOwnerDeployKit: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
 }
 
 // The replace step failed after the upload: say the exact command that finishes it. The relay's settings are public; the

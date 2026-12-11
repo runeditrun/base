@@ -26,6 +26,7 @@ import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from '
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
 import { ownerRekey } from './owner-rekey.mjs';
+import { ownerPutBack } from './owner-put-back.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
@@ -81,14 +82,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
   let parsed;
-  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'}}}); }
+  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'}}}); }
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
+  if (command === 'put-back' ? !uuid(values.version) : values.version !== undefined) throw new Error('usage');
   await refuseLocalModels(resolve(cwd));
   if (command !== 'local-plan') {
     const missing = ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN'].filter(key => typeof env[key] !== 'string' || !env[key].trim());
@@ -210,6 +212,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     : command === 'remove'
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
+  if (command === 'put-back') {
+    const {receipt, unchanged} = await ownerPutBack({api,target,statePath,versionId:values.version,signal,notice,again:'the same rer deploy --put-back command'});
+    return {deployed:true, origin:receipt.origin ?? target.origin, versionId:receipt.provider.versionId,
+      deploymentId:receipt.provider.deploymentId, unchanged};
+  }
   if (command === 'remove') return {ok:true,...await removeInstallation({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')
@@ -277,7 +284,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     // Native uploaders record their configured app origin with the deployment identity.
     const previousVersionId = state.receipt?.previous?.provider?.versionId;
     const sourceSha = state.receipt?.source?.sha;
-    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId,
+    return {ok:true, origin:state.receipt?.origin ?? target.origin, versionId:live.versionId, deploymentId:live.deploymentId,
       ...(uuid(previousVersionId) ? {previousVersionId} : {}), ...(typeof sourceSha === 'string' ? {sourceSha} : {}),
       retiredSecrets, ownerClaim:state.ownerClaim, ...(inspectMailbox ? {ownerEmail} : {}), liveSecrets:rows.map(row => row.name)};
   }
