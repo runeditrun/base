@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.235-dev.g98831479",
+  "cliVersion": "0.2.236-dev.gad587c7e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -959,7 +959,7 @@
     },
     "cli/deploy-answer-preflight.mjs": {
       "source": "cli/deploy-answer-preflight.mjs",
-      "sha256": "66444afeb705b7cf0dbd2828b64bab47d0ca0a902a6e55c1310e4d1cdb3fef2e"
+      "sha256": "33a3f5b6641313e153fc557918d2710364dec6b0bdd3495dd0b4d2acce3ebd4b"
     },
     "cli/deploy-answers.mjs": {
       "source": "cli/deploy-answers.mjs",

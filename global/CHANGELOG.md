@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.236
+
+- First deploys recognize an owner mailbox that the deploy hook has already saved for the selected environment. A missing required answer still stops the command before queue admission.
+
 ## 0.2.235
 
 - A hosted upgrade keeps its previous Worker eligible for `rer deploy --put-back` when owner finalization finds the setup token already absent. Changing a Worker secret still invalidates the previous receipt.

@@ -39,7 +39,8 @@ export async function requireFirstDeployAnswers(project, options) {
    const saved = custom ? (await savedSetupAnswers(project, { safeKeys: [email] }))?.[email] : undefined;
    const alias = binding && key === email && adapter.input?.names?.email === email ? env.OWNER_EMAIL : undefined;
    const provided = [answerInput?.answers[email], saved, alias];
-   if (!provided.some(value => value?.trim())) asked.unshift({ binding: email, environment: key, label: field.label, help: field.help });
+   // A hook that retains its owner input can read the selected environment's private custody.
+   if (!provided.some(value => value?.trim()) && !(await adapter.deploy.readSavedOwnerEmail?.(root, environment))?.trim()) asked.unshift({ binding: email, environment: key, label: field.label, help: field.help });
   }
   if (asked.length) throw ownerAnswersMissing(asked, { product: adapter.product ?? declaration.project.split('/').at(-1), again: deployAgain(options), envFile: options.envFile });
  });
