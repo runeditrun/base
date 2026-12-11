@@ -8,8 +8,17 @@ export async function proveIndependentItems(r, policy) {
  const execute = async (id, value = 'unchanged') => (await r.person('/__queue', { id, args: { value } })).body
  // Hold the same unexpired lease that another policy decision would own.
  await r.db.prepare("UPDATE agent_door_state SET decision_lock='other',decision_until=? WHERE id=1").bind(r.c.now + 30_000).run()
+ const before = await r.db.prepare("SELECT count(*) AS n FROM agent_door_usage WHERE json_extract(classes,'$[0].class')='standard'").first('n')
  const distinct = await Promise.all(ids.slice(0, 2).map(id => execute(id)))
  assert.deepEqual(distinct.map(answer => answer.outcome), ['done', 'done'])
+ for (const answer of distinct) {
+  const evidence = JSON.parse(await r.db.prepare('SELECT evidence FROM agent_door_audit WHERE id=?').bind(answer.decision.id).first('evidence'))
+  for (const rule of policy.rules) {
+   const seen = evidence.usage[rule.id + ':standard']
+   assert.ok(seen === before || seen === before + 1, 'the snapshot includes earlier standard work under every unscoped rule')
+   assert.equal(evidence.usage[rule.id + ':external'], 0, 'a declared class without usage is recorded')
+  }
+ }
  assert.equal(await r.db.prepare('SELECT decision_lock FROM agent_door_state WHERE id=1').first('decision_lock'), 'other')
  await r.db.prepare("UPDATE agent_door_state SET decision_lock=NULL,decision_until=NULL WHERE decision_lock='other'").run()
  // Conflicting concurrent payloads can publish just one item.
