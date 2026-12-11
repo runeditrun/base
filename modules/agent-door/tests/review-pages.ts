@@ -1,13 +1,10 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { runtime } from './runtime.mjs'
+import type { runtime } from './runtime.mjs'
 import { heldPolicy } from '../conformance/crypto.mjs'
 import { reviewPages } from '../conformance/review-pages.mjs'
 
-test('a person reads every review past the newest 200 through the review list cursor, and only their own', async t => {
- const r = await runtime()
- t.after(() => r.close())
+export async function checkReviewPages(r: Awaited<ReturnType<typeof runtime>>) {
  assert.equal((await r.adopt(heldPolicy())).status, 200)
  const review = async () => {
   const call = await r.tool('records.list', {})
@@ -31,7 +28,8 @@ test('a person reads every review past the newest 200 through the review list cu
  assert.deepEqual(Object.keys(body), ['reviews'])
  assert.equal(body.reviews.length, 200)
  assert.equal(body.reviews[0].id, latest.review)
- assert.match(newest.headers.get('link') ?? '', /^<\/agents\/api\/reviews\?after=\d+>; rel="next"$/)
+ const next = /^<(\/agents\/api\/reviews\?after=\d+)>; rel="next"$/.exec(newest.headers.get('link') ?? '')
+ assert.ok(next)
 
  const points: [string, boolean][] = []
  const c = {
@@ -39,6 +37,9 @@ test('a person reads every review past the newest 200 through the review list cu
   request: (path: string) => r.fetch(path),
   add: (id: string, ok: boolean) => { points.push([id, ok]) },
  }
+ const intermediate = await c.personRequest(next[1])
+ assert.deepEqual(await intermediate.json(), { reviews: [] })
+ assert.match(intermediate.headers.get('link') ?? '', /^<\/agents\/api\/reviews\?after=\d+>; rel="next"$/)
  const all = await reviewPages(c, { verify: true })
  assert.ok(points.length >= 4 && points.every(([, ok]) => ok), JSON.stringify(points))
  assert.equal(all.length, 231)
@@ -58,4 +59,4 @@ test('a person reads every review past the newest 200 through the review list cu
  const unsigned = await r.fetch('/agents/api/reviews?after=2')
  assert.equal(unsigned.status, 401)
  assert.deepEqual(await unsigned.json(), { code: 'unauthenticated' })
-})
+}

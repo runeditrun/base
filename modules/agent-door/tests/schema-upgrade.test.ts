@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { runtime } from './runtime.mjs'
+import { checkReviewPages } from './review-pages.ts'
 import { createProtocol } from '../conformance/protocol.mjs'
 import { relayPhase } from '../conformance/relay.mjs'
 import { expireReplayCalls, REPLAY_WINDOW_MS } from '../erasure.ts'
@@ -103,7 +104,7 @@ for (const [start, schema, delta] of [
  t.diagnostic(`${start}: tables/indexes/triggers ${['table','index','trigger'].map(type => before.filter(object => object.type === type).length).join('/')} -> ${['table','index','trigger'].map(type => after.filter(object => object.type === type).length).join('/')}; existing rows preserved`)
 })
 
-test('0.2.93 plus relay alone returns 500 on tool admission and fails relay.count; documented deltas repair it', async t => {
+test('documented 0.2.93 deltas repair tool admission and relay and support paging review history', async t => {
  const r = await runtime()
  t.after(() => r.close())
  // Keep the existing Worker, native sessions and SQLite harness; replace only
@@ -133,4 +134,5 @@ test('0.2.93 plus relay alone returns 500 on tool admission and fails relay.coun
  assert.equal(written.result.isError, false)
  assert.deepEqual(await conformance(), [])
  t.diagnostic('Relay-only legacy schema: missing expires_at, public MCP=500, relay.count red; documented delta: public MCP=200, relay conformance green')
+ await checkReviewPages(r)
 })
