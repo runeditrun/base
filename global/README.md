@@ -376,12 +376,39 @@ deploy hook runs with the pin. A hook that wraps the owner kit can declare
 `usesOwnerDeployKit: true` and call the launcher's `context.ownerDeployKit` with
 its usual kit arguments and upload options.
 
+**Before upgrading**, install rer 0.2.238 or later. Check `command -v rer`
+and `rer --version` on the job’s PATH before the upgrade and every later
+change, retry or restore. Use that installed launcher throughout. An older
+launcher (including 0.2.237) or a direct checkout pin can bypass these checks.
+
+**Do not restore from a pre-fix record with opaque secrets**, even if you
+believe nothing changed. This supersedes earlier put-back instructions.
+Switching checkouts cannot establish what a prior upload inherited. If a
+detach is already incomplete and proof is missing, stop and preserve the
+journal, records, private backups, queues and serving Worker. A later
+compatible upgrade can establish a new link only to the version then serving.
+
 `rer deploy --put-back VERSION_ID` restores the prior recorded owner deployment
 on the same installation. The kit checks the receipts, migration histories and
-serving version, detaches any owned Queue consumers added by the superseded
+serving version. It compares public settings and verifies that the upgrade
+inherited the previous version’s secrets before detaching any Queue consumers.
+For opaque secrets this requires a recorded upload acknowledgement and adjacent
+versions in provider history. An older receipt, a lost upload response or a
+secret change can leave no provable return path. Keep the serving Worker,
+deployment record, pending intent and private backups. Do not substitute an
+older receipt. Removing an already absent setup token keeps existing proof.
+
+When eligible, rer detaches only owned Queue consumers added by the superseded
 deployment, then reactivates the recorded version at 100%. The queues and their
-contents are kept. Run the same command again after an interruption to complete
-detachment or record the new deployment ID.
+contents are kept. For an eligible interrupted restore, repeat the same command
+with the fixed launcher. It rechecks eligibility before continuing detachment
+or records an activation that already completed.
+
+A native uploader may return `{versionId, inheritedFrom: served.versionId}`
+only when it inherited all held secrets without replacement. Never infer this
+from the deployment record. Lamp’s custom-domain uploader pinned to rer
+0.2.230 returns only a version ID. It can update forward but cannot establish
+a return path with opaque secrets.
 
 The routed controller reconciles the seed’s Cron Triggers. On a computer
 connected to a Business it asks for day-one relay mail, or deploys with mail off

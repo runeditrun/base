@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.238
+
+- Install rer 0.2.238 or later and check `rer --version` on the job PATH before upgrading and before every later change, retry or restore. Older launchers and direct checkout pins can bypass the settings check.
+- This withdraws earlier put-back guidance for opaque secrets. Never restore from a pre-fix receipt, even if you believe nothing changed. Before detaching Queue consumers or activating a version, rer compares public settings and requires proof that the upgrade inherited those secrets. Keep the serving Worker, records, pending intent, queue data and private backups if proof is missing.
+- Lamp’s native uploader pinned to rer 0.2.230 returns only a version ID. Forward updates remain available, but that ID cannot authorize recovery with opaque secrets.
+
 ## 0.2.237
 
 - A first managed deploy waits for Cloudflare to make the exact uploaded Worker version readable when the version read returns a temporary HTTP 404. If the version stays unavailable, rer reports the Worker and version without recording a successful deploy.
