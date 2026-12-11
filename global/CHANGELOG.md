@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.234
+
+- `rer deploy --put-back <version>` supports receipt-aware restore for first-party owner hooks that opt in. It checks the prior Worker, removes only the newly attached queue consumers, preserves queues and backlog, and reconciles an interrupted activation on retry.
+- Base admits independent autonomous continuation items without a shared decision lease when policy has no usage caps. It preserves complete daily usage in admission evidence and keeps the capped policy path serialized. Earlier admission queries also combine database reads.
+
 ## 0.2.233
 
 - `rer verify` reads a seed's whole review history. Audit, pre-erasure and Business relay conformance follow the review list's `Link: rel="next"` cursor (signed reads, at most 100 pages, empty windows traversed, each continuation replayed and refused without a session). Base's agent door review list takes `?after=` and scans at most 200 stored reviews per call; a seed with a vendored `reviews.ts` takes the same list to keep its earliest review links once a journey opens more than 200 reviews.
