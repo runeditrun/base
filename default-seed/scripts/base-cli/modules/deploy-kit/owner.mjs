@@ -374,9 +374,10 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   if (!vars && config) recordSwitchedSettings(state.receipt, bindings, present);
   if (mailOff !== undefined) state.mailOff = mailOff;
   if (renewedClaim) state.receipt.firstClaim.provider = deploymentIdentity(current);
+  // An unset of already-absent names records their retirement on the same deployment.
+  // A settled write has a successor version; restoring across it could revive old credentials.
+  if (present || !sameDeployment(current, state.receipt.provider)) delete state.receipt.previous;
   state.receipt.provider = deploymentIdentity(current);
-  // Restoring through a later explicit secret or trust change could revive retired credentials.
-  delete state.receipt.previous;
   const retired = new Set(state.retiredSecrets ?? []);
   for (const binding of bindings) if (present) retired.delete(binding); else retired.add(binding);
   if (retired.size) state.retiredSecrets = [...retired].sort(); else delete state.retiredSecrets;

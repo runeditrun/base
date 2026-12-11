@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.235
+
+- A hosted upgrade keeps its previous Worker eligible for `rer deploy --put-back` when owner finalization finds the setup token already absent. Changing a Worker secret still invalidates the previous receipt.
+
 ## 0.2.234
 
 - `rer deploy --put-back <version>` supports receipt-aware restore for first-party owner hooks that opt in. It checks the prior Worker, removes only the newly attached queue consumers, preserves queues and backlog, and reconciles an interrupted activation on retry.

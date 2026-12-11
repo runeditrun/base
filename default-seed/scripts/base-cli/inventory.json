@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.234-dev.g59c93e0e",
+  "cliVersion": "0.2.235-dev.g98831479",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3495,7 +3495,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "c6cccbef785674d652ebe3a34053611363d38bb9c34f93ca9b5adcfa30fa4a2f"
+      "sha256": "0cf5bb065849fb0fbd22025fb209f44957801bdf93214e9a0ff7014a8c272750"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
