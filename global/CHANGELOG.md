@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.237
+
+- A first managed deploy waits for Cloudflare to make the exact uploaded Worker version readable when the version read returns a temporary HTTP 404. If the version stays unavailable, rer reports the Worker and version without recording a successful deploy.
+
 ## 0.2.236
 
 - First deploys recognize an owner mailbox that the deploy hook has already saved for the selected environment. A missing required answer still stops the command before queue admission.
