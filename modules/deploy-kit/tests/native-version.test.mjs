@@ -218,7 +218,8 @@ test('an existing installation updates in place, settles interruptions, puts bac
     const fresh = await installed(t);
     for (const {refusal, wrongId, expected, waits} of [
       {refusal:{status:404, code:100146}, expected:{code:'uploaded-worker-timeout'}, waits:true},
-      {refusal:{status:404, code:10007}, expected:/provider-http-404/},
+      {refusal:{status:404, code:10007}, expected:{code:'uploaded-worker-timeout'}, waits:true},
+      {refusal:{status:404, code:10000}, expected:/provider-http-404/},
       {refusal:{status:403, code:10000}, expected:/token-scope-missing-workers/},
       {wrongId:true, expected:/invalid-active-version/},
     ]) {

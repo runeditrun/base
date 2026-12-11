@@ -1,6 +1,7 @@
 import { pause } from './cancellation.mjs';
 import { assert } from './validation.mjs';
 import { activeWorker } from './worker.mjs';
+import { uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
 import { beginUpload, carriesUpload, checkOwnedWorker, deploymentIdentity, keepFirstClaim, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { workerReplacementRecovery } from './owner-settings.mjs';
 import { collisionAdvice, collisionCodes, homeOfState } from './collision-advice.mjs';
@@ -56,21 +57,17 @@ export async function nativeWorkerCheck({api: provider, target, statePath, comma
   });
 }
 
-/** Cloudflare can serve a new version before its own version read finds it (404).
- * That read waits; any other provider error fails. */
-async function readLive(api, worker) {
-  try { return await activeWorker(api, worker); }
-  catch (error) { if (error.status === 404 && error.providerCall?.operation?.includes('/versions/')) return undefined; throw error; }
-}
-
 /** After a successful upload, a fresh version carrying both marks must become active. The prior
- * version stays acceptable only while it is still active; any other version is drift. */
-async function uploadedVersion(api, worker, pending, {waitMs, clock, sleep, signal}) {
+ * version stays acceptable only while it is still active; any other version is drift. A native
+ * callback may return a Worker PUT response with the exact uploaded version ID. */
+async function uploadedVersion(api, worker, pending, versionId, {waitMs, clock, sleep, signal}) {
   const start = clock();
   for (let delay = 500; ; delay = Math.min(delay * 2, 4000)) {
-    const live = await readLive(api, worker);
+    let live;
+    try { live = await activeWorker(api, worker); }
+    catch (error) { if (!versionNotYetReadable(error, worker, versionId)) throw error; }
     const prior = live && pending.previous && sameDeployment(live, pending.previous);
-    if (live && !prior && carriesUpload(live, pending.fingerprint)) return live;
+    if (live && !prior && (!versionId || live.versionId === versionId) && carriesUpload(live, pending.fingerprint)) return live;
     if (live && !prior) throw Object.assign(new Error('owned-resource-replaced'), {resource:`worker:${worker}`, observed:{versionId:live.versionId, expected:'this upload'}});
     if (clock() - start + delay > waitMs) return null;
     await pause(delay, signal, sleep);
@@ -96,18 +93,18 @@ export async function nativeUpload({api: provider, target, statePath, fingerprin
     catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
     state.owned.worker ??= {status:'pending'};
     beginUpload(state, fingerprint, prior); await save();
-    let failure;
-    try { await upload(); } catch (error) { failure = error; }
+    let failure, response;
+    try { response = await upload(); } catch (error) { failure = error; }
     let live = null;
     if (failure) {
       // One read: record the upload if it already landed. A retry reconciles a later one.
       try {
-        const current = await readLive(api, target.worker);
+        const current = await activeWorker(api, target.worker);
         const priorActive = current && prior && sameDeployment(current, prior);
         if (current && !priorActive && carriesUpload(current, fingerprint)) live = current;
       } catch { /* The retry's own identity check reads it again. */ }
     } else {
-      try { live = await uploadedVersion(api, target.worker, state.pendingUpload, {waitMs:readbackMs, clock, sleep, signal}); }
+      try { live = await uploadedVersion(api, target.worker, state.pendingUpload, uploadVersionId(response), {waitMs:readbackMs, clock, sleep, signal}); }
       catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
     }
     if (live) { state.pendingUpload.provider = deploymentIdentity(live); state.owned.worker = {status:'created'}; await save(); }

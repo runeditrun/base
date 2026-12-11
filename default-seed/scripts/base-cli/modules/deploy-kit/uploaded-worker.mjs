@@ -12,22 +12,47 @@ export function uploadVersionId(upload) {
  return versionId;
 }
 
-// Cloudflare can serve the uploaded version before its own version read finds it
-// (404, code 100146). Only that read of that version waits; other errors fail.
-export const versionNotYetReadable = (error, worker, versionId) => error.status === 404
+// The deployment list can name the upload before the version endpoint can read it.
+// A secret successor inferred from history gets only the existing version-missing allowance.
+export const versionNotYetReadable = (error, worker, versionId, {allowMissingWorker = true} = {}) => uuid(versionId) && error.status === 404
  && error.providerCall?.operation === `GET /workers/scripts/${worker}/versions/${versionId}`
- && error.providerRefusal?.errors?.some(item => item.code === 100146);
+ && error.providerRefusal?.errors?.some(item => item.code === 100146 || allowMissingWorker && item.code === 10007);
+
+const timeoutCode = 'uploaded-worker-timeout';
+const uploadTimeout = (worker, versionId) => Object.assign(new Error(timeoutCode), {
+ code:timeoutCode, resource:`worker:${worker}`,
+ detail:versionId ? `Cloudflare did not make uploaded version ${versionId} of Worker ${worker} readable before the upload deadline.`
+  : `Cloudflare did not confirm the upload of Worker ${worker} before the upload deadline.`,
+});
+const readbackExpired = (error, window) => !window.signal?.aborted && window.remaining() <= 0
+ && (error.message === timeoutCode || error.message === 'provider-transport-failed');
+
+/** Read an exact version returned by this run's Versions API upload. */
+export async function readUploadedVersion(api, worker, versionId, window) {
+ assert(uuid(versionId), 'invalid-upload-version');
+ const bounded = readinessAPI(api, window, timeoutCode);
+ while (window.remaining() > 0) {
+  try { return await bounded.request(`/workers/scripts/${worker}/versions/${versionId}`); }
+  catch (error) {
+   if (readbackExpired(error, window)) break;
+   if (!versionNotYetReadable(error, worker, versionId)) throw error;
+  }
+  await window.pause();
+ }
+ throw uploadTimeout(worker, versionId);
+}
 
 // Poll only the missing fresh Worker or the exact pre-upload version. A new
 // unrelated version is drift, even during propagation; provider errors fail.
 export async function uploadedWorker({ api, worker, upload, previous, fingerprint, window }) {
  const versionId = uploadVersionId(upload);
- const bounded = readinessAPI(api, window, 'uploaded-worker-timeout');
+ const bounded = readinessAPI(api, window, timeoutCode);
  while (window.remaining() > 0) {
   let current;
   try { current = await activeWorker(bounded, worker); }
   catch (error) {
-   if (!versionId || !versionNotYetReadable(error, worker, versionId)) throw error;
+   if (readbackExpired(error, window)) break;
+   if (!versionNotYetReadable(error, worker, versionId)) throw error;
    await window.pause(); continue;
   }
   if (current && (!versionId || current.versionId === versionId) && deployedFingerprint(current.settings) === fingerprint) return current;
@@ -35,5 +60,5 @@ export async function uploadedWorker({ api, worker, upload, previous, fingerprin
   assert(!current || prior || current.versionId === versionId, 'uploaded-worker-drift');
   await window.pause();
  }
- throw new Error('uploaded-worker-timeout');
+ throw uploadTimeout(worker, versionId);
 }

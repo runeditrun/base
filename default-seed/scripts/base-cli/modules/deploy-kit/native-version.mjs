@@ -2,8 +2,8 @@ import { pause } from './cancellation.mjs';
 import { assert, uuid } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { assertNoPendingPutBack, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
-import { readinessAPI, readinessWindow } from './readiness-window.mjs';
-import { versionNotYetReadable } from './uploaded-worker.mjs';
+import { readinessWindow } from './readiness-window.mjs';
+import { readUploadedVersion } from './uploaded-worker.mjs';
 
 /* Existing-installation updates for native adapters (`rer deploy --version-only` and `--put-back VERSION_ID`).
  * A version-only update uploads a Worker version without deploying it, then deploys exactly that
@@ -28,6 +28,10 @@ const withoutPrevious = ({previous: _, ...receipt}) => receipt;
 /** One Worker version as Cloudflare holds it, with that version's own bindings. */
 export async function readVersion(api, worker, versionId, deploymentId) {
   const version = await api.request(`/workers/scripts/${worker}/versions/${versionId}`);
+  return versionIdentity(version, versionId, deploymentId);
+}
+
+function versionIdentity(version, versionId, deploymentId) {
   assert(version?.id === versionId && typeof version.resources?.script?.etag === 'string' && version.resources.script.etag
     && Array.isArray(version.resources.bindings), 'invalid-active-version');
   return {versionId, deploymentId, etag:version.resources.script.etag, annotations:version.annotations ?? {}, bindings:version.resources.bindings};
@@ -35,15 +39,11 @@ export async function readVersion(api, worker, versionId, deploymentId) {
 
 async function readFreshVersion(api, worker, versionId, {clock, sleep, signal}) {
   const window = readinessWindow({clock, sleep, signal}).begin();
-  const bounded = readinessAPI(api, window, 'uploaded-worker-timeout');
-  while (window.remaining() > 0) {
-    try { return await readVersion(bounded, worker, versionId); }
-    catch (error) {
-      if (!versionNotYetReadable(error, worker, versionId)) throw error;
-      await window.pause();
-    }
+  try { return versionIdentity(await readUploadedVersion(api, worker, versionId, window), versionId); }
+  catch (error) {
+    if (error.code !== 'uploaded-worker-timeout') throw error;
+    throw human(error.code, `${error.detail} rer did not activate it.`);
   }
-  throw human('uploaded-worker-timeout', `Cloudflare did not make uploaded version ${versionId} of Worker ${worker} readable in time, so rer did not activate it.`);
 }
 
 /** The version that serves all traffic: the sole 100% version of the newest deployment. */

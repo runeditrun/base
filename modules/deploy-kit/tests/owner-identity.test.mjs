@@ -529,7 +529,7 @@ async function pairWithoutBuild(t) {
   const id = randomUUID();
   const declared = {...declaration,originVar:'AUTH_ORIGIN',publicOriginSetting:'PUBLIC_ORIGIN',
     secrets:[{binding:'RER_OWNER_CLAIM_INSTALLATION_ID',environment:'RER_OWNER_CLAIM_INSTALLATION_ID',optional:true}]};
-  const {args,state,accountId,token} = await setup(t,declared,{maxRequests:Infinity});
+  const {args,state,accountId,token,fail} = await setup(t,declared,{maxRequests:Infinity});
   const root = dirname(args.statePath);
   const custom = 'https://app.example.test';
   // The original installer stored the ID as a secret. Neither its name nor its redacted value proves an ID.
@@ -572,7 +572,16 @@ async function pairWithoutBuild(t) {
 
   await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin}),/pairing-identity-mismatch/);
   await refused({...pairing,RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()},/pairing-trust-identity-mismatch/);
-  await pair(pairing);
+  const fetch = async (input, init) => {
+    const response = await args.fetch(input, init);
+    const url = new URL(input);
+    if (init?.method === 'POST' && url.pathname.endsWith('/versions') && response.ok) {
+      const {result:{id}} = await response.clone().json();
+      fail('GET',new RegExp(`/versions/${id}$`),{status:404,errors:[{code:10007,message:'This Worker does not exist'}]});
+    }
+    return response;
+  };
+  await ownerCli(['pair',...cliTarget],{...cliEnv,...pairing},{...cliOptions,fetch});
   // One new version of the same code: the five as variables, every other binding kept, no script upload.
   assert.notEqual(state.version.id,before.version);
   assert.deepEqual(state.content.get(state.version.id),state.content.get(before.version));

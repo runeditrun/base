@@ -58,7 +58,11 @@ test('rer deploy --remove takes a page Worker kept in its own record, then the q
     bindings:[{type:'plain_text',name:'RER_DEPLOY_FINGERPRINT',text:fingerprint}],annotations:{'workers/message':`rer-deploy:${fingerprint}`}})]));
   upload.set('index.js',new Blob([code],{type:'application/javascript+module'}),'index.js');
   await nativeUpload({api,target:{...target,worker:page},statePath:record('production.page.json'),fingerprint,
-    upload:() => api.request(`/workers/scripts/${page}?bindings_inherit=strict`,{method:'PUT',body:upload})});
+    sleep:async () => {}, async upload() {
+      const response = await api.request(`/workers/scripts/${page}?bindings_inherit=strict`,{method:'PUT',body:upload});
+      provider.fail('GET',new RegExp(`/workers/scripts/${page}/versions/${response.deployment_id}$`),{status:404,errors:[{code:10007,message:'This Worker does not exist'}]});
+      return response;
+    }});
   state.objects.set('lamp-production-files',new Map([['status/page.html','x'],['status/feed.xml','x']]));
 
   const remove = () => ownerCli(['remove','--declaration','deploy.json','--environment','production'],

@@ -7,7 +7,8 @@ import { secretNames, validSecretNames } from './owner-secret-names.mjs';
 import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
-import { keepsMailGrant, uploadSecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { keepsMailGrant, uploadSecretCopy, verifySecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
+import { readinessWindow } from './readiness-window.mjs';
 import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 import { claimedOwnerEmail } from './owner-signin.mjs';
@@ -81,12 +82,15 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
     if (door) state.pendingSecret.importDoor = present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
     if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);
-    let failure, unchanged = false, confirming = false, uploaded = false;
+    let failure, unchanged = false, confirming = false, uploaded = false, verified = false, copyWindow;
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
     try {
       if (copy) {
         const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy});
         uploaded = true;
+        copyWindow = readinessWindow({totalMs:windowMs, clock, sleep, signal}).begin();
+        await verifySecretCopy(api, target.worker, version, live, writes, copyWindow);
+        verified = true;
         await deploySecretCopy(api, target.worker, version);
       }
       else if (present) await put();
@@ -95,7 +99,8 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
       // A refused upload changed nothing, and neither did a copy that does not run what the
       // live version runs: it is never deployed. A copy uploaded but refused deployment stays
       // pending: the same command deploys it next time, as this change and no other.
-      if (!uploaded && (definiteProviderRefusal(error) || error.definiteRefusal === true || error.message === 'secret-copy-settings-changed')) { delete state.pendingSecret; await writeOwnerState(statePath, state); throw error; }
+      if (error.message === 'secret-copy-settings-changed' || !uploaded && (definiteProviderRefusal(error) || error.definiteRefusal === true)) { delete state.pendingSecret; await writeOwnerState(statePath, state); throw error; }
+      if (uploaded && !verified) throw error;
       if (definiteProviderRefusal(error)) { await writeOwnerState(statePath, state); throw error; }
       signal?.throwIfAborted();
       failure = error;
@@ -129,7 +134,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
           if (confirming) throw error;
           if (error.message !== 'provider-transport-failed' && !(error.status >= 500 && error.status < 600)) throw error;
         }
-        if (clock() - start + 2000 > windowMs) throw failure ?? unsettledSecret(state);
+        if ((copyWindow ? copyWindow.remaining() : windowMs - (clock() - start)) < 2000) throw failure ?? unsettledSecret(state);
       }
     } catch (error) {
       if (unchanged && failure) delete state.pendingSecret;

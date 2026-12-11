@@ -432,7 +432,7 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
     // A secret DELETE returns no version ID. Only the GET of the sole serving version
     // can match here, and history must independently identify it as our successor.
     const id = error.providerCall?.operation?.split('/').at(-1);
-    if (preflight || !uuid(id) || !versionNotYetReadable(error, worker, id)
+    if (preflight || !versionNotYetReadable(error, worker, id, {allowMissingWorker:false})
       || await pendingSuccessor(api, worker, state, preflight) !== id) throw error;
     observe?.(null);
     return false; // The post-write loop rechecks the whole deployment within its existing window.

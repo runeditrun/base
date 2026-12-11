@@ -1,5 +1,6 @@
 import { workerSettings } from './owner.mjs';
 import { readinessAPI } from './readiness-window.mjs';
+import { versionNotYetReadable } from './uploaded-worker.mjs';
 import { assert } from './validation.mjs';
 import { verifySiteRuntime } from './site-runtime.mjs';
 
@@ -7,16 +8,16 @@ const ANNOTATION = /^rer-site:[0-9a-f]{64}$/;
 function refuse(code, worker) { return Object.assign(new Error(code), { resource: `worker:${worker}` }); }
 
 /** A provider snapshot; only a fresh upload may have incomplete visibility. */
-export async function servedVersion(api, worker, { pending = false } = {}) {
+export async function servedVersion(api, worker, { uploadVersionId } = {}) {
   if (!await workerSettings(api, worker)) return null;
   const { deployments } = await api.request(`/workers/scripts/${worker}/deployments`);
-  assert(Array.isArray(deployments) && (pending || deployments.length > 0), 'invalid-deployments');
+  assert(Array.isArray(deployments) && (uploadVersionId || deployments.length > 0), 'invalid-deployments');
   const [latest] = deployments;
   const single = latest?.versions?.length === 1 && latest.versions[0].percentage === 100 ? latest.versions[0].version_id : null;
   const newest = (await api.request(`/workers/scripts/${worker}/versions`))?.items?.[0]?.id;
   let version;
   try { version = single ? await api.request(`/workers/scripts/${worker}/versions/${single}`) : null; }
-  catch (error) { if (!pending || error.status !== 404) throw error; }
+  catch (error) { if (!versionNotYetReadable(error, worker, uploadVersionId)) throw error; }
   assert(!version || version.id === single, 'invalid-active-version');
   const annotation = version?.annotations?.['workers/message'];
   return { kit: typeof annotation === 'string' && ANNOTATION.test(annotation), annotation,
@@ -40,8 +41,8 @@ export async function waitForSiteUpload({ api, worker, versionId, fingerprint, p
   let lastSeen = null, delay = 2000;
   const timeout = cause => Object.assign(refuse('site-upload-timeout', worker), { lastSeen, cause });
   while (window.remaining() > 0) {
-    try { lastSeen = await servedVersion(bounded, worker, { pending: true }); }
-    catch (error) { if (window.remaining() <= 0 || error.name === 'TimeoutError') throw timeout(error); throw error; }
+    try { lastSeen = await servedVersion(bounded, worker, { uploadVersionId:versionId }); }
+    catch (error) { if (!error.status && (window.remaining() <= 0 || error.name === 'TimeoutError')) throw timeout(error); throw error; }
     if (lastSeen) {
       const allowed = id => !id || id === versionId || id === previous?.versionId;
       const expected = lastSeen.versionId === versionId ? annotation : previous?.annotation;
@@ -55,8 +56,10 @@ export async function waitForSiteUpload({ api, worker, versionId, fingerprint, p
           await verifySiteRuntime(bounded, worker, versionId, runtime, module);
           return lastSeen;
         } catch (error) {
-          if (window.remaining() <= 0 || error.name === 'TimeoutError') throw timeout(error);
-          if (error.status !== 404) throw error;
+          if (!versionNotYetReadable(error, worker, versionId)) {
+            if (!error.status && (window.remaining() <= 0 || error.name === 'TimeoutError')) throw timeout(error);
+            throw error;
+          }
         }
       }
     }

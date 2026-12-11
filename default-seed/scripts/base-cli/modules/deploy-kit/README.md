@@ -206,6 +206,7 @@ A seed that uploads its Worker with its own tool (Lamp's Wrangler run) keeps the
 
 - `nativeWorkerCheck({api, target, statePath, commands})` checks the recorded Worker before setup provisions anything. A Worker whose upload answer was lost is adopted when its live version carries the recorded fingerprint binding `RER_DEPLOY_FINGERPRINT` and the version message `rer-deploy:<fingerprint>`.
 - `nativeUpload({api, target, statePath, fingerprint, receipt, upload, commands})` records the fingerprint, runs `upload` (which must set both marks, for example `wrangler deploy --var RER_DEPLOY_FINGERPRINT:<fp> --message rer-deploy:<fp>`), reads the live version back and writes the receipt. When the tool fails after the Worker upload landed (a queue or trigger step), the upload stays recorded as this deployment's own, and the error says so. Running the same deploy again adopts that exact upload and repeats the remaining steps.
+  A callback that returns its Worker PUT response gives rer the exact version ID for the upload readback wait.
 - `ownerRemove` (package export `@runeditrun/rer/modules/deploy-kit/owner-remove`) proves and removes the same pending upload. Its R2 purge is the provider's resumable bulk job, or object by object where that is refused. `expectedResources` names the adapter's own resource names: a present resource missing from the record refuses (`unrecorded-resource`). `onProgress` receives a line per step. Call it once per Worker target, in the adapter's order (a public Worker that refers to the app Worker first). Skip a target whose record owns nothing once its Worker reads absent.
 - `ownershipMessage(error, {deploy, remove})` turns an ownership refusal into operator text that names the next command. A Worker without both marks, or one deployed by someone else, is still refused.
 
@@ -419,7 +420,8 @@ The standalone CLI `health` command sends a single request; only an answer from
 another Worker version (an edge still converging after a secret change) is asked
 again, within 30 seconds. Immediate post-upload readback waits, within the same upload
 window, while Cloudflare's read of the just-uploaded version answers 404 (code
-100146); any other readback error fails. It also waits through an
+10007 or 100146) for the exact version ID returned by that upload. Other version
+readback errors fail. It also waits through an
 HTTPS workers.dev 404 whose complete body is `error code: 1042`, including after
 a changed-source redeploy, within the original upload deadline and the health
 command's 30-second bound. This does not grant first-creation setup-token replay

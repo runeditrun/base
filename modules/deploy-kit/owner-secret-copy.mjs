@@ -1,5 +1,6 @@
 import { assert, stable, uuid } from './validation.mjs';
 import { scriptContent } from './owner-settings.mjs';
+import { readUploadedVersion } from './uploaded-worker.mjs';
 
 // Several secrets change as ONE Worker version, so a half-changed group never runs.
 // Cloudflare's per-secret calls each deploy a version of their own, and its settings
@@ -67,8 +68,7 @@ export async function sameScript(api, worker, start, copy) {
   return Boolean(before) && before === after;
 }
 
-/** Upload the copy (not yet deployed), read it back, and return its version id. A copy that
- * does not run what the live version runs is refused (`secret-copy-settings-changed`) and never deployed. */
+/** Upload the copy without deploying it, and return the version ID from the response. */
 export async function uploadSecretCopy(api, worker, live, {changes, marker}) {
   const {parts, entry} = await api.workerContent(worker, live.versionId);
   const bindings = live.version?.resources?.bindings;
@@ -84,10 +84,15 @@ export async function uploadSecretCopy(api, worker, live, {changes, marker}) {
   for (const [name, file] of parts) data.set(name, file, name);
   const version = await api.request(`/workers/scripts/${worker}/versions?bindings_inherit=strict`, {method:'POST', body:data});
   assert(uuid(version?.id), 'invalid-secret-copy');
-  const copy = await api.request(`/workers/scripts/${worker}/versions/${version.id}`);
-  if (copy?.id !== version.id || !keepsLive(copy, live.version, named))
-    throw Object.assign(new Error('secret-copy-settings-changed'), {drift:settingsDrift(copy, live.version), pendingChange:{bindings:[...named], present:changes[0].value !== undefined}});
   return version.id;
+}
+
+/** Require the uploaded copy to run what the live version runs before activating it. */
+export async function verifySecretCopy(api, worker, versionId, live, changes, window) {
+  const copy = await readUploadedVersion(api, worker, versionId, window);
+  const bindings = changes.map(change => change.binding);
+  if (copy?.id !== versionId || !keepsLive(copy, live.version, new Set(bindings)))
+    throw Object.assign(new Error('secret-copy-settings-changed'), {drift:settingsDrift(copy, live.version), pendingChange:{bindings, present:changes[0].value !== undefined}});
 }
 
 /** Send all traffic to the copy. */

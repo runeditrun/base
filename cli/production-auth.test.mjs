@@ -1,4 +1,5 @@
 import { checkFirstRestrictedClaim } from './fixtures/first-restricted-claim.mjs';
+import { checkFirstAssetPublication } from './fixtures/first-asset-publication.mjs';
 import { checkHookPreflight } from './fixtures/hook-preflight.mjs';
 import { checkGrantReadback, checkPendingGrantRecovery } from './fixtures/domain-mail-custody.mjs';
 import { checkDefaultDoor, checkLegacyDoor, checkChangedDoor } from './fixtures/default-import-door.mjs';
@@ -200,6 +201,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal((await run()).code,0,'an existing deploy.json mail.domain binding still works');
  const lastPlan = () => output.join('').trim().split('\n').map(JSON.parse).findLast(event => event.event === 'result').plan;
  await checkPinnedDomainMail(t, domain.send_email, senders[0], lastPlan);
+ await t.test('first publication waits only for the uploaded Worker version to become readable', checkFirstAssetPublication);
  await t.test('an interrupted first restricted upload finishes its original owner claim', checkFirstRestrictedClaim);
  await t.test('a legacy first upload keeps its switch and independent health requires both reads', checkLegacyDoor);
  await t.test('a legacy first upload with no declared import switch needs an explicit recovery', t => checkLegacyDoor(t, {r2:[]}));
