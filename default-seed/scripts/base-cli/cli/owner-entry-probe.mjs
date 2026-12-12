@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { setTimeout as pause } from 'node:timers/promises';
+import { localResolverRule, loopbackEntry, routeLoopback } from './owner-loopback.mjs';
 import { checkoutPlaywright } from './browser-runtime.mjs';
 
 // This worker keeps Playwright's browser process logging out of the command's
@@ -12,6 +13,7 @@ finally { parentPort.close(); }
 async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal) {
  const { playwright } = checkoutPlaywright(root);
  const entry = new URL(link), deadline = performance.now() + timeout;
+ const local = loopbackEntry(entry);
  const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
  let browser, page, lastState, destination = entry, last = 'browser did not open the entry', documents = 0, status, exchanged = !entry.hash, lastReload = 0;
  let phase = 'launch', stopped, observedAt, exchangeStatus, pageErrors = 0, failedAssets = 0, httpAssetErrors = 0;
@@ -33,7 +35,7 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
   browser = await playwright.chromium.launch({
    headless: true, timeout: remaining(),
    ...(browserHome === undefined ? {} : { env: { ...process.env, HOME: browserHome } }),
-   args: ['--use-mock-keychain', '--password-store=basic'],
+   args: ['--use-mock-keychain', '--password-store=basic', ...(local ? [localResolverRule] : [])],
   });
   phase = 'opening a browser page';
   bounded.throwIfAborted();
@@ -44,7 +46,8 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
   const clientAsset = request => ['script', 'stylesheet'].includes(request.resourceType());
   page.on('requestfailed', request => { if (clientAsset(request)) failedAssets++; });
   // An owner credential and its cookies must never travel to another origin.
-  await context.route('**/*', route => {
+  if (local) await routeLoopback(page, entry.origin, bounded);
+  else await context.route('**/*', route => {
    const url = new URL(route.request().url());
    return url.origin === entry.origin || !['http:', 'https:'].includes(url.protocol) ? route.continue() : route.abort();
   });

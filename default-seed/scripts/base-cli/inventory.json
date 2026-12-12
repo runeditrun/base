@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.243-dev.g30e59e33",
+  "cliVersion": "0.2.243-dev.ga96bfd0c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1311,7 +1311,7 @@
     },
     "cli/native-owner-entry.mjs": {
       "source": "cli/native-owner-entry.mjs",
-      "sha256": "4d5c499042c3e97c0d92e66ea1214bad9482fc0b143f269820996a6f922560e2"
+      "sha256": "194242ef34f09950f135ab70ef8c3118c5d3ab87d70b7eff790b30a0f2744022"
     },
     "cli/node-runtime-cache.mjs": {
       "source": "cli/node-runtime-cache.mjs",
@@ -1343,11 +1343,15 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "5b0e0fa6e1018803d05a004b5f2b897ced37aa2bd247e945acde276ff9dfeec9"
+      "sha256": "d01f138839108048fb13ea7e57a25e9d1c06e4a08879b30c0b6185e12be799fd"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
       "sha256": "7411a8e4a99316c904be15987c5db843eaaa27ece6b65075d7b7ec826127e486"
+    },
+    "cli/owner-loopback.mjs": {
+      "source": "cli/owner-loopback.mjs",
+      "sha256": "50d1d1f1e6fd14983db17a5f5ddf7a991c61e03ac636dd1a3807d137ee2204f7"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",
@@ -5235,7 +5239,7 @@
     },
     "modules/operator-auth/dev-gate-script.mjs": {
       "source": "modules/operator-auth/dev-gate-script.mjs",
-      "sha256": "2cefa49df99a8cce920ce1b585c6c6ff50c3ebd83019d4def131aea888a79e7a"
+      "sha256": "9bc63203567a420e3d3754cfc043aa0f9d7976e6acbb52ef27084980a7ddf247"
     },
     "modules/operator-auth/dev-gate.mjs": {
       "source": "modules/operator-auth/dev-gate.mjs",
