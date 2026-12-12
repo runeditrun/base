@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.241
+
+- New desktop helpers attribute setup replies to the agent that handled them. Scheduled passes can close locked sessions without changing the tool list. Reconnecting keeps the installed helper and its harness.
+
 ## 0.2.240
 
 - The desktop helper keeps active work running when it temporarily loses contact with Business. It waits for current approval before starting work and leaves completed folder scans alone, even after restart.
