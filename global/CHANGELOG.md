@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.239
+
+- The desktop agent keeps handling private Business requests after Connect closes, using its existing pairing and Stop control.
+
 ## 0.2.238
 
 - Install rer 0.2.238 or later and check `rer --version` on the job PATH before upgrading and before every later change, retry or restore. Older launchers and direct checkout pins can bypass the settings check.
