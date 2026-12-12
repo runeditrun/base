@@ -16,6 +16,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { exportReference } from '../export-reference.mjs';
+import { checkFileCheckout } from './file-checkout.mjs';
 import { packageReference } from './reference.mjs';
 import { readPackage } from '../../global/update/archive.mjs';
 
@@ -101,6 +102,7 @@ export async function smoke(tarball, { port } = {}) {
   assert.ok(demoConfig.durable_objects.bindings.some(binding => binding.class_name === 'NativeDemo'), 'the dry run binds native visitor state');
   assert.equal(demoConfig.assets.binding, 'ASSETS', 'the dry run serves built assets');
   assert.equal(demoConfig.containers, undefined, 'the demo needs no Container application');
+  await checkFileCheckout({ base, directory, env, rer, run });
   return { version, url };
  } finally {
   for (const [root, launchEnv] of started) await run(rer, ['dev', '--stop'], { cwd: root, env: launchEnv }).catch(() => {});

@@ -64,10 +64,10 @@ export async function checkoutRepository({ url, root, directory }) {
   }
  }
  await mkdir(resolve(root, '..'), { recursive: true });
- // Every commit and release tag, so `git checkout <tag>` adopts an older
- // release; file contents arrive when a checkout needs them (a host without
- // partial clone sends them all).
- const code = await runCommand('git', ['clone', '--filter=blob:none', '--', url, root]);
+ // Keep full history and release tags. A local upload-pack can advertise
+ // filtering but reject blob:none, and needs no network transfer savings.
+ const filter = url.startsWith('file://') ? [] : ['--filter=blob:none'];
+ const code = await runCommand('git', ['clone', ...filter, '--', url, root]);
  if (code !== 0) throw refuse(`Could not clone into ${directory}. Check the git URL and access, then rerun the command.`);
 }
 
