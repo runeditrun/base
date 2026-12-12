@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.245
+
+- In preview and demo, the local owner link opens the page the app selects after sign-in, including setup or a second verification step when required.
+- The local readiness check keeps browser requests on the app’s loopback origin and refuses redirects to other origins.
+
 ## 0.2.244
 
 - New desktop helpers pick up queued requests after setup. For bookings with several matches, the helper asks you to choose and rejects options that would change in transit.

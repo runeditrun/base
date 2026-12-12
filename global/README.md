@@ -210,6 +210,13 @@ A seed that declares a run site prints one more line after those,
 `RER_SITE http://127.0.0.1:8788`: a local preview of its static run site (its
 marketing homepage, `/run` and docs) on the first free port above the app's. It
 stops with the app.
+
+For seeds with dev identity on loopback, `rer preview` prints a single-use
+native owner link as `RER_OPEN`.
+`rer demo` keeps its persona link and prints the native link separately as
+`RER_OWNER_OPEN`. Open it on this computer within 15 minutes. The seed chooses
+where you land after sign-in, including setup when required. Keep the link private.
+
 Later, `rer setup --owner-email YOU` (or `--answers`) with the real owner
 replaces that local owner in place and keeps all local data, saying so in one
 line; a checkout whose database holds any other owner is still refused.
