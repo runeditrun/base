@@ -10,8 +10,8 @@ import { applyChoices } from '../../cli/business/choices.mjs';
 import { removeService, stopService } from '../../cli/business/service.mjs';
 import { stateDirectory } from '../../cli/business/state.mjs';
 
-function child(args, cwd, env) {
- const process = spawn(processExec, args, { cwd, env, stdio: 'inherit' });
+function child(args, cwd, env, keepWithHelper = false) {
+ const process = spawn(processExec, args, { cwd, env, stdio: keepWithHelper ? ['ignore', 'inherit', 'inherit', 'ipc'] : 'inherit' });
  const done = new Promise((resolve, reject) => {
   process.once('error', reject);
   process.once('exit', (code, signal) => resolve(signal ? 1 : code));
@@ -23,7 +23,7 @@ const processExec = process.execPath;
 async function serve(file, revision) {
  const { state, api } = await paired();
  if (!state.desktopService || file !== join(stateDirectory(), 'starter.json')) throw Error('The helper needs its paired desktop configuration.');
- const { starter: script, config } = await verifiedStarter(file, revision);
+ const { config } = await verifiedStarter(file, revision);
  if (config.folder !== state.workingFolder || !config.desktop || config.origin !== state.origin || config.rer !== join(ownRoot, 'global', 'rer.mjs')) throw Error('The helper configuration differs from its pairing.');
  const stop = new AbortController();
  const finish = () => stop.abort();
@@ -44,7 +44,7 @@ async function serve(file, revision) {
    if (self.state !== 'active') await stopChildren();
    else {
     if (!starter) {
-     const active = starter = child([script, file], config.folder, config.env);
+     const active = starter = child([join(ownRoot, 'global', 'join', 'start.mjs'), file, revision], config.folder, config.env, true);
      active.done.then(() => {
       if (starter === active && !stop.signal.aborted) { ended = true; stop.abort(); }
      }, () => { ended = true; stop.abort(); });

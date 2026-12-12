@@ -123,7 +123,11 @@ export async function main(argv) {
  delete process.env[localDefaults];
  if (verb === 'update') return (await import('./update/command.mjs')).update(argv.slice(1));
  if (verb === 'listing') return (await import('../cli/listing.mjs')).dispatchListing(argv.slice(1));
- if (verb === 'business') return (await import('../cli/business/command.mjs')).businessCommand(argv.slice(1));
+ if (verb === 'business') {
+  const { useDesktopInstaller } = await import('../cli/business/choices.mjs');
+  useDesktopInstaller(async (state, self) => (await import('./join/desktop.mjs')).installDesktop(state, self));
+  return (await import('../cli/business/command.mjs')).businessCommand(argv.slice(1));
+ }
  if (verb === 'companion') return (await import('../cli/companion/command.mjs')).companionCommand(argv.slice(1));
  const notice = await import('./update/notice.mjs');
  if (verb !== 'doctor' && !(verb === 'cli' && argv[1] === 'path') && notice.wantsNotice(argv)) await notice.updateNotice();

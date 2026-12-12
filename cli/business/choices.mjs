@@ -1,6 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { join } from 'node:path';
-import { installService, removeService } from './service.mjs';
+import { installService, removeService, resumeService } from './service.mjs';
 import { installPermissions, removePermissions } from './permissions.mjs';
 import { joinServiceId } from './join-state.mjs';
 import { saveState } from './state.mjs';
@@ -16,6 +16,10 @@ export const choices = {
  installService: 'Install the background service',
 };
 const names = Object.keys(choices);
+// The published launcher can install its own package. A seed's vendored
+// dispatcher can resume its receipt, without copying its checkout as a CLI.
+let desktopInstaller;
+export function useDesktopInstaller(installer) { desktopInstaller = installer; }
 
 const effects = {
  installPermissions: { true: () => installPermissions({ consent: true }), false: () => removePermissions() },
@@ -89,8 +93,8 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
   try {
    if (name === 'installService' && state.desktopService) {
     if (choice) {
-     const { installDesktop } = await import('../../global/join/desktop.mjs');
-     await installDesktop(state, self);
+     if (desktopInstaller) await desktopInstaller(state, self);
+     else if (!await resumeService({ joinId: state.desktopService })) throw Error('Install the desktop helper with the packaged rer in the Business Connect command.');
     } else await removeService({ joinId: state.desktopService });
    } else await effects[name][choice]();
    applied[name] = choice;
