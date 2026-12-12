@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.243
+
+- New desktop helpers pick up edits to a saved workflow or confirmation of its source without another Connect. If a pass is busy, queued answers wait for it to finish. Reconnecting keeps the verified helper already paired with the folder.
+
 ## 0.2.242
 
 - After you approve desktop work again, Connect restores the verified helper and its original harness even if the launcher has updated. It keeps your pairing, agent settings and pending work. Stop stays in effect.
