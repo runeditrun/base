@@ -10,14 +10,19 @@ import { join } from 'node:path'
 // The installed homepage reads the claim state from D1: run the emitted Worker
 // on its own migrated store, never the checkout's local data.
 const persist = await mkdtemp(join(tmpdir(), 'foundation-runtime-'))
-execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', 'dist/server/wrangler.json'], { stdio: 'pipe', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } })
-const worker = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', 'dist/server/wrangler.json', '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] })
-let output = ''
-worker.stdout.on('data', chunk => { output += chunk })
-worker.stderr.on('data', chunk => { output += chunk })
-// Wrangler owns the ephemeral socket; consume its actual advertised address.
-let origin
+let worker
 try {
+  // Inherit both output streams so migration progress is never buffered here.
+  execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', 'dist/server/wrangler.json'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }
+  })
+  worker = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', 'dist/server/wrangler.json', '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] })
+  let output = ''
+  worker.stdout.on('data', chunk => { output += chunk })
+  worker.stderr.on('data', chunk => { output += chunk })
+  // Wrangler owns the ephemeral socket; consume its actual advertised address.
+  let origin
   let ready = false
   for (let attempt = 0; attempt < 120; attempt++) {
     if (worker.exitCode !== null) throw new Error(output)
@@ -40,7 +45,9 @@ try {
   }
   console.log('HTTP-001 passed against emitted local Worker: health, the installed homepage, HTTP and document 404s')
 } finally {
-  worker.kill('SIGTERM')
-  await new Promise(resolve => worker.exitCode !== null ? resolve() : worker.once('exit', resolve))
+  if (worker) {
+    worker.kill('SIGTERM')
+    await new Promise(resolve => worker.exitCode !== null ? resolve() : worker.once('exit', resolve))
+  }
   await rm(persist, { recursive: true, force: true })
 }

@@ -10,6 +10,7 @@ import { saveState, credentialHandle } from './business/state.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { fixture, freePort, hostStatus } from './fixtures/reference.mjs';
 import { addFirstRunReview, checkFirstRunReview } from './fixtures/first-run-review.mjs';
+import { checkFoundationRuntime } from './fixtures/foundation-runtime.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
@@ -44,6 +45,7 @@ async function awaitReady(child) {
 }
 
 test('install fetches no browser, setup lists what hosting needs, and dev applies newly pulled canonical migrations before serving and stops on a migration error', { timeout: 20 * 60_000 }, async t => {
+ await checkFoundationRuntime(t);
  const f = await fixture('default-seed', t);
  // The test browser downloads on first need (verify), never during install.
  const browsers = join(f.root, '..', 'browsers-before-verify');
