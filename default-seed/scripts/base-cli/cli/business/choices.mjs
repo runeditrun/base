@@ -70,7 +70,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
  const carried = await carryCheckIn(state, self, { summarize: true });
  if (desktop && (!self?.desktop_management || self.state !== 'active' || self.optIns?.installService !== true)) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
- if (desktop && !state.desktopService) {
+ if (self?.desktop_management && self.optIns?.installService === true && !state.desktopService) {
   state.desktopService = joinServiceId(state.origin, state.executorId);
   await saveState(state);
  }
