@@ -104,8 +104,15 @@ export interface InstallerGrantOptions {
   sponsor(): Promise<Person | null>
   jobs: InstallerJob[]
 }
+// The packed verifier carries the door's contract without the seed's erasure implementation.
+export interface Tombstone { erasure_id: string; at: string }
+export interface AgentErasureOptions {
+  secret: string
+  /** The existing native subject/installation fence. Native effects must enforce it in their transaction too. */
+  fenced(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<boolean>
+}
 export interface AgentDoorOptions {
-  erasure?: import("./erasure.ts").AgentErasureOptions
+  erasure?: AgentErasureOptions
   seed: string; name: string; specialist: string; version?: string; db: D1Database; origin: string; trust: Trust | null
   /** The seed's own words for `initialize`: what the tool is for, the routine work an agent does through this door, where that
    * work waits for people, and the guide's address. Without them the door names only its specialist. */

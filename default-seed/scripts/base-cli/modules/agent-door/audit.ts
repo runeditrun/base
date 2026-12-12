@@ -4,11 +4,11 @@ import { canonical } from './policy/document.ts'
 import { decide, scopeMatches } from './policy/decide.ts'
 import type { Rule, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
-import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
+import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime, Tombstone } from './types.ts'
 import { preparedBy } from './people.ts'
 
 export interface AuditRow {
-  tombstone?: import('./erasure.ts').Tombstone
+  tombstone?: Tombstone
   role?: string
   authority?: 'none'
   company_policy?: CompanyPolicyDecision

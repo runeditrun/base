@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.243-dev.g30e59e33",
+  "cliVersion": "0.2.243-dev.g2a6db073",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2539,7 +2539,7 @@
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "038c54f891750c7379cc364146ad74b1ca220c118fc6ef0ea0b8d181551b9fb2"
+      "sha256": "bfeb3bd70cf9d8763720c9ff130dddb38ab028ef50294fcb2ea61aa33b0a10e9"
     },
     "modules/agent-door/business-state.ts": {
       "source": "modules/agent-door/business-state.ts",
@@ -2739,7 +2739,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "4dbf54403ec9dc3947b9dfaf3558322fc94939d54068a8a624bb93dd5080675f"
+      "sha256": "fb70d585d7bea414aeebb123972c79e8b9170440a60f22e46e0e4f07e88ef1ac"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",
