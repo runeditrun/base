@@ -67,6 +67,8 @@ function validateDevicePairing(value, origin, businessId) {
 }
 
 async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
+ const invitation = process.env.RER_BUSINESS_CONNECT_KEY;
+ delete process.env.RER_BUSINESS_CONNECT_KEY;
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
@@ -86,7 +88,13 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
    const credential = await store.get(deviceCredentialHandle(stored));
    if (!credential) throw Error(`This computer's Business credential is missing from ${store.location}. Run ${businessCommand('disconnect')}, then pair again.`);
    await unlock(); unlock = undefined;
-   return await connected(pairedApi(stored, credential), stored, { reconnecting: true, desktop: mode === 'desktop' });
+   const api = pairedApi(stored, credential);
+   if (invitation) {
+    if (mode === 'desktop' && stored.joinService) throw Error('This folder is already managed by its Business join service. Run the desktop Connect command in a company folder paired through Business Connect.');
+    const result = await api.post('/api/business/executors/self/connect', { key: invitation }, { quiet: true, signal: stop.signal });
+    if (result?.status !== 'connected') throw Error('Business did not confirm the new connection for this computer.');
+   }
+   return await connected(api, stored, { reconnecting: true, desktop: mode === 'desktop' });
   }
   if (pending && Date.parse(pending.flow === 'device' ? pending.keep_until : pending.expires_at) <= Date.now()) { await clearPending(); pending = null; }
   if (pending && (pending.flow !== 'device' || pending.origin !== origin || pending.businessId !== business)) throw Error(`Business is already waiting for another pairing. Resume that command, or run ${businessCommand('disconnect')} before joining another Business.`);

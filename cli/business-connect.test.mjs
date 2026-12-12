@@ -68,6 +68,15 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.match(desktop.stderr, /no active desktop helper approval/);
  assert.equal(seen.filter(request => request.url === '/api/business/executors/device-pairings').length, startsBeforeDesktop);
  await assert.rejects(stat(join(stateDir, 'service.json')), { code: 'ENOENT' });
+ // A fresh invitation selects this paired folder without creating or replacing its device credential.
+ const key = 'ak_' + crypto.randomUUID() + crypto.randomUUID();
+ const reconnect = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin], { cwd, env: { ...env, RER_BUSINESS_CONNECT_KEY: key } });
+ assert.equal(reconnect.code, 0, reconnect.stderr);
+ const selection = seen.find(request => request.url === '/api/business/executors/self/connect');
+ assert.equal(selection.bearer, `Bearer ${credential}`);
+ assert.deepEqual(JSON.parse(selection.body), { key });
+ assert.ok(!(reconnect.stdout + reconnect.stderr).includes(key));
+ assert.equal(seen.filter(request => request.url === '/api/business/executors/device-pairings').length, startsBeforeDesktop);
  const status = await rerBusiness(['status', '--json'], { cwd, env });
  assert.equal(status.code, 0, status.stderr);
  assert.deepEqual([JSON.parse(status.stdout).paired, JSON.parse(status.stdout).credential_storage], [true, credentials]);

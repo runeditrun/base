@@ -40,6 +40,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
    return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
   }
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
+  if (method === 'POST' && url === '/api/business/executors/self/connect' && bearer === `Bearer ${credential}`) return json(200, { status: 'connected' });
   if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
   });
