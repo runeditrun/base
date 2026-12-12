@@ -4,11 +4,11 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ownRoot } from '../package-info.mjs';
-import { verifiedStarter } from './verified-starter.mjs';
+import { starterConfig } from './verified-starter.mjs';
 import { paired, revokedByServer } from '../../cli/business/local-commands.mjs';
 import { applyChoices } from '../../cli/business/choices.mjs';
 import { removeService, stopService } from '../../cli/business/service.mjs';
-import { stateDirectory } from '../../cli/business/state.mjs';
+import { saveState, stateDirectory } from '../../cli/business/state.mjs';
 
 function child(args, cwd, env, keepWithHelper = false) {
  const process = spawn(processExec, args, { cwd, env, stdio: keepWithHelper ? ['ignore', 'inherit', 'inherit', 'ipc'] : 'inherit' });
@@ -23,7 +23,7 @@ const processExec = process.execPath;
 async function serve(file, revision) {
  const { state, api } = await paired();
  if (!state.desktopService || file !== join(stateDirectory(), 'starter.json')) throw Error('The helper needs its paired desktop configuration.');
- const { config } = await verifiedStarter(file, revision);
+ const config = await starterConfig(file);
  if (config.folder !== state.workingFolder || !config.desktop || config.origin !== state.origin || config.rer !== join(ownRoot, 'global', 'rer.mjs')) throw Error('The helper configuration differs from its pairing.');
  const stop = new AbortController();
  const finish = () => stop.abort();
@@ -40,7 +40,13 @@ async function serve(file, revision) {
    const { self } = await applyChoices(api, state, { servicing: true });
    if (!self) throw Error('Business could not confirm this computer’s desktop choice.');
    if (stop.signal.aborted) break;
-   if (!self.desktop_management || self.optIns?.installService !== true) { remove = true; break; }
+   if (!self.desktop_management || self.optIns?.installService !== true) {
+    await stopChildren();
+    state.applied = { ...state.applied, installService: false };
+    await saveState(state);
+    remove = true;
+    break;
+   }
    if (self.state !== 'active') await stopChildren();
    else {
     if (!starter) {
