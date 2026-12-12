@@ -17,6 +17,7 @@ const published = new Map([
  ['0.2.242', ['a1ee134f5bf35466d9585007c9d5529ec912658bb14a3ed82d9cfd962644a65b', 'f3a8b109ad596b083316471502d0cc394c213756']],
  ['0.2.243', ['d3b746aa2f89dc727cbc9fa736d7ce0f0cedaf8147205f4a3c88d3c5b946d758', '4cae4b47c3627475c7e82bb0a3e3aca754bd92f3']],
  ['0.2.244', ['0c3a47208dcc9b6480c13caecbf60eee886e47252ab664374e645ba5d1ebb420', '6fa926f5824b9c2428ce3a347bf310ebcf4d9bc4']],
+ ['0.2.245', ['b341f611b829288f40212984cd87e5dd6d439465bd774758bd3552ba14a7843b', '6fa926f5824b9c2428ce3a347bf310ebcf4d9bc4']],
 ]);
 
 const changed = () => Error('The saved desktop installation could not be verified. The helper and company folder were left unchanged.');

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.246
+
+- New desktop helpers verify local Setup results against your current choices and check what the Business accepted. Only verified HTTPS tools get an Open link.
+- Managers and specialists keep routine checks and waits private. The daily account is for changed results and new decisions. Reconnecting keeps your existing verified helper.
+
 ## 0.2.245
 
 - In preview and demo, the local owner link opens the page the app selects after sign-in, including setup or a second verification step when required.
