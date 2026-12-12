@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.239-dev.g2f1f1759",
+  "cliVersion": "0.2.239-dev.g45b1e5f1",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -631,7 +631,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "6fec3a380f7200036d204f49d975fd88365f7ac4af772241e144be2c30de4bb0"
+      "sha256": "c8290d30a49561c03ecdd87e0d32ca6c6c9413217cbb5fb25e7851b84fea27a1"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
