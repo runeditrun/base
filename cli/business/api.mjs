@@ -86,7 +86,7 @@ export class Api {
  async post(path, body, { token = this.credential, signal, timeout = 30_000, headers = {}, withStatus = false, quiet = false, detail } = {}) {
   return this.request('POST', path, body, { token, signal, timeout, headers, withStatus, quiet, detail });
  }
- async get(path) { return this.request('GET', path); }
+ async get(path, { signal } = {}) { return this.request('GET', path, undefined, { signal }); }
  async delete(path) { return this.request('DELETE', path); }
  async request(method, path, body, { token = this.credential, signal, timeout = 30_000, headers = {}, withStatus = false, quiet = false, detail } = {}) {
   if (!path.startsWith('/api/business/') || path.includes('..') || path.includes('?') || path.includes('#')) throw Error('Invalid Business route.');
@@ -106,7 +106,11 @@ export class Api {
   }
   // Successful bodies are untrusted: callers validate them and print only fields they template.
   if (response.status === 202 && response.headers.get('content-length') === '0' || response.status === 204) return null;
-  const text = await response.text();
+  // A connection can also break after headers arrive. Keep malformed JSON
+  // distinct from a transport failure while reading the body.
+  let text;
+  try { text = await response.text(); }
+  catch (error) { if (signal?.aborted) throw signal.reason; throw unreachable(this.origin, error); }
   if (!text) return null;
   if (text.length > 2_000_000) throw Error('Business response exceeded the limit.');
   let result;

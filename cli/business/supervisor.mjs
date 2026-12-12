@@ -47,7 +47,7 @@ export async function run({ once = false } = {}) {
   await unlink(join(directory, 'disconnect')).catch(error => { if (error.code !== 'ENOENT') throw error; });
   if (!once) process.stdout.write(`Business run is working this computer's tasks for ${ownerLink(state)}. It checks in every ${checkIn / 1000} seconds and keeps going until you stop it (Ctrl-C).\n`);
   do {
-   const { serviceInstalled } = await applyChoices(api, state);
+   const { serviceInstalled } = await applyChoices(api, state, { signal: stop.signal });
    if (serviceInstalled && !once) {
     process.stdout.write('The background service now works this computer\'s tasks, so this run stops here.\n');
     return;

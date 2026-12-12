@@ -36,8 +36,22 @@ async function serve(file, revision) {
   await Promise.allSettled(old.map(worker => worker.done));
  }
  try {
-  while (!stop.signal.aborted) {
-   const { self } = await applyChoices(api, state, { servicing: true });
+  let waiting = false;
+  for (let wait = 0; !stop.signal.aborted; wait = 25_000) {
+   await delay(wait, undefined, { signal: stop.signal }).catch(error => { if (!stop.signal.aborted) throw error; });
+   if (stop.signal.aborted) break;
+   let self;
+   try {
+    ({ self } = await applyChoices(api, state, { servicing: true, signal: stop.signal }));
+    waiting = false;
+   } catch (error) {
+    if (stop.signal.aborted && error === stop.signal.reason) break;
+    if (!error.unreachable && ![408, 429, 502, 503, 504].includes(error.status)) throw error;
+    // Leave a running pass alone, but never start work from the last reply.
+    if (!waiting) console.error('Business is temporarily unavailable. The desktop helper will check again.');
+    waiting = true;
+    continue;
+   }
    if (!self) throw Error('Business could not confirm this computer’s desktop choice.');
    if (stop.signal.aborted) break;
    if (!self.desktop_management || self.optIns?.installService !== true) {
@@ -55,12 +69,14 @@ async function serve(file, revision) {
       if (starter === active && !stop.signal.aborted) { ended = true; stop.abort(); }
      }, () => { ended = true; stop.abort(); });
     }
-    if (self.local_scan?.allowed && !scan) {
+    // Permission outlives a scan. Only Business knows when another is ready
+    // or a claim interrupted on this computer is still leased.
+    if (self.local_scan?.allowed !== true) scan?.stop();
+    else if (!scan && ['ready', 'leased'].includes(self.local_scan.state)) {
      const active = scan = child([config.rer, 'business', 'run', '--once'], config.folder, config.env);
      active.done.finally(() => { if (scan === active) scan = undefined; }).catch(() => {});
     }
    }
-   await delay(25_000, undefined, { signal: stop.signal }).catch(error => { if (!stop.signal.aborted) throw error; });
   }
  } catch (error) {
   if (!error.deviceUnauthorized) throw error;

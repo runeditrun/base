@@ -56,11 +56,11 @@ const notApplicable = {
  * A choice that cannot be applied here (an agent sandbox that cannot write
  * outside its folder) is named with its cause and tried again next check-in.
  */
-export async function applyChoices(api, state, { reconnecting = false, desktop = false, servicing = false } = {}) {
+export async function applyChoices(api, state, { reconnecting = false, desktop = false, servicing = false, signal } = {}) {
  let self;
  // A server without this route answers a device credential with 403 (or 404):
  // nothing is decided yet. On a new computer this first request activates it.
- try { self = await api.get('/api/business/executors/self'); }
+ try { self = await api.get('/api/business/executors/self', { signal }); }
  catch (error) {
   if (![403, 404].includes(error.status)) throw error;
   once(`self:${error.message}`, `Business could not read this computer's choices. ${describe(error)}\n`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.240
+
+- The desktop helper keeps active work running when it temporarily loses contact with Business. It waits for current approval before starting work and leaves completed folder scans alone, even after restart.
+
 ## 0.2.239
 
 - The desktop agent keeps handling private Business requests after Connect closes, using its existing pairing and Stop control.
