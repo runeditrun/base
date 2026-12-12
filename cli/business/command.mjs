@@ -21,7 +21,7 @@ Advanced commands (Usage: ${rerInvocation()} business VERB)
                                  Create the synthetic demo company's Business and its profile
                                  --hosting managed|assisted|self_host (default: managed); --json
   scan [DIR...] [--json]          Names-only local discovery
-  connect --business ID [--origin URL] [--timeout SECONDS] [--agent KIND]
+  connect --business ID [--origin URL] [--timeout SECONDS] [--agent KIND] [--mode desktop]
                                  Print a code and link for the owner to approve in a signed-in browser
                                  Connect carries the Business name into local apps
   run --grant G -- <command> [args...]
@@ -102,7 +102,7 @@ Work this computer's tasks (the folder scan the owner allows) and check in every
 are shown by ${rerInvocation()} business next. --once returns after one check-in.
 Exits 0 completed, idle or waiting for the owner; 1 failed; 2 usage.
 `,
- connect: `Usage: ${rerInvocation()} business connect --business ID [--origin URL] [--timeout SECONDS] [--agent KIND]
+ connect: `Usage: ${rerInvocation()} business connect --business ID [--origin URL] [--timeout SECONDS] [--agent KIND] [--mode desktop]
 Pair this computer with a Business. Prints a code and a link: the owner opens the
 link in a signed-in browser, checks the code and approves. Waits for that (up to
 the code's 10 minutes), then keeps the device credential in an atomic 0600 file in a
@@ -116,6 +116,7 @@ invocations, including the service process.
   --origin URL       Business platform address (default: ${appAddress}).
   --timeout SECONDS  Wait at most this long, then exit 75 with the pairing kept;
                      run the same command again to keep waiting (same code).
+  --mode desktop     Install the helper for the owner’s selected local agent.
   --agent KIND       The agent that answers for this computer: claude, codex,
                      pool (a starter's mixed agent pool) or other. Default: the
                      agent running this command; refused when both mark it.
@@ -146,9 +147,10 @@ export async function businessCommand(argv) {
    const options = {};
    for (let index = 0; index < args.length; index += 2) {
     const name = args[index];
-    if (!['--origin', '--business', '--timeout', '--agent'].includes(name) || !args[index + 1] || args[index + 1].startsWith('--') || Object.hasOwn(options, name.slice(2))) return invalid();
+    if (!['--origin', '--business', '--timeout', '--agent', '--mode'].includes(name) || !args[index + 1] || args[index + 1].startsWith('--') || Object.hasOwn(options, name.slice(2))) return invalid();
     options[name.slice(2)] = args[index + 1];
    }
+   if (options.mode !== undefined && options.mode !== 'desktop') return invalid();
    if (options.agent !== undefined && !['claude', 'codex', 'pool', 'other'].includes(options.agent)) return invalid();
    if (options.timeout !== undefined) {
     if (!/^\d{1,3}$/.test(options.timeout) || Number(options.timeout) > 900) return invalid();

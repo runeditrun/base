@@ -2,6 +2,7 @@ import { rerInvocation } from '../shared.mjs';
 import { join } from 'node:path';
 import { installService, removeService } from './service.mjs';
 import { installPermissions, removePermissions } from './permissions.mjs';
+import { joinServiceId } from './join-state.mjs';
 import { saveState } from './state.mjs';
 import { carryCheckIn } from './carry.mjs';
 import { businessCommand } from './invocation.mjs';
@@ -51,7 +52,7 @@ const notApplicable = {
  * A choice that cannot be applied here (an agent sandbox that cannot write
  * outside its folder) is named with its cause and tried again next check-in.
  */
-export async function applyChoices(api, state, { reconnecting = false } = {}) {
+export async function applyChoices(api, state, { reconnecting = false, desktop = false, servicing = false } = {}) {
  let self;
  // A server without this route answers a device credential with 403 (or 404):
  // nothing is decided yet. On a new computer this first request activates it.
@@ -64,8 +65,14 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
  // unfinished scan as missing consent. Do not persist paths from the response.
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
  const carried = await carryCheckIn(state, self, { summarize: true });
- const available = state.joinService ? names.filter(name => name !== 'installService') : names;
+ if (desktop && (!self?.desktop_management || self.state !== 'active' || self.optIns?.installService !== true)) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
+ if (desktop && !state.desktopService) {
+  state.desktopService = joinServiceId(state.origin, state.executorId);
+  await saveState(state);
+ }
+ const available = state.joinService || servicing ? names.filter(name => name !== 'installService') : names;
  const decided = Object.fromEntries(available.map(name => [name, typeof self?.optIns?.[name] === 'boolean' ? self.optIns[name] : null]));
+ if (state.desktopService && self && !self.desktop_management) decided.installService = false;
  // The agent this computer reported when it paired, as the owner's browser words its choices:
  // the Claude Code rules apply to Claude Code and to a pool. An unknown agent (no route yet) decides nothing.
  const agent = self?.device?.agent_kind?.value;
@@ -78,13 +85,18 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
    continue;
   }
   const choice = decided[name];
-  if (choice === null || applied[name] === choice) continue;
+  if (choice === null || (applied[name] === choice && !(desktop && name === 'installService'))) continue;
   try {
-   await effects[name][choice]();
+   if (name === 'installService' && state.desktopService) {
+    if (choice) {
+     const { installDesktop } = await import('../../global/join/desktop.mjs');
+     await installDesktop(state, self);
+    } else await removeService({ joinId: state.desktopService });
+   } else await effects[name][choice]();
    applied[name] = choice;
    if (name === 'installService' && choice) serviceInstalled = true;
    lines.push(`  - ${choices[name]}: ${said[name][choice]}\n`);
-  } catch (error) { refused.push({ name, error }); }
+  } catch (error) { if (desktop && name === 'installService') throw error; refused.push({ name, error }); }
  }
  state.applied = applied;
  state.awakeConsent = applied.awakeConsent === true;
@@ -108,5 +120,5 @@ export async function applyChoices(api, state, { reconnecting = false } = {}) {
   if (carried.failed) process.stdout.write(`${carried.failed} local app carry ${carried.failed === 1 ? 'file could' : 'files could'} not be refreshed; see the carry warnings.\n`);
   if (!count && !carried.unchanged.length && !carried.failed) process.stdout.write(`No local apps were found. Run ${businessCommand('next')} in the folder where ${rerInvocation()} list shows your apps.\n`);
  }
- return { applied: lines.length, serviceInstalled };
+ return { applied: lines.length, serviceInstalled, self };
 }

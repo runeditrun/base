@@ -75,6 +75,29 @@ export async function checkJoinService() {
  if (!available) throw Error('The user service manager is unavailable. Run join from the agent’s macOS login or a Linux account with a running systemd user manager.');
 }
 
+async function activateService(o, path, startStopped = false) {
+ const { label, unit } = o;
+ if (o.platform === 'darwin') {
+  const target = `gui/${process.getuid()}`;
+  // A repeated connect can reuse the already-loaded, exactly-owned service.
+  const loaded = await o.run('/bin/launchctl', ['print', `${target}/${label}`]);
+  if (loaded.code !== 0) await checkedRun(o.run, '/bin/launchctl', ['bootstrap', target, path], 'start');
+  else if (startStopped && !/state = (?:running|starting)\b/.test(loaded.stdout ?? '')) await checkedRun(o.run, '/bin/launchctl', ['kickstart', `${target}/${label}`], 'restart');
+ } else {
+  await checkedRun(o.run, 'systemctl', ['--user', 'daemon-reload'], 'reload');
+  await checkedRun(o.run, 'systemctl', ['--user', 'enable', '--now', unit], 'start');
+ }
+}
+
+// A normal restart reuses the exact package and harness recorded in the owned
+// service file, even if the npx that checks it later is a newer release.
+export async function resumeService(input) {
+ const o = options(input), status = await serviceStatus(o);
+ if (!status.installed) return false;
+ if (!status.running) await activateService(o, servicePath(o), true);
+ return true;
+}
+
 export async function installService(input = {}) {
  if (input.consent !== true) throw new Error('Installing the Business background service requires explicit consent.');
  const o = options(input), path = servicePath(o), receiptPath = join(o.stateDir, 'service.json');
@@ -102,15 +125,7 @@ export async function installService(input = {}) {
  // Write ownership before installation so an interrupted install is removable.
  await atomic(receiptPath, JSON.stringify({ version: 1, platform: o.platform, path, hash: digest(text), createdDirectories }) + '\n');
  if (existing === null) await writeFile(path, text, { flag: 'wx', mode: 0o600 });
- if (o.platform === 'darwin') {
-  const target = `gui/${process.getuid()}`;
-  // A repeated connect can reuse the already-loaded, exactly-owned service.
-  const loaded = await o.run('/bin/launchctl', ['print', `${target}/${label}`]);
-  if (loaded.code !== 0) await checkedRun(o.run, '/bin/launchctl', ['bootstrap', target, path], 'start');
- } else {
-  await checkedRun(o.run, 'systemctl', ['--user', 'daemon-reload'], 'reload');
-  await checkedRun(o.run, 'systemctl', ['--user', 'enable', '--now', unit], 'start');
- }
+ await activateService(o, path, input.startStopped);
  return { installed: true, platform: o.platform, path };
 }
 

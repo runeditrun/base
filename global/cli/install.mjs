@@ -52,8 +52,8 @@ async function closing(paths) {
  return `Run a downloaded JavaScript tool with the installed runtime: ${launcher} run --script ./tool.mjs [ARGS...]\nNext, start an app: ${launcher} dev <owner>/<repo>\n${recovery}\n${advice ? advice + '\n' : terminal}`;
 }
 
-export async function install({ quiet = false } = {}) {
- const paths = layout(), manifest = ownManifest(), digest = await packageDigest(ownRoot);
+export async function install({ quiet = false, paths = layout() } = {}) {
+ const manifest = ownManifest(), digest = await packageDigest(ownRoot);
  const name = `${manifest.version}-${digest.slice(0, 8)}`;
  const channel = (process.env.RER_INSTALL_CHANNEL ?? (await channelOf(paths)).channel) === 'script' ? 'script' : 'npx';
  const launcher = await launcherOwner(paths.launcher);

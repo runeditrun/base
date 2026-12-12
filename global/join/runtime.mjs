@@ -25,7 +25,7 @@ export async function companyFolder(id) {
 
 // A login agent uses the OS user's existing auth files. Capture only the
 // executable, relevant auth directory, and non-secret launch environment.
-export async function signedInAgent() {
+export async function signedInAgent(requiredKind) {
  const path = (process.env.PATH ?? '').split(':').filter(isAbsolute);
  const env = { HOME: homedir(), PATH: [dirname(process.execPath), ...path, '/usr/local/bin', '/usr/bin', '/bin'].join(':') };
  for (const key of ['LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS']) {
@@ -36,7 +36,7 @@ export async function signedInAgent() {
    if (process.env[key]) env[key] = process.env[key];
   }
  }
- const kinds = agentMarkers().join() === 'claude' ? ['claude', 'codex'] : ['codex', 'claude'];
+ const kinds = requiredKind ? [requiredKind] : agentMarkers().join() === 'claude' ? ['claude', 'codex'] : ['codex', 'claude'];
  for (const kind of kinds) {
   const key = kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR';
   const agentEnv = { ...env, ...(process.env[key] ? { [key]: resolve(process.env[key]) } : {}) };
@@ -49,6 +49,7 @@ export async function signedInAgent() {
    } catch { /* An absent or signed-out CLI cannot run the starter. */ }
   }
  }
+ if (requiredKind) throw Error(`Sign in to the paired ${requiredKind} CLI on this computer, then run the same Connect command again.`);
  throw Error('Join needs Claude Code or Codex signed in as this user. Sign in to your agent, then run the same command again.');
 }
 
