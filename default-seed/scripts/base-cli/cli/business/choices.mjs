@@ -95,7 +95,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
     if (choice) {
      if (desktopInstaller) await desktopInstaller(state, self);
      else if (!await resumeService({ joinId: state.desktopService })) throw Error('Install the desktop helper with the packaged rer in the Business Connect command.');
-    } else await removeService({ joinId: state.desktopService });
+    } else await removeService({ joinId: state.desktopService, keepReceipt: true });
    } else await effects[name][choice]();
    applied[name] = choice;
    if (name === 'installService' && choice) serviceInstalled = true;
