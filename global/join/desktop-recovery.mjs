@@ -1,0 +1,53 @@
+import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { launcherScript } from '../cli/layout.mjs';
+import { ownManifest, ownRoot, packageDigest } from '../package-info.mjs';
+import { verifyHarness, verifyPack } from './harness.mjs';
+import { starterConfig } from './verified-starter.mjs';
+
+// packageDigest of the published desktop packages, paired with the revision
+// each installed. Neither the directory's short suffix nor local Git HEAD is
+// authority to run code. The launcher may have advanced independently.
+const original = '189100b7cc94c156527604d0aa3c272e7f2e9320';
+const published = new Map([
+ ['0.2.239', ['7fa31dff81fbce6aa9b15928fc0a7dab0f642b34238fcd09c4f1a326f5367fa3', original]],
+ ['0.2.240', ['ef263e0a61f2df99b12ec440e1dfa5cc82dfb3fd966b232c68a57591ee6eaba4', original]],
+ ['0.2.241', ['7d3fb41c4e334c08d58a26c921014a5d54a7d5d71398e60b2efa85dec4de75c2', 'f3a8b109ad596b083316471502d0cc394c213756']],
+]);
+
+const changed = () => Error('The saved desktop installation could not be verified. The helper and company folder were left unchanged.');
+
+async function installedRevision(paths, root, revision) {
+ const version = basename(root).split('-').slice(0, -1).join('-');
+ const [digest, pin] = published.get(version) ?? (version === ownManifest().version ? [await packageDigest(ownRoot), revision] : []);
+ if (!digest || root !== join(paths.versions, version + '-' + digest.slice(0, 8)) ||
+     await realpath(root) !== root || await packageDigest(root) !== digest) throw changed();
+ return pin;
+}
+
+// An npx invitation names a different cache directory for each rer version.
+function comparablePath(env) {
+ const cache = join(env.npm_config_cache, '_npx') + '/';
+ return env.PATH.split(':').map(path => path.startsWith(cache) && /^[a-f0-9]{16}\/node_modules\/\.bin$/.test(path.slice(cache.length)) ? cache : path);
+}
+
+export async function savedDesktop(file, paths, expected, revision) {
+ const config = await starterConfig(file);
+ const installed = dirname(dirname(config.rer));
+ const agent = { ...expected.agent };
+ if (typeof config.agent?.model === 'string' && config.agent.model.trim()) agent.model = config.agent.model;
+ if (config.agent?.home && config.agent.home === expected.env[agent.kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']) agent.home = config.agent.home;
+ if (!isDeepStrictEqual(config, { ...expected, agent, rer: join(installed, 'global', 'rer.mjs'), env: { ...expected.env, PATH: config.env?.PATH } }) ||
+     !isDeepStrictEqual(comparablePath(config.env), comparablePath(expected.env))) throw changed();
+ const harnessRevision = await installedRevision(paths, installed, revision);
+ const selected = await readlink(paths.current);
+ const current = join(paths.data, selected);
+ if (selected !== join('versions', basename(current)) || !(await lstat(paths.launcher)).isFile() ||
+     await readFile(paths.launcher, 'utf8') !== launcherScript(paths.data)) throw changed();
+ if (current !== installed) await installedRevision(paths, current, revision);
+ if (await realpath(config.harness) !== config.harness) throw changed();
+ await verifyHarness(config.harness, harnessRevision);
+ await verifyPack(config.folder, config.harness);
+ return { installed, harnessRevision };
+}

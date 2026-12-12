@@ -116,6 +116,8 @@ export async function installService(input = {}) {
   : `[Unit]\nDescription=Run Edit Run Business ${o.joinId ? 'starter' : 'executor'}\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=${args.map(value => unitValue(value).replaceAll('$', () => '$$')).join(' ')}\nWorkingDirectory=${o.joinId ? o.home.replaceAll('%', '%%') : unitValue(o.home)}\nEnvironment=${environment.map(([key, value]) => unitValue(`${key}=${value}`)).join(' ')}\nRestart=on-failure\nRestartSec=30\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
  const existing = await readOptional(path), oldReceipt = await readOptional(receiptPath);
  const receipt = oldReceipt && JSON.parse(oldReceipt);
+ // Withdrawal removes the unit. Only recreate the exact service the receipt owned.
+ if (input.restore && receipt?.hash !== digest(text)) throw Error('The saved Business service does not match its receipt.');
  if (receipt && receipt.path !== path) throw Error('Remove the existing Business service before installing a different service.');
  if (existing !== null && (!receipt || receipt.hash !== digest(existing))) throw new Error('A background service already exists at the Business service path; it was not overwritten.');
  if (oldReceipt && existing !== null && existing !== text) throw new Error('Remove the existing Business service before changing its installation paths.');
@@ -152,7 +154,7 @@ export async function removeService(input = {}) {
   await unlink(path);
  }
  if (o.platform === 'linux') await checkedRun(o.run, 'systemctl', ['--user', 'daemon-reload'], 'reload');
- const files = ['service.log', 'service-error.log', ...(stop ? ['service.json'] : [])];
+ const files = ['service.log', 'service-error.log', ...(stop && !input.keepReceipt ? ['service.json'] : [])];
  for (const name of files) await unlink(join(o.stateDir, name)).catch(e => { if (e.code !== 'ENOENT') throw e; });
  const allowedDirectories = new Set();
  for (const start of [dirname(path), o.stateDir]) for (let dir = start; dir !== o.home && dir !== dirname(dir); dir = dirname(dir)) allowedDirectories.add(dir);

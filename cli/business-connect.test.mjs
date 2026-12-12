@@ -7,6 +7,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopReturnChecks } from './fixtures/desktop-return.mjs';
 import { grantChildChecks } from './fixtures/grant-child.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
 import { credentialHandle } from './business/state.mjs';
@@ -21,6 +22,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const guard = await realpath(await mkdtemp(join(tmpdir(), 'rer-grant-child-')));
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
+ await desktopReturnChecks(root);
  const sender = senderHandoff(root);
  // The Business gives a day-long Cloudflare key to a rer that asks with the header, and a day-long tool bearer.
  const lease = (body, hours) => ({ lease_id: body.lease_id, grant_id: body.grant_id, business_id: 'biz_1', executor_id: 'exe_1', account_id: 'a'.repeat(32),

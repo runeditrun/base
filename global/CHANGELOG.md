@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.242
+
+- After you approve desktop work again, Connect restores the verified helper and its original harness even if the launcher has updated. It keeps your pairing, agent settings and pending work. Stop stays in effect.
+
 ## 0.2.241
 
 - New desktop helpers attribute setup replies to the agent that handled them. Scheduled passes can close locked sessions without changing the tool list. Reconnecting keeps the installed helper and its harness.
