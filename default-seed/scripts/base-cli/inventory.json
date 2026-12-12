@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.239-dev.g45b1e5f1",
+  "cliVersion": "0.2.240-dev.g472f89cc",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -603,7 +603,7 @@
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
-      "sha256": "0c95e2ff086558dbeb144073a759199ac5c72276756b579c64fb27c37c10ce68"
+      "sha256": "4c2dcf05b171ee3e14fb4ec8d5966054674a60a614817a7dc5a9bd3074f1442a"
     },
     "cli/business/carry-files.mjs": {
       "source": "cli/business/carry-files.mjs",
@@ -619,7 +619,7 @@
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
-      "sha256": "d10ccacd53e0402914c6192204a14f84d143a4fede79dbd302dfa7d846d57aa3"
+      "sha256": "73bbeef8d71cf1723b76059218146dc46ffe78dface99674b555511e3fecdeda"
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
@@ -795,7 +795,7 @@
     },
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
-      "sha256": "18de17396829837d9d5b97e01ae16dbcb12c91b16aac2ed751bd162a947f0929"
+      "sha256": "7f3711dd821302cbc0638be10e10f158e06914059f0ac71f2133126538b4c474"
     },
     "cli/business/tool-list.mjs": {
       "source": "cli/business/tool-list.mjs",
