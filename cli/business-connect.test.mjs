@@ -60,6 +60,14 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(await createCredentialStore({ platform: 'darwin', env: { ...env, RER_BUSINESS_STATE_DIR: join(root, 'legacy') }, run: legacy }).get(probe), 'bz_device_' + 'l'.repeat(43));
 
  await sender.check((args, options = {}) => rerBusiness(args, { cwd, env, ...options }));
+ // This is a session pairing. A command-line flag cannot turn it into
+ // consent for an unattended desktop agent, or consume a second pairing.
+ const startsBeforeDesktop = seen.filter(request => request.url === '/api/business/executors/device-pairings').length;
+ const desktop = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--mode', 'desktop'], { cwd, env });
+ assert.equal(desktop.code, 1, desktop.stderr);
+ assert.match(desktop.stderr, /no active desktop helper approval/);
+ assert.equal(seen.filter(request => request.url === '/api/business/executors/device-pairings').length, startsBeforeDesktop);
+ await assert.rejects(stat(join(stateDir, 'service.json')), { code: 'ENOENT' });
  const status = await rerBusiness(['status', '--json'], { cwd, env });
  assert.equal(status.code, 0, status.stderr);
  assert.deepEqual([JSON.parse(status.stdout).paired, JSON.parse(status.stdout).credential_storage], [true, credentials]);
