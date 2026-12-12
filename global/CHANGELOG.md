@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.244
+
+- New desktop helpers pick up queued requests after setup. For bookings with several matches, the helper asks you to choose and rejects options that would change in transit.
+- On daily passes, new desktop helpers check for signed releases of the tools your Business runs. They send only the current Business’s new account items. Reconnecting keeps the verified helper already paired with the folder.
+
 ## 0.2.243
 
 - New desktop helpers pick up edits to a saved workflow or confirmation of its source without another Connect. If a pass is busy, queued answers wait for it to finish. Reconnecting keeps the verified helper already paired with the folder.
