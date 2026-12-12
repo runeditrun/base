@@ -28,8 +28,9 @@ HOME and checks the surfaces below. The current 0.2.82 notes claim only these
 packaging repairs; older changelog sections describe earlier releases. Broader
 release groups still require their independent release proofs.
 
-| Surface | Delivered public entry | Check |
+| Surface | Delivered entry | Check |
 | --- | --- | --- |
+| Agent door | Version-specific `internal/modules/agent-door/types.ts` and `audit.ts` | Compile a strict Worker consumer of installer jobs, erasure fences and audit tombstones without the seed's erasure runtime. |
 | Import door and intake | `@runeditrun/rer/modules/import-kit/door` | Bundle actual runtime imports, compile public type imports; CSV, NDJSON and JSON projection, typed refusals, plan, apply, reconcile, replay and Undo against real SQLite. |
 | Existing D1 engine | `@runeditrun/rer/modules/import-kit/d1` | Bundle and initialize the packed engine used by the door; compile its public types. |
 | Base authoring refresh | `edition-authoring/cli.mjs` in the installed package | Refresh pinned public Pegboard, Pencil, Dial, Placemat and Envelope checkouts; resolve the relative imports of every module directly in each authoring directory; run both the refreshed local CLI and the package's `verify-base` against committed Base blobs, recorded SHA-256 values, modes and unrecorded copies; require byte-identical records on repeat refresh. |

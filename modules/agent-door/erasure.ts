@@ -1,4 +1,4 @@
-import type { CallResult, Runtime, ToolContext } from './types.ts'
+import type { CallResult, Runtime, Tombstone, ToolContext } from './types.ts'
 import { ToolRefusal } from './errors.ts'
 import { retiredDigest } from './retired-refs.ts'
 import { rosterRetirementStatements } from '../business-settings/retire.ts'
@@ -11,7 +11,7 @@ export async function expireReplayCalls(rt: { options: { db: D1Database }; now()
   await rt.options.db.prepare('DELETE FROM agent_door_calls WHERE expires_at<=?').bind(rt.now()).run()
 }
 
-export interface Tombstone { erasure_id: string; at: string }
+export type { AgentErasureOptions, Tombstone } from './types.ts'
 type Cell = string | number | null
 type Row = Record<string, Cell>
 /** SQL is seed-owned, bound to one native subject's identifiers. Never accept it from a request. */
@@ -23,11 +23,6 @@ export interface AgentArtifact {
   retire?: { refs: string }
 }
 export interface AgentArtifactMap { artifacts: readonly AgentArtifact[] }
-export interface AgentErasureOptions {
-  secret: string
-  /** The existing native subject/installation fence. Native effects must enforce it in their transaction too. */
-  fenced(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<boolean>
-}
 const quote = (name: string) => {
   if (!/^[a-z_][a-z0-9_]*$/i.test(name)) throw new Error('agent_erasure_identifier')
   return '"' + name + '"'

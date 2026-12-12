@@ -12,6 +12,7 @@ import { refreshSmoke } from './artifact-refresh.mjs';
 import { releasedSetupSmoke } from './setup-manifests.mjs';
 
 export const surfaces = [
+ { surface: 'agent-door', entry: '@runeditrun/rer/internal/modules/agent-door/types.ts', check: 'compile installer jobs, audit tombstones and erasure fences as a strict Worker consumer' },
  { surface: 'import-kit/door', entry: '@runeditrun/rer/modules/import-kit/door', check: 'bundle delivered runtime; CSV/JSON/NDJSON projection, refusals, plan/apply/reconcile/replay/Undo; compile public types' },
  { surface: 'import-kit/d1', entry: '@runeditrun/rer/modules/import-kit/d1', check: 'bundle and initialize delivered D1 engine used by the door; compile public types' },
  { surface: 'edition-authoring', entry: 'edition-authoring/cli.mjs', check: 'fresh Pegboard refresh; local and package verify-base against source records, SHA-256 and unrecorded copies; repeat refresh' },
@@ -43,7 +44,7 @@ export async function artifactSmoke(tarball, { base = resolve(import.meta.dirnam
  const results = [];
  try {
   const dependencies = JSON.parse(readFileSync(join(base, 'default-seed/package.json'))).devDependencies;
-  run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', tarball, ...['esbuild', 'typescript', '@types/node'].map(name => name + '@' + dependencies[name])]);
+  run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', tarball, ...['esbuild', 'typescript', '@types/node', '@cloudflare/workers-types'].map(name => name + '@' + dependencies[name])]);
   const installed = join(root, 'node_modules/@runeditrun/rer');
   const require = createRequire(join(root, 'package.json'));
   const { build } = require('esbuild');
@@ -51,6 +52,13 @@ export async function artifactSmoke(tarball, { base = resolve(import.meta.dirnam
    try { results.push({ surface, ok: true, result: await operation() }); }
    catch (error) { results.push({ surface, ok: false, error: error.stack }); }
   }
+  const tsc = [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--allowImportingTsExtensions', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022'];
+  await check('agent-door', () => {
+   // Resolve from the installation, with the Worker's own globals (including D1).
+   const consumer = join(root, 'agent-door.mts');
+   writeFileSync(consumer, readFileSync(new URL('./agent-door.mts', import.meta.url)));
+   run(process.execPath, [...tsc, '--lib', 'ES2023', '--types', '@cloudflare/workers-types', consumer]);
+  });
   await check('import-kit/door + d1', async () => {
    const entry = join(root, 'entry.mjs');
    const bundled = await build({ absWorkingDir: root, stdin: { contents: "export * as door from '@runeditrun/rer/modules/import-kit/door'; export * as d1 from '@runeditrun/rer/modules/import-kit/d1';", resolveDir: root },
@@ -59,7 +67,7 @@ export async function artifactSmoke(tarball, { base = resolve(import.meta.dirnam
    assert.ok(modules.every(name => name.startsWith('node_modules/@runeditrun/rer/')), 'runtime must come only from the installed package');
    writeFileSync(join(output, 'door-modules.json'), JSON.stringify(modules, null, 2) + '\n');
    writeFileSync(join(root, 'types.mts'), "import type { ImportDoorIntake, ImportOperatorOptions } from '@runeditrun/rer/modules/import-kit/door';\nimport type { D1Database } from '@runeditrun/rer/modules/import-kit/d1';\nexport type PublicTypes = [ImportDoorIntake, ImportOperatorOptions, D1Database];\n");
-   run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--allowImportingTsExtensions', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', '--lib', 'ES2023,DOM', join(root, 'types.mts')]);
+   run(process.execPath, [...tsc, '--lib', 'ES2023,DOM', join(root, 'types.mts')]);
    return doorSmoke(entry);
   });
   await check('edition-authoring', () => refreshSmoke({ root, installed, base, ref, run, output }));
