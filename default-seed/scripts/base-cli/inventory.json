@@ -1343,11 +1343,15 @@
     },
     "cli/owner-entry-probe.mjs": {
       "source": "cli/owner-entry-probe.mjs",
-      "sha256": "5b0e0fa6e1018803d05a004b5f2b897ced37aa2bd247e945acde276ff9dfeec9"
+      "sha256": "d01f138839108048fb13ea7e57a25e9d1c06e4a08879b30c0b6185e12be799fd"
     },
     "cli/owner-entry-ready.mjs": {
       "source": "cli/owner-entry-ready.mjs",
       "sha256": "7411a8e4a99316c904be15987c5db843eaaa27ece6b65075d7b7ec826127e486"
+    },
+    "cli/owner-loopback.mjs": {
+      "source": "cli/owner-loopback.mjs",
+      "sha256": "50d1d1f1e6fd14983db17a5f5ddf7a991c61e03ac636dd1a3807d137ee2204f7"
     },
     "cli/package-calls.mjs": {
       "source": "cli/package-calls.mjs",

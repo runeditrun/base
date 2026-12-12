@@ -18,6 +18,7 @@ import { isolatedQueue } from './fixtures/queue.mjs';
 import { checkExportedReviewPages } from './fixtures/review-pages.mjs';
 import { applyRerHome } from './rer-home.mjs';
 import { createCommands } from '../onboarding/commands.mjs';
+import { checkOwnerLoopback } from './fixtures/owner-loopback.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
 import { pidExists } from '../modules/job-queue/processes.mjs';
 import { rewriteTestLaunches } from '../scripts/export-cli/test-launches.mjs';
@@ -614,6 +615,8 @@ async function managedDevStartup(t) {
   setupHolder.kill('SIGTERM');
   await once(setupHolder,'exit');
  }
+
+ await checkOwnerLoopback((await import('./fixtures/reference.mjs')).chromium);
 
  // Owner-entry readiness keeps probing across early browser launch failures until ready or the budget runs out.
  const fakePw=join(p.root,'node_modules/playwright-core');
