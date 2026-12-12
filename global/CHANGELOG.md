@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.244
+
+- New desktop helpers pick up queued requests after setup. When a request has several matches, the helper asks you to choose and rejects options that would change in transit. Reconnecting keeps the verified helper already paired with the folder.
+
 ## 0.2.243
 
 - New desktop helpers pick up edits to a saved workflow or confirmation of its source without another Connect. If a pass is busy, queued answers wait for it to finish. Reconnecting keeps the verified helper already paired with the folder.
