@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.242-dev.g0668041d",
+  "cliVersion": "0.2.243-dev.g30e59e33",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
