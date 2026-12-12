@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.248
+
+- Desktop managers can continue open work across restarts and wait quietly when a decision is needed. Independent tools can make progress together.
+- In daily update mode, setup and ordinary work use the installed launcher. Scheduled checks still run when due.
+- Managers, specialists and helpers block requests for shell history, personal session indexes and relay sources on the exclusion list. Reconnecting keeps your verified helper.
+
 ## 0.2.247
 
 - New desktop managers are instructed to use only your Business record for memory and to give every helper the same access limits.
