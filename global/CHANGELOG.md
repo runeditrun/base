@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.248
+
+- New desktop managers can work on several tools in parallel. They pick up new results and owner answers, then wait when there’s nothing more to do.
+- If a required read fails, the manager leaves the work pending for another attempt. Scheduled checks block shell history, personal session indexes and excluded sources.
+- Routine launcher checks wait for the daily review. Reconnecting keeps the verified helper already paired with your Business.
+
 ## 0.2.247
 
 - New desktop managers are instructed to use only your Business record for memory and to give every helper the same access limits.
