@@ -66,7 +66,7 @@ function validateDevicePairing(value, origin, businessId) {
   || !intervalValid(value.interval) || !timestampValid(value.expires_at)) throw Error('Business server returned an invalid device pairing response.');
 }
 
-async function connectDevice({ business, origin, timeout, agent } = {}) {
+async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
@@ -86,7 +86,7 @@ async function connectDevice({ business, origin, timeout, agent } = {}) {
    const credential = await store.get(deviceCredentialHandle(stored));
    if (!credential) throw Error(`This computer's Business credential is missing from ${store.location}. Run ${businessCommand('disconnect')}, then pair again.`);
    await unlock(); unlock = undefined;
-   return await connected(pairedApi(stored, credential), stored, { reconnecting: true });
+   return await connected(pairedApi(stored, credential), stored, { reconnecting: true, desktop: mode === 'desktop' });
   }
   if (pending && Date.parse(pending.flow === 'device' ? pending.keep_until : pending.expires_at) <= Date.now()) { await clearPending(); pending = null; }
   if (pending && (pending.flow !== 'device' || pending.origin !== origin || pending.businessId !== business)) throw Error(`Business is already waiting for another pairing. Resume that command, or run ${businessCommand('disconnect')} before joining another Business.`);
@@ -102,6 +102,7 @@ async function connectDevice({ business, origin, timeout, agent } = {}) {
   const api = new Api(origin);
   if (!pending) {
    const kind = reportedAgent(agent), name = deviceName(), folder = workingFolder();
+   if (mode === 'desktop' && !['claude', 'codex'].includes(kind)) throw Error('Run Connect in the Claude Code or Codex session that will manage this company, or name it with --agent claude or --agent codex.');
    const response = await api.post(pairingRoute, {
     business_id: business, os: operatingSystem(), agent_kind: kind, capabilities,
     ...(name ? { device_name: name } : {}), ...(folder ? { working_folder: folder } : {}),
@@ -144,7 +145,7 @@ async function connectDevice({ business, origin, timeout, agent } = {}) {
      try { await saveState(state); } catch (error) { await store.delete(handle); throw error; }
      await clearPending();
      process.stdout.write(`Approved. Device credential stored in ${store.location}.\n`);
-     return await connected(new Api(origin, result.device_credential), state);
+     return await connected(new Api(origin, result.device_credential), state, { desktop: mode === 'desktop' });
     } finally { await clearPending(); }
    }
    if (response?.status !== 202 || !['authorization_pending', 'slow_down'].includes(result?.status)
@@ -175,7 +176,8 @@ async function connectDevice({ business, origin, timeout, agent } = {}) {
 async function connected(api, state, options) {
  const { serviceInstalled } = await applyChoices(api, state, options);
  process.stdout.write(`This computer is connected to Business at ${state.origin}.\n`);
- if (serviceInstalled || state.applied?.installService === true) process.stdout.write('The background service works tasks after this chat ends.\n');
+ if (options?.desktop) process.stdout.write('The desktop helper is installed. It checks Business for work after this chat closes.\n');
+ else if (serviceInstalled || state.applied?.installService === true) process.stdout.write('The background service works tasks after this chat ends.\n');
  process.stdout.write(`Run ${businessCommand('next')} to apply the owner's latest choices and see the next task.\n`);
 }
 

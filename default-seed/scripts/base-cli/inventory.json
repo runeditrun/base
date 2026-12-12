@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.238-dev.gbd500f36",
+  "cliVersion": "0.2.238-dev.g22e04a9f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -619,11 +619,11 @@
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
-      "sha256": "ab0cbfe3ff52bbb42c92a50969eb1e7be4b07657bbde626cac5928d603c3280e"
+      "sha256": "86784565199be3eac7cd0cc9cab75e8b2729e8ba26728fd1e15ed0a4aaeae256"
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
-      "sha256": "d7a80072b970fd3ae226ec2cddc5f37e1eb290f803e68709656d8867ca1d1f6f"
+      "sha256": "5aef6284c9ef926f1d1f825d8c1df744b245b3d05bfc1e6fe57322846d87c50e"
     },
     "cli/business/config-policy.mjs": {
       "source": "cli/business/config-policy.mjs",
@@ -631,7 +631,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "d2f6fd24781b7b871900519d5f88545615326bf70abc7656dc7d161cbfe1b1e3"
+      "sha256": "6fec3a380f7200036d204f49d975fd88365f7ac4af772241e144be2c30de4bb0"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
@@ -675,7 +675,7 @@
     },
     "cli/business/local-commands.mjs": {
       "source": "cli/business/local-commands.mjs",
-      "sha256": "c448f84d1136dd6996a18b3f510a24197c06eea59a6637c12b3f3684eadb7b46"
+      "sha256": "44b34303665ba3d0b0bd3b1048e835fbdddf8e2cbb14c71299c95311fbbe1b28"
     },
     "cli/business/mail-sender-call.mjs": {
       "source": "cli/business/mail-sender-call.mjs",
@@ -779,7 +779,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "00711fb21768d7173d1e17d1921bfd0d1c77ddd9e718624cded8c2f45342d1e5"
+      "sha256": "a9ab252916e266d64879a131c15a7cf7c980511a3273d012d10ce22965452463"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",
@@ -791,7 +791,7 @@
     },
     "cli/business/state.mjs": {
       "source": "cli/business/state.mjs",
-      "sha256": "a798733bbdefc3501c8d63cb70d91e99f28356f09900ca479ff18fcfbe310dab"
+      "sha256": "13f9bac00f4efecb0e1fb2f699b782ad989281aa742367034811cf0d0cd3b1ad"
     },
     "cli/business/supervisor.mjs": {
       "source": "cli/business/supervisor.mjs",
