@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.247
+
+- New desktop managers are instructed to use only your Business record for memory and to give every helper the same access limits.
+- Before recommending a switch, managers must document ongoing access to both tools, how to catch up on changes and how to bring later changes back to the old tool. Reconnecting keeps your verified helper.
+
 ## 0.2.246
 
 - New desktop helpers verify local Setup results against your current choices and check what the Business accepted. Only verified HTTPS tools get an Open link.
