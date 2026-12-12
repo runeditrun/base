@@ -7,19 +7,40 @@ import { loopback } from './parse.mjs';
 import { openUrl } from './dev-identity.mjs';
 import { shared } from './shared.mjs';
 
+// Keep the seed's spelling (including its query), but only hand the gate an
+// origin-relative path. Check before URL parsing can collapse dot segments
+// and again at each decoding depth. Never turn a refusal into a default page.
+function ownerDestination(location, origin, key, token) {
+ if (!location) return null;
+ const path = location.startsWith(origin + '/') ? location.slice(origin.length) : location;
+ if (!path.startsWith('/') || path.length > 2048 || /[#\s]/.test(path)) return null;
+ if (URL.parse(path, origin)?.href !== origin + path) return null;
+ let decoded = path;
+ for (let depth = 0; depth <= 4; depth++) {
+  if (decoded.startsWith('//') || /[\\\p{Cc}]/u.test(decoded) || decoded.includes(key) || decoded.includes(token)) return null;
+  if (decoded.split('?')[0].split('/').some(segment => segment === '.' || segment === '..')) return null;
+  if (!decoded.includes('%')) return path;
+  try { decoded = decodeURIComponent(decoded); } catch { return null; }
+ }
+ return null;
+}
+
 // The dev fragment exchange, with a run-owned, expiring, single-use key. Only
 // an independent native grant digest enters the local ledger, on redemption.
 // The public key cannot redeem that grant outside this proxy's lifetime. Neither
 // credential is saved; the native grant supplies normal owner fencing.
 export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = Date.now }) {
  if (!loopback(new URL(origin).hostname)) return null;
+ // Demo's unqualified gate belongs to the Worker's persona flow. Give the
+ // native link its own document even when that Worker predates this handoff.
+ const page = demo ? DEV_KEY_PATH + '?owner' : DEV_KEY_PATH;
  let entry, grant;
  const same = (a, b) => { const left = Buffer.from(a), right = Buffer.from(b); return left.length === right.length && timingSafeEqual(left, right); };
  function issue() {
   const key = randomBytes(32).toString('base64url');
   store.addSecrets([key]);
   entry = { key, expires: clock() + OWNER_SIGNIN_SECONDS * 1000, used: false, gate: devGate({ key, origin, local: true }) };
-  return openUrl(origin, key, { path: DEV_KEY_PATH, next: '/' });
+  return openUrl(origin, key, { path: page });
  }
  async function database() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -64,7 +85,8 @@ export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = D
   issue,
   async close() { entry = undefined; await clear(); },
   async handle(req, res) {
-   if (req.url !== DEV_KEY_PATH) return false;
+   const read = req.method === 'GET' || req.method === 'HEAD';
+   if (req.url !== DEV_KEY_PATH && !(read && req.url === page)) return false;
    const reply = async response => {
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
@@ -72,8 +94,9 @@ export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = D
    };
    const denied = () => new Response('This owner link is unavailable. Run the command again for a fresh link.', { status: 403, headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'referrer-policy': 'no-referrer' } });
    if (req.headers.host !== new URL(origin).host || req.headers['sec-fetch-site'] === 'cross-site' || req.headers.origin && req.headers.origin !== origin) return reply(denied());
-   if (req.method === 'GET' || req.method === 'HEAD') {
-    if (demo) return false;
+   if (read) {
+    if (req.url !== page) return false;
+    if (!entry) return reply(denied());
     return reply(await entry.gate.exchange(new Request(origin + DEV_KEY_PATH, { method: req.method })));
    }
    if (req.method !== 'POST') return demo ? false : reply(denied());
@@ -98,9 +121,11 @@ export function nativeOwnerEntry({ origin, state, store, demo, devKey, clock = D
    });
    const { appFetch } = await shared('app-fetch.mjs');
    const response = await appFetch(origin + OWNER_SIGNIN_PATH, { method: 'POST', redirect: 'manual', headers: { Origin: origin, 'content-type': 'application/json' }, body: JSON.stringify({ token: nativeToken }), signal: AbortSignal.timeout(10000) });
-   if (response.status !== 303) { await response.body?.cancel(); return reply(denied()); }
-   const cookies = response.headers.getSetCookie(); await response.body?.cancel();
-   res.writeHead(204, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': cookies }); res.end();
+   await response.body?.cancel();
+   const cookies = response.headers.getSetCookie();
+   const location = ownerDestination(response.headers.get('location'), origin, key, nativeToken);
+   if (response.status !== 303 || !cookies.length || !location) return reply(denied());
+   res.writeHead(204, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': cookies, location }); res.end();
    return true;
   },
  };

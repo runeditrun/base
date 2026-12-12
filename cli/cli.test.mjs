@@ -16,6 +16,7 @@ import { authoringVerbs, browserInstallVerb, verbs, commonFlags } from './contra
 import { readPlaywrightPin, parseDryRunLocations } from './browser-install.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { checkExportedReviewPages } from './fixtures/review-pages.mjs';
+import { checkNativeOpen } from './fixtures/native-open.mjs';
 import { applyRerHome } from './rer-home.mjs';
 import { createCommands } from '../onboarding/commands.mjs';
 import { ownerEntryReady } from './owner-entry-ready.mjs';
@@ -797,6 +798,9 @@ test('portable CLI source inventory is deterministic and independent execution w
  const { cliVersion: _committed, ...committed } = JSON.parse(await readFile(join(base, 'default-seed/scripts/base-cli/inventory.json'), 'utf8')), { cliVersion: _exported, ...exported } = receipt;
  assert.deepEqual(committed, exported, "default-seed's CLI copy is current: regenerate it with node scripts/export-cli.mjs default-seed");
  await checkExportedReviewPages(p.root);
+ for (const mode of ['preview', 'demo']) {
+  await checkNativeOpen(t, join(p.root, 'scripts/base-cli'), join(p.root, mode), mode === 'demo');
+ }
  assert.equal(p.run(['verify', '--json', '--', 'portable argument'], join(p.root, 'scripts/rer.mjs')).status, 0);
  assert.equal(p.run(['release', '--bad'], join(p.root, 'scripts/rer.mjs')).status, 2);
  assert.ok(!(await readdir(join(p.root, 'scripts/base-cli'))).includes('onboarding'));
