@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.254
+
+- Desktop managers now revisit old waits and check that you can open useful private work in each tool you added. They ask only for missing access and respect existing holds.
+- When a replacement handles everyday work, the manager brings you a switch proposal on Today with what it compared, what it could not check and what would change. You decide and make each switch.
+- If the reply to an approved signing request is lost, a later pass can retry signing alone under the same approval. It stops on a conflict or when signing is ready. Signing does not authorize sending mail.
+
 ## 0.2.253
 
 - New desktop managers can pick up the next step for a tool without repeating completed work. After a restart, the manager reviews unfinished work before assigning it again. If two plans were saved in the same second, the later write takes precedence, even when it clears the plan.
