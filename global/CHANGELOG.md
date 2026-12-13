@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.257
+
+- The Agent Door verifier now keeps the audit entries and linked reviews it needs in memory before test setup can erase them. It still checks that erased records hide their original contents.
+- Scheduled managers can filter out excluded IDs, read local records and use `rer --json` without triggering unrelated restrictions. The guard records refused inputs locally and masks common credential formats.
+- Managers recommend one switch at a time on Today and explain how to return to the old tool, including any gaps in bringing back new edits. Only the owner can switch or restore a tool.
+
 ## 0.2.256
 
 - On each pass, desktop managers look for tools you chose that still have no work saved. They use facts from your business to draft a first item, save it privately when allowed and tell you where to open it.
