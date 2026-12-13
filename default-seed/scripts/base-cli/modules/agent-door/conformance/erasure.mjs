@@ -18,11 +18,25 @@ export async function beforeDestruction(c, name) {
  if (c.surface.tools.some(tool => tool.name === `${c.surface.seed}.events.list`)) {
   (c.effectEvents ??= []).push(...(await readEvents(c)).events);
  }
- const snapshot = await auditRows(c), reviews = await reviewPages(c);
+ return captureErasureEvidence(c);
+}
+
+/** Native fixture cleanup can also erase earlier calls, even between policies.
+ * Read only the tested principals (including past native clients), excluding
+ * setup. Refresh live attribution by ID without overwriting it with a marker. */
+export async function captureErasureEvidence(c) {
+ const snapshot = await auditRows(c);
  if (snapshot.differs !== 0) throw new Error('Pre-erasure audit evidence is invalid');
+ const reviews = await reviewPages(c), linked = new Set();
  c.erasureEvidence ??= new Map(); c.erasureReviews ??= new Map();
- for (const row of snapshot.rows) if (!row.tombstone) c.erasureEvidence.set(row.id, structuredClone(row));
- for (const review of reviews) if (review.code !== 'subject_erased' && !review.tombstone) c.erasureReviews.set(review.id, structuredClone(review));
+ for (const row of snapshot.rows) {
+  if (row.tombstone || row.code === 'subject_erased') continue;
+  c.erasureEvidence.set(row.id, structuredClone(row));
+  if (row.review?.id) linked.add(row.review.id);
+ }
+ for (const review of reviews) {
+  if (linked.has(review.id) && review.code !== 'subject_erased' && !review.tombstone) c.erasureReviews.set(review.id, structuredClone(review));
+ }
  return new Set(snapshot.rows.map(row => row.id));
 }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.256-dev.g0208ba5a",
+  "cliVersion": "0.2.256-dev.g79317809",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2595,7 +2595,7 @@
     },
     "modules/agent-door/conformance/erasure.mjs": {
       "source": "modules/agent-door/conformance/erasure.mjs",
-      "sha256": "12a9b3dd2d371b768547780c61fd5c688cb9aaae476a0cce8062704c3b3a0b64"
+      "sha256": "90fb056bfc7b00c5da939edd69656a430c41aed7b7c6bee2355bba0673558e47"
     },
     "modules/agent-door/conformance/event-witness.mjs": {
       "source": "modules/agent-door/conformance/event-witness.mjs",
@@ -2603,7 +2603,7 @@
     },
     "modules/agent-door/conformance/fixtures.mjs": {
       "source": "modules/agent-door/conformance/fixtures.mjs",
-      "sha256": "72c80b537f070be9ddddeee743c1c586e98fff3a58cf5ae66a6bd877fec04b54"
+      "sha256": "da3d9c0dcbb88a60cbb5c966ae485601353220980e4aafd7bde7d10382f567f4"
     },
     "modules/agent-door/conformance/index.mjs": {
       "source": "modules/agent-door/conformance/index.mjs",
