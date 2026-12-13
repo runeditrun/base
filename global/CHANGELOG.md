@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.251
+
+- When a requested tool returns an HTTP error, `rer business call TOOL --json` now reports the numeric `http_status` on exit 1. Only a complete HTTP error response from that call supplies this field.
+- Tool refusals keep their structured codes. On success, treat all fields as tool data. A missing response leaves the outcome uncertain.
+
 ## 0.2.250
 
 - Compatible seeds pinned to older owner deploy tools can now record which settings an ordinary update inherited. Keep the released launcher first on PATH for both the update and recovery.
