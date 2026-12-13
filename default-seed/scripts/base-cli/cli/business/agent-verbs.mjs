@@ -1,5 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { mcpClient, ownerLink } from './questions.mjs';
+import { ApiError } from './api.mjs';
 import { paired } from './local-commands.mjs';
 import { describe, redact } from './errors.mjs';
 import { rows, aliases } from './agent-table.mjs';
@@ -94,9 +95,17 @@ export async function agentCommand(argv) {
   }
   if (error instanceof Refused) {
    const text = refusalText(error.data, ownerLink(state));
-   if (parsed.control.json) process.stdout.write(redact(JSON.stringify(error.data ?? {})) + '\n');
+   if (parsed.control.json) {
+    const data = { ...error.data };
+    // On a failed call this field belongs to the HTTP transport alone.
+    if (first === 'call') delete data.http_status;
+    process.stdout.write(redact(JSON.stringify(data)) + '\n');
+   }
    process.stderr.write(text + '\n');
    return 1;
+  }
+  if (first === 'call' && parsed.control.json && error instanceof ApiError && error.callTool === row.tool) {
+   process.stdout.write(JSON.stringify({ http_status: error.status }) + '\n');
   }
   process.stderr.write(describe(error) + '\n');
   return error.exitCode ?? 1;

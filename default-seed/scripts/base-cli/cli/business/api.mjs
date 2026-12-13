@@ -26,7 +26,7 @@ export class ApiError extends Error {
 }
 
 async function refusal(response, quiet, detail, deviceUnauthorized) {
- let text = '';
+ let text;
  // Parse a bounded envelope before selecting prose; never print a truncated
  // JSON object as plain text, where credential fields could become the reason.
  try { text = (await response.text()).slice(0, 65_536); } catch { /* The status alone is the reason. */ }
@@ -41,6 +41,8 @@ async function refusal(response, quiet, detail, deviceUnauthorized) {
  // fields remain suppressed on credential and pairing routes.
  const error = new ApiError(response.status, reason, quiet ? null : requestId, code,
   { deviceUnauthorized, ...(!quiet && { state: body?.state === 'waiting_for_owner' ? body.state : undefined, link: line(body?.link) }) });
+ // A drop or timeout after headers still has a diagnostic status, but no complete reply.
+ error.responseComplete = text !== undefined;
  // Only the fields the caller picks and bounds travel with the error, never the body itself.
  if (detail && body && typeof body === 'object' && !Array.isArray(body)) error.detail = detail(body);
  return error;
