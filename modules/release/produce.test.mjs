@@ -147,6 +147,19 @@ test('dirty sources, existing tags, inconsistent versions and output aliases are
   assert.equal(existsSync(resolve(f.repo, 'new')), false);
   writeFileSync(resolve(f.repo, 'RELEASE.json'), '{"version":"9.9.9"}'); f.commit();
   await assert.rejects(release(f.options), /versions must agree/);
+
+  const pkg = JSON.parse(f.files['package.json']);
+  pkg.devDependencies = { '@runeditrun/rer': '1.0.1' };
+  writeFileSync(resolve(f.repo, 'package.json'), JSON.stringify(pkg));
+  const declare = rer => writeFileSync(resolve(f.repo, 'RELEASE.json'), JSON.stringify({ version: pkg.version, rer }));
+  declare('1.0.0');
+  const stale = f.commit();
+  declare(pkg.devDependencies['@runeditrun/rer']);
+  f.commit();
+  await assert.rejects(release({ ...f.options, ref: stale }), /RELEASE\.json\.rer/);
+  assert.equal(existsSync(f.options.output), false);
+  assert.equal(git(f.repo, 'tag', '--list'), '');
+  await assert.rejects(release({ ...f.options, output: resolve(alias, 'new') }), /symlinks/);
 });
 
 test('rer release CLI invokes the producer and prints the redacted tail of a failing verify, never a credential', t => {
