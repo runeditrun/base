@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
 import { providerFailure } from '../diagnostics.mjs';
-import { ownerTarget, ownerPlan, ownerDeploy } from '../index.mjs';
+import { ownerTarget, ownerPlan, ownerDeploy, ownerHealth } from '../index.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
 import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
@@ -490,6 +490,34 @@ test('a replaced R2 bucket, or a D1, KV or Queue record without its identity, re
     await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
     assert.equal(state.writes.length,writes);
   });
+  // After both creates are visible, replace only the second database. Even the first
+  // database must receive no queries until all reconciled identities are known.
+  {
+    const provider = await setup(t,{...declaration,d1:[{binding:'DB'},{binding:'ARCHIVE'}]});
+    const {args,state} = provider;
+    let original;
+    const api = cloudflare({...provider,async fetch(input, init) {
+      const response = await provider.fetch(input,init);
+      if (!original && new URL(input).pathname.endsWith('/d1/database') && init.method === 'GET' && state.databases.length === 2) {
+        original = state.databases[1].uuid;
+        state.databases[1].uuid = randomUUID();
+      }
+      return response;
+    }});
+    const name = args.plan.d1[1].name;
+    const replaced = error => error.message === 'owned-resource-replaced' && error.resource === 'd1:'+name;
+    await assert.rejects(ownerDeploy({...args,api}),replaced);
+    assert.deepEqual(JSON.parse(await readFile(args.statePath,'utf8')).owned.d1[name],{status:'created',id:original});
+    assert.ok(!state.calls.some(call => /\/(query|import)$/.test(call.path) || call.method === 'PUT'));
+    state.databases[1].uuid = original;
+    await ownerDeploy(args);
+    const saved = JSON.parse(await readFile(args.statePath,'utf8'));
+    saved.owned.d1[name].id = randomUUID();
+    await writeFile(args.statePath,JSON.stringify(saved));
+    const before = state.calls.length;
+    await assert.rejects(ownerHealth(args),replaced);
+    assert.ok(!state.calls.slice(before).some(call => /\/(query|import)$/.test(call.path)));
+  }
   await t.test('sealed D1 columns survive interrupted rotation and retirement', t => installationRotation(t, setup, declaration));
   for (const [kind,binding] of [['d1','DB'],['kv','CACHE'],['queues','JOBS']]) await t.test(kind,async t => {
     const declared = {...declaration,[kind]:[{binding}]};

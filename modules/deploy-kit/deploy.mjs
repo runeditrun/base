@@ -21,7 +21,7 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
  * claim on bytes a reviewed rewrite replaced. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateDatabaseMigrations(item);
@@ -39,6 +39,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const requirePendingUpload = door.checkPending && confirmPendingDoor(resolved, existing, pendingUpload, previousReceipt);
   if (provision) await provision(existing,secrets,{requirePendingUpload});
   const resources = await reconcileResources(api,plan,{create:createResources && !requirePendingUpload});
+  // Check the entire resolved set before even the first database's ledger reads.
+  if (onResources) await onResources(resources);
   const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
   const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
   // The door stays open over an unrecorded pending switch only as that upload's own plan.

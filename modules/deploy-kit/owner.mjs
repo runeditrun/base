@@ -113,11 +113,17 @@ export function withSettledLists(api, {windowMs = LIST_WINDOW_MS, clock = () => 
 }
 /** Waits until the account's listing shows a resource this run just created, so no later
  * read mistakes it for a missing or replaced one. One that never appears is named. */
-async function listedAfterCreate(api, kind, item, {windowMs = LIST_WINDOW_MS, clock = () => performance.now(), sleep, signal} = {}) {
+async function listedAfterCreate(api, kind, item, entry, {windowMs = LIST_WINDOW_MS, clock = () => performance.now(), sleep, signal} = {}) {
   const start = clock();
   for (let delay = 500; ; delay = Math.min(delay * 2, 4000)) {
     signal?.throwIfAborted();
-    try { if (findResource(await resourceKinds[kind].list(api.unsettled ?? api),kind,item.name)) return; }
+    try {
+      const row = findResource(await resourceKinds[kind].list(api.unsettled ?? api),kind,item.name);
+      if (row) {
+        if (kind === 'd1') checkResourceIdentity(kind,item.name,row,entry);
+        return;
+      }
+    }
     catch (error) { if (!settleable(error)) throw error; }
     if (clock() - start + delay > windowMs) throw refuse('resource-not-listed',kind,item.name);
     await pause(delay,signal,sleep);
@@ -306,6 +312,10 @@ export function checkResourceIdentity(kind, name, row, entry) {
     // A state file from before bucket identities were recorded has no id to compare.
     if ((kind !== 'r2' || entry.id !== undefined) && entry.id !== resourceId(kind,row)) throw refuse('owned-resource-replaced',kind,name);
   } else if (entry?.status === 'created') throw refuse('owned-resource-missing',kind,name);
+}
+
+function checkOwnedDatabases(state, resources) {
+  for (const {name,id} of resources.d1) checkResourceIdentity('d1',name,{uuid:id},state.owned.d1[name]);
 }
 
 /** Read-only: every declared name is either created by this kit or absent. */
@@ -643,8 +653,11 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       }
       assert(findResource([row],kind,item.name) === row, 'invalid-created-resource');
       state.owned[kind][item.name] = {status:'created',...(resourceId(kind,row) === undefined ? {} : {id:resourceId(kind,row)})}; await save();
-      await listedAfterCreate(api,kind,item,settle);
+      await listedAfterCreate(api,kind,item,state.owned[kind][item.name],settle);
     }
+  };
+  const onResources = async resources => {
+    checkOwnedDatabases(state, resources);
     if (plan.publicWorker && !pageWorker) pageWorker = await bootstrapPublicWorker({api, plan, artifact, state, save, window});
     if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
   };
@@ -696,7 +709,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision,
+    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
     onReceipt: async candidate => {
       const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
       const offChanged = state.mailOff !== decision;
@@ -736,5 +749,6 @@ export async function ownerHealth({api: provider, target, plan, statePath, fetch
   validatePlan(plan); assertOwnerNames(target, plan);
   const state = await readOwnerState(statePath, target);
   assert(state.receipt, 'missing-owner-receipt');
-  return verifyHealth({...healthOptions, api, plan, receipt:state.receipt, fetch});
+  return verifyHealth({...healthOptions, api, plan, receipt:state.receipt, fetch,
+    checkResources:resources => checkOwnedDatabases(state, resources)});
 }
