@@ -36,6 +36,9 @@ importers:
       rer-legacy-fixture:
         specifier: npm:@runeditrun/rer@0.2.134
         version: '@runeditrun/rer@0.2.134'
+      rer-owner-pin:
+        specifier: npm:@runeditrun/rer@0.2.223
+        version: '@runeditrun/rer@0.2.223'
       ws:
         specifier: 8.23.0
         version: 8.23.0
@@ -883,6 +886,11 @@ packages:
 
   '@runeditrun/rer@0.2.190':
     resolution: {integrity: sha512-mr5geFcLQClpdW5ZaOEIvGOQgKxC0FmREhjgtdi8p3o2lM3bO2cF7Oi3XKzygWUUARqPpPkWopTIinViHqkdlw==}
+    engines: {node: '>=22'}
+    hasBin: true
+
+  '@runeditrun/rer@0.2.223':
+    resolution: {integrity: sha512-G+7PDghcf71Hx1TifcXbajGCU8vNhersQqh1WHAdye0t4EKyzO0oTzIT2exv7OksGFwZIrueo6eyN7CO6uTumw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -2249,6 +2257,8 @@ snapshots:
   '@runeditrun/rer@0.2.134': {}
 
   '@runeditrun/rer@0.2.190': {}
+
+  '@runeditrun/rer@0.2.223': {}
 
   '@sindresorhus/is@7.2.0': {}
 

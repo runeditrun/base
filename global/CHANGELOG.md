@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.250
+
+- Compatible seeds pinned to older owner deploy tools can now record which settings an ordinary update inherited. Keep the released launcher first on PATH for both the update and recovery.
+- A return to the previous version still requires a verified link and unchanged settings. Older uploads without that record remain ineligible.
+
 ## 0.2.249
 
 - New Base exports use updated Hono, Seroval, Vite, Zod, Undici and ws releases.

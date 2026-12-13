@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
-import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit, nativeVersionKit } from './launch/pinned-deploy-kit.mjs';
+import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit, nativeVersionKit, unmarkedOwnerKit } from './launch/pinned-deploy-kit.mjs';
 import { defaultSlots } from '../modules/job-queue/config.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
@@ -102,6 +102,20 @@ export function dispatcher(root) {
  return { mode: 'bundled', entry: join(ownRoot, 'bin/rer.mjs') };
 }
 
+// Use the same qualification when selecting the controller before any loader
+// runs and when supplying the kit to a wrapper that calls the pin's factory.
+function needsOwnerInheritance(pin, directory) {
+ return pin?.ready && pin.installed === pin.declared && exactVersion.test(pin.installed) && !pin.installed.includes('-') &&
+  compareVersions(pin.installed, '0.2.194') >= 0 && compareVersions(pin.installed, '0.2.234') < 0 && unmarkedOwnerKit(directory);
+}
+
+export function unmarkedOwnerFactory(root, entry) {
+ let directory;
+ try { directory = realpathSync(join(root, 'node_modules', packageName)); }
+ catch { return false; }
+ return entry === join(directory, 'cli/deploy.mjs') && needsOwnerInheritance(pinnedPackage(root), directory);
+}
+
 // An old package still owns its launch and adapter. This launcher replaces only
 // what it has fixed since: on Linux before 0.2.178, group cleanup that can tell
 // zombies from live PIDs; before 0.2.205, the checkout check that refused any
@@ -131,6 +145,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (deployKit && version === pin.declared && !version.includes('-') && groupingKit(directory)) fixes.push('d1-grouping');
  if (deployKit && version === pin.declared && !version.includes('-') && executorBoundInstallerKit(directory)) fixes.push('installer-key');
  if (deployKit && version === pin.declared && !version.includes('-') && mailSettingsKit(directory)) fixes.push('mail-settings');
+ if (deployKit && needsOwnerInheritance(pin, directory)) fixes.push('owner-inheritance');
  if (!fixes.length) return slots;
  const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
  preload.searchParams.set('package', dirname(dirname(selected.entry)));

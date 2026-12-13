@@ -35,6 +35,33 @@ const mailSettings = {
 };
 export const mailSettingsFiles = Object.keys(mailSettings);
 
+// From 0.2.194 through 0.2.233 the mail input matches, but ownerDeploy has
+// no kit marker and its uploader cannot record inheritance. Match both files
+// of each released pair (factory then kit), including for wrapped calls.
+const ownerFactory = 'cli/deploy.mjs';
+export const ownerKit = 'modules/deploy-kit/owner-cli.mjs';
+const unmarkedOwners = new Set([
+ '46cf19ec962a734c5cafb7946f41fb68819cc7fc411dd4d774e481a3cfb58a34', // 0.2.194
+ 'f07096dc6c332103598b73912a9d1120364f1f36004950cf65a93b64c3b71fb0', // 0.2.195
+ '0af4220c6c9ca9a19e42cde6d2b65b514cafb31018dc155ea3fd64edb0e32318', // 0.2.197
+ 'a8b671ceea20ff4c48b50aa18737397511045702a598237d3655cbaa70ba4b37', // 0.2.201
+ '78039b38b84fdefe7c76aebd716ea54dba50d8e24dd1bf82579433496bf0d9b0', // 0.2.211
+ '5779afdfb991f4827a0e5d2bbb0d66180dff7ed4b7ba242ad74825f5f8ddcceb', // 0.2.212
+ '759997ac598e0479c898294ee4218424add3c9f982a796ac4fd906604e636dad', // 0.2.214
+ 'e158a04e42a525b30b3852e9729ecec046e33dd10da54bdb901a06d37e708591', // 0.2.215
+ '66d34190c2fa0f211a0708f902d4d220b63f8a9a666d874a5bb13fd85ccc4879', // 0.2.226
+ '0522f4a772fe6fb29d6c75f765efee490785cd09e9bd3f13776b6c260842cbca', // 0.2.228
+ '19a331a4ee56e76ec95914f314b0236d1a6f7979a0bbec8aebc12f0d39991972', // 0.2.229
+ '7751bce6b4a3f9f322eb5656d31f47dfa39dc6cdc3120e7e99665a669aac4de0', // 0.2.230
+]);
+export function unmarkedOwnerKit(directory) {
+ try {
+  const hash = createHash('sha256');
+  for (const path of [ownerFactory, ownerKit]) hash.update(regular(directory, path));
+  return unmarkedOwners.has(hash.digest('hex'));
+ } catch { return false; }
+}
+
 // A native hook imports its own version controller, including in a child
 // process. Match the released implementations through 0.2.237.
 export const nativeVersionFiles = ['modules/deploy-kit/native-version.mjs'];

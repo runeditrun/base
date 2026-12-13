@@ -24,6 +24,7 @@
     "miniflare": "5.20260907.0-alpha",
     "rer-domain-pin": "npm:@runeditrun/rer@0.2.190",
     "rer-legacy-fixture": "npm:@runeditrun/rer@0.2.134",
+    "rer-owner-pin": "npm:@runeditrun/rer@0.2.223",
     "ws": "8.23.0"
   },
   "pnpm": {

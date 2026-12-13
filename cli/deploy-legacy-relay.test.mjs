@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as launch } from '../global/main.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
+import { checkPinnedOwnerInheritance } from './fixtures/pinned-owner-inheritance.mjs';
 import { checkPinnedDeployMigrations } from './fixtures/pinned-deploy-migrations.mjs';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 
@@ -72,6 +73,7 @@ test('the installed launcher repairs missing relay bindings on a Worker deployed
  await checkCheckoutFiles(t, f.root);
  await checkHookDeclaration(t, output);
  await checkPinnedDeployMigrations(t);
+ await checkPinnedOwnerInheritance(t, output);
 });
 
 async function checkCheckoutFiles(t, root) {
