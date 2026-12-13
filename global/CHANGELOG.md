@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.249
+
+- New Base exports use updated Hono, Seroval, Vite, Zod, Undici and ws releases. Existing seeds need to refresh their manifests, root and mail lockfiles, and tracked copies separately. Keep seed-specific overrides.
+
 ## 0.2.248
 
 - New desktop managers can work on several tools in parallel. They pick up new results and owner answers, then wait when there’s nothing more to do.
