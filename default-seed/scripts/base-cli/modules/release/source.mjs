@@ -1,6 +1,7 @@
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { shared } from '../../cli/shared.mjs';
+import { exactVersion, packageName } from '../../cli/package-mode.mjs';
 import { execFileSync } from 'node:child_process';
 import { realpathSync, existsSync, lstatSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, relative, isAbsolute } from 'node:path';
@@ -90,6 +91,11 @@ export function inspectSource(repo, ref) {
   const pkg = JSON.parse(source.bytes('package.json'));
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(seed.version) ||
       pkg.version !== seed.version || release.version !== seed.version || !pkg.scripts?.verify) throw Error('Seed, package and release versions must agree, and verify must exist');
+  if (Object.hasOwn(release, 'rer')) {
+    const pin = pkg.devDependencies?.[packageName];
+    if (typeof pin !== 'string' || !exactVersion.test(pin) || Object.hasOwn(pkg.dependencies ?? {}, packageName) || release.rer !== pin)
+      throw Error(`RELEASE.json.rer must match a single exact ${packageName} pin in package.json devDependencies`);
+  }
   return source;
 }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.257-dev.gde9d1994",
+  "cliVersion": "0.2.257-dev.g50070fe0",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5947,7 +5947,7 @@
     },
     "modules/release/source.mjs": {
       "source": "modules/release/source.mjs",
-      "sha256": "5520127093d425dfec604b0c1c9b2d8ed60c472f652922eb98f9b693702c8368"
+      "sha256": "b7bed556878c5877ebf7a17df71ec93e50e8f10152c9a99497e9bb15fd6f9226"
     },
     "modules/release/statement.mjs": {
       "source": "modules/release/statement.mjs",
