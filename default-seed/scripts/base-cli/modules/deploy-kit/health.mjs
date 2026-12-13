@@ -56,7 +56,7 @@ export async function waitForDeploymentHealth(url, {
  * Without `readiness`, /health gets the single bounded window of waitForDeploymentHealth.
  * With `readiness` (deploy after an upload) it gets the recorded 90-second wait of health-request.mjs.
  * `asset`, a built file's path, must answer 200 after at most one transient replay. */
-export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,readiness,asset,signal}) {
+export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,readiness,asset,signal,checkResources}) {
   if (readiness?.window) api = readinessAPI(api, readiness.window);
   assert(receipt?.version === 1 && receipt.accountId === api.accountId && receipt.worker === plan.worker,'receipt-target-mismatch');
   await verifyServiceGrants(api, plan);
@@ -67,6 +67,7 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
   assert(origin === receipt.origin,'health-origin-mismatch');
   const resources = await reconcileResources(api,plan,{create:false});
   assert(stable(resources) === stable(receipt.resources),'resource-identity-drift');
+  checkResources?.(resources);
   const bindings = bindingsFor(receipt.config,resources,plan);
   const door = receiptDoor(receipt, current);
   if (door !== undefined) verifyImportDoor(current, door);

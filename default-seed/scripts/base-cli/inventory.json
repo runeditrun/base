@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.251-dev.gcb7894e7",
+  "cliVersion": "0.2.252-dev.gb9fd34d2",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3351,7 +3351,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "5a2cf0ed44108aa35d66636f975c93e4688b685558b4b6709dd996979ef981f9"
+      "sha256": "1807db5829cb702fa739b3786246e68237fa335942e27a878aae63ea9767450c"
     },
     "modules/deploy-kit/diagnostics.mjs": {
       "source": "modules/deploy-kit/diagnostics.mjs",
@@ -3379,7 +3379,7 @@
     },
     "modules/deploy-kit/health.mjs": {
       "source": "modules/deploy-kit/health.mjs",
-      "sha256": "06221d460a95096e848bfc1bcfed1be3e07463514e0b1db7629b87a0bbded9de"
+      "sha256": "a2b63e7dd7a1c38bd639cd5a609464d7026651792cdbe7f130976d354e893347"
     },
     "modules/deploy-kit/import-door-receipt.mjs": {
       "source": "modules/deploy-kit/import-door-receipt.mjs",
@@ -3499,7 +3499,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "5891015ea98146788d7a9233b96378a85b8458e2ac78139ee79508a82bad233f"
+      "sha256": "73570b718374e3f62be3079f8e68e866826c89af869c06e94e0b665ca65ea1a8"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
