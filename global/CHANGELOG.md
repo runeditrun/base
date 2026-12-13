@@ -2,7 +2,9 @@
 
 ## 0.2.249
 
-- New Base exports use updated Hono, Seroval, Vite, Zod, Undici and ws releases. Existing seeds need to refresh their manifests, root and mail lockfiles, and tracked copies separately. Keep seed-specific overrides.
+- New Base exports use updated Hono, Seroval, Vite, Zod, Undici and ws releases.
+- For existing seeds, merge the manifest updates, preserve local overrides and regenerate both the root and nested mail lockfiles. Review the full module diff when refreshing a tracked copy with `rer refresh-base --copy PATH`.
+- Vite may now allow an imported file outside its usual serving directories. Keep private inputs in explicitly denied locations such as `.seed`.
 
 ## 0.2.248
 

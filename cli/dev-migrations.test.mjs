@@ -51,15 +51,18 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const installed = f.launch(['scripts/rer.mjs', 'install', '--json'], process.execPath, { PLAYWRIGHT_BROWSERS_PATH: browsers });
  assert.equal(await installed.done, 0, installed.stderrText.slice(-2000));
  assert.deepEqual(await readdir(browsers), [], 'install downloads no browser');
- // The production build ignores the dev entry. Verify has to catch this
- // import using the seed's development config, even before the first setup.
+ // The production build ignores the dev entry. Vite can authorize files
+ // imported from outside fs.allow, so exercise an explicitly private file.
+ const privateInput = join(f.root, '.seed/verify-input.json');
+ await mkdir(join(f.root, '.seed'), { recursive: true });
+ await writeFile(privateInput, '{}');
  const devEntryPath = join(f.root, 'src/server.dev.ts');
  const devEntryBytes = await readFile(devEntryPath, 'utf8');
- await writeFile(devEntryPath, `import '../rer-setup.json';\n${devEntryBytes}`);
+ await writeFile(devEntryPath, `import '../.seed/verify-input.json';\n${devEntryBytes}`);
  try {
   const verify = events(await f.run(['verify', '--json'], 1));
-  assert.match(verify.find(event => event.event === 'error')?.message, /rer-setup\.json[^\n]*outside of Vite serving allow list/);
- } finally { await writeFile(devEntryPath, devEntryBytes); }
+  assert.match(verify.find(event => event.event === 'error')?.message, /\.seed\/verify-input\.json matches Vite server\.fs\.deny \(imported by src\/server\.dev\.ts\)/);
+ } finally { await writeFile(devEntryPath, devEntryBytes); await rm(privateInput); }
  const browserHome = join(f.root, '..', 'browser-home');
  execFileSync(process.execPath, [join(import.meta.dirname, './fixtures/preview-browser-cache.mjs'), f.root], {
   env: { PATH: process.env.PATH, HOME: browserHome, XDG_CACHE_HOME: join(browserHome, 'cache'),
