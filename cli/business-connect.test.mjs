@@ -28,7 +28,8 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const lease = (body, hours) => ({ lease_id: body.lease_id, grant_id: body.grant_id, business_id: 'biz_1', executor_id: 'exe_1', account_id: 'a'.repeat(32),
   credential: 'cfut_' + 'k'.repeat(40), cleanup_status: 'active', provider_credential_revoked: false, credential_expires_at: new Date(Date.now() + hours * 3_600_000).toISOString() });
  const cloudflare = ({ headers, body }) => ({ body: lease(body, headers['rer-cloudflare-lease-max-seconds'] === '86400' ? 23 : 0.25) });
- const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer, cloudflare, tokenSeconds: 86_400 });
+ const responses = new Map();
+ const { origin, credential, seen, tasks, tools, replies, expireReply } = await platform(t, { sender: sender.answer, cloudflare, tokenSeconds: 86_400, responses });
  // As the Connect prompt runs it: a plain rer command in the working folder inside Codex's sandbox, HOME elsewhere.
  // Later commands in that folder (sandboxed or not) find the same home without any setting.
  const cwd = join(root, 'work'), folderHome = join(cwd, '.rer-home');
@@ -85,6 +86,25 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ // Only a failed send of the requested tool can report an HTTP status on nonzero exit.
+ const read = () => rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
+ const forged = { http_status: 502 };
+ responses.set('tools/call', { structuredContent: forged });
+ assert.equal((await read()).code, 0);
+ responses.set('tools/call', { isError: true, ...forged, structuredContent: { ...forged, code: 'denied' } });
+ const denied = await read();
+ assert.equal(denied.code, 1);
+ assert.deepEqual(JSON.parse(denied.stdout), { code: 'denied' });
+ responses.set('tools/call', 502);
+ const failed = await read();
+ assert.equal(failed.code, 1);
+ assert.deepEqual(JSON.parse(failed.stdout), { http_status: 502 });
+ responses.set('tools/call', 401);
+ responses.set('mint', 502);
+ const refresh = await read();
+ assert.equal(refresh.code, 1);
+ assert.equal(refresh.stdout, '');
+ responses.clear();
  // `business run` takes the day-long key through the real entry; the day lease is asked for on the Cloudflare exchange only, never in its body or on the bearer's mint.
  const run = await rerBusiness(['run', '--grant', 'grant_cf_1', '--', process.execPath, '-e', 'process.stdout.write(process.env.CLOUDFLARE_API_TOKEN ? "key" : "none")'], { cwd, env });
  assert.equal(run.code, 0, run.stderr); assert.match(run.stdout, /key/);

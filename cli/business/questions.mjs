@@ -1,6 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { randomUUID } from 'node:crypto';
-import { identifier } from './api.mjs';
+import { ApiError, identifier } from './api.mjs';
 import { sensitive } from './detector.mjs';
 import { paired, revokedByServer, revokedText } from './local-commands.mjs';
 import { applyChoices } from './choices.mjs';
@@ -22,6 +22,8 @@ export async function mcpClient(api, state, { taskId, signal } = {}) {
   const send = async token => {
    try { return await api.post('/api/business/mcp', body, { token, signal, headers }); }
    catch (error) {
+    // Attribute only this send. A failed mint or 401 refresh is a separate request.
+    if (body.method === 'tools/call' && error instanceof ApiError && error.responseComplete) error.callTool = body.params?.name;
     if (error.status === 401) await cache.drop(token);
     throw error;
    }

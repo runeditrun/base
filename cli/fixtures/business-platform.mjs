@@ -21,7 +21,7 @@ export function rerBusiness(args, { cwd, env, input, entry = rer }) {
 // the answer, and every later poll is refused with pairing_used.
 // cloudflare answers POST /executors/cloudflare-token as the Business would: ({ headers, body }) => { status?, body }.
 // tokenSeconds is the lifetime the Business gives a scoped tool bearer.
-export async function platform(t, { holdMs = 0, approve = true, sender, cloudflare, tokenSeconds = 300 } = {}) {
+export async function platform(t, { holdMs = 0, approve = true, sender, cloudflare, tokenSeconds = 300, responses = new Map() } = {}) {
  const credential = 'bz_device_' + 'd'.repeat(43), seen = [], tasks = [], tools = [], replies = [];
  let consumed = false, answered, expireNextReply = false;
  const approved = new Promise(resolve => { answered = resolve; });
@@ -40,6 +40,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
    return json(200, { status: 'paired', device_credential: credential, business_id: 'biz_1', executor_id: 'exe_1', idle_expires_at: new Date(Date.now() + 86_400_000).toISOString() });
   }
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
+  if (url === '/api/business/executors/token' && responses.has('mint')) return json(responses.get('mint'), {});
   if (method === 'POST' && url === '/api/business/executors/self/connect' && bearer === `Bearer ${credential}`) return json(200, { status: 'connected' });
   if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
@@ -54,6 +55,10 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
   if (cloudflare && method === 'POST' && revoked) return json(200, { lease_id: revoked[1], cleanup_status: 'revoked', provider_credential_revoked: true });
   if (url === '/api/business/mcp') {
    const rpc = JSON.parse(body);
+   if (responses.has(rpc.method)) {
+    const reply = responses.get(rpc.method);
+    return typeof reply === 'number' ? json(reply, {}) : json(200, { jsonrpc: '2.0', id: rpc.id, result: reply });
+   }
    // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.
    if (rpc.params?.name === 'request.reply') replies.push(rpc.params.arguments);
    if (rpc.params?.name === 'request.reply' && expireNextReply) { expireNextReply = false; return json(401, { error: 'token expired' }); }
