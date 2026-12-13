@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.253
+
+- New desktop managers can pick up the next step for a tool without repeating completed work. After a restart, the manager reviews unfinished work before assigning it again. If two plans were saved in the same second, the later write takes precedence, even when it clears the plan.
+- Reconnecting keeps your verified helper and its settings.
+
 ## 0.2.252
 
 - Owner deployments now check every resolved D1 database against the ID recorded at creation before reading or applying migrations. If a different database takes the same name, deployment stops before SQL or Worker upload.
