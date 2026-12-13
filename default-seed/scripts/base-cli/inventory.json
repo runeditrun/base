@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.248-dev.gda3b791e",
+  "cliVersion": "0.2.249-dev.g92c48cc9",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -4787,11 +4787,11 @@
     },
     "modules/mail/package.json": {
       "source": "modules/mail/package.json",
-      "sha256": "b6e2d1e285c44deffbec6ae94ab67599d8dda0aaa548066c415ec94418ffbd30"
+      "sha256": "02accbd24c710047cab06463766f2f42574ce881011ee78bcfc3b5fd7b61f153"
     },
     "modules/mail/pnpm-lock.yaml": {
       "source": "modules/mail/pnpm-lock.yaml",
-      "sha256": "4b8846fd11bb799afabcb07e44e9a3297086144ef18521fcfc458718233941e6"
+      "sha256": "69a94c76edcf685dcb6b62bf092c22ad5f8786d4d402383e9ae9197d7fafa2f3"
     },
     "modules/mail/src/adapters/cloudflare/README.md": {
       "source": "modules/mail/src/adapters/cloudflare/README.md",

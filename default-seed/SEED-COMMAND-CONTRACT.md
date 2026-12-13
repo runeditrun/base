@@ -816,13 +816,16 @@ migration ledgers. Do not delete or rename those tables.
 
 ### Shared dependency fixes
 
-Base's lockfiles resolve sharp 0.35.5, undici 7.29.1, source-map-js 1.2.2,
-esbuild 0.25.12 and later, and playwright 1.63.0, and `pnpm audit` finds no
-known advisory in them. Copy Base's `pnpm.overrides` for `sharp`, `undici` and
-`@esbuild-kit/core-utils>esbuild` into the seed's root `package.json` (and any
-vendored `mail` package), run `pnpm install`, and run the seed's suites. Base's
-own suites showed no behaviour change from undici 7.29.1; Mango's one red
-move-in journey on it did not reproduce.
+The foundation pins Hono 4.13.16 and Vite 8.2.4. Its lock resolves Seroval
+1.6.11 and Zod 4.6.6. Base and the mail module override Undici to 7.30.1
+and ws 8.21.0 to 8.23.0 for local tooling. Updating the rer pin alone
+leaves a seed's own locks in place.
+
+When adopting these fixes, update the seed's Hono and Vite pins and the
+Undici and ws overrides in the root and any vendored mail package. Keep newer
+compatible fixes. Refresh the locks with pnpm, including the transitive
+Seroval and Zod resolutions. Check each lock with a frozen install, refresh
+the tracked copies and run the seed's suites.
 
 ## Seed mark, readable actors and refresh-safe forms
 
