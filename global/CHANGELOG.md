@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.255
+
+- Desktop managers and helpers can now read local records from the business folder using `${PWD}` or `$(pwd)` and inspect JSON with `jq '..'` or `jq '.. | objects'`. A command that also tries to read a forbidden path is still blocked.
+
 ## 0.2.254
 
 - Desktop managers now revisit old waits and check that you can open useful private work in each tool you added. They ask only for missing access and respect existing holds.
