@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.256
+
+- On each pass, desktop managers look for tools you chose that still have no work saved. They use facts from your business to draft a first item, save it privately when allowed and tell you where to open it.
+- Managers propose one switch at a time on Today. They flag gaps and hold the proposal if data could be lost or there is no way back. Only you can switch or restore a tool.
+
 ## 0.2.255
 
 - Desktop managers and helpers can now read local records from the business folder using `${PWD}` or `$(pwd)` and inspect JSON with `jq '..'` or `jq '.. | objects'`. A command that also tries to read a forbidden path is still blocked.
