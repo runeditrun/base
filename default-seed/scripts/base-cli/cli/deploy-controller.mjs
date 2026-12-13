@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DOMAIN_MAIL_INPUT, ownerDeploy } from './deploy.mjs';
@@ -20,8 +20,12 @@ export async function pinnedOwnerController(root, deploy) {
  const source = fn => Function.prototype.toString.call(fn);
  // The mail-input parser is imported by the uploader. Identical factory text
  // alone does not establish that the installed kit understands this input.
- // Even a mail-compatible factory can predate recording settings inheritance.
- if (!deploy.usesOwnerDeployKit && pinned.DOMAIN_MAIL_INPUT === DOMAIN_MAIL_INPUT) return false;
+ // A mail-compatible pin can still predate inheritance receipts. Only the
+ // installed launcher supplies the kit for those released factory/kit pairs.
+ if (!deploy.usesOwnerDeployKit && pinned.DOMAIN_MAIL_INPUT === DOMAIN_MAIL_INPUT) {
+  const launcher = new URL('../global/checkout.mjs', import.meta.url);
+  if (!existsSync(launcher) || !(await import(launcher.href)).unmarkedOwnerFactory(root, entry)) return false;
+ }
  const original = pinned.ownerDeploy(deploy.declaration, {});
  return source(deploy) === source(original);
 }
