@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.252
+
+- Owner deployments now check every resolved D1 database against the ID recorded at creation before reading or applying migrations. If a different database takes the same name, deployment stops before SQL or Worker upload.
+
 ## 0.2.251
 
 - When a requested tool returns an HTTP error, `rer business call TOOL --json` now reports the numeric `http_status` on exit 1. Only a complete HTTP error response from that call supplies this field.
