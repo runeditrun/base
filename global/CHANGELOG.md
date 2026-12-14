@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.258
+
+- A manager can resume or replace a held step after checking its effects and correcting the handoff. It must name the latest attempt, even when Business inputs stay the same.
+- Scheduled managers can sign in to their own tools without sending mail. The guard distinguishes text in a record from a command to send a message and checks search filters in the folders being searched.
+- If RELEASE.json declares a rer version, the release check requires it to match the exact development dependency in package.json.
+
 ## 0.2.257
 
 - The Agent Door verifier now keeps the audit entries and linked reviews it needs in memory before test setup can erase them. It still checks that erased records hide their original contents.
