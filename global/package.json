@@ -1,6 +1,6 @@
 {
   "name": "@runeditrun/rer",
- "version": "0.2.258",
+ "version": "0.2.259",
   "description": "The rer command: install, set up, run and launch Run Edit Run checkouts.",
   "license": "MIT",
   "type": "module",
@@ -102,6 +102,7 @@
     "./modules/release/publication-scan": "./modules/release/publication-scan.mjs",
     "./modules/release/source": "./modules/release/source.mjs",
     "./modules/release/signature": "./modules/release/signature.mjs",
+    "./modules/release/publisher-keys": "./global/publisher-keys.json",
     "./modules/operator-auth": "./modules/operator-auth/index.mjs",
     "./modules/operator-auth/accounts/native": "./modules/operator-auth/accounts/native.mjs",
     "./modules/operator-auth/dev": "./modules/operator-auth/dev/index.mjs",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.259
+
+- You can read the public publisher keys and project grants offline from a verified installation at `@runeditrun/rer/modules/release/publisher-keys`. Receipt verification still requires an explicit `--anchors` file.
+
 ## 0.2.258
 
 - A manager can resume or replace a held step after checking its effects and correcting the handoff. It must name the latest attempt, even when Business inputs stay the same.

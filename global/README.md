@@ -536,6 +536,7 @@ line that still names it. A later refresh is a version bump:
 | `@runeditrun/rer/operations` | OPERATIONS describe and check | `scripts/base-cli/operations/operations.mjs` |
 | `@runeditrun/rer/modules/portability`, `/catalogue`, `/cli`, `/cli-options`, `/files`, `/format`, `/http`, `/import`, `/journal`, `/legacy-safety`, `/migration-history`, `/storage` | portability module | `scripts/base-cli/modules/portability/*.mjs` |
 | `@runeditrun/rer/modules/release/export`, `/publication-scan`, `/source`, `/signature` | release export, publication scan and shared signature verifier | `scripts/base-cli/modules/release/*.mjs` |
+| `@runeditrun/rer/modules/release/publisher-keys` | public publisher keys and project grants (JSON) | package only |
 | `@runeditrun/rer/modules/deploy-kit/owner`, `/owner-cli`, `/prepare`, `/provider` | deploy kit | `scripts/base-cli/modules/deploy-kit/*.mjs` |
 | `@runeditrun/rer/modules/operator-auth`, `/dev`, `/dev-admission`, `/accounts/native`, `/identity/email-link` | operator auth | `scripts/base-cli/modules/operator-auth/index.mjs`, `dev/index.mjs`, `dev-admission.mjs`, `accounts/native.mjs`, `identity/email-link/index.mjs` |
 | `@runeditrun/rer/modules/import-kit/d1` | asynchronous D1 import, reviewed reversal-policy conversion and preserved-undo preview (TypeScript Worker entry) | `scripts/base-cli/modules/import-kit/src/d1/index.ts` |
@@ -543,6 +544,27 @@ line that still names it. A later refresh is a version bump:
 | `@runeditrun/rer/modules/erasure/fence` | erasure fence statements | `scripts/base-cli/modules/erasure/fence.mjs` |
 | `@runeditrun/rer/modules/owner-claim`, `/modules/dependencies` | owner claim, dependency links | `scripts/base-cli/modules/owner-claim/index.mjs`, `dependencies/index.mjs` |
 | `@runeditrun/rer/internal/PATH` | any other package file, for tests | `scripts/base-cli/PATH`, and `scripts/base-onboarding/PATH` with PATH under `onboarding/` |
+
+### Read the public publisher keys offline
+
+After verifying the installed rer package, use the absolute path to its
+`package.json` to resolve the export from that same installation. In Node.js:
+
+```js
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const fromRer = createRequire(verifiedManifestPath);
+const anchorsPath = fromRer.resolve('@runeditrun/rer/modules/release/publisher-keys');
+const publisherKeys = JSON.parse(readFileSync(anchorsPath, 'utf8'));
+```
+
+This snapshot is the exact public `public/agents/release-keys.json` from Site
+commit `21335bced7c7ef867177f8564f3a02da3adf9e0d`
+(SHA-256 `6223c1add7ab8ea1cdc2108a7661406c19fcc66d9776ec1f4c07f559b35e50e8`).
+Installing rer leaves your trust settings unchanged. Choose the anchors for
+your environment explicitly and pass their path with `--anchors` when
+verifying a release receipt.
 
 ### D1 import kit
 
