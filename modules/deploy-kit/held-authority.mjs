@@ -33,13 +33,17 @@ export function heldAuthority(maintenance, identity, activate, signal) {
       oldWritersFenced:true, nonServingUpload:true, settled:true, recovery};
     assert(Number.isSafeInteger(expires) && expires <= challenge.issued + 30000 &&
       stable(proof) === stable({...statement,signature}) && valid(holdKey, statement, signature), 'unverified-deployment-hold');
+    const fresh = () => {
+      signal?.throwIfAborted();
+      const now = Date.now();
+      assert(now >= challenge.issued && now < expires, 'stale-deployment-hold');
+    };
+    fresh();
     if (activate) {
       const approval = {statement, action:'activate'};
       assert(valid(activationKey, approval, await authorize(structuredClone(approval), signal)), 'unauthorized-held-activation');
+      fresh();
     }
-    signal?.throwIfAborted();
-    const now = Date.now();
-    assert(now >= challenge.issued && now < expires, 'stale-deployment-hold');
   }
-  return {operation, installation, binding, schemas, check, evidence:{snapshot, fence, recovery, schemas}};
+  return {operation, installation, binding, schemas, check, evidence:{operation, installation, snapshot, fence, recovery, schemas}};
 }

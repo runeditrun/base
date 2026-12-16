@@ -1,4 +1,4 @@
-import { heldRepair } from "./held-deploy.mjs";
+import { heldRepair } from './held-deploy.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';

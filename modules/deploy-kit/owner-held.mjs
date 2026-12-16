@@ -31,7 +31,12 @@ export async function runHeld(options) {
   }
   const held = state.held;
   assert(held.operation === operation && held.binding === binding && hash(held.evidence) === hash(evidence), 'held-identity-mismatch');
-  assert(!held.pending || held.pending === 'migration', 'uncertain-held-change');
+  assert(held.pending === undefined || held.pending === 'migration', 'uncertain-held-change');
+  assert(Number.isSafeInteger(held.count) && held.count >= sql.start && held.count <= sql.end &&
+    [held.route,held.crons,held.ready].every(value => typeof value === 'boolean') &&
+    (!held.ready || held.candidate && held.count === sql.end) &&
+    (!held.active || held.active.versionId === held.candidate?.versionId && held.active.etag === held.candidate.etag) &&
+    (!held.route || held.active) && (!held.crons || held.route), 'invalid-held-record');
   assert(activate ? held.ready && held.candidate && held.count === sql.end && !held.pending :
     !held.active && held.route === false && held.crons === false, 'wrong-held-phase');
 
