@@ -771,6 +771,11 @@ different origin or Business: disconnect first or use a separate
 `RER_BUSINESS_STATE_DIR`. It reports this computer's plain name, working folder,
 agent and OS (including WSL) for the owner to recognise.
 
+With `RER_BUSINESS_CREDENTIAL_DIR` set, each `rer business call` exchanges the selected
+device credential for a short-lived MCP bearer and reuses it in memory for that call.
+Renewal leaves the pairing folder and any existing bearer files untouched. Without that
+setting, calls still share the private disk cache.
+
 The owner chooses three things on the computer's row in the browser: "Add rules
 so Claude Code never reads your secret files" (Claude Code user Read deny
 rules), "Keep this computer awake while it works" (recorded; nothing keeps the computer awake now that rer runs no exports) and "Install the background service" (a launchd or systemd user
