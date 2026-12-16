@@ -9,11 +9,16 @@ import { shared } from './shared.mjs';
 
 const pointer = environment => join('.rer', 'deploy', `${environment}.hook.json`);
 
-export async function rememberHookState(root, environment, state) {
- if (state === undefined) return;
+export async function validatedHookState(root, state) {
  if (typeof state !== 'string' || !state) throw invalid('A deploy hook returns state as the path of its kit state file in this checkout.');
  const path = isAbsolute(state) ? relative(root, state) : state;
  await contained(root, path);
+ return path;
+}
+
+export async function rememberHookState(root, environment, state) {
+ if (state === undefined) return;
+ const path = await validatedHookState(root, state);
  const { privateDirectory, writePrivateFile } = await shared('private-files.mjs');
  await privateDirectory(root, ['.rer', 'deploy']);
  await writePrivateFile(join(root, pointer(environment)), JSON.stringify({ state: path }) + '\n');

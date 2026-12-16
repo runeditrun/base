@@ -1,3 +1,4 @@
+import {interruptedCommand,mutatingDeploy} from './deploy-outcome.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -19,7 +20,7 @@ export async function boundedCommand(project,options,argv,out){
  const {localOperationMessage}=await shared('local/operation.mjs');
  const childArgs=checkoutArgs(argv,options,project.root);
  const directory=await mkdtemp(join(tmpdir(),'rer-bounded-'));
- let policy,store,result,finalEvent,errorEvent,buffer='';const unclosed=[];
+ let started=false,policy,store,result,finalEvent,errorEvent,buffer='';const unclosed=[];
  const cancellation=new AbortController();
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>cancellation.abort(name)]));
  for(const [name,handler] of handlers)process.on(name,handler);
@@ -32,6 +33,7 @@ export async function boundedCommand(project,options,argv,out){
    label:await queueLabel(project.root,options.verb,'workflow'),report:text=>out.progress(store.redact(text)+'\n'),onWaiting:options.json?details=>out.event('waiting',details):undefined,
    spawn:(command,args,native)=>{
     const child=store.spawn('Running bounded workflow',command,args,native);
+    started=true;
     const stderr=store.redactionStream(text=>out.progress(text));
     child.stderr.on('data',chunk=>stderr.write(chunk));child.stderr.once('end',()=>stderr.end());
     child.stdout.on('data',chunk=>{buffer+=chunk;let end;while((end=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
@@ -59,7 +61,10 @@ export async function boundedCommand(project,options,argv,out){
   }).catch(error=>{
    // The workflow already reported its outcome; only stopping its process group
    // failed. Keep that outcome, and say so, instead of losing it.
-   if(!finalEvent||cancellation.signal.aborted)throw error;
+   if(!finalEvent||cancellation.signal.aborted){
+    if(!started||!mutatingDeploy(options))throw error;
+    return {code:1,supervisorEnded:true,cleanupUnknown:true,error:'The bounded deploy ended without a confirmed result. Local cleanup could not confirm that all owned children stopped.'};
+   }
    unclosed.push(error);return {code:finalEvent.exitCode};
   });
  }finally{
@@ -67,12 +72,15 @@ export async function boundedCommand(project,options,argv,out){
   for(const close of [()=>store?.closeCommands(),()=>policy?.close(),()=>rm(directory,{recursive:true,force:true})]){try{await close();}catch(error){unclosed.push(error);}}
   for(const [name,handler] of handlers)process.off(name,handler);
  }
- if(unclosed.length)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.map(error=>store?.redact?.(String(error?.message))??'unknown cause').join('; ')}). The ${options.verb} itself finished.\n`);
+ if(unclosed.length&&!cancellation.signal.aborted)out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.map(error=>store?.redact?.(String(error?.message))??'unknown cause').join('; ')}). The ${options.verb} itself finished.\n`);
  const termination=cancellation.signal.aborted?cancellation.signal.reason:undefined;
  if(!result&&!termination)return null;
  const exitCode=termination?(termination==='SIGINT'?130:143):result.code;
  if(termination){
-  out.error(new RerError('cancelled',`Stopped by ${termination} after owned children were stopped.`,exitCode));
+  const stopped=result?.cleanupUnknown||unclosed.length
+   ? `Stopped by ${termination}. Local cleanup could not confirm that all owned children stopped.`
+   : `Stopped by ${termination} after owned children were stopped.`;
+  out.error(new RerError('cancelled',started?interruptedCommand(options,stopped):stopped,exitCode));
   out.result(false,exitCode);
  }else if(result.timedOut){
   const {busyMessage}=await shared('busy.mjs');
@@ -93,7 +101,9 @@ export async function boundedCommand(project,options,argv,out){
   let shown;try{shown=JSON.parse(store.redact(JSON.stringify(details)));}catch{shown={};}
   out.result(exitCode===0,exitCode,shown);
  }else{
-  const error=new RerError('command_failed',result.supervisorEnded?store.redact(result.error):'Bounded command ended before its result; owned children and private files were recovered.',exitCode||1);
+  const cause=result.supervisorEnded?store.redact(result.error):'Bounded command ended before its result; owned children and private files were recovered.';
+  const error=new RerError('command_failed',interruptedCommand(options,cause),exitCode||1);
+  if(mutatingDeploy(options)&&!options.json)out.human('Deployment outcome unknown. Keep the record and use read-only checks before making changes.');
   out.error(error);out.result(false,error.exitCode);return {exitCode:error.exitCode};
  }
  return {exitCode};

@@ -1,7 +1,7 @@
 import { receiptDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { pause, combinedSignal } from './cancellation.mjs';
 import { servedAsset } from './asset-health.mjs';
-import { readinessAPI } from './readiness-window.mjs';
+import { readinessAPI, readinessTimeout } from './readiness-window.mjs';
 import { verifyServiceGrants } from './service-grants.mjs';
 import { assert, stable } from './validation.mjs';
 import { boundedJSON } from './provider.mjs';
@@ -56,8 +56,9 @@ export async function waitForDeploymentHealth(url, {
  * Without `readiness`, /health gets the single bounded window of waitForDeploymentHealth.
  * With `readiness` (deploy after an upload) it gets the recorded 90-second wait of health-request.mjs.
  * `asset`, a built file's path, must answer 200 after at most one transient replay. */
-export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,readiness,asset,signal,checkResources}) {
-  if (readiness?.window) api = readinessAPI(api, readiness.window);
+export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,readiness,asset,signal,checkResources,defaults=[]}) {
+  const window = readiness?.window;
+  if (window) api = readinessAPI(api, window);
   assert(receipt?.version === 1 && receipt.accountId === api.accountId && receipt.worker === plan.worker,'receipt-target-mismatch');
   await verifyServiceGrants(api, plan);
   const current = await activeWorker(api,plan.worker);
@@ -68,7 +69,7 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
   const resources = await reconcileResources(api,plan,{create:false});
   assert(stable(resources) === stable(receipt.resources),'resource-identity-drift');
   checkResources?.(resources);
-  const bindings = bindingsFor(receipt.config,resources,plan);
+  const bindings = [...bindingsFor(receipt.config,resources,plan),...defaults];
   const door = receiptDoor(receipt, current);
   if (door !== undefined) verifyImportDoor(current, door);
   verifyWorkerBindings(current,bindings);
@@ -108,11 +109,14 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
     assert(body?.ok === true && body.deployment?.sourceSha === receipt.source.sha && body.deployment?.fingerprint === receipt.fingerprint && body.deployment?.versionId === current.versionId,'health-identity-mismatch');
     health = {ok:true,versionId:current.versionId};
   }
-  if (asset && origin) health.asset = await servedAsset(origin,asset,request,timeoutMs,readiness ? {signal,window:readiness.window,windowMs:60000,...(readiness.clock ? {clock:readiness.clock} : {}),...(readiness.sleep ? {sleep:readiness.sleep} : {})} : {signal});
+  if (asset && origin) health.asset = await servedAsset(origin,asset,request,timeoutMs,readiness ? {signal,window,windowMs:60000,...(readiness.clock ? {clock:readiness.clock} : {}),...(readiness.sleep ? {sleep:readiness.sleep} : {})} : {signal});
+  if (window?.active && health.asset) window.conditions.asset = health.asset.status;
+  if (window?.active && window.remaining() <= 0) throw readinessTimeout(window);
   const after = await activeWorker(api,plan.worker);
-  assert(after.versionId === current.versionId && after.deploymentId === current.deploymentId && after.etag === current.etag,'deployment-changed-during-health');
+  assert(after && after.versionId === current.versionId && after.deploymentId === current.deploymentId && after.etag === current.etag,'deployment-changed-during-health');
   if (door !== undefined) verifyImportDoor(after, door);
   verifyWorkerBindings(after,bindings);
   await verifyServiceGrants(api, plan);
+  if (window?.active && window.remaining() <= 0) throw readinessTimeout(window);
   return health;
 }

@@ -1,3 +1,4 @@
+import { reconcileDeployment } from './deploy-outcome.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
@@ -29,7 +30,7 @@ import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
-import { keptSecrets, keepSecrets, forgetSecrets } from './deploy-secrets.mjs';
+import { keptSecrets, keepSecrets, forgetSecrets, savedSecretsFile } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
@@ -66,7 +67,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
   if (options.dryRun && options.envFile) await readInputs({ declaration, localOnlyKeys });
-  let production, ownerInput, signIn, mailOff, ssoIssuer, sender, businessConnection, relayMail = {};
+  let pending, production, ownerInput, signIn, mailOff, ssoIssuer, sender, businessConnection, relayMail = {};
   if (!change.length) {
    const replacements = {
     ...answerInput?.files,
@@ -75,7 +76,16 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    businessConnection = deployBusiness(signal);
    production = await readInputs({ declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
    production.env = domainMailEnvironment(sourceDeclaration, production.env);
-   const recorded = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env, {offline:options.dryRun, signal});
+   const recorded = await recordedDomainMail(root, environment, await hookState(root, environment), sourceDeclaration, production.env, {
+    offline:options.dryRun, signal, onPendingUpload: value => { if (!options.dryRun) pending = value; }
+   }).catch(error => {
+    if (!pending) throw error;
+    throw refuse(pendingFailure(pending, error));
+   });
+   if (pending) {
+    const absent = cloudflareCredentials.filter(name => !production.env[name]?.trim());
+    if (absent.length) throw missing(`Missing Cloudflare credentials: ${absent.join(' and ')}. The recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification.\n${reconcileDeployment}`);
+   }
    sourceDeclaration = recorded.declaration;
    Object.assign(production.env, recorded.retainedOff);
    declaration = withMailInputs(sourceDeclaration, production.env);
@@ -103,6 +113,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal, checkMail: true })).liveSecrets; }
     catch (error) {
      signal?.throwIfAborted();
+     if (pending) throw refuse(pendingFailure(pending, error));
      if (error instanceof RerError) throw error;
      const scope = workersScopeMessage(error);
      if (scope) throw refuse(scope);
@@ -113,7 +124,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    if (reachable && !Object.keys(relayMail).length) {
     heldMail = await liveSecrets();
     const kept = heldMailChange(declaration, production.env, heldMail, again);
-    if (kept) store.report(kept);
+    if (kept && !pending) store.report(kept);
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
    if (!heldMail.includes('MAIL_FROM')) for (const line of notices) store.report(line);
@@ -122,7 +133,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const held = asked.length ? await liveSecrets() : [];
    const unheld = asked.filter(item => !held.includes(item.binding));
    if (unheld.length) throw ownerAnswersMissing(unheld, { product: adapter?.product ?? lifecycle.product ?? declaration.project.split('/').at(-1), again, envFile: options.envFile });
-   if (!options.dryRun) committedSource(root, options);
+   if (!options.dryRun) committedSource(root, options, pending);
    ownerInput = await deployOwnerInput({ root, adapter, setupSeed, options, signal, declaration, store, businessConnection, answerInput, env: production.env });
    await withoutLocalSettings(root, { settings: [...(Array.isArray(lifecycle.settings) ? lifecycle.settings : []), answerInput?.inside], operationToken, replacements }, () => lifecycle.run(root, {}, store, () => {}, signal, { verb: 'build', operationToken }));
    await checkBuild();
@@ -221,22 +232,23 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
-   store.report(`Deploying the ${environment} environment to your Cloudflare account. A deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log${store.logPath ? ` (${relative(root, store.logPath)})` : ''}. If it is cut, run the same command again: it resumes from what is recorded.`);
+   store.report(`Deploying the ${environment} environment to your Cloudflare account. A deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log${store.logPath ? ` (${relative(root, store.logPath)})` : ''}. If interrupted, preserve the deployment record. Use read-only checks to confirm the live Worker, settings and schedule set before making any changes.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
    deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
+   step = 'save generated secrets';
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
    const other = sent.filter(name => !keptSent.includes(name));
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
-   if (deployed.optionalUnset) store.report(`Optional secrets not set: ${deployed.optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: deployed.optionalUnset });
    step = 'health';
    await owner('health', [], env, {propagation:deployed.propagation, automaticMail: Boolean(sender)});
-   step = 'claim owner';
+   step = 'inspect Worker';
    const { liveSecrets, retiredSecrets, ownerClaim } = await owner('inspect', [], env, {propagation:deployed.propagation});
+   step = 'claim owner';
    const linked = token => linkDependencies?.(deployed.origin, token, () => owner('signin'), declaration, env);
    const claimed = await claimHostedOwner({ hook: lifecycle.hooks?.owner, setupManifest, declaration, deployed: { ...deployed, propagation:deployed.propagation, liveSecrets, retiredSecrets, ownerClaim }, env, ...ownerInput, supplied, addSecret: value => { redaction.addSecrets([value]); store.addSecrets?.([value]); },
-    secret: (extra, values, options) => owner('secret', extra, values, options), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:deployed.propagation}), store, signal });
+    secret: (extra, values, options) => owner('secret', extra, values, options), beforeClaim: linked, recordClaim: outcome => owner('record-owner', ['--outcome', outcome]), inspect: () => owner('inspect', [], env, {propagation:{window:deployed.propagation.window, uploaded:deployed.propagation.uploaded}}), store, signal });
    // A seed that claims its owner its own way links with the token it was given.
    if (claimed === undefined) await linked(env[declared(claim?.tokenField ?? 'SETUP_TOKEN')?.environment]);
    step = 'verify hosted setup';
@@ -262,6 +274,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
     await checkHostedEntry({ origin: deployed.origin, paths, options, signal, redact: redaction.redact });
    }
+   if (deployed.optionalUnset) store.report(`Optional secrets not set: ${deployed.optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: deployed.optionalUnset });
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    if (deployed.publicWorker) store.report(`Its public Worker ${deployed.publicWorker.worker} serves at ${deployed.publicWorker.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
@@ -271,12 +284,17 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    else if (mailOff) store.report(mailOffNotice(mailOff, environment, liveSecrets), { names: mailOff.credentialNames });
    return { deployed: true, origin: deployed.origin, ...(deployed.publicWorker ? { publicWorker: deployed.publicWorker } : {}), ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
   } catch (error) {
-   if (error instanceof RerError) throw error;
+   const saving = step === 'save generated secrets';
+   if (error instanceof RerError && !saving && !(pending && step === 'deploy')) throw error;
+   if (step === 'deploy' && pending && !error.receipt && error instanceof Error) {
+    if (pending.worker) error.unverifiedUpload = true;
+    if (pending.publicWorker) error.unverifiedPublicWorker = true;
+   }
    const { commandFailure } = await shared('failures.mjs');
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;
    const advice = await collisionNote({ error, root, environment, redact: redaction.redact });
-   throw commandFailure(failureText({ error, step, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact }),
-    d1Import ? {d1Import} : {});
+   const message = failureText({ error, step, environment, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact });
+   throw commandFailure(message, { ...(d1Import ? {d1Import} : {}), interruptedDeploy:signal?.aborted && Boolean(error.readiness || deployed) && ['deploy','health','inspect Worker'].includes(step) });
   }
  }, { declaration: defaultPath, managesHostedOwner: true, usesOwnerDeployKit: true, acceptsDeployBrand: true, acceptsDeployAnswers: true });
 }
@@ -316,13 +334,40 @@ function secretChangeInputs(declaration, options, env, again) {
  checkMailSecretChange(declaration, named, env, again);
 }
 
-// The failing step, its redacted cause, what this run created and the command that continues.
-function failureText({ error, step, created, again, retry, secretChange, deployed, advice, redact }) {
- if (ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
+// The address lookup runs before the build and can fail before the kit takes its lock.
+function pendingFailure(pending, error) {
+ const reason = workersScopeMessage(error) ?? (/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : 'settings unavailable');
+ return `Could not verify the pending ${pending.publicWorker ? 'public Worker' : 'Worker'} upload (${reason}).\n${reconcileDeployment}`;
+}
+
+// A custom hook can propagate a kit error without returning its deployment.
+// Use the same redacted observations before any hook-specific recovery advice.
+export function unverifiedHookFailure(error, redact) {
+ if (!(error instanceof Error)) return;
+ if (error.secretChange) return mutationReadinessFailure(error, redact);
+ const diagnostic = deployDiagnostic(error, redact);
+ if (!unverifiedKitFailure(error, diagnostic, 'deploy')) return;
+ return failureText({error, step:'deploy', created:diagnostic?.created ?? [], redact, diagnostic});
+}
+
+function unverifiedKitFailure(error, diagnostic, step) {
+ return error.unverifiedPublicWorker || error.unverifiedUpload || error.scheduleUpdate ||
+  diagnostic?.code === 'cron-readback-mismatch' || step === 'deploy' && (error.readiness || diagnostic?.step === 'health');
+}
+
+// Report the failing step and confirmed effects. A failed verification can leave a serving Worker.
+function failureText({ error, step, environment, created, again, retry, secretChange, deployed, advice, redact, diagnostic = deployDiagnostic(error, redact) }) {
+ const at = step === 'deploy' ? diagnostic?.step ?? 'prepare deploy' : step;
+ // The kit reports health after recording the activation. The command then
+ // checks health independently and inspects the Worker, including on unchanged builds.
+ const mismatch = diagnostic?.code === 'cron-readback-mismatch';
+ const saving = step === 'save generated secrets';
+ const unverified = Boolean(saving || unverifiedKitFailure(error, diagnostic, step) || at === 'health' || at === 'inspect Worker');
+ if (!unverified && ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
  if (step === 'remove') {
   const remaining = error.remaining;
   if (error.message === 'nothing-to-remove') return `There are no recorded resources to remove; nothing was removed.`;
-  const cause = deployDiagnostic(error, redact)?.code ?? error.message;
+  const cause = diagnostic?.code ?? error.message;
   if (error.resource?.startsWith('worker:') && ['resource-name-collision', 'owned-resource-replaced'].includes(cause)) {
    const reason = cause === 'resource-name-collision' ? 'the deployment record never started creating that Worker' : 'its active deployment no longer matches this record';
    const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again)}` : '';
@@ -334,46 +379,66 @@ function failureText({ error, step, created, again, retry, secretChange, deploye
   const removed = Array.isArray(error.removed) ? error.removed.join(', ') || 'nothing' : 'nothing confirmed';
   return redact(`Removed ${removed}. Removal failed: ${count}; run ${retry} again.${cause === 'remove-incomplete' ? '' : ` Cause: ${cause}${detail ? ` (${detail})` : ''}.`}${failed ? ` ${failed}.` : ''}`);
  }
- const setup = hostedSetupFailure(error, { origin: deployed?.origin, again });
- if (setup) return redact(setup);
- const readiness = mutationReadinessFailure(error, { again, redact });
- if (readiness) return readiness;
- const diagnostic = deployDiagnostic(error, redact);
- const code = diagnostic?.code ?? (/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? redact(error.message) : 'deploy-failed');
- const limitsMessage = workerLimitsMessage(code);
- if (limitsMessage) return limitsMessage;
- if (code === 'cron-readback-mismatch') return `Cloudflare accepted the scheduled trigger update, but the Worker's live schedules do not match the declaration (cron-readback-mismatch). The Worker may already be serving. Run ${again} to reconcile its schedules again.`;
- const at = step === 'deploy' ? diagnostic?.step ?? 'prepare deploy' : step;
- const secrets = workersScopeMessage(error) ?? secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
- if (secrets) return secrets;
- if (code === 'nothing-to-remove') return `The deployment record selected by ${again} has no resources that rer owns, so --remove deletes nothing.`;
- if (code === 'owner-token-retirement-failed') return `The application is deployed at ${deployed?.origin}; owner ${error.owner}; setup token retirement failed (${redact(String(error.cause))}${providerFailure(error,redact) ? `; ${providerFailure(error,redact)}` : ''}). Run ${again} --unset-secret ${error.tokenKey ?? 'SETUP_TOKEN'} using the same environment credentials, or run ${again} again to finish.`;
- if (code === 'owner-claim-failed') return `The application is deployed at ${deployed?.origin}, but claiming its owner failed: ${redact(String(error.cause))}. Owner claim and setup token retirement are not confirmed; run ${again} again using the same environment credentials to finish.`;
+ const code = saving && /^E[A-Z0-9_]{1,63}$/.test(error.code) ? error.code : diagnostic?.code ?? (/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? redact(error.message) : 'deploy-failed');
  const resource = diagnostic?.resource ?? (error.resource ? redact(String(error.resource)) : undefined);
- if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove.`;
+ const scope = workersScopeMessage(error);
+ if (!unverified) {
+  const setup = hostedSetupFailure(error, { origin: deployed?.origin, again });
+  if (setup) return redact(setup);
+  const readiness = mutationReadinessFailure(error, redact);
+  if (readiness) return readiness;
+  const limitsMessage = workerLimitsMessage(code);
+  if (limitsMessage) return limitsMessage;
+  const secrets = scope ?? secretFailureMessage(error) ?? secretChangeMessage(error, again, retry);
+  if (secrets) return secrets;
+  if (code === 'nothing-to-remove') return `The deployment record selected by ${again} has no resources that rer owns, so --remove deletes nothing.`;
+  if (code === 'owner-token-retirement-failed') return `The application is deployed at ${deployed?.origin}; owner ${error.owner}; setup token retirement failed (${redact(String(error.cause))}${providerFailure(error,redact) ? `; ${providerFailure(error,redact)}` : ''}). Run ${again} --unset-secret ${error.tokenKey ?? 'SETUP_TOKEN'} using the same environment credentials, or run ${again} again to finish.`;
+  if (code === 'owner-claim-failed') return `The application is deployed at ${deployed?.origin}, but claiming its owner failed: ${redact(String(error.cause))}. Owner claim and setup token retirement are not confirmed; run ${again} again using the same environment credentials to finish.`;
+  if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove.`;
+ }
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
  // A refused plan entry: the rule it broke and where the declaration declares it (names only).
  if (typeof error.detail === 'string') lines.push(redact(error.detail));
- if (error.readiness) lines.push(`${readinessFailure(error.readiness)}.`);
+ const observed = error.readiness ?? (deployed?.propagation?.uploaded ? deployed.propagation.window?.conditions : undefined);
+ if (observed && unverified) lines.push(redact(readinessEvidence(observed)));
  const asset = assetFailure(error, redact);
  if (asset) lines.push(`${asset}.`);
- const transport = providerFailure(error, redact);
+ const transport = providerFailure(error, redact, {readOnly:unverified});
  if (transport) lines.push(`${transport}.`);
  if (diagnostic?.output && diagnostic.output !== '(no provider output)') lines.push(`First redacted output lines:\n${diagnostic.output}`);
  lines.push(`Resources created this attempt: ${created.join(', ') || 'none'}.`);
+ if (at === 'save Worker upload intent') {
+  lines.push(`Could not save upload intent. This attempt did not send the ${error.unverifiedPublicWorker ? 'application ' : ''}Worker PUT. Keep the existing deployment record and check the local file before making changes.`);
+  if (!unverified) return lines.join('\n');
+ }
+ if (unverified) {
+  if (saving) lines.push(`Could not confirm saving the generated values in ${savedSecretsFile(environment)}. The Worker may hold them. Preserve any existing private file.`);
+  if (error.unverifiedPublicWorker) lines.push('The companion public Worker has not been fully verified. Check its deployment and bindings separately.');
+  if (scope) lines.push(scope);
+  if (mismatch) lines.push("The Worker's live schedules do not match the declaration.");
+  else if (error.scheduleUpdate === 'uncertain') lines.push('The schedule update may have taken effect.');
+  else if (error.scheduleUpdate === 'accepted') lines.push('Cloudflare accepted the schedule update.');
+  if (error.unverifiedUpload) lines.push('A Worker upload is pending verification. Its recorded intent alone does not confirm activation.');
+  else if (error.receipt?.changed || deployed?.changed) lines.push('rer recorded the Worker activation.');
+  if (error.receipt?.health?.ok || deployed) lines.push('The application Worker passed its initial health check.');
+  if (step === 'inspect Worker') lines.push('The independent health check also passed. Final inspection did not finish.');
+  lines.push(reconcileDeployment);
+  return lines.join('\n');
+ }
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
  if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice }));
  return lines.join('\n');
 }
 
-// A readiness timeout names what was not ready when the wait after activation ended: the route, the schedules or /health.
-function readinessFailure({ route, schedules, health }) {
- const ok = health === 'HTTP 200';
- const notReady = [...(route ? [] : ['the route (not confirmed on)']), ...(schedules ? [] : ['the schedules (not confirmed applied)']), ...(ok ? [] : [`/health (${health ?? 'not requested yet'})`])];
- const ready = [...(route === 'on' ? ['the workers.dev route was on'] : route === 'none' ? ['the Worker has no public route'] : []),
-  ...(schedules ? [schedules.length ? `schedules ${schedules.join(', ')} were applied` : 'no schedules are declared'] : []), ...(ok ? ['/health answered 200'] : [])];
- return `Not ready when the readiness wait ended: ${notReady.join(', ') || 'nothing, the wait ended during this step'}${ready.length ? `. Ready: ${ready.join('; ')}` : ''}`;
+// Observed phases are evidence, never a substitute for the final identity check.
+function readinessEvidence({ route, schedules, health, asset }) {
+ const observations = [];
+ if (route) observations.push(route === 'on' ? 'the workers.dev route was on' : 'the Worker has no public route');
+ if (schedules) observations.push(schedules.length ? `schedules ${schedules.join(', ')} were applied` : 'no schedules are declared');
+ if (health) observations.push(`/health: ${health}`);
+ if (asset) observations.push(`the built asset answered HTTP ${asset}`);
+ return 'Observed before verification stopped: ' + (observations.join('; ') || 'no confirmed readiness checks') + '.';
 }
 
 function recovery({ code, at, resource, again, retry, secretChange, advice }) {

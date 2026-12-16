@@ -16,6 +16,7 @@ import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
 import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
@@ -156,7 +157,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   // Removal has its own bounded R2 purge wait. The transport bounds response
   // reads without tying the delete request count to the object's count.
-  let requestWindow = propagation?.uploaded ? propagation.window : undefined;
+  // Token retirement or a settled secret update starts a different version.
+  // Such a successor keeps the build checks but has its own readiness wait.
+  let requestWindow = propagation?.uploaded && (!propagation.currentVersion || propagation.currentVersion() === propagation.versionId)
+    ? propagation.window : undefined;
   const request = fetch;
   const guardedRequest = (input, init = {}) => {
     signal?.throwIfAborted();
@@ -271,7 +275,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
     const live = await activeWorker(api, target.worker);
     assertRecipientDeployment(state, live);
+    // Compare this same settings read with the build, even if the local receipt
+    // has been replaced since health passed. No new request or fresh deadline.
+    propagation?.verifyDeployment?.(live);
     const rows = await withScopeHints(api).request(`/workers/scripts/${target.worker}/secrets`);
+    propagation?.verifySecrets?.(live, rows);
     assert(Array.isArray(rows), 'invalid-secret-list');
     // Whatever mail this deploy selects, a proof left on an earlier version admits no bootstrap
     // while nobody owns the auth D1: this read precedes every hosted owner claim.
@@ -281,6 +289,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (inspectMailbox && !ownerEmail && deployPreflight && ownerEmailField) {
       ownerEmail = await firstClaimMailbox(api,state,live,ownerResources(target,declaration).d1,ownerEmailField,bootstrapMailbox(declaration,env,ownerEmailField));
     }
+    // A response can finish after the clock expires but before the abort timer fires.
+    signal?.throwIfAborted();
+    if (requestWindow?.active && requestWindow.remaining() <= 0) throw readinessTimeout(requestWindow);
     // Native uploaders record their configured app origin with the deployment identity.
     // A native hook must not advertise a restore across unverified secrets.
     const previous = state.receipt?.previous?.provider?.versionId;
@@ -303,14 +314,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const limits = await limitsForAccount(checked, plan.limits, signal);
     const exists = await workerSettings(checked,target.worker) !== null;
     const {unset,defaulted} = await secretBindings(checked,target.worker,plan,env,exists);
-    for (const item of defaulted) notice(secretDefaultNotice(item, true));
+    for (const item of defaulted) notice(secretDefaultNotice(item));
     return {ok:true,dryRun:true,deployed:false,optionalUnset:unset.filter(binding => listed.has(binding)),...(limits ? {limits} : {})};
   }
   if (command === 'health') {
     const readiness = {...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}),
       ...healthOptions?.readiness,signal,single:true,totalMs:30000,
       ...(propagation ? {window:propagation.window,freshUpload:propagation.uploaded && propagation.versionId === state.receipt?.provider.versionId} : {})};
-    await ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness}}).catch(error=>{throw api.annotateFailure(error,'health');});
+    await ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness,defaults:propagation?.defaults}}).catch(error=>{throw api.annotateFailure(error,'health');});
     return {ok:true,worker:target.worker,origin:target.origin};
   }
   // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
@@ -324,11 +335,18 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+    // Preflight (including adoption) can stop before the upload callback.
+    if (signal?.aborted && !(error instanceof Error)) error = new Error('cancelled');
+    if (window.active) error.readiness ??= {...window.conditions};
+    else {
+      if (state.pendingUpload) error.unverifiedUpload = true;
+      if (state.owned.publicWorker?.pending) error.unverifiedPublicWorker = true;
+    }
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
-  for (const item of defaultedSecrets) notice(secretDefaultNotice(item));
+  for (const {binding,value} of defaultedSecrets) notice(`Secret ${binding}: rer sent the declared default ${JSON.stringify(value)}.`);
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.
   const optionalUnset = declaredSecrets.filter(item => item?.optional && listed.has(item.binding) && (unsetSecrets.includes(item.binding) || retiredSecrets.includes(item.binding))).map(item => item.binding);
@@ -336,14 +354,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ...(publicWorker ? {publicWorker:{worker:publicWorker.worker,origin:publicWorker.origin}} : {}),created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,sentSecrets,versionId:receipt.provider.versionId,
+    defaults, ...deploymentInspection(receipt, plan, {unsetSecrets, retiredSecrets, defaults}),
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});
   rememberReadiness(result);
   return result;
 }
 
 // A declared default is public (the declaration holds it), so the line names it; a supplied value is never printed.
-function secretDefaultNotice({binding,value}, dryRun = false) {
-  return `Secret ${binding}: the Worker holds none and none was supplied, so ${dryRun ? 'a deploy sets' : 'rer set'} the deploy declaration's default ${JSON.stringify(value)}. To change it, deploy with --set-secret ${binding}.`;
+function secretDefaultNotice({binding,value}) {
+  return `Secret ${binding}: the Worker holds none and none was supplied, so a deploy sets the deploy declaration's default ${JSON.stringify(value)}. To change it, deploy with --set-secret ${binding}.`;
 }
 
 // A native hook may call the kit in-process. Use one heartbeat and surface

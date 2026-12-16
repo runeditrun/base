@@ -97,22 +97,45 @@ const MIN_DELAY_MS = 2000, MAX_DELAY_MS = 10000;
  * Only a transient outcome is retried. Every attempt is recorded, in order, whatever the end. */
 export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=edgeRollMs(origin),clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},single=false,freshUpload=false,window,retryIdentityMismatch=false}) {
   assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= MAX_HEALTH_MS && Number.isFinite(timeoutMs) && timeoutMs > 0,'invalid-health-bound');
-  const start = clock(); const attempts = []; let delay = 1000;
+  const start = clock(); const attempts = []; let delay = 1000, scheduled;
+  const remainingMs = () => Math.min(totalMs - (clock()-start), window?.remaining() ?? Infinity);
   while (true) {
     signal?.throwIfAborted();
-    const remaining = Math.min(totalMs - (clock()-start), window?.remaining() ?? Infinity);
+    const remaining = remainingMs();
     if (remaining <= 0) break;
     const result = await healthRequest({origin,expected,request,timeoutMs:Math.max(1,Math.ceil(Math.min(timeoutMs,remaining))),offsetMs:Math.round(clock()-start),retryIdentityMismatch,signal});
     attempts.push(result.attempt); await onAttempt(result.attempt,attempts);
     if (window?.conditions) window.conditions.health = result.attempt.status === null ? 'no answer' : `HTTP ${result.attempt.status}${result.attempt.status === 200 && result.attempt.errorClass ? `, ${result.attempt.errorClass}` : ''}`;
-    if (!result.attempt.errorClass) return {ok:true,versionId,attempts};
+    signal?.throwIfAborted();
+    // Body delivery and the observation callback can beat a delayed abort
+    // timer. Neither a fresh wait nor an upload window can accept a late 200.
+    if (!result.attempt.errorClass) {
+      if (remainingMs() <= 0) break;
+      return {ok:true,versionId,attempts};
+    }
     // A newly uploaded workers.dev route can briefly disappear even after its
     // first healthy answer. Only the observed edge 1042 response gets this exception.
     const routePropagation = freshUpload && new URL(origin).protocol === 'https:' && new URL(origin).hostname.endsWith('.workers.dev') && result.routePropagation;
     if (!result.transient || single && result.attempt.errorClass !== 'health-identity-mismatch' && !routePropagation) break;
-    const rest = Math.min(totalMs - (clock()-start), window?.remaining() ?? Infinity);
-    if (rest <= 0) break;
-    await pause(Math.min(Math.max(delay,MIN_DELAY_MS),rest),signal,sleep); delay = Math.min(delay*2,MAX_DELAY_MS);
+    const rest = remainingMs();
+    if (rest <= 0 || window?.active && rest <= MIN_DELAY_MS) break;
+    // Make room for an early answer and authenticated readback without
+    // giving up the ordinary late poll if the edge is still propagating.
+    // The extra request and its body consume the same activation window.
+    let backoff = Math.max(delay, MIN_DELAY_MS);
+    if (window?.active && !single) {
+      if (scheduled !== undefined) {
+        backoff = Math.max(MIN_DELAY_MS, scheduled - clock());
+        scheduled = undefined;
+      } else {
+        const early = Math.max(MIN_DELAY_MS, rest - MIN_DELAY_MS - 5000);
+        if (early + MIN_DELAY_MS <= backoff) {
+          scheduled = clock() + backoff;
+          backoff = early;
+        }
+      }
+    }
+    await pause(Math.min(backoff,rest),signal,sleep); delay = Math.min(delay*2,MAX_DELAY_MS);
   }
   const last = attempts.at(-1);
   const error = new Error(`${last?.errorClass ?? 'health-timeout'}-last-status-${last?.status ?? 'transport'}`);

@@ -8,7 +8,7 @@ import { waitHealth } from './health-request.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { readOwnerState, writeOwnerState, withStateLock, withScopeHints, withSettledLists, sameDeployment, refuse, recordSecretChange, settlePendingSecret, unsettledSecret } from './owner.mjs';
 import { keepsMailGrant, uploadSecretCopy, verifySecretCopy, deploySecretCopy } from './owner-secret-copy.mjs';
-import { readinessWindow } from './readiness-window.mjs';
+import { observedReadiness, readinessWindow } from './readiness-window.mjs';
 import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 import { claimedOwnerEmail } from './owner-signin.mjs';
@@ -161,6 +161,9 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
       // in the ownership record: an unhealthy app may accidentally echo a secret.
       state.receipt.health = {ok:true,versionId:result.versionId};
       await writeOwnerState(statePath, state);
+      // A hook may have retired its token before returning. Only a settled,
+      // healthy change from this invocation can advance the upload proof.
+      observedReadiness(state.receipt.origin)?.propagation.confirmSecretChange(live, state.receipt, changes, present);
       return result;
     } catch (error) {
       error.secretChange = result;

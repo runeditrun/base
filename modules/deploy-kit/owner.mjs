@@ -1,3 +1,4 @@
+import { publicBindings } from './render.mjs';
 import { inheritsSecrets } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
@@ -15,6 +16,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
+import { recordDeployFailure } from './diagnostics.mjs';
 import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
@@ -597,8 +599,8 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
 }
 async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
-  const state = await readOwnerState(statePath, target);
-  const save = () => writeOwnerState(statePath, state);
+  let state = await readOwnerState(statePath, target);
+  const save = (next = state) => writeOwnerState(statePath, next);
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
@@ -656,15 +658,33 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       await listedAfterCreate(api,kind,item,state.owned[kind][item.name],settle);
     }
   };
+  let bootstrapped = false;
   const onResources = async resources => {
     checkOwnedDatabases(state, resources);
-    if (plan.publicWorker && !pageWorker) pageWorker = await bootstrapPublicWorker({api, plan, artifact, state, save, window});
+    if (plan.publicWorker && !pageWorker) {
+      pageWorker = await bootstrapPublicWorker({api, plan, artifact, state, save, window});
+      bootstrapped = true;
+    }
     if (!exists && !state.owned.worker) { state.owned.worker = {status:'pending'}; await save(); }
   };
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   readiness = {...readiness,window};
   const upload = `/workers/scripts/${plan.worker}?bindings_inherit=strict`;
+  let sentUpload = false, uploadAccepted = false;
+  let scheduleUpdate;
   const observed = {...api, async request(path, options) {
+    // Even an unchanged Worker can need a schedule repair. Only a refusal
+    // of the PUT itself rules out a change, not a subsequent failed GET.
+    if (options?.method === 'PUT' && path === `/workers/scripts/${plan.worker}/schedules`) {
+      try {
+        const result = await api.request(path, options);
+        scheduleUpdate = 'accepted';
+        return result;
+      } catch (error) {
+        if (!definiteProviderRefusal(error)) scheduleUpdate = 'uncertain';
+        throw error;
+      }
+    }
     let inheritedFrom;
     const sending = path === upload && options?.method === 'PUT';
     if (sending) {
@@ -682,10 +702,13 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
       state.pendingUpload.domainMail = domainMailConfig(plan);
       state.pendingUpload.importDoor = uploadedDoor(metadata);
-      await save();
+      try { await save(); }
+      catch (error) { throw recordDeployFailure(error,{step:'save Worker upload intent'}); }
+      sentUpload = true;
     }
     const result = await api.request(path, options);
     if (sending) {
+      uploadAccepted = true;
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
@@ -726,21 +749,42 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
           if (inherited?.from === prior.provider.versionId && inherited.to === candidate.provider.versionId) candidate.settingsInheritance = inherited;
           candidate.previous = prior;
         }
-        state.receipt = candidate;
-        delete state.pendingUpload;
-        delete state.pendingSecret;
-        await save();
+        // Keep the pending identity and previous receipt until the rename succeeds.
+        const next = {...state, receipt:candidate};
+        delete next.pendingUpload;
+        delete next.pendingSecret;
+        try { await writeOwnerState(statePath, next); }
+        catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }
+        state = next;
       } else if (offChanged) await save();
     },
     // Keep each first-health attempt beside the identity it belongs to.
-    onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }});
-  const publicWorker = plan.publicWorker ? await deployPublicWorker({api, plan, artifact, receipt, env, state, save, live:pageWorker, ownerTokenField, window, onProgress}) : undefined;
-  if (publicWorker) {
-    state.receipt.publicWorker = {worker:publicWorker.worker, origin:publicWorker.origin, provider:publicWorker.provider};
-    await save();
+    onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }}).catch(error => {
+      if (error instanceof Error && scheduleUpdate) error.scheduleUpdate = scheduleUpdate;
+      if (error instanceof Error && (bootstrapped || state.owned.publicWorker?.pending)) error.unverifiedPublicWorker = true;
+      // The PUT can take effect even if its response is lost. A refusal of a
+      // later read cannot establish that an accepted PUT failed.
+      if (error instanceof Error && state.pendingUpload &&
+          (uploadAccepted || authenticatedUpload || sentUpload && !definiteProviderRefusal(error))) {
+        error.unverifiedUpload = true;
+      }
+      throw error;
+    });
+  let publicWorker;
+  if (plan.publicWorker) {
+    try {
+      publicWorker = await deployPublicWorker({api, plan, artifact, receipt, env, state, save, live:pageWorker, ownerTokenField, window, onProgress});
+      state.receipt.publicWorker = {worker:publicWorker.worker, origin:publicWorker.origin, provider:publicWorker.provider};
+      await save();
+    } catch (error) {
+      error.receipt = receipt;
+      error.unverifiedPublicWorker = true;
+      if (publicWorker) recordDeployFailure(error,{step:'save public Worker receipt'});
+      throw error;
+    }
   }
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
-  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaultedSecrets, freshUpload:!exists && receipt.changed};
+  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed};
 }
 
 /** Independent read-only health of the last owner deployment recorded in the state file. */
