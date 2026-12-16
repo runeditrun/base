@@ -1,4 +1,12 @@
 import { assert } from './validation.mjs';
+import { importDoorSource } from './pairing-inputs.mjs';
+
+export async function accountPlan(api, plan, signal) {
+  const {limits, ...base} = plan;
+  const effective = await limitsForAccount(api, limits, signal);
+  if (effective !== undefined) base.limits = effective;
+  return Object.defineProperty(base, importDoorSource, {value:plan[importDoorSource]});
+}
 
 /** Match native adapters: only an explicit free_tier boolean identifies the plan. */
 export async function limitsForAccount(api, limits, signal) {

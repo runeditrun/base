@@ -11,6 +11,7 @@ import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableM
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
 import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
+import { recordDeployedDoor } from './import-door-receipt.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 export function deploymentFingerprint(plan, resources, accountId, artifact, declaredSecrets = plan.secrets) {
@@ -126,9 +127,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const receipt = {version:1,accountId:api.accountId,worker:plan.worker,origin,source:artifact.source,run:artifact.run,artifactSha256,configSha256:hash(config),fingerprint,config,resources,
     durableObjects:await durableNamespaces(api,plan,{requireAll:true}),secrets:plan.secrets.map(x => x.binding),migrations,
     provider:{versionId:active.versionId,deploymentId:active.deploymentId,etag:active.etag},changed:!unchanged};
-  if (!Object.hasOwn(config.vars, importDoor) && (receipt.secrets.includes(importDoor) || secrets.names.includes(importDoor))) {
-    receipt.importDoor = secrets.names.includes(importDoor) || secrets.bindings.some(row => row.name === importDoor) ? 'secret_text' : 'absent';
-  }
+  recordDeployedDoor(receipt,secrets);
   if (onReceipt) await onReceipt(receipt);
   // One built file proves the Worker hands static assets to the browser (assets run behind it).
   const asset = publicAssetPaths(artifact.assets.map(x => x.path))[0];

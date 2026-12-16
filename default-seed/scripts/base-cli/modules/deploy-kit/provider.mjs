@@ -102,7 +102,12 @@ export function cloudflare(options, beforeWrite) {
       return recordDeployFailure(error,{step:failureStep,providerRequest:detail(status,transportClass(cause)),output:providerText(transportOutput(cause),redactAuth,Infinity)});
     };
     const r2Purge = method === 'POST' && /^\/r2\/buckets\/[^/]+\/jobs$/.test(path) && body?.jobType === 'prefixDelete' && body.prefix === '';
-    if (beforeWrite && method !== 'GET') await beforeWrite();
+    if (beforeWrite && method !== 'GET') {
+      // D1 uses POST even for a bookmark read. The ingest may already have
+      // committed, so its old ledger boundary no longer guards this call.
+      const poll = method === 'POST' && /^\/d1\/database\/[^/]+\/import$/.test(path) && body?.action === 'poll';
+      await beforeWrite(poll);
+    }
     const {response,output = ''} = await providerResponse({method,timeoutMs:limitMs,callerSignal:deadlineSignal(callerSignal),removal,beforeRetry,
       replayableAsset:method === 'POST' && (/^\/workers\/scripts\/[^/]+\/assets-upload-session$/.test(path) || path === '/workers/assets/upload?base64=true'),
       reserveRetry:() => !beforeWrite && requests < maxRequests && (++requests, true),failure:transportFailure,

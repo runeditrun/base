@@ -15,7 +15,7 @@ import { packageBuild } from './prepare.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
-import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploymentPlans, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
@@ -308,7 +308,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     declaration = declaredSetting;
     planOptions = {...planOptions,publicDefaults:await switchableDefaults(declaredSetting)};
   }
-  const plan = ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets});
+  const {plan,declaredSecrets} = command === 'deploy'
+    ? ownerDeploymentPlans(target,declaration,artifact,planOptions,state)
+    : {plan:ownerPlan(target,declaration,artifact,{...planOptions,retiredSecrets})};
   if (command === 'dry-run') {
     const checked = withScopeHints(api);
     const limits = await limitsForAccount(checked, plan.limits, signal);
@@ -326,8 +328,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
   if (plan.crons.length) notice(cronNotice);
-  // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
-  const declaredSecrets = retiredSecrets.length ? ownerPlan(target,declaration,artifact,planOptions).secrets : plan.secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
   requestWindow = window;
   if ((!state.receipt || state.receipt.firstClaim) && !ownerEmailField && plan.send_email?.[0]?.allowed_destination_addresses) {
