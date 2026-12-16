@@ -43,7 +43,8 @@ const redactValues = (text, values) => values.filter(Boolean).flatMap(value=>[va
   return at >= 0 && secret.startsWith(value.slice(at)) ? value.slice(0,at)+'[REDACTED]' : value;
 },text);
 /** Only this fixed origin and the explicitly selected account ever receive the token. */
-export function cloudflare({ accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false }) {
+export function cloudflare(options, beforeWrite) {
+  const { accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false } = options;
   assert(hexId(accountId), 'invalid-cloudflare-account-id');
   assert(Number.isFinite(minUploadKBps) && minUploadKBps > 0, 'invalid-upload-min-kbps');
   assert(typeof token === 'string' && token.trim() && !/[\r\n]/.test(token), 'invalid-cloudflare-api-token');
@@ -101,9 +102,10 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
       return recordDeployFailure(error,{step:failureStep,providerRequest:detail(status,transportClass(cause)),output:providerText(transportOutput(cause),redactAuth,Infinity)});
     };
     const r2Purge = method === 'POST' && /^\/r2\/buckets\/[^/]+\/jobs$/.test(path) && body?.jobType === 'prefixDelete' && body.prefix === '';
+    if (beforeWrite && method !== 'GET') await beforeWrite();
     const {response,output = ''} = await providerResponse({method,timeoutMs:limitMs,callerSignal:deadlineSignal(callerSignal),removal,beforeRetry,
       replayableAsset:method === 'POST' && (/^\/workers\/scripts\/[^/]+\/assets-upload-session$/.test(path) || path === '/workers/assets/upload?base64=true'),
-      reserveRetry:() => requests < maxRequests && (++requests, true),failure:transportFailure,
+      reserveRetry:() => !beforeWrite && requests < maxRequests && (++requests, true),failure:transportFailure,
       consume:(response,attempts,signal) => {
         onResponse?.({status:response.status,body:''});
         const failedRead = cause => transportFailure(signal.aborted ? signal.reason : cause,attempts,response.status);
@@ -217,8 +219,9 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     const failure = (cause, attempts, status = null) => recordDeployFailure(importDiagnostic(Object.assign(new Error('d1-import-upload-transport-failed'),
       {providerTransport:{operation:'PUT D1 import upload',endpoint:'https://[REDACTED].r2.cloudflarestorage.com/[D1 import upload]',attempts,status,reason:transportReason(cause)}}),
       {step:'upload',status,redact,cause}), {});
+    if (beforeWrite) await beforeWrite();
     const {response,output = ''} = await providerResponse({method:'PUT',timeoutMs:sendLimitMs(timeoutMs,bytes.length,minUploadKBps),callerSignal:deadlineSignal(),
-      reserveRetry:() => requests < maxRequests && (++requests, true),
+      reserveRetry:() => !beforeWrite && requests < maxRequests && (++requests, true),
       send:signal => request(destination, { method:'PUT', redirect:'error', signal, body:bytes }),
       failure,
       consume:async (response, attempts, signal) => {
@@ -231,6 +234,9 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     if (response.status !== 200) throw fail('d1-import-upload-failed');
     if (response.headers.get('etag')?.replace(/^"|"$/g, '') !== etag) throw fail('d1-import-upload-etag-mismatch');
   }
-  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
+  // Guard each send, including the separate import upload and ingest. A guarded
+  // client never retries writes behind the maintenance journal.
+  const guarded = check => cloudflare({...options,accountId,token,fetch:request},check);
+  return { accountId, guarded, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
     zoneRequest(path, options = {}) { return requestResult(path, { ...options, zone: true }); } };
 }

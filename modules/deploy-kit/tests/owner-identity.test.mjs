@@ -1,3 +1,4 @@
+import { heldRepair } from "./held-deploy.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -369,6 +370,7 @@ test('Worker ownership checks each receipt identity even if a replacement preser
 });
 
 test('an interrupted deploy reads back its route and preserves the pending upload identity', async t => {
+  await heldRepair(t, setup, declaration);
   for (const becomesLive of [true, false]) {
     const fixture = await setup(t);
     const path = '/workers/scripts/penny-production/subdomain';

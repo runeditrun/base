@@ -181,7 +181,8 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
     // A version upload (Versions API) is not deployed; settings and secrets show the newest version, as the provider does.
     if (suffix === '/versions' && method === 'POST') {
       const meta = JSON.parse(await body.get('metadata').text()), current = state.versions[0];
-      if (!meta.keep_assets) throw Error('fixture version uploads keep assets');
+      if (!meta.keep_assets && !(meta.assets?.jwt === 'fixture-complete-jwt' && meta.bindings.some(row => row.type === 'assets')))
+        throw Error('version must preserve or upload assets');
       const bindings = [];
       for (const item of meta.bindings) {
         const held = current.resources.bindings.find(row => row.name === item.name);

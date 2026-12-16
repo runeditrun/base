@@ -107,23 +107,29 @@ export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) 
   assert(typeof completion === 'string' && completion,'incomplete-asset-upload');
   return completion;
 }
-export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint}) {
+export async function uploadWorker(api, options) {
+  const data = await workerForm(api, options);
+  return api.request(`/workers/scripts/${options.plan.worker}?bindings_inherit=strict`,{method:'PUT',body:data});
+}
+
+export async function workerForm(api, {plan,artifact,bindings,secrets,migration,fingerprint,explicitInheritance = false}) {
   const data = new FormData();
   const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names));
   const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name))];
   // Explicit inheritance keeps unrelated secrets when a variable replaces a
   // held secret, or when a new pairing omits one of the previous trust bindings.
   const replacesSecret = sent.some(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name));
-  const kept = replacesSecret || omitted.size
+  const kept = explicitInheritance || replacesSecret || omitted.size
     ? {bindings:[...sent,...secrets.names.filter(name => !omitted.has(name) && !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
     : {bindings:sent,keep_bindings:['secret_text']};
   const metadata = {main_module:artifact.main,compatibility_date:plan.compatibilityDate,compatibility_flags:deployedCompatibilityFlags(plan),...kept,annotations:{'workers/message':`rer-deploy:${fingerprint}`}};
   if (plan.limits !== undefined) metadata.limits = plan.limits;
   if (migration) metadata.migrations = migration;
+  if (explicitInheritance && !artifact.assets.length) metadata.keep_assets = true;
   if (artifact.assets.length) { metadata.assets = {jwt:await uploadAssets(api,plan.worker,artifact.assets),config:{run_worker_first:RUN_WORKER_FIRST}}; }
   data.set('metadata',new Blob([JSON.stringify(metadata)],{type:'application/json'}));
   for (const file of artifact.modules) data.set(file.path,new Blob([Buffer.from(file.base64,'base64')],{type:moduleType(file.path)}),file.path);
-  return api.request(`/workers/scripts/${plan.worker}?bindings_inherit=strict`,{method:'PUT',body:data});
+  return data;
 }
 /** The workers.dev origin, enabling it when allowed. With `workersDev: false` the route is kept
  * off (a Worker reached only through service bindings) and there is no origin. */
