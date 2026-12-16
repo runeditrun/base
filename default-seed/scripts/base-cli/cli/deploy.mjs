@@ -285,6 +285,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    return { deployed: true, origin: deployed.origin, ...(deployed.publicWorker ? { publicWorker: deployed.publicWorker } : {}), ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
   } catch (error) {
    const saving = step === 'save generated secrets';
+   // The kit verified the upload identity before refusing the mail change.
+   // Keep the refusal without recommending another deploy or removal.
+   if (step === 'deploy' && error instanceof RerError && error.firstClaim === 'unfinished') {
+    const status = pending ? ` The recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is still pending verification.` : '';
+    throw refuse(`The first owner claim is not finished. Changing mail settings cannot establish ownership.${status}\n${reconcileDeployment}`);
+   }
    if (error instanceof RerError && !saving && !(pending && step === 'deploy')) throw error;
    if (step === 'deploy' && pending && !error.receipt && error instanceof Error) {
     if (pending.worker) error.unverifiedUpload = true;
