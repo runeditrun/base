@@ -47,7 +47,7 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
   assert(!secrets.missing.length && secrets.bindings.every(row => row.type === 'inherit') &&
     secrets.names.length === secrets.bindings.length && !secrets.names.some(name => pairedBindings.includes(name)),
   'held-secret-change');
-  const opaque = secrets.names.map(name => ({name,type:'secret_text'}));
+  const opaque = [...secrets.names].sort().map(name => ({name,type:'secret_text'}));
   const fingerprint = deploymentFingerprint(plan,resources,accountId,artifact);
   const config = renderConfig(plan,resources,accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const fixed = value => {
@@ -91,7 +91,7 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
       await checkModules(api,worker,candidate.versionId,artifact);
     }
     const domain = await api.request(path+'/subdomain');
-    assert(domain.enabled === route && domain.previews_enabled !== true &&
+    assert(domain.enabled === route && [undefined,false].includes(domain.previews_enabled) &&
       hash(await checkCronOwnership(api,plan)) === hash(crons ? [...plan.crons].sort() : []), 'held-ingress-changed');
   }
   async function upload(client) {

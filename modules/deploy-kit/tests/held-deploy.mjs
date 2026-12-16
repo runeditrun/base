@@ -20,10 +20,12 @@ export function authority(evidence, retained, lifetime = () => 10000) {
 }
 
 export async function heldRepair(t, setup, declaration) {
-  const {args,state} = await setup(t,{...declaration,r2:[],d1:[{binding:'DB'}]});
+  const declared = {...declaration,r2:[],d1:[{binding:'DB'}]};
+  const {args,state} = await setup(t,declared);
   const sql = 'CREATE TABLE events (id INTEGER PRIMARY KEY)';
   args.artifact.migrations = [{binding:'DB',name:'0001_events.sql',sql,sha256:hash(sql)}];
-  args.plan = ownerPlan(args.target,{...declaration,r2:[],d1:[{binding:'DB'}]},args.artifact);
+  args.plan = ownerPlan(args.target,declared,args.artifact);
+  args.artifact.assets = [{path:'app.css',sha256:hash('body { }'),base64:Buffer.from('body { }').toString('base64')}];
   await ownerDeploy(args);
   const db = state.databases[0].db;
   const schemas = [hash(db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all())];
@@ -52,4 +54,20 @@ export async function heldRepair(t, setup, declaration) {
   assert.equal(state.versions.length,1);
   assert.equal(state.deployments.length,1);
   await assert.rejects(ownerActivateHeld(request));
+
+  // Stage changed code with its own assets on the same database. The original
+  // deployment stays allocated and its triggers stay closed until activation.
+  const file = (path,bytes) => ({path,sha256:hash(bytes),base64:Buffer.from(bytes).toString('base64')});
+  const artifact = {...args.artifact, modules:[file('index.js','export default {}')], assets:[file('app.css','body{}')]};
+  const changed = {...args, artifact, plan:ownerPlan(args.target,declared,artifact),
+    maintenance:{...maintenance,evidence:{...maintenance.evidence,operation:'upgrade'}}};
+  state.subdomain = false;
+  state.schedules = [];
+  const staged = await ownerDeployHeld(changed);
+  assert.notEqual(staged.candidate.versionId,state.version.id);
+  assert.equal(state.deployments.length,1);
+  assert.equal(state.subdomain,false);
+  assert.deepEqual(state.schedules,[]);
+  assert.equal((await ownerActivateHeld(changed)).receipt.provider.versionId,staged.candidate.versionId);
+  assert.equal(state.deployments.length,2);
 }

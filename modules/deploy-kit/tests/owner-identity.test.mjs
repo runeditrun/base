@@ -369,7 +369,7 @@ test('Worker ownership checks each receipt identity even if a replacement preser
   });
 });
 
-test('an interrupted deploy reads back its route and preserves the pending upload identity', async t => {
+test('an interrupted deploy reads back its route and preserves the pending upload identity, while a held repair requires fresh authorization', async t => {
   await heldRepair(t, setup, declaration);
   for (const becomesLive of [true, false]) {
     const fixture = await setup(t);

@@ -2,6 +2,7 @@ import { assert, hash, uuid } from './validation.mjs';
 import { heldAuthority } from './held-authority.mjs';
 import { heldMigrations } from './held-migrations.mjs';
 import { heldWorker } from './held-worker.mjs';
+import { combinedSignal } from './cancellation.mjs';
 import { verifyHealth } from './health.mjs';
 import { publicAssetPaths } from './artifact.mjs';
 
@@ -56,6 +57,9 @@ export async function runHeld(options) {
     await save();
     const client = api.guarded(() => confirm(step));
     await send(client);
+    // Keep the answered IDs for reconciliation even if readback or the next
+    // grant fails. A pending response still cannot authorize another write.
+    if (step !== 'migration') await save();
     await confirm('verify-'+step);
     delete held.pending;
     await save();
@@ -115,9 +119,14 @@ export async function runHeld(options) {
     provider:held.active,changed:true,migrations:[sql.record],secrets:plan.secrets.map(row => row.binding),
     settingsInheritance:{from:prior.provider.versionId,to:candidate.versionId}};
   await confirm('health');
-  receipt.health = await verifyHealth({api,plan,receipt,signal,asset:publicAssetPaths(artifact.assets.map(row => row.path))[0],
+  // Health retries transient transport failures. Loss of authority ends the
+  // entire operation, including the retry window.
+  const revoked = new AbortController();
+  receipt.health = await verifyHealth({api,plan,receipt,signal:combinedSignal(signal,revoked.signal),
+    asset:publicAssetPaths(artifact.assets.map(row => row.path))[0],
     fetch:async (...args) => {
-      await check('probe',held);
+      try { await check('probe',held); }
+      catch (error) { revoked.abort(error); throw error; }
       return fetch(...args);
     }});
   await confirm('complete');

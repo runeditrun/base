@@ -603,7 +603,9 @@ export const ownerActivateHeld = options => heldOwner(options, true);
 
 async function heldOwner({api, statePath, target, plan, artifact, maintenance, signal, fetch}, activate) {
   assert(typeof statePath === 'string' && statePath && target?.accountId === api.accountId, 'invalid-held-target');
-  ({target, plan, artifact} = structuredClone({target, plan, artifact}));
+  const {accountId, project, environment, worker, origin} = target;
+  target = {accountId, project, environment, worker, origin};
+  ({plan, artifact} = structuredClone({plan, artifact}));
   validatePlan(plan);
   assertOwnerNames(target, plan);
   return withStateLock(statePath, async () => {
