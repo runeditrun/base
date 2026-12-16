@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.260
+
+- When you set `RER_BUSINESS_CREDENTIAL_DIR`, each `rer business call` gets its own short-lived token and keeps it in memory. Renewing the token leaves the pairing folder unchanged, so it no longer interrupts a manager update. Other Business commands and calls without this setting still use the disk cache.
+
 ## 0.2.259
 
 - You can read the public publisher keys and project grants offline from a verified installation at `@runeditrun/rer/modules/release/publisher-keys`. Receipt verification still requires an explicit `--anchors` file.
