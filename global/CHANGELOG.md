@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.261
+
+- `rer deploy` now checks the settings on the serving Worker before reporting success. A healthy response can still come from a Worker with the wrong database, a different public setting or a secret you removed.
+- If a deployment may have changed, keep its local record. Check the serving version, settings and health before deciding what to do next. A failed check can follow a successful upload.
+
 ## 0.2.260
 
 - When you set `RER_BUSINESS_CREDENTIAL_DIR`, each `rer business call` gets its own short-lived token and keeps it in memory. Renewing the token leaves the pairing folder unchanged, so it no longer interrupts a manager update. Other Business commands and calls without this setting still use the disk cache.
