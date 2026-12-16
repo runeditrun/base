@@ -44,7 +44,7 @@ const redactValues = (text, values) => values.filter(Boolean).flatMap(value=>[va
 },text);
 /** Only this fixed origin and the explicitly selected account ever receive the token. */
 export function cloudflare(options, beforeWrite) {
-  const { accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false } = options;
+  let { accountId, token, fetch: request = globalThis.fetch, objectDelete = deleteR2Object, timeoutMs = 30000, minUploadKBps = SLOWEST_UPLINK_KBPS, maxRequests = 500, removal = false, requestSignal = () => undefined, settleLists = false } = options;
   assert(hexId(accountId), 'invalid-cloudflare-account-id');
   assert(Number.isFinite(minUploadKBps) && minUploadKBps > 0, 'invalid-upload-min-kbps');
   assert(typeof token === 'string' && token.trim() && !/[\r\n]/.test(token), 'invalid-cloudflare-api-token');
