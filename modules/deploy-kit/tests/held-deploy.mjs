@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { ownerDeploy, ownerDeployHeld, ownerActivateHeld, ownerHealth, ownerPlan } from '../index.mjs';
+import { heldOwnerKit, ownerDeploy, ownerDeployHeld, ownerActivateHeld, ownerHealth, ownerPlan } from '../index.mjs';
+import { ownerSecret } from '../owner-secret.mjs';
 import { stable, hash } from '../validation.mjs';
 
 // The external authority is the other network edge. Its two signing keys
@@ -20,13 +21,16 @@ export function authority(evidence, retained, lifetime = () => 10000) {
 }
 
 export async function heldRepair(t, setup, declaration) {
-  const declared = {...declaration,r2:[],d1:[{binding:'DB'}]};
+  const declared = {...declaration,r2:[],d1:[{binding:'DB'}],
+    secrets:[{binding:'INITIAL',environment:'INITIAL',optional:true}]};
   const {args,state} = await setup(t,declared);
   const sql = 'CREATE TABLE events (id INTEGER PRIMARY KEY)';
   args.artifact.migrations = [{binding:'DB',name:'0001_events.sql',sql,sha256:hash(sql)}];
   args.plan = ownerPlan(args.target,declared,args.artifact);
   args.artifact.assets = [{path:'app.css',sha256:hash('body { }'),base64:Buffer.from('body { }').toString('base64')}];
   await ownerDeploy(args);
+  // Retiring an already absent binding must keep this exact build unchanged.
+  await ownerSecret({...args,changes:[{binding:'INITIAL'}]});
   const db = state.databases[0].db;
   const schemas = [hash(db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all())];
   const recovery = hash('verified retained copy');
@@ -35,8 +39,11 @@ export async function heldRepair(t, setup, declaration) {
   state.subdomain = false;
   state.schedules = [];
   const writes = state.writes.length;
-  const request = {...args,maintenance};
-  await assert.rejects(ownerDeploy(request), /use-owner-deploy-held/);
+  maintenance.controllerKit = await heldOwnerKit();
+  const {api,target,artifact:original,statePath,fetch} = args;
+  const request = {api,target,artifact:original,statePath,fetch,declaration:declared,maintenance};
+  await assert.rejects(ownerDeploy({...args,maintenance}), /use-owner-deploy-held/);
+  await assert.rejects(ownerDeployHeld({...request,maintenance:{...maintenance,controllerKit:hash('another kit')}}), /held-kit-mismatch/);
   const held = await ownerDeployHeld(request);
   assert.equal(held.candidate.versionId,state.version.id);
   await ownerDeployHeld(request);
@@ -59,7 +66,7 @@ export async function heldRepair(t, setup, declaration) {
   // deployment stays allocated and its triggers stay closed until activation.
   const file = (path,bytes) => ({path,sha256:hash(bytes),base64:Buffer.from(bytes).toString('base64')});
   const artifact = {...args.artifact, modules:[file('index.js','export default {}')], assets:[file('app.css','body{}')]};
-  const changed = {...args, artifact, plan:ownerPlan(args.target,declared,artifact),
+  const changed = {...request, artifact,
     maintenance:{...maintenance,evidence:{...maintenance.evidence,operation:'upgrade'}}};
   state.subdomain = false;
   state.schedules = [];
@@ -68,6 +75,8 @@ export async function heldRepair(t, setup, declaration) {
   assert.equal(state.deployments.length,1);
   assert.equal(state.subdomain,false);
   assert.deepEqual(state.schedules,[]);
-  assert.equal((await ownerActivateHeld(changed)).receipt.provider.versionId,staged.candidate.versionId);
+  const activated = await ownerActivateHeld(changed);
+  assert.equal(activated.receipt.provider.versionId,staged.candidate.versionId);
+  assert(!activated.receipt.secrets.includes('INITIAL'));
   assert.equal(state.deployments.length,2);
 }

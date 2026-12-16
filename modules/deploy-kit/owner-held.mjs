@@ -18,6 +18,7 @@ export async function runHeld(options) {
   const {plan} = worker;
   const sql = heldMigrations(api, prior, plan.d1[0], artifact);
   const identity = {target, previous:prior.provider, receipt:hash(prior), database:prior.resources.d1[0],
+    controllerKit:options.controllerKit, declaration:hash(options.declaration), retiredSecrets:hash(state.retiredSecrets ?? []),
     namespaces:prior.durableObjects, artifact:hash(artifact), fingerprint:worker.fingerprint, bindings:worker.bindingsHash,
     history:hash(sql.record.history), start:sql.start, end:sql.end};
   const {binding, operation, installation, schemas, check, evidence} = heldAuthority(maintenance, identity, activate, signal);

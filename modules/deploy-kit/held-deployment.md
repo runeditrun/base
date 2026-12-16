@@ -1,18 +1,40 @@
 # Held owner upgrades
 
-This private controller interface needs an independent maintenance service. Use named imports
-`ownerDeployHeld` and `ownerActivateHeld` from the deploy kit's `owner` module or `index.mjs`.
-There is no CLI flag. Stop if either export is missing. An ordinary deploy may immediately
-serve, repair a schedule or finish a pending upload.
+This private controller interface needs an independent maintenance service. There is no CLI
+flag. An ordinary deploy may immediately serve, repair a schedule or finish a pending upload.
+Never substitute an ordinary deploy for either phase.
+
+## Select the kit before opening the owner record
+
+The trusted launcher must verify the controller and every child against the approved immutable
+package, including the actual dispatcher, module resolution, deploy kit and dependencies. Use
+absolute, independently verified entries. A package version, PATH lookup or matching seed
+callback cannot establish this. Require named imports `heldOwnerKit`, `ownerDeployHeld` and
+`ownerActivateHeld` from that kit's `owner` module or `index.mjs` in both processes.
+
+The controller sets `maintenance.controllerKit` to its verified `await heldOwnerKit()` over a
+trusted channel. Check it against the independent pin before dispatch. Both held methods
+remeasure the child's kit and require agreement before taking the lock. The measurement
+checks both entry functions and hashes the sorted list of filename and SHA-256 pairs for
+the kit's top-level `.mjs` files using `hash` from validation.mjs. Require regular, single-link
+files. The measurement detects a mixed kit. It cannot authenticate its own loader or prove
+which process the host launched. Verify the full package separately and keep it immutable.
 
 ## Controller contract
 
 1. Resolve the canonical target with `ownerTarget(api,{project,environment})`, verify the installation,
-   and use the existing owner's protected state path. Produce the plan with `ownerPlan` on the
-   exact reviewed declaration and artifact. Retain the same inputs through recovery.
+   and use the existing owner's protected state path. Supply the **full effective declaration**
+   from the reviewed source with the ordinary owner's cron and mail decisions already applied
+   (including `withMailInputs` and any confirmed plain mail-off declaration). Use only the
+   verified public planning inputs in `env`, including existing pairing trust as one unit.
+   Preserve saved versus explicit import-door provenance. Never supply secret values.
+   Retain the same declaration, inputs and artifact through recovery. A prefiltered plan
+   cannot attest what was retired. The kit derives the binding plan under the lock on every
+   entry, hashes all effective declarations before import resolution and uses ordinary account
+   limits. Have the authority independently verify the declaration and retirement digests.
 2. Establish the external hold, drain or fence old actors, verify the snapshot by independent
    restore, and close routes, previews and schedules before calling Base.
-3. Call `ownerDeployHeld({api,target,plan,artifact,statePath,maintenance,signal})` with the kit's
+3. Call `ownerDeployHeld({api,target,declaration,env,localOnlyKeys,artifact,statePath,maintenance,signal})` with the kit's
    `cloudflare` client. It returns `{status:'held',operation,candidate,migrations}`. The candidate
    is a version ID and etag. The previous allocation remains selected. No health request,
    script PUT, allocation, route or cron change occurs. An unchanged build still needs activation.
@@ -41,7 +63,8 @@ values from a suspect destination. Schema equality cannot prove retention of rec
 Use UTF-8 `stable` from validation.mjs for signing and object hashes. The wire contract is
 defined in [held-authority.mjs](held-authority.mjs). Every challenge binds the protocol, both
 key hashes, evidence, target, prior receipt and allocation, D1 and namespaces, artifact,
-fingerprint, bindings, ordered history and range, mode, step, durable progress, random nonce
+controller kit, effective declaration, locked retirement list, fingerprint, bindings, ordered
+history and range, mode, step, durable progress, random nonce
 and issuance time in Unix milliseconds. The service must independently match them against
 its current operation and verify signed source, active claimant, consent, settings, secret
 custody and assets. Serialize operations across actors and consume each challenge once.
@@ -54,6 +77,10 @@ Expiry must be current and within 30 seconds of challenge issuance.
 ({challenge, expires, held:true, snapshotVerified:true, excluded:true,
   oldWritersFenced:true, nonServingUpload:true, settled:true, recovery})
 ```
+
+Only `poll-migration` requires `settled:false`. This authorizes reading the outstanding
+import bookmark while its commit can still be in flight. It cannot authorize an ingest or
+advance the journal. Every other step requires `settled:true`.
 
 Read `recovery` independently each time. Require all named protections through commit and send.
 Confirm that version uploads and asset transfers cannot serve, including through preview
@@ -85,8 +112,11 @@ transaction joining a signature check to an effect.
   success from a matching fingerprint, health or an observed route. A verified checkpoint
   between activation steps or failed health can continue only under fresh activation
   authority. Configured triggers may already be on. The external fence must still hold.
-* After verified completion the owner record returns to version 1 with the last maintenance
-  evidence. A lost final response requires independent receipt and provider comparison.
+* Completion saves a held checkpoint with health and the candidate file digest. Require
+  independent settlement of that exact checkpoint at `settle-completion` before publication.
+  Only then does the local name return to version 1 with the last maintenance evidence.
+  A lost answer needs independent receipt and provider comparison. The final rename has
+  no subsequent directory sync. Retain the external decision and exclusion across restart.
 
 Supported scope is an existing healthy owner deployment on the derived workers.dev target,
 one kit-shaped D1 ledger, append-only history, existing namespaces, unchanged configuration,

@@ -1,4 +1,6 @@
 import { runHeld } from './owner-held.mjs';
+import { heldOwnerKit } from './held-runtime.mjs';
+export { heldOwnerKit };
 import { publicBindings } from './render.mjs';
 import { inheritsSecrets } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
@@ -30,7 +32,7 @@ import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameSc
 import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
-import { limitsForAccount } from './worker-limits.mjs';
+import { accountPlan } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
 import { bootstrapPublicWorker, checkPublicWorker, deployPublicWorker, publicWorkerPlan } from './public-worker.mjs';
@@ -256,6 +258,14 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     ...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
+// Bind only active names. A retirement changes the installation, not the
+// build, so fingerprint the complete declaration before door resolution.
+export function ownerDeploymentPlans(target, declaration, artifact, options, {retiredSecrets = []}) {
+  const plan = ownerPlan(target,declaration,artifact,{...options,retiredSecrets});
+  const declaredSecrets = retiredSecrets.length ? ownerPlan(target,declaration,artifact,options).secrets : plan.secrets;
+  return {plan,declaredSecrets};
+}
+
 function assertOwnerNames(target, plan) {
   assert(plan.worker === target.worker, 'owner-plan-name-mismatch');
   for (const kind of KINDS) for (const item of resourceKinds[kind].items(plan)) assert(item.name === ownerResourceName(target.worker,item.binding), 'owner-plan-name-mismatch');
@@ -601,20 +611,19 @@ export async function withStateLock(path, run) {
 export const ownerDeployHeld = options => heldOwner(options, false);
 export const ownerActivateHeld = options => heldOwner(options, true);
 
-async function heldOwner({api, statePath, target, plan, artifact, maintenance, signal, fetch}, activate) {
+async function heldOwner({api, statePath, target, declaration, env = {}, localOnlyKeys = [], artifact, maintenance, signal, fetch}, activate) {
   assert(typeof statePath === 'string' && statePath && target?.accountId === api.accountId, 'invalid-held-target');
   const {accountId, project, environment, worker, origin} = target;
   target = {accountId, project, environment, worker, origin};
-  const doorSource = plan[importDoorSource];
-  ({plan, artifact} = structuredClone({plan, artifact}));
-  Object.defineProperty(plan, importDoorSource, {value:doorSource});
-  validatePlan(plan);
-  assertOwnerNames(target, plan);
+  assert(declaration, 'held-declaration-required');
+  ({declaration, env, localOnlyKeys, artifact} = structuredClone({declaration, env, localOnlyKeys, artifact}));
+  const controllerKit = maintenance?.controllerKit;
+  assert(controllerKit && controllerKit === await heldOwnerKit(), 'held-kit-mismatch');
   return withStateLock(statePath, async () => {
     const state = await loadOwnerState(statePath, target, true);
     assertSettledReceipt(state);
     checkOwnedDatabases(state, state.receipt.resources);
-    return runHeld({api, target, statePath, plan, artifact, state, maintenance, signal, fetch, activate,
+    return runHeld({api, target, statePath, declaration, env, localOnlyKeys, artifact, state, controllerKit, maintenance, signal, fetch, activate,
       save:() => writeOwnerState(statePath, state, {durable:true})});
   });
 }
@@ -629,10 +638,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
   validatePlan(plan); assertOwnerNames(target, plan);
   for (const item of plan.d1) validateDatabaseMigrations(item);
   return withStateLock(statePath, async () => {
-    const {limits, ...basePlan} = plan;
-    const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
-    const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
-    Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
+    const effectivePlan = await accountPlan(api, plan, settle.signal);
     return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }

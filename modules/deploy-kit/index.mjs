@@ -1,4 +1,5 @@
 export { cloudflare } from './provider.mjs';
+export { heldOwnerKit } from './held-runtime.mjs';
 export { deploy } from './deploy.mjs';
 export { verifyHealth, waitForDeploymentHealth } from './health.mjs';
 export { ownerWorkerName, ownerResourceName, ownerTarget, ownerPlan, localOnlyBinding, LOCAL_ONLY_KEYS, ownerDeploy, ownerDeployHeld, ownerActivateHeld, ownerHealth, readOwnerState, withScopeHints } from './owner.mjs';

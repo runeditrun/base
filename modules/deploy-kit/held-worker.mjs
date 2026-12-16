@@ -4,7 +4,9 @@ import { deploymentFingerprint } from './deploy.mjs';
 import { bindingsFor, renderConfig, verifyBindings } from './render.mjs';
 import { reconcileResources, checkCronOwnership } from './resources.mjs';
 import { activeWorker, durableNamespaces, secretBindings, verifyScheduledHandler, workerForm } from './worker.mjs';
-import { ownerTarget, sameDeployment, uploadMessage } from './owner.mjs';
+import { ownerDeploymentPlans, ownerTarget, sameDeployment, uploadMessage } from './owner.mjs';
+import { accountPlan } from './worker-limits.mjs';
+import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { pairedBindings } from './pairing-inputs.mjs';
 import { heldFirstClaim } from './first-owner-claim.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
@@ -35,8 +37,10 @@ async function checkModules(api, worker, versionId, artifact) {
 
 // Preserve the installation. No provisioning, settings adoption, first claim,
 // key creation, replacement pairing, changed secret inputs or new namespaces.
-export async function heldWorker({api, target, state, statePath, plan, artifact, signal}) {
+export async function heldWorker({api, target, state, statePath, declaration, env, localOnlyKeys, artifact, signal}) {
   validateArtifact(artifact);
+  const options = {env,localOnlyKeys,publicDefaults:await switchableDefaults(declaration)};
+  let {plan,declaredSecrets} = ownerDeploymentPlans(target,declaration,artifact,options,state);
   const {worker,accountId,origin} = target;
   const prior = state.receipt, {resources} = prior;
   assert(state.owned.worker?.status === 'created' && !state.versionUpdate && !heldFirstClaim(state) &&
@@ -58,7 +62,7 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
   }
   // Use the ordinary resolved plan and the original declarations for the
   // fingerprint. A saved default cannot override an installed off switch.
-  const declared = plan.secrets;
+  plan = await accountPlan(api,plan,signal);
   const live = await activeWorker(api,worker);
   assert(live, 'held-deployment-changed');
   verifyImportDoor(live,receiptDoor(prior,live) ?? 'absent');
@@ -67,10 +71,11 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
   plan = resolved.plan;
   const {secrets} = resolved;
   assert(!secrets.missing.length && secrets.bindings.every(row => row.type === 'inherit') &&
-    secrets.names.length === secrets.bindings.length && !secrets.names.some(name => pairedBindings.includes(name)),
+    secrets.names.length === secrets.bindings.length &&
+    !secrets.names.some(name => pairedBindings.includes(name) || state.retiredSecrets?.includes(name)),
   'held-secret-change');
   const opaque = [...secrets.names].sort().map(name => ({name,type:'secret_text'}));
-  const fingerprint = deploymentFingerprint(plan,resources,accountId,artifact,declared);
+  const fingerprint = deploymentFingerprint(plan,resources,accountId,artifact,declaredSecrets);
   const config = renderConfig(plan,resources,accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const fixed = value => {
     const vars = {...value.vars};
