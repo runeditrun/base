@@ -33,7 +33,12 @@ async function checked(source, path, environment, localOnlyKeys, parse = parseOw
   const target = targetError(error);
   if (target) throw invalid(`${target} Nothing was uploaded.`);
   const rule = /^[a-z][a-z0-9-]+$/.test(error.message) ? ` ${error.message}` : '';
-  throw invalid(`Malformed owner-account deploy declaration in ${path}.${rule}${error.resource ? ' (' + error.resource + ')' : ''}${error.detail ? ' ' + error.detail : ''}`);
+  const failure = invalid(`Malformed owner-account deploy declaration in ${path}.${rule}${error.resource ? ' (' + error.resource + ')' : ''}${error.detail ? ' ' + error.detail : ''}`);
+  // An invalid declaration can also block validation of a prior upload.
+  // Keep only fixed rules, including the value-free detail from domainMailIssue.
+  if (error.message === 'invalid-public-settings') failure.pendingReason = 'invalid-public-settings: publicSettings must be an array of unique uppercase setting names.';
+  if (error.message === 'invalid-email-binding' && error.resource === 'send_email:EMAIL') failure.pendingReason = error.detail;
+  throw failure;
  }
 }
 
