@@ -19,6 +19,7 @@ import { emailAllowed, isActiveOperator, defaultRolePolicy } from './accounts/ro
 import { oaSessions, createOaAccounts } from './accounts/oa.mjs';
 import { createAdmission, legacyAdmission } from './identity/admission.mjs';
 import { createOidcProviders } from './identity/oidc/index.mjs';
+import { businessOpen } from './accounts/business-open.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
 import { createOwnerKeyHandler } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
@@ -37,7 +38,7 @@ export function createOperatorAuth(options) {
   if (typeof clientIp !== 'function') throw new AuthError('client_ip_required', 503);
   if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
   if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
-  const store = new AuthStore(db);
+  const store = new AuthStore(db, config.ownerMailRestoreGenerationSql);
   const sessions = oaSessions({ config, store, clock });
   const { hash, newSession, completed, authenticate } = sessions;
   const accounts = createOaAccounts({ config, store, clock, sessions, rolePolicy });
@@ -112,6 +113,7 @@ export function createOperatorAuth(options) {
     ...providerControl({ store, accounts, authenticate, config, clock }),
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
     ...owners,
+    businessOpen: businessOpen({ config, store, clock, sessions, limit }),
     ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),
