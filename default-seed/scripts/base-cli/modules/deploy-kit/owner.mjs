@@ -1,3 +1,4 @@
+import { runHeld } from './owner-held.mjs';
 import { publicBindings } from './render.mjs';
 import { inheritsSecrets } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
@@ -12,7 +13,7 @@ import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs'
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
 import { uploadedWorker, uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
@@ -264,12 +265,20 @@ function emptyState(target) {
   return {version:1,kind:STATE_KIND,accountId:target.accountId,project:target.project,environment:target.environment,worker:target.worker,
     owned:{worker:null,d1:{},r2:{},kv:{},queues:{}},receipt:null};
 }
-export async function readOwnerState(path, target) {
+export const readOwnerState = (path, target) => loadOwnerState(path, target, false);
+
+async function loadOwnerState(path, target, maintenance) {
   let bytes;
   try { bytes = await regularBytes(path, 4 * 1024 * 1024); }
   catch (error) { if (error.code === 'ENOENT') return emptyState(target); throw error; }
   let state; try { state = JSON.parse(bytes); } catch { throw new Error('invalid-owner-state'); }
-  assert(state?.version === 1 && state.kind === STATE_KIND && state.owned && typeof state.owned === 'object'
+  // Older runners must also refuse a held record. Never expose it as an ordinary
+  // receipt to pending-upload recovery, repair, signin or native deployment.
+  if (state?.version === 2 || state?.held !== undefined) {
+    assert(maintenance, 'owner-deployment-held');
+    assert(state.version === 2 && state.held?.operation, 'invalid-held-record');
+  } else assert(state?.version === 1, 'invalid-owner-state');
+  assert(state.kind === STATE_KIND && state.owned && typeof state.owned === 'object'
     && (state.owned.worker === null || ['pending','created'].includes(state.owned.worker?.status))
     && KINDS.every(kind => state.owned[kind] && typeof state.owned[kind] === 'object' && Object.values(state.owned[kind]).every(entry => ['pending','created'].includes(entry?.status))), 'invalid-owner-state');
   assert(state.pendingUpload === undefined || typeof state.pendingUpload?.fingerprint === 'string' && [undefined,null,'on','off'].includes(state.pendingUpload.importDoor), 'invalid-owner-state');
@@ -299,11 +308,17 @@ export async function readOwnerState(path, target) {
   }
   return state;
 }
-export async function writeOwnerState(path, state) {
+export async function writeOwnerState(path, state, {durable = false} = {}) {
   await mkdir(dirname(path),{recursive:true,mode:0o700});
   const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary,JSON.stringify(state,null,2)+'\n',{flag:'wx',mode:0o600});
+  const bytes = JSON.stringify(state,null,2)+'\n';
+  if (durable) assert(Buffer.byteLength(bytes) <= 4 * 1024 * 1024, 'held-record-too-large');
+  await writeFile(temporary,bytes,{flag:'wx',mode:0o600,flush:durable});
   await rename(temporary,path);
+  if (durable) {
+    const directory = await open(dirname(path), 'r');
+    try { await directory.sync(); } finally { await directory.close(); }
+  }
 }
 export const resourceId = (kind, row) => ({d1:row.uuid,r2:row.creation_date,kv:row.id,queues:row.queue_id})[kind];
 
@@ -581,9 +596,31 @@ export async function withStateLock(path, run) {
   try { return await run(); } finally { await lock.release(); }
 }
 
+/** Separate entry points so a caller linked to an older kit cannot silently
+ * degrade a maintenance request into an ordinary, serving upload. */
+export const ownerDeployHeld = options => heldOwner(options, false);
+export const ownerActivateHeld = options => heldOwner(options, true);
+
+async function heldOwner({api, statePath, target, plan, artifact, maintenance, signal, fetch}, activate) {
+  assert(typeof statePath === 'string' && statePath && target?.accountId === api.accountId, 'invalid-held-target');
+  const {accountId, project, environment, worker, origin} = target;
+  target = {accountId, project, environment, worker, origin};
+  ({plan, artifact} = structuredClone({plan, artifact}));
+  validatePlan(plan);
+  assertOwnerNames(target, plan);
+  return withStateLock(statePath, async () => {
+    const state = await loadOwnerState(statePath, target, true);
+    assertSettledReceipt(state);
+    checkOwnedDatabases(state, state.receipt.resources);
+    return runHeld({api, target, statePath, plan, artifact, state, maintenance, signal, fetch, activate,
+      save:() => writeOwnerState(statePath, state, {durable:true})});
+  });
+}
+
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, maintenance, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+  assert(maintenance === undefined, 'use-owner-deploy-held');
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');

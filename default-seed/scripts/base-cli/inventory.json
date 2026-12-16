@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.g87719508",
+  "cliVersion": "0.2.261-dev.g0f78cef4",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3307,7 +3307,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "bebb6324972e7e15145c21203e88a9b6e78b7fdc3e2a1d2855a8b2d0f6bb2895"
+      "sha256": "fb1dd6ccab5ff50765d602fa9d49defabe7a18903b28b2264e89afbab2f20849"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3359,7 +3359,7 @@
     },
     "modules/deploy-kit/deploy.mjs": {
       "source": "modules/deploy-kit/deploy.mjs",
-      "sha256": "684c9cccfe3cb7830cf45f90cb4cc57a05ed58c69047baa5ede37e9101000215"
+      "sha256": "3a86092fed79dfd3e6eee5e861fe3c36c28999109670883c33ecf1a9cd75f71a"
     },
     "modules/deploy-kit/deployment-inspection.mjs": {
       "source": "modules/deploy-kit/deployment-inspection.mjs",
@@ -3393,6 +3393,22 @@
       "source": "modules/deploy-kit/health.mjs",
       "sha256": "41c8f128373ee67995a35097dea1a12abc2eca2093dda4ffe8904dd639f4a3c8"
     },
+    "modules/deploy-kit/held-authority.mjs": {
+      "source": "modules/deploy-kit/held-authority.mjs",
+      "sha256": "3e5001dfaab43676ac5ea1a2782ba69be96c28784e47e46d3d394df065fe2948"
+    },
+    "modules/deploy-kit/held-deployment.md": {
+      "source": "modules/deploy-kit/held-deployment.md",
+      "sha256": "da2d56cbab6111c804afb65f9f3926d4484f14934af6851fc45aeb212f735914"
+    },
+    "modules/deploy-kit/held-migrations.mjs": {
+      "source": "modules/deploy-kit/held-migrations.mjs",
+      "sha256": "88dfaa025e546806a6732ff090db042a23fb535500c38985b9211bfc9c12c358"
+    },
+    "modules/deploy-kit/held-worker.mjs": {
+      "source": "modules/deploy-kit/held-worker.mjs",
+      "sha256": "d9b3977c6752a12938f9be81bc50985becfb8028865b065622383e33980be2ac"
+    },
     "modules/deploy-kit/import-door-receipt.mjs": {
       "source": "modules/deploy-kit/import-door-receipt.mjs",
       "sha256": "334011f7947e7a4e6d321a37614d2b2a98b1fd136b888d66057f475165603a4f"
@@ -3403,7 +3419,7 @@
     },
     "modules/deploy-kit/index.mjs": {
       "source": "modules/deploy-kit/index.mjs",
-      "sha256": "218795edb7486d9fc22b9c4ed84760b8acf7ad869b8747fbd9578e42a599426a"
+      "sha256": "9d2f724a5805b2b1fcc0f0f95aff9be13af1a2692a1b573df0f25e5c7b1d54f6"
     },
     "modules/deploy-kit/installation-remove.mjs": {
       "source": "modules/deploy-kit/installation-remove.mjs",
@@ -3465,6 +3481,10 @@
       "source": "modules/deploy-kit/owner-cli.mjs",
       "sha256": "c2fafc61e30e632bd6f4db5fc27f996e166ef20ec571301c9bfd35958b3cb6d4"
     },
+    "modules/deploy-kit/owner-held.mjs": {
+      "source": "modules/deploy-kit/owner-held.mjs",
+      "sha256": "6c4ec4039fe1dba469d1ff4fc34e7b9a0386c4f76dd4877569d9c0dbe4408433"
+    },
     "modules/deploy-kit/owner-ledgers.mjs": {
       "source": "modules/deploy-kit/owner-ledgers.mjs",
       "sha256": "2fe853e67a5ce1abfaf15266fbfd0b12e23d027aeb5b48e935a9a4df99248e1d"
@@ -3511,7 +3531,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "405be854670d00da5983674e803d92f50c59459ee2f9a8b3c646c8f05d1690cf"
+      "sha256": "e69f0ee10407013f7d3adfeeebce361b4de686925a569fb3a238a7ba6a9b8a3e"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3543,7 +3563,7 @@
     },
     "modules/deploy-kit/provider.mjs": {
       "source": "modules/deploy-kit/provider.mjs",
-      "sha256": "52c93ed6b403c5dadb34f4d7b7834bb740bad15911307d8dc75a2fea0b1f17ae"
+      "sha256": "38510470fcb38661113e9a8c6196913cee27d788a81911a9ca59dfa351c3df01"
     },
     "modules/deploy-kit/public-origin.mjs": {
       "source": "modules/deploy-kit/public-origin.mjs",
@@ -3659,7 +3679,7 @@
     },
     "modules/deploy-kit/worker.mjs": {
       "source": "modules/deploy-kit/worker.mjs",
-      "sha256": "c1e3745590cf4a2ef86712ce8629b01bf2507050a756e19fed872c0ffd295f46"
+      "sha256": "1cf84281ee207d4d5c6c47f3af86b3b71476c7c5b8b452a662910d024d2c9f7f"
     },
     "modules/deploy-kit/write-readback.mjs": {
       "source": "modules/deploy-kit/write-readback.mjs",

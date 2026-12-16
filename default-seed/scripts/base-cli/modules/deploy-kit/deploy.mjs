@@ -13,6 +13,11 @@ import { verifyHealth } from './health.mjs';
 import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
+export function deploymentFingerprint(plan, resources, accountId, artifact, declaredSecrets = plan.secrets) {
+  const baseConfig = renderConfig(plan,resources,accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
+  return hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
+}
+
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
  * `createResources` defaults to creating only without a prior receipt. Owner-account
  * mode creates owned resources itself first, then passes false. `uploadWithoutReceipt`
@@ -41,8 +46,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const resources = await reconcileResources(api,plan,{create:createResources && !requirePendingUpload});
   // Check the entire resolved set before even the first database's ledger reads.
   if (onResources) await onResources(resources);
-  const baseConfig = renderConfig(plan,resources,api.accountId,artifact.source,'',artifact.main,artifact.assets.length > 0);
-  const fingerprint = hash({plan:{...plan,secrets:declaredSecrets},config:baseConfig,source:artifact.source,modules:artifact.modules.map(({path,sha256}) => ({path,sha256})),assets:artifact.assets.map(({path,sha256}) => ({path,sha256}))});
+  const fingerprint = deploymentFingerprint(plan,resources,api.accountId,artifact,declaredSecrets);
   // The door stays open over an unrecorded pending switch only as that upload's own plan.
   if (requirePendingUpload && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
   const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
