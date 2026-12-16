@@ -1,3 +1,4 @@
+import { verifyBusinessOpen } from './business-open.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runtime, SETUP } from './runtime.mjs';
@@ -47,7 +48,7 @@ test('fresh real D1 bootstrap is mail-independent, one owner/session, atomic acr
   } finally { await r.close(); }
 });
 
-test('scanner GET/HEAD do not consume; same-origin POST wins once, preserves returnTo, and replay fails', async () => {
+test('scanner-safe email and browser-bound Business Open require distinct single-use proofs', async () => {
   const r = await runtime();
   try {
     await r.bootstrap();
@@ -75,6 +76,7 @@ test('scanner GET/HEAD do not consume; same-origin POST wins once, preserves ret
     assert.equal((await db.prepare('SELECT count(*) AS n FROM oa_sessions').first()).n, 2);
     const stored = await db.prepare('SELECT token_hash FROM oa_tokens').first();
     assert.notEqual(stored.token_hash, token); assert.match(stored.token_hash, /^[0-9a-f]{64}$/);
+    await verifyBusinessOpen(r, await invite(r, c, 'member@example.com'));
   } finally { await r.close(); }
 });
 
