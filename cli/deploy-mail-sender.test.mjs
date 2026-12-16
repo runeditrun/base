@@ -31,6 +31,18 @@ function businessDoor(origin, keyFor) {
  return { calls, fetch, senders };
 }
 
+// Seed the existing Worker's bindings without creating a different deployment.
+// The secret list, settings and serving version describe the same snapshot.
+function setHeldSecrets({ state }, secrets, defaults = {}) {
+ state.secrets = secrets;
+ for (const target of [state.settings, state.version?.resources]) {
+  if (!target) continue;
+  const held = target.bindings.filter(row => row.type !== 'secret_text' && !Object.hasOwn(defaults, row.name));
+  target.bindings = [...held, ...secrets.map(({ name }) => ({ name, type: 'secret_text' })),
+   ...Object.entries(defaults).map(([name, text]) => ({ name, type: 'plain_text', text }))];
+ }
+}
+
 test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets owner-only relay mail from the connected Business, keeps both on redeploy, replaces a dead key, never replaces a sender of another Worker, says mail is off without one, and turns mail on later in one checked secret change', async t => {
  const f = await deployProviderFixture(t, { originVar: 'AUTH_ORIGIN', publicOriginSetting: 'PUBLIC_ORIGIN', vars: { MAIL_PROVIDER: 'resend' }, r2: [], publicSettings: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL'], secrets: ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY'].map(name => ({ binding: name, environment: name, optional: true })) });
  // A seed may wrap ownerDeploy and copy both of its public properties.
@@ -193,17 +205,17 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(blocked.code, 0, blocked.text);
  assert.match(blocked.text, /Mail is off: this Worker's relay key is no longer live and fixture has a live sender for https:\/\/other\.example/);
  assert.doesNotMatch(blocked.text, /Sign in by email at/);
- f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => name !== 'MAIL_API_KEY');
+ setHeldSecrets(f.provider, f.provider.state.secrets.filter(({ name }) => name !== 'MAIL_API_KEY'));
  assert.equal((await deploy()).code, 0);
  assert.equal(issued(), 2);
  assert.equal(held().MAIL_API_KEY, undefined);
 
  // The person's own mail provider on the Worker is theirs: no sender is asked for.
  door.senders.length = 0;
- f.provider.state.secrets.push({ name: 'SENDGRID_API_KEY', value: 'own' });
+ setHeldSecrets(f.provider, [...f.provider.state.secrets, { name: 'SENDGRID_API_KEY', value: 'own' }]);
  await deploy();
  assert.equal(issued(), 2);
- f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => name !== 'SENDGRID_API_KEY');
+ setHeldSecrets(f.provider, f.provider.state.secrets.filter(({ name }) => name !== 'SENDGRID_API_KEY'));
 
  // Mail off, then on later by hand, the way an agent that asked mail.sender itself does: one secret change of the
  // relay's four settings. A change that would leave MAIL_PROVIDER=none beside a new key is refused and changes nothing.
@@ -248,7 +260,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(held().MAIL_RELAY_URL, undefined);
  // An explicit off survives removal of the sender and key, even on a connected computer.
  assert.equal((await change('off.env', { MAIL_PROVIDER: 'none' }, 'MAIL_PROVIDER')).code, 0);
- f.provider.state.secrets = f.provider.state.secrets.filter(({ name }) => !['MAIL_FROM', 'MAIL_API_KEY'].includes(name));
+ setHeldSecrets(f.provider, f.provider.state.secrets.filter(({ name }) => !['MAIL_FROM', 'MAIL_API_KEY'].includes(name)));
  const stillOff = await deploy();
  assert.equal(stillOff.code, 0, stillOff.text);
  assert.equal(issued(), senders);
@@ -267,7 +279,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(selected.code, 0, selected.text);
  assert.equal(held().MAIL_PROVIDER, 'rer');
  // The switch after the upload fails: the new key is only on the Worker, so the printed way on is revoke, then deploy.
- f.provider.state.secrets = [{ name: 'MAIL_PROVIDER', value: 'none' }];
+ setHeldSecrets(f.provider, [{ name: 'MAIL_PROVIDER', value: 'none' }]);
  f.provider.fail('PUT', /\/secrets$/, { status: 400 });
  const unfinished = await deploy();
  assert.equal(unfinished.code, 4, unfinished.text);
@@ -324,7 +336,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  // The same failure with the relay URL retired earlier: the key alone lands, so the way on removes it before deploying.
  output.length = 0;
  assert.equal(await f.run('--unset-secret', 'MAIL_RELAY_URL'), 0, output.join(''));
- f.provider.state.secrets = [{ name: 'MAIL_PROVIDER', value: 'none' }];
+ setHeldSecrets(f.provider, [{ name: 'MAIL_PROVIDER', value: 'none' }]);
  f.provider.fail('POST', /\/versions/, { status: 400 });
  const keyOnly = await deploy();
  assert.equal(keyOnly.code, 4, keyOnly.text);
@@ -383,7 +395,8 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'pinned built-in deploy'], { cwd: g.root });
  const routed = async version => {
   await writeFile(join(pin, 'package.json'), JSON.stringify({ ...JSON.parse(await readFile(join(legacy, 'package.json'), 'utf8')), version }));
-  g.provider.state.secrets = [];
+  // Without a secret override this Worker's declared mail default is public.
+  setHeldSecrets(g.provider, [], { MAIL_PROVIDER: 'none' });
   const before = issued();
   output.length = 0;
   const code = await g.run();
