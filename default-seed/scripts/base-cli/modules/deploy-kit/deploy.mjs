@@ -8,7 +8,7 @@ import { validateArtifact, publicAssetPaths } from './artifact.mjs';
 import { validateDatabaseMigrations, migrateDatabase } from './migrations.mjs';
 import { reconcileResources, reconcileTriggers, checkCronOwnership } from './resources.mjs';
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
-import { renderConfig, bindingsFor, verifyWorkerBindings } from './render.mjs';
+import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
 import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
@@ -47,6 +47,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (requirePendingUpload && pendingUpload.fingerprint !== fingerprint) throw unconfirmedImportDoor();
   const config = renderConfig(plan,resources,api.accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const bindings = bindingsFor(config,resources,plan);
+  const defaults = publicBindings(secrets);
+  const expected = [...bindings,...defaults];
   const namespaces = await durableNamespaces(api,plan);
   const migration = durableMigration(namespaces,existing);
   const priorFingerprint = existing?.settings.bindings.find(x => x.type === 'plain_text' && x.name === 'RER_DEPLOY_FINGERPRINT')?.text;
@@ -59,7 +61,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (repeatOnly) assert(unchanged && previousReceipt?.fingerprint === fingerprint && previousReceipt?.provider?.versionId === existing?.versionId && previousReceipt?.provider?.etag === existing?.etag, 'repeat-deployment-drift');
   if (unchanged) {
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
-    verifyWorkerBindings(existing,bindings);
+    verifyWorkerBindings(existing,expected);
   }
   // Owner mode already authenticated this pending version against its saved
   // intent. Finish its routing/triggers/receipt instead of publishing it twice.
@@ -70,7 +72,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // both provider endpoints omitted the same restriction. Never upload a guess.
   if (requirePendingUpload && !resumedUpload) throw unconfirmedImportDoor();
   if (resumeOnly && !resumedUpload) throw uncertainMail();
-  if (resumedUpload) verifyWorkerBindings(existing,bindings);
+  if (resumedUpload) verifyWorkerBindings(existing,expected);
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.
   for (const item of plan.d1) {
@@ -98,7 +100,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window:window.begin()}); assert(published,'missing-deployed-worker');
   if (plan.limits?.cpu_ms !== undefined) assert(published.settings.limits?.cpu_ms === plan.limits.cpu_ms, 'worker-cpu-limit-readback-mismatch');
   const verifyDeploymentBindings = worker => {
-    verifyWorkerBindings(worker,bindings);
+    verifyWorkerBindings(worker,expected);
     assert(!omittedPairingBindings(plan.vars,worker.settings.bindings.map(({name}) => name)).length,'stale-pairing-binding-readback');
   };
   verifyDeploymentBindings(published);
@@ -128,8 +130,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const asset = publicAssetPaths(artifact.assets.map(x => x.path))[0];
   onProgress?.('Checking deployment health');
   try {
-    if (unchanged) await verifyHealth({...healthOptions,api,plan,receipt,fetch,asset});
-    else await firstHealth({api,plan,receipt,fetch,healthOptions,readiness:{...readiness,window,freshUpload:!existing},onHealth,asset});
+    if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset});
+    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing},onHealth,asset});
   } catch (error) { throw recordDeployFailure(error,{step:'health',...(error.code ? {code:error.code,output:error.message} : {})}); }
   return receipt;
 }

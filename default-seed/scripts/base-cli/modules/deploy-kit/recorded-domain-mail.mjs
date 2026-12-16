@@ -8,12 +8,16 @@ import { matchesPendingUpload, ownerStateTarget, readOwnerState } from './owner.
 // Reconstruct the last explicit domain answer for a credentials-only retry.
 // The receipt supplies plan inputs, never consent. The uploader compares the
 // resulting plan to current Worker settings again under the deployment lock.
-export async function recordedDomainMail(root, environment, state, declaration, env, {offline = false, automaticMail = false, fetch, signal} = {}) {
+export async function recordedDomainMail(root, environment, state, declaration, env, {offline = false, automaticMail = false, fetch, signal, onPendingUpload} = {}) {
  if (declaration.secrets !== undefined && !Array.isArray(declaration.secrets)) return {declaration};
- if (!offline && (!env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN)) return {declaration};
+ const missingCredentials = !offline && (!env.CLOUDFLARE_ACCOUNT_ID?.trim() || !env.CLOUDFLARE_API_TOKEN?.trim());
+ if (missingCredentials && !onPendingUpload) return {declaration};
  const statePath = resolve(root, state ?? join('.rer', 'deploy', environment + '.json'));
- const target = await ownerStateTarget({ accountId: env.CLOUDFLARE_ACCOUNT_ID }, { project: declaration.project, environment, statePath, offline });
- const { receipt, mailOff, pendingUpload } = await readOwnerState(statePath, target);
+ const target = await ownerStateTarget({ accountId: missingCredentials ? env.CLOUDFLARE_ACCOUNT_ID?.trim() : env.CLOUDFLARE_ACCOUNT_ID }, { project: declaration.project, environment, statePath, offline:offline || missingCredentials });
+ const { receipt, mailOff, pendingUpload, owned } = await readOwnerState(statePath, target);
+ // The first settings read can fail here, before the upload controller runs.
+ if (pendingUpload || owned.publicWorker?.pending) onPendingUpload?.({worker:!!pendingUpload, publicWorker:!!owned.publicWorker?.pending});
+ if (missingCredentials) return {declaration};
  if (mailOff && (!pendingUpload || pendingUpload.domainMail === null) && !mailSetting(declaration, env, 'MAIL_PROVIDER')) {
   const provider = declaration.secrets?.find(item => item.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';
   return { declaration, retainedOff: { [provider]: 'none' }, publicOff: Boolean(pendingUpload || receipt?.config?.vars?.MAIL_PROVIDER === 'none' && !receipt.secrets?.includes('MAIL_PROVIDER')) };

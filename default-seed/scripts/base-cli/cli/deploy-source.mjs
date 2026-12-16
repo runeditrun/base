@@ -1,3 +1,4 @@
+import { reconcileDeployment } from './deploy-outcome.mjs';
 import { rerInvocation } from './shared.mjs';
 import { execFileSync } from 'node:child_process';
 import { refuse } from './errors.mjs';
@@ -25,14 +26,21 @@ const commitHint = 'commit them (git commit -am "Describe the change") or discar
 
 // rer deploy publishes the checkout's last commit: the deploy identity names it.
 // Say so before any build or upload, naming the tracked files that differ.
-export function committedSource(root, options) {
+export function committedSource(root, options, pending) {
+ const stopped = (reason, guidance) => refuse(pending
+  ? `${reason}\nThe recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification.\n${reconcileDeployment}`
+  : `${reason}${guidance}`);
  const again = deployAgain(options);
  const paths = trackedChanges(root);
- if (!paths) throw refuse(`${rerInvocation()} deploy publishes the checkout's last Git commit, and this checkout has none. Commit the source with Git, then run ${again} again. Nothing was uploaded.`);
+ if (!paths) {
+  const reason = `${rerInvocation()} deploy publishes the checkout's last Git commit, and this checkout has none.`;
+  throw stopped(reason, ` Commit the source with Git, then run ${again} again. Nothing was uploaded.`);
+ }
  if (!paths.length) return git(root, 'rev-parse', 'HEAD').trim();
  const shown = paths.slice(0, 20).map(path => `  ${path}`);
  if (paths.length > shown.length) shown.push(`  and ${paths.length - shown.length} more`);
- throw refuse(`Deploy stopped before building: these tracked files have changes that are not committed:\n${shown.join('\n')}\nrer deploy publishes the last commit. To include them, ${commitHint}, then run ${again} again. Nothing was uploaded.`);
+ const reason = `Deploy stopped before building: these tracked files have changes that are not committed:\n${shown.join('\n')}`;
+ throw stopped(reason, `\nrer deploy publishes the last commit. To include them, ${commitHint}, then run ${again} again. Nothing was uploaded.`);
 }
 
 // The dry run builds the working tree, so it says in one line what a real

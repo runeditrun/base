@@ -16,13 +16,22 @@ export const withDeployEnvFilePolicy = action => callerCredentials.run(hasCaller
 
 export class CloudflareEnvFileError extends Error {
   constructor(file, line, key) {
-    super(`${file}:${line} assigns ${key}, which is refused when the caller supplies Cloudflare credentials. Remove CLOUDFLARE_* and CF_* entries from the file and retry.`);
+    const reason = `${file}:${line} assigns ${key}, which is refused when the caller supplies Cloudflare credentials.`;
+    super(`${reason} Remove CLOUDFLARE_* and CF_* entries from the file and retry.`);
+    this.reason = reason;
   }
 }
 
 // A line the file cannot hold, named by file and line. It never carries the line's text: a value may be a credential.
 export class EnvFileSyntaxError extends Error {
   constructor(file, line, problem) { super(`${file}:${line} ${problem}`); }
+}
+
+export class EnvFilePrivacyError extends Error {
+  constructor(file) {
+    super('Deploy env file must be an owned private regular file (0600)');
+    this.path = file;
+  }
 }
 
 /** A deploy's private settings file: an owned 0600 regular file of KEY=VALUE lines
@@ -33,7 +42,7 @@ export async function readDeployEnvFile(root, envFile, localOnlyKeys = []) {
   let encoded;
   try {
     const status = await handle.stat();
-    if (!status.isFile() || status.nlink !== 1 || (status.mode & 0o077) !== 0 || (process.getuid && status.uid !== process.getuid())) throw new Error('Deploy env file must be an owned private regular file (0600)');
+    if (!status.isFile() || status.nlink !== 1 || (status.mode & 0o077) !== 0 || (process.getuid && status.uid !== process.getuid())) throw new EnvFilePrivacyError(envFile);
     encoded = await handle.readFile('utf8');
   } finally { await handle.close(); }
   const settings = {}, lines = {};

@@ -89,7 +89,7 @@ export async function ownerRemove({api: provider, target, statePath, clock, slee
         workerIdentity = deploymentIdentity(live);
       } else remaining.delete(`worker:${target.worker}`);
       if (state.pendingSecret) throw unsettledSecret(state);
-      const save = () => writeOwnerState(statePath, state);
+      const save = (next = state) => writeOwnerState(statePath, next);
       const pageLive = page ? await checkPublicWorker(api, page.name, state, save, {removing:true}) : null;
       const listed = {}, doomed = [];
       for (const kind of KINDS) {

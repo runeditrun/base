@@ -8,18 +8,17 @@ export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
 import { join } from 'node:path';
 import { deployHookError, invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
-import { ownerDeploy } from './deploy.mjs';
+import { ownerDeploy, unverifiedHookFailure } from './deploy.mjs';
 import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
-import { mutationReadinessFailure } from './deploy-readiness.mjs';
 import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { committedSource, uncommittedNotice } from './deploy-source.mjs';
-import { hookOrigin, waitForSource } from './deploy-hook.mjs';
-import { rememberHookState, hookState, ownRecordExists } from './deploy-hook-record.mjs';
+import { hookOrigin, hookVerificationFailure, waitForSource } from './deploy-hook.mjs';
+import { rememberHookState, validatedHookState, hookState, ownRecordExists } from './deploy-hook-record.mjs';
 import { collisionNote } from './deploy-collision.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
@@ -178,7 +177,15 @@ async function deployScoped(context) {
  // A hook that deployed through the kit keeps what its Worker holds: rotate there as a secret change.
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
  if (adapter.deploy.managesHostedOwner) {
-  if (!options.dryRun) return runHook(context);
+  if (!options.dryRun) {
+   try { return await runHook(context); }
+   catch (error) {
+    const message = unverifiedHookFailure(error, store.redact);
+    if (!message) throw error;
+    const { commandFailure } = await shared('failures.mjs');
+    throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
+   }
+  }
   const { env } = await deployEnvironment({ root, options, declaration, setupManifest, adapter, settings, localOnlyKeys, answerInput });
   const ownerInput = await deployOwnerInput({ ...context, declaration, env });
   const result = await runHook({ ...context, input: ownerInput.input });
@@ -208,10 +215,20 @@ async function deployScoped(context) {
  };
  // A hook that deployed through the kit's standard record lets rer issue and
  // retire the setup token; a hook keeping an unnamed record of its own keeps its token.
- let recorded, hookReturned = false;
+ let recorded, verifying = false;
  const inspect = async (origin = deployed?.origin) => {
-  try { return recorded = await command('inspect', [], env, hookReturned ? {} : {propagation:observedReadiness(origin)?.propagation}); }
-  catch (error) { if (error.message !== 'missing-owner-receipt') throw error; }
+  const upload = observedReadiness(origin);
+  const propagation = upload?.propagation;
+  try {
+   // A first link can precede the hook's return and its persisted pointer.
+   // Use this origin's kit record for inspection and sign-in without saving it early.
+   if (!deployed && upload) hookRecord = await validatedHookState(root, upload.state);
+   return recorded = await command('inspect', [], env, {propagation});
+  } catch (error) {
+   if (!propagation && error.message === 'missing-owner-receipt') return;
+   verifying = true;
+   throw error;
+  }
  };
  let observedClaims = [];
  let deployed, claimed, linked = false, linkResult, step = 'custom deploy';
@@ -240,7 +257,6 @@ async function deployScoped(context) {
     for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
     Object.assign(process.env, saved);
    }
-   hookReturned = true;
    await deployProductArguments(root, productDirectory);
    await refuseLocalEnvOutput(root, adapter.devIdentity?.output, { uploaded: !options.dryRun });
    if (options.dryRun) {
@@ -250,26 +266,29 @@ async function deployScoped(context) {
     const plan = deployed?.state ? (await command('local-plan')).plan : deployed?.plan;
     return dryRun({ ...deployed, plan }, ownerInput, { planned: false });
    }
+   verifying = true;
+   step = 'verify recorded deployment';
    await rememberHookState(root, environment, deployed?.state);
    hookRecord = await hookState(root, environment);
-   const origin = hookOrigin(deployed, deployAgain(options));
+   const origin = hookOrigin(deployed);
    const uploaded = observedReadiness(origin);
-   step = 'verify recorded deployment';
-   // A hook may already have claimed the owner and retired its token. Read the
-   // current version independently of the original upload's spent deadline.
    let state = await inspect(origin);
    if ((state?.origin ?? origin) !== origin || claims.some(item => item.origin !== origin)) throw new Error('owner-claim-origin-mismatch');
+   verifying = false;
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
    const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
    if (unsent.length) {
     step = `set ${unsent.join(', ')}, which the deploy hook did not send`;
     await command('secret', unsent.flatMap(name => ['--set', name]));
     store.report(unsentSecretsLine(unsent, path));
+    step = 'verify updated deployment';
     state = await inspect(origin);
    }
    claimed = claims.at(-1)?.outcome;
    step = 'wait for the deployed source';
-   await waitForSource({ origin, sourceSha, signal: context.signal, versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined), again: deployAgain(options) });
+   verifying = true;
+   await waitForSource({ origin, sourceSha, signal: context.signal, propagation:uploaded?.propagation, versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined) });
+   verifying = false;
    step = 'claim owner';
    if (typeof deployed.setupToken === 'string' && deployed.setupToken) addSecret(deployed.setupToken);
    const sentSecrets = (uploaded?.sentSecrets ?? []).filter(binding => uploaded.propagation.matchesToken(binding, env[declaration.secrets.find(item => item.binding === binding)?.environment]));
@@ -290,6 +309,11 @@ async function deployScoped(context) {
   if (error instanceof DeployProductError) throw error;
   const again = deployAgain(options);
   const { commandFailure } = await shared('failures.mjs');
+  if (!options.dryRun) {
+   const redact = value => store.redact(redaction.redact(value));
+   const message = verifying ? hookVerificationFailure(error, step, redact) : unverifiedHookFailure(error, redact);
+   if (message) throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
+  }
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
   const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
@@ -305,8 +329,6 @@ async function deployScoped(context) {
   if (options.dryRun && Number.isInteger(error.childExitCode)) throw commandFailure(redact(`The dry run did not finish; nothing was deployed. ${error.message.split('\n', 1)[0].replace(', signal none.', '.')}\nWhat it printed above names the cause. Fix it and run ${again} again.`));
   const setup = hostedSetupFailure(error, { origin: deployed?.origin ?? recorded?.origin, again });
   if (setup) throw commandFailure(redact(setup));
-  const readiness = mutationReadinessFailure(error, { again, redact });
-  if (readiness) throw commandFailure(readiness);
   const refused = [providerFailure(error,redact), assetFailure(error)].filter(Boolean).join('; '), migration = migrationFailure(error, again);
   const exchange = error.ownerExchange ?? (error.message === 'owner-claim-failed' ? observedClaims.lastExchange ?? observedClaims.at(-1) : undefined);
   const ownerCause = ownerExchangeFailure(exchange);

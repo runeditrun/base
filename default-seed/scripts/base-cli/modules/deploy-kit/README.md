@@ -113,12 +113,12 @@ Ownership lives in a state file, by default `.rer/deploy/<environment>.json` und
 - **Settings-only changes.** Deploy and sign-in can record a fully serving successor to the recorded version under the same account and Worker name. They compare its runtime settings and every visible binding with the exact historical version in the receipt, require the recorded fingerprint binding, and verify the script ETag or compare the versioned entry point and module bytes. The deployment record is updated atomically and reports `settings-only change adopted`. A replacement, changed binding, or unverifiable history is refused. Use the checkout that deployed the live Worker or deploy to a new environment if ownership cannot be verified. Cloudflare reports opaque secrets by binding identity. Configure limits in the seed's Wrangler config for subsequent deploys. [Cloudflare version API](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/versions/methods/get/)
 - **Lost upgrade response.** An interrupted upload can resume when its saved upload intent authenticates the live version by the pending fingerprint binding and annotation, or by its saved provider identity. Otherwise deployment refuses the mismatch. A [Cloudflare rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) creates a new deployment, so it does not restore the recorded identity.
 - **Settling listings.** Right after a create or delete, an account listing can briefly disagree with its own page counts (`provider-partial-list`: on 13 October 2026 D1's `total_count` lagged its rows by about 7 seconds after a create). Owner-mode deploy, health, removal, secret changes and sign-in discard such a snapshot and list again from the start for up to 120 seconds with a short backoff; a partial listing is never accepted. The same applies to the GET reads of a Worker's deployments and versions that settle a pending secret change.
-- **One run at a time.** A deploy takes an exclusive lock file, `<state file>.lock`, for the whole run and removes it at the end, even after a failure. A concurrent run on the same state file is refused as `owner-state-locked` before any provider request. Locks record PID and process start identity. A new run automatically takes over a dead writer's lock using the same exclusive takeover guard as local operations; a live writer remains protected. Legacy PID-only deploy locks are also recovered when that PID is gone. After a grant expiry stop, repeat the same `rer deploy` under a fresh grant with the same checkout, account and environment; retained resource identities, migrations, owner claim and secret retirement continue from their saved state.
+- **One run at a time.** A deploy takes an exclusive lock file, `<state file>.lock`, for the whole run and removes it at the end, even after a failure. A concurrent run on the same state file is refused as `owner-state-locked` before any provider request. Locks record PID and process start identity. A new run automatically takes over a dead writer's lock using the same exclusive takeover guard as local operations; a live writer remains protected. Legacy PID-only deploy locks are also recovered when that PID is gone. After grant expiry, keep the deployment record. Reconcile any possible writes using the read-only checks below. Only once the outcome is known and another deploy is needed, use a fresh grant with the same checkout, account and environment.
 
 The CLI prints JSON: refusal codes and resource names only, never inputs, tokens or provider bodies.
 A refused provider call also carries `providerRefusal` on the thrown error: the call (`PUT /workers/scripts/<name>`) and Cloudflare's own codes and messages, with the account id and token removed and each message cut to 300 characters. `rer deploy` names it when a custom deploy hook fails on one.
 
-A transport failure carries `providerTransport`: the operation, sanitized endpoint, attempt count, whether an HTTP status was received and a structural network reason. Both standard and custom-hook `rer deploy` failures name the call and retain the same-input recovery command. Endpoint details omit URL credentials, queries, account ids and R2 object keys; signed D1 import destinations are withheld.
+A transport failure carries `providerTransport`: the operation, sanitized endpoint, attempt count, whether an HTTP status was received and a structural network reason. Both standard and custom-hook `rer deploy` failures name the call. If a Worker upload or schedule change may have taken effect, preserve the record and reconcile it with read-only checks before changing anything. This includes an interrupted companion upload, even when saving its identity failed. Final inspection checks the intended bindings and deployment identity within the existing activation deadline. Endpoint details omit URL credentials, queries, account ids and R2 object keys; signed D1 import destinations are withheld.
 
 Run site failures retain the same error diagnostic in human output and in
 `siteDeploy` on both JSON failure events. `providerRequest` gives the failed
@@ -130,8 +130,8 @@ when reading its body or preparing an existing safe replay reaches the deadline.
 The provider limit is 30 seconds per call plus the body's bytes at the slowest
 uplink (`RER_UPLOAD_MIN_KBPS`, 40 kB/s by default), shared across its existing
 replays and body reads; the remaining site readiness window can shorten it. The
-Worker deploy's 90-second readiness window starts after the upload returns, so a
-slow upload does not spend it.
+Worker deploy's 90-second readiness window starts after route and trigger
+activation. Upload and initial version readback have separate bounds.
 Asset upload buckets each get a separate call and name their batch position.
 
 ### rer deploy: inputs, the hosted owner, secret changes and removal
@@ -399,23 +399,42 @@ and [queue consumer](https://developers.cloudflare.com/api/resources/queues/subr
 
 ## First health readiness and evidence
 
-After an upload that changed the Worker, `deploy` gives `/health` a total
-90-second readiness budget (`readiness.totalMs`, never above 90000). Retries wait
-1 second, doubling to a 10-second cap, and never less than the 2-second poll of
-the standalone window: 2, 2, 4, 8, 10, 10 ... seconds. Only transport failures,
+After a changed upload, the activated Worker has one 90-second readiness
+budget (`readiness.totalMs`, never above 90000). Provider checks, `/health`,
+the built asset and final verification share it. Retries wait 2, 2, 4, 8, then
+10 seconds. Near the deadline rer can insert an earlier poll to leave time
+for the response and five seconds for readback. If propagation continues,
+the original late poll remains eligible. Polls stay at least two seconds
+apart and all checks must finish inside the original window. Only transport failures,
 404 and 5xx (including Cloudflare 52x) retry, and so does a healthy answer that
 names another Worker version (the edge still serving the previous version just
 after the upload). A redirect, any other status, a malformed or unhealthy body
 and a wrong identity from the uploaded version itself fail at once. The one
 built file then requested must answer 200. After an upload, only asset 404
 propagation receives repeated polling within the smaller of 60 seconds and the
-remaining readiness window; asset 5xx and transport failures receive at most one
-replay. A historical, unverified 13 October 2026 observation attributed missing
+time remaining in the activation window. Asset 5xx and transport failures receive
+at most one replay. A historical, unverified 13 October 2026 observation attributed missing
 hashed files to an edge still serving the previous build; no independent receipt
 is retained here.
 Each request is capped by both the 30-second request limit and the remaining
-budget, and no request starts at the deadline. An unchanged repeat uses the
-existing library window and does not record first-upload readiness attempts.
+budget, and no request starts at the deadline. A matching health answer still
+requires the final settings, bindings, sole serving deployment, version, etag
+and any service grants to match. The serving version must confirm the public
+variables, including source and fingerprint. Final inspection compares secret
+names and types across settings, version and the secret list against the
+build's resolved inputs. It cannot confirm secret values. An incomplete check fails even if activation
+was recorded. Preserve the record and reconcile it read-only before changes.
+If saving an owner receipt fails, the pending upload and any earlier receipt
+remain on disk. An ordinary deploy can also repair missing schedules without
+a Worker upload. If verification fails after either write, compare the full
+live schedule set with the declaration, then check Worker settings, bindings,
+deployment identity and health in the same account and environment. A lost
+response leaves the write uncertain unless readback confirms it. A successful
+read showing different schedules is a mismatch. Keep the record and avoid
+redeploying, removing or rolling back while verification is incomplete.
+An unreadable deployment record leaves any earlier upload unknown. The CLI
+keeps the input refusal and gives the same read-only checks in that case.
+An unchanged repeat uses the existing library window and does not record first-upload readiness attempts.
 The standalone CLI `health` command sends a single request; only an answer from
 another Worker version (an edge still converging after a secret change) is asked
 again, within 30 seconds. Immediate post-upload readback waits, within the same upload
@@ -429,18 +448,17 @@ permission to a redeploy. Library `verifyHealth`
 retains the existing window, retrying only 404, 503 and network failures for
 30 seconds by default.
 
-Custom-hook `rer deploy` finalization gets a separate 90-second `/health` wait
-after the hook returns, using the current recorded Worker version when available.
-The hook can already have claimed the owner and retired its token, which creates
-another version and can exhaust the original upload window. A historical,
-unverified report says first hosted Slate and Pencil deploys on 15 October 2026
-failed this final gate even though health named the right commit seconds later;
-no independent receipt is retained here. Reusing the existing 90-second propagation
-budget gives this final observation the same bounded allowance, without spending
-it on the hook's earlier work. Transport failures and healthy identity mismatches wait;
-permanent HTTP or malformed responses still fail. The deadline includes request
-time and backoff; each request is capped at 30 seconds. Failure names the last
-observed answer and the exact same-environment rerun.
+A custom hook that uses the kit keeps the same verification context after
+returning. Inspection and the final `/health` check of that upload share the
+remaining activation budget. A settled secret change, including retirement
+of the setup token, can create a new version. The kit tracks that successor
+after verifying it and still requires the original build fingerprint.
+Finalization of a successor or a native hook without an active upload window
+has a separate bounded wait of 90 seconds on workers.dev and three minutes
+on custom domains. The wait includes requests and backoff, with each request
+capped at 30 seconds. Another version may take time to propagate. Contradictory
+identity from the kit's expected version, permanent HTTP errors and malformed
+responses fail. An incomplete hook verification gives read-only checks.
 
 The returned receipt carries `health: {ok, versionId, attempts}`. Each attempt is
 `{offsetMs, status, cfRay, contentType, errorClass}`: `status` is null for

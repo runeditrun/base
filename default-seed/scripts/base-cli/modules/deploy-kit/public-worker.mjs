@@ -1,5 +1,6 @@
+import { recordDeployFailure } from './diagnostics.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
-import { bindingsFor, deployedCompatibilityFlags, verifyWorkerBindings } from './render.mjs';
+import { bindingsFor, deployedCompatibilityFlags, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { deleteWorker, stillShown } from './teardown.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
 import { activeWorker, secretBindings, uploadWorker, workerOrigin } from './worker.mjs';
@@ -64,9 +65,8 @@ export async function checkPublicWorker(api, name, state, save, {removing = fals
   if (!recorded) throw refuse('resource-name-collision', 'worker', name);
   if (same(live, recorded.provider)) return live;
   if (recorded.pending && live.version?.annotations?.['workers/message'] === recorded.pending) {
-    Object.assign(recorded, {status:'created', provider:identity(live)});
-    delete recorded.pending;
-    await save();
+    const {pending, ...prior} = recorded;
+    await saveIdentity(state, save, {...prior, status:'created', provider:identity(live)});
     return live;
   }
   throw Object.assign(refuse('owned-resource-replaced', 'worker', name), {observed:{versionId:live.versionId, expected:recorded.provider?.versionId}});
@@ -86,10 +86,20 @@ async function sent(state, save, name, message, put) {
     throw error;
   }
 }
+
+// Keep the durable intent authoritative until the identity has been renamed into place.
+async function saveIdentity(state, save, publicWorker) {
+  try { await save({...state, owned:{...state.owned, publicWorker}}); }
+  catch (error) {
+    error.unverifiedPublicWorker = true;
+    throw recordDeployFailure(error,{step:'save public Worker receipt'});
+  }
+  state.owned.publicWorker = publicWorker;
+}
+
 async function confirmed(api, state, save, name, upload, previous, fingerprint, window) {
   const live = await uploadedWorker({api, worker:name, upload, previous, fingerprint, window:window.begin()});
-  state.owned.publicWorker = {name, status:'created', provider:identity(live), fingerprint};
-  await save();
+  await saveIdentity(state, save, {name, status:'created', provider:identity(live), fingerprint});
   return live;
 }
 
@@ -116,15 +126,16 @@ export async function deployPublicWorker({api, plan, artifact, receipt, env, sta
   const bindings = bindingsFor(receipt.config, receipt.resources, page)
     .map(binding => binding.type === 'durable_object_namespace' ? {...binding, script_name:plan.worker} : binding);
   const secrets = await secretBindings(api, name, page, env, true);
+  const expected = [...bindings, ...publicBindings(secrets)];
   const recorded = state.owned.publicWorker;
   if (recorded.fingerprint === receipt.fingerprint && same(live, recorded.provider) && !secrets.missing.length) {
-    verifyWorkerBindings(live, bindings);
+    verifyWorkerBindings(live, expected);
     return {worker:name, origin:await workerOrigin(api, name, {window:window.begin()}), provider:identity(live), changed:false};
   }
   onProgress?.(`Publishing the public Worker ${name}`);
   const upload = await sent(state, save, name, `rer-deploy:${receipt.fingerprint}`, () => uploadWorker(api, {plan:page, artifact, bindings, secrets, fingerprint:receipt.fingerprint}));
   const published = await confirmed(api, state, save, name, upload, live, receipt.fingerprint, window);
-  verifyWorkerBindings(published, bindings);
+  verifyWorkerBindings(published, expected);
   const origin = await workerOrigin(api, name, {enable:true, window:window.begin()});
   return {worker:name, origin, provider:identity(published), changed:true};
 }

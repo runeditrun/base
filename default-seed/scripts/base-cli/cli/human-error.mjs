@@ -1,11 +1,11 @@
 import { rerInvocation } from './shared.mjs';
 // Presentation only: the structured error and its captured step stay intact.
 
-export function humanError(error, { retry } = {}) {
+export function humanError(error, { retry, suggestRetry = true } = {}) {
  if (error.humanMessage) return error.humanMessage;
  const text = String(error?.message ?? error);
  const download = /https?:\/\/[^\s"'<>]+/.exec(text)?.[0];
- if (download && /ECONNREFUSED/.test(text)) {
+ if (suggestRetry && /ECONNREFUSED/.test(text)) {
   let url; try { url = new URL(download); } catch {}
   const archive = url && /\/([^/]+)-(\d[^/]*)\.tgz/.exec(url.pathname);
   if (url && archive) return `Could not download a dependency (${archive[1]} ${archive[2]}) because the package registry at ${url.host} refused the connection. Check your network or registry setting, then run: ${retry ?? `${rerInvocation()} install`}.`;
@@ -16,6 +16,7 @@ export function humanError(error, { retry } = {}) {
    .map(line => line.replace(/^(\s*)[A-Za-z]*Error:\s*/, '$1'));
   const message = lines.shift()?.trim() || 'The command failed.';
   const detail = lines.join('\n').trimEnd();
+  if (!suggestRetry && !detail.trim()) return message;
   return `${message}\n${detail.trim() ? detail : `Run ${retry ?? 'the same command'} with --json for details.`}`;
  }
  return text;

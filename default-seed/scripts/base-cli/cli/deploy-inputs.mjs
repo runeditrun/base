@@ -2,7 +2,7 @@ import { rerInvocation, shared } from './shared.mjs';
 import { randomBytes } from 'node:crypto';
 import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
-import { CloudflareEnvFileError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
+import { CloudflareEnvFileError, EnvFilePrivacyError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { importDoor, savedPairing, withSavedImportDoor } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { localSettingKeys } from './settings.mjs';
@@ -17,9 +17,19 @@ async function readFileSettings(root, options, localOnlyKeys) {
  if (!options.envFile) return {};
  try { return await readDeployEnvFiles(root, options.envFiles ?? [options.envFile], localOnlyKeys); }
  catch (error) {
-  if (error instanceof CloudflareEnvFileError) throw refuse(error.message);
-  if (error instanceof EnvFileSyntaxError) throw invalid(`The --env-file did not parse: ${error.message}. Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`);
-  if (error.code === 'ENOENT') throw invalid(`The --env-file ${JSON.stringify(relative(root, error.path ?? options.envFile) || options.envFile)} could not be used: no such file at ${JSON.stringify(resolve(root, error.path ?? options.envFile))}.`);
+  if (error instanceof CloudflareEnvFileError) throw Object.assign(refuse(error.message), {pendingReason:error.reason});
+  if (error instanceof EnvFileSyntaxError) {
+   const reason = `The --env-file did not parse: ${error.message}.`;
+   throw Object.assign(invalid(`${reason} Fix that line, then run ${deployAgain(options)} again. Nothing was built or uploaded.`), {pendingReason:reason});
+  }
+  if (error instanceof EnvFilePrivacyError || /^E[A-Z0-9_]+$/.test(error.code)) {
+   const path = resolve(root, error.path ?? options.envFile);
+   const issue = error instanceof EnvFilePrivacyError ? error.message
+    : error.code === 'ENOENT' ? `no such file at ${JSON.stringify(path)}`
+    : `could not read the file (${error.code})`;
+   const reason = `The --env-file ${JSON.stringify(relative(root, path) || path)} could not be used: ${issue}.`;
+   throw Object.assign(invalid(reason), {pendingReason:reason});
+  }
   throw invalid(`The --env-file ${options.envFile} could not be used: ${error.message}.`);
  }
 }
@@ -156,7 +166,11 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  }
  Object.assign(process.env, env);
  try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved, declared)); }
- catch (error) { if (typeof error?.message === 'string') error.message = redaction.redact(error.message); throw error; }
+ catch (error) {
+  if (typeof error?.message === 'string') error.message = redaction.redact(error.message);
+  if (typeof error?.pendingReason === 'string') error.pendingReason = redaction.redact(error.pendingReason);
+  throw error;
+ }
 }
 
 export function deployAgain(options, command = 'deploy') {

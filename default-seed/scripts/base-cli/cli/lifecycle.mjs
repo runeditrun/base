@@ -1,3 +1,4 @@
+import { interruptedCommand } from './deploy-outcome.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
@@ -40,6 +41,9 @@ export async function runCommand(project, options, out) {
    const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
    const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
    return runLifecycle(project, options, out, redaction, brand, callerEnv);
+  }).catch(async error => {
+   const { pendingPreflightFailure } = await import('./deploy-pending.mjs');
+   throw await pendingPreflightFailure(project, options, error);
   });
  }
  return runLifecycle(project, options, out);
@@ -52,7 +56,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
  if (project.profile === 'first-party' && options.verb === 'dev' && !options.demo && !options.stop) await (await import('./seed-defaults.mjs')).refuseDemoSetting(project.root);
  if(project.profile==='first-party'&&['dev','preview'].includes(options.verb))return (await import('./managed-server.mjs')).managedServer(project,options,out);
  const cancellation = new AbortController(), signal = cancellation.signal;
- let termination, operation, store, temporary, proxy, answerInput, migrationFailure, selected, untouched, failed = false, installingFrozen = false;
+ let termination, interruptedDeploy, operation, store, temporary, proxy, answerInput, migrationFailure, selected, untouched, failed = false, installingFrozen = false;
  // Nested public commands stream into their caller's capture and keep their
  // own log separate, including the browser install/setup/preview journey.
  const capture = ['.seed', 'installer', ...(process.env.RER_LOCAL_OPERATION || process.env.RER_ONBOARDING_PROCESS_OWNER ? [`commands-${process.pid}`] : [])];
@@ -248,6 +252,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   discardSetupWrites(project.root, untouched);
   const failure=migrationFailure ? setupMigrationFailure(project.root, options, store.redact, migrationFailure) : await lifecycleError(error,store,project.root);
   if (answerInput) failure.message = store.redact(failure.message);
+  if (termination && options.verb === 'deploy' && (await approvedFailureFor(error, project.root))?.interruptedDeploy) interruptedDeploy = failure.message;
   if (attempt) {
    const failedStage = attempt.stage === 'app' ? ((await approvedFailureFor(error, project.root))?.setupStage ?? await adapterStage(store?.state?.step)) : attempt.stage;
    throw await retainSetupFailure(failure, { stage: failedStage, store, root: project.root, capture, logName: attempt.logName, argv: options.argv ?? process.argv.slice(2) });
@@ -261,11 +266,14 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   for (const close of [() => store?.closeCommands(), () => proxy?.close(), () => selected?.release?.(), () => operation?.release()]) {
    try { await close(); } catch (error) { unclosed.push(store?.redact?.(String(error?.message)) ?? 'unknown cause'); }
   }
-  if (unclosed.length && !failed) out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The ${options.verb} itself finished.\n`);
+  if (unclosed.length && !failed && !termination) out.progress(`Local cleanup could not confirm that every helper process stopped (${unclosed.join('; ')}). The ${options.verb} itself finished.\n`);
   // A failed independent command's diagnostic points here for its full output.
   if (temporary && !failed) await rm(temporary, { recursive: true, force: true });
   for (const [name, handler] of handlers) process.removeListener(name, handler);
-  if (termination) throw new RerError('cancelled', `Stopped by ${termination} after owned children were stopped.`, termination === 'SIGINT' ? 130 : 143);
+  if (termination) {
+   const stopped = unclosed.length ? `Stopped by ${termination}. Local cleanup could not confirm that all owned children stopped.` : `Stopped by ${termination} after owned children were stopped.`;
+   throw new RerError('cancelled', interruptedDeploy ? stopped + '\n' + interruptedDeploy : interruptedCommand(options, stopped), termination === 'SIGINT' ? 130 : 143);
+  }
  }
 }
 
