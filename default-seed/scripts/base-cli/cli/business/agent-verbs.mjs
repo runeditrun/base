@@ -81,7 +81,10 @@ export async function agentCommand(argv) {
  try {
   const connection = await paired();
   state = connection.state;
-  const session = await mcpClient(connection.api, state);
+  // A sealed launcher's pairing folder is a control checked across manager updates.
+  // An ordinary tool call must not change it just to renew a short-lived bearer.
+  const sessionOnly = first === 'call' && Boolean(process.env.RER_BUSINESS_CREDENTIAL_DIR);
+  const session = await mcpClient(connection.api, state, { sessionOnly });
   if (row.name === 'tools') await listTools(session, parsed.control.json);
   else await work(row, parsed, session, out);
   return 0;

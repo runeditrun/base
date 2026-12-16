@@ -24,24 +24,29 @@ async function readCachedToken(path) {
  } finally { await file.close(); }
 }
 
-export function mcpTokenCache(api, state, taskId) {
+export function mcpTokenCache(api, state, taskId, sessionOnly) {
  // Including the device credential also fences key rotation and legacy pairings.
  const key = createHash('sha256').update(JSON.stringify([api.origin, state.businessId, state.executorId, api.credential, taskId ?? null])).digest('hex');
  const name = 'mcp-token-' + key + '.json', path = join(stateDirectory(), name);
- let loading;
+ let loading, memory;
  return {
   get(signal) {
    signal?.throwIfAborted();
    loading ??= (async () => {
-    const cached = await readCachedToken(path);
+    const cached = sessionOnly ? memory : await readCachedToken(path);
     if (Date.parse(cached?.expires_at) - Date.now() > refreshBefore) return cached.access_token;
     const { access_token, expires_at } = await api.mintToken('mcp', { taskId, signal });
-    await saveJson(name, { access_token, expires_at });
+    if (sessionOnly) memory = { access_token, expires_at };
+    else await saveJson(name, { access_token, expires_at });
     return access_token;
    })().finally(() => { loading = undefined; });
    return loading;
   },
   async drop(refused) {
+   if (sessionOnly) {
+    if (memory?.access_token === refused) memory = undefined;
+    return;
+   }
    // Another invocation may already have replaced the refused bearer.
    if ((await readCachedToken(path))?.access_token === refused) await unlink(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
   },

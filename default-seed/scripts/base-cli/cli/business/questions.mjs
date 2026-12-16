@@ -15,8 +15,8 @@ export const classifications = ['uses', 'sells', 'both', 'product-dependency'];
 /** One MCP session on the Business server. The returned function calls a tool and returns its structuredContent (it throws when
  * the tool refuses); `.call` returns the raw tool result, `.exchange` the raw JSON-RPC response for any method, `.initialized` the
  * server's initialize result. The pairing's cached bearer is refreshed 60 seconds before expiry, and once on a 401. */
-export async function mcpClient(api, state, { taskId, signal } = {}) {
- const cache = mcpTokenCache(api, state, taskId);
+export async function mcpClient(api, state, { taskId, signal, sessionOnly = false } = {}) {
+ const cache = mcpTokenCache(api, state, taskId, sessionOnly);
  let sequence = 0;
  async function post(body, retryUnauthorized) {
   const send = async token => {
