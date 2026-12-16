@@ -12,7 +12,7 @@ export function authority(evidence, retained, lifetime = () => 10000) {
     evidence, holdKey:hold.publicKey, activationKey:activate.publicKey,
     attest(challenge) {
       const statement = {challenge, expires:challenge.issued+lifetime(challenge), held:true, snapshotVerified:true, excluded:true,
-        oldWritersFenced:true, nonServingUpload:true, settled:true, recovery:retained()};
+        oldWritersFenced:true, nonServingUpload:true, settled:challenge.step !== 'poll-migration', recovery:retained()};
       return {...statement, signature:signature(hold,statement)};
     },
     authorize:approval => signature(activate,approval),

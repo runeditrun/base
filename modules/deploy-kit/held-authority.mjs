@@ -30,7 +30,7 @@ export function heldAuthority(maintenance, identity, activate, signal) {
       verify(null, Buffer.from(stable(body)), key, Buffer.from(signature,'base64url'));
     const {expires, signature} = proof ?? {};
     const statement = {challenge, expires, held:true, snapshotVerified:true, excluded:true,
-      oldWritersFenced:true, nonServingUpload:true, settled:true, recovery};
+      oldWritersFenced:true, nonServingUpload:true, settled:step !== 'poll-migration', recovery};
     assert(Number.isSafeInteger(expires) && expires <= challenge.issued + 30000 &&
       stable(proof) === stable({...statement,signature}) && valid(holdKey, statement, signature), 'unverified-deployment-hold');
     const fresh = () => {
@@ -44,6 +44,7 @@ export function heldAuthority(maintenance, identity, activate, signal) {
       assert(valid(activationKey, approval, await authorize(structuredClone(approval), signal)), 'unauthorized-held-activation');
       fresh();
     }
+    return fresh;
   }
   return {operation, installation, binding, schemas, check, evidence:{operation, installation, snapshot, fence, recovery, schemas}};
 }

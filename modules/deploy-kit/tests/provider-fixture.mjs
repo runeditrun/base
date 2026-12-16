@@ -45,7 +45,7 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
     if (url.hostname.endsWith('.workers.dev')) {
       if (init.headers?.Authorization) throw Error('health received token');
       if (state.healthOverride) return state.healthOverride();
-      const vars = Object.fromEntries(state.settings.bindings.filter(x => x.type === 'plain_text').map(x => [x.name,x.text]));
+      const vars = Object.fromEntries(state.version.resources.bindings.filter(x => x.type === 'plain_text').map(x => [x.name,x.text]));
       return Response.json({ok:true,deployment:{sourceSha:vars.RER_DEPLOY_SOURCE,fingerprint:vars.RER_DEPLOY_FINGERPRINT,versionId:state.version.id}});
     }
     if (url.origin !== 'https://api.cloudflare.com' || !url.pathname.startsWith(`/client/v4/accounts/${accountId}/`)) throw Error('wrong provider destination');
@@ -194,9 +194,13 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
       state.secrets = bindings.filter(row => row.type === 'secret_text').map(row => ({name:row.name,value:values.get(row.name)}));
       const files = await Promise.all([...body].filter(([path]) => path !== 'metadata').map(async ([path,file]) => ({path,type:file.type,bytes:Buffer.from(await file.arrayBuffer())})));
       const id = randomUUID();
-      const version = {id,annotations:meta.annotations,resources:{bindings,script:{etag:hash(files.map(({path,bytes}) => ({path,sha256:hash(bytes)}))),handlers:structuredClone(current.resources.script.handlers)},script_runtime:{compatibility_date:meta.compatibility_date,compatibility_flags:meta.compatibility_flags}}};
+      const runtime = {compatibility_date:meta.compatibility_date,compatibility_flags:meta.compatibility_flags};
+      if (meta.limits !== undefined) runtime.limits = meta.limits;
+      const version = {id,annotations:meta.annotations,resources:{bindings,script:{etag:hash(files.map(({path,bytes}) => ({path,sha256:hash(bytes)}))),handlers:structuredClone(state.uploadHandlers)},script_runtime:runtime}};
       state.content.set(id,{entry:meta.main_module,files});
-      state.versions = [version,...state.versions]; state.settings.bindings = structuredClone(bindings);
+      state.versions = [version,...state.versions];
+      delete state.settings.limits;
+      Object.assign(state.settings,structuredClone(runtime),{bindings:structuredClone(bindings)});
       write(method,path,{bindings:bindings.map(x => ({name:x.name,type:x.type}))}); return ok(version);
     }
     if (suffix === '/deployments' && method === 'POST') {
@@ -212,7 +216,10 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
     if (suffix.startsWith('/secrets/') && method === 'DELETE') { const before = state.secrets.length; state.secrets = state.secrets.filter(x => x.name !== suffix.slice('/secrets/'.length)); if (before === state.secrets.length) return missing(); write(method,path); secretVersion(); return ok(null); }
     if (suffix === '/secrets') return ok(state.secrets.map(x => ({name:x.name,type:'secret_text'})));
     if (suffix === '/schedules') { if (method === 'GET') return ok({schedules:state.schedules});state.schedules=body;write(method,path,body);return ok({schedules:body}); }
-    if (suffix === '/subdomain') { if (method === 'GET') return ok({enabled:state.subdomain}); state.subdomain=body.enabled;write(method,path,body);return ok(body); }
+    if (suffix === '/subdomain') {
+      if (method === 'GET') return ok({enabled:state.subdomain,previews_enabled:state.previews});
+      state.subdomain=body.enabled;state.previews=body.previews_enabled;write(method,path,body);return ok(body);
+    }
     if (suffix === '' && method === 'DELETE') {
       if (!state.settings) return missing();
       state.settings = null; state.version = null; state.versions = []; state.deployments = []; state.secrets = []; state.schedules = [];

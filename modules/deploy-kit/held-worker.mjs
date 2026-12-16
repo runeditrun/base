@@ -8,6 +8,15 @@ import { ownerTarget, sameDeployment, uploadMessage } from './owner.mjs';
 import { pairedBindings } from './pairing-inputs.mjs';
 import { heldFirstClaim } from './first-owner-claim.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
+import { receiptDoor, verifyImportDoor } from './import-door-receipt.mjs';
+import { planResolvedDoor, retainImportDoor } from './import-door-setting.mjs';
+
+function checkRuntime(runtime, config) {
+  assert(runtime?.compatibility_date === config.compatibility_date &&
+    Array.isArray(runtime.compatibility_flags) && hash(runtime.compatibility_flags) === hash(config.compatibility_flags) &&
+    hash(runtime.limits ?? null) === hash(config.limits ?? null) &&
+    runtime.placement === undefined && runtime.usage_model === undefined, 'held-runtime-mismatch');
+}
 
 function exactBindings(rows, wanted) {
   verifyBindings(rows, wanted);
@@ -34,7 +43,11 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
     !state.owned.publicWorker && !plan.publicWorker && !plan.services && !plan.send_email && !plan.kv?.length &&
     !plan.queues.length && !plan.r2.length && plan.d1.length === 1 && !plan.d1[0].readReplication &&
     plan.workersDev !== false && resources.d1.length === 1 && prior.config && prior.origin === origin &&
-    prior.accountId === accountId && prior.worker === worker && prior.health?.ok === true, 'unsupported-held-installation');
+    prior.accountId === accountId && prior.worker === worker && prior.configSha256 === hash(prior.config) &&
+    prior.config.vars.RER_DEPLOY_FINGERPRINT === prior.fingerprint &&
+    prior.config.vars.RER_DEPLOY_SOURCE === prior.source.sha, 'unsupported-held-installation');
+  assert(prior.health?.ok === true && uuid(prior.provider?.versionId) &&
+    prior.health.versionId === prior.provider.versionId, 'held-health-mismatch');
   const path = '/workers/scripts/' + worker;
   const vars = prior.config.vars;
   const paired = pairedBindings.some(name => Object.hasOwn(vars,name)) || state.installerKey || vars.RER_AGENT_INSTALLER_KEYS;
@@ -43,12 +56,21 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
       vars.RER_AGENT_INSTALLER_KEYS && vars.RER_OWNER_CLAIM_INSTALLATION_ID, 'held-installer-required');
     plan.vars = {...plan.vars, RER_AGENT_INSTALLER_KEYS:vars.RER_AGENT_INSTALLER_KEYS};
   }
-  const secrets = await secretBindings(api,worker,plan,{},true);
+  // Use the ordinary resolved plan and the original declarations for the
+  // fingerprint. A saved default cannot override an installed off switch.
+  const declared = plan.secrets;
+  const live = await activeWorker(api,worker);
+  assert(live, 'held-deployment-changed');
+  verifyImportDoor(live,receiptDoor(prior,live) ?? 'absent');
+  const door = await retainImportDoor(api,plan,live,undefined,prior);
+  const resolved = planResolvedDoor(door.plan,await secretBindings(api,worker,door.plan,{},true));
+  plan = resolved.plan;
+  const {secrets} = resolved;
   assert(!secrets.missing.length && secrets.bindings.every(row => row.type === 'inherit') &&
     secrets.names.length === secrets.bindings.length && !secrets.names.some(name => pairedBindings.includes(name)),
   'held-secret-change');
   const opaque = [...secrets.names].sort().map(name => ({name,type:'secret_text'}));
-  const fingerprint = deploymentFingerprint(plan,resources,accountId,artifact);
+  const fingerprint = deploymentFingerprint(plan,resources,accountId,artifact,declared);
   const config = renderConfig(plan,resources,accountId,artifact.source,fingerprint,artifact.main,artifact.assets.length > 0);
   const fixed = value => {
     const vars = {...value.vars};
@@ -59,6 +81,7 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
   const bindings = bindingsFor(config,resources,plan);
   const old = [...bindingsFor(prior.config,resources,plan),...opaque], next = [...bindings,...opaque];
   const unchanged = prior.fingerprint === fingerprint;
+  if (unchanged) assert(hash(config) === prior.configSha256, 'held-settings-change');
   async function inspect({candidate,active,route,crons}) {
     const resolved = await ownerTarget(api,target);
     assert(resolved.worker === worker && resolved.origin === origin, 'held-target-mismatch');
@@ -66,6 +89,11 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
       hash(await durableNamespaces(api,plan,{requireAll:true})) === hash(prior.durableObjects), 'held-resources-changed');
     const live = await activeWorker(api,worker);
     assert(live && sameDeployment(live,active ?? prior.provider), 'held-deployment-changed');
+    // Script settings follow the newest upload. Only the allocation names
+    // the serving version, which can still be the incumbent throughout SQL.
+    checkRuntime(live.version.resources.script_runtime,active ? config : prior.config);
+    checkRuntime(live.settings,candidate ? config : prior.config);
+    verifyScheduledHandler(live,plan);
     exactBindings(live.version.resources.bindings,active ? next : old);
     exactBindings(live.settings.bindings,candidate ? next : old);
     exactBindings(await api.request(path+'/secrets'),opaque);
@@ -76,22 +104,24 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
       const ring = await provisionInstallerKey({target,plan,live,state,statePath,signal});
       assert(ring === vars.RER_AGENT_INSTALLER_KEYS, 'held-installer-changed');
     }
-    if (candidate) {
-      assert(uuid(candidate.versionId) && (unchanged ? candidate.versionId === prior.provider.versionId :
-        candidate.versionId !== prior.provider.versionId), 'held-version-mismatch');
+    if (unchanged) {
+      // Rotation can change the annotation of the exact healthy deployment.
+      // Authenticate its bytes even before creating the maintenance journal.
+      assert(!candidate || candidate.versionId === live.versionId && candidate.etag === live.etag, 'held-version-mismatch');
+      await checkModules(api,worker,live.versionId,artifact);
+    } else if (candidate) {
+      assert(uuid(candidate.versionId) && candidate.versionId !== prior.provider.versionId, 'held-version-mismatch');
       const version = await api.request(path+'/versions/'+candidate.versionId);
       const {script,script_runtime:runtime} = version.resources;
       assert(version.id === candidate.versionId && script.etag === candidate.etag &&
-        version.annotations?.['workers/message'] === uploadMessage(fingerprint) &&
-        runtime.compatibility_date === config.compatibility_date &&
-        hash(runtime.compatibility_flags) === hash(config.compatibility_flags) &&
-        hash(runtime.limits ?? null) === hash(config.limits ?? null), 'held-version-mismatch');
+        version.annotations?.['workers/message'] === uploadMessage(fingerprint), 'held-version-mismatch');
+      checkRuntime(runtime,config);
       exactBindings(version.resources.bindings,next);
       verifyScheduledHandler({version},plan);
       await checkModules(api,worker,candidate.versionId,artifact);
     }
     const domain = await api.request(path+'/subdomain');
-    assert(domain.enabled === route && [undefined,false].includes(domain.previews_enabled) &&
+    assert(domain.enabled === route && domain.previews_enabled === false &&
       hash(await checkCronOwnership(api,plan)) === hash(crons ? [...plan.crons].sort() : []), 'held-ingress-changed');
   }
   async function upload(client) {
@@ -100,5 +130,5 @@ export async function heldWorker({api, target, state, statePath, plan, artifact,
     assert(uuid(version.id) && typeof version.resources?.script?.etag === 'string' && version.resources.script.etag, 'held-upload-unconfirmed');
     return {versionId:version.id,etag:version.resources.script.etag};
   }
-  return {path, config, fingerprint, unchanged, inspect, upload, bindingsHash:hash(next)};
+  return {path, plan, secrets, config, fingerprint, unchanged, inspect, upload, bindingsHash:hash(next)};
 }

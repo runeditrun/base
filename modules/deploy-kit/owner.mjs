@@ -605,7 +605,9 @@ async function heldOwner({api, statePath, target, plan, artifact, maintenance, s
   assert(typeof statePath === 'string' && statePath && target?.accountId === api.accountId, 'invalid-held-target');
   const {accountId, project, environment, worker, origin} = target;
   target = {accountId, project, environment, worker, origin};
+  const doorSource = plan[importDoorSource];
   ({plan, artifact} = structuredClone({plan, artifact}));
+  Object.defineProperty(plan, importDoorSource, {value:doorSource});
   validatePlan(plan);
   assertOwnerNames(target, plan);
   return withStateLock(statePath, async () => {

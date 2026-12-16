@@ -33,6 +33,15 @@ export function receiptDoor(receipt, worker) {
   return serving;
 }
 
+// A new receipt describes the resolved upload, including an optional switch
+// that was declared but never bound. Leave the previous receipt untouched.
+export function recordDeployedDoor(receipt, secrets) {
+  delete receipt.importDoor;
+  if (!Object.hasOwn(receipt.config.vars, importDoor) && (receipt.secrets.includes(importDoor) || secrets.names.includes(importDoor))) {
+    receipt.importDoor = secrets.names.includes(importDoor) || secrets.bindings.some(row => row.name === importDoor) ? 'secret_text' : 'absent';
+  }
+}
+
 export function recordChangedDoor(receipt, current, expected) {
   verifyImportDoor(current, expected);
   const names = new Set(receipt.secrets);
