@@ -114,7 +114,7 @@ export const doorAnswers = {
 
   // Generic codes a seed can refuse with; the seed's ToolRefusal message names the record.
   not_found: { message: 'No record matches what this call named.', next: 'Find the current id with this app\'s list or search tools, then resend with it.' },
-  forbidden: { message: 'The person this agent acts for may not do this here.', next: 'Carry on with other work; a person with that access does this step in the app.' },
+  forbidden: { message: 'The person this agent acts for lacks the access this needs here.', next: 'Carry on with other work; a person with that access does this step in the app.' },
   conflict: { message: 'The record is in a state that does not allow this change. Nothing ran.', next: 'Read the record\'s current state, then send a call that fits it.' },
   'invalid_*': f => ({ message: `The ${String(f.code).slice(8).replace(/_/g, ' ')} given is invalid.`,
     next: 'Correct it to match the tool\'s inputSchema (tools/list shows it) and resend with the same idempotency_key.' }),
