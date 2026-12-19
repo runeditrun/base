@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.gae92b6bb",
+  "cliVersion": "0.2.261-dev.gda53969d",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2607,7 +2607,7 @@
     },
     "modules/agent-door/conformance/erasure.mjs": {
       "source": "modules/agent-door/conformance/erasure.mjs",
-      "sha256": "90fb056bfc7b00c5da939edd69656a430c41aed7b7c6bee2355bba0673558e47"
+      "sha256": "bdcb35b7c2714d90d213e72df97ecec7eb3fec94bb6e206400ebc99dadf852a6"
     },
     "modules/agent-door/conformance/event-witness.mjs": {
       "source": "modules/agent-door/conformance/event-witness.mjs",
