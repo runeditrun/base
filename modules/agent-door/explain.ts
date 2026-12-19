@@ -3,7 +3,7 @@ import { actionName, approverNames } from './page-words.ts'
 import type { CallResult, Runtime } from './types.ts'
 
 /** The words every refused or held answer carries: `{code, message, next}`. */
-export interface Said { code: string; message?: string; next?: string }
+export type Said = { code: string; message?: string; next?: string }
 
 /** A door refusal raised outside a tool run (transport, read guard): its words and fields. */
 export function said(rt: Runtime, code: DoorCode, fields: Record<string, unknown> = {}): Said & Record<string, unknown> {
