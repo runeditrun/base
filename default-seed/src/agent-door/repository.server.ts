@@ -2,7 +2,7 @@ import { ToolRefusal, type Person } from '../../../modules/agent-door/index.ts'
 import { newUlid } from '../core/platform/identifiers.server'
 
 export function requirePeopleAccess(person: Person) {
-  if (!person.active || !['owner', 'admin'].includes(person.role)) throw new ToolRefusal('operator_role_required')
+  if (!person.active || !['owner', 'admin'].includes(person.role)) throw new ToolRefusal('operator_role_required', `${person.name} is not an active owner or admin, and people records need one.`)
 }
 
 type PersonRow = { id: string; name: string; email: string; details: string; created_at: string; import_revision: string | null }
@@ -28,7 +28,7 @@ export async function undoPersonNote(db: D1Database, actor: string, note: { id: 
         .bind(newUlid(), actor, note.id, JSON.stringify({ personId: note.personId }), new Date().toISOString()),
     ])
   } catch (cause) {
-    if (String(cause).includes('undo_evidence_changed')) throw new ToolRefusal('undo_evidence_changed')
+    if (String(cause).includes('undo_evidence_changed')) throw new ToolRefusal('undo_evidence_changed', `Note ${note.id} changed or was removed after the review, so it cannot be undone from here.`)
     throw cause
   }
 }

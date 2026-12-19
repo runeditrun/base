@@ -34,13 +34,13 @@ export function peopleTools(bindings: Bindings): ToolDefinition[] {
       outputSchema: object({ person: { type: 'object' } }), classes: ['sensitive'], clauses, untrusted: true,
       async classify(args, ctx) {
         requirePeopleAccess(ctx.person)
-        if (!await readPerson(ctx.db, args.id as string)) throw new ToolRefusal('person_not_found')
+        if (!await readPerson(ctx.db, args.id as string)) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
         return [{ class: 'sensitive', facts: { measure: 1, kind: 'personal' } }]
       },
       async run(args, ctx) {
         requirePeopleAccess(ctx.person)
         const person = await readPerson(ctx.db, args.id as string)
-        if (!person) throw new ToolRefusal('person_not_found')
+        if (!person) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
         return { result: { person }, resources: [{ uri: uri(person.id), name: person.name }] }
       },
     }),
@@ -68,12 +68,12 @@ export function peopleTools(bindings: Bindings): ToolDefinition[] {
       async summary(args, ctx) {
         requirePeopleAccess(ctx.person)
         const target = await readPerson(ctx.db, args.id as string)
-        if (!target) throw new ToolRefusal('person_not_found')
+        if (!target) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
         return { target: { id: target.id, name: target.name, email: target.email }, items: [(args.body as string).trim()] }
       },
       async run(args, ctx) {
         requirePeopleAccess(ctx.person)
-        if (!await readPerson(ctx.db, args.id as string)) throw new ToolRefusal('person_not_found')
+        if (!await readPerson(ctx.db, args.id as string)) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
         const body = (args.body as string).trim()
         const id = await addNote(ctx.db, ctx.actor.label, args.id as string, body, ctx.operationId)
         ctx.emit('person.note.added', uri(args.id as string), { id })
@@ -94,14 +94,14 @@ export function peopleTools(bindings: Bindings): ToolDefinition[] {
       async summary(args, ctx) {
         requirePeopleAccess(ctx.person)
         const target = await readPerson(ctx.db, args.id as string)
-        if (!target) throw new ToolRefusal('person_not_found')
+        if (!target) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
         return { target: { id: target.id, name: target.name, email: target.email } }
       },
       async run(args, ctx) {
         requirePeopleAccess(ctx.person)
         const id = args.id as string
-        if (!await readPerson(ctx.db, id)) throw new ToolRefusal('person_not_found')
-        if (!bindings.FILES) throw new ToolRefusal('missing_binding', 'The FILES binding is required for erasure.')
+        if (!await readPerson(ctx.db, id)) throw new ToolRefusal('person_not_found', `No person has id ${id}.`)
+        if (!bindings.FILES) throw new ToolRefusal('missing_binding', `This installation has no FILES storage binding, so ${id} was not erased.`)
         const erasure = await erasePerson(bindings, { id: ctx.person.id, role: ctx.person.role, auditActor: ctx.actor.label }, id)
         ctx.emit('person.erasure.requested', uri(id), { id, complete: 'receipt' in erasure && erasure.receipt?.phase === 'complete' })
         return { result: { id, erasure } }

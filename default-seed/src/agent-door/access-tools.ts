@@ -1,9 +1,10 @@
-import { defineTool, ToolRefusal, type ResourceDefinition, type ToolContext, type ToolDefinition } from '../../../modules/agent-door/index.ts'
+import { answerFor, defineTool, ToolRefusal, type ResourceDefinition, type ToolContext, type ToolDefinition } from '../../../modules/agent-door/index.ts'
 import type { Bindings } from '../core/platform/bindings.server'
 import { AuthError } from '../../../modules/operator-auth/index.mjs'
 import { operatorAuth } from '../core/platform/auth/session.server'
 import { operatorByEmail, readOperator, requirePeopleAccess } from './repository.server'
 import { email, id, object, text } from './schemas'
+import { baseAnswers } from './answers'
 
 const clauses = ['BASE-AGENT-002', 'BASE-AGENT-006', 'BASE-AGENT-009']
 const role = { type: 'string', enum: ['admin', 'member'] }
@@ -11,7 +12,7 @@ const result = object({ id, role: { type: 'string' }, status: { type: 'string' }
 const operatorUri = (id: string) => `base://operator/${encodeURIComponent(id)}`
 function native(bindings: Bindings, ctx: Pick<ToolContext, 'person' | 'agent'>) {
   const commands = operatorAuth(bindings).delegatedAdministration({ personId: ctx.person.id, auditLabel: `${ctx.agent.name} for ${ctx.person.name}`, agentId: ctx.agent.id })
-  const act = async <T>(work: () => Promise<T>) => { try { return await work() } catch (cause) { if (cause instanceof AuthError) throw new ToolRefusal(cause.code); throw cause } }
+  const act = async <T>(work: () => Promise<T>) => { try { return await work() } catch (cause) { if (cause instanceof AuthError) throw new ToolRefusal(cause.code, answerFor(cause.code, {}, baseAnswers)!.message); throw cause } }
   return { invite: (input: Parameters<typeof commands.invite>[0]) => act(() => commands.invite(input)), setRole: (id: string, role: 'admin' | 'member') => act(() => commands.setRole(id, role)), list: () => act(() => commands.listOperators()) }
 }
 
@@ -33,8 +34,8 @@ export function operatorResource(bindings: Bindings): ResourceDefinition {
 async function roleTarget(args: Record<string, unknown>, ctx: ToolContext) {
   requirePeopleAccess(ctx.person)
   const target = await readOperator(ctx.db, args.id as string)
-  if (!target) throw new ToolRefusal('operator_not_found')
-  if (target.id === ctx.person.id || target.role === 'owner') throw new ToolRefusal('delegated_owner_change')
+  if (!target) throw new ToolRefusal('operator_not_found', `No teammate has id ${args.id}.`)
+  if (target.id === ctx.person.id || target.role === 'owner') throw new ToolRefusal('delegated_owner_change', target.role === 'owner' ? `${target.displayName} is an owner; agents cannot change an owner's access.` : 'Agents cannot change the access of the person they act for.')
   return target
 }
 export function accessTools(bindings: Bindings): ToolDefinition[] {
@@ -77,7 +78,7 @@ export function accessTools(bindings: Bindings): ToolDefinition[] {
       },
       async run(args, ctx) {
         const current = await roleTarget(args, ctx)
-        if (current.role === args.role) throw new ToolRefusal('role_unchanged')
+        if (current.role === args.role) throw new ToolRefusal('role_unchanged', `${current.displayName} is already ${current.role}. Nothing changed.`)
         const target = await native(bindings, ctx).setRole(args.id as string, args.role as 'admin' | 'member')
         ctx.emit('operator.role.changed', operatorUri(target.id), { id: target.id, role: target.role, version: target.version, approved_by: ctx.approvers })
         return { result: { id: target.id, role: target.role, status: target.status, version: target.version } }

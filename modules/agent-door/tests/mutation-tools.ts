@@ -7,7 +7,7 @@ export function mutationTools(db: D1Database): ToolDefinition[] {
   const object = (properties: Record<string, JsonSchema>) => ({ type: 'object' as const, properties, required: Object.keys(properties), additionalProperties: false })
   const read = async (id: unknown) => {
     const row = await db.prepare('SELECT id,value,version,exposure FROM test_records WHERE id=?').bind(id).first<{ id: string; value: string; version: number; exposure: string }>()
-    if (!row) throw new ToolRefusal('not_found')
+    if (!row) throw new ToolRefusal('not_found', 'Synthetic refusal: not_found.')
     return row
   }
   return ['delete', 'schedule', 'restore', 'risk', 'draft'].map(mode => defineTool({
@@ -22,7 +22,7 @@ export function mutationTools(db: D1Database): ToolDefinition[] {
     async classify(args, _ctx, completed) {
       if (completed) return [...completed]
       const row = await read(args.id)
-      if (['schedule', 'draft'].includes(mode) && row.version !== 1) throw new ToolRefusal(`${mode}_consumed`)
+      if (['schedule', 'draft'].includes(mode) && row.version !== 1) throw new ToolRefusal(`${mode}_consumed`, `Synthetic refusal: ${mode}_consumed.`)
       if (mode === 'restore') return [{ class: 'access', facts: { measure: 1, direction: row.exposure === 'hidden' ? 'widens' : 'narrows' } }]
       if (mode === 'risk') return row.exposure === 'hidden' ? [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }] : [{ class: 'standard', facts: { measure: 1 } }]
       return [{ class: 'destructive', facts: { measure: 1 } }]

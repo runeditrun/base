@@ -30,7 +30,11 @@ test('a Business token is refused before a policy envelope binds the Business, a
  const blocked = { ...policy, rules: [{ id: 'company-block', class: '*', do: 'blocked' }], spend: { none: true } }
  const updated = await local.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: local.c.person.cookie, origin: local.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: blocked }) })
  assert.equal(updated.status, 200)
- assert.equal((await read()).result.isError, true, 'the company policy overrides the local default')
+ const refused = (await read()).result
+ assert.equal(refused.isError, true, 'the company policy overrides the local default')
+ const answer = JSON.parse(refused.content[0].text)
+ assert.equal(answer.code, 'policy_blocked')
+ assert.ok(typeof answer.message === 'string' && answer.message.length && typeof answer.next === 'string' && answer.next.length, 'a refused call says what happened and what the agent can do next')
  assert.equal((await write('blocked')).result.isError, true)
  assert.equal((await local.db.prepare('SELECT version FROM test_records WHERE id=?').bind('standing-operation').first()).version, 2)
 

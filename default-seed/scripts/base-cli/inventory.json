@@ -1167,7 +1167,7 @@
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
-      "sha256": "510e0383a6506b8ba82f3b27cbbe1e71fe528f2d5acf09dbe55dcc10fb68270d"
+      "sha256": "b9d3588253e9a6726e2eb8f4930878ba7b9421800e23f75cd3b3beeef3650915"
     },
     "cli/font-cache.mjs": {
       "source": "cli/font-cache.mjs",
@@ -2549,6 +2549,10 @@
       "source": "modules/agent-door/CLAUSES.md",
       "sha256": "403180752aaf21591740d2e484e3ccc998914de0207d7e29a5ca3e8685a5b323"
     },
+    "modules/agent-door/answers.ts": {
+      "source": "modules/agent-door/answers.ts",
+      "sha256": "4f36f502f84a7295c40b84b5d8024ef8982445ea9f2a110b1c96be7cf38f9606"
+    },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
       "sha256": "038c54f891750c7379cc364146ad74b1ca220c118fc6ef0ea0b8d181551b9fb2"
@@ -2567,7 +2571,7 @@
     },
     "modules/agent-door/company-policy.ts": {
       "source": "modules/agent-door/company-policy.ts",
-      "sha256": "884846582a35c7783aab697752a3fc3ae682424897139ac6c73302450e25abb0"
+      "sha256": "afe0aeebaa954ada9d7c068d2b92d1c649078dfc3955e57ac3d7702e091b49dc"
     },
     "modules/agent-door/conformance/audit-pages.mjs": {
       "source": "modules/agent-door/conformance/audit-pages.mjs",
@@ -2723,7 +2727,7 @@
     },
     "modules/agent-door/errors.ts": {
       "source": "modules/agent-door/errors.ts",
-      "sha256": "eddb4f4e05a028fb91ecf33cec78568424bf2bb329c6ca3c9b45abbcc84a56fd"
+      "sha256": "39167a2622ede2bdaa5acf4128da30ccdcbff0e5f28edb312293364b9ff9dd27"
     },
     "modules/agent-door/installer-grants.ts": {
       "source": "modules/agent-door/installer-grants.ts",
@@ -2751,7 +2755,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "4dbf54403ec9dc3947b9dfaf3558322fc94939d54068a8a624bb93dd5080675f"
+      "sha256": "8336cbb17dca3fa71c67f9e01bd32ebaa9993c45c60d9717fd06bdf9592adf80"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",
