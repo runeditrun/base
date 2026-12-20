@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.262
+
+- The Agent Door verifier now checks pending and refused calls for withheld report values. It compares successful results and receipts with evidence from authorized approvals and audit records.
+- Update the seed’s exact rer pin and lockfile together with its Agent Door and access revocation copies from Base `rer-v0.2.262`. Follow `modules/agent-door/ADOPTING.md` for review versions and saved approval authority. Updating the launcher alone leaves the seed’s runtime in place. Mixing the old and new verifier and runtime fails conformance in either direction.
+- Older doors can reveal values even under Stop. Isolate affected reads, retries and event delivery before using an older pair. If you must return to 0.2.261, restore its matching code and locks only on a compatible schema, preserve audit and revocation records, and keep access closed until the fixed pair passes verification.
+- Local development reloads Workers when exports change and lets active requests finish before replacement. Delivery checks reserve the installer verification ring for managed deployers.
+
 ## 0.2.261
 
 - `rer deploy` now checks the settings on the serving Worker before reporting success. A healthy response can still come from a Worker with the wrong database, a different public setting or a secret you removed.
