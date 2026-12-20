@@ -11,7 +11,7 @@ import { decide } from './policy/decide.ts'
 import { callTool } from './pipeline.ts'
 import { resourceTool } from './resource-tool.ts'
 import { subscriptions } from './subscriptions.ts'
-import { cache, doorCapabilities, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
+import { agentDecision, cache, doorCapabilities, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
 
 const methods = ['server/discover', 'initialize', 'tools/list', 'tools/call', 'resources/templates/list', 'resources/read', 'prompts/list', 'prompts/get', 'subscriptions/listen']
 function readGuard(rt: Runtime, rpc: Rpc, state: Awaited<ReturnType<typeof policyState>>, principal: Principal): Response | null {
@@ -88,9 +88,10 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     const words = await explain(rt, answer.result)
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     if (['resource_unavailable', 'tool_not_found'].includes(answer.result.code ?? '')) return rpcError(rpc.id, -32602, words!, 200)
-    if (answer.result.outcome === 'pending') return rpcError(rpc.id, -32000, { ...words!, approval: answer.result.approval, requestState: answer.result.requestState, _meta: { 'com.runeditrun/decision': answer.result.decision } }, 200)
-    if (answer.result.outcome !== 'done') return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields, _meta: { 'com.runeditrun/decision': answer.result.decision } }, answer.status ?? 200)
-    return rpcResult(rpc, { ...cache, ...answer.result.result as object, _meta: { 'com.runeditrun/decision': answer.result.decision, ...(answer.result.review ? { 'com.runeditrun/review': answer.result.review } : {}) } })
+    const resourceMeta = { 'com.runeditrun/decision': agentDecision(answer.result) }
+    if (answer.result.outcome === 'pending') return rpcError(rpc.id, -32000, { ...words!, approval: answer.result.approval, requestState: answer.result.requestState, _meta: resourceMeta }, 200)
+    if (answer.result.outcome !== 'done') return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields, _meta: resourceMeta }, answer.status ?? 200)
+    return rpcResult(rpc, { ...cache, ...answer.result.result as object, _meta: { ...resourceMeta, ...(answer.result.review ? { 'com.runeditrun/review': answer.result.review } : {}) } })
   }
   const optional = rpc.method === 'prompts/get' ? 'prompts' : rpc.method === 'subscriptions/listen' ? 'subscriptions' : null
   if (optional && !offers(rt.options.capabilities, optional)) return rpcError(rpc.id, -32000, said(rt, 'capability_not_declared', { capability: optional }), 200)

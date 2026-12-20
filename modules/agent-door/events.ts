@@ -3,6 +3,12 @@ import type { AgentEvent, EventActor, Principal, Runtime, ToolDefinition } from 
 import { templateMatches } from './registry.ts'
 import { businessRole, matchingRefs } from './people.ts'
 
+// Project at delivery so retained approval events have the same visibility.
+function agentEvent(event: AgentEvent): AgentEvent {
+  if (!['approval.pending', 'approval.decided'].includes(event.type) || !Array.isArray(event.classes)) return event
+  return { ...event, classes: event.classes.map(item => ({ class: item.class })) }
+}
+
 export async function appendEvents<T = unknown>(rt: Runtime, drafts: Array<{ type: string; uri: string; actor: EventActor; data?: Record<string, unknown> }>, decisionId?: string, mark?: D1PreparedStatement) {
   const events: AgentEvent[] = drafts.map(event => ({ ...event.data, id: crypto.randomUUID(), type: event.type, uri: event.uri, actor: event.actor, at: new Date(rt.now()).toISOString() }))
   if (!events.length) return mark?.first<T>()
@@ -15,7 +21,7 @@ export async function appendEvents<T = unknown>(rt: Runtime, drafts: Array<{ typ
   }))
   const rows = await rt.options.db.batch<T>(mark ? [mark, ...inserts] : inserts)
   const marked = mark ? rows.shift()!.results[0] : undefined
-  for (const [index, event] of events.entries()) if (rows[index]?.meta.changes) await rt.options.onEvent?.(event)
+  for (const [index, event] of events.entries()) if (rows[index]?.meta.changes) await rt.options.onEvent?.(agentEvent(event))
   return marked
 }
 export async function eventVisible(rt: Runtime, principal: Principal, event: AgentEvent): Promise<boolean> {
@@ -78,7 +84,7 @@ export async function listEvents(rt: Runtime, principal: Principal, after: strin
         decided.set(event.uri, visible = await eventVisible(rt, principal, event))
       }
       sequence = row.sequence; cursor = visible ? row.id : `checkpoint:${row.sequence}`; scanned++
-      if (visible) events.push(event)
+      if (visible) events.push(agentEvent(event))
       if (events.length === limit || scanned === SCAN_ROWS) return { events, cursor }
     }
     if (rows.length < PAGE_ROWS) break

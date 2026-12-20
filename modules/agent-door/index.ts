@@ -6,6 +6,7 @@ import { registry } from './registry.ts'
 import { eventsTool, appendEvents } from './events.ts'
 import { personDoor } from './person-doors.ts'
 import { agentPage } from './pages.ts'
+import { agentDecision } from './wire.ts'
 import { mcp } from './transport.ts'
 import { adoptPolicy, policyState } from './policy-store.ts'
 import { admit } from './admission.ts'
@@ -66,8 +67,12 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
     },
     async invoke(name, args, who, proofReference) {
       const answered = async (result: CallResult): Promise<CallResult> => {
+        if (result.outcome === 'done') return result
+        const { receipt, ...answer } = result
         const words = await explain(rt, result)
-        return words ? { ...result, ...(words.message === undefined ? {} : { message: words.message }), ...(words.next === undefined ? {} : { next: words.next }) } : result
+        return { ...answer, decision: agentDecision(result),
+          ...(words?.message === undefined ? {} : { message: words.message }),
+          ...(words?.next === undefined ? {} : { next: words.next }) }
       }
       const person = await options.people.person(who.person.id)
       if (!person?.active || person.id !== who.person.id) return answered({ outcome: 'refused', code: 'unauthenticated', decision: null })

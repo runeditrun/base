@@ -82,6 +82,10 @@ export function createProtocol(context) {
   const valid = approval?.id === handle.id && approval.decision_id === pending.decision?.id && approval.revision === pending.decision?.revision && /^[a-f0-9]{64}$/.test(approval.summary_sha256);
   context.add(`BASE-AGENT-008.5.summary.${handle.id}`, valid, 'The person approval must expose its exact decision, revision and summary SHA-256.');
   if (!valid) throw new Error('Cannot decide an approval without its exact summary evidence');
+  // Only the person sees the held facts. Join them by class for the exact receipt and execution checks.
+  const heldDecision = { ...pending.decision, classes: pending.decision.classes.map(item => ({
+   ...item, facts: approval.classes.find(entry => entry.class === item.class)?.facts,
+  })) };
   const before = action === 'approve' ? await beforeDestruction(context, approval.tool) : undefined;
   const response = await context.personRequest(`${path}/${action}`, { method: 'POST', body: JSON.stringify({ revision: approval.revision, summary_sha256: approval.summary_sha256 }) });
   const body = await responseBody(response);
@@ -91,10 +95,10 @@ export function createProtocol(context) {
    context.calls.push({ kind: 'approval/execute', name: approval.tool, decision: structuredClone(pending.decision), approvalId: handle.id, erasure, auditId: erasure.id });
   }
   if (response.ok && action === 'approve' && approval.state === 'pending' && ['executed', 'refused'].includes(body.approval?.state)) context.calls.push({
-   kind: 'approval/execute', name: approval.tool, decision: structuredClone(pending.decision), approvalId: handle.id, principal: pending.principal,
+   kind: 'approval/execute', name: approval.tool, decision: heldDecision, approvalId: handle.id, principal: pending.principal,
    state: body.approval.state, code: body.approval.code ?? null,
   });
-  return { ok: response.ok, status: response.status, body, erasure };
+  return { ok: response.ok, status: response.status, body, erasure, heldDecision };
  };
  context.mcp = async (method, params = {}, options = {}) => {
   const client = options.client === undefined ? undefined : context.clients.get(options.client);

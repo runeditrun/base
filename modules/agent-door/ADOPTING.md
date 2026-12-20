@@ -1819,6 +1819,13 @@ original key can return `not_found` when its classifier reads the deleted target
 The classifier must still enforce current native authority; authority-preserving
 replay for deleted targets follows.
 
+On pending or refused calls, MCP tools, resource reads and embedded invocations
+return empty class `facts` objects. The class, rule and disposition still explain
+the decision. Read the full facts in the authorized approval or audit view.
+Approval events carry class names only, including events read from older stores.
+Port the display changes and conformance checks together in adapted doors.
+Keep report values out of refusal details, messages and policy identifiers.
+
 The response decision and replay audit describe current policy admission against
 the recorded effect facts. For approved calls, `_meta["com.runeditrun/receipt"].decision` retains the original
 decision, including classes/facts, revision and approval/review disposition;
