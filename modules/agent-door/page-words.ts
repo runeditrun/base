@@ -140,8 +140,15 @@ export function activityOutcome(decision: string, outcome: string, code: string 
   if (code === 'approval_uncertain') return uncertain
   if (code === 'approval_rejected') return 'Declined'
   if (outcome === 'failed' || code === 'execution_failed' || code === 'output_invalid') return failed
-  if (outcome === 'refused' || outcome === 'replayed' && code) return `Refused: ${code ? reason(code) : 'no reason recorded'}`
-  if (outcome === 'replayed') return 'Result sent to the agent'
+  if (outcome === 'refused' || outcome === 'replayed' && code) {
+    if (code === 'approval_required' || code === 'review_required' || code === 'policy_blocked' || code === 'company_policy_denied') {
+      const rule = code === 'approval_required' ? 'Approval rules' : code === 'review_required' ? 'Review rules' : 'Company policy'
+      return `${rule} blocked this call. Check any earlier request separately.`
+    }
+    return `Call refused (${code ? reason(code) : 'no reason recorded'})`
+  }
+  // A repeat can still be pending. The audit records no delivery acknowledgment.
+  if (outcome === 'replayed') return 'Repeated request'
   if (outcome === 'pending') return 'Waiting for approval'
   if (outcome === 'done') return decision === 'approval' ? approved : decision === 'review' ? `${returned} for review` : returned
   return words(outcome)

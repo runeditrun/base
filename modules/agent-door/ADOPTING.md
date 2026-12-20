@@ -156,8 +156,18 @@ such as a receipt or a read by the original request key. If the evidence is
 inconclusive, leave the outcome unresolved. Keep the original approval text
 and saved result intact even after reconciliation.
 
-For a copy at #974, the only runtime file to replace is
-`modules/agent-door/page-words.ts`. Keep `pages.ts` and existing unit
+“Repeated request” records another call. It can still be waiting for
+approval. The audit alone cannot tell you whether a result was sent or
+received. A refusal describes that call only. Even the original key and
+arguments can be refused under current policy, for example when earlier
+usage counts against a daily limit. The refusal leaves any earlier effect
+intact. Use existing access to verify it. Do not repeat the action, change
+keys or raise limits to recover a missing reply. Reserve a unique key for
+each genuinely new, authorized action.
+
+For a copy at #974 or #975, update `modules/agent-door/answers.ts` and
+`modules/agent-door/page-words.ts`. Check any seed overrides of the affected
+answers, including explicit messages and next steps. Keep `pages.ts` and existing unit
 declarations. From the edition root, use a Base checkout with both commits,
 the full target commit and the path recorded in `base-copies.json`.
 
@@ -167,7 +177,7 @@ node "$BASE_CHECKOUT/bin/rer.mjs" refresh-base --offline --base "$BASE_CHECKOUT"
 node "$BASE_CHECKOUT/edition-authoring/cli.mjs" verify-base --offline --base "$BASE_CHECKOUT"
 ```
 
-Preserve local adaptations. To undo, restore the previous file, guide and
+Preserve local adaptations. To undo, restore the previous files, guide and
 copy record together. Old labels can overstate completion. No database
 restore or replay is needed.
 
