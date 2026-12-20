@@ -93,8 +93,10 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
 }
 export async function localPolicy(rt: Runtime, request: Request): Promise<Response> {
   if (rt.options.trust) return error('policy_managed_by_business', 409)
-  const state = await policyState(rt)
-  if (request.method === 'GET') return json({ document: state.document, revision: state.revision, complete: !!state.document && !completeness(state.document, declaredClasses(rt)).length })
+  if (request.method === 'GET') {
+    const state = await policyState(rt)
+    return json({ document: state.document, revision: state.revision, complete: !!state.document && !completeness(state.document, declaredClasses(rt)).length })
+  }
   if (request.method !== 'PUT') return error('method_not_allowed', 405)
   let document
   try { document = validateDocument((await request.json() as { document: unknown }).document) }
@@ -102,7 +104,30 @@ export async function localPolicy(rt: Runtime, request: Request): Promise<Respon
   if (document.spend && 'caps' in document.spend) return error('spend_caps_not_enforced', 409)
   const problems = completeness(document, declaredClasses(rt))
   if (problems.length) return error('policy_incomplete', 409, { problems })
-  const stored = await retire(rt.options.db, document)
-  const row = await rt.options.db.prepare(`INSERT INTO agent_door_state(id,local_document,local_revision) VALUES(1,${stored.sql},1) ON CONFLICT(id) DO UPDATE SET local_document=excluded.local_document,local_revision=agent_door_state.local_revision+1 RETURNING local_revision`).bind(stored.value).first<{ local_revision: number }>()
-  return json({ revision: row!.local_revision, complete: true })
+  const { db } = rt.options
+  const stored = await retire(db, document)
+  // Compare after retirement, in the write itself. Each path occurs once per
+  // validated document. Paths keep array positions and ignore object key order.
+  // SQLite splits JSON numbers into integer and real even for equal values.
+  const write = db.prepare(`WITH policy AS MATERIALIZED (
+      SELECT coalesce((SELECT local_document FROM agent_door_state WHERE id=1), ?) AS current_doc,
+        ${stored.sql} AS proposed_doc
+    )
+    INSERT INTO agent_door_state(id,local_document,local_revision)
+    SELECT 1, proposed_doc, 1 FROM policy
+    WHERE current_doc <> proposed_doc AND EXISTS (
+      SELECT 1 FROM (
+        SELECT fullkey,type,atom FROM json_tree(current_doc)
+        UNION ALL
+        SELECT fullkey,type,atom FROM json_tree(proposed_doc)
+      ) GROUP BY fullkey, CASE type WHEN 'real' THEN 'integer' ELSE type END, atom
+      HAVING count(*) <> 2
+    )
+    ON CONFLICT(id) DO UPDATE SET local_document=excluded.local_document,
+      local_revision=agent_door_state.local_revision+1`).bind(JSON.stringify(localDefault), stored.value)
+  // A no-op has no RETURNING row. Read its revision in the same D1 transaction.
+  const [, result] = await db.batch<{ local_revision: number }>([
+    write, db.prepare('SELECT local_revision FROM agent_door_state WHERE id=1'),
+  ])
+  return json({ revision: result.results[0]?.local_revision ?? 0, complete: true })
 }

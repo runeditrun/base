@@ -670,6 +670,34 @@ With `trust: null`, an independently operated installation can use that local
 adapter under its owner's configuration. A recognizable Business credential
 that fails validation is refused; it cannot become a local credential.
 
+### Grants that arrive before policy
+
+Update `credentials.ts`, `transport.ts` and `subscriptions.ts` together on
+doors with saved Business authority. Keep the existing signed policy adoption
+route. This change needs no migration. Check that the edition's `seed` and
+trust installation ID match the issuer's `seed` and `policy.installation_id`.
+
+A Business access token can carry a signed `policy` object. Its `seq` is the
+minimum installed sequence, even when the revision has not changed. At equal
+sequence the revision and canonical document SHA-256 must agree. This door
+supports `rer-agent-classes/1`. An unset revision has null catalogue and
+digest. The issuer can also have no control row yet, with all four fields
+null. Legacy tokens without a policy claim carry no minimum. Invalid claims
+get the ordinary authentication challenge.
+
+Check JSON-RPC errors even on HTTP 200, including during initialization and
+discovery. For `-32000` with `error.data.code = policy_behind`, wait for
+signed adoption before retrying with the same still-valid grant, arguments,
+idempotency key and any read request state. This attempt did not run or
+collect a saved result. A retry still needs current permission. An older
+grant uses the newer installed rules. A renewal at the same sequence can
+restore an expired policy but cannot satisfy a higher minimum.
+
+A grant never advances policy for other callers. An undelivered change can
+leave earlier grants and saved work eligible. Confirm adoption at each
+installation and use native pause or confirmed withdrawal when needed.
+Reconcile pending work and committed effects separately.
+
 ## Implement native tools and resources
 
 Declare each tool's input and output JSON Schemas, scope, policy classes and

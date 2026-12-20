@@ -296,6 +296,7 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 
 | Response | Meaning |
 | --- | --- |
+| 200 JSON-RPC error `-32000`, `data.code = policy_behind` | The signed grant requires a later Business policy. [Wait for adoption](ADOPTING.md#grants-that-arrive-before-policy) before retrying the same request. Applies to discovery, calls and retries. |
 | 200 JSON-RPC error `-32000` on `tools/list`, `data.code = policy_unavailable` | Expired Business policy hides otherwise visible tools. Retry after signed renewal if the grant remains valid. A filtered empty list still succeeds. |
 | 400 `HeaderMismatch` (`-32020`) | Required transport header is missing or disagrees with the body. |
 | 400 `UnsupportedProtocolVersion` (`-32022`) | Error data lists `supported` and `requested` versions. |

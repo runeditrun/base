@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { autonomousPolicy, canonical } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
@@ -60,6 +61,22 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.deepEqual(bound.result.tools, [])
  assert.equal(await pull(), 200)
  await provePairedDelivery(t, r)
+ assert.equal((await r.adopt()).status, 200)
+ // An access grant can arrive before the signed envelope. It cannot
+ // install policy, reveal the tool list or consume the mutation key.
+ const review = { ...autonomousPolicy(), rules: [{ id: 'owner', class: '*', do: 'review' }], reviewers: ['sponsor'] }
+ const required = { seq: r.c.seq + 1, revision: r.c.revision + 1, installation_id: r.c.signer.installationId,
+   catalogue: review.catalogue, document_sha256: createHash('sha256').update(canonical(review)).digest('hex') }
+ const ahead = { token: await r.token({ seed: 'synthetic', client_id: 'rer-business', policy: required }) }
+ const save = () => r.tool('records.write', { id: 'draft', value: 'ready', idempotency_key: 'draft' }, ahead)
+ for (const answer of [await r.mcp('tools/list', {}, ahead), await save()]) {
+   assert.equal(answer.error.data.code, 'policy_behind')
+   assert.equal(answer.result, undefined)
+ }
+ assert.equal(await r.db.prepare("SELECT 1 FROM test_records WHERE id='draft'").first(), null)
+ assert.equal((await r.adopt(review)).status, 200)
+ assert.ok((await save()).result._meta['com.runeditrun/review'])
+ assert.equal((await r.person('/agents/api/reviews')).body.reviews.length, 1)
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
  await proveSavedAuthority()

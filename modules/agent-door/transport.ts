@@ -1,7 +1,7 @@
 import { offers } from './capabilities.mjs'
 import type { Principal, Runtime } from './types.ts'
 import { revoked } from './execution.ts'
-import { authenticate } from './credentials.ts'
+import { authenticate, type Admission } from './credentials.ts'
 import { narrowPrincipal } from './principal.ts'
 import { admit } from './admission.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
@@ -27,14 +27,30 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (request.method !== 'POST') return rpcError(null, -32600, said(rt, 'method_not_allowed'), 405)
   const state = await policyState(rt)
   // Keep the verified binding out of tool hooks, reviews, audit and client metadata.
-  const call: Runtime = { ...rt, admission: { seq: state.seq } }
-  const authenticated = await authenticate(rt.options, request, state.business, call.admission)
-  const principal = authenticated && await narrowPrincipal(rt, authenticated)
+  const admission: Admission = { ...state }
+  const authenticated = await authenticate(rt.options, request, state.business, admission)
   // Challenge before reading the body or negotiating transport headers, even
   // for initialize. Keep resource metadata available at its well-known URL.
-  if (!principal) return rpcError(null, -32001, said(rt, 'unauthenticated'), 401, challenge(rt))
+  if (!authenticated) return rpcError(null, -32001, said(rt, 'unauthenticated'), 401, challenge(rt))
   const rpc = await parseRequest(rt, request)
   if (rpc instanceof Response) return rpc
+  if (admission.policyBehind) {
+    // Check local retirement without registering the agent or spending capacity.
+    const agent = await rt.options.db.prepare('SELECT revoked,sponsor FROM agent_door_agents WHERE id=?')
+      .bind(authenticated.agent.id).first<{ revoked: number; sponsor: string }>()
+    if (revoked(state, authenticated) || agent?.revoked || agent && agent.sponsor !== authenticated.person.id)
+      return rpcError(rpc.id, -32001, said(rt, 'unauthenticated'), 401, challenge(rt))
+    if (rpc.id === undefined) return new Response(null, { status: 202 })
+    const refusal = policyRefusal(rt, state, [])
+    if (refusal?.code === 'agents_paused') return rpcError(rpc.id, -32000, said(rt, refusal.code, refusal.fields), 200)
+    return rpcError(rpc.id, -32000, {
+      code: 'policy_behind',
+      message: 'This app has not yet adopted the Business policy required by this grant.',
+      next: 'Wait for signed policy delivery. Retry the same request with the same idempotency key if the grant is still valid.',
+    }, 200)
+  }
+  const principal = await narrowPrincipal(rt, authenticated)
+  const call: Runtime = { ...rt, admission: { seq: state.seq, businessAuthority: admission.businessAuthority } }
   if (revoked(state, principal) && rpc.method !== 'tools/call') return rpcError(rpc.id, -32001, said(rt, 'unauthenticated'), 401, challenge(rt))
   if (!methods.includes(rpc.method) && !rpc.method.startsWith('notifications/')) return rpcError(rpc.id, -32601, said(rt, 'method_not_found', { method: rpc.method, supported: methods }), 404)
   if (rpc.method === 'server/discover') return rpcResult(rpc, discovery(rt))
