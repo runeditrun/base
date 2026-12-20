@@ -4,6 +4,7 @@ import {checkedPath, relativePath} from './paths.mjs';
 import {keys} from './bindings.mjs';
 import {parseSetupManifestBytes, validateSetupManifest} from '../../schema/setup-validation.mjs';
 import {validateMailSetup} from './mail.mjs';
+import {checkInstallerBinding} from './declarations.mjs';
 
 const setupSchemaUrl = new URL('../../schema/SETUP.schema.json', import.meta.url);
 const outputPath = 'rer-setup.json';
@@ -27,6 +28,7 @@ export async function loadSetupManifest(root, selection, mail) {
   const schema = JSON.parse(await readFile(setupSchemaUrl, 'utf8'));
   const errors = validateSetupManifest(schema, manifest);
   if (errors.length) throw new Error(`Invalid setup manifest: ${errors.join('; ')}`);
+  checkInstallerBinding(manifest.fields.map(field => field.name));
   validateMailSetup(mail, manifest);
   const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   if (selection.manifestFile === outputPath && !inputBytes.equals(bytes)) throw new Error('rer-setup.json must use canonical bytes: JSON.stringify(manifest, null, 2) plus a newline.');

@@ -2134,7 +2134,12 @@ installer: {
 ```
 
 Route `POST /api/rer/agent-grants` to `door.handle` beside `/api/rer/agent-policy` wherever the edition filters door
-paths, and declare `RER_AGENT_INSTALLER_KEYS` as an optional deploy secret. Declare each job with the narrowest scopes that do it. `createAgentDoor` refuses a job naming a scope no
+paths. Only a standalone deployment without `installerJob` can declare `RER_AGENT_INSTALLER_KEYS` as an
+optional secret in `deploy.json`. Keep the runtime binding in both modes. Leave the ring out of managed
+packaging, the published deployment specification and setup fields. Even an optional delivery secret can
+become an owner input on import.
+
+Declare each job with the narrowest scopes that do it. `createAgentDoor` refuses a job naming a scope no
 tool or resource serves. Apply `agent_door_installer_grants` from `schema/agent-door.sql` in one new
 numbered migration (Base's is `default-seed/migrations/core/0048_agent_installer_grants.sql`). Classify the
 table as installation authority, `unrelated` in the native artifact map. Portability's bookkeeping already

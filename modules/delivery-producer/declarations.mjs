@@ -23,8 +23,20 @@ export function mailCredentialSecretNames(mail) {
   return names;
 }
 
+// A managed import can turn even an omitted optional secret into an owner prompt.
+// The installation's deployer alone supplies the public verification ring.
+export function checkInstallerBinding(names) {
+  if (names.includes('RER_AGENT_INSTALLER_KEYS')) {
+    throw Error('RER_AGENT_INSTALLER_KEYS is assigned by the deployer. Remove it from managed setup and delivery inputs.');
+  }
+}
+
 /** Preserve source-owned preview and setup declarations, without authorizing effects. */
 export function validateDeclarations(spec) {
+  for (const names of [spec.secretNames, spec.optionalSecretNames, spec.publicVariableNames]) {
+    if (Array.isArray(names)) checkInstallerBinding(names);
+  }
+  checkInstallerBinding(Object.keys(spec.publicVariables ?? {}));
   mailCredentialSecretNames(spec.mail);
   if (spec.providerEffects !== undefined) {
     if (strings(spec.providerEffects, 'providerEffects', /^[a-z][a-z0-9-]{0,63}$/).length > 32) throw Error('Too many provider effects');
