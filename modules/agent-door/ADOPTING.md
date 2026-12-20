@@ -810,12 +810,21 @@ contract clauses. Classify the exact proposed effects before execution, using
 native facts and units. Add only the native actions the edition supports and
 retain native validation, access checks, transaction boundaries and audit.
 Mutating tools require a server-computed `summary(args,ctx)` describing target,
-recipients, amount, payee, role or item names. Read summaries retain declared
-arguments or the resource URI. Approval views expose `summary` and
-`summary_sha256`; approval and rejection send both that hash and `revision`.
+recipients, amount, payee, role or item names. Read tools can supply the same
+callback. Without one, the door displays the declared arguments or resource URI.
+Approval views expose `summary` and `summary_sha256`. Approval and rejection
+send both that hash and `revision`.
 Approved native actions receive `ctx.approvers`, while the agent remains the
 preparer. Native reversal receives `UndoContext`: the reviewer is `person`,
 `agent` is null, and `actor.kind` is person.
+
+Approval and review history can outlast access to a record. For private reads,
+return a stable summary that lets the reviewer identify the request without
+exposing private fields. Keep native targets and classification facts safe for
+history too. The door still saves the exact arguments for approval execution
+and checks the original request on retry. Updating a tool or the door leaves
+existing summaries intact. If the summary changes on recheck, a pending
+approval fails with `approval_evidence_changed`.
 
 A read tool whose `classify` performs the read itself, to refuse what the caller
 may not see or to classify what it returned, must not read again in `run`: the

@@ -94,7 +94,7 @@ export function undoContext(rt: Runtime, person: Principal['person'], door: Tool
 export async function summary(tool: ToolDefinition, args: Record<string, unknown>, ctx: ToolContext, target?: NativeTarget | null): Promise<ApprovalDisplaySummary> {
   target = target === undefined ? await nativeTarget(tool, args, ctx) : target
   const attribution = target ? { nativeTarget: target } : {}
-  if (tool.readOnly) return { ...(tool.name === 'resources/read' ? { uri: String(args.uri) } : { arguments: args }), ...attribution }
+  if (tool.readOnly && tool.summary === undefined) return { ...(tool.name === 'resources/read' ? { uri: String(args.uri) } : { arguments: args }), ...attribution }
   const value = await tool.summary!(args, ctx)
   const schema = { type: 'object', additionalProperties: false, properties: {
     target: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' } } },
