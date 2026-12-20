@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.g49a5f7b0",
+  "cliVersion": "0.2.261-dev.gf8a5bf4a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2543,7 +2543,7 @@
     },
     "modules/agent-access-revocation/index.ts": {
       "source": "modules/agent-access-revocation/index.ts",
-      "sha256": "ff2fface8cc7ad228bae2e0f6bb0887f664fb9f54ff99ddf7b1ae29ea4f4def0"
+      "sha256": "d778b5e45b283c1685908033fc15beb07e9196b0a56aab16be800a5ffd599e44"
     },
     "modules/agent-access-revocation/schema.sql": {
       "source": "modules/agent-access-revocation/schema.sql",
@@ -2555,11 +2555,11 @@
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
-      "sha256": "21d7b1fed1351eb21df813d63f53be47b0344e9ca82e345351d1c156c313e998"
+      "sha256": "b6f52bd41b3dc777b2be069b3fb37d20e4860bc479e947876159f49690b617ab"
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "038c54f891750c7379cc364146ad74b1ca220c118fc6ef0ea0b8d181551b9fb2"
+      "sha256": "1682f498762112026fc7a059932878df6bc1316b55d28de4f1ddfd200c759dd2"
     },
     "modules/agent-door/business-state.ts": {
       "source": "modules/agent-door/business-state.ts",
@@ -2727,7 +2727,7 @@
     },
     "modules/agent-door/credentials.ts": {
       "source": "modules/agent-door/credentials.ts",
-      "sha256": "e9f5c412977c74021afdea7afbeea4bbf758d86c54f71596bb8532bc1a29c616"
+      "sha256": "458cb3d4d105f90ddcad05010081d89a0f44f2a1666a40bef76b72b457e4296e"
     },
     "modules/agent-door/errors.ts": {
       "source": "modules/agent-door/errors.ts",
@@ -2759,7 +2759,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "8336cbb17dca3fa71c67f9e01bd32ebaa9993c45c60d9717fd06bdf9592adf80"
+      "sha256": "da9ddec135afc0224a93e535e6667b2022b069c80cd6b4e7e79e8a27cd419177"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",

@@ -84,6 +84,17 @@
       "guide": "modules/agent-door/ADOPTING.md",
       "edit": "Apply default-seed/migrations/core/0051_agent_review_version.sql once in a new numbered migration for stores missing agent_door_reviews.version. Update the erasure column inventories and drain old writers before enabling guarded writes. See ADOPTING.md “Guard a native write with a review”.",
       "deliver": []
+    },
+    {
+      "id": "agent-door-saved-authority",
+      "introduced": "f8a5bf4ae0ea00128aec45865489638003def8a4",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Drain old writers and apply default-seed/migrations/core/0052_agent_saved_authority.sql after 0051 in a new numbered migration. For custom Stop stores use the shared saved-authority.sql and wire equivalent invalidation in the Stop transaction. Refresh agent-access-revocation with the door, include saved authority in erasure and guard native mutations with approvalBatch. See ADOPTING.md “Saved Business approvals”.",
+      "deliver": [
+        "modules/agent-door/schema/saved-authority.sql",
+        "modules/agent-door/schema/business-stop.sql"
+      ]
     }
   ]
 }
