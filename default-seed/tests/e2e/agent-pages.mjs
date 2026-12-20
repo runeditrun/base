@@ -140,8 +140,15 @@ export async function agentDoorPages(root) {
   const [rejected]=await Promise.all([page.waitForResponse(response=>response.url().endsWith(`/${rejectedId}/reject`)),page.locator('[data-approval-action="reject"]').click()]);
   assert.equal(typeof rejected.request().postDataJSON().summary_sha256,'string');
   await page.locator('[data-approval-state="rejected"]').waitFor();await captureState('rejected');
-  await c.adopt(heldPolicy());
+  // Resume cannot restore the erase request that was open at Pause.
   await page.goto(hosted.origin+`/agents/approvals/${eraseId}`,{waitUntil:'networkidle'});
+  assert.equal(await page.locator('[data-approval-state]').getAttribute('data-approval-state'),'refused');
+  assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'approval_authority_lost');
+  assert.equal(await page.locator('[data-approval-action]').count(),0);
+  // A fresh request still has to match the policy evidence at execution.
+  const changedId=approvalId(await c.tool('base.people.erase',{id:person.id,idempotency_key:randomUUID()}));
+  await c.adopt(heldPolicy());
+  await page.goto(hosted.origin+`/agents/approvals/${changedId}`,{waitUntil:'networkidle'});
   await page.locator('[data-approval-action="approve"]').click();
   await page.locator('[data-approval-state="refused"]').waitFor();
   assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'approval_evidence_changed');await captureState('refused');
