@@ -6,11 +6,10 @@ import { narrowPrincipal } from './principal.ts'
 import { admit } from './admission.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { explain, said } from './explain.ts'
-import { listedTools, listingFailed } from './tool-list.ts'
+import { toolList } from './tool-list.ts'
 import { decide } from './policy/decide.ts'
 import { callTool } from './pipeline.ts'
 import { resourceTool } from './resource-tool.ts'
-import { describeTool } from './registry.ts'
 import { subscriptions } from './subscriptions.ts'
 import { cache, doorCapabilities, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
 
@@ -27,9 +26,9 @@ function readGuard(rt: Runtime, rpc: Rpc, state: Awaited<ReturnType<typeof polic
 export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (request.method !== 'POST') return rpcError(null, -32600, said(rt, 'method_not_allowed'), 405)
   const state = await policyState(rt)
-  // Keep the verified token identity on this request alone, never on a saved principal.
-  const call: Runtime = { ...rt }
-  const authenticated = await authenticate(rt.options, request, state.business, key => { call.businessBearer = key })
+  // Keep the verified binding out of tool hooks, reviews, audit and client metadata.
+  const call: Runtime = { ...rt, admission: { seq: state.seq } }
+  const authenticated = await authenticate(rt.options, request, state.business, call.admission)
   const principal = authenticated && await narrowPrincipal(rt, authenticated)
   // Challenge before reading the body or negotiating transport headers, even
   // for initialize. Keep resource metadata available at its well-known URL.
@@ -55,11 +54,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     return rpcResult(rpc, toolResult({ ...answer.result, ...(offers(rt.options.capabilities, 'resources') ? {} : { resources: undefined }) }, words, protocolVersion(request, rpc), meta['io.modelcontextprotocol/clientCapabilities']))
   }
-  if (rpc.method === 'tools/list') {
-    const tools = await listedTools(rt, state, principal)
-    if (!tools) return listingFailed(rpc)
-    return rpcResult(rpc, { ...cache, tools: tools.map(describeTool) })
-  }
+  if (rpc.method === 'tools/list') return toolList(rt, state, principal, rpc)
   if (rpc.method === 'resources/templates/list') {
     const resources = offers(rt.options.capabilities, 'resources') && !policyRefusal(rt, state, ['standard'])
       ? rt.options.resources ?? [] : []
@@ -73,7 +68,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (rpc.method === 'prompts/list') return rpcResult(rpc, { ...cache, prompts: !offers(rt.options.capabilities, 'prompts') || policyRefusal(rt, state, ['standard']) ? [] : [...rt.options.prompts ?? []].sort((a, b) => a.name.localeCompare(b.name)).map(({ messages: _messages, ...prompt }) => prompt) })
   if (rpc.method === 'resources/read') {
     const uri = String(params.uri ?? ''), resource = resourceTool(rt, uri)
-    const answer = await callTool(rt, 'resources/read', { uri }, principal, 'mcp', meta.traceparent, resource, params.requestState)
+    const answer = await callTool(call, 'resources/read', { uri }, principal, 'mcp', meta.traceparent, resource, params.requestState)
     const words = await explain(rt, answer.result)
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     if (['resource_unavailable', 'tool_not_found'].includes(answer.result.code ?? '')) return rpcError(rpc.id, -32602, words!, 200)

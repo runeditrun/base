@@ -83,7 +83,9 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   if (!result.meta.changes) return error('policy_stale', 409)
   if (value.revoked) {
     const revoked = value.revoked as { agents: string[]; consents: string[] }
-    const pending = (await db.prepare("SELECT id,saved FROM agent_door_approvals WHERE state='pending'").all<{ id: string; saved: string }>()).results
+    // Bound holds were invalidated in the envelope write. A later Resume
+    // may already have admitted new work before this legacy cleanup runs.
+    const pending = (await db.prepare("SELECT id,saved FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.businessAuthority') IS NULL").all<{ id: string; saved: string }>()).results
     const expired = pending.filter(row => { const { principal } = JSON.parse(row.saved); return revoked.agents.includes(principal.agent.id) || principal.consent && revoked.consents.includes(principal.consent) })
     if (expired.length) await db.batch(expired.map(row => db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(row.id)))
   }

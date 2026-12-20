@@ -76,6 +76,22 @@ export async function proveConditionalDiscovery(r) {
   const hidden = reports(() => [])
   assert.deepEqual((await rpc(pair, undefined, hidden)).result.tools, [])
   assert.equal((await rpc(pair, read, hidden)).result.isError, false)
+  // The same grant outlives the policy copy and its same-revision refresh.
+  const exp = Math.floor(c.now / 1000) + 5
+  assert.equal((await r.adopt(undefined, { exp })).status, 200)
+  await r.setNow(exp * 1000)
+  const lapse = await rpc(pair)
+  assert.equal(lapse.error?.data.code, 'policy_unavailable')
+  assert.equal(lapse.result, undefined)
+  assert.deepEqual(Object.keys(lapse.error.data).sort(), ['code', 'message', 'next'])
+  assert.doesNotMatch(JSON.stringify(lapse.error), /synthetic|reports:read|delegated:read/)
+  assert.deepEqual((await rpc(pair, undefined, hidden)).result.tools, [])
+  assert.deepEqual(await list(await token(primary)), [])
+  assert.equal(await denied(pair, read), 'policy_unavailable')
+  assert.equal((await r.adopt(undefined, { seq: c.seq, revision: c.revision })).status, 200)
+  assert.deepEqual(await list(pair), [read])
+  assert.equal((await rpc(pair, read)).result.isError, false)
+
   for (const filter of [() => true, async () => { throw new Error('private diagnostic') }]) {
     const failed = await rpc(pair, undefined, reports(filter))
     assert.equal(failed.error.data.code, 'tool_discovery_unavailable')

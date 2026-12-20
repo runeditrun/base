@@ -14,6 +14,7 @@ const decisions: Record<string, string> = { autonomous: 'Allowed', review: 'Allo
 const reasons: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_unavailable: 'the Business policy expired',
   policy_blocked: 'the policy blocks it', insufficient_scope: 'outside its permissions', approval_required: 'it needs approval',
+  approval_unbound: 'the original Business authorization is missing', approval_authority_lost: 'the original Business authorization ended',
   approval_rejected: 'it was declined', approval_expired: 'the request expired', approval_evidence_changed: 'the facts or policy changed first',
   consent_revoked: 'its access was withdrawn', sponsor_unavailable: 'the person it works for is unavailable', self_escalation: 'it would widen its own access',
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record changed first', rate_limited: 'too many requests',
@@ -110,6 +111,8 @@ export function policyAnswer(document: PolicyDocument, cls: ClassId): string {
 /** Owner status for an approval: what happened, in a few words. */
 export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
+  if (state === 'executing') return 'Approved and running'
+  if (state === 'uncertain') return 'Outcome unknown. Check the record before taking any further action.'
   if (state === 'executed') return 'Approved and done'
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
@@ -119,6 +122,8 @@ export function approvalStatus(state: string, code: string | null, waiting: bool
 
 /** One quiet line for an audit row: decision and outcome, with the refusal reason. */
 export function activityOutcome(decision: string, outcome: string, code: string | null): string {
+  if (code === 'approval_executing') return 'Approved and running'
+  if (code === 'approval_uncertain') return 'Outcome unknown'
   if (code === 'approval_rejected') return 'Declined'
   if (outcome === 'refused' || outcome === 'replayed' && code) return `Refused: ${code ? reason(code) : 'no reason recorded'}`
   if (outcome === 'replayed') return 'Result sent to the agent'

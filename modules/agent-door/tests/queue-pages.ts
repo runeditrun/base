@@ -19,9 +19,10 @@ export async function checkQueuePages() {
   policy.rules[0].approver = policy.reviewers = ['person:elected']
   assert.equal((await r.adopt(policy)).status, 200)
 
-  const exp = Math.floor(r.c.now / 1000) + 5
-  const token = await r.token({ exp })
-  const open = async (id: string) => {
+  const exp = Math.floor(r.c.now / 1000) + 60
+  const shortToken = await r.token({ exp })
+  let newerId = ''
+  const open = async (id: string, token?: string) => {
    const write = await r.tool('records.write', { id, value: 'synthetic', idempotency_key: 'write-' + id }, { token })
    const erase = await r.tool('records.erase', { id, idempotency_key: 'erase-' + id }, { token })
    return { reviews: write.result._meta['com.runeditrun/review'].id, approvals: erase.result._meta['com.runeditrun/approval'].id }
@@ -67,7 +68,7 @@ export async function checkQueuePages() {
     assert.deepEqual(await unsigned.json(), { code: 'unauthenticated' })
     page = await follow(page, 'Older ' + queue)
    }
-   if (position === 206) await open('newer')
+   if (position === 206) newerId = (await open('newer', shortToken)).approvals
   }
   for (const queue of queues) {
    const api = '/agents/api/' + queue
@@ -110,7 +111,9 @@ export async function checkQueuePages() {
   assert.equal((await post(path + '/approve', { ...choice, revision: 0 })).status, 409)
   assert.equal((await post(path + '/approve', { ...choice, summary_sha256: 'wrong' })).status, 409)
   await r.setNow(exp * 1000)
-  assert.equal((await r.mcp('tools/list', {}, { token })).status, 401)
+  assert.equal((await r.mcp('tools/list', {}, { token: shortToken })).status, 401)
+  const expired = await held(newerId)
+  assert.equal((await post(expired.path + '/approve', expired.choice)).body.code, 'approval_expired')
   assert.equal((await decide()).state, 'executed')
   assert.equal((await decide()).approvals.length, 1)
   assert.equal(await r.db.prepare("SELECT id FROM test_records WHERE id='older'").first(), null)

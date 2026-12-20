@@ -1,7 +1,7 @@
 import { pendingRetirement } from './retired-refs.ts'
 import { retirementNotice } from './page-words.ts'
 import type { AuditRow } from './audit.ts'
-import { approvalDoor, approvalQueue, type approvalView } from './approvals.ts'
+import { approvalDoor, approvalQueue, approvalState, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
 import { CATALOGUE, type ClassId } from './policy/catalogue.ts'
@@ -140,10 +140,16 @@ function approvalFeed(rt: Runtime, items: Approval[]): string {
   return pending.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${approvalSummary(rt, item)}</li>`).join('')
 }
 
-function activity(rt: Runtime, rows: AuditRow[]): string {
-  return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${rows.length ? `<ul class="stack">${rows.map(row => {
+interface Activity { row: string; state: string | null; expires: string; code: string | null }
+function activity(rt: Runtime, rows: Activity[]): string {
+  return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${rows.length ? `<ul class="stack">${rows.map(record => {
+    const row: AuditRow = JSON.parse(record.row)
     const name = escape(actionName(rt, row.tool, row.resource))
-    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
+    // Preserve the admission audit as history while showing current status on its link.
+    const status = record.state && (row.outcome === 'pending' || row.outcome === 'running')
+      ? approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false)
+      : activityOutcome(row.decision, row.outcome, row.code)
+    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(status)} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty('No agent activity yet.')}</section>`
 }
 
@@ -172,7 +178,9 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
     policyState(rt), approvalQueue(rt, person, approvals), reviewQueue(rt, person, reviews),
     canAudit ? rt.options.db.prepare("SELECT c.value AS class,json_extract(a.row,'$.decision') AS decision,count(*) AS count FROM agent_door_audit a,json_each(a.classes) c WHERE a.at>=? AND a.at<=? GROUP BY c.value,json_extract(a.row,'$.decision') ORDER BY c.value,decision")
       .bind(new Date(weekStart).toISOString(), new Date(rt.now()).toISOString()).all<Count>() : null,
-    canAudit ? rt.options.db.prepare('SELECT row FROM agent_door_audit ORDER BY sequence DESC LIMIT 20').all<{ row: string }>() : null,
+    canAudit ? rt.options.db.prepare(`SELECT a.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.result,'$.code') AS code
+      FROM agent_door_audit a LEFT JOIN agent_door_approvals p ON p.id=json_extract(a.row,'$.approval.id')
+      ORDER BY a.sequence DESC LIMIT 20`).all<Activity>() : null,
   ])
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
   const policy = canAudit ? setup(rt, state, role === 'owner') : ''
@@ -181,7 +189,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   if (!complete) content += policy
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
     + queueSection('reviews', reviewFeed(rt, reviewPage.items), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
-  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow))
+  if (recent) content += activity(rt, recent.results)
   if (counts) content += countTable(counts.results, weekStart)
   if (role === 'owner' && rt.options.installer) content += grantList(await installerGrants(rt))
   if (complete) content += policy

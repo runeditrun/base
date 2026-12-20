@@ -1,3 +1,4 @@
+import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
 import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
@@ -26,6 +27,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   if (saved.tool === 'resources/read') row.resource = String(saved.args.uri)
   else row.resource = saved.summary.nativeTarget ?? null
   let result = { ...saved.result }, locked = false, effects: Effect[] = [], evidence = saved.evidence
+  let execution: ApprovalExecution | undefined
   const by = [...new Set(approvals.map(mark => mark.person))]
   const approvers: Array<{ id: string; name: string }> = []
   try {
@@ -39,6 +41,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     else if (refusal) result = { ...result, outcome: 'refused', ...refusal }
     else if (state.revision !== saved.revision) result = { ...result, outcome: 'refused', code: 'approval_evidence_changed' }
     else {
+      execution = { id, saved, seq: state.seq }
+      await checkApproval(rt, execution)
       for (const mark of approvals) {
         const person = await rt.options.people.person(mark.person)
         if (!person?.active || !(await matchingRefs(rt, person, principal.person.id, [mark.ref])).length) throw new Error('approval_evidence_changed')
@@ -98,26 +102,33 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         if (!sameFacts(saved.classes, classes) || await digest({ ...await summary(tool, saved.args, ctx, target), ...(company ? { company_policy: company } : {}) }) !== saved.summary_sha256 || canonical(fresh.classes) !== canonical(saved.evidence.rules) || canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval') throw new Error('approval_evidence_changed')
         row.approval = { id, by }
         if (rt.now() >= Date.parse(saved.expires_at)) throw refused('approval_expired')
+        execution.seq = state.seq
+        await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true)
         locked = false
-        const run = await runTool(rt, tool, saved.args, principal, result, saved.door, approvers, row.id)
+        const run = await runTool(rt, tool, saved.args, principal, result, saved.door, approvers, row.id, execution)
         result = run.result; effects = run.effects
       }
     }
   } catch (cause) {
-    const kept = ['decision_busy', 'approval_evidence_changed', 'consent_revoked']
+    const kept = ['decision_busy', 'approval_evidence_changed', 'consent_revoked', 'approval_unbound', 'approval_authority_lost', 'sponsor_unavailable']
     const own = cause instanceof ToolRefusal && (locked || kept.includes(cause.code) || rt.options.companyPolicy && ['company_policy_invalid', 'company_policy_unavailable'].includes(cause.code))
     if (cause instanceof ToolRefusal && locked) result.fields = cause.details
     result = { ...result, outcome: 'refused', code: own ? cause.code : cause instanceof Error && kept.includes(cause.message) ? cause.message : 'execution_failed', message: own ? cause.message : undefined }
   } finally { if (locked) await releaseDecision(rt, row.id) }
+  // A thrown error after dispatch cannot prove that no native effect landed.
+  const uncertain = execution?.dispatched && result.outcome !== 'done' &&
+    (execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid')
+  if (uncertain) result = { ...saved.result, outcome: 'refused', code: 'approval_uncertain' }
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by }
   result.execution_id = row.id
-  const state = result.outcome === 'done' ? 'executed' : 'refused'
+  const state = result.outcome === 'done' ? 'executed' : uncertain ? 'uncertain' : 'refused'
   const stored = await retire(rt.options.db, result)
   // Keep the recorded outcome durable before attempting the final audit write.
   await rt.options.db.batch([
-    rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql} WHERE id=? AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, id),
-    ...(saved.key === null ? [] : [rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=?`).bind(result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key)]),
+    rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, id),
+    ...(saved.key === null ? [] : [rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=? AND decision_id=?`)
+      .bind(uncertain ? 'uncertain' : result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key, saved.decision_id)]),
   ])
   if (row.outcome === 'running') row.outcome = result.outcome
   outcomeRow(row, result); row.approval = { id, by }

@@ -28,6 +28,7 @@ const privacySql = await read('../../../default-seed/migrations/core/0043_agent_
 const installerSql = await read('../../../default-seed/migrations/core/0048_agent_installer_grants.sql')
 const revocationSql = await read('../../../default-seed/migrations/core/0049_agent_access_revocations.sql')
 const reviewSql = await read('../../../default-seed/migrations/core/0051_agent_review_version.sql')
+const authoritySql = await read('../schema/saved-authority.sql')
 const apply = async (db: D1Database, sql: string) => {
  if (sql.trim()) for (const statement of split(sql)) await db.prepare(statement).run()
 }
@@ -110,6 +111,7 @@ for (const [start, schema, delta] of [
  await apply(db, reviewSql)
  assert.deepEqual(await db.prepare('SELECT rowid,* FROM agent_door_reviews').first(), { ...prior, version: 0 })
  assert.deepEqual(await reviewedSnapshot(db, 'prior', 'synthetic-decision'), { id: 'prior', decision_id: 'synthetic-decision', version: 0, marked_by: 'owner' })
+ await apply(db, authoritySql)
  const after = await inventory(db)
  assert.deepEqual(after, await inventory(fresh), 'tables, PRAGMA columns, indexes and trigger definitions must all match')
  assert.equal(await db.prepare('SELECT name FROM agent_door_agents').first('name'), 'Synthetic Agent')
@@ -152,6 +154,8 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
  await apply(r.db, retiredSql)
  await apply(r.db, privacySql)
  await apply(r.db, reviewSql)
+ await apply(r.db, authoritySql)
+ await apply(r.db, await read('../schema/business-stop.sql'))
  const written = await r.tool('records.write', { id: 'synthetic-upgrade', value: 'synthetic-value', idempotency_key: 'synthetic-upgrade' })
  assert.equal(written.status, 200)
  assert.equal(written.result.isError, false)

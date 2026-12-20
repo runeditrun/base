@@ -31,7 +31,10 @@ const textMention = (column: string) => `EXISTS(
     AND ${boundary('pos+length(source)', 1)}
 )`
 const mentions = (table: string, columns: string[]) => "EXISTS(SELECT 1 FROM json_each(?1) subject WHERE subject.type='text' AND (" + columns.map(column => textMention(table + '.' + column)).join(' OR ') + '))'
-const calls = mentions('agent_door_calls', ['key', 'outcome']), approvals = mentions('agent_door_approvals', ['saved', 'approvals', 'result']), reviews = mentions('agent_door_reviews', ['saved', 'marked_by']), audits = mentions('agent_door_audit', ['row', 'evidence'])
+const calls = mentions('agent_door_calls', ['key', 'outcome']), reviews = mentions('agent_door_reviews', ['saved', 'marked_by']), audits = mentions('agent_door_audit', ['row', 'evidence'])
+// Walk the complete saved JSON, including businessAuthority.subject. The
+// approval tombstone removes this binding along with the original arguments.
+const approvals = mentions('agent_door_approvals', ['saved', 'approvals', 'result'])
 const decisions = "SELECT decision_id FROM agent_door_calls WHERE " + calls + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE " + approvals + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE " + reviews + " UNION SELECT id FROM agent_door_audit WHERE " + audits + " UNION SELECT door_operation_id FROM audit_entries WHERE entity_id IN (SELECT value FROM json_each(?1)) OR " + mentions('audit_entries', ['details_json'])
 const match = (sql: string) => ({ sql, params: ['values'] })
 export const pennyAgentArtifacts: AgentArtifactMap = { artifacts: [

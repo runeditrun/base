@@ -27,7 +27,7 @@ reversing any completed decision.
 ### Upgrade and file set
 
 Refresh the whole door at one public commit containing the migration registry
-entry. Relative to the door just before 0051, the changed runtime files in
+entry. For the 0051 change alone, the runtime files in
 `modules/agent-door/` are
 
 - `index.ts`, `reviews.ts` and `events.ts` for versioned reviews
@@ -46,7 +46,8 @@ revision may cross other migrations too. Inspect each reported edit.
 
 ```sh
 rer refresh-base --offline --base "$BASE_CHECKOUT" --ref "$BASE_COMMIT" \
-  --copy src/modules/agent-door --edition-migration agent-door-review-version
+  --copy src/modules/agent-door --edition-migration agent-door-review-version \
+  --edition-migration agent-door-saved-authority
 ```
 
 Reconcile any adapted files. Refresh leaves the seed's migration and column
@@ -341,11 +342,11 @@ must be strictly later than both the door clock at preparation and D1's clock
 at statement execution. A later retirement cannot undo committed work.
 A copied context, a read or a call outside `run` cannot prepare this write.
 
-A person's approval and an embedded queue dispatch have their own admissions.
-They can execute after the originating token ends, subject to their existing
-checks. They inherit no token key. For these calls, local credentials and
-installer grants the helper appends `1`. It only checks the individual Business
-bearer. Keep policy, Stop, scope, consent, sponsor, native grants and revision
+During a saved Business mutation the helper checks the original bearer too.
+Use [approvalBatch](#make-the-native-effect-conditional) for the complete
+saved authority check, including withdrawals. Embedded queue dispatch, local
+credentials and installer grants have independent admission. For those calls
+the helper appends `1`. Keep policy, Stop, scope, consent, sponsor, native grants and revision
 checks, including any native transaction guards. Ordinary `ctx.db` writes are
 unchanged. The helper cannot protect another database or an external request.
 
@@ -392,20 +393,141 @@ cannot tell which transitions occurred. The seed must durably track and
 reconcile publication and withdrawal in order, including missed events.
 Neither check recalls a committed effect or guarantees provider ordering.
 
+## Saved Business approvals
+
+Refresh the shared door and `agent-access-revocation` together. Drain every old
+Worker and outstanding approval execution before upgrading. Keep Business
+admission, approval decisions and read retries closed during cutover.
+
+For a recorded copy on 0051 acknowledge `--edition-migration agent-door-saved-authority`.
+Refresh the sibling revocation copy too. For manual copies, the changes since
+0051 are `modules/agent-access-revocation/index.ts` and, in `modules/agent-door/`,
+`answers.ts`, `approval-execution.ts`, `approvals.ts`, `audit.ts`, `credentials.ts`,
+`execution.ts`, `native-write.ts`, `operator-people.ts`, `page-words.ts`, `pages.ts`,
+`pipeline.ts`, `policy-store.ts`, `relay.ts`, `saved-authority.ts`, `tool-list.ts`,
+`transport.ts`, `types.ts` and the three schema files below. Discovery uses
+`tool-list.ts` and `transport.ts` together. Preserve native filters and read
+the [discovery error](README.md#errors-and-capacity) before reading the list.
+
+1. Install access revocation and review versions first. For an existing door apply
+   [saved-authority.sql](schema/saved-authority.sql) in a new forward migration
+   after 0051. The reference [0052 migration](../../default-seed/migrations/core/0052_agent_saved_authority.sql) combines this and step 2. Apply each part once. Fresh
+   [agent-door.sql](schema/agent-door.sql) includes this delta.
+2. For `operatorAuthPeople`, also apply [business-stop.sql](schema/business-stop.sql)
+   after Business settings on both paths. It marks affected holds in the same
+   transaction that sets `bs_settings.stopped`. A custom adapter must implement
+   the same invalidation in its Stop transaction and provide a trusted,
+   parameter-free `people.businessRunningSql` predicate on the same D1. Keep
+   `businessStopped()` for admission. Missing core withdrawal triggers close
+   Business approval admission. Missing predicate refuses a guarded batch.
+3. The migration closes pending Business holds without an original binding
+   as `approval_unbound`, including pre-source MCP rows with consent. A drained
+   legacy execution without a result is uncertain. Inspect the native record
+   and audit before considering new work. Never backfill a grant, reset a
+   claim, requeue or replay these rows. Existing completed mutations retain
+   their receipts. Local, installer and embedded holds retain their own rules.
+4. Prove the change with the built door, synthetic signed credentials and
+   actual D1. Include Stop then Resume, original retirement during a native
+   wait, token expiry, changed grants, a zero-row native write and a lost
+   response after commit. Inspect primary and dependent rows, owner pages,
+   relay and a retry with another valid token.
+
+### Make the native effect conditional
+
+The door checks saved authority before dispatch. To close the gap between
+dispatch and the native write, use `ctx.approvalBatch` in the tool's `run`.
+This function exists only during a saved Business mutation. Keep the seed's
+usual path for other invocations. Prepare all statements on `ctx.db`.
+
+```ts
+const effect = ctx.db.prepare(
+  'UPDATE records SET value=?, version=version+1 WHERE id=? AND version=? AND owner=?'
+).bind(value, id, expected, ctx.person.id)
+const history = ctx.db.prepare(
+  'INSERT INTO record_history(record_id,operation_id) VALUES(?,?)'
+).bind(id, ctx.operationId)
+if (ctx.approvalBatch) await ctx.approvalBatch(effect, [history])
+else await existingNativeWrite(ctx, effect, history)
+```
+
+Keep native authorization, current grant, revision, erasure and uniqueness
+conditions in the primary write. It must change exactly one row. Put every
+dependent write in that batch. A failed guard, unexpected primary row count or
+SQL error rolls the transaction back. Propagate errors and emit only after
+success. Never fall back to an unguarded write or split an effect across
+batches. The marker on the executing approval is committed with the effect.
+Withdrawal after commit leaves that effect intact. An interruption can still
+lose the final response or audit completion. `executing` and `uncertain` are
+both closed to another decision. Check the native operation ID before resolving
+uncertainty. Neither state grants permission to repeat the work.
+
+The ordering guarantee covers withdrawals committed in this D1 before the
+guarded batch. Missed or delayed delivery cannot stop an earlier local commit.
+Resume cannot undo a recorded withdrawal. A snapshot in another store, a
+callback, an external action or an unguarded adapter write cannot be ordered
+atomically by this guard. Keep such work closed when it needs that guarantee.
+The guard checks the policy sequence evaluated for execution. A concurrent
+replacement can require fresh work even if its revision stays the same.
+
+### When approved work creates a job
+
+- **Creation.** Bind the operation ID, native target and revision, original
+  grant identity and deadline, and any required review version in trusted
+  job state. Use the guarded transaction to create the job and its dependent
+  rows. Never enqueue the credential or trust identifiers supplied by the agent.
+- **Claim.** The completed approval receipt covers creation only. Its binding
+  can already be gone. Recheck the job's original deadline, denials, durable
+  withdrawals, Stop, sponsor, scopes, policy, review and current native grants
+  in the same conditional write that claims the job. Require one changed row.
+  Embedded dispatch has its own admission. It cannot infer earlier withdrawals.
+- **After a receipt.** Record the result against the native operation ID.
+  Reconcile interrupted or uncertain work against that record before any retry.
+  A withdrawal blocks future work that depends on the grant. It cannot undo
+  an earlier commit. An external effect needs its own idempotency and recovery.
+- **Missed delivery.** Retain withdrawal history through Resume and restores.
+  Reconcile gaps against the authoritative history before dispatch if ordering
+  matters. Current state alone cannot establish uninterrupted authority. A
+  remote withdrawal, a local claim and provider acceptance have no shared
+  atomic boundary. A withdrawal received late can race an effect already sent.
+
+### Retention, erasure and undo
+
+Treat the private binding in `agent_door_approvals.saved` as linkable data.
+It adds issuer, origin, installation, Business and subject IDs, token ID and
+original expiry. Never store a bearer, header or signed assertion. Keep this
+JSON out of telemetry, events and user exports. Treat any same-installation
+archive carrying door tables as private and preserve later denials on restore. The terminal trigger
+removes the binding except for successful reads, which still need it for a
+fresh authorized read. During scheduled maintenance expire overdue pending
+rows and remove completed read bindings after their deadline. Retain executing
+rows until reconciled. Preserve replay claims and the existing 30-day window
+for completed calls. Keep denials through token expiry, including across
+restore. Include the subject ID and saved JSON in the native erasure map.
+The existing approval tombstone replaces that JSON, marks and result together.
+Apply the native erasure fence inside the primary write as well.
+
+For rollback, close admission and drain again. Keep the migration, denial
+records, closed claims and history. An old Worker can ignore the binding and
+the execution guard. Keep Business approval and read retry routes closed until
+equivalent enforcement is restored or all old authority has expired and the
+outstanding holds have been explicitly closed. Restoring a snapshot must
+preserve later withdrawals and erasures. Never reverse earlier native effects
+as part of a code rollback. Use the seed's normal authorized undo process.
+
 ## Refreshing a copy older than 0.2.96
 
 The tagged schemas in `rer-v0.2.93` and `rer-v0.2.94` are identical.
 `rer-v0.2.95` adds erasure/replay custody (reference migrations `0038` and
 `0039`). `rer-v0.2.96` adds the relay (`0040`). The current source additionally
 needs policy-reference suppression (`0041`), relay privacy (`0043`), installer
-grants (`0048`), access revocations (`0049`) and review versions (`0051`).
+grants (`0048`), access revocations (`0049`), review versions (`0051`) and [saved approvals](#saved-business-approvals) (`0052`).
 
 | Starting Base release | Additive SQL needed for current source |
 | --- | --- |
-| 0.2.93 | The older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
-| 0.2.94 | The same older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
-| 0.2.95 | The relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
-| 0.2.96 | The retirement SQL below, then the relay privacy SQL below and installer grant SQL. Finish with access revocation and review version SQL. |
+| 0.2.93 | The older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Apply access revocation and review version SQL, then saved approval and Stop SQL. |
+| 0.2.94 | The same older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Apply access revocation and review version SQL, then saved approval and Stop SQL. |
+| 0.2.95 | The relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Apply access revocation and review version SQL, then saved approval and Stop SQL. |
+| 0.2.96 | The retirement SQL below, then the relay privacy SQL below and installer grant SQL. Apply access revocation and review version SQL, then saved approval and Stop SQL. |
 
 Write only the deltas the seed's applied schema lacks. SQLite has no
 `ADD COLUMN IF NOT EXISTS`. Check `PRAGMA table_info` for `agent_door_agents`,
@@ -630,6 +752,15 @@ scope against the credential scopes that remain after `currentScopes`. The
 door still hides invoke-only tools and tools with unanswered policy classes.
 A listed tool can still require approval or fail a native check. A direct call
 to an exposed tool outside the grant returns HTTP 403 (`insufficient_scope`).
+
+An expired signed Business policy can hide an otherwise visible list. In that
+case an admitted Business caller gets HTTP 200 with a JSON-RPC error
+(`-32000`, `error.data.code = policy_unavailable`). Check for an error before
+reading `result.tools`. Wait for a fresh signed policy from the Business and
+repeat the list with the same grant if still valid. Discovery cannot refresh
+policy or access. An empty filtered list remains a successful private result,
+including when `currentScopes` or `filterTools` removes every candidate. Keep
+the filter read-only as it also runs to establish visibility during a lapse.
 
 ### Withhold tools for a particular sponsor
 
@@ -1111,7 +1242,7 @@ map to active local people at adoption. Business role references use the mapping
 so promoting a seed admin does not confer Business approval authority.
 
 Business can revoke agents or consents in the signed envelope's optional
-`revoked` lists. Tokens require `consent`; affected pending approvals expire and
+`revoked` lists. Tokens require `consent`. Affected pending Business approvals close and
 execution rechecks revocation. Retain both these lists and historical attribution.
 The verifier renews before requests when less than 60 seconds remain, with the same 300-second lifetime.
 An equal-sequence refresh may change only `iat`/`exp`; all authority and the exact revision signature stay unchanged.
@@ -1496,7 +1627,9 @@ for native grants) and any required native proof. Do not put mutations into a
 scope or proof resolver.
 
 Completed read-only approval replays, including aggregate tools, execute the
-native read again with the caller's current identity and grants. Target and
+native read again with the caller's current identity and grants. A Business
+read also requires the same consent and all saved scopes, remains limited to
+the saved scopes and ends with its original approval deadline or withdrawal. Target and
 classification checks alone cannot establish aggregate row visibility. The
 response carries only the current native payload, or the native refusal without
 saved content; unchanged visible data returns the same result and approval
@@ -2056,7 +2189,9 @@ name alone. Resolve native target IDs before admitting pending execution,
 including tools that return only a child row ID.
 
 **Operator subjects.** Select the operator's own rows by native id and exact
-contacts, never by a policy reference or Business id: those appear in every
+contacts. Also match the operator’s mapped subject specifically at
+`saved.businessAuthority.subject`. Avoid matching a policy reference or
+installation Business id across all stored JSON because those appear in every
 decision's policy evidence. Boundary-checked mentions must skip `person:`
 references. Map sponsor identity columns separately, and declare
 `agent_door_state` with `retire: { refs: 'policyRefs' }`, supplying

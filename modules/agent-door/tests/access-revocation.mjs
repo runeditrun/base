@@ -117,25 +117,30 @@ async function proveBearerWrites() {
     await r.setNow(exp * 1000)
     assert.equal((await write('held', heldToken)).status, 401)
     const approved = await r.person(path + '/approve', { revision, summary_sha256 })
-    assert.equal(approved.body.approval.state, 'executed')
+    assert.equal(approved.body.approval.code, 'approval_authority_lost')
     const fresh = await r.token(), replay = await write('held', fresh)
-    assert.equal(replay.result.isError, false)
+    assert.equal(replay.result._meta['com.runeditrun/error'].code, 'approval_authority_lost')
+    const allowed = await write('allowed', fresh)
+    const currentPath = '/agents/api/approvals/' + allowed.result._meta['com.runeditrun/approval'].id
+    const current = (await r.person(currentPath)).body.approval
+    const accepted = await r.person(currentPath + '/approve', { revision: current.revision, summary_sha256: current.summary_sha256 })
+    assert.equal(accepted.body.approval.state, 'executed')
     assert.equal((await r.person('/__stop', {})).status, 200)
     assert.equal((await write('stopped', fresh)).status, 401)
-    assert.deepEqual(reached, ['remarked', 'rollback', 'valid', 'retired', 'sibling', 'expired', 'held'])
+    assert.deepEqual(reached, ['remarked', 'rollback', 'valid', 'retired', 'sibling', 'expired', 'allowed'])
 
     for (const table of ['test_records', 'test_jobs', 'test_effects']) {
       const rows = await db.prepare('SELECT id FROM ' + table + ' ORDER BY id').all()
-      assert.deepEqual(rows.results.map(row => row.id), table === 'test_effects' ? ['valid'] : ['held', 'sibling', 'valid'])
+      assert.deepEqual(rows.results.map(row => row.id), table === 'test_effects' ? ['valid'] : ['allowed', 'sibling', 'valid'])
     }
     const events = await db.prepare("SELECT uri FROM agent_door_events WHERE json_extract(event,'$.type')='record.saved' ORDER BY sequence").all()
-    assert.deepEqual(events.results.map(row => row.uri), ['valid', 'sibling', 'held'].map(id => 'synthetic://record/' + id))
+    assert.deepEqual(events.results.map(row => row.uri), ['valid', 'sibling', 'allowed'].map(id => 'synthetic://record/' + id))
     const artifacts = [stale, failed, good, retired, other, dispatched, expired, held, view, approved, replay]
     for (const table of ['agent_door_calls', 'agent_door_audit', 'agent_door_approvals', 'agent_door_events', 'agent_door_reviews', 'agent_door_usage', 'test_records', 'test_jobs', 'test_effects', 'test_callbacks']) {
       artifacts.push((await db.prepare('SELECT * FROM ' + table).all()).results)
     }
     const json = JSON.stringify(artifacts)
-    for (const key of ['businessBearer', jti, siblingId, heldId]) assert.ok(!json.includes(key), 'token identity escaped into a tool or door artifact')
+    for (const key of ['businessAuthority', jti, siblingId, heldId]) assert.ok(!json.includes(key), 'token identity escaped into a tool or door artifact')
     const denials = JSON.stringify((await db.prepare('SELECT * FROM agent_door_access_revocations').all()).results)
     for (const value of [token, sibling, short, heldToken, fresh]) assert.ok(!json.includes(value) && !denials.includes(value), 'bearer escaped')
   } finally { await r.close() }
