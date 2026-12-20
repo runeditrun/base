@@ -1,4 +1,5 @@
-import { approvalBatch, businessHold, checkApproval, type ApprovalExecution } from './saved-authority.ts'
+import { runApprovedMutation } from './approval-stages.ts'
+import { businessHold, checkApproval, type ApprovalExecution } from './saved-authority.ts'
 import { businessRunning } from './business-state.ts'
 import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS, captureFence } from './erasure.ts'
@@ -63,8 +64,9 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
     const ctx = context(rt, principal, door, effects, approvers)
     if (execution) await checkApproval(rt, execution)
     if (execution) execution.dispatched = true
-    const value = await runWithBearer(rt, principal, tool, args, execution && !tool.readOnly && businessHold(execution.saved)
-      ? Object.freeze({ ...ctx, approvalBatch: approvalBatch(rt, execution) }) : ctx, execution?.saved.businessAuthority)
+    const run = (context: ToolContext) => runWithBearer(rt, principal, tool, args, context, execution?.saved.businessAuthority)
+    const value = execution && !tool.readOnly && businessHold(execution.saved)
+      ? await runApprovedMutation(rt, execution, ctx, run) : await run(ctx)
     if (!validateSchema(tool.outputSchema, value.result)) return { result: { ...result, outcome: 'refused', code: 'output_invalid' }, effects, undo: value.undo }
     return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted }, effects, undo: value.undo }
   } catch (cause) {

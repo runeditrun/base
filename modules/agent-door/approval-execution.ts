@@ -1,6 +1,6 @@
 import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
 import { retire } from './retired-refs.ts'
-import { REPLAY_WINDOW_MS } from './erasure.ts'
+import { captureFence, REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
 import type { Runtime } from './types.ts'
 import { audit, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
@@ -16,7 +16,7 @@ import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
 import { nativeTarget } from './target.ts'
-import { savedPrincipal } from './principal.ts'
+import { narrowPrincipal, savedPrincipal } from './principal.ts'
 
 /** This person request executes once and has an audit separate from the held call. */
 export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[]) {
@@ -93,9 +93,9 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           row.classes = classes
         }
         const sums = await usage(rt, state.document!, principal)
-        let fresh = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
-        const company = fresh.result === 'blocked' || fresh.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args, classes, target, fresh, ctx)
-        fresh = restrictDecision(fresh, company)
+        const policy = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+        const company = policy.result === 'blocked' || policy.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args, classes, target, policy, ctx)
+        const fresh = restrictDecision(policy, company)
         evidence = { document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
         result.decision = { ...(company ? { company_policy: company } : {}), id: saved.decision_id, disposition: fresh.result, revision: state.revision, classes: fresh.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
         recordDecision(row, result.decision)
@@ -106,6 +106,21 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true)
         locked = false
+        const admitted = principal
+        execution.runner = { id: row.id, audit: JSON.stringify(row), marks: JSON.stringify(approvals), async recheck() {
+          const current = await narrowPrincipal(rt, admitted)
+          if (admitted.scopes.some(scope => !current.scopes.includes(scope))) throw refused('insufficient_scope')
+          for (const mark of approvals) {
+            const person = await rt.options.people.person(mark.person)
+            if (!person?.active || !(await matchingRefs(rt, person, admitted.person.id, [mark.ref])).length) throw refused('approval_evidence_changed')
+          }
+          await captureFence(rt, saved.tool, saved.args, ctx)
+          if (!tool.revision || await tool.revision(saved.args, ctx) !== saved.expected_revision ||
+              canonical(await nativeTarget(tool, saved.args, ctx)) !== canonical(target) ||
+              !sameFacts(classes, await classify(tool, saved.args, ctx))) throw refused('approval_evidence_changed')
+          const native = await companyDecision(rt, saved.tool, saved.args, classes, target, policy, ctx)
+          if (canonical(native ?? null) !== canonical(company ?? null)) throw refused('approval_evidence_changed')
+        } }
         const run = await runTool(rt, tool, saved.args, principal, result, saved.door, approvers, row.id, execution)
         result = run.result; effects = run.effects
       }

@@ -5,6 +5,7 @@ import { autonomousPolicy, canonical } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
+import { proveStages } from './stages.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
 import { proveIndependentItems } from './independent-items.mjs'
@@ -45,7 +46,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  t.after(() => r.close())
  const listed = () => r.mcp('tools/list')
  const pull = async () => {
-  const iat = Math.floor(Date.now() / 1000), { issuer, installationId } = r.c.signer
+  const iat = Math.floor(r.c.now / 1000), { issuer, installationId } = r.c.signer
   const signed = await r.sign('rer-agent-decisions+jwt', { v: 1, iss: issuer, aud: r.c.origin, sub: installationId, business: r.c.business, after: 0, limit: 200, iat, exp: iat + 60, jti: randomUUID() })
   const response = await r.post('/api/rer/agent-decisions', { pull: signed })
   await response.body?.cancel()
@@ -80,6 +81,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
  await proveSavedAuthority()
+ await proveStages()
  await proveGrantDiscovery(t)
  const businessReader = await r.token({ scope: 'records:read' })
  const templates = await r.mcp('resources/templates/list', {}, { token: businessReader })

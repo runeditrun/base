@@ -120,6 +120,11 @@ a hold with `approval_authority_lost`. Older unbound Business holds close with
 [required migration and native batch guard](ADOPTING.md#saved-business-approvals)
 for transaction boundaries and the limits of missed delivery.
 
+Use `ctx.approvalBatch` for a single guarded effect. A seed that dispatches
+during the live approval can [queue, claim and settle](ADOPTING.md#queue-claim-and-settle-in-one-saved-execution)
+with `approvalStages(ctx)`. The seed owns the command journal and receipt
+verification. A lost reply requires reconciliation before any further action.
+
 Access/security tools may declare a checked target-only `widens: false` contract
 with a native grant-subset journey instead of sponsor escalation. Tools declaring
 `proof: 'native'` require the seed's named proof verifier and human handoff, even

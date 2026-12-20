@@ -469,7 +469,63 @@ atomically by this guard. Keep such work closed when it needs that guarantee.
 The guard checks the policy sequence evaluated for execution. A concurrent
 replacement can require fresh work even if its revision stays the same.
 
+### Queue, claim and settle in one saved execution
+
+Keep single-transaction effects on `ctx.approvalBatch`. For a multi-step
+mutation, update `index.ts`, `approval-execution.ts`, `approval-stages.ts`,
+`execution.ts` and `saved-authority.ts` together. Keep the saved-authority
+and review-version migrations, Stop wiring and [policy receiver](#confirming-a-business-withdrawal).
+Base adds no tables here. The seed owns its intent, claim, history and
+receipt schema, unique business key, retention and erasure. The test files
+below illustrate those responsibilities with a single command per target.
+
+Use `approvalStages(ctx)` from the door index inside a saved Business
+mutation with an idempotency key, native target, revision resolver and
+expected revision. Never mix the two helpers in one execution. Await each
+step once in order in the original run. Each accepts one conditional DML
+statement that must change exactly one row and its dependent statements on the same D1. See the
+[executable example](tests/staged-tool.ts), [receipt write](tests/stage-receipt.ts)
+and [native constraints](tests/stages.mjs).
+
+1. **queue** inserts a unique intent. Bind the returned operationId,
+   decisionId, approvalId, executionId, policy seq, target and version.
+   Keep the original deadline and grant in the linked approval. Block a
+   second intent for the same business action even with a different key.
+2. **claim** changes that exact unattempted intent once. Only the caller
+   that sees the commit succeed can dispatch, once, with a stable command ID.
+   A claim is already at risk of dispatch, even with no response.
+3. Authenticate the response and match the full intent. Record evidence
+   only on the exact attempted row under the erasure fence. A later matching
+   observation can fill a missing receipt after withdrawal. Never replace a
+   receipt, infer success from silence or authorize new work from evidence.
+4. **settle** requires that receipt and commits the one-shot marker with
+   the native effect and dependents. Emit only after success. Propagate errors.
+
+Each step checks the saved approval and marks, pending call, running audit,
+reservation and current Business authority. The execution keeps its original
+usage reservation. Callback checks alone can race. In every primary statement
+compare native ownership and sponsor version, grants, policy, review mark,
+erasure, target, intent and revision against trusted state. Any change that
+must survive restoration of access needs a durable veto or version advance.
+
+No step can be resumed by a replacement Worker. A same-key poll under valid
+access can show `approval_executing`, then `approval_uncertain` at expiry.
+Join the owner approval's decision ID to the audit, relay `execution_of` and
+native runner. Even a settled row can have a running audit after interruption.
+Reconcile against original evidence without another dispatch. Include job,
+history and receipt links in native erasure. For undo, close and drain stage
+writers, retain the same store and keep them closed on the old Worker.
+
+The claim commit authorizes dispatch locally. A withdrawal after claim
+cannot recall it. The destination must authenticate the command and prevent
+duplicates. Compare the [installed head](#confirming-a-business-withdrawal)
+to check delivered exclusions. The head alone says nothing about a missing
+delivery, a provider's acceptance or whether work has stopped.
+
 ### When approved work creates a job
+
+For a separate background job, finish the original approval at creation.
+The job must establish its own authority before it can act.
 
 - **Creation.** Bind the operation ID, native target and revision, original
   grant identity and deadline, and any required review version in trusted

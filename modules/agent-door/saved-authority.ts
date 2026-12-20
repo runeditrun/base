@@ -47,7 +47,10 @@ export function authorityGuard(rt: Runtime, saved: SavedApproval, seq: number | 
   }
 }
 
-export interface ApprovalExecution { id: string; saved: SavedApproval; seq: number | null; reread?: boolean; dispatched?: boolean; committed?: boolean }
+export interface ApprovalExecution {
+  id: string; saved: SavedApproval; seq: number | null; reread?: boolean; dispatched?: boolean; committed?: boolean
+  runner?: { id: string; audit: string; marks: string; recheck(): Promise<void> }
+}
 
 function executionGuard(rt: Runtime, execution: ApprovalExecution): SqlGuard {
   const { id, saved, seq, reread } = execution
@@ -76,18 +79,22 @@ export async function checkApproval(rt: Runtime, execution: ApprovalExecution) {
 
 /** SQLite aborts the entire D1 batch on an invalid JSON path (also used by erasure).
  * A zero-row effect must abort before any dependent statement can run. */
-export function approvalBatch(rt: Runtime, execution: ApprovalExecution): NonNullable<ToolContext['approvalBatch']> {
+export function approvalBatch(rt: Runtime, execution: ApprovalExecution, stage?: { guard: SqlGuard; final: boolean }): NonNullable<ToolContext['approvalBatch']> {
   const { db, people } = rt.options
   return async (effect, dependents = []) => {
     if (!people.businessRunningSql) throw refused('approval_authority_lost')
     const guard = executionGuard(rt, execution)
-    const claim = db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.nativeCommitted',1)
-      WHERE id=? AND ${guard.sql}`).bind(execution.id, ...guard.bindings)
-    const requireOne = (reason: string) => db.prepare(`SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('[]','$[${reason}') END`)
+    const where = stage ? `(${guard.sql}) AND (${stage.guard.sql})` : guard.sql
+    const bindings = [...guard.bindings, ...stage?.guard.bindings ?? []]
+    const check = (predicate: string, reason: string) => db.prepare(`SELECT CASE WHEN ${predicate} THEN 1 ELSE json_extract('[]','$[${reason}') END`)
+    const admission = stage && !stage.final
+      ? [check(where, 'approval_authority_lost').bind(...bindings)]
+      : [db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.nativeCommitted',1)
+          WHERE id=? AND ${where}`).bind(execution.id, ...bindings), check('changes()=1', 'approval_authority_lost')]
     try {
-      const results = await db.batch([claim, requireOne('approval_authority_lost'), effect, requireOne('approval_effect_conflict'), ...dependents])
+      const results = await db.batch([...admission, effect, check('changes()=1', 'approval_effect_conflict'), ...dependents])
       execution.committed = true
-      return [results[2]!, ...results.slice(4)]
+      return [results[admission.length]!, ...results.slice(admission.length + 2)]
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : ''
       if (message.includes('$[approval_authority_lost')) throw refused('approval_authority_lost')
