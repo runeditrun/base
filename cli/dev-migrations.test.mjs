@@ -11,6 +11,7 @@ import { createCredentialStore } from './business/keychain.mjs';
 import { fixture, freePort, hostStatus } from './fixtures/reference.mjs';
 import { addFirstRunReview, checkFirstRunReview } from './fixtures/first-run-review.mjs';
 import { devEntryBrowser } from './fixtures/dev-entry-browser.mjs';
+import { checkWorkerReload } from './fixtures/worker-reload.mjs';
 
 const events = child => child.stdoutText.trim().split('\n').filter(Boolean).map(JSON.parse);
 // The platform is the network edge: a connected Business whose read_handover gives the website the owner gave at Start.
@@ -294,7 +295,9 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   assert.notEqual(movedPort,String(savedPort));
   assert.equal(moving.find(event=>event.event==='port')?.url,movedReady.url);
   for(const family of families)assert.equal((await hostStatus(`http://${family==='::1'?'[::1]':family}:${movedPort}/health`,`127.0.0.1:${movedPort}`)),200,`served on ${family}`);
-  await f.run(['dev','--stop']);
+  try { await checkWorkerReload(f.root, movedReady.url); }
+  finally { await f.run(['dev','--stop']); }
+  assert.deepEqual((await f.sql('SELECT value FROM local_upgrade ORDER BY rowid'))[0].results, [{ value: 'applied' }, { value: 'saved during dev' }]);
  }finally{await new Promise(resolve=>stranger.close(resolve));}
  assert.deepEqual(await readFile(join(f.root, '.dev.vars')), settings);
  // Setup moves a saved 127.0.0.1 checkout to localhost (a passkey needs a

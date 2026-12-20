@@ -75,7 +75,7 @@ export async function fixture(kind,t) {
   await rm(snapshot,{recursive:true,force:true,maxRetries:3,retryDelay:100});await rm(family,{recursive:true,force:true,maxRetries:3,retryDelay:100});
  }
  // Keep the prepared manager cache when the runner gives each job a fresh HOME.
- const tools=Object.fromEntries(['HTTP_PROXY','HTTPS_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE','PLAYWRIGHT_BROWSERS_PATH','COREPACK_HOME','TMPDIR','TMP','TEMP'].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
+ const tools=Object.fromEntries(['HTTP_PROXY','HTTPS_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE','PLAYWRIGHT_BROWSERS_PATH','RER_OWNER_BROWSER_HOME','COREPACK_HOME','TMPDIR','TMP','TEMP'].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
  const env=await isolatedQueue(t,{...tools,PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',RER_SERVERS_DIR:join(directory,'servers'),WRANGLER_SEND_METRICS:'false',npm_config_child_concurrency:'1',npm_config_network_concurrency:'2'});
  // Wall time of each launched command, by kind, for `timingSummary`.
  const timings=new Map();

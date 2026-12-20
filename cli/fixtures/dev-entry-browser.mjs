@@ -4,7 +4,9 @@ import { chromium } from './reference.mjs';
 
 // Walk the real seed from a waiting key gate to its signed-in owner screen.
 export async function devEntryBrowser(ready) {
- const browser = await chromium.launch({ headless: true, executablePath: process.env.RER_TEST_CHROMIUM, args: ['--no-sandbox', '--use-mock-keychain', '--password-store=basic'] });
+ const browser = await chromium.launch({ headless: true,
+  ...(process.env.RER_OWNER_BROWSER_HOME ? { env: { ...process.env, HOME: process.env.RER_OWNER_BROWSER_HOME } } : {}),
+  executablePath: process.env.RER_TEST_CHROMIUM, args: ['--no-sandbox', '--use-mock-keychain', '--password-store=basic'] });
  const evidence = process.env.RER_TEST_EVIDENCE_DIRECTORY;
  try {
   for (const width of [1440, 390]) {
