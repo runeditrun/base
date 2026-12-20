@@ -143,11 +143,44 @@ Run the focused proof from Base with the pinned workspace installed. The
 node --test --test-concurrency=1 --test-name-pattern='deltas plus relay' modules/agent-door/tests/schema-upgrade.test.ts
 ```
 
+## Read approval and activity outcomes
+
+“Approved. Tool returned a result” means the decision passed and the call
+returned a result. That result can still report unknown delivery. A failed
+call can also leave a change at the destination, for example when a write
+succeeds but the reply fails validation. Neither status establishes delivery
+or gives permission to retry.
+
+Match the original operation to independent evidence from the native system,
+such as a receipt or a read by the original request key. If the evidence is
+inconclusive, leave the outcome unresolved. Keep the original approval text
+and saved result intact even after reconciliation.
+
+For a copy at #974, the only runtime file to replace is
+`modules/agent-door/page-words.ts`. Keep `pages.ts` and existing unit
+declarations. From the edition root, use a Base checkout with both commits,
+the full target commit and the path recorded in `base-copies.json`.
+
+```sh
+node "$BASE_CHECKOUT/bin/rer.mjs" refresh-base --offline --base "$BASE_CHECKOUT" \
+  --ref "$BASE_COMMIT" --copy src/modules/agent-door
+node "$BASE_CHECKOUT/edition-authoring/cli.mjs" verify-base --offline --base "$BASE_CHECKOUT"
+```
+
+Preserve local adaptations. To undo, restore the previous file, guide and
+copy record together. Old labels can overstate completion. No database
+restore or replay is needed.
+
 ## Display money on reviews and approvals
 
-Refresh `page-words.ts` and `pages.ts` together. The **Financial actions**
-policy class includes payments. The action title and server-computed summary
-tell the owner what will happen. Use a specific title such as "Record payment
+For older copies, check that `pages.ts` displays both policy facts and the
+saved summary and uses `approvalState` for linked activity. If it lacks
+either, update both page files together and check that `approvals.ts` exports
+`approvalState`. Include `ES2023.Intl` in explicit TypeScript library lists
+for `Intl.StringNumericLiteral`.
+
+The **Financial actions** policy class includes payments. The action title
+and server-computed summary describe the proposed action. Use a specific title such as "Record payment
 evidence" or "Pay supplier". Keep the payee and any existing explanation of
 the effect in the summary. The door never infers an effect or units from those
 words. A payee alone does not establish that this action sends funds.
@@ -158,6 +191,12 @@ units. Policy compares and adds those integers directly for the matching
 currency. The worked USD example in `policy/vectors.json` uses 40000 for
 USD 400. Neither a currency code nor the separate `summary.amount.value`
 number establishes how a particular tool stores its amounts.
+
+For example, if the classifier rounds up to cents and the summary rounds to
+the nearest cent, USD 12.001 appears as **Policy amount USD 12.01 (1,201
+minor units)** and **Amount: USD 12.00**. Policy compares 1,201 to
+`max.amount` and adds 1,201 to prior usage to check `max_per_day.amount`.
+Keep the exact value in the native record.
 
 Import the helper from the shared door and pass the returned definitions in
 the existing `tools` list. For example, both classifiers below count USD cents
