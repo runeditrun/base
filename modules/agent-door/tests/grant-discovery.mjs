@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { proveConditionalDiscovery } from './conditional-discovery.mjs'
 import { runtime } from './runtime.mjs'
 
 export async function proveGrantDiscovery(t) {
@@ -11,6 +12,7 @@ export async function proveGrantDiscovery(t) {
   ] })
   t.after(() => r.close())
   assert.equal((await r.adopt()).status, 200)
+  await proveConditionalDiscovery(r)
   const agent = (sub, scope) => r.token({ act: { sub, name: sub }, scope })
   const catalogue = await agent('catalogue', 'catalogue:read')
   const sales = await agent('sales', 'sales:read')
