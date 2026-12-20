@@ -1275,6 +1275,67 @@ execution rechecks revocation. Retain both these lists and historical attributio
 The verifier renews before requests when less than 60 seconds remain, with the same 300-second lifetime.
 An equal-sequence refresh may change only `iat`/`exp`; all authority and the exact revision signature stay unchanged.
 
+## Confirming a Business withdrawal
+
+Keep the access-revocation and saved-authority migrations, including the Stop
+trigger for operator auth. Update `index.ts`, `person-doors.ts`, `policy-store.ts`,
+`policy-event.ts` and `policy-head.ts` together. No new DDL. Require the original
+trusted origin on the Worker request. This receiver supports catalogue /1.
+Issue times can lead the receiver by up to 30 seconds. Expiry must be after
+issue, at most 900 seconds later, and still live at installation.
+
+Before upgrading, compare the installed lists with the issuer’s records.
+Older receivers allowed a higher sequence to drop exclusions. This receiver
+retains every exclusion present at upgrade and cannot recover deleted entries.
+Issuers that clear lists on Resume, reuse withdrawn consent IDs or omit prior
+exclusions on Stop will receive 409. Keep those installations paused until
+the writer can preserve the full lists. Check the first Business binding
+against the intended installation independently.
+
+1. Send the complete signed head to `POST /api/rer/agent-policy`. Keep both
+   arrays after the first exclusion. A higher sequence can cover several
+   changes. A lower sequence, repeated or older issue time at the same
+   sequence, authority conflict, removed exclusion or concurrent change to
+   the inspected envelope returns 409. Never increment a sequence to repair
+   a conflict. A missing required saved-work trigger blocks adoption.
+2. Require the closed 200 answer and exactly one `Rer-Adopted-Policy-Sha256`.
+   Compare 64 lowercase hex digits of SHA-256 over UTF-8 of the compact JWS
+   string, dots and signature included, with no JSON framing. The receiver
+   writes the claims and local `receipt_sha256` together in
+   `agent_door_state.envelope`. This reserved key is forbidden in signed
+   input. The adoption event and withdrawal of affected approvals share the
+   D1 transaction. The event callback runs after commit. A lost reply or
+   callback failure may hide success.
+3. From the installation owner's active native session, GET
+   `/agents/api/policy/head` without Authorization. Keep the no-store result
+   private. Before adoption `head` is null. Otherwise compare these fields
+   with the authorized issuer snapshot, including when paused or expired.
+
+| Field in `head` | Comparison |
+| --- | --- |
+| `v`, `catalogue`, `seq`, `revision`, `paused`, `iat`, `exp` | Exact signed fields. Times are Unix seconds. Check local pause and native Stop separately. |
+| `policy_sha256` | The compact JWS digest, null on a pre-upgrade row until a successful delivery. Each renewal has its own digest. |
+| `claims_sha256`, `document_sha256` | Hash the full signed payload and its document separately with Base canonical JSON. Absent policy has a null document digest. |
+| `revision_signature_sha256` | Hash the exact inner compact signature string, or null for no signature. |
+| `binding_sha256` | Hash canonical JSON of `[iss,aud,sub,business]`. Here `sub` is the installation. |
+| `revoked_sha256` | Null for omitted lists. Otherwise compare both ordered arrays, including empty ones. For each ID hash canonical JSON of `[iss,aud,sub,business,kind,id]`, where kind is exactly `agents` or `consents`. |
+
+Use `canonical` in `policy/document.ts` and UTF-8 SHA-256 throughout. An owner
+can match a known ID from the issuance record without returning raw IDs, the
+document or either JWS. Fingerprints permit guessing predictable IDs. Do not
+log or publish them. Unknown entries require private reconciliation with the
+owner. Only the current head is retained here. Preserve issuer evidence.
+
+Quiesce all writers before changing authority or undoing code. Close admission
+and drain or reconcile outstanding decisions and effects. Keep the database
+including the latest envelope, triggers, denials, tombstones and audit. Older
+code may reject renewals with receiver metadata and permit a destructive
+replacement. Keep delivery closed until compatible enforcement is restored.
+A receipt establishes one local adoption. Signers still need exclusive write
+authority or a signed exact predecessor checked in the same transaction.
+Delivered policy alone cannot establish uninterrupted enforcement, retirement
+of a token, cancellation of a remote effect or completion of a drain.
+
 ## Event visibility and native revisions
 
 Retained event replay, listing and subscription delivery re-read each event's

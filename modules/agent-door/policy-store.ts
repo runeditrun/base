@@ -1,7 +1,8 @@
 import { retiredMarker, retire } from './retired-refs.ts'
+import { installHead, type PolicyHead } from './policy-head.ts'
 import { verifyJws } from './credentials.ts'
 import { offers } from './capabilities.mjs'
-import { SCHEMA, type PolicyDocument, answered, canonical, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
+import { SCHEMA, type PolicyDocument, answered, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
 import { error, json } from './errors.ts'
 import type { PolicyState, Runtime } from './types.ts'
@@ -52,44 +53,39 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   let body: unknown
   try { body = await request.json() } catch { return error('policy_invalid') }
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'policy' || typeof (body as { policy?: unknown }).policy !== 'string') return error('policy_invalid')
-  const value = await verifyJws((body as { policy: string }).policy, 'rer-agent-policy+jwt', trust.publicKeys)
+  const compact = (body as { policy: string }).policy
+  const value = await verifyJws(compact, 'rer-agent-policy+jwt', trust.publicKeys)
   const keys = ['v', 'iss', 'aud', 'sub', 'business', 'seq', 'revision', 'paused', 'catalogue', 'document', 'revision_signature', 'iat', 'exp']
-  if (!value || Object.keys(value).some(key => !keys.includes(key) && key !== 'revoked') || keys.some(key => !(key in value)) || value.v !== 1 || value.iss !== trust.issuer || value.aud !== trust.appOrigin || value.sub !== trust.installationId || value.catalogue !== CATALOGUE || typeof value.business !== 'string' || !value.business || typeof value.paused !== 'boolean'
-    || !Number.isSafeInteger(value.seq) || Number(value.seq) < 0 || !Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp) || Number(value.exp) * 1000 <= rt.now()
+  const now = rt.now()
+  if (!value || Object.keys(value).some(key => !keys.includes(key) && key !== 'revoked') || keys.some(key => !(key in value))
+    || value.v !== 1 || value.iss !== trust.issuer || value.aud !== trust.appOrigin || value.aud !== rt.options.origin
+    || new URL(request.url).origin !== value.aud || value.sub !== trust.installationId || value.catalogue !== CATALOGUE
+    || typeof value.business !== 'string' || !value.business.trim() || typeof value.paused !== 'boolean'
+    || !Number.isSafeInteger(value.seq) || Number(value.seq) < 0 || !Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp)
+    || !Number.isFinite(now) || Number(value.iat) > now / 1000 + 30 || Number(value.exp) * 1000 <= now
+    || Number(value.exp) <= Number(value.iat) || Number(value.exp) - Number(value.iat) > 900
     || (value.revision !== null && (!Number.isSafeInteger(value.revision) || Number(value.revision) < 1))) return error('policy_invalid')
   if (value.revoked !== undefined) {
     const revoked = value.revoked as Record<string, unknown>
-    if (!revoked || typeof revoked !== 'object' || Array.isArray(revoked) || Object.keys(revoked).sort().join() !== 'agents,consents' || ![revoked.agents, revoked.consents].every(list => Array.isArray(list) && list.every(id => typeof id === 'string' && id.trim().length))) return error('policy_invalid')
+    if (!revoked || typeof revoked !== 'object' || Array.isArray(revoked) || Object.keys(revoked).length !== 2 || ![revoked.agents, revoked.consents].every(list => Array.isArray(list) && list.every(id => typeof id === 'string' && id.trim().length && !id.includes('\0')))) return error('policy_invalid')
   }
   if (value.document !== null) {
-    try { validateDocument(value.document) } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
-    const document = validateDocument(value.document)
+    let document: PolicyDocument
+    try { document = validateDocument(value.document) } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
     const unscoped = document.rules.findIndex(rule => rule.max_per_day !== undefined && rule.seed === undefined)
     if (unscoped !== -1) return error('policy_document_invalid', 400, { path: `$.rules[${unscoped}].seed` })
     const refs = [...new Set([...document.rules.flatMap(rule => rule.approver ?? []), ...document.reviewers ?? []].filter(ref => ref.startsWith('person:')))]
     const unresolved = (await Promise.all(refs.map(async ref => (await rt.options.people.sponsor({ sub: ref.slice(7) }))?.active || await retiredMarker(db, ref) ? null : ref))).filter(ref => ref !== null)
-    if (unresolved.length) return error('policy_refs_unresolved', 400, { refs: unresolved })
+    if (unresolved.length) return error('policy_refs_unresolved', 400, { count: unresolved.length })
     const revision = typeof value.revision_signature === 'string' ? await verifyJws(value.revision_signature, 'rer-agent-policy-revision+jwt', trust.publicKeys) : null
-    if (!revision || revision.business !== value.business || revision.revision !== value.revision || value.revision === null || revision.document_sha256 !== await document_sha256(validateDocument(value.document))) return error('policy_revision_invalid')
+    if (!revision || (revision.iss !== undefined && revision.iss !== trust.issuer)
+      || (revision.catalogue !== undefined && revision.catalogue !== CATALOGUE)
+      || revision.business !== value.business || revision.revision !== value.revision || value.revision === null || revision.document_sha256 !== await document_sha256(document)) return error('policy_revision_invalid')
   } else if (value.revision_signature !== null) return error('policy_revision_invalid')
-  const stored = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<{ envelope: string | null }>()
-  const previous = stored?.envelope ? JSON.parse(stored.envelope) as Record<string, unknown> : null
-  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => key !== 'iat' && key !== 'exp'))
-  if (previous && previous.seq === value.seq && canonical(authority(previous)) !== canonical(authority(value))) return error('policy_stale', 409)
-  // The equal-sequence comparison and update must refer to the same stored
-  // envelope, even if another adoption wins while signatures are verified.
-  const result = await db.prepare(`INSERT INTO agent_door_state(id,envelope) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope WHERE agent_door_state.envelope IS NULL OR json_extract(agent_door_state.envelope,'$.seq')<? OR (json_extract(agent_door_state.envelope,'$.seq')=? AND json_extract(agent_door_state.envelope,'$.iat')<? AND agent_door_state.envelope=?)`)
-    .bind(JSON.stringify(value), value.seq, value.seq, value.iat, stored?.envelope ?? null).run()
-  if (!result.meta.changes) return error('policy_stale', 409)
-  if (value.revoked) {
-    const revoked = value.revoked as { agents: string[]; consents: string[] }
-    // Bound holds were invalidated in the envelope write. A later Resume
-    // may already have admitted new work before this legacy cleanup runs.
-    const pending = (await db.prepare("SELECT id,saved FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.businessAuthority') IS NULL").all<{ id: string; saved: string }>()).results
-    const expired = pending.filter(row => { const { principal } = JSON.parse(row.saved); return revoked.agents.includes(principal.agent.id) || principal.consent && revoked.consents.includes(principal.consent) })
-    if (expired.length) await db.batch(expired.map(row => db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(row.id)))
-  }
-  return json({ adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } })
+  const receipt = await installHead(rt, value as PolicyHead, compact)
+  if (typeof receipt !== 'string') return receipt
+  return json({ adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } },
+    200, { 'Rer-Adopted-Policy-Sha256': receipt })
 }
 export async function localPolicy(rt: Runtime, request: Request): Promise<Response> {
   if (rt.options.trust) return error('policy_managed_by_business', 409)

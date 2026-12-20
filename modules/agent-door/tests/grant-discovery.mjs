@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
 import { proveConditionalDiscovery } from './conditional-discovery.mjs'
@@ -52,11 +53,24 @@ export async function proveGrantDiscovery(t) {
   assert.equal((await r.person('/agents/api/agents/synthetic-base-local/revoke', {})).status, 200)
   assert.equal((await r.mcp('tools/list', {}, { token: r.localToken })).status, 401)
 
-  assert.equal((await r.adopt(undefined, { revoked: { agents: ['sales'], consents: [] } })).status, 200)
+  const revoked = { agents: ['sales'], consents: [] }
+  const signed = await r.adopt(undefined, { revoked })
+  assert.equal(signed.status, 200)
+  const digest = createHash('sha256').update(signed.policy).digest('hex')
+  assert.equal(signed.receipt, digest)
+  const head = '/agents/api/policy/head'
+  assert.equal((await r.person(head)).body.head.policy_sha256, digest)
+  assert.equal((await r.person(head, undefined, { authorization: 'Bearer ' + both })).status, 403)
+  assert.equal((await r.fetch(head)).status, 401)
   assert.equal((await r.mcp('tools/list', {}, { token: sales })).status, 401)
   assert.deepEqual(await list(catalogue), ['synthetic.catalogue.list'])
 
   const partial = { ...autonomousPolicy(), rules: [{ id: 'external', class: 'external', do: 'autonomous' }] }
-  assert.equal((await r.adopt(partial)).status, 200)
+  const conflict = await r.adopt(partial)
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.receipt, null)
+  assert.equal((await r.person(head)).body.head.policy_sha256, digest)
+  assert.equal((await r.adopt(partial, { revoked })).status, 200)
+  assert.equal((await r.mcp('tools/list', {}, { token: sales })).status, 401)
   assert.deepEqual(await list(catalogue), [], 'the grant cannot supply a missing standard policy rule')
 }

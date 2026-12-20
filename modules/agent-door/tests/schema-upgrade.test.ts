@@ -131,13 +131,18 @@ for (const [start, schema, delta] of [
 test('documented 0.2.93 deltas repair tool admission and relay and support paging review history and approval queues', async t => {
  const r = await runtime()
  t.after(() => r.close())
+ const installed = await r.adopt()
+ assert.equal(installed.status, 200)
  // Keep the existing Worker, native sessions and SQLite harness; replace only
  // the door's fresh test schema with the frozen applied schema.
  for (const { name } of (await r.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'agent_door_*'").all()).results) await r.db.prepare(`DROP TABLE "${name}"`).run()
  await apply(r.db, oldSchema)
  await apply(r.db, revocationSql)
  await apply(r.db, relaySql)
- await r.adopt()
+ // A legacy installation may already have a head. It cannot acknowledge a
+ // replacement until its saved-work triggers are installed.
+ await r.db.prepare('INSERT INTO agent_door_state(id,envelope) VALUES(1,?)').bind(JSON.stringify(installed.payload)).run()
+ assert.equal((await r.adopt()).status, 503)
  await assert.rejects(() => expireReplayCalls({ options: { db: r.db }, now: () => r.c.now }), /no such column: expires_at/)
  const failed = await r.post('/mcp', { jsonrpc: '2.0', id: 'synthetic-upgrade', method: 'tools/call', params: { name: 'synthetic.records.list', arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }, {
   Authorization: `Bearer ${await r.token()}`, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'synthetic.records.list',

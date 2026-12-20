@@ -77,6 +77,8 @@ export async function proveConditionalDiscovery(r) {
   assert.deepEqual((await rpc(pair, undefined, hidden)).result.tools, [])
   assert.equal((await rpc(pair, read, hidden)).result.isError, false)
   // The same grant outlives the policy copy and its same-revision refresh.
+  // D1 checks wall time at commit even when the Worker clock is frozen.
+  await r.setNow(Date.now())
   const exp = Math.floor(c.now / 1000) + 5
   assert.equal((await r.adopt(undefined, { exp })).status, 200)
   await r.setNow(exp * 1000)

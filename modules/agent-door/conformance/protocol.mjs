@@ -100,7 +100,9 @@ export function createProtocol(context) {
   const client = options.client === undefined ? undefined : context.clients.get(options.client);
   if (options.client !== undefined && !client) throw new Error('A required native client fixture is unavailable');
   const { token = client?.token ?? await accessToken(context), version = VERSION, headers = {}, track = true } = options;
-  const principal = client && options.token === undefined ? { agent: client.agent, clientId: client.clientId, consent: null, sponsor: context.sponsor.id } : undefined;
+  const principal = client && options.token === undefined ? { agent: client.agent, clientId: client.clientId, consent: null, sponsor: context.sponsor.id }
+   : options.consent ? { agent: { id: context.agentId, name: 'Agent door conformance', specialist: context.surface.specialist },
+    clientId: 'rer-agent-conformance', consent: options.consent, sponsor: context.sponsor.id } : undefined;
   const id = ++requestId, name = method === 'resources/read' ? params.uri : params.name;
   const before = method === 'tools/call' ? await beforeDestruction(context, name) : undefined;
   const response = await context.request('/mcp', { method: 'POST', headers: {
@@ -163,7 +165,7 @@ export function createProtocol(context) {
   try { await renewing; } finally { renewing = undefined; }
  };
  context.adopt = async (document, options = {}) => {
-  const signed = await policyEnvelope(context, document, options);
+  const signed = await policyEnvelope(context, document, { revoked: context.adoptedPolicy?.revoked, ...options });
   const body = await postPolicy(signed);
   context.seq = signed.payload.seq; context.revision = signed.payload.revision; context.document = document;
   const actualClasses = body.door?.classes;

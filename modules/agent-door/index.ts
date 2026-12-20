@@ -13,7 +13,6 @@ import { callTool } from './pipeline.ts'
 import { revoked } from './execution.ts'
 import { json } from './errors.ts'
 import { relayDecisions } from './relay.ts'
-import { policyAdoptedData } from './policy-event.ts'
 import { INSTALLER_GRANT_PATH, issueInstallerGrant, validateInstaller } from './installer-grants.ts'
 
 export { REPLAY_WINDOW_MS, expireReplayCalls, agentErasureStatements, checkAgentArtifacts } from './erasure.ts'
@@ -54,14 +53,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
       if (path === '/api/rer/agent-decisions') return relayDecisions(rt, request)
       if (path === ACCESS_REVOCATION_PATH) return revokeAccess(rt, request)
       if (path === INSTALLER_GRANT_PATH) return issueInstallerGrant(rt, request)
-      if (path === '/api/rer/agent-policy') {
-        const response = await adoptPolicy(rt, request)
-        if (response.ok) {
-          const state = await policyState(rt)
-          await appendEvents(rt, [{ type: 'policy.adopted', uri: `${options.origin}/agents/policy/${state.seq}`, actor: { kind: 'business' }, data: await policyAdoptedData(state) }])
-        }
-        return response
-      }
+      if (path === '/api/rer/agent-policy') return adoptPolicy(rt, request)
       if (path === '/mcp' || options.paths?.includes(path)) return mcp(rt, request)
       if (path.startsWith('/agents/api/')) return personDoor(rt, request)
       if (path === '/agents' || /^\/agents\/approvals\/[^/]+$/.test(path)) {

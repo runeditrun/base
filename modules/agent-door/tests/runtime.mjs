@@ -56,7 +56,7 @@ export async function runtime({ money = false, installer = false, outboundServic
    const message = await response.json(); return { status: response.status, headers: response.headers, ...message };
   };
   const person = async (path, body, extra = {}) => { const response = body === undefined ? await fetch(path, { headers: { cookie, ...extra } }) : await post(path, body, { cookie, ...extra }); return { status: response.status, body: await response.json() }; };
-  const adopt = async (document = autonomousPolicy(), options = {}) => { const value = await policyEnvelope(c, document, options); const response = await post('/api/rer/agent-policy', { policy: value.policy }); const body = await response.json(); if (response.ok) { c.seq = value.payload.seq; c.revision = value.payload.revision; } return { status: response.status, body, ...value }; };
+  const adopt = async (document = autonomousPolicy(), options = {}) => { const value = await policyEnvelope(c, document, options); const response = await post('/api/rer/agent-policy', { policy: value.policy }); const body = await response.json(); if (response.ok) { c.seq = value.payload.seq; c.revision = value.payload.revision; } return { status: response.status, receipt: response.headers.get('Rer-Adopted-Policy-Sha256'), body, ...value }; };
   const signIn = async email => {
    await post('/auth/magic-link',{email});
    const message = await db.prepare('SELECT body FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind(email).first();

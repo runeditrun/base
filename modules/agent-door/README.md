@@ -29,6 +29,7 @@ An approved local agent can use its granted tool scopes immediately. The default
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
 | `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. |
 | `GET` / `PUT /agents/api/policy` | Standalone owner policy read and complete-document confirmation; PUT body `{"document":{...}}`. Paired policy is managed by Business. |
+| `GET /agents/api/policy/head` | Paired installation owner only. Compare the committed signed policy and exclusions using [head fingerprints](ADOPTING.md#confirming-a-business-withdrawal). |
 | `POST /agents/api/pause` | Owner local Pause; body `{"paused":true}` or `false`. |
 | `GET /agents/api/approvals[?after=:cursor]`, `GET /agents/api/approvals/:id`, `POST /agents/api/approvals/:id/approve` or `/reject` | Approval history and named-person decisions. The POST body includes the exact saved `revision` and `summary_sha256`. |
 | `GET /agents/api/reviews[?after=:cursor]`, `POST /agents/api/reviews/:id/reviewed`, `/flag` or `/undo` | Review list, person marks and native reversal where supported. |
@@ -159,8 +160,8 @@ uses the same refusal as a stopped Business: token admission returns 401, refere
 held calls refuse `sponsor_unavailable`, and the relay returns empty 404. Adoption conformance checks
 all four paths after signed detachment with the old policy and trust retained. A signed envelope may include
 `revoked: { agents: string[], consents: string[] }`; these refuse the next call
-and close affected pending approvals. Business delivery of those lists remains
-platform work.
+and close affected pending approvals. All subsequent signed heads must retain
+every previous exclusion, even after expiry or Resume.
 
 The policy catalogue, validator and decision function derive from platform
 commit `72aa71c03d943b53ed43dc73cac17d412c00d8fb`, paths
@@ -171,12 +172,16 @@ Every carried class needs a catch-all answer. Across classes, unset refuses;
 otherwise blocked, approval, review, autonomous is the order of strictness.
 
 Signed policy adoption verifies the existing owner-claim issuer, app audience,
-installation subject, ring and revision signature. A greater sequence replaces
-the envelope; equal sequence with later issue time may change only `iat`/`exp`,
+installation subject, ring and revision signature. The first valid head binds
+the Business. A greater sequence may replace the head within this binding if
+it preserves all exclusions and the signature of any reused current revision.
+An equal sequence with later issue time may change only `iat`/`exp`,
 retaining all authority and the exact revision signature. Before requests the
 verifier renews an envelope with less than 60 seconds left, keeping its 300-second lifetime. The closed
 answer is `{"adopted":{"seq":n,"revision":r},"door":{"classes":[{"class":"standard","tools":["seed.area.verb"]}]}}`,
-where `revision` can be null. Resources also contribute declared classes. A
+where `revision` can be null. On success `Rer-Adopted-Policy-Sha256` identifies
+the precise compact JWS committed by this request. An HTTP 409 requires
+reconciliation. Resources also contribute declared classes. A
 Business rule with `max_per_day` must name a `seed`; unscoped daily limits are
 refused as `policy_document_invalid` with the rule's `.seed` path, because this
 installation cannot reserve company-wide usage. A named `person:` ref must
