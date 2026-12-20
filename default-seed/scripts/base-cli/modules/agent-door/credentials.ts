@@ -1,6 +1,8 @@
 import { tokenRevoked } from '../agent-access-revocation/index.ts'
 import { businessRunning } from './business-state.ts'
-import type { AgentDoorOptions, Principal } from './types.ts'
+import { CATALOGUE } from './policy/catalogue.ts'
+import { document_sha256 } from './policy/document.ts'
+import type { AgentDoorOptions, PolicyState, Principal } from './types.ts'
 import { INSTALLER_TOKEN, installerPrincipal } from './installer-grants.ts'
 
 const encoder = new TextEncoder()
@@ -70,11 +72,36 @@ export interface BusinessAuthority {
   issuer: string; origin: string; installation: string; business: string; subject: string; tokenId: string; exp: number
 }
 
+export interface Admission extends Pick<PolicyState, 'seq' | 'revision' | 'document'> {
+  businessAuthority?: BusinessAuthority
+  policyBehind?: boolean
+}
+
+// Only an envelope can install policy. A signed access grant can require a
+// minimum sequence, including for changes that leave the revision untouched.
+async function checkPolicy(value: unknown, installation: string, admission: Admission): Promise<boolean> {
+  if (!record(value) || value.installation_id !== installation || value.receiver !== undefined || admission.seq === null) return false
+  const { seq, revision, catalogue, document_sha256: digest } = value
+  if (revision === null) {
+    if (catalogue !== null || digest !== null) return false
+    // Platform's LEFT JOIN returns all nulls before the first control row.
+    if (seq === null) return true
+  } else if (!Number.isSafeInteger(revision) || Number(revision) < 1 || catalogue !== CATALOGUE ||
+    typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return false
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return false
+  if (seq === admission.seq) {
+    return revision === admission.revision &&
+      digest === (admission.document ? await document_sha256(admission.document) : null)
+  }
+  admission.policyBehind = seq > admission.seq
+  return true
+}
+
 export async function authenticate(
   options: AgentDoorOptions,
   request: Request,
   business: string | null,
-  admission?: { businessAuthority?: BusinessAuthority },
+  admission: Admission,
 ): Promise<Principal | null> {
   try {
     const authorization = request.headers.get('authorization')
@@ -102,7 +129,10 @@ export async function authenticate(
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
       if (await tokenRevoked(options, claims.business, claims.jti, claims.exp)) return null
-      if (admission) admission.businessAuthority = {
+      // Legacy signed credentials can omit the entire policy claim.
+      if (claims.policy !== undefined && (claims.seed !== options.seed ||
+        !await checkPolicy(claims.policy, options.trust.installationId, admission))) return null
+      admission.businessAuthority = {
         issuer: options.trust.issuer, origin: options.origin, installation: options.trust.installationId,
         business: claims.business, subject: claims.sub, tokenId: claims.jti, exp: claims.exp,
       }
