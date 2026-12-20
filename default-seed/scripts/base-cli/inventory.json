@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.gda53969d",
+  "cliVersion": "0.2.261-dev.g851fddd7",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -93,11 +93,15 @@
     },
     "development-runtime.mjs": {
       "source": "onboarding/development-runtime.mjs",
-      "sha256": "a7ded4349dbe2a8baf0f29fa5ba57fe1ee663dad21cb00e5bd2271920062d2ad"
+      "sha256": "dcd175cf1a6327fcc42191e18f74df8b5a6879eadbfcc58b9b01f5cbe01b3c43"
     },
     "development-settings-events.mjs": {
       "source": "onboarding/development-settings-events.mjs",
       "sha256": "4a03612c35f76c5d5e62ae990eb764e55a3f725d66b2d75b91f1785479b90a20"
+    },
+    "development-worker-reload.mjs": {
+      "source": "onboarding/development-worker-reload.mjs",
+      "sha256": "4beadf6738b082cf0605eb83e9eb97b7666e279bcd7890d7ae782a4dc240939e"
     },
     "email.mjs": {
       "source": "onboarding/email.mjs",
