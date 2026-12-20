@@ -11,6 +11,7 @@ import { classDefinition } from './policy/catalogue.ts'
 import { removeUsage } from './counting.ts'
 import { policyState } from './policy-store.ts'
 import { nativeTarget } from './target.ts'
+import { runWithBearer } from './native-write.ts'
 import { nativeProof } from './native-proof.ts'
 import { narrowPrincipal } from './principal.ts'
 import { continuationItem } from './operation.ts'
@@ -58,7 +59,8 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
     principal = await nativeProof(rt, tool, args, principal, principal.nativeProof?.reference)
     if (await continuationItem(tool, args, context(rt, principal, door, [], approvers), principal.operationId) !== principal.continuationItemId) throw refused('operation_mismatch')
     await captureFence(rt, tool.name, args, context(rt, principal, door, effects, approvers))
-    const value = await tool.run(args, context(rt, principal, door, effects, approvers))
+    const ctx = context(rt, principal, door, effects, approvers)
+    const value = await runWithBearer(rt, principal, tool, args, ctx)
     if (!validateSchema(tool.outputSchema, value.result)) return { result: { ...result, outcome: 'refused', code: 'output_invalid' }, effects, undo: value.undo }
     return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted }, effects, undo: value.undo }
   } catch (cause) {

@@ -8,8 +8,9 @@ A review-disposition call that completes must retain its linked review; a native
 
 ## Approval and review queues
 
-Refresh `queue.ts`, `approvals.ts`, `reviews.ts` and `pages.ts` together in a
-vendored door. No migration or adapter change is needed. Preserve query strings
+Refresh `queue.ts`, `approvals.ts`, `reviews.ts`, `pages.ts` and `page-words.ts` together in a
+vendored door. Paging itself needs no migration or adapter change. Apply the
+[review version migration](#guard-a-native-write-with-a-review) for the current runtime. Preserve query strings
 on `/agents` and pass through the list APIs' `Link` headers. Conformance already
 follows review links. Custom clients should [follow both lists](README.md#finding-older-work)
 through empty pages. A cursor grants no authority.
@@ -20,6 +21,176 @@ that person's session and the exact approval evidence. To undo, restore the
 previous runtime files together and drop the new dashboard query parameters.
 This restores the prior discovery limits without changing stored work or
 reversing any completed decision.
+
+## Guard a native write with a review
+
+### Upgrade and file set
+
+Refresh the whole door at one public commit containing the migration registry
+entry. Relative to the door just before 0051, the changed runtime files in
+`modules/agent-door/` are
+
+- `index.ts`, `reviews.ts` and `events.ts` for versioned reviews
+- `credentials.ts`, `transport.ts`, `execution.ts` and the new `native-write.ts`
+  for bearer checks, also exported by `index.ts`
+- `page-words.ts` and `pages.ts` for owner display.
+
+Take the first two groups together even if only one check is used. Keep
+`schema/agent-door.sql` current for fresh databases. Retain the sibling
+`modules/agent-access-revocation` and its route. The CLI mirror alone does
+not upgrade a seed's door.
+
+For a recorded copy use a Base checkout containing both pins. Substitute the
+full target commit and exact copy path in `base-copies.json`. An older
+revision may cross other migrations too. Inspect each reported edit.
+
+```sh
+rer refresh-base --offline --base "$BASE_CHECKOUT" --ref "$BASE_COMMIT" \
+  --copy src/modules/agent-door --edition-migration agent-door-review-version
+```
+
+Reconcile any adapted files. Refresh leaves the seed's migration and column
+inventories to its owner. Check `PRAGMA table_info(agent_door_reviews)` first.
+For a store missing `version`, put the following SQL from
+[`0051_agent_review_version.sql`](../../default-seed/migrations/core/0051_agent_review_version.sql)
+in the next numbered migration. Apply once. Never edit an applied file or run
+this delta after creating the table from the new schema.
+
+```sql
+ALTER TABLE agent_door_reviews ADD COLUMN version INTEGER NOT NULL DEFAULT 0
+  CHECK(typeof(version)='integer' AND version BETWEEN 0 AND 9007199254740991);
+```
+
+Append `version` to every `agent_door_reviews` column inventory, including
+the erasure map as in `default-seed/src/agent-door/erasure.ts`. Keep the
+existing selectors and run `checkAgentArtifacts(db, map)`. Drain old writers
+and in-flight work, migrate, then switch all writers and maps together before
+enabling guarded writes. Older writers do not advance versions. A new or
+migrated row starts at zero, including an already reviewed row. The migration
+keeps saved decisions, marks, timestamps and row positions intact. It cannot
+reconstruct earlier changes. Discard snapshots across upgrades and restores.
+
+### Capture and commit
+
+Use the original review ID and originating decision ID linked to the native
+item on the server. A retry may have a different audit ID. The guard checks
+the review's own `saved.decision_id`. Never take the snapshot, SQL or marker
+from the caller. Check native access before reading and retain every native
+permission, policy, erasure, item identity and revision condition at commit.
+The example assumes one D1 database and an item with a unique `id`.
+
+```ts
+import { reviewedSnapshot, reviewGuard } from './modules/agent-door/index.ts'
+
+const snapshot = await reviewedSnapshot(db, item.review, item.decision)
+if (!snapshot) return conflict()
+const value = await readExternal()
+const guard = reviewGuard(snapshot)
+const write = await db.prepare(`UPDATE items SET value=?, revision=revision+1
+  WHERE id=? AND review=? AND decision=? AND revision=? AND ${guard.sql}`)
+  .bind(value, item.id, item.review, item.decision, item.revision, ...guard.bindings).run()
+if (!write.meta.changes) return conflict()
+```
+
+The supported SQL predicate takes the original `id`, `decision_id`, `version`
+and `marked_by`, in order. The marker is the native person's ID.
+
+```sql
+EXISTS(SELECT 1 FROM agent_door_reviews AS r WHERE
+  r.id=? AND json_extract(r.saved,'$.decision_id')=? AND r.state='reviewed'
+  AND json_type(r.saved,'$.tombstone') IS NULL AND length(trim(r.marked_by))>0
+  AND r.version=? AND r.marked_by=?)
+```
+
+On a miss, discard the external result. A retry starts with a fresh snapshot
+and a fresh read. A separate SELECT after the read leaves a race. For multiple
+effects use one D1 batch. A zero-row update does **not** abort a batch. Gate
+every dependent statement or use a constraint that aborts the batch. For one
+receipt directly following the conditional update, the proof uses
+`INSERT INTO receipts(revision,value) SELECT ?,? WHERE changes()=1` in the
+same batch. A receipt constraint failure rolls back the update too.
+
+### Semantics and undo
+
+Live review lists and mark responses add `version`. Existing POST bodies,
+review handles, approvals and relay projections stay the same. Each committed
+`reviewed`, `flag` or completed `undo` advances the counter once, even if
+the state, person and timestamp repeat. A stale comparison returns 409
+`review_conflict`. A failed undo restores its claim without counting a mark.
+Repeating a completed undo returns the closed review. At the safe integer
+limit further marks conflict. Flag retention and its mark share a D1 batch.
+Event callbacks run after commit. Native undo work runs under its separate
+claim and cannot be rolled back by the door's final D1 write.
+
+The comparison is valid at that native write in that database. It grants no
+authority, consumes no review, and cannot cover an external effect or a later
+flag. Publication, withdrawal and their ordering remain seed responsibilities.
+Only door writers may mark reviews. Do not substitute a timestamp, relay
+position, approval revision or review state for the counter.
+
+To undo adoption, stop guarded work, drain writers and discard snapshots.
+Revert the seed integration. Keep the additive column, migration history and
+updated erasure inventories even if restoring the prior door runtime.
+Keep guarded writes off while any old writer can run. Re-enable only after
+upgrading all writers and capturing fresh snapshots. This preserves completed
+marks and native effects.
+
+Run the focused proof from Base with the pinned workspace installed. The
+0.2.96 upgrade case exercises the bundled door and native write on local D1.
+
+```sh
+node --test --test-concurrency=1 --test-name-pattern='deltas plus relay' modules/agent-door/tests/schema-upgrade.test.ts
+```
+
+## Display money on reviews and approvals
+
+Refresh `page-words.ts` and `pages.ts` together. The **Financial actions**
+policy class includes payments. The action title and server-computed summary
+tell the owner what will happen. Use a specific title such as "Record payment
+evidence" or "Pay supplier". Keep the payee and any existing explanation of
+the effect in the summary. The door never infers an effect or units from those
+words. A payee alone does not establish that this action sends funds.
+
+Check each tool's classifier, policy limits and summary separately. The
+`money` and `commitment` measures are nonnegative safe integers in native
+units. Policy compares and adds those integers directly for the matching
+currency. The worked USD example in `policy/vectors.json` uses 40000 for
+USD 400. Neither a currency code nor the separate `summary.amount.value`
+number establishes how a particular tool stores its amounts.
+
+Import the helper from the shared door and pass the returned definitions in
+the existing `tools` list. For example, both classifiers below count USD cents
+and the payment summary already gives dollars.
+
+```ts
+import { withMoneyDisplay } from './agent-door/page-words.ts'
+
+const tools = [
+  withMoneyDisplay(recordEvidence, { money: { USD: 'minor' } }),
+  withMoneyDisplay(paySupplier, {
+    money: { USD: 'minor' },
+    summary: { USD: 'major' },
+  }),
+]
+```
+
+- Set each field (`money`, `commitment`, `summary`) independently by uppercase
+  currency code. Use `major` for whole currency units including decimal
+  summary amounts. Use `minor` only for integers in the currency's standard
+  minor units. Verify that the runtime's default currency fraction digits
+  in `Intl.NumberFormat` match the native scale. For 1500, this gives USD 15.00,
+  JPY 1,500 or KWD 1.500.
+- A declaration applies to **every saved row for that tool name**, including
+  pending approvals. Verify the entire history first. Omit the entry for
+  mixed, custom or uncertain units. Undeclared units, unavailable tools and
+  unrecognized currencies show the recorded value with a warning. Check the
+  native record before deciding. Leave raw limits, facts, classifications,
+  summaries and signed policy unchanged. No migration is needed.
+- Check both queues at `/agents` and the approval link using synthetic records,
+  including a payment, an evidence-only action and a previous approval. Compare
+  the API facts, revision, summary hash, policy decision and available actions
+  before and after. To undo, remove the wrappers and restore both page files
+  together. This changes display only and reverses no decision or payment.
 
 ## Declare a native company-policy decision
 
@@ -130,26 +301,119 @@ data or keep Business bearer access closed until every outstanding denied token 
 An older Worker can accept a token its successor already acknowledged as retired.
 Keep enforcement in service through the last such expiry before returning to that Worker.
 
+### Check a Business bearer in a native D1 write
+
+Refresh the whole `modules/agent-door` copy as above, including `native-write.ts`.
+Use the existing revocation route and table in the **same D1 database** as the
+native change. The bearer predicate adds no SQL migration beyond the retirement table.
+Apply [0051](#guard-a-native-write-with-a-review) for the shared review runtime. Import
+`prepareBearerWrite` and `ToolRefusal` from the copied `agent-door/index.ts`.
+In a mutating tool's `run(args, ctx)`, pass the original context, trusted SQL
+ending in `WHERE` or `AND`, and native values for its positional `?` parameters.
+This example keeps the native ownership and version checks in the update.
+
+```ts
+const write = prepareBearerWrite(ctx,
+  'UPDATE records SET value=?, version=version+1 WHERE id=? AND owner=? AND version=? AND',
+  args.value, args.id, ctx.person.id, args.version)
+const [changed] = await ctx.db.batch([
+  write,
+  ctx.db.prepare('INSERT INTO jobs(record_id) SELECT ? WHERE changes()=1').bind(args.id),
+])
+if (changed.meta.changes !== 1) {
+  throw new ToolRefusal('write_refused', 'Access ended or the record changed.', { next: 'Check access and reload the record.' })
+}
+ctx.emit('record.saved', 'record:' + args.id)
+```
+
+The helper appends one predicate and binds it. Use `INSERT … SELECT … WHERE`
+for a new row. Parenthesize any `OR` conditions so the predicate applies to every
+row. For a single write use `await write.run()`. A false predicate changes zero
+rows. D1 still executes later batch statements. The example targets one unique
+row and makes the **immediately following** job depend on that write. Guard
+each further effect separately. Emit events and start external work only after
+confirming success. Keep statements and bindings out of logs, results and jobs.
+
+For immediate Business MCP writes (including review), the door uses the token
+it already verified. D1 checks the exact issuer, origin, Business, installation,
+token ID and expiry against the retirement table in the write itself. Expiry
+must be strictly later than both the door clock at preparation and D1's clock
+at statement execution. A later retirement cannot undo committed work.
+A copied context, a read or a call outside `run` cannot prepare this write.
+
+A person's approval and an embedded queue dispatch have their own admissions.
+They can execute after the originating token ends, subject to their existing
+checks. They inherit no token key. For these calls, local credentials and
+installer grants the helper appends `1`. It only checks the individual Business
+bearer. Keep policy, Stop, scope, consent, sponsor, native grants and revision
+checks, including any native transaction guards. Ordinary `ctx.db` writes are
+unchanged. The helper cannot protect another database or an external request.
+
+To undo adoption, restore the previous native write and its guards before
+reverting the module copy. If commit-time protection is required, keep the
+affected writes disabled until an equivalent check is in place. Retain the
+revocation table, active denials and route as described above.
+
+### Use both checks on one write
+
+For a previously reviewed item, capture the [review snapshot](#guard-a-native-write-with-a-review)
+before reading externally. In the mutating tool, combine both predicates in
+the same statement. Keep any additional native authorization predicates.
+
+```ts
+const snapshot = await reviewedSnapshot(ctx.db, item.review, item.decision)
+if (!snapshot) throw new ToolRefusal('not_reviewed', 'Review required.')
+const value = await readExternal()
+const guard = reviewGuard(snapshot)
+const write = prepareBearerWrite(ctx, `UPDATE items SET value=?, revision=revision+1
+  WHERE id=? AND owner=? AND review=? AND decision=? AND revision=?
+    AND ${guard.sql} AND`,
+  value, item.id, ctx.person.id, item.review, item.decision, item.revision, ...guard.bindings)
+const [changed] = await ctx.db.batch([
+  write,
+  ctx.db.prepare('INSERT INTO jobs(item_id,revision) SELECT ?,? WHERE changes()=1')
+    .bind(item.id, item.revision + 1),
+])
+if (changed.meta.changes !== 1) throw new ToolRefusal('write_refused', 'Reload and check access and review.')
+```
+
+A pending approval does not freeze a review or extend a bearer. A snapshot
+taken in `run` covers only the period from that read to the write. To reject
+changes during the wait, bind the earlier version to the native operation and
+compare it at execution. Keep existing approval evidence intact. The review
+opened by a review-disposition call comes **after** that call's own effect.
+
+Enqueueing a job does not authorize dispatch. If a later dispatch depends
+on the original review, retain its snapshot in trusted native state and
+check it again with current native authority at the pre-dispatch claim.
+Even then a flag can arrive before the provider acts. A later re-mark can
+hide a missed withdrawal from a reader of current state. A version gap alone
+cannot tell which transitions occurred. The seed must durably track and
+reconcile publication and withdrawal in order, including missed events.
+Neither check recalls a committed effect or guarantees provider ordering.
+
 ## Refreshing a copy older than 0.2.96
 
 The tagged schemas in `rer-v0.2.93` and `rer-v0.2.94` are identical.
 `rer-v0.2.95` adds erasure/replay custody (reference migrations `0038` and
-`0039`); `rer-v0.2.96` adds the relay (`0040`). The current source additionally needs policy-reference suppression (`0041`), relay privacy (`0043`) and installer grants (`0048_agent_installer_grants.sql`).
-These are the additive upgrades to the current schema:
+`0039`). `rer-v0.2.96` adds the relay (`0040`). The current source additionally
+needs policy-reference suppression (`0041`), relay privacy (`0043`), installer
+grants (`0048`), access revocations (`0049`) and review versions (`0051`).
 
 | Starting Base release | Additive SQL needed for current source |
 | --- | --- |
-| 0.2.93 | The older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. |
-| 0.2.94 | The same older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. |
-| 0.2.95 | The relay SQL and retirement SQL below; both columns, the expiry index and replay-alias objects already exist. Then the relay privacy and installer grant SQL. |
-| 0.2.96 | The retirement SQL below, then the relay privacy SQL below; relay and replay custody already exist. Then the installer grant SQL. |
+| 0.2.93 | The older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
+| 0.2.94 | The same older-schema SQL below, then the relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
+| 0.2.95 | The relay SQL and retirement SQL below, then the relay privacy and installer grant SQL. Finish with access revocation and review version SQL. |
+| 0.2.96 | The retirement SQL below, then the relay privacy SQL below and installer grant SQL. Finish with access revocation and review version SQL. |
 
 Write only the deltas the seed's applied schema lacks. SQLite has no
-`ADD COLUMN IF NOT EXISTS`: check `PRAGMA table_info(agent_door_agents)` and
-`PRAGMA table_info(agent_door_calls)` first (and `sqlite_schema` for indexes,
-tables and triggers). Put the missing deltas in **ONE new numbered migration**
-ahead of the relay DDL in that migration; never edit an applied migration.
-The older-schema SQL is:
+`ADD COLUMN IF NOT EXISTS`. Check `PRAGMA table_info` for `agent_door_agents`,
+`agent_door_calls` and `agent_door_reviews`, and `sqlite_schema` for indexes,
+tables and triggers. Put the missing deltas in **one new numbered migration**
+in the order above. Never edit an applied migration.
+
+### Older-schema SQL
 
 <!-- schema-upgrade:0.2.93:begin -->
 ```sql
@@ -190,13 +454,18 @@ CREATE TABLE agent_door_retired_refs (digest TEXT PRIMARY KEY, marker TEXT NOT N
 For **every** starting release above, append the exact contents of
 [`0043_agent_door_relay_privacy.sql`](../../default-seed/migrations/core/0043_agent_door_relay_privacy.sql)
 after the earlier SQL. For copies from 0.2.97 through 0.2.103 that already have
-retired refs, only this privacy migration is needed. It drops and recreates the
+retired refs, start with this privacy migration. It drops and recreates the
 audit membership triggers so linked executions inherit their decision’s Business,
 including no membership, and removes only provable cross-Business execution
 memberships produced by the old triggers. Audits are preserved. Its comment
 provides a count query before applying. Never edit a shipped migration.
 
-The frozen-schema upgrade test executes these SQL blocks and both relay files,
+For each starting release, finish with the missing deltas in order from
+[`0048_agent_installer_grants.sql`](../../default-seed/migrations/core/0048_agent_installer_grants.sql),
+[`0049_agent_access_revocations.sql`](../../default-seed/migrations/core/0049_agent_access_revocations.sql)
+and [the review version SQL](#guard-a-native-write-with-a-review).
+
+The frozen-schema upgrade test executes these SQL blocks and migration files,
 comparing all objects against the schema applied fresh. The suppression table
 travels in installation archives; do not add it to portability exclusions.
 

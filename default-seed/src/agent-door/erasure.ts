@@ -54,7 +54,7 @@ export const personAgentArtifacts: AgentArtifactMap = { artifacts: [
   // Resolve the same decision set once for the audit row's multiple links.
   { table: 'agent_door_audit', columns: ['sequence','id','at','agent','classes','row','evidence'], match: match(`rowid IN (WITH selected(decision_id) AS MATERIALIZED (${decisions}) SELECT rowid FROM agent_door_audit WHERE id IN (SELECT decision_id FROM selected) OR json_extract(row,'$.decision_id') IN (SELECT decision_id FROM selected) OR json_extract(row,'$.replay_of') IN (SELECT decision_id FROM selected))`) },
   { table: 'agent_door_approvals', columns: ['id','state','saved','approvals','result','version'], match: match('json_extract(saved,\'$.decision_id\') IN (' + decisions + ') OR ' + approvals) },
-  { table: 'agent_door_reviews', columns: ['id','state','saved','marked_by','marked_at'], match: match('json_extract(saved,\'$.decision_id\') IN (' + decisions + ') OR ' + reviews) },
+  { table: 'agent_door_reviews', columns: ['id','state','saved','marked_by','marked_at','version'], match: match('json_extract(saved,\'$.decision_id\') IN (' + decisions + ') OR ' + reviews) },
   { table: 'agent_door_events', columns: ['sequence','id','uri','event'], match: match(mentions('agent_door_events', ['uri','event']) + ' OR json_extract(event,\'$.decision_id\') IN (' + decisions + ')') },
   { table: 'agent_door_usage', columns: ['decision_id','at','seed','specialist','agent','classes'], match: match('decision_id IN (' + decisions + ')') },
   { table: 'agent_door_replay_aliases', columns: ['agent','alias','call_id','tombstone'], unrelated: 'Installation-private, value-free replay aliases; excluded from archives and exports.' },

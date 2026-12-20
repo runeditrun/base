@@ -1,6 +1,7 @@
-import { createAgentDoor, defineTool, operatorAuthPeople, ToolRefusal } from '../index.ts'
+import { createAgentDoor, defineTool, operatorAuthPeople, prepareBearerWrite, reviewedSnapshot, reviewGuard, ToolRefusal } from '../index.ts'
 import type { ToolDefinition, ToolContext } from '../index.ts'
 import { sponsorTools } from './sponsor-tools.ts'
+import { moneyTools } from './money-tools.ts'
 import { mutationTools } from './mutation-tools.ts'
 import { peopleTools, personResource } from '../../../default-seed/src/agent-door/people-tools.ts'
 import { createBusinessSettings } from '../../business-settings/index.ts'
@@ -35,7 +36,21 @@ export default {
         inputSchema: object({ id: text, additional: { type: 'array', items: text } }, ['id']), outputSchema: object({ id: text, operationId: text }), classes: ['standard'], clauses: ['BASE-AGENT-002'], summary: args => ({ target: { id: String(args.id) } }),
         classify: () => [{ class: 'standard', facts: { measure: 1 } }],
         async run(args, ctx) {
-          for (const id of [args.id, ...(args.additional as string[] ?? [])]) await env.DB.prepare('INSERT INTO test_jobs(id,saved) VALUES(?,?)').bind(id, JSON.stringify(snapshot(ctx))).run()
+          if (config.queueContext?.bearerWrite) {
+            const required = await ctx.db.prepare('SELECT id,decision FROM test_required_review').first<{ id: string; decision: string }>()
+            const mark = required && await reviewedSnapshot(ctx.db, required.id, required.decision)
+            if (!mark) throw new ToolRefusal('not_reviewed', 'Review required.')
+            const guard = reviewGuard(mark)
+            const write = prepareBearerWrite(ctx,
+              `INSERT INTO test_records(id,value,version) SELECT ?,'ready',1 WHERE ${guard.sql} AND`, args.id, ...guard.bindings)
+            await fetch('https://before-write.invalid/' + args.id)
+            const [changed] = await ctx.db.batch([write,
+              ctx.db.prepare('INSERT INTO test_jobs(id,saved) SELECT ?,? WHERE changes()=1').bind(args.id, JSON.stringify(snapshot(ctx)))])
+            if (!changed.meta.changes) throw new ToolRefusal('write_refused', 'Review or authority changed.')
+            ctx.emit('record.saved', `synthetic://record/${args.id}`)
+          } else {
+            for (const id of [args.id, ...(args.additional as string[] ?? [])]) await env.DB.prepare('INSERT INTO test_jobs(id,saved) VALUES(?,?)').bind(id, JSON.stringify(snapshot(ctx))).run()
+          }
           return { result: { id: args.id, operationId: ctx.operationId } }
         } }),
       defineTool({ name: 'synthetic.queue.execute', title: 'Execute queued work', description: 'Execute the native saved queue item.', scope: 'records:write', exposure: config.queueContext?.exposure, readOnly: false,
@@ -46,7 +61,8 @@ export default {
         },
         classify: () => [{ class: 'standard', facts: { measure: 1 } }],
         async run(args, ctx) {
-          await env.DB.prepare('INSERT INTO test_effects(id,saved) VALUES(?,?)').bind(args.id, JSON.stringify(snapshot(ctx))).run()
+          const changed = await prepareBearerWrite(ctx, 'INSERT INTO test_effects(id,saved) SELECT ?,? WHERE', args.id, JSON.stringify(snapshot(ctx))).run()
+          if (!changed.meta.changes) throw new ToolRefusal('unauthenticated', 'Access ended before dispatch.')
           return { result: { id: args.id, operationId: ctx.operationId } }
         } }),
       defineTool({ name: 'synthetic.context.attack', title: 'Attempt context edits', description: 'Probe immutable tool identity.', scope: 'records:read', readOnly: true,
@@ -62,6 +78,7 @@ export default {
         } }),
     ]
     const tools: ToolDefinition[] = [
+      ...(config.money ? moneyTools() : []),
       ...(config.queueContext ? queueTools : []),
       defineTool({ name: 'synthetic.records.list', title: 'Read records', description: 'Read native records.', scope: 'records:read', readOnly: true, inputSchema: object({}), outputSchema: object({ records: { type: 'array', items: { type: 'object' } }, sent: { type: 'array', items: { type: 'object' } } }), classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
         async run() { return { result: { records: (await env.DB.prepare('SELECT * FROM test_records ORDER BY id').all()).results, sent: (await env.DB.prepare('SELECT * FROM test_sent ORDER BY rowid').all()).results } } } }),

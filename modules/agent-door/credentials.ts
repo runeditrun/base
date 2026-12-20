@@ -65,10 +65,16 @@ export async function verifyJws(
   }
 }
 
+/** The revocation key of a verified Business token, without the credential. */
+export interface BusinessTokenKey {
+  issuer: string; origin: string; business: string; installationId: string; tokenId: string; expires: number
+}
+
 export async function authenticate(
   options: AgentDoorOptions,
   request: Request,
   business: string | null,
+  onBusinessBearer?: (key: BusinessTokenKey) => void,
 ): Promise<Principal | null> {
   try {
     const authorization = request.headers.get('authorization')
@@ -96,6 +102,8 @@ export async function authenticate(
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
       if (await tokenRevoked(options, claims.business, claims.jti, claims.exp)) return null
+      onBusinessBearer?.({ issuer: options.trust.issuer, origin: options.origin, business: claims.business,
+        installationId: options.trust.installationId, tokenId: claims.jti, expires: claims.exp })
       return {
         person, source: 'business',
         agent: { id: claims.act.sub, name: claims.act.name, specialist: claims.act.specialist as string | null | undefined },

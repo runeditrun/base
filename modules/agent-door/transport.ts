@@ -26,7 +26,10 @@ function readGuard(rt: Runtime, rpc: Rpc, state: Awaited<ReturnType<typeof polic
 }
 export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (request.method !== 'POST') return rpcError(null, -32600, said(rt, 'method_not_allowed'), 405)
-  const state = await policyState(rt), authenticated = await authenticate(rt.options, request, state.business)
+  const state = await policyState(rt)
+  // Keep the verified token identity on this request alone, never on a saved principal.
+  const call: Runtime = { ...rt }
+  const authenticated = await authenticate(rt.options, request, state.business, key => { call.businessBearer = key })
   const principal = authenticated && await narrowPrincipal(rt, authenticated)
   // Challenge before reading the body or negotiating transport headers, even
   // for initialize. Keep resource metadata available at its well-known URL.
@@ -43,7 +46,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (rpc.id === undefined) return new Response(null, { status: 202 })
   const params = rpc.params ?? {}, meta = metaOf(rpc)
   if (rpc.method === 'tools/call') {
-    const answer = await callTool(rt, String(params.name ?? ''), params.arguments, principal, 'mcp', meta.traceparent, undefined, params.requestState, meta['com.runeditrun/native-proof'])
+    const answer = await callTool(call, String(params.name ?? ''), params.arguments, principal, 'mcp', meta.traceparent, undefined, params.requestState, meta['com.runeditrun/native-proof'])
     const words = await explain(rt, answer.result)
     if (answer.status === 401) return rpcError(rpc.id, -32001, words!, 401, challenge(rt))
     if (answer.status === 409) return rpcError(rpc.id, -32000, words!, 409)

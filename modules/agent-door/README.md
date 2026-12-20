@@ -57,6 +57,12 @@ an Authorization header cannot stand in for that session. The edition supplies
 its native sign-in and specialist prompts. The module does not create a second
 application sign-in system.
 
+Live review list items and mark responses include `version`. Each successful
+mark advances it once, including a repeat by the same person at the same time.
+To bind a native D1 write to a review checked before an external read, use
+[`reviewedSnapshot` and `reviewGuard`](ADOPTING.md#guard-a-native-write-with-a-review).
+Existing stores need the review version migration before switching Workers.
+
 ## Wire and authority
 
 The door serves MCP `2026-07-28`, `2025-11-25` and `2025-06-18`. Modern

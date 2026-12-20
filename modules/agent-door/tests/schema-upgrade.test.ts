@@ -6,6 +6,8 @@ import { createRequire } from 'node:module'
 import { runtime } from './runtime.mjs'
 import { checkReviewPages } from './review-pages.ts'
 import { checkQueuePages } from './queue-pages.ts'
+import { reviewProof } from './review-version.ts'
+import { reviewedSnapshot, reviewGuard } from '../index.ts'
 import { createProtocol } from '../conformance/protocol.mjs'
 import { relayPhase } from '../conformance/relay.mjs'
 import { expireReplayCalls, REPLAY_WINDOW_MS } from '../erasure.ts'
@@ -25,6 +27,7 @@ const relaySql = await read('../../../default-seed/migrations/core/0040_agent_do
 const privacySql = await read('../../../default-seed/migrations/core/0043_agent_door_relay_privacy.sql')
 const installerSql = await read('../../../default-seed/migrations/core/0048_agent_installer_grants.sql')
 const revocationSql = await read('../../../default-seed/migrations/core/0049_agent_access_revocations.sql')
+const reviewSql = await read('../../../default-seed/migrations/core/0051_agent_review_version.sql')
 const apply = async (db: D1Database, sql: string) => {
  if (sql.trim()) for (const statement of split(sql)) await db.prepare(statement).run()
 }
@@ -44,6 +47,11 @@ const middleSchema = await frozen('schema-0.2.95/agent-door.sql', 'c4553879efdb8
 const latestSchema = await frozen('schema-0.2.96/agent-door.sql', 'cc3a2e490aed16c0f03684bb473081a17a069ca4')
 const aliases = await frozen('schema-0.2.95/replay-aliases.sql', 'ee9dedac04d70e355b2a988eebf73cfe62275114')
 const normalize = (sql: string) => sql.replace(/\s+/g, ' ').trim()
+const reviewSection = doc.split('## Guard a native write with a review\n')[1]?.split('\n## ')[0]
+assert.ok(reviewSection, 'ADOPTING describes the native review guard')
+const [migration, predicate] = Array.from(reviewSection.matchAll(/```sql\n([\s\S]*?)\n```/g), match => normalize(match[1]))
+assert.equal(migration, normalize(reviewSql.replace(/^--.*$/gm, '')))
+assert.equal(predicate, normalize(reviewGuard({ id: 'review', decision_id: 'decision', version: 1, marked_by: 'peer' }).sql))
 async function inventory(db: D1Database) {
  const objects = (await db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name GLOB 'agent_door_*' ORDER BY type,name").all<{ type: string; name: string; tbl_name: string; sql: string }>()).results
  return Promise.all(objects.map(async object => object.type === 'table' ? {
@@ -63,7 +71,8 @@ for (const [start, schema, delta] of [
  ['0.2.95', middleSchema + aliases, ''],
  ['0.2.96', latestSchema + aliases, ''],
 ] as const) test(`documented ${start} deltas plus relay equal an empty database's current schema`, async t => {
- const mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: 'export default {}', compatibilityDate: '2026-09-01', d1Databases: { OLD: 'old', FRESH: 'fresh' } }))
+ const proof = start === '0.2.96' ? await reviewProof() : null
+ const mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: 'export default {}', ...proof?.worker, compatibilityDate: '2026-09-01', d1Databases: { OLD: 'old', FRESH: 'fresh' } }))
  t.after(() => mf.dispose())
  const db = await mf.getD1Database('OLD'), fresh = await mf.getD1Database('FRESH')
  await apply(db, schema)
@@ -74,7 +83,7 @@ for (const [start, schema, delta] of [
   assert.ok(row, 'each starting release has a documented upgrade')
   const expected = delta ? 'The (?:same )?older-schema SQL below, then the relay SQL and retirement SQL below'
    : start === '0.2.96' ? 'The retirement SQL below, then the relay privacy SQL below' : 'The relay SQL and retirement SQL below'
-  assert.match(row, new RegExp(`\\| ${version.replaceAll('.', '\\.')} \\| ${expected}.*installer grant SQL`), 'the documented row must prescribe every delta actually executed below')
+  assert.match(row, new RegExp(`\\| ${version.replaceAll('.', '\\.')} \\| ${expected}.*installer grant SQL.*access revocation and review version SQL`), 'the documented row must prescribe every delta actually executed below')
  }
  const before = await inventory(db)
  const createdAt = 1000
@@ -94,6 +103,13 @@ for (const [start, schema, delta] of [
  await apply(db, privacySql)
  await apply(db, installerSql)
  await apply(db, revocationSql)
+ const saved = JSON.stringify({ decision_id: 'synthetic-decision', tool: 'synthetic.items.create', classes: [],
+  reviewers: ['sponsor'], principal: { person: { id: 'owner', name: 'Owner' }, agent: { name: 'Synthetic' } } })
+ await db.prepare("INSERT INTO agent_door_reviews(id,state,saved,marked_by,marked_at) VALUES('prior','reviewed',?,'owner','2026-11-01T00:00:00.000Z')").bind(saved).run()
+ const prior = await db.prepare('SELECT rowid,* FROM agent_door_reviews').first()
+ await apply(db, reviewSql)
+ assert.deepEqual(await db.prepare('SELECT rowid,* FROM agent_door_reviews').first(), { ...prior, version: 0 })
+ assert.deepEqual(await reviewedSnapshot(db, 'prior', 'synthetic-decision'), { id: 'prior', decision_id: 'synthetic-decision', version: 0, marked_by: 'owner' })
  const after = await inventory(db)
  assert.deepEqual(after, await inventory(fresh), 'tables, PRAGMA columns, indexes and trigger definitions must all match')
  assert.equal(await db.prepare('SELECT name FROM agent_door_agents').first('name'), 'Synthetic Agent')
@@ -102,6 +118,11 @@ for (const [start, schema, delta] of [
   { key: 'refused', expires_at: createdAt + REPLAY_WINDOW_MS }, { key: 'running', expires_at: null },
  ])
  assert.deepEqual((await db.prepare('SELECT decision_id,business FROM agent_door_relay').all()).results, [{ decision_id: 'synthetic-decision', business: 'synthetic-business' }])
+ if (proof) {
+  await apply(db, await read('../../operator-auth/accounts/schema/operator-auth.sql'))
+  await proof.run(mf, db)
+  t.diagnostic('Upgraded D1: same-time review, flag and re-mark, concurrent marks and native writes, event and native rollback, undo')
+ }
  t.diagnostic(`${start}: tables/indexes/triggers ${['table','index','trigger'].map(type => before.filter(object => object.type === type).length).join('/')} -> ${['table','index','trigger'].map(type => after.filter(object => object.type === type).length).join('/')}; existing rows preserved`)
 })
 
@@ -130,6 +151,7 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
  await apply(r.db, olderSql)
  await apply(r.db, retiredSql)
  await apply(r.db, privacySql)
+ await apply(r.db, reviewSql)
  const written = await r.tool('records.write', { id: 'synthetic-upgrade', value: 'synthetic-value', idempotency_key: 'synthetic-upgrade' })
  assert.equal(written.status, 200)
  assert.equal(written.result.isError, false)
