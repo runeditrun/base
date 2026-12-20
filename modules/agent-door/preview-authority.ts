@@ -40,11 +40,17 @@ export async function validatePreview(rt: Runtime, policy: Envelope): Promise<bo
     fresh(policy, rt.now()) && await validBinding(value.binding) && (value.binding === null || separateKey(rt, value.binding as PreviewBinding))
 }
 
+// Only a validated v1 claim can advance the installation's generation floor.
+export function previewGeneration(policy: Envelope) {
+  const claim = policy.preview_authority as Claim | undefined
+  return claim?.v === 1 ? claim.generation : 0
+}
+
 type Answer = { adopted: { seq: unknown; revision: unknown }; door: unknown }
 
 /** Prepare one compare-and-swap. Only release the signed response after its exact
  * envelope wins, including the generation floor across omissions and withdrawals. */
-export async function preparePreview(rt: Runtime, policy: Envelope, token: string, previous: Envelope | null, answer: Answer) {
+export async function preparePreview(rt: Runtime, policy: Envelope, token: string, previous: Envelope | null, answer: Answer, direct: boolean) {
   const prior = previous?._preview as Ledger | undefined
   const claim = policy.preview_authority as Claim | undefined
   if (claim?.v !== 1) return { ledger: prior && { generation: prior.generation, identity: prior.identity } }
@@ -53,7 +59,7 @@ export async function preparePreview(rt: Runtime, policy: Envelope, token: strin
   const identity = await identityOf(policy)
   if (prior && (generation < prior.generation || generation === prior.generation && identity !== prior.identity)) return error('policy_stale', 409)
   const ledger: Ledger = { generation, identity }
-  if (!rt.options.preview || prior?.generation === generation && !prior.enrollment) return { ledger }
+  if (!direct || !rt.options.preview || prior?.generation === generation && !prior.enrollment) return { ledger }
   try {
     const kids = signingKids(token, policy.revision_signature)
     const paired = await previewPairing(rt, policy, owner_id, binding, kids)

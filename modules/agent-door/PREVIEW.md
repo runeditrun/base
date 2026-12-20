@@ -14,9 +14,10 @@
    absent. Keep sealed keys and installation state out of portable exports.
    Preview adds no table or column.
 3. Use the same server-owned `specialistPairing` for the specialist key
-   challenge and the door. Platform must challenge the installation at
-   `POST /api/rer/specialist-event-key` and retain its verified public key.
-   The receipt path can only open an existing signer.
+   challenge and the door. This seed implementation needs an existing
+   installation signer. Establish it with the verified challenge at
+   `POST /api/rer/specialist-event-key` before enrollment. Keep the public
+   key to check the optional response signature.
 4. Supply a live server-side verification reader. Return `null` whenever
    installation verification, connection, Platform trust or Business authority
    is missing, stopped or uncertain, including when policy delivery is down.
@@ -54,7 +55,8 @@ withdrawal. A seed cannot infer a remote change it has no way to observe.
 
 Deliver the usual JSON `{"policy":"<compact JWS>"}` with ES256 protected type
 `rer-agent-policy+jwt` under the Platform ring. Keep the normal policy and
-revision signature. The only new top-level member is optional.
+revision signature. Add the optional `preview_authority` only inside the
+signed policy. The HTTP request body still contains just `policy`.
 
 ```json
 {
@@ -82,12 +84,23 @@ key. For withdrawal send the same three identifying fields and `"binding":null`.
   seconds with `0 <= iat <= now < exp <= iat + 900` and
   `iat * 1000 >= verifiedAt`. Issue after verification, rounding up to the
   next second if necessary.
-- Increase `seq` for policy changes. Equal `seq` only refreshes `iat` and
-  `exp` with a later `iat`. Use a positive safe integer generation increasing
-  across the installation for each enrollment, rotation and withdrawal.
-  Same-generation refresh requires identical scope, owner and binding.
-  Stale or conflicting replay returns 409 `policy_stale`. Malformed v1
-  returns 400 `policy_invalid`.
+- Increase `seq` for ordinary authority changes. At equal `seq`, keep the
+  Business, document, revision, pause, revocations and all other ordinary
+  authority unchanged. Ordinary-only renewals retain the exact revision
+  signature. When entering, renewing or leaving v1, a fresh signature is
+  acceptable if both revision signatures verify under the trusted ring and
+  all their signed claims match.
+- Use an independent positive safe integer `generation` for the installation.
+  Advance it for each enrollment, rotation and withdrawal. For example, at
+  fixed `seq`, `revision` and `iat`, deliver ordinary policy, then binding A
+  at generation 1, binding B at 2, then a null binding at 3. The door can
+  acknowledge each of the three transitions in that same second.
+- At equal `seq`, an older `iat` always fails. Equal `iat` requires a v1
+  generation above the stored floor. All other refreshes require a later
+  `iat` and a fresh `exp`. Even a higher `seq` cannot lower the generation
+  or change scope, owner or binding at the same generation. Stale or
+  conflicting deliveries return 409 `policy_stale`. Malformed or expired
+  v1 returns 400 `policy_invalid`.
 - Ordinary and unknown positive preview versions apply ordinary policy
   without preview. The door saves the generation floor and enrollment
   evidence in local `_preview` metadata alongside the decoded policy in
@@ -97,25 +110,28 @@ key. For withdrawal send the same three identifying fields and `"binding":null`.
   enroll after that, after a verification, owner or signer change, or after
   restoring trust. A verified withdrawal has a receipt and no usable key.
 
-A verified adoption adds only `preview_generation` inside `adopted` and a
-`RER-Policy-Signature` response header. The response retains the normal door
-class inventory. For example, the adopted portion can be
-`{"seq":42,"revision":7,"preview_generation":3}`. The signature is unpadded
-base64url of the 64-byte P1363 ECDSA P-256 / SHA-256 signature over the UTF-8
-bytes below. Join the three parts with LF and no trailing newline.
+The door checks HTTPS and the configured origin before enrollment.
+Platform must accept only the direct HTTPS response from the verified
+installation's configured origin. Do not follow redirects or count a relay,
+a cached receipt or HTTP 200 alone. Match the closed response to the delivery,
+including `seq`, `revision` and `preview_generation`. The only addition to
+the normal response body is that generation inside `adopted`, for example
+`{"seq":42,"revision":7,"preview_generation":3}`. Keep the usual `door.classes`
+inventory. Acknowledging a null binding confirms withdrawal. It grants no
+access. On a lost response renew the identical authority with a later issue
+time. Expired or paused authority cannot be used.
+
+This implementation also sends `RER-Policy-Signature`. Platform does not
+require that header for a verified direct HTTPS answer. To check it, use
+the current challenged installation key. The header is unpadded base64url
+of the 64-byte P1363 ECDSA P-256 / SHA-256 signature over the UTF-8 bytes
+below. Join the three parts with LF and no trailing newline.
 
 ```text
 rer-agent-policy-adoption/1
 <base64url without padding of SHA-256 of the exact compact policy string>
 <exact JSON response body>
 ```
-
-Platform must verify this signature with the current challenged installation
-key and match the exact delivery, sequence, revision and generation. A relay
-receipt, HTTP 200, unsigned body or an old receipt cannot establish readiness.
-Treat a null binding as confirmation of withdrawal. On a lost response renew
-the identical policy with a later issue time. Expired or paused authority
-cannot be used.
 
 ## Per operation and rollback
 
@@ -129,9 +145,10 @@ in the edition's preview handler. Keep the result server-side and discard
 it after use. Never cache it or fall back to a static key. Base supplies
 authority resolution, leaving record handling and operation wire to the seed.
 
-To undo, disable the preview handlers, deliver a higher sequence and generation
-with a null binding, and verify its signed receipt while still paired. If
-delivery is down, disable the live reader locally. Omit the option and return
-to ordinary higher-sequence policy. Older doors require a new ordinary sequence
-after rollback. Preserve the highest generation across rollback or restore and
-re-enroll above it before enabling preview again.
+To undo, disable the preview handlers. While still paired, deliver a higher
+generation with a null binding and check the direct HTTPS acknowledgment.
+Keep the ordinary sequence and revision if ordinary authority is unchanged.
+If delivery is down, disable the live reader locally. Remove the `preview`
+option and resume ordinary policy. Send a new ordinary sequence when rolling
+back to an older door. Preserve the highest generation across rollback or
+restore and re-enroll above it before enabling preview again.

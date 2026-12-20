@@ -1,6 +1,6 @@
 import { retiredMarker, retire } from './retired-refs.ts'
 import { verifyJws } from './credentials.ts'
-import { preparePreview, previewReceipt, validatePreview } from './preview-authority.ts'
+import { preparePreview, previewGeneration, previewReceipt, validatePreview } from './preview-authority.ts'
 import { offers } from './capabilities.mjs'
 import { SCHEMA, type PolicyDocument, answered, canonical, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
@@ -46,6 +46,23 @@ export function publicState(rt: Runtime, state: PolicyState) {
     expires_at: state.expires === null ? null : new Date(state.expires).toISOString(), complete: !!state.document && !missing.length, unanswered: missing,
   } }
 }
+
+type Envelope = Record<string, unknown>
+const revisionType = 'rer-agent-policy-revision+jwt'
+const ordinaryAuthority = (policy: Envelope) => canonical(Object.fromEntries(Object.entries(policy).filter(
+  ([key]) => !['iat', 'exp', '_preview', 'preview_authority', 'revision_signature'].includes(key))))
+
+async function sameAuthority(previous: Envelope, policy: Envelope, revision: Envelope | null, keys: Record<string, JsonWebKey>) {
+  if (ordinaryAuthority(previous) !== ordinaryAuthority(policy)) return false
+  if (previous.revision_signature === policy.revision_signature) return true
+  // Ordinary-only renewals retain the exact evidence. Entering, refreshing or
+  // leaving v1 may re-sign the same revision. Compare every verified claim.
+  if (!previewGeneration(previous) && !previewGeneration(policy)) return false
+  if (!revision || typeof previous.revision_signature !== 'string') return false
+  const prior = await verifyJws(previous.revision_signature, revisionType, keys)
+  return prior !== null && canonical(prior) === canonical(revision)
+}
+
 export async function adoptPolicy(rt: Runtime, request: Request): Promise<Response> {
   const { trust, db } = rt.options
   if (!trust) return error('not_found', 404)
@@ -63,6 +80,7 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
     const revoked = value.revoked as Record<string, unknown>
     if (!revoked || typeof revoked !== 'object' || Array.isArray(revoked) || Object.keys(revoked).sort().join() !== 'agents,consents' || ![revoked.agents, revoked.consents].every(list => Array.isArray(list) && list.every(id => typeof id === 'string' && id.trim().length))) return error('policy_invalid')
   }
+  let revision: Envelope | null = null
   if (value.document !== null) {
     try { validateDocument(value.document) } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
     const document = validateDocument(value.document)
@@ -71,21 +89,27 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
     const refs = [...new Set([...document.rules.flatMap(rule => rule.approver ?? []), ...document.reviewers ?? []].filter(ref => ref.startsWith('person:')))]
     const unresolved = (await Promise.all(refs.map(async ref => (await rt.options.people.sponsor({ sub: ref.slice(7) }))?.active || await retiredMarker(db, ref) ? null : ref))).filter(ref => ref !== null)
     if (unresolved.length) return error('policy_refs_unresolved', 400, { refs: unresolved })
-    const revision = typeof value.revision_signature === 'string' ? await verifyJws(value.revision_signature, 'rer-agent-policy-revision+jwt', trust.publicKeys) : null
+    revision = typeof value.revision_signature === 'string' ? await verifyJws(value.revision_signature, revisionType, trust.publicKeys) : null
     if (!revision || revision.business !== value.business || revision.revision !== value.revision || value.revision === null || revision.document_sha256 !== await document_sha256(validateDocument(value.document))) return error('policy_revision_invalid')
   } else if (value.revision_signature !== null) return error('policy_revision_invalid')
   if (!await validatePreview(rt, value)) return error('policy_invalid')
   const answer = { adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } }
-  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => !['iat', 'exp', '_preview'].includes(key)))
+  const url = new URL(request.url)
+  const direct = url.protocol === 'https:' && url.origin === trust.appOrigin
+  const generation = previewGeneration(value)
   let envelope: string, receipt: Response | undefined
   // Compare both sequence and preview generation with the same row. If another
   // delivery wins, re-evaluate even a higher sequence against its new floor.
   for (;;) {
     const stored = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<string>('envelope')
     const previous = stored ? JSON.parse(stored) : null
-    if (previous && (previous.seq > Number(value.seq) || previous.seq === value.seq &&
-        (previous.iat >= Number(value.iat) || canonical(authority(previous)) !== canonical(authority(value))))) return error('policy_stale', 409)
-    const preview = await preparePreview(rt, value, token, previous, answer)
+    if (previous && previous.seq > Number(value.seq)) return error('policy_stale', 409)
+    if (previous && previous.seq === value.seq) {
+      const advancesPreview = generation > (previous._preview?.generation ?? 0)
+      if (previous.iat > Number(value.iat) || (previous.iat === value.iat && !advancesPreview)) return error('policy_stale', 409)
+      if (!await sameAuthority(previous, value, revision, trust.publicKeys)) return error('policy_stale', 409)
+    }
+    const preview = await preparePreview(rt, value, token, previous, answer, direct)
     if (preview instanceof Response) return preview
     envelope = JSON.stringify({ ...value, _preview: preview.ledger })
     if (Number(value.exp) * 1000 <= rt.now()) return error('policy_invalid')

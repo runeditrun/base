@@ -36,15 +36,15 @@ export async function provePreviewAuthority(t, ordinary) {
   }
   let verifier
   const path = '/api/rer/agent-policy'
-  const send = async (preview_authority, { status = 200, ack, ...options } = {}) => {
-    const { policy, payload } = await policyEnvelope(c, autonomousPolicy(), { preview_authority, ...options })
-    const response = await r.post(path, { policy })
+  const send = async (preview_authority, { status = 200, code, ack, target = path, document = autonomousPolicy(), ...options } = {}) => {
+    const { policy, payload } = await policyEnvelope(c, document, { preview_authority, ...options })
+    const response = await r.post(target, { policy })
     const signature = response.headers.get('RER-Policy-Signature')
     const body = await response.text()
     assert.equal(response.status, status)
     if (status !== 200) {
       assert.equal(signature, null)
-      assert.equal(JSON.parse(body).code, status === 409 ? 'policy_stale' : 'policy_invalid')
+      assert.equal(JSON.parse(body).code, code ?? (status === 409 ? 'policy_stale' : 'policy_invalid'))
       return
     }
     c.seq = payload.seq
@@ -75,7 +75,7 @@ export async function provePreviewAuthority(t, ordinary) {
   await send(undefined)
   await send({ v: 2, opaque: 'future-metadata' })
   assert.ok(!(await db.prepare('SELECT envelope FROM agent_door_state').first('envelope')).includes('future-metadata'))
-  await send(claim(1)) // Signed and delivered, but no installation verification.
+  await send(claim(1), { seq: c.seq, revision: c.revision }) // Signed and delivered, but no installation verification.
   assert.equal(await use(1), null)
   await verify((seconds() - 2) * 1000)
   await send(claim(2)) // No established installation signer.
@@ -107,7 +107,16 @@ export async function provePreviewAuthority(t, ordinary) {
   for (const patch of [{ iat: iat + 1 }, { exp: iat }, { exp: iat + 901 }, { iss: origin }, { aud: issuer }, { sub: 'other' }])
     await send(claim(5), { ...patch, status: 400 })
 
-  const adopted = await send(claim(5), { ack: 5, exp: iat + 900 })
+  // Keep the ordinary sequence, revision and clock fixed through enrollment,
+  // rotation and withdrawal. Exercise both reused and freshly signed evidence.
+  const baseline = await send(undefined, { exp: iat + 900 })
+  const same = { seq: c.seq, revision: c.revision }
+  const revisionType = 'rer-agent-policy-revision+jwt'
+  const claims = JSON.parse(Buffer.from(baseline.payload.revision_signature.split('.')[1], 'base64url').toString())
+  const resign = () => r.sign(revisionType, { document_sha256: claims.document_sha256, revision: claims.revision, business })
+  await send(undefined, { ...same, status: 409 })
+  await send({ v: 2, generation: 99 }, { ...same, status: 409 })
+  const adopted = await send(claim(5), { ...same, ack: 5, exp: iat + 900 })
   const event = await db.prepare('SELECT event FROM agent_door_events ORDER BY sequence DESC LIMIT 1').first('event')
   assert.equal(JSON.parse(event).type, 'policy.adopted')
   assert.ok(!event.includes('preview') && !event.includes(owner_id))
@@ -116,22 +125,50 @@ export async function provePreviewAuthority(t, ordinary) {
   assert.equal(await use(5, first, 'write'), null)
   assert.equal((await r.post(path, { policy: adopted.policy })).status, 409)
   assert.equal((await r.post(path, { policy: await first.sign('rer-agent-policy+jwt', adopted.payload) })).status, 400)
-  await r.setNow(c.now + 1000)
-  await send(claim(6, second), { seq: c.seq, revision: c.revision, status: 409 })
-  await send(claim(5), { seq: c.seq, revision: c.revision, ack: 5 })
-  await send(claim(5, second), { status: 409 })
-  await send(claim(4), { status: 409 })
+  assert.equal((await r.post(path, { policy: adopted.policy, preview_generation: 6 })).status, 400)
+  const rotation = claim(6, second)
+  const foreign = await makeSigner(kid)
+  for (const revision_signature of [
+    await foreign.sign(revisionType, claims),
+    await r.sign(revisionType, { ...claims, revision: claims.revision + 1 }),
+  ]) await send(rotation, { ...same, revision_signature, status: 400, code: 'policy_revision_invalid' })
+  const changed = autonomousPolicy()
+  changed.rules[0].do = 'blocked'
+  for (const patch of [
+    { iat: iat - 1 }, { seq: c.seq - 1 }, { paused: true }, { revision: c.revision + 1 },
+    { revoked: { agents: [c.agentId], consents: [] } }, { document: changed },
+    { business: 'other', revision_signature: await r.sign(revisionType, { ...claims, business: 'other' }) },
+    { revision_signature: await r.sign(revisionType, { ...claims, extra: true }) },
+  ]) await send(rotation, { ...same, ...patch, status: 409 })
+  await send(rotation, { ...same, exp: iat, status: 400 })
+  await send(claim(5, second), { ...same, status: 409 })
+  await send(claim(4), { ...same, status: 409 })
   assert.equal(await use(5), 5)
-  await send(claim(6, second), { ack: 6 })
+  await send(rotation, { ...same, revision_signature: await resign(), ack: 6 })
   assert.equal(await use(6, first), null)
   assert.equal(await use(6, second), 6)
-  await send(claim(7, null), { ack: 7 })
+  await send(claim(7, null), { ...same, ack: 7 })
   assert.equal(await use(6, second), null)
-  await send(undefined)
-  await send(claim(6, second), { status: 409 })
+  await send(claim(7, null), { ...same, status: 409 })
+  await r.setNow(c.now + 1000)
+  await send(rotation, { ...same, status: 409 })
+  await send(claim(7), { ...same, status: 409 })
+  await send(claim(7, null), { ...same, revision_signature: await resign(), ack: 7 })
+  await send(claim(8), { ...same, iat, status: 409 })
+  await r.setNow(c.now + 1000)
+  await send(undefined, same)
+  await send(rotation, { status: 409 })
   await send(claim(7), { status: 409 })
-  await send(claim(8), { ack: 8 })
-  await send({ v: 42, generation: 9 })
+  await r.setNow(c.now + 1000)
+  await send(undefined, { ...same, revision_signature: await resign(), status: 409 })
+  await send(undefined, same)
+  await r.setNow(c.now + 1000)
+  await send(claim(8), { ...same, revision_signature: await resign(), ack: 8 })
+  await r.setNow(c.now + 1000)
+  await send(claim(8), { ...same, revision_signature: await resign(), ack: 8 })
+  assert.equal(await use(8), 8)
+  await r.setNow(c.now + 1000)
+  await send({ v: 42, generation: 99 }, same)
   assert.equal(await use(8), null)
   await send(claim(8))
   assert.equal(await use(8), null)
@@ -167,10 +204,20 @@ export async function provePreviewAuthority(t, ordinary) {
   assert.equal((await r.settings({ owner_id: undefined })).status, 200)
   assert.equal(await use(11), null, 'a retained mapping alone is insufficient')
   assert.equal((await r.settings()).status, 200)
+  assert.equal(await use(11), 11)
+  const current = { seq: c.seq, revision: c.revision }
+  await r.setNow(c.now + 1000)
+  await send(undefined, current)
+  assert.equal(await use(11), null)
+  await send(claim(11), { ...current, status: 409 })
+  await r.setNow(c.now + 1000)
+  await send(claim(11), current)
+  assert.equal(await use(11), null, 'omission retains the floor without enrollment')
+
   // Race conflicting assignments of one generation at the same sequence.
   const competitors = [first, second]
   const race = await Promise.all(competitors.map(async signer => {
-    const { policy } = await policyEnvelope(c, autonomousPolicy(), { preview_authority: claim(12, signer) })
+    const { policy } = await policyEnvelope(c, autonomousPolicy(), { ...current, preview_authority: claim(12, signer) })
     return r.post(path, { policy })
   }))
   assert.deepEqual(race.map(response => response.status).sort(), [200, 409])
@@ -179,20 +226,42 @@ export async function provePreviewAuthority(t, ordinary) {
     assert.equal((await reply.json()).adopted?.preview_generation, reply.ok ? 12 : undefined)
     assert.equal(await use(12, competitors[i]), reply.ok ? 12 : null)
   }
-  c.seq++
-  c.revision++
   const winner = competitors[race.findIndex(response => response.ok)]
   await db.prepare('INSERT INTO ik_door_revoked_keys VALUES(?,?)').bind(installationId, kid).run()
   assert.equal(await use(12, winner), null)
   await send(claim(13))
   assert.equal(await use(13), null)
 
-  // Reset the synthetic revocation fixture to isolate a durable signed Stop.
   await db.prepare('DELETE FROM ik_door_revoked_keys').run()
-  await send(claim(14), { ack: 14 })
-  assert.equal(await use(14), 14)
-  assert.equal((await r.settings({ detached: true })).status, 200)
-  assert.equal(await use(14), null, 'old policy remains in D1 after Stop')
-  await send(claim(15))
+  await send(claim(14), { target: origin.replace('https:', 'http:') + path })
+  assert.equal(await use(14), null)
+  await send(claim(15), { target: 'https://relay.invalid' + path })
   assert.equal(await use(15), null)
+  await send(claim(16), { ack: 16 })
+  assert.equal(await use(16), 16)
+
+  // Advancing either clock makes the competing proposal stale on the other.
+  const updates = [
+    { seq: c.seq + 1, revision: c.revision + 1, preview_authority: claim(16) },
+    { seq: c.seq, revision: c.revision, preview_authority: claim(17, null) },
+  ]
+  const replies = await Promise.all(updates.map(async update => {
+    const { policy } = await policyEnvelope(c, autonomousPolicy(), update)
+    return r.post(path, { policy })
+  }))
+  assert.deepEqual(replies.map(reply => reply.status).sort(), [200, 409])
+  const index = replies.findIndex(reply => reply.ok)
+  const { seq, revision, preview_authority } = updates[index]
+  assert.deepEqual((await replies[index].json()).adopted, { seq, revision, preview_generation: preview_authority.generation })
+  const stored = JSON.parse(await db.prepare('SELECT envelope FROM agent_door_state').first('envelope'))
+  assert.deepEqual([stored.seq, stored.revision, stored._preview.generation], [seq, revision, preview_authority.generation])
+  assert.equal((await replies[1 - index].json()).code, 'policy_stale')
+  assert.equal(await use(16), index === 0 ? 16 : null)
+  await r.setNow(c.now + 1000)
+  await send(claim(18, second), { seq, revision, ack: 18 })
+  assert.equal(await use(18, second), 18)
+  assert.equal((await r.settings({ detached: true })).status, 200)
+  assert.equal(await use(18, second), null, 'old policy remains in D1 after Stop')
+  await send(claim(19))
+  assert.equal(await use(19), null)
 }
