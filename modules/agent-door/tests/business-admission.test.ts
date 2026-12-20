@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
+import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
 import { provePreviewAuthority } from './preview-authority.mjs'
@@ -62,6 +63,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  await provePreviewAuthority(t, r)
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
+ await proveGrantDiscovery(t)
  const businessReader = await r.token({ scope: 'records:read' })
  const templates = await r.mcp('resources/templates/list', {}, { token: businessReader })
  assert.deepEqual(templates.result.resourceTemplates, [{ uriTemplate: 'synthetic://record/{id}', name: 'Record' }])

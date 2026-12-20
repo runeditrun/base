@@ -146,7 +146,9 @@ export default {
         return typeof args.id === 'string' && !!await env.DB.prepare("SELECT 1 FROM rer_erasure_operations WHERE entity='record' AND phase='deleting' AND json_extract(subject,'$.id')=?").bind(args.id).first()
       } } : undefined,
       currentScopes: async principal => { const grant = await env.DB.prepare('SELECT scopes FROM test_grants WHERE agent=?').bind(principal.agent.id).first<{ scopes: string }>(); return grant ? JSON.parse(grant.scopes) : principal.scopes },
-      tools: config.nativePeople ? tools.filter(tool => tool.name === 'base.people.create') : config.toolNames ? config.toolNames.map((name: string) => ({ ...tools[0], name })) : tools, limits: config.limits, people,
+      tools: config.nativePeople ? tools.filter(tool => tool.name === 'base.people.create') : config.toolNames ? config.toolNames.map(
+        (tool: string | Pick<ToolDefinition, 'name' | 'scope' | 'exposure'>) => ({ ...tools[0], ...(typeof tool === 'string' ? { name: tool } : tool) }),
+      ) : tools, limits: config.limits, people,
       installer: config.installerKeys === undefined || config.installerKeys === null ? undefined : {
         keys: installerOverride.keys ?? config.installerKeys,
         sponsor: async () => people.person(installerOverride.sponsor ?? (await env.DB.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>())!.claim_id),
