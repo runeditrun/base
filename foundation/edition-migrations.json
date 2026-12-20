@@ -76,6 +76,14 @@
       "deliver": [
         "modules/agent-access-revocation/schema.sql"
       ]
+    },
+    {
+      "id": "agent-door-review-version",
+      "introduced": "49a5f7b06c5441e5ed4e765bdf9602d09ba7466e",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Apply default-seed/migrations/core/0051_agent_review_version.sql once in a new numbered migration for stores missing agent_door_reviews.version. Update the erasure column inventories and drain old writers before enabling guarded writes. See ADOPTING.md “Guard a native write with a review”.",
+      "deliver": []
     }
   ]
 }
