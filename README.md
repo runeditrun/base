@@ -158,6 +158,8 @@ verified copy. If selection is disabled or the fetch fails, the message says
 what to do next. Run the project's own pnpm commands as `rer pnpm ARGS` (a pin
 update: `rer pnpm add -D -E @runeditrun/rer@VERSION`): it uses the pnpm and Node
 the project pins and the pnpm store its dependencies link from.
+Before a seed release, [take shared dependency patches alone](export/EDITION-AUTHORING.md#take-shared-dependency-patches-alone)
+to keep the current rer pin and Base copies.
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.

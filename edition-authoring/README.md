@@ -367,6 +367,10 @@ revision. To move both the rer pin and the copied agent door, use
 Then run `verify-base` and the edition's tests, and commit the copies with
 the record.
 
+To keep the exact rer pin and all recorded copies, use the
+[dependency-only command](../export/EDITION-AUTHORING.md#take-shared-dependency-patches-alone)
+for the shared Vite and Babel patches.
+
 **Keep seed adaptations.** Before refreshing, explicitly declare each adapted file:
 
 ```sh

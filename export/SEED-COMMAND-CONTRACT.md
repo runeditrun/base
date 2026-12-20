@@ -816,12 +816,18 @@ migration ledgers. Do not delete or rename those tables.
 
 ### Shared dependency fixes
 
-The foundation pins Hono 4.13.16 and Vite 8.2.4. Its lock resolves Seroval
-1.6.11 and Zod 4.6.6. Base and the mail module override Undici to 7.30.1
+The foundation pins Hono 4.13.16 and Vite 8.2.6. Its lock resolves Seroval
+1.6.11 and Zod 4.6.6. Scoped overrides select semver 6.3.2 for Babel core
+and helper-compilation-targets and leave Sharp on semver 7.
+Base and the mail module override Undici to 7.30.1
 and ws 8.21.0 to 8.23.0 for local tooling. Updating the rer pin alone
 leaves a seed's own locks in place.
 
-When adopting these fixes, update the seed's Hono and Vite pins and the
+For an exact rer pin, run `node /path/to/base/foundation/update-dependencies.mjs`
+from a clean seed root to take the Vite and Babel patches independently.
+Review custom overrides and check the resolved versions with `pnpm why vite semver`.
+
+For the other fixes, update the seed's Hono pin and the
 Undici and ws overrides in the root and any vendored mail package. Keep newer
 compatible fixes. Refresh the locks with pnpm, including the transitive
 Seroval and Zod resolutions. Check each lock with a frozen install, refresh

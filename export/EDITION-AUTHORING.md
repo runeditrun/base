@@ -61,6 +61,39 @@ Use the seed's recorded destination for `PATH`. Without `--ref` a Git-backed
 refresh uses the Base tag named `rer-vVERSION` for the seed's exact package
 pin. An explicit `--ref` selects a different immutable commit.
 
+### Take shared dependency patches alone
+
+Before an ordinary release, use a clean Base checkout at the reviewed commit
+containing the patches. From a clean, frozen seed checkout run
+
+```sh
+node ../base/foundation/update-dependencies.mjs
+pnpm install --frozen-lockfile
+pnpm why vite semver
+```
+
+The command reads the template at Base HEAD and resolves the seed lock with
+the project's pinned pnpm. It keeps rer pinned and leaves copies, migrations
+and workflows alone. Use it even if the seed has no agent door or its door
+is unrecorded. Do not add a copy record for this update. A later pin move
+still requires a recorded door, provenance review and any migration consent.
+An install or release alone does not request the patches.
+
+Review the package and lock diff. Check Vite 8.2.6, semver 6.3.2 under Babel
+core and helper-compilation-targets, and unchanged unrelated edges such as
+Sharp's semver 7. The selection rules below apply to both commands. No edits
+on repeat means no applicable manifest changes. Check custom graphs manually.
+
+The command installs the resolved lock with scripts disabled. For editions
+it uses the pinned package when its authoring digest matches the source lock,
+even if historical scripts remain. Otherwise it uses the seed's own CLI.
+It relocks and checks sources and refuses a toolchain change. Commit the
+source lock and any refreshed project digests alongside the package changes.
+Run the seed's usual tests and relock after further edits. On command failure
+check the diff and reinstall from the restored frozen lock. After an interruption
+restore the package, pnpm lock, project manifest and source lock together
+from the clean starting point before retrying.
+
 ### Move the rer pin and agent door
 
 Use a Base checkout that includes the pin-move script and target release tag.
@@ -72,7 +105,14 @@ node ../base/foundation/pin-move.mjs --to 0.2.190
 
 The script updates the exact package pin and pnpm lock, refreshes the recorded
 agent-door copies to the tag's commit, and runs the seed's edition source lock
-command last. Add repeatable `--copy PATH` for other recorded dependencies.
+command last. For target tags carrying the Babel semver fix it also moves an
+older Vite 8.2 dev pin (exact or caret, still locked below the template patch)
+to the target template patch and applies the template overrides to Babel edges
+locked at semver 6.3.1. Inspect custom overrides, mixed versions and other
+ranges separately. An ordinary package install or a copy-only refresh leaves
+these seed-owned package files alone. Review the resolved lock before release.
+
+Add repeatable `--copy PATH` for other recorded dependencies.
 Review each schema step before passing its repeatable `--edition-migration ID`.
 Add owed migrations as new files and verify on restored data. Install from
 the frozen pnpm lock and run the seed's typecheck and door conformance before

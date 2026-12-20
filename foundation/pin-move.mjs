@@ -8,6 +8,7 @@ import {ensureProjectPnpm} from '../cli/project-pnpm.mjs';
 import {options, readCopyRecord, refreshCopies} from '../edition-authoring/base-copies.mjs';
 import {git, requirePhysical} from '../edition-authoring/files.mjs';
 import {RER_PACKAGE, rerPin, resolveRelease} from '../edition-authoring/rer-pin.mjs';
+import {updateSeedDependencies} from './seed-dependencies.mjs';
 
 const usage = 'From the seed root: node /path/to/base/foundation/pin-move.mjs --to VERSION [--copy PATH]... [--edition-migration ID]...';
 // A seed locks its sources with its vendored authoring CLI, or with the one in its installed rer package.
@@ -59,6 +60,10 @@ async function main(args) {
   const result = refreshCopies(root, refresh, {beforeWrite(writes) {
     for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
       if (writes.has(file)) throw Error(`Move the rer pin separately from refreshing the recorded copy at ${file}.`);
+    }
+    const template = 'foundation/template/package.json';
+    if (git(base, 'ls-tree', revision, '--', template)) {
+      updateSeedDependencies(root, JSON.parse(git(base, 'show', `${revision}:${template}`)));
     }
     const save = section === 'devDependencies' ? '--save-dev' : '--save-prod';
     execFileSync(env.RER_NODE_BINARY, [env.RER_PNPM_ENTRY, 'add', save, '--save-exact', '--lockfile-only', '--ignore-scripts',
