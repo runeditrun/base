@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.gda53969d",
+  "cliVersion": "0.2.261-dev.g95f0b7ac",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2755,7 +2755,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "8336cbb17dca3fa71c67f9e01bd32ebaa9993c45c60d9717fd06bdf9592adf80"
+      "sha256": "3a5ac4b63dc8a69da6962f29f156885928d7779c692825b791ae7baf80dc2c7c"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",
@@ -6055,7 +6055,7 @@
     },
     "modules/specialist-events/key.ts": {
       "source": "modules/specialist-events/key.ts",
-      "sha256": "2c7790ed91e14fb3bfa45baa0f1205891e7b0d8709fa54a510c1b7ba11ec72bf"
+      "sha256": "d6644e8546bf0ade755cc211ecafdfa18295dca6dcb7f88310e55fac09f70319"
     },
     "modules/specialist-events/outbox.ts": {
       "source": "modules/specialist-events/outbox.ts",

@@ -1,16 +1,34 @@
 import type { Pairing } from './pairing.ts'
 // @ts-ignore The server-only operator-auth Web Crypto implementation.
-import { keyedHash, seal, unseal } from '../operator-auth/identity/oidc/crypto.mjs'
+import { digest, keyedHash, seal, unseal } from '../operator-auth/identity/oidc/crypto.mjs'
 
 const purpose = 'rer-specialist-event-key-v1'
 
-export async function eventKey({ db, sessionSecret }: Pairing): Promise<JsonWebKey> {
-  const wrapping = await keyedHash(sessionSecret, purpose, 'at-rest')
+async function lookup({ db, sessionSecret }: Pairing) {
   // This lookup tag cannot unwrap the ciphertext. Overlapping deployments may
   // read the same DB without replacing a key belonging to another generation.
   const generation = await keyedHash(sessionSecret, purpose, 'generation')
   const read = (id: string) => db.prepare('SELECT sealed_key FROM rer_specialist_event_key WHERE generation=?').bind(id).first<string>('sealed_key')
-  const stored = await read(generation)
+  return { generation, read, stored: await read(generation) }
+}
+
+/** A receipt must not create a signer. Check continuity without decrypting
+ * private material on every operation. Only the receipt writer opens it. */
+export async function existingEventKey(pairing: Pairing) {
+  const { stored } = await lookup(pairing)
+  if (!stored) return null
+  return {
+    fingerprint: await digest(stored) as string,
+    async open(): Promise<JsonWebKey> {
+      return unseal(await keyedHash(pairing.sessionSecret, purpose, 'at-rest'), purpose, stored)
+    },
+  }
+}
+
+export async function eventKey(pairing: Pairing): Promise<JsonWebKey> {
+  const { db, sessionSecret } = pairing
+  const wrapping = await keyedHash(sessionSecret, purpose, 'at-rest')
+  const { generation, read, stored } = await lookup(pairing)
   if (stored) return unseal(wrapping, purpose, stored)
 
   // A pre-release singleton has no generation tag. Adopt it only after its

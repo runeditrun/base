@@ -189,6 +189,11 @@ travels in installation archives; do not add it to portability exclusions.
 
 ## Wire the edition
 
+The [optional automation preview receiver](PREVIEW.md) documents the signed
+policy extension, installation verification, acknowledgement and rollback.
+Include the sibling `modules/specialist-events` sources when refreshing the
+door. Only editions enabling preview need the specialist signing schema.
+
 Use explicit `.ts` extensions in runtime imports so the copied source can also
 run under Node's TypeScript stripping. Copy the module's SQL into a new,
 additive migration in the edition's migration sequence. Apply it through the

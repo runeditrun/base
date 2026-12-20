@@ -22,6 +22,22 @@ export interface PeopleAdapter {
   businessStopped(): Promise<boolean>
 }
 export interface Trust { issuer: string; installationId: string; appOrigin: string; publicKeys: Record<string, JsonWebKey> }
+export type PreviewAction = 'recent' | 'hold'
+export interface PreviewBinding {
+  issuer: string; kid: string; actions: ['recent', 'hold']
+  publicJwk: { kty: 'EC'; crv: 'P-256'; x: string; y: string }
+}
+export interface PreviewAuthority {
+  generation: number; owner_id: string; binding: PreviewBinding
+  business: string; installationId: string; nativeOwnerId: string; exp: number
+}
+export interface PreviewOptions {
+  pairing: import('../specialist-events/pairing.ts').Pairing
+  /** Current verified, connected installation or null. Native owner id and verification time in epoch milliseconds. */
+  verifiedInstallation(): Promise<{
+    issuer: string; appOrigin: string; installationId: string; business: string; nativeOwnerId: string; verifiedAt: number
+  } | null>
+}
 export interface ClassAndFacts { class: ClassId; facts: ClassFacts }
 export interface PreparedBy { agent: { id: string; name: string }; for: { id: string; name: string }; label: string }
 export type EventActor = ({ kind: 'agent' } & PreparedBy) | { kind: 'person'; person: { id: string; name: string } } | { kind: 'business' }
@@ -115,6 +131,7 @@ export interface AgentDoorOptions {
   prompts?: Array<{ name: string; title?: string; description: string; clauses?: string[]; messages(args: Record<string, string>): unknown[] }>
   notTools?: Array<{ clauses: string[]; reason: 'device' | 'screen' | 'connector' | 'import-door' | 'installation' }>
   people: PeopleAdapter
+  preview?: PreviewOptions
   installer?: InstallerGrantOptions
   localCredentials?(request: Request): Promise<{ sponsor: { id: string }; agent: Agent; scopes: string[]; clientId?: string } | null>
   nativeProof?: {
@@ -139,6 +156,8 @@ export interface CallResult {
 }
 export interface AgentDoor {
   handle(request: Request): Promise<Response | null>
+  /** Server only. Resolve anew for every operation, including retries. */
+  previewAuthority(action: PreviewAction): Promise<PreviewAuthority | null>
   invoke(name: string, args: Record<string, unknown>, who: InvocationIdentity, proofReference?: string): Promise<CallResult>
   emit(event: { type: string; uri: string; person: Person; data?: Record<string, unknown> }): Promise<void>
 }

@@ -5,6 +5,9 @@ import { mutationTools } from './mutation-tools.ts'
 import { peopleTools, personResource } from '../../../default-seed/src/agent-door/people-tools.ts'
 import { createBusinessSettings } from '../../business-settings/index.ts'
 import { createOperatorAuth, createAuthHandler } from '../../operator-auth/index.mjs'
+import { specialistPairing } from '../../specialist-events/pairing.ts'
+import { specialistKeyPath, specialistKeyResponse } from '../../specialist-events/challenge.ts'
+import { verifyJws } from '../credentials.ts'
 
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
 const text = { type: 'string', minLength: 1 }, idInput = object({ id: text })
@@ -128,7 +131,11 @@ export default {
     if (mode === 'throwing') Reflect.set(people, 'businessStopped', () => { throw new Error('unreadable stop') })
     if (mode === 'rejecting') Reflect.set(people, 'businessStopped', async () => { throw new Error('unreadable stop') })
     if (retainedMember) people.businessMember = async () => retainedMember
-    const door = createAgentDoor({ seed: config.seed, name: 'Synthetic Base', specialist: 'operations', origin: config.origin, db: env.DB, trust: JSON.parse(env.TRUST), now,
+    const trust = JSON.parse(env.TRUST)
+    const pairing = config.preview && trust ? specialistPairing(env.DB, { ...trust, expectedEmail: config.OWNER_EMAIL }, trust.installationId, config.SESSION_SECRET) : null
+    if (pairing && path === specialistKeyPath) return specialistKeyResponse(request, pairing)
+    const door = createAgentDoor({ seed: config.seed, name: 'Synthetic Base', specialist: 'operations', origin: config.origin, db: env.DB, trust, now,
+      preview: pairing ? { pairing, verifiedInstallation: () => env.DB.prepare('SELECT * FROM test_verification').first() } : undefined,
       companyPolicy: config.companyPolicy ? { async decide(input, ctx) {
         if (!Object.isFrozen(input) || !Object.isFrozen(input.args) || !Object.isFrozen(input.classes[0].facts) || !Object.isFrozen(input.policy) || !Object.isFrozen(ctx) || !Object.isFrozen(ctx.person) || !Object.isFrozen(ctx.scopes) || 'emit' in ctx || 'approvers' in ctx || 'idempotency_key' in input.args || !ctx.person.active) throw new Error('invalid native policy context')
         const row = await env.DB.prepare('SELECT answer FROM test_company_policy WHERE tool=?').bind(input.tool).first<{ answer: string }>()
@@ -149,6 +156,15 @@ export default {
       resources: config.nativePeople ? [personResource] : [{ uriTemplate: 'synthetic://record/{id}', name: 'Record', scope: config.resourceScope, localDiscoveryScope: config.localDiscoveryScope, classes: ['sensitive'], classify: () => [{ class: 'sensitive', facts: { measure: 1, kind: 'tax' } }], read: async (uri, ctx) => { await env.DB.prepare("INSERT INTO test_contexts(kind) VALUES('read')").run(); const row = await read(uri.split('/').pop()!); return row && row.exposure !== 'hidden' && (!row.exposure.startsWith('service:') || ctx.scopes.includes(row.exposure) && ctx.clientId === row.exposure) ? { json: row, untrusted: true } : null } }],
       onEvent: async event => { await env.DB.prepare('INSERT INTO test_callbacks(id,event) VALUES(?,?)').bind(event.id, JSON.stringify(event)).run() },
     })
+    if (path === '/__preview') {
+      const { action, proof } = await request.json() as { action: 'recent' | 'hold'; proof: string }
+      const current = await door.previewAuthority(action)
+      if (!current) return Response.json(null)
+      const { binding, generation, business, owner_id } = current
+      const claims = await verifyJws(proof, 'synthetic-preview+jwt', { [binding.kid]: binding.publicJwk })
+      return Response.json(claims && claims.iss === binding.issuer && claims.action === action &&
+        claims.generation === generation && claims.business === business && claims.owner_id === owner_id ? generation : null)
+    }
     if (path === '/__queue') {
       if (!await doorPerson(auth, request)) return new Response(null, { status: 401 })
       const input = await request.json() as { id: string; override?: Record<string, unknown>; args?: Record<string, unknown> }

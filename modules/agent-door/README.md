@@ -149,13 +149,18 @@ native batch; see ADOPTING.md for selectors and retention reporting.
 distinct retired approver/reviewer references still in force. The Agents page
 shows a replacement notice with the Business policy link or local editor. Paired approver and
 reviewer refs use Business member ids and roles, independent of native roles. Invalid input leaves the last valid state intact.
-Expired adopted policy refuses agent work; unpairing uses the retained local
+Expired adopted policy refuses agent work. Unpairing uses the retained local
 document, or leaves policy unset. Adoption delivery and the paired computer's
 self-host transport are outside this module.
 
+An optional [automation preview authority](PREVIEW.md) uses this same policy
+route. Only a verified, enrolled seed adds `adopted.preview_generation` and a
+seed signature. Ordinary policy keeps the response above. Resolve
+`door.previewAuthority(action)` on the server for every preview operation.
+
 ## Business decision relay (W-R1–W-R5)
 
-The Business pulls the seed's audit; the seed never calls Business, holds no
+The Business pulls the seed's audit. The relay never calls Business, holds no
 signing key and has no outbox. This route is dark until Business starts pulling.
 Only MCP calls with Business consent and an adopted envelope enter the feed.
 Local credentials and embedded calls stay in the seed's own audit.

@@ -1,5 +1,6 @@
 import { retiredMarker, retire } from './retired-refs.ts'
 import { verifyJws } from './credentials.ts'
+import { preparePreview, previewReceipt, validatePreview } from './preview-authority.ts'
 import { offers } from './capabilities.mjs'
 import { SCHEMA, type PolicyDocument, answered, canonical, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
@@ -52,9 +53,10 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   let body: unknown
   try { body = await request.json() } catch { return error('policy_invalid') }
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'policy' || typeof (body as { policy?: unknown }).policy !== 'string') return error('policy_invalid')
-  const value = await verifyJws((body as { policy: string }).policy, 'rer-agent-policy+jwt', trust.publicKeys)
+  const token = (body as { policy: string }).policy
+  const value = await verifyJws(token, 'rer-agent-policy+jwt', trust.publicKeys)
   const keys = ['v', 'iss', 'aud', 'sub', 'business', 'seq', 'revision', 'paused', 'catalogue', 'document', 'revision_signature', 'iat', 'exp']
-  if (!value || Object.keys(value).some(key => !keys.includes(key) && key !== 'revoked') || keys.some(key => !(key in value)) || value.v !== 1 || value.iss !== trust.issuer || value.aud !== trust.appOrigin || value.sub !== trust.installationId || value.catalogue !== CATALOGUE || typeof value.business !== 'string' || !value.business || typeof value.paused !== 'boolean'
+  if (!value || Object.keys(value).some(key => !keys.includes(key) && key !== 'revoked' && key !== 'preview_authority') || keys.some(key => !(key in value)) || value.v !== 1 || value.iss !== trust.issuer || value.aud !== trust.appOrigin || value.sub !== trust.installationId || value.catalogue !== CATALOGUE || typeof value.business !== 'string' || !value.business || typeof value.paused !== 'boolean'
     || !Number.isSafeInteger(value.seq) || Number(value.seq) < 0 || !Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp) || Number(value.exp) * 1000 <= rt.now()
     || (value.revision !== null && (!Number.isSafeInteger(value.revision) || Number(value.revision) < 1))) return error('policy_invalid')
   if (value.revoked !== undefined) {
@@ -72,22 +74,33 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
     const revision = typeof value.revision_signature === 'string' ? await verifyJws(value.revision_signature, 'rer-agent-policy-revision+jwt', trust.publicKeys) : null
     if (!revision || revision.business !== value.business || revision.revision !== value.revision || value.revision === null || revision.document_sha256 !== await document_sha256(validateDocument(value.document))) return error('policy_revision_invalid')
   } else if (value.revision_signature !== null) return error('policy_revision_invalid')
-  const stored = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<{ envelope: string | null }>()
-  const previous = stored?.envelope ? JSON.parse(stored.envelope) as Record<string, unknown> : null
-  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => key !== 'iat' && key !== 'exp'))
-  if (previous && previous.seq === value.seq && canonical(authority(previous)) !== canonical(authority(value))) return error('policy_stale', 409)
-  // The equal-sequence comparison and update must refer to the same stored
-  // envelope, even if another adoption wins while signatures are verified.
-  const result = await db.prepare(`INSERT INTO agent_door_state(id,envelope) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope WHERE agent_door_state.envelope IS NULL OR json_extract(agent_door_state.envelope,'$.seq')<? OR (json_extract(agent_door_state.envelope,'$.seq')=? AND json_extract(agent_door_state.envelope,'$.iat')<? AND agent_door_state.envelope=?)`)
-    .bind(JSON.stringify(value), value.seq, value.seq, value.iat, stored?.envelope ?? null).run()
-  if (!result.meta.changes) return error('policy_stale', 409)
+  if (!await validatePreview(rt, value)) return error('policy_invalid')
+  const answer = { adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } }
+  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => !['iat', 'exp', '_preview'].includes(key)))
+  let envelope: string, receipt: Response | undefined
+  // Compare both sequence and preview generation with the same row. If another
+  // delivery wins, re-evaluate even a higher sequence against its new floor.
+  for (;;) {
+    const stored = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<string>('envelope')
+    const previous = stored ? JSON.parse(stored) : null
+    if (previous && (previous.seq > Number(value.seq) || previous.seq === value.seq &&
+        (previous.iat >= Number(value.iat) || canonical(authority(previous)) !== canonical(authority(value))))) return error('policy_stale', 409)
+    const preview = await preparePreview(rt, value, token, previous, answer)
+    if (preview instanceof Response) return preview
+    envelope = JSON.stringify({ ...value, _preview: preview.ledger })
+    if (Number(value.exp) * 1000 <= rt.now()) return error('policy_invalid')
+    const result = await db.prepare(`INSERT INTO agent_door_state(id,envelope) VALUES(1,?)
+      ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope WHERE agent_door_state.envelope IS ?`)
+      .bind(envelope, stored).run()
+    if (result.meta.changes) { receipt = preview.response; break }
+  }
   if (value.revoked) {
     const revoked = value.revoked as { agents: string[]; consents: string[] }
     const pending = (await db.prepare("SELECT id,saved FROM agent_door_approvals WHERE state='pending'").all<{ id: string; saved: string }>()).results
     const expired = pending.filter(row => { const { principal } = JSON.parse(row.saved); return revoked.agents.includes(principal.agent.id) || principal.consent && revoked.consents.includes(principal.consent) })
     if (expired.length) await db.batch(expired.map(row => db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(row.id)))
   }
-  return json({ adopted: { seq: value.seq, revision: value.revision }, door: { classes: declaredClasses(rt).map(cls => ({ class: cls, tools: rt.tools.filter(tool => tool.classes.includes(cls)).map(tool => tool.name).sort().slice(0, 20) })) } })
+  return await previewReceipt(rt, envelope, receipt) ?? json(answer)
 }
 export async function localPolicy(rt: Runtime, request: Request): Promise<Response> {
   if (rt.options.trust) return error('policy_managed_by_business', 409)

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { runtime } from './runtime.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
+import { provePreviewAuthority } from './preview-authority.mjs'
 import { proveIndependentItems } from './independent-items.mjs'
 import { decide } from '../policy/decide.ts'
 
@@ -58,6 +59,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.deepEqual(bound.result.tools, [])
  assert.equal(await pull(), 200)
  await provePairedDelivery(t, r)
+ await provePreviewAuthority(t, r)
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
  const businessReader = await r.token({ scope: 'records:read' })
