@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.261-dev.gffd040d3",
+  "cliVersion": "0.2.261-dev.gbb11a59e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2555,7 +2555,7 @@
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
-      "sha256": "b6f52bd41b3dc777b2be069b3fb37d20e4860bc479e947876159f49690b617ab"
+      "sha256": "7b6bdb3ba280d43bd4158052402e7c55d6156b1f1015b2ed8ff1b92c0ea912fd"
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
