@@ -35,9 +35,13 @@ export async function proveIndependentItems(r, policy) {
  ] }
  const changed = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document }) })
  assert.equal(changed.status, 200)
- const capped = await Promise.all(ids.slice(-2).map(id => execute(id)))
+ const competing = ids.slice(-2)
+ const capped = await Promise.all(competing.map(id => execute(id)))
  assert.equal(capped.filter(answer => answer.outcome === 'done').length, 1)
  assert.equal(capped.find(answer => answer.outcome === 'refused').code, 'policy_blocked')
+ const winner = capped.find(answer => answer.outcome === 'done')
+ assert.deepEqual((await execute(winner.result.id)).result, winner.result)
+ assert.equal((await execute(competing.find(id => id !== winner.result.id))).code, 'policy_blocked')
  assert.equal(await r.db.prepare('SELECT count(*) FROM test_effects').first('count(*)'), 4)
  assert.equal((await r.person('/agents/api/audit')).body.differs_from_policy, 0)
 }

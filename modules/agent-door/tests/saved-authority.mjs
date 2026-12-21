@@ -15,8 +15,7 @@ export async function proveSavedAuthority() {
   const r = await runtime({ mutationReplay: true, companyPolicy: true })
   try {
     const { c, db } = r
-    const adopt = async options => assert.equal((await r.adopt(policy, { revision: 1, ...options })).status, 200)
-    await adopt()
+    const adopt = async options => assert.equal((await r.adopt(policy, { revision: 2, ...options })).status, 200)
     const iat = Math.floor(c.now / 1000)
     const hold = async (id, value = 'ok', exp = iat + 250) => {
       const jti = crypto.randomUUID()
@@ -51,6 +50,35 @@ export async function proveSavedAuthority() {
       (SELECT count(*) FROM agent_door_events WHERE uri='synthetic://record/'||?1) AS events`).bind(id).first()
     const none = { records: 0, dependents: 0, events: 0 }
     const once = { records: 1, dependents: 1, events: 1 }
+    // An approved read and mutation fill the same allowance. Only the
+    // mutation's receipt can be collected without room for another call.
+    const capped = { ...policy, rules: [
+      { ...policy.rules[0], seed: 'synthetic', max_per_day: 2 },
+      { id: 'otherwise', class: '*', do: 'blocked' },
+    ] }
+    assert.equal((await r.adopt(capped)).status, 200)
+    const list = async requestState => (await r.mcp('tools/call', { name: 'synthetic.records.list', arguments: {}, requestState })).result
+    const pending = await list()
+    assert.ok(pending.requestState)
+    const path = '/agents/api/approvals/' + pending._meta[approval].id
+    const view = (await r.person(path)).body.approval
+    assert.equal((await r.person(path + '/approve', { revision: view.revision, summary_sha256: view.summary_sha256 })).body.approval.state, 'executed')
+    const last = await hold('last')
+    assert.equal((await last.decide()).approval.state, 'executed')
+    const receipt = await last.poll()
+    assert.equal(receipt.structuredContent.id, last.id)
+    assert.equal(receipt._meta['com.runeditrun/receipt'].approval_id, last.meta.id)
+    assert.deepEqual((await last.poll())._meta['com.runeditrun/receipt'], receipt._meta['com.runeditrun/receipt'])
+    assert.equal((await list(pending.requestState))._meta[error].code, 'policy_blocked')
+    const next = await r.tool('records.guarded', { id: 'next', value: 'ok', idempotency_key: 'next' })
+    assert.equal(next.result._meta[error].code, 'policy_blocked')
+    assert.deepEqual(await effects('last'), once)
+    assert.deepEqual(await effects('next'), none)
+    assert.equal(await db.prepare('SELECT count(*) FROM agent_door_usage').first('count(*)'), 2)
+    assert.equal((await r.person('/agents/api/audit')).body.differs_from_policy, 0)
+    await adopt()
+    assert.equal((await last.poll())._meta[error].code, 'approval_required')
+
     const valid = await hold('valid')
     const lost = await hold('lost')
     await lost.retire()

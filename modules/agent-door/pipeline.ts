@@ -157,6 +157,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const saved = await rt.options.db.prepare('SELECT row FROM agent_door_audit WHERE id=?').bind(previous!.decision_id).first<{ row: string }>()
       if (!saved) throw new Error('audit_missing')
       original = JSON.parse(saved.row)
+      if (original?.id !== previous!.decision_id) throw new Error('audit_mismatch')
     }
     const target = completed ? null : await nativeTarget(tool, args, ctx)
     if (name !== 'resources/read') row.resource = original?.resource ?? target
@@ -217,7 +218,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         if (claimed) return refuse(claimed.digest === requestDigest ? 'call_in_progress' : 'idempotency_conflict')
       }
     }
-    const sums = await usage(rt, state.document!, principal)
+    const sums = await usage(rt, state.document!, principal, original && cached ? { request: row, original, result: cached } : undefined)
     let decision = admission === 'independent' ? itemDecision! : policyDecision(sums)
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
       classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }

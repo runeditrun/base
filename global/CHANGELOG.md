@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.266
+
+- An authorized agent can collect a completed mutation's receipt when that mutation filled the daily allowance. Retry with the original key and arguments. The door checks current access and policy and counts the matching execution once. New work and fresh reads still face the full daily total.
+- Update the seed's exact rer pin and lockfile together with the Agent Door copies of `audit.ts` and `pipeline.ts`. The launcher alone cannot update a Worker. See `modules/agent-door/ADOPTING.md` for the evidence requirements and rollback.
+
 ## 0.2.265
 
 - Local import can restore a retained backup through a migration that fills a newly added column before a later trigger exists. The planner checks triggers at each write and keeps foreign key and competing writer checks across the migration history.

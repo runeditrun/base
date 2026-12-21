@@ -1896,6 +1896,36 @@ and still returns `idempotency_conflict`. Pending, rejected and refused outcomes
 never become completed receipts, and approval execution still rechecks the native
 revision, exact summary and classification before making its one effect.
 
+### Collecting a receipt at a daily limit
+
+From `rer-v0.2.266`, an agent can retrieve a completed mutation at the daily
+limit with the original binding, key and arguments. The policy engine still
+adds the recorded effect to today's usage. For this evaluation the door leaves
+out the matching execution row before summing, so the effect counts once.
+An approval charges its execution ID. A direct mutation charges its own decision
+ID. Other operations and sibling continuation items keep their full weight.
+The usage ledger stays intact. The replay audit stores the inputs to that
+decision, including the other usage and the full effect facts.
+
+Update `audit.ts` and `pipeline.ts` together with the exact rer pin and lock.
+In adapted doors, pass replay evidence only after matching the request digest
+and obtaining a completed mutation result. Keep native checks for current
+access, expiry, erasure and the integrity of any retained result. A reservation,
+hold or uncertain execution alone cannot establish completion. Keep reads,
+new calls and approval execution on the ordinary usage path. A changed revision
+or unmatched charge gets the ordinary policy check too.
+
+Exercise a full allowance through the built door. Approve once, restart, collect
+the same result twice and check that a new request is blocked. Repeat with a
+lost acknowledgement if the edition can prove a committed result. Check the
+execution link, one native effect, one charge and audit agreement. Try a fresh
+read and withdrawn access. To roll back, drain in-flight work and restore the
+previous matched runtime and pin on the same store. Keep all claims, usage,
+authority and audit data. Earlier versions can refuse collection at the limit.
+Never change keys or replay uncertain work to obtain a result.
+
+### Current authority and retained evidence
+
 Known limitation (A1, deferred): an approved native DELETE retried with its
 original key can return `not_found` when its classifier reads the deleted target.
 The classifier must still enforce current native authority; authority-preserving
