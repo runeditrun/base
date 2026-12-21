@@ -35,7 +35,11 @@ export function resolveArgs(value, outputs, { unresolved = false, sponsor, fixtu
     throw new Error(`Reference ${value.$from} has no structuredContent in this phase`);
    }
    let result = values.get(key);
-   for (const part of value.pointer.split('/').slice(1)) result = result?.[part.replace(/~1/g, '/').replace(/~0/g, '~')];
+   for (const part of value.pointer.split('/').slice(1)) {
+    const field = part.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (result === null || typeof result !== 'object' || !Object.hasOwn(result, field) || Array.isArray(result) && !/^(0|[1-9]\d*)$/.test(field)) throw new Error('A journey reference is missing');
+    result = result[field];
+   }
    if (result === undefined) throw new Error('A journey reference is missing');
    return structuredClone(result);
   }
@@ -106,7 +110,7 @@ export function createProtocol(context) {
   const { token = client?.token ?? await accessToken(context), version = VERSION, headers = {}, track = true } = options;
   const principal = client && options.token === undefined ? { agent: client.agent, clientId: client.clientId, consent: null, sponsor: context.sponsor.id }
    : options.consent ? { agent: { id: context.agentId, name: 'Agent door conformance', specialist: context.surface.specialist },
-    clientId: 'rer-agent-conformance', consent: options.consent, sponsor: context.sponsor.id } : undefined;
+    clientId: 'rer-agent-conformance', consent: options.consent, sponsor: context.sponsor.id } : context.principal;
   const id = ++requestId, name = method === 'resources/read' ? params.uri : params.name;
   const before = method === 'tools/call' ? await beforeDestruction(context, name) : undefined;
   const response = await context.request('/mcp', { method: 'POST', headers: {

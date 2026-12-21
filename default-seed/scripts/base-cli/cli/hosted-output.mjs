@@ -97,7 +97,7 @@ async function hostedMigrationInputs(root) {
 
 /** The build served as rer deploy hosts it, with declared vars, origin and
  * required public inputs and deploy/Managed mail secret stand-ins. `fetch(path, init)` uses the deployed origin. */
-export async function serveHosted(root, { declaration: declarationPath = 'deploy.json', wrangler = 'dist/server/wrangler.json', bindings = {}, outboundService, rpc, workerEntrypoints = [], publicHosts, smokeAccount = false, fixturePreparation = false, fixtureDiagnostics = false, meter } = {}) {
+export async function serveHosted(root, { declaration: declarationPath = 'deploy.json', wrangler = 'dist/server/wrangler.json', bindings = {}, outboundService, rpc, network, workerEntrypoints = [], publicHosts, smokeAccount = false, fixturePreparation = false, fixtureDiagnostics = false, meter } = {}) {
  const { loopbackFetch } = await shared('loopback-fetch.mjs');
  const build = dirname(join(root, wrangler));
  let config;
@@ -120,7 +120,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
  const migrations = await collectMigrations(root, [...coreDirectories, ...extraMigrationDirectories], resources);
  const { Miniflare, convertV4MiniflareOptions = options => options } = await miniflareFor(root);
  const entry = join(build, config.main);
- const rpcServices = await verificationRpc(root, rpc, config.services);
+ const rpcServices = await verificationRpc(root, rpc, config.services, network);
  const nativeWorkers = Object.fromEntries(workerEntrypoints.map((entrypoint, index) => [entrypoint, `RER_NATIVE_${index}`]));
  const nativeBindings = Object.fromEntries(Object.entries(nativeWorkers).map(([entrypoint, binding]) => [binding, { name: 'app', entrypoint }]));
  const modules = [entry, ...(await files(build)).map(path => join(build, path)).filter(path => path !== entry && moduleTypes[extname(path)])].map(path => ({ type: moduleTypes[extname(path)], path }));

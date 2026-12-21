@@ -70,7 +70,7 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
  const network = await createAgentConformanceNetwork(root, verification.network, { email, sponsorEmails: principals.slice(1).map(person => person.email) });
  let hosted, history;
  try {
- hosted = await serveHosted(root, { declaration, publicHosts: verification.publicHosts, fixturePreparation: true, rpc: verification.rpc, workerEntrypoints: workerDriver ? [workerDriver.entrypoint] : [], outboundService: async request => {
+ hosted = await serveHosted(root, { declaration, publicHosts: verification.publicHosts, fixturePreparation: true, rpc: verification.rpc, network, workerEntrypoints: workerDriver ? [workerDriver.entrypoint] : [], outboundService: async request => {
   const copy = reviewers.observes(request) ? request.clone() : null, response = await network.fetch(request);
   if (copy) await reviewers.capture(copy, response.clone());
   return response;
@@ -88,16 +88,20 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   }
   const { cookie, failure } = await ownerSession(bootstrap);
   if (failure) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: failure }] }, report);
-  const iat = seconds();
-  const settings = await signJws(pair.privateKey, kid, 'rer-business-settings+jwt', {
-   v: 1, iss: issuer, aud: hosted.origin, sub: installationId, business, email, owner_id: sub,
-   jti: randomUUID(), iat, exp: iat + 300, rev: 1, values: {}, logo: null, team: principals.length > 1 ? principals.slice(1).map(person => ({ id: person.sub, email: person.email, name: person.label, role: person.role, invite: 1 })) : null,
-  });
-  const paired = await request(new URL('/api/rer/business-settings', hosted.origin).href, {
-   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }),
-  });
-  let ack; try { ack = await paired.json(); } catch {}
-  if (!paired.ok || ack?.rev !== 1) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report);
+  const syncRoster = async rev => {
+   const iat = seconds();
+   const settings = await signJws(pair.privateKey, kid, 'rer-business-settings+jwt', {
+    v: 1, iss: issuer, aud: hosted.origin, sub: installationId, business, email, owner_id: sub,
+    jti: randomUUID(), iat, exp: iat + 300, rev, values: {}, logo: null, team: principals.length > 1 ? principals.slice(1).map(person => ({ id: person.sub, email: person.email, name: person.label, role: person.role, invite: 1 })) : null,
+   });
+   const paired = await request(new URL('/api/rer/business-settings', hosted.origin).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }),
+   });
+   let ack; try { ack = await paired.json(); } catch {}
+   return { status: paired.status, ack: paired.ok && ack?.rev === rev ? ack : null };
+  };
+  const paired = await syncRoster(1);
+  if (!paired.ack) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report);
   const sponsors = [{ email, cookie, sub, label: native.label }];
   for (const principal of principals.slice(1)) {
    const issued = seconds();
@@ -116,15 +120,23 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
    if (response?.status !== 303 || response.redirected || !session) throw new RerError('agent_sponsor_bootstrap', 'Each sponsor initializer must return its native final 303 session response.', 1);
    sponsors.push({ email: principal.email, cookie: session, sub: principal.sub, label: principal.label });
   }
+  // Confirmation activates the person. A new signed roster reconciles the
+  // installation's invitation state before a sponsor can make native writes.
+  if (verification.journeyRoles) {
+   const { ack } = await syncRoster(2);
+   if (!principals.slice(1).filter(person => Object.hasOwn(verification.journeyRoles, person.label)).every(person =>
+    ack?.team?.some(row => row.email === person.email && row.state === 'active'))) throw new RerError('agent_sponsor_bootstrap', 'The signed journey roster did not confirm active native members.', 1);
+  }
   const secrets = await network.provision(hosted);
   const webhooks = await verificationWebhooks(root, verification.webhooks, secrets);
   history = await verificationHistory(root, verification.history);
   const journey = await verificationJourney(root, verification.journey, { request, origin: hosted.origin, email, cookie, mail: network.mail, fixtures: network.fixtures, ...await hosted.preparation() });
   const prepare = await journeyFixtures(root, verification.fixtures, { request, origin: hosted.origin, email, cookie, mail: network.mail, fixtures: network.fixtures, ...await hosted.preparation() });
+  const runStep = value => journey.nativeStep?.(value.sponsor ? { ...value, mail: network.mailFor(value.email) } : value);
   const nativeStep = history ? async value => {
    await history.run(value, (declaration, rows) => writeVerificationHistory(hosted, declaration, rows));
-   await journey.nativeStep?.(value);
-  } : journey.nativeStep;
+   await runStep(value);
+  } : journey.nativeStep && runStep;
   const result = await runAgentDoorConformance({ fetch: request, origin: hosted.origin, surface: declared.surface,
    signer: { issuer, installationId, kid, privateKey: pair.privateKey }, person: sponsors[0], sponsors: sponsors.filter(person => !negativeOnly.has(person.label)), webhooks, business, prove, ...journey, nativeStep, prepare, invoke: workerDriver?.run(hosted),
    initializeAgent: initializeAgent && (({ agentId, person }) => initializeAgent({ agentId, person, request, origin: hosted.origin, mail: network.mail, fixtures: network.fixtures })),

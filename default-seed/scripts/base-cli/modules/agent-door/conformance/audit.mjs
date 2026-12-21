@@ -4,7 +4,7 @@ import { classIds } from './protocol.mjs';
 import { AGENT_CLASSES } from './surface.mjs';
 import { targetIdentity } from './target.mjs';
 import { auditRows } from './audit-rows.mjs';
-import { reviewPages } from './review-pages.mjs';
+import { reviewerFor, sponsorReviews } from './review-pages.mjs';
 import { readEvents } from './event-witness.mjs';
 import { redactedAudit, redactedReview } from './erasure.mjs';
 
@@ -95,13 +95,13 @@ export async function auditPhase(c) {
   c.add(`BASE-AGENT-009.erasure.${row.id}`, redactedAudit(row, original), 'Native erasure must retain the exact audit sequence and value-free decision/outcome while removing personal evidence.');
   return original ?? row;
  });
- const listedReviews = expected.some(call => call.decision?.disposition === 'review') ? await reviewPages(c, { verify: true }) : [];
- const reviews = listedReviews.map(review => {
+ const reviews = await sponsorReviews(c, rows, { verify: true });
+ for (const [actor, page] of reviews) reviews.set(actor, page.map(review => {
   if (!review.tombstone) return review;
   const original = c.erasureReviews?.get(review.id);
   c.add(`BASE-AGENT-009.4.erasure.${review.id}`, redactedReview(review, original), 'An erased review must remain present with its value-free outcome and no personal payload.');
   return original ?? review;
- });
+ }));
  const continuations = continuationRows(c, rows, differs, c.add);
  c.add('BASE-AGENT-009.1.count', rows.length === expected.length + continuations.size, `Expected exactly ${expected.length} audit rows for tool calls, resource reads and approval executions plus ${continuations.size} native continuations, found ${rows.length}.`);
  c.add('BASE-AGENT-009.1.unique', new Set(rows.map(row => row.id)).size === rows.length, 'Every tool call, resource read and approval execution must have its own audit ID.');
@@ -140,7 +140,7 @@ export async function auditPhase(c) {
   if (decision) c.add(`BASE-AGENT-009.2.decision.${index}`, (call.kind === 'approval/execute' || row.id === decision.id) && row.decision === decision.disposition && row.revision === decision.revision && isDeepStrictEqual(row.rules, decision.classes.map(({ class: cls, rule, do: disposition }) => ({ class: cls, rule, do: disposition }))), `${call.name} audit decision or revision differs from the response.`);
   else if (call.kind === 'resources/read') c.add(`BASE-AGENT-009.2.resource-rules.${index}`, Array.isArray(row.rules) && isDeepStrictEqual(classIds(row.rules), classIds(row.classes)) && row.rules.every(rule => typeof rule.rule === 'string' && ['autonomous', 'review', 'approval', 'blocked', 'unset'].includes(rule.do)), 'Resource audit classes must each carry the applied policy rule and disposition.');
   if (decision?.disposition === 'review') {
-   const problem = reviewProblem(c, expected, index, row, reviews);
+   const problem = reviewProblem(c, expected, index, row, reviews.get(reviewerFor(c, principal.agent.id)) ?? []);
    c.add(`BASE-AGENT-009.4.review.${index}`, !problem, `${call.name} review audit: ${problem}.`);
   }
   if (call.kind === 'approval/execute') c.add(`BASE-AGENT-006.6.held.${index}`, isDeepStrictEqual(row.classes, rows.find(item => item.id === decision.id)?.classes), 'Execution must retain the pending audit facts.');
