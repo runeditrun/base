@@ -61,6 +61,9 @@ export function phaseFixtures(c, prepare) {
   }
  };
  c.stepTool = async (step, args, options = {}) => {
+  // Keep expected policy facts local, including when the response withholds them.
+  if (c.surface.policyMeasures && step.expect) options = { ...options,
+   expectedMeasures: step.expect.filter(item => Object.hasOwn(c.surface.policyMeasures, item.class)) };
   if (c.roles) {
    const tool = c.surface.tools.find(item => item.name === step.tool);
    if (!tool?.visibleTo.some(role => c.roles.includes(role))) throw new Error('Tool outside the acting sponsor registry.');

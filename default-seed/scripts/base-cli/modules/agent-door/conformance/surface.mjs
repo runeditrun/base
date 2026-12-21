@@ -1,3 +1,4 @@
+import { validMeasure, validPolicyMeasures } from './measures.mjs';
 import { offers, capabilitySet } from '../capabilities.mjs';
 import { scopedSurface } from './subset.mjs';
 import { recordOnlyAuthority } from './authority.mjs';
@@ -33,6 +34,8 @@ export function validateAgentSurface(surface, { contract } = {}) {
  add('seed', text(surface.seed) && /^[a-z][a-z0-9-]*$/.test(surface.seed), `Invalid seed ${JSON.stringify(surface.seed)}.`);
  add('specialist', text(surface.specialist), 'Agent surface must name its specialist.');
  add('tools', Array.isArray(surface.tools) && surface.tools.length > 0, 'Agent surface must declare its tools.');
+ if (surface.policyMeasures !== undefined) add('policyMeasures', Array.isArray(surface.tools) && validPolicyMeasures(surface.policyMeasures, surface.tools),
+  'policyMeasures must map one or both declared money and commitment classes to major-millionths.');
  add('notTools', Array.isArray(surface.notTools), 'Agent surface must declare notTools.');
  add('resources', Array.isArray(surface.resources), 'Agent surface must declare resources.');
  for (const uri of Array.isArray(surface.resources) ? surface.resources : []) add(`resource.${String(uri)}`, text(uri), 'Resource template must be a URI string.');
@@ -104,6 +107,9 @@ export function validateAgentSurface(surface, { contract } = {}) {
   checkActor(step, tool, id);
   const expect = Array.isArray(step?.expect) ? step.expect : [];
   add(`journey.${id}.classes`, new Set(expect.map(item => item?.class)).size === expect.length && expect.every(item => object(item) && Array.isArray(tool?.classes) && tool.classes.includes(item.class) && (item.facts === undefined || object(item.facts))), `${id} expects duplicate, undeclared or malformed classes.`);
+  for (const item of expect) if (object(item) && (surface.policyMeasures?.[item.class] || object(item.facts) && Object.hasOwn(item.facts, 'measure'))) {
+   add(`journey.${id}.measure.${item.class}`, validMeasure(surface, item), `${id} needs an exact ${item.class} measure in its declared policy units and currency for major-millionths.`);
+  }
   if (step?.client !== undefined) add(`journey.${id}.client`, text(step.client) && text(surface.verification?.fixtures?.module), `${id} requires a named native client and verification.fixtures.`);
   if (step?.eventWitness !== undefined) {
    const witness = step.eventWitness, scope = witness?.resourceScope;

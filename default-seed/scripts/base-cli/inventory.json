@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.263-dev.g2b6e2bba",
+  "cliVersion": "0.2.264-dev.gd5f06ba6",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2587,7 +2587,7 @@
     },
     "modules/agent-door/conformance/audit.mjs": {
       "source": "modules/agent-door/conformance/audit.mjs",
-      "sha256": "8b753a29587a5446043b9048e2471d2627968ac83c2f29e8c51dc2a1dffeea81"
+      "sha256": "9554d4e9c62825d27020678406b6f25b0a0c5c970450c3ed164a57eed68efa92"
     },
     "modules/agent-door/conformance/authority.d.mts": {
       "source": "modules/agent-door/conformance/authority.d.mts",
@@ -2619,7 +2619,7 @@
     },
     "modules/agent-door/conformance/fixtures.mjs": {
       "source": "modules/agent-door/conformance/fixtures.mjs",
-      "sha256": "0ee62b11c4d40184b217d9ec62f824d47c5f820ac9d8bc88c118a5301fa160e0"
+      "sha256": "bafd81a056db13f0d217f43578028b663c0456475c33b5e5725d3fe559042ced"
     },
     "modules/agent-door/conformance/index.mjs": {
       "source": "modules/agent-door/conformance/index.mjs",
@@ -2640,6 +2640,10 @@
     "modules/agent-door/conformance/journey.mjs": {
       "source": "modules/agent-door/conformance/journey.mjs",
       "sha256": "509c4bdef47581d2b32856accbaa448780d866a706855f14361a74760e28c8a7"
+    },
+    "modules/agent-door/conformance/measures.mjs": {
+      "source": "modules/agent-door/conformance/measures.mjs",
+      "sha256": "f5741b0793c76505cd37f77dc11b003e98d98370ad7d4a3818f0c21b2d7b35b8"
     },
     "modules/agent-door/conformance/narrowing.d.mts": {
       "source": "modules/agent-door/conformance/narrowing.d.mts",
@@ -2667,7 +2671,7 @@
     },
     "modules/agent-door/conformance/protocol.mjs": {
       "source": "modules/agent-door/conformance/protocol.mjs",
-      "sha256": "12d327624eb8947657dc011c173ee2a66db9ee1ac0c5d3d925abace6359014bc"
+      "sha256": "6e2475f2fd06ddf76c8322fcab5eeb5304c84a49e6f4e562b3a78f458fb92903"
     },
     "modules/agent-door/conformance/relay.mjs": {
       "source": "modules/agent-door/conformance/relay.mjs",
@@ -2707,7 +2711,7 @@
     },
     "modules/agent-door/conformance/surface.mjs": {
       "source": "modules/agent-door/conformance/surface.mjs",
-      "sha256": "bb668a7a744fc781b473c5fa54f3bcd28fa992e90b8febb745d26e2f02b0b9f1"
+      "sha256": "2fc98640fbd8eb4ec098cb54ee76861ce4eb1e11054b634187a4e9888a625cdc"
     },
     "modules/agent-door/conformance/target.mjs": {
       "source": "modules/agent-door/conformance/target.mjs",
