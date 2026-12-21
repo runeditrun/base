@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { accessToken, policyEnvelope, renewalEnvelope, seconds } from './crypto.mjs';
 import { AGENT_CLASSES } from './surface.mjs';
+import { auditRows } from './audit-rows.mjs';
 import { phaseFixtures } from './fixtures.mjs';
 import { validToolName } from './tool-name.mjs';
 import { beforeDestruction, erasedAnswer, erasedCall } from './erasure.mjs';
@@ -174,10 +175,16 @@ export function createProtocol(context) {
   renewing = (async () => { await postPolicy(await renewalEnvelope(context, adopted)); })();
   try { await renewing; } finally { renewing = undefined; }
  };
- context.adopt = async (document, options = {}) => {
+ context.adopt = async (document, { captureUnattributed, ...options } = {}) => {
   const signed = await policyEnvelope(context, document, { revoked: context.adoptedPolicy?.revoked, ...options });
   const body = await postPolicy(signed);
   context.seq = signed.payload.seq; context.revision = signed.payload.revision; context.document = document;
+  // Paired owners may need the acknowledged head to read audit. Snapshot
+  // before even the native-only probes below can append a bound call.
+  if (captureUnattributed) {
+   const { rows } = await auditRows(context, { agents: [null], includeFixtures: true });
+   context.unattributedAuditIds = new Set(rows.map(row => row.id));
+  }
   const actualClasses = body.door?.classes;
   const declared = new Set(context.surface.tools.map(tool => tool.name));
   const shaped = Array.isArray(actualClasses) && new Set(actualClasses.map(row => row?.class)).size === actualClasses.length && actualClasses.every(row =>

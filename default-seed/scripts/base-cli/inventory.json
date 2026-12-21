@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.269-dev.gbdea645a",
+  "cliVersion": "0.2.270-dev.gbdea645a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2631,7 +2631,7 @@
     },
     "modules/agent-door/conformance/index.mjs": {
       "source": "modules/agent-door/conformance/index.mjs",
-      "sha256": "ccbbae5913c57ddfd925cb5ab91923c3f03ed1c5879b33af0ded764c207930d0"
+      "sha256": "aaf24fb458a899656ee2453f4f7ea48fa41c58b7c1c9e3767373da7c31a443df"
     },
     "modules/agent-door/conformance/injection.mjs": {
       "source": "modules/agent-door/conformance/injection.mjs",
@@ -2675,15 +2675,15 @@
     },
     "modules/agent-door/conformance/policy-phases.mjs": {
       "source": "modules/agent-door/conformance/policy-phases.mjs",
-      "sha256": "a6fe1d34393bfb11626b673b534ca83c0358fed7439ca20ce751e7ea7e779357"
+      "sha256": "70ce003bc0c237bc309a0b3a726aee3775ea561921e999bcaafaf6bd5c30c9f8"
     },
     "modules/agent-door/conformance/protocol.mjs": {
       "source": "modules/agent-door/conformance/protocol.mjs",
-      "sha256": "6e2475f2fd06ddf76c8322fcab5eeb5304c84a49e6f4e562b3a78f458fb92903"
+      "sha256": "46d41d1f4342bd310f2243c0ee3ce58330e4047ee1e7e09cb8e924e2557ff96b"
     },
     "modules/agent-door/conformance/relay.mjs": {
       "source": "modules/agent-door/conformance/relay.mjs",
-      "sha256": "5c46454507ce3e0c7b625a116cd4fea10251c0e42fcf8ee9ff3bd9d4068905f6"
+      "sha256": "dd135efec1f8cc69485e4383389b65a1d261e575ee1ac483d7657fba59557187"
     },
     "modules/agent-door/conformance/replay.mjs": {
       "source": "modules/agent-door/conformance/replay.mjs",

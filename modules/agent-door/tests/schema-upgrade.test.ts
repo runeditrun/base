@@ -150,7 +150,8 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
  assert.equal(failed.status, 500)
  assert.match(await failed.text(), /no such column: expires_at/)
  const conformance = async () => {
-  const c = createProtocol({ ...r.c, fetch: r.fetch, points: [], listed: new Map() })
+  // This legacy store already had a Business head before its first call.
+  const c = createProtocol({ ...r.c, fetch: r.fetch, points: [], listed: new Map(), unattributedAuditIds: new Set() })
   await c.phase('BASE-AGENT-009.relay', () => relayPhase(c))
   return c.points.filter((point: { ok: boolean }) => !point.ok)
  }

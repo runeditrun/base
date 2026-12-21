@@ -38,6 +38,7 @@ export async function runAgentDoorConformance({ fetch, invoke, origin, surface, 
   }
  }
  await c.phase('BASE-AGENT-004.8', () => unboundPhase(c));
+ if (!c.unattributedAuditIds) return { ok: false, points, capabilities };
  await c.phase('BASE-AGENT-001.transport', () => discoverDoor(c));
  try { await journeySponsors(c, sponsors, initializeAgent); }
  catch (error) {

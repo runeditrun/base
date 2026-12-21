@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.270
+
+- Agent door verification now checks the unbound challenge, delivers the first signed head with no policy and then reads owner audit. Seeds that require paired membership can verify the initial refusals and sponsor. The relay check excludes earlier audit history while counting calls made during adoption.
+
 ## 0.2.269
 
 - Business commands and the stdio bridge distinguish an explicit refusal from a lost, incomplete or unusable reply. A partial 401 no longer triggers another tool call. A complete credential refusal still allows the usual bearer refresh.
