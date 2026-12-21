@@ -7,6 +7,7 @@ import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
 import { proveStages } from './stages.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
+import { proveReadAuthority } from './read-authority.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
 import { proveIndependentItems } from './independent-items.mjs'
 import { decide } from '../policy/decide.ts'
@@ -56,6 +57,13 @@ test('a Business token is refused before a policy envelope binds the Business, a
  const unbound = await listed()
  assert.equal(unbound.status, 401)
  assert.match(unbound.headers.get('www-authenticate') ?? '', /resource_metadata=/)
+ // Both signatures are valid. A first delivery for another Business must
+ // leave the installation available for its configured Business.
+ const configured = r.c.business
+ r.c.business = 'synthetic-other'
+ assert.equal((await r.adopt()).status, 409)
+ assert.equal((await listed()).status, 401)
+ r.c.business = configured
  assert.equal((await r.adopt(null)).status, 200)
  const bound = await listed()
  assert.equal(bound.status, 200)
@@ -80,6 +88,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await r.person('/agents/api/reviews')).body.reviews.length, 1)
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
+ await proveReadAuthority()
  await proveSavedAuthority()
  await proveStages()
  await proveGrantDiscovery(t)

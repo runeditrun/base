@@ -83,7 +83,11 @@ export default {
       ...(config.money ? moneyTools() : []),
       ...(config.queueContext ? queueTools : []),
       defineTool({ name: 'synthetic.records.list', title: 'Read records', description: 'Read native records.', scope: 'records:read', readOnly: true, inputSchema: object({}), outputSchema: object({ records: { type: 'array', items: { type: 'object' } }, sent: { type: 'array', items: { type: 'object' } } }), classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
-        async run() { return { result: { records: (await env.DB.prepare('SELECT * FROM test_records ORDER BY id').all()).results, sent: (await env.DB.prepare('SELECT * FROM test_sent ORDER BY rowid').all()).results } } } }),
+        async run() {
+          const records = (await env.DB.prepare('SELECT * FROM test_records ORDER BY id').all()).results
+          if (config.readEdge) await fetch('https://records.invalid/status')
+          return { result: { records, sent: (await env.DB.prepare('SELECT * FROM test_sent ORDER BY rowid').all()).results } }
+        } }),
       defineTool({ name: 'synthetic.records.write', title: 'Write record', description: 'Save native internal work.', scope: 'records:write', readOnly: false, summary: args => ({ target: { id: String(args.id) } }), inputSchema: object({ id: text, value: text }), outputSchema: output, classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
         revisionType: config.revisionType,
         revision: async args => config.revisionType === 'string' ? (await env.DB.prepare('SELECT token FROM test_revisions WHERE id=?').bind(args.id).first<{ token: string }>())?.token ?? null : (await read(args.id as string))?.version ?? null,

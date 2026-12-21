@@ -459,6 +459,52 @@ cannot tell which transitions occurred. The seed must durably track and
 reconcile publication and withdrawal in order, including missed events.
 Neither check recalls a committed effect or guarantees provider ordering.
 
+## Pairing and read authority
+
+Send signed settings before policy. In the same D1 write that installs a
+policy, the door compares `iss`, `aud`, `sub` and `business` with applied
+`bs_settings.document`. Use the canonical application origin as the audience
+and the installation ID as the subject. The settings delivery signature's
+expiry does not expire the applied document. Keep Stop, the last settings
+document and the subject mapping intact so signed controls can still arrive.
+If stored identities disagree, isolate the installation and reconcile them
+with its owner. Never clear a head, edit a signed claim or drop exclusions
+to make the comparison pass.
+
+For an existing copy with saved Business approvals, bring over `pairing.ts`,
+`operator-people.ts`, `policy-head.ts`, `policy-store.ts`, `relay.ts`,
+`saved-authority.ts`, `execution.ts`, `pipeline.ts`, `transport.ts`,
+`tool-list.ts` and `subscriptions.ts` together. This is a Worker source update
+with no new migration. Rebuild the Worker. Installing the CLI alone leaves
+the running code unchanged.
+
+For adapted files, compare with their recorded Base revisions. Keep the
+edition's native filters, scopes, erasure checks and receipt accounting.
+Carry verified admission only in the request runtime. Route every read
+branch, including reads of mixed tools, through the read checks around
+native execution and after audit. Keep the original approval and the
+polling admission separate. Only completed mutations can return a saved
+effect without another native read. Acknowledge each changed adaptation
+with `node scripts/edition-authoring/cli.mjs adapt-base <local-file>`.
+Refresh the ordinary copies at the chosen Base commit, include the new
+import, verify the copy records and update the edition's source lock.
+
+The edition owns any other settings store. Compare the same identity in
+its policy write, `businessStopped()` reader and `businessRunningSql`
+predicate. Also bind any edition-issued reference to the intended subject,
+client, purpose and record at issuance and every lookup. Check native
+visibility, consent for that purpose and erasure in the record snapshot.
+Recheck across external waits and before each further request. The shared
+door sees authority delivered to the installation and the result a tool
+returns. It cannot recall a request already dispatched or observe a change
+that has yet to reach the installation.
+
+Use a disposable store to check a different first Business, retained
+settings mismatch, withdrawal during a read, independent retirement of
+either credential on a reread, Pause and Stop. Confirm an authorized fresh
+read still works and the same completed mutation returns its original
+receipt without executing again.
+
 ## Saved Business approvals
 
 Refresh the shared door and `agent-access-revocation` together. Drain every old

@@ -90,7 +90,6 @@ export async function emittedRuntime({ migrateThrough, prior = false, noMail = f
       ...(demo ? { MAIL_FROM: 'Auth <auth@example.test>' } : {}),
       ...provider?.configuration,
       ...(!noMail ? { MAIL_PROVIDER: 'resend', MAIL_FROM: 'Auth <auth@example.test>', MAIL_API_KEY: 'test-only-key' } : {}),
-      ...bindings,
     },
     // Test-only outbound capture: emitted application and real mail facade are
     // unchanged. This callback can never contact a provider.
@@ -108,7 +107,8 @@ export async function emittedRuntime({ migrateThrough, prior = false, noMail = f
     const address = await listener.ready
     if (!demoHost) origin = `${production ? 'https' : 'http'}://${hostname}:${address.port}`
     provider = oidc ? await testProvider(origin, owner) : undefined
-    legacyOptions.bindings = { ...legacyOptions.bindings, AUTH_ORIGIN: origin, ...provider?.configuration, ...bindings }
+    legacyOptions.bindings = { ...legacyOptions.bindings, AUTH_ORIGIN: origin, ...provider?.configuration,
+      ...(typeof bindings === 'function' ? bindings(origin) : bindings) }
     // The application starts with the already-bound ingress origin. Neither
     // runtime is reconfigured to publish bindings after it has started.
     mf = start(modules)

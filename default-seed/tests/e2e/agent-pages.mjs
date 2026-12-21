@@ -30,15 +30,16 @@ async function approvedPersonRead(c,id) {
 async function trustBindings(email) {
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
  const issuer='https://synthetic-base-2.invalid',kid='synthetic-base-1',installationId=randomUUID();
- return { signer:{issuer,kid,installationId,privateKey:pair.privateKey}, bindings:{
-  RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:HOSTED_ORIGIN,
-  RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify({[kid]:await webcrypto.subtle.exportKey('jwk',pair.publicKey)}),
-  RER_BUSINESS_TRUST:JSON.stringify(testTrust({email})),
- } };
+ const publicKeys=JSON.stringify({[kid]:await webcrypto.subtle.exportKey('jwk',pair.publicKey)});
+ return { signer:{issuer,kid,installationId,privateKey:pair.privateKey}, bindings:origin=>({
+  RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,
+  RER_OWNER_CLAIM_PUBLIC_KEYS:publicKeys,
+  RER_BUSINESS_TRUST:JSON.stringify(testTrust({email,issuer,subject:installationId,audience:origin})),
+ }) };
 }
-async function mapBusiness(request,email,ownerId,team=null) {
+async function mapBusiness(request,signer,origin,email,ownerId,team=null) {
  const response=await request('/api/rer/business-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  settings:await signSettings(testDocument({email,owner_id:ownerId,team,business:'synthetic-base-1'})),
+  settings:await signSettings(testDocument({iss:signer.issuer,sub:signer.installationId,aud:origin,email,owner_id:ownerId,team,business:'synthetic-base-1'})),
  })});
  assert.equal(response.status,200,await response.text());
 }
@@ -48,14 +49,14 @@ async function mapBusiness(request,email,ownerId,team=null) {
 export async function agentDoorPages(root) {
  const email='synthetic-base-1@example.com',token=randomUUID(),ownerId=randomUUID();
  const trust=await trustBindings(email);
- const hosted=await serveHosted(root,{outboundService:agentConformanceNetwork,bindings:{...trust.bindings,OWNER_EMAIL:email,SETUP_TOKEN:token}});
+ const hosted=await serveHosted(root,{outboundService:agentConformanceNetwork,bindings:{...trust.bindings(HOSTED_ORIGIN),OWNER_EMAIL:email,SETUP_TOKEN:token}});
  const request=(url,init={})=>hosted.fetch(new URL(url,hosted.origin).href.slice(hosted.origin.length+1),init);
  const surface=JSON.parse(await readFile(join(root,'agent-surface.json'),'utf8')),points=[];
  let browser,result;
  try {
   const response=await request('/auth/bootstrap',{method:'POST',headers:{Origin:hosted.origin,'Content-Type':'application/json'},body:JSON.stringify({token,displayName:'Synthetic Owner'})});
   const cookie=cookieOf(response);await response.body?.cancel();
-  await mapBusiness(request,email,ownerId);
+  await mapBusiness(request,trust.signer,hosted.origin,email,ownerId);
   const c=createProtocol({fetch:request,origin:hosted.origin,surface,signer:trust.signer,person:{sub:ownerId,email,cookie},consent:randomUUID(),agentId:randomUUID(),business:'synthetic-base-1',seq:0,revision:0,points});
   const policy=heldPolicy();policy.spend={caps:[{seed:'base',specialist:'operations',microusd_per_day:1000000}]};
   await c.adopt(policy);
@@ -174,13 +175,15 @@ export async function agentDoorPages(root) {
 export async function baseAllowListProof(root) {
  const {emittedRuntime,owner,setupToken}=await import('../operator-auth/emitted-runtime.mjs');
  const trust=await trustBindings(owner),ownerId=randomUUID(),adminId=randomUUID(),adminEmail='synthetic-admin@example.test';
- const bindings={...trust.bindings};delete bindings.RER_OWNER_CLAIM_APP_ORIGIN;
- const runtime=await emittedRuntime({bindings});
+ const runtime=await emittedRuntime({bindings:origin=>{
+  const bindings=trust.bindings(origin);delete bindings.RER_OWNER_CLAIM_APP_ORIGIN;
+  return bindings;
+ }});
  const request=(url,{headers,body,...init}={})=>runtime.call(new URL(url,runtime.origin).pathname,{...init,headers:Object.fromEntries(new Headers(headers)),body});
  try {
   const boot=await runtime.call('/auth/bootstrap',{method:'POST',input:{token:setupToken,displayName:'Allow-list Owner'}});
   cookieOf(boot);await boot.body?.cancel();
-  await mapBusiness(request,owner,ownerId,[{id:adminId,email:adminEmail,name:'Allow-list Admin',role:'admin',invite:0}]);
+  await mapBusiness(request,trust.signer,runtime.origin,owner,ownerId,[{id:adminId,email:adminEmail,name:'Allow-list Admin',role:'admin',invite:0}]);
   const link=new URL(runtime.mails.at(-1).text.match(/https?:\/\/\S+/)[0]);
   const joined=await runtime.call('/auth/confirm',{method:'POST',input:{token:link.searchParams.get('token')}});
   const cookie=cookieOf(joined);await joined.body?.cancel();
