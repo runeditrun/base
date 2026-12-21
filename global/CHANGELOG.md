@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.269
+
+- Business commands and the stdio bridge distinguish an explicit refusal from a lost, incomplete or unusable reply. A partial 401 no longer triggers another tool call. A complete credential refusal still allows the usual bearer refresh.
+- An unknown operation may have taken effect. Do not repeat it. Check the intended change against authoritative Business records. An empty first read can miss a delayed change. Check lease cleanup separately with `business cleanup LEASE --status`, adding `--github` for GitHub.
+
 ## 0.2.268
 
 - `rer business call session.report` and `rer business mcp` check the original JSON before sending a policy proposal. Use each field name once and supply an exact nonnegative safe integer for each object limit's `max.amount` or `max_per_day.amount`. Exact exponent notation works. A local refusal identifies the limit or a repeated name without printing the input.

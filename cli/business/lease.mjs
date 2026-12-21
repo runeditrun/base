@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError, identifier, taskPath } from './api.mjs';
 import { saveProgress } from './progress.mjs';
+import { unconfirmed } from './errors.mjs';
 
 export class Lease {
  constructor(api, claim, progress, outerSignal) {
   identifier(claim.task.id); identifier(claim.grant?.id);
   if (!Number.isSafeInteger(claim.fence) || claim.fence < 1 || claim.task.fence !== claim.fence
-   || claim.grant.task_id !== claim.task.id || claim.grant.fence !== claim.fence || claim.heartbeat_interval_seconds !== 60) throw Error('Business server returned an invalid task grant.');
+   || claim.grant.task_id !== claim.task.id || claim.grant.fence !== claim.fence || claim.heartbeat_interval_seconds !== 60) throw unconfirmed('Business server returned an invalid task grant.');
   this.api = api; this.claim = claim; this.progress = progress;
   this.checkpoint = claim.task.checkpoint ?? {}; this.cursor = 0;
   this.controller = new AbortController(); this.signal = AbortSignal.any([outerSignal, this.controller.signal]);
@@ -38,8 +39,9 @@ export class Lease {
  heartbeat() {
   return this.serial(async () => {
    const result = await this.post(taskPath(this.claim.task.id, 'heartbeat'), { checkpoint: this.checkpoint, cursor: this.cursor });
-   const expires = Date.parse(result.lease_expires_at);
-   if (!Number.isFinite(expires) || expires <= Date.now()) throw new ApiError(409);
+   const expires = Date.parse(result?.lease_expires_at);
+   if (!Number.isFinite(expires)) throw unconfirmed('Business did not confirm the lease heartbeat.');
+   if (expires <= Date.now()) throw new ApiError(409);
    this.expires = expires;
    this.cursor = Number.isSafeInteger(result.cursor) ? result.cursor : this.cursor;
    if (result.cancel_requested || result.controls?.some(control => control.kind === 'cancel' || control.instruction === 'pause')) {

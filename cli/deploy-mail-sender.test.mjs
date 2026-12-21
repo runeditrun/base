@@ -25,6 +25,7 @@ function businessDoor(origin, keyFor) {
   if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
   calls.push(body.params);
   if (body.params.name === 'read_handover') return rpc(body.id, { isError: false, structuredContent: { owner_email: 'owner@clinic.test', ...(senders.listed && { mail_senders: senders }) } });
+  if (senders.lost) return Response.json({ error: senders.lost }, { status: 502 });
   return rpc(body.id, { isError: false, structuredContent: { tool: body.params.arguments.tool, address: body.params.arguments.address, recipient: 'owner@clinic.test', replaced: false,
    settings: { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, TEXT_RELAY_URL: `${origin}/api/managed-mail/text`, MAIL_SUBSCRIBE_SITE_KEY: '0x4AAAAAAAsubscribeFixture' }, secret: { MAIL_API_KEY: keyFor(calls.filter(call => call.name === 'mail.sender').length) } } });
  };
@@ -347,6 +348,17 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(keyOnlyFinished.code, 0, keyOnlyFinished.text);
  assert.equal(held().MAIL_PROVIDER, 'rer');
  assert.equal(held().MAIL_RELAY_URL, `${origin}/api/managed-mail/send`);
+ // An unconfirmed replacement must not become a mail-off upload or an automatic reissue.
+ const beforeLoss = issued(), beforeWrites = f.provider.state.writes.length;
+ door.senders.lost = keyFor(beforeLoss + 1);
+ const lost = await deploy();
+ assert.notEqual(lost.code, 0);
+ assert.equal(issued(), beforeLoss + 1);
+ assert.equal(f.provider.state.writes.length, beforeWrites);
+ assert.ok(!lost.text.includes(door.senders.lost));
+ assert.match(lost.text, /unknown|unconfirmed/i);
+ assert.doesNotMatch(lost.text, /deploy again/i);
+ delete door.senders.lost;
  // A seed with no MAIL_RELAY_URL secret cannot be pointed at the relay by a secret change: refused before any request.
  const declarationPath = join(f.root, 'deploy.json'), declaration = JSON.parse(await readFile(declarationPath, 'utf8'));
  declaration.secrets = declaration.secrets.filter(item => item.binding !== 'MAIL_RELAY_URL');

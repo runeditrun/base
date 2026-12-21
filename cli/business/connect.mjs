@@ -5,7 +5,7 @@ import { loadState, saveState, credentialHandle, deviceCredentialHandle, loadJoi
 import { createCredentialStore } from './keychain.mjs';
 import { applyChoices } from './choices.mjs';
 import { businessCommand } from './invocation.mjs';
-import { Stopped } from './errors.mjs';
+import { Stopped, unconfirmed } from './errors.mjs';
 import { agentMarkers, deviceName, workingFolder, operatingSystem } from './device.mjs';
 import { pairedApi, pairingStore, revokedText } from './local-commands.mjs';
 import { serverSaid } from './refusal.mjs';
@@ -72,12 +72,12 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
- let pending, resume, unlock, polling = false, timedOut = false;
+ let pending, resume, unlock, polling = false, timedOut = false, connecting = false;
  try {
   await checkStateWritable();
   unlock = await lockPairing(stop.signal);
   const stored = await loadState();
-  if (!stored && await loadJoinPending()) throw Error(`A Business join is still pending here. Retry rer join with the same code, or run ${businessCommand('disconnect')} in the company folder before pairing again.`);
+  if (!stored && await loadJoinPending()) throw unconfirmed('A Business join is still pending here. Check this computer in Business settings.');
   pending = await loadPending();
   origin = originUrl(origin ?? stored?.origin ?? pending?.origin);
   business = identifier(business ?? pending?.businessId);
@@ -91,8 +91,9 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
    const api = pairedApi(stored, credential);
    if (invitation) {
     if (mode === 'desktop' && stored.joinService) throw Error('This folder is already managed by its Business join service. Run the desktop Connect command in a company folder paired through Business Connect.');
+    connecting = true;
     const result = await api.post('/api/business/executors/self/connect', { key: invitation }, { quiet: true, signal: stop.signal });
-    if (result?.status !== 'connected') throw Error('Business did not confirm the new connection for this computer.');
+    if (result?.status !== 'connected') throw unconfirmed('Business did not confirm the new connection for this computer.');
    }
    return await connected(api, stored, { reconnecting: true, desktop: mode === 'desktop' });
   }
@@ -111,18 +112,20 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
   if (!pending) {
    const kind = reportedAgent(agent), name = deviceName(), folder = workingFolder();
    if (mode === 'desktop' && !['claude', 'codex'].includes(kind)) throw Error('Run Connect in the Claude Code or Codex session that will manage this company, or name it with --agent claude or --agent codex.');
+   connecting = true;
    const response = await api.post(pairingRoute, {
     business_id: business, os: operatingSystem(), agent_kind: kind, capabilities,
     ...(name ? { device_name: name } : {}), ...(folder ? { working_folder: folder } : {}),
    }, { signal: stop.signal, withStatus: true, quiet: true });
    const result = response?.body;
-   validateDevicePairing(result, origin, business);
+   try { validateDevicePairing(result, origin, business); } catch (error) { throw unconfirmed(error); }
    if (response.status !== 201 || !Number.isInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > 900
-    || Date.parse(result.expires_at) <= Date.now() || Date.parse(result.expires_at) > Date.now() + 900_000) throw Error('Business server returned an invalid device pairing lifetime.');
+    || Date.parse(result.expires_at) <= Date.now() || Date.parse(result.expires_at) > Date.now() + 900_000) throw unconfirmed('Business server returned an invalid device pairing lifetime.');
    pending = { flow: 'device', origin, businessId: business, device_code: result.device_code, user_code: result.user_code,
     verification_uri: result.verification_uri, interval: result.interval, expires_at: result.expires_at,
     keep_until: new Date(Date.parse(result.expires_at) + approvalWindow).toISOString(), next_poll_at: Date.now() + result.interval * 1000 };
    await savePending(pending);
+   connecting = false;
   }
   await unlock(); unlock = undefined;
   // One write puts the fixed lines first, even without a TTY. Never echo the
@@ -145,7 +148,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
    if (response?.status === 200 && result?.status === 'paired') {
     // The one successful response is consumed even when a local write fails.
     try {
-     if (!secretValid(result.device_credential, 'bz_device_') || result.business_id !== business || !timestampValid(result.idle_expires_at)) throw Error('Business server returned an invalid device credential.');
+     if (!secretValid(result.device_credential, 'bz_device_') || result.business_id !== business || !timestampValid(result.idle_expires_at)) throw unconfirmed('Business server returned an invalid device credential.');
      const folder = workingFolder();
      const state = { version: 1, credentialVersion: 2, origin, businessId: business, executorId: identifier(result.executor_id), vendorHandles: [], awakeConsent: false, ...(folder ? { workingFolder: folder } : {}) };
      const handle = credentialHandle(origin, business);
@@ -158,7 +161,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
    }
    if (response?.status !== 202 || !['authorization_pending', 'slow_down'].includes(result?.status)
     || !intervalValid(result.interval) || result.interval < pending.interval || !timestampValid(result.expires_at)
-    || result.status === 'slow_down' && result.interval < Math.min(60, pending.interval + 5)) throw Error('Business server returned an invalid device pairing status.');
+    || result.status === 'slow_down' && result.interval < Math.min(60, pending.interval + 5)) throw unconfirmed('Business server returned an invalid device pairing status.');
    pending = { ...pending, interval: result.interval, next_poll_at: Date.now() + result.interval * 1000 };
    await savePending(pending);
    polling = false;
@@ -174,7 +177,8 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
   process.off('SIGINT', interrupt); process.off('SIGTERM', terminate);
   await unlock?.();
  }
- if (!pending) throw new Stopped('Stopped before starting a Business pairing. Run the connect command again.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
+ if (connecting) throw unconfirmed(new Stopped('Stopped during the connection request.', stop.signal.reason === 'SIGTERM' ? 143 : 130));
+ if (!pending) throw new Stopped('Stopped before starting a Business pairing.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
  if (timedOut) throw new Stopped(`Still waiting for approval until ${clock(pending.expires_at)}. Run this same command again to keep waiting (same code).`, 75);
  throw new Stopped(`Stopped waiting for approval. The pairing is saved: run ${resume} to resume it.`, stop.signal.reason === 'SIGTERM' ? 143 : 130);
 }

@@ -120,6 +120,7 @@ async function revoke(origin, credential) {
  try { return (await new Api(origin, credential).delete('/api/business/executors/self'))?.revoked === true ? 'revoked' : 'unconfirmed'; }
  catch (error) {
   if (error.status) process.stderr.write(describe(error) + '\n');
+  if (!error.definiteRefusal) return 'unconfirmed';
   return error.status === 401 ? 'revoked' : [403, 404].includes(error.status) ? 'unsupported' : 'unconfirmed';
  }
 }
@@ -154,7 +155,7 @@ async function disconnectState(state) {
   process.stdout.write(`This computer is still connected to Business: the server would not revoke it from this computer. Revoke it in ${page}, then run ${businessCommand('disconnect')} again to remove its local service, credentials and added permissions.\n`);
   return;
  }
- if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation, so this computer is still connected and its credentials were kept. Retry ${businessCommand('disconnect')}, or revoke it in ${page} and then run ${businessCommand('disconnect')} again.`);
+ if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation. This computer kept its credentials. Revocation may have taken effect. Do not repeat it. Check this computer in ${page}. A change may still be pending.`);
  const wasRevoked = Boolean(state?.revoked);
  const leftovers = await forgetLocally(state, { stopRun: !state?.joinService });
  if (leftovers.length) {

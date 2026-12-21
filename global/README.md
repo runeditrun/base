@@ -697,11 +697,44 @@ header, and never printed or placed in argv, local Business state or a receipt.
 Hosting defaults to `managed`; `--hosting assisted` and `--hosting self_host`
 are also supported. There is no `hosted` alias. Both normal output and `--json`
 print the receipt: `business_id`, `name`, `default_hosting`, `created` and
-`profile` (`saved` or `unchanged`). Run it again to reuse the same Business: a
-repeat whose profile matches changes nothing, and a Business of that name with
+`profile` (`saved` or `unchanged`). An existing Business whose profile matches
+needs no change. A Business of that name with
 other hosting is refused (`existing_demo_hosting_differs`). Errors print a named
-`{code}` to stderr and exit 1. This command does not pair the computer or use
+`code` and, when available, a `message` as JSON to stderr and exit 1. If a write
+is unconfirmed, check the Business and its profile before drawing conclusions.
+Do not repeat the request. This command does not pair the computer or use
 its stored device credential.
+
+## When a Business reply is missing
+
+An operation with an unknown outcome may have taken effect. **Do not repeat
+it.** Retain the intended change and its identifiers privately. Compare them
+with the authoritative record for that operation. For a hosted draft, check
+the current reservation in `rer business call read_handover --json` or use
+`rer business installations list --json`. Match the selection and installation,
+then read `rer business installation status ID --json`. An empty first read can
+miss a delayed attachment. If the facts are missing, stale or ambiguous, keep
+the outcome unknown and ask whoever can check the authoritative state.
+
+For `business call` and the named verbs, exit 69 means a transport failure.
+Check connectivity and sandbox access. Exit 1 covers both explicit refusals
+and failures such as a gateway error or an unusable reply. Read stderr for
+the distinction. A local usage error exits 2. A failed lookup before a tool
+call tells you only that this invocation did not send the tool.
+
+On a failed `business call --json`, `http_status` on stdout belongs to a
+complete HTTP failure of the requested tool. A gateway can return HTTP 502
+after a write. A correlated tool refusal can itself mention 502, but its
+status does not become the transport field. Mint, refresh, lookup and
+incomplete replies supply no such field. The stdio bridge reports outcomes
+on the corresponding JSON-RPC request and can forward text-only results.
+The CLI requires a structured result. A complete 401 can refresh a scoped
+bearer once where enabled. A broken reply never authorizes a resend.
+
+With `business run --grant`, check the child outcome and credential cleanup
+separately. Keep the requested lease ID. Use `rer business cleanup LEASE --status`
+with `--github` for GitHub. Neither the child's exit nor a missing cleanup
+line confirms revocation. Never repeat the child to infer cleanup.
 
 ## Business device commands
 
@@ -731,10 +764,9 @@ again: it prints the same code and link and resumes the saved pairing.
 Ctrl-C and SIGTERM also keep it, exiting 130 and 143. Exit 0 means the credential
 was stored and the server has seen the connected computer; exit 1 means refusal,
 expiry, an already-used pairing or another failure, and exit 2 means bad usage.
-Exit 69 means the server could not be reached: stderr has one line, such as
-`Could not reach https://app.runeditrun.com: its name did not resolve (ENOTFOUND). An agent's sandbox blocking the network is the usual cause: allow this command network access to app.runeditrun.com (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.`
-Every other `rer business` command exits 69 with the same line.
-Network failures keep the pairing for retry. Terminal server refusals remove it.
+Exit 69 reports a transport failure, including loss of the reply. Check the
+computer in Business settings. A poll may have consumed the approval.
+Transport failures keep a saved pairing. Terminal pairing refusals remove it.
 Pairings are kept through the original deadline plus the ten-minute collection
 window, so an approval near the code's end can still be collected.
 
@@ -878,7 +910,8 @@ keeps only that record, so `status` and every other command say revoked. A
 server without that route (403 or 404) leaves the computer
 connected: disconnect says so, names the browser page to revoke it in and keeps
 everything for a later disconnect. Any other failure exits 1 and also keeps the
-credential for a retry. With no stored device credential, nothing is sent and
+credential. If revocation is unconfirmed, check the computer in Business
+settings. With no stored device credential, nothing is sent and
 disconnect removes the local additions without claiming a revocation.
 
 `rer business run` performs consented `discover.local` tasks through claims,

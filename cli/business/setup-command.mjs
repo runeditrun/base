@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { ApiError } from './api.mjs';
 import { refusalView } from './refusal.mjs';
+import { reconcile } from './errors.mjs';
 
 const company = JSON.parse(await readFile(new URL('./setup-company.json', import.meta.url), 'utf8'));
 
@@ -50,25 +51,37 @@ async function setup(args){
 /** Create, or reuse, the Business named in setup-company.json and give it that profile, through the owner's Business routes.
  * A repeat whose Business and profile already match reads only. Cookies and peer bodies never enter the receipt. */
 async function createBusiness({origin,cookie,hosting}){
+ const failure=(code,method,reason='')=>Object.assign(Error(code),{refusalReason:method==='GET'
+  ? `Business setup stopped before making changes. ${reason}`.trimEnd()
+  : `${reason} ${reconcile}`.trimStart()});
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  const api=async(path,method='GET',body)=>{
   let response;
   try{response=await fetch(new URL(path,origin),{method,redirect:'manual',signal:AbortSignal.timeout(60000),headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});}
-  catch{throw Error('platform_transport_unavailable');}
-  let answer;try{answer=await response.json();}catch{throw Error(`platform_http_${response.status}`);}
+  catch{throw failure('platform_transport_unavailable',method);}
+  const http=`platform_http_${response.status}`;
+  let answer;try{answer=await response.json();}catch{throw failure(http,method);}
   if(!response.ok){
    const code=answer?.code,reason=refusalView(answer,300,[cookie,cookie.slice(cookie.indexOf('=')+1)]).sentence;
-   throw Object.assign(Error(typeof code==='string'&&/^[a-z0-9_]{1,100}$/.test(code)?code:`platform_http_${response.status}`),{refusalReason:reason?new ApiError(response.status,reason).message:null});
+   const error=new ApiError(response.status,reason);
+   const name=typeof code==='string'&&/^[a-z0-9_]{1,100}$/.test(code)?code:http;
+   if(error.outcomeUnknown)throw failure(name,method,error.diagnostic);
+   throw Object.assign(Error(name),{refusalReason:reason?error.message:null});
   }
+  if(!object(answer)||!Object.keys(answer).length||answer.error||answer.ok===false)throw failure(http,method);
   return answer;
  };
- let business=(await api('/api/business')).businesses?.find(row=>row.name===company.name);
+ const {businesses}=await api('/api/business');
+ if(!Array.isArray(businesses)||businesses.some(row=>typeof row?.name!=='string'))throw failure('platform_business_invalid','GET');
+ let business=businesses.find(row=>row.name===company.name);
  const created=!business;
  if(created)business=(await api('/api/business','POST',{name:company.name,default_hosting:hosting,executor_preference:hosting==='self_host'?'local':'managed'})).business;
- if(typeof business?.id!=='string')throw Error('platform_business_invalid');
+ if(!business?.id||typeof business.id!=='string'||typeof business.default_hosting!=='string')throw failure('platform_business_invalid',created?'POST':'GET');
  if(business.default_hosting!==hosting)throw Error('existing_demo_hosting_differs');
  const root='/api/business/'+encodeURIComponent(business.id);
- const current=created?{}:(await api(root+'/profile')).profile??{};
- const changed=Object.entries(company.profile).some(([field,value])=>current[field]!==value);
+ const current=created?{}:(await api(root+'/profile')).profile;
+ if(!object(current)&&current!==null)throw failure('platform_profile_invalid','GET');
+ const changed=Object.entries(company.profile).some(([field,value])=>current?.[field]!==value);
  if(changed)await api(root+'/profile','PUT',company.profile);
  return {business_id:business.id,name:company.name,default_hosting:hosting,created,profile:changed?'saved':'unchanged'};
 }

@@ -39,6 +39,7 @@ function businessDoor({ provider, refuse }) {
   if (refuse.now) return rpc(body.id, { isError: true, structuredContent: { status: 'refused', code: 'business_turnstile_scope_missing', message: 'Turnstile needs the owner to reconnect Cloudflare.', reconnect_url: `${url.origin}/api/auth/cloudflare/start` } });
   const { worker, secret_binding } = body.params.arguments;
   await provider.fetch(`https://api.cloudflare.com/client/v4/accounts/${provider.accountId}/workers/scripts/${worker}/secrets`, { method: 'PUT', headers: { Authorization: `Bearer ${provider.token}` }, body: JSON.stringify({ name: secret_binding, text: 'platform-written-' + 'p'.repeat(24), type: 'secret_text' }) });
+  if (refuse.lost) return new Response(null, { status: 502 });
   return rpc(body.id, { isError: false, structuredContent: { sitekey: '0x4AAAAAAAbusiness', domains: [`${worker}.fixture-account.workers.dev`] } });
  };
  return { calls, fetch };
@@ -102,4 +103,16 @@ test('rer deploy makes the Turnstile widget a seed declares for its form, throug
  // A redeploy keeps the widget the Worker holds.
  assert.equal((await deploy()).code, 0);
  assert.equal(widgets.widgets.length, 1);
+
+ // A secret can appear even when the Business reply carrying the site key was lost.
+ assert.equal((await deploy('--unset-secret', keys.join(','))).code, 0);
+ process.env.RER_BUSINESS_GRANT = 'grant-1';
+ refuse.lost = true;
+ const before = door.calls.length, lost = await deploy();
+ assert.equal(door.calls.length, before + 1);
+ assert.equal(lost.code, 0);
+ assert.ok(held().TURNSTILE_SECRET.startsWith('platform-written-'));
+ assert.equal(held().TURNSTILE_SITE_KEY, undefined);
+ assert.match(lost.text, /unconfirmed/i);
+ assert.doesNotMatch(lost.text, /run .*deploy.* again|platform-written-/i);
 });

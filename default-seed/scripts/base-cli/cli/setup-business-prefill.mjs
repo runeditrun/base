@@ -14,7 +14,10 @@ export async function businessPrefills({ fields, answers, supplied, signal }) {
  const failure = reason => refuse(`Could not read the company's website from your Business (read_handover).${reason ? ` ${reason}` : ''} Nothing was saved. Give ${name} in the answers file (an empty string leaves it unset) to set up without it.`);
  let handover;
  try { handover = await deployBusiness(signal).readHandover(); }
- catch (error) { throw failure(refusalView(error?.message).sentence); }
+ catch (error) {
+  if (error.outcomeUnknown) throw refuse(`Could not read the Business website. ${error.message} No local answers were saved.`);
+  throw failure(refusalView(error?.message).sentence);
+ }
  if (!handover) return [];
  const result = handover.result, facts = result?.structuredContent;
  if (result?.isError) throw failure(serverSaid(toolRefusal(result).message).trimStart());

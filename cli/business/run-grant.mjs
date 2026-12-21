@@ -4,6 +4,7 @@ import { ApiError, identifier } from './api.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
 import { paired } from './local-commands.mjs';
 import { runChild, signalCode } from './run-child.mjs';
+import { reconcile, unconfirmed } from './errors.mjs';
 
 // A grant id names its provider: the Business's GitHub grants start with `github-`; every other grant is Cloudflare's.
 const routes = { cloudflare: '/api/business/executors/cloudflare-token', github: '/api/business/executors/github-token' };
@@ -80,7 +81,7 @@ export async function grantCommand(args) {
   // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
   process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s). Requested lease ID ${id}.\n`);
   const lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, ...(kind === 'cloudflare' ? { headers: dayLease } : {}), signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
-  if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
+  if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw unconfirmed('Invalid credential exchange.');
   expiry = new Date(lease.credential_expires_at).toISOString();
   const minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
   process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
@@ -88,15 +89,16 @@ export async function grantCommand(args) {
   code = result.code; exitSignal = result.signal;
   if (result.started) process.stderr.write(exitSignal ? `Command terminated by ${exitSignal} (status ${code}).\n` : `Command exited with status ${code}.\n`);
   else if (!result.spawnError) process.stderr.write(result.credentialExpired ? 'Command did not start.\n' : `Command did not start. Stopped by ${exitSignal}.\n`);
-  if (result.credentialExpired) process.stderr.write('The credential expired. Run the command again to resume.\n');
+  if (result.credentialExpired) process.stderr.write('The credential expired. Check the command’s effects separately from credential cleanup.\n');
  } catch (error) {
   code = stop.signal.aborted ? signalCode(stop.signal.reason.signal) : 1;
   if (expiry) process.stderr.write('Command outcome unknown.\n');
   else if (stop.signal.aborted) process.stderr.write(`Stopped by ${stop.signal.reason.signal} during credential exchange. Command did not start.\n`);
+  else if (error.outcomeUnknown) process.stderr.write(`Command did not start. Credential issuance was not confirmed. ${reconcile}${serverSaid(error.reason)}\n`);
   else process.stderr.write(refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
  } finally {
   const { status, reason } = await cleanup(api, id, kind);
-  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry ?? 'unknown'}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
+  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry ?? 'unknown'}. Check status with ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''} --status.` : ''}\n`);
   for (const [signal, handler] of handlers) process.removeListener(signal, handler);
  }
  // Keep the child's exit status even if cleanup is unconfirmed; cleanup has its own explicit status above.

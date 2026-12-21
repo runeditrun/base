@@ -3,7 +3,7 @@ import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { hookState } from './deploy-hook-record.mjs';
 import { mailBusiness, rememberMailBusiness } from './deploy-mail-record.mjs';
 import { cloudflareCredentials } from './deploy-needs.mjs';
-import { ApiError } from './business/api.mjs';
+import { reconcile } from './business/errors.mjs';
 import { toolRefusal } from './business/refusal.mjs';
 import { businessCommand } from './business/invocation.mjs';
 import { refuse } from './errors.mjs';
@@ -83,8 +83,8 @@ async function businessSender({ root, declaration, declarationPath, env, options
   // A held sender is not put at risk by a Business that is out of reach: the deploy goes on with it.
   if (holdsKey) return;
   // The Business answered no (pairing revoked, refused): there is no sender. A Business it could not reach stops the deploy.
-  if (error instanceof ApiError) return { off: error.message };
-  throw refuse(`${error.message} Nothing was built or uploaded. Deploy again when it answers, or supply this seed's own mail settings.`);
+  if (error.definiteRefusal) return { off: error.message };
+  throw refuse(`${error.message} No sender was requested. Nothing was built or uploaded.`);
  }
  const verified = handover?.structuredContent?.owner_email;
  // The platform keys a sender by tool alone and a new one replaces the old: never replace a live sender that belongs to another address.
@@ -116,14 +116,18 @@ async function businessSender({ root, declaration, declarationPath, env, options
  if (handover?.isError || typeof verified !== 'string') return { off: refused(handover, 'the Business owner has no verified email address') };
  if (ownerEmail !== undefined && (!present(ownerEmail) || ownerEmail.trim().toLowerCase() !== verified.trim().toLowerCase())) return off(`this app's owner email is not the Business owner's verified address, the only one Run Edit Run's relay mails. Set OWNER_EMAIL to that address and deploy again`);
  if (elsewhere) return off(`${tool} already has a live sender for ${live.address}; a new one would stop that Worker's mail. Revoke it with ${businessCommand(`call mail.sender.revoke --tool "${tool}"`)} or deploy this copy under another --environment`);
+ // A lost reply may hide a key replacement. Never echo any part of a failed issuance.
+ const unknown = () => refuse(`Business did not confirm mail.sender. ${reconcile} Check sender status for this address. Nothing was built or uploaded.`);
  let answer;
  try { answer = await door.call('mail.sender', { tool, address }); }
  catch (error) {
-  if (error instanceof ApiError || keep) return off(error.message);
-  throw refuse(`${error.message} Nothing was built or uploaded. Deploy again when it answers, or supply this seed's own mail settings.`);
+  if (error.beforeTool) throw refuse('Authorization failed before sender issuance. Nothing was built or uploaded.');
+  if (error.definiteRefusal) return off('Business refused the sender request. Check sender status.');
+  throw unknown();
  }
  const sender = answer?.structuredContent;
- if (answer?.isError || sender?.settings?.MAIL_PROVIDER !== 'rer' || !present(sender.secret?.MAIL_API_KEY)) return off(refused(answer, 'the Business gave no sender'));
+ if (answer?.isError) return off(refused(answer, 'Business refused the sender request'));
+ if (sender?.settings?.MAIL_PROVIDER !== 'rer' || !present(sender.secret?.MAIL_API_KEY)) throw unknown();
  const given = { ...sender.settings, MAIL_API_KEY: sender.secret.MAIL_API_KEY };
  addSecret(given.MAIL_API_KEY);
  await rememberMailBusiness(root, environment, business.businessId);

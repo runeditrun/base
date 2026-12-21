@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { redact } from './errors.mjs';
+import { redact, unconfirmed } from './errors.mjs';
 import { appAddress } from '../app-address.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
 
@@ -16,12 +16,20 @@ export function originUrl(value = appAddress) {
 // The server's own reason travels with its status: platform errors answer
 // {error, requestId}. It is shown as one bounded line of text, never as markup.
 export class ApiError extends Error {
- constructor(status, reason = null, requestId = null, code = null, { state, link, deviceUnauthorized = false } = {}) {
+ constructor(status, reason = null, requestId = null, code = null, { state, link, deviceUnauthorized = false, responseComplete = true } = {}) {
   const said = serverSaid(reason);
   const reference = requestId ? ` Reference ${requestId}.` : '';
-  super((deviceUnauthorized ? 'Business pairing was revoked or expired. Reconnect in your browser.' : `Business server refused the request (HTTP ${status}).`) + said + reference);
+  const refused = responseComplete && status >= 400 && status < 500 && status !== 408;
+  const diagnostic = !responseComplete ? `Incomplete Business response (HTTP ${status}).`
+   : !refused ? `Business request failed (HTTP ${status}).`
+   : deviceUnauthorized ? 'Business pairing was revoked or expired. Reconnect in your browser.'
+   : `Business server refused the request (HTTP ${status}).`;
+  super(diagnostic + said + reference);
+  this.responseComplete = responseComplete;
+  this.definiteRefusal = refused;
+  if (!refused) unconfirmed(this);
   this.status = status; this.reason = reason; this.requestId = requestId; this.code = code;
-  this.state = state; this.link = link; this.deviceUnauthorized = deviceUnauthorized;
+  this.state = state; this.link = link; this.deviceUnauthorized = deviceUnauthorized && refused;
  }
 }
 
@@ -40,17 +48,14 @@ async function refusal(response, quiet, detail, deviceUnauthorized) {
  // Quiet exchanges still retain safe prose; request references and ancillary
  // fields remain suppressed on credential and pairing routes.
  const error = new ApiError(response.status, reason, quiet ? null : requestId, code,
-  { deviceUnauthorized, ...(!quiet && { state: body?.state === 'waiting_for_owner' ? body.state : undefined, link: line(body?.link) }) });
- // A drop or timeout after headers still has a diagnostic status, but no complete reply.
- error.responseComplete = text !== undefined;
+  { deviceUnauthorized, responseComplete: text !== undefined,
+   ...(!quiet && { state: body?.state === 'waiting_for_owner' ? body.state : undefined, link: line(body?.link) }) });
  // Only the fields the caller picks and bounds travel with the error, never the body itself.
  if (detail && body && typeof body === 'object' && !Array.isArray(body)) error.detail = detail(body);
  return error;
 }
 
-// No network: a refused, unresolved or blocked connection. Business commands
-// exit with this code and one plain line, so an agent can tell "allow the
-// network" apart from a refusal (1) or a wait (75).
+// A transport error can happen on either side of the server committing a change.
 export const exitUnreachable = 69;
 const network = {
  ECONNREFUSED: 'the connection was refused',
@@ -63,12 +68,16 @@ const network = {
  EHOSTUNREACH: 'the host is unreachable',
  ENETUNREACH: 'the network is unreachable',
 };
-function unreachable(origin, error) {
- const code = error?.cause?.code ?? error?.cause?.errors?.[0]?.code ?? error?.code;
- const cause = error?.name === 'TimeoutError' ? 'it did not answer within 30 seconds'
-  : network[code] ? `${network[code]} (${code})` : code ? `the request failed (${code})` : `the request failed (${error?.cause?.message ?? error?.message ?? 'no reason given'})`;
- const host = new URL(origin).host;
- const failure = Error(redact(`Could not reach ${origin}: ${cause}. An agent's sandbox blocking the network is the usual cause: allow this command network access to ${host} (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.`).replace(/\s+/g, ' '));
+function transportFailure(origin, error, signal) {
+ if (signal?.aborted) {
+  if (signal.reason?.name === 'TimeoutError') return unconfirmed('The Business operation timed out.');
+  return signal.reason;
+ }
+ const raw = error?.cause?.code ?? error?.cause?.errors?.[0]?.code ?? error?.code;
+ const code = typeof raw === 'string' && /^[A-Z0-9_]{1,64}$/.test(raw) ? raw : null;
+ const cause = error?.name === 'TimeoutError' ? 'the reply timed out'
+  : network[code] ? `${network[code]} (${code})` : code ? `the request failed (${code})` : 'the request failed';
+ const failure = unconfirmed(redact(`No complete reply from ${origin} because ${cause}. Check connectivity and sandbox access.`));
  return Object.assign(failure, { unreachable: true, exitCode: exitUnreachable });
 }
 
@@ -82,7 +91,7 @@ export class Api {
   if (typeof result?.access_token !== 'string' || !result.access_token.startsWith('bz_task_') || result.token_type !== 'Bearer'
    || result.audience !== `${this.origin}/api/business/${audience}` || result.task_id !== (taskId ?? null)
    || !Number.isInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > maximum
-   || !Number.isFinite(Date.parse(result.expires_at)) || Date.parse(result.expires_at) <= Date.now()) throw Error('Business server returned an invalid scoped bearer.');
+   || !Number.isFinite(Date.parse(result.expires_at)) || Date.parse(result.expires_at) <= Date.now()) throw unconfirmed('Business server returned an invalid scoped bearer.');
   return result;
  }
  async post(path, body, { token = this.credential, signal, timeout = 30_000, headers = {}, withStatus = false, quiet = false, detail } = {}) {
@@ -92,18 +101,19 @@ export class Api {
  async delete(path) { return this.request('DELETE', path); }
  async request(method, path, body, { token = this.credential, signal, timeout = 30_000, headers = {}, withStatus = false, quiet = false, detail } = {}) {
   if (!path.startsWith('/api/business/') || path.includes('..') || path.includes('?') || path.includes('#')) throw Error('Invalid Business route.');
+  const payload = body === undefined ? {} : { body: JSON.stringify(body) };
   let response;
   try {
    response = await fetch(this.origin + path, {
     method, redirect: 'error',
     headers: { ...headers, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
+    ...payload, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
    });
-  } catch (error) { if (signal?.aborted) throw signal.reason; throw unreachable(this.origin, error); }
+  } catch (error) { throw transportFailure(this.origin, error, signal); }
   if (!response.ok) {
    const deviceUnauthorized = response.status === 401 && Boolean(this.credential) && token === this.credential;
    const error = await refusal(response, quiet, detail, deviceUnauthorized);
-   if (deviceUnauthorized) await this.onDeviceUnauthorized?.();
+   if (error.deviceUnauthorized) await this.onDeviceUnauthorized?.();
    throw error;
   }
   // Successful bodies are untrusted: callers validate them and print only fields they template.
@@ -112,11 +122,11 @@ export class Api {
   // distinct from a transport failure while reading the body.
   let text;
   try { text = await response.text(); }
-  catch (error) { if (signal?.aborted) throw signal.reason; throw unreachable(this.origin, error); }
+  catch (error) { throw transportFailure(this.origin, error, signal); }
   if (!text) return null;
-  if (text.length > 2_000_000) throw Error('Business response exceeded the limit.');
+  if (text.length > 2_000_000) throw unconfirmed('Business response exceeded the limit.');
   let result;
-  try { result = JSON.parse(text); } catch { throw Error('Business server returned an invalid response.'); }
+  try { result = JSON.parse(text); } catch { throw unconfirmed('Business server returned an invalid response.'); }
   const value = result && Object.hasOwn(result, 'data') ? result.data : result;
   return withStatus ? { status: response.status, body: value } : value;
  }

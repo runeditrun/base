@@ -52,7 +52,7 @@ RER_HOME is set (an agent sandbox; the Keychain is never touched). With neither 
 OS Keychain/Secret Service; where that refuses or is unreachable (a sandbox, a headless
 session) it goes to ~/.rer/business/credentials instead, said in one line on stderr.
 Names use a digest of origin and Business ID; secrets never enter names or storage diagnostics.
-Exits 69 when the Business server cannot be reached (no network, or a sandbox blocking it).
+Exit 69 reports a transport problem, including a lost reply.
 A sealed launcher must set both directories consistently for every Business invocation,
 including its service process. Example private per-session directories:
   umask 077
@@ -67,8 +67,9 @@ const verbHelp = {
  ...agentHelp,
  setup: `Usage: ${rerInvocation()} business setup --origin URL --session-file FILE [--hosting managed|assisted|self_host] [--json]
 Create the Business for the synthetic demo company in setup-company.json and save
-its profile, through the platform's owner routes. A repeat reuses that Business and
-changes nothing when its profile already matches. It provisions no seeds.
+its profile, through the platform's owner routes. It reuses an existing match and
+provisions no seeds. If the outcome is unknown, check the Business and profile.
+Do not repeat the request. Changes may appear later.
 
   --origin URL          Platform address to create the Business on.
   --session-file FILE   The signed-in session file Business setup reads: an owned,
@@ -91,6 +92,8 @@ GitHub credential variables never reach the child. Output is masked. On stderr,
 rer reports the command outcome and then the result of credential cleanup.
 An unconfirmed or missing cleanup result leaves the lease state unknown,
 even when the command exits 0. Cleanup does not change the child’s exit status.
+Check the requested lease with business cleanup LEASE --status (add --github for GitHub).
+Never repeat a child command to establish what happened.
 Before starting, stderr shows the credential's UTC expiry and minutes remaining
 (rounded up). At expiry rer interrupts the command and reports its exit code or
 terminating signal (normally SIGTERM, shell status 143). A child that handles
@@ -122,9 +125,9 @@ invocations, including the service process.
   --agent KIND       The agent that answers for this computer: claude, codex,
                      pool (a starter's mixed agent pool) or other. Default: the
                      agent running this command; refused when both mark it.
-Exits 0 connected, 1 ended (refused, expired or failed), 2 usage, 69 could not
-reach the server (no network, or an agent sandbox blocking it; allow network access
-and run it again), 75 still waiting.
+Exits 0 connected, 1 ended (refused, expired or failed), 2 usage, 69 transport
+failure, 75 still waiting. If a reply was lost, check the computer in Business
+settings. The request may have taken effect. Do not repeat it.
 `,
  token: `Usage: ${rerInvocation()} business token
 Print an MCP Authorization header object for this computer's paired Business.

@@ -60,7 +60,10 @@ export async function deployOwnerInput({ root, adapter, setupSeed, options, sign
 async function businessOwnerName(connection) {
  let handover;
  try { handover = await connection.readHandover(); }
- catch (error) { throw businessNameFailure(refusalView(error?.message).sentence); }
+ catch (error) {
+  if (error.outcomeUnknown) throw refuse(`Could not read the Business owner name. ${error.message} Nothing was uploaded.`);
+  throw businessNameFailure(refusalView(error?.message).sentence);
+ }
  if (!handover) return;
  const result = handover.result, facts = result?.structuredContent;
  if (result?.isError) throw businessNameFailure(serverSaid(toolRefusal(result).message).trimStart());

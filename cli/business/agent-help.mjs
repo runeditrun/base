@@ -2,7 +2,11 @@ import { rerInvocation } from '../shared.mjs';
 import { rows, families } from './agent-table.mjs';
 
 const verb = name => name.split(' ')[1];
-const exits = `Exits 0 done, 1 refused or failed, 2 usage. A verb the owner has not granted this computer prints Business's own reason,
+const outcome = `If the outcome is unknown, the request may have taken effect. Do not repeat it. Check the change against authoritative Business
+state. A delayed change can appear after an empty first read. Leave the outcome unknown until you can resolve it.`;
+const exits = `Exits 0 done, 1 refused or failed, 2 usage, 69 transport failure. Both 1 and 69 can leave the outcome unknown.
+${outcome}
+A verb the owner has not granted this computer prints Business's own reason,
 which names where the owner grants it; with no reason given, it names Business, under Computers.`;
 const flags = `
   --app ID, --installation-id ID   The installed app (from ${rerInvocation()} business installations list)
@@ -46,7 +50,8 @@ and --args-file - reads it from stdin, so sign-in data and other secrets never s
   ${rerInvocation()} business call TOOL --args-file - < args.json
 For mail.sender, --env-file FILE is required. rer checks the destination before requesting the sender and saves its settings and key there.
   ${rerInvocation()} business call mail.sender --tool NAME --address URL --env-file FILE
-Exits 0 done, 1 refused or failed, 2 usage.
+On failure, --json can include http_status for a complete HTTP error from the tool request. Read stderr for the outcome.
+${exits}
 `,
  mcp: `Usage: ${rerInvocation()} business mcp
 Run a local MCP server on stdin and stdout (newline-delimited JSON-RPC, revision 2025-11-25) that forwards to the Business
@@ -54,5 +59,6 @@ MCP. It keeps the short-lived bearer fresh from this computer's pairing, so the 
 Claude Code: claude mcp add business -- ${rerInvocation({ forExec: true })} business mcp
 Codex: add [mcp_servers.business] with command = "sh" and args = ["-c", ${JSON.stringify(`${rerInvocation()} business mcp`)}]
 Needs ${rerInvocation()} business connect first. Only protocol messages go to stdout; diagnostics go to stderr.
+${outcome}
 `,
 };

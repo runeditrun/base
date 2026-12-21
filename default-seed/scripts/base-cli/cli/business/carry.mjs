@@ -31,7 +31,8 @@ export function buildCarry(state, self) {
 
 function warning(origin, error, checkout, report = true) {
  // Only the API's bounded, redacted reason can accompany a server refusal.
- const reason = error.status ? `the server refused the request (HTTP ${error.status}).${serverSaid(error.reason)}`
+ const reason = error.outcomeUnknown ? error.message
+  : error.status ? `the server refused the request (HTTP ${error.status}).${serverSaid(error.reason)}`
   : error.name === 'TimeoutError' || error.name === 'AbortError' ? 'the server did not answer within 5 seconds'
   : error.unreachable ? 'the server is unreachable'
   : error.message === 'credential unavailable' ? `the Business credential is unavailable in ${credentialLocation()}`

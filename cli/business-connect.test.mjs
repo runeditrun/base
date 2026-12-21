@@ -99,6 +99,27 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const failed = await read();
  assert.equal(failed.code, 1);
  assert.deepEqual(JSON.parse(failed.stdout), { http_status: 502 });
+ // A broken error body must never authorize a second send, even after 401 headers.
+ let attempts = 0;
+ responses.set('tools/call', response => {
+  attempts++;
+  response.writeHead(401, { 'content-length': 1024 });
+  response.write(JSON.stringify({ error: credential }));
+  setTimeout(() => response.destroy(), 50);
+ });
+ const torn = await read();
+ assert.equal(attempts, 1);
+ assert.deepEqual([torn.code, torn.stdout], [1, '']);
+ assert.match(torn.stderr, /401/);
+ assert.ok(!torn.stderr.includes(credential));
+ // The bridge passes through legal text-only content. A structured CLI read cannot use it.
+ const content = [{ type: 'text', text: 'draft' }];
+ responses.set('tools/call', { content });
+ const textOnly = await read();
+ assert.deepEqual([textOnly.code, textOnly.stdout], [1, '']);
+ const frame = { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'read_handover', arguments: {} } };
+ const bridged = await rerBusiness(['mcp'], { cwd, env, input: JSON.stringify(frame) + '\n' });
+ assert.deepEqual(JSON.parse(bridged.stdout), { jsonrpc: '2.0', id: frame.id, result: { content } });
  responses.set('tools/call', 401);
  responses.set('mint', 502);
  const refresh = await read();
@@ -223,13 +244,21 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.ok(seen.some(request => request.method === 'DELETE' && request.bearer === `Bearer ${credential}`));
  await assert.rejects(stat(stateDir), { code: 'ENOENT' });
 
- // No network: one plain line naming the origin, the sandbox and what to allow, and its own exit code.
+ // A transport failure has one diagnostic with its origin and cause, never an instruction to resend.
  const closed = createServer(); await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
  const nowhere = `http://127.0.0.1:${closed.address().port}`; await new Promise(resolve => closed.close(resolve));
  const offline = await rerBusiness(['connect', '--business', 'biz_1', '--origin', nowhere, '--timeout', '30'], { cwd, env });
  assert.equal(offline.code, 69);
  assert.equal(offline.stdout, '');
- assert.equal(offline.stderr, `Could not reach ${nowhere}: the connection was refused (ECONNREFUSED). An agent's sandbox blocking the network is the usual cause: allow this command network access to ${nowhere.slice(7)} (in Codex, turn network access on or approve running the command outside the sandbox), then run the same command again.\n`);
+ assert.ok(offline.stderr.includes(nowhere));
+ assert.match(offline.stderr, /ECONNREFUSED/);
+ for (const result of [offline, failed, torn, textOnly]) {
+  assert.equal(result.stderr.trim().split('\n').length, 1);
+  assert.doesNotMatch(result.stderr, /try again|run .*again|retry/i);
+  assert.match(result.stderr, /unknown|unconfirmed/i);
+  assert.match(result.stderr, /check .*state|reconcile/i);
+ }
+ assert.doesNotMatch(denied.stderr, /unknown|unconfirmed/i);
  await assert.rejects(stat(stateDir), { code: 'ENOENT' });
 
  // No folder named and a Keychain that refuses (Codex's sandbox answers 161): the owner-only file in ~/.rer/business, said once.

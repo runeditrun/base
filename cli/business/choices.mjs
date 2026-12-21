@@ -6,7 +6,7 @@ import { joinServiceId } from './join-state.mjs';
 import { saveState } from './state.mjs';
 import { carryCheckIn } from './carry.mjs';
 import { businessCommand } from './invocation.mjs';
-import { describe } from './errors.mjs';
+import { describe, unconfirmed } from './errors.mjs';
 
 // The owner's choices for this computer, as the browser words them. The
 // server's field names stay internal.
@@ -60,9 +60,12 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  let self;
  // A server without this route answers a device credential with 403 (or 404):
  // nothing is decided yet. On a new computer this first request activates it.
- try { self = await api.get('/api/business/executors/self', { signal }); }
+ try {
+  self = await api.get('/api/business/executors/self', { signal });
+  if (!self || typeof self !== 'object' || Array.isArray(self)) throw unconfirmed('Business returned an invalid check-in.');
+ }
  catch (error) {
-  if (![403, 404].includes(error.status)) throw error;
+  if (!error.definiteRefusal || ![403, 404].includes(error.status)) throw error;
   once(`self:${error.message}`, `Business could not read this computer's choices. ${describe(error)}\n`);
  }
  // Use the server's per-computer scan state, rather than interpreting every

@@ -13,6 +13,17 @@ const actions = { open: 'open', mkdir: 'create', write: 'write', rename: 'replac
 export const localCause = error => typeof error?.code === 'string' ? causes[error.code] ? `${causes[error.code]} (${error.code})` : error.code : null;
 export const redact = text => maskDeviceText(text).replace(/bz_[a-z]+_[A-Za-z0-9_-]+/g, '[credential]').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ');
 
+export const reconcile = 'Outcome unknown. The request may have taken effect. Do not repeat it. Check the intended change against authoritative Business state. An empty first read can miss a delayed change.';
+
+// Keep the original error, including transport status, exit code and safe diagnostic.
+export function unconfirmed(reason) {
+ const error = typeof reason === 'string' ? Error(reason) : reason;
+ error.outcomeUnknown = true;
+ error.diagnostic = error.message;
+ error.message += ' ' + reconcile;
+ return error;
+}
+
 export function describe(error) {
  if (typeof error?.syscall === 'string' && typeof error.code === 'string') {
   return redact(`Business could not ${actions[error.syscall] ?? error.syscall} ${error.path ?? 'a local file'}: ${localCause(error)}.`);

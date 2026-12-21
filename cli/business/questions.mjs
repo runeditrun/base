@@ -7,6 +7,8 @@ import { applyChoices } from './choices.mjs';
 import { businessCommand } from './invocation.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
 import { mcpTokenCache } from './mcp-token-cache.mjs';
+import { beforeTool, checkedResponse } from './mcp-response.mjs';
+import { unconfirmed } from './errors.mjs';
 
 const protocolVersion = '2025-11-25';
 const headers = { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': protocolVersion };
@@ -14,7 +16,7 @@ export const classifications = ['uses', 'sells', 'both', 'product-dependency'];
 
 /** One MCP session on the Business server. The returned function calls a tool and returns its structuredContent (it throws when
  * the tool refuses); `.call` returns the raw tool result, `.exchange` the raw JSON-RPC response for any method, `.initialized` the
- * server's initialize result. The pairing's cached bearer is refreshed 60 seconds before expiry, and once on a 401. */
+ * server's initialize result. Refresh the cached bearer before expiry and once on a complete 401. */
 export async function mcpClient(api, state, { taskId, signal, sessionOnly = false } = {}) {
  const cache = mcpTokenCache(api, state, taskId, sessionOnly);
  let sequence = 0;
@@ -28,16 +30,24 @@ export async function mcpClient(api, state, { taskId, signal, sessionOnly = fals
     throw error;
    }
   };
-  const token = await cache.get(signal);
-  try { return await send(token); } catch (error) { if (error.status !== 401 || !retryUnauthorized) throw error; }
-  return send(await cache.get(signal));
+  const token = await cache.get(signal).catch(error => { throw beforeTool(error, 'Authorization failed before the tool call.'); });
+  try { return await send(token); }
+  catch (error) {
+   if (!retryUnauthorized || !(error instanceof ApiError) || error.status !== 401 || !error.responseComplete) throw error;
+  }
+  const fresh = await cache.get(signal).catch(error => { throw beforeTool(error, 'Authorization refresh failed after a refusal. The tool was not resent.'); });
+  return send(fresh);
  }
  async function exchange(method, params, notification = false, retryUnauthorized = true) {
   const id = ++sequence;
-  const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params }, retryUnauthorized);
-  if (notification) return null;
-  if (!result || result.id !== id || !result.error === !result.result) throw Error('Business MCP operation was refused.');
-  return result;
+  try {
+   const result = await post({ jsonrpc: '2.0', ...(!notification ? { id } : {}), method, params }, retryUnauthorized);
+   return notification ? null : checkedResponse(result, id, method);
+  } catch (error) {
+   if (method === 'initialize' || method === 'notifications/initialized') throw beforeTool(error, 'Initialization failed before the tool call.');
+   if (method === 'tools/list') throw beforeTool(error, 'Tool lookup failed before the tool call.');
+   throw error;
+  }
  }
  async function rpc(method, params, notification = false) {
   const result = await exchange(method, params, notification);
@@ -49,12 +59,14 @@ export async function mcpClient(api, state, { taskId, signal, sessionOnly = fals
  await rpc('notifications/initialized', {}, true);
  const call = async (name, args = {}, { retryUnauthorized = true } = {}) => {
   const response = await exchange('tools/call', { name, arguments: args }, false, retryUnauthorized);
-  if (response.error) throw Error(`Business MCP refused ${name}.${serverSaid(refusalView(response.error).sentence)}`);
+  if (response.error) throw Object.assign(Error(`Business MCP refused ${name}.${serverSaid(refusalView(response.error).sentence)}`), { definiteRefusal: true });
+  if (!response.result.isError && !response.result.structuredContent)
+   throw unconfirmed(`Business returned no structured result for ${name}.`);
   return response.result;
  };
  return Object.assign(async (name, args = {}) => {
   const result = await call(name, args);
-  if (result?.isError || !result?.structuredContent) throw Error(`Business task action is unavailable. Use the browser to check its requirements.${serverSaid(toolRefusal(result).message)}`);
+  if (result.isError) throw Error(`Business task action is unavailable. Use the browser to check its requirements.${serverSaid(toolRefusal(result).message)}`);
   return result.structuredContent;
  }, { call, exchange, initialized });
 }
@@ -215,7 +227,7 @@ export async function answer(id, vendorId, choice, rawConfidence = '1') {
  const tool = await mcpClient(api, state, { taskId: id, signal });
  let lease = summary;
  if (summary.state === 'ready') lease = await tool('answer', { task_id: id, action: 'claim', client_event_id: randomUUID(), fence: summary.fence });
- if (typeof lease.grant_id !== 'string') throw Error('Business did not return a grant for this question.');
+ if (typeof lease.grant_id !== 'string') throw unconfirmed('Business did not return a grant for this question.');
  try {
   await tool('answer', { task_id: id, action: 'complete', client_event_id: randomUUID(), fence: lease.fence, grant_id: lease.grant_id, outputs: { vendor_id: vendorId, usage: choice, confidence } });
  } catch (error) {
@@ -236,7 +248,7 @@ export async function done(id, flag, note) {
  const tool = await mcpClient(api, state, { taskId: id, signal });
  let lease = summary;
  if (summary.state === 'ready') lease = await tool('answer', { task_id: id, action: 'claim', client_event_id: randomUUID(), fence: summary.fence });
- if (typeof lease.grant_id !== 'string') throw Error('Business did not return a grant for this step.');
+ if (typeof lease.grant_id !== 'string') throw unconfirmed('Business did not return a grant for this step.');
  try {
   await tool('answer', { task_id: id, action: 'complete', client_event_id: randomUUID(), fence: lease.fence, grant_id: lease.grant_id, outputs: { note: note.trim() } });
  } catch (error) {

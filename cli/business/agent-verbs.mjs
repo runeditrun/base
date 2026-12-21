@@ -19,7 +19,6 @@ class Refused extends Error {
 async function invoke(session, tool, args) {
  const result = await session.call(tool, args);
  if (result?.isError) throw new Refused(toolRefusal(result));
- if (!result?.structuredContent || typeof result.structuredContent !== 'object') throw Error(`Business returned no result for ${tool}.`);
  return result.structuredContent;
 }
 

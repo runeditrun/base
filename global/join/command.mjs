@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { Api, identifier, originUrl } from '../../cli/business/api.mjs';
 import { fileCredentialStore } from '../../cli/business/credential-file.mjs';
 import { deviceName, operatingSystem, workingFolder } from '../../cli/business/device.mjs';
-import { redact } from '../../cli/business/errors.mjs';
+import { redact, unconfirmed } from '../../cli/business/errors.mjs';
 import { readSecret } from '../../cli/business/keychain.mjs';
 import { businessUuid, joinFolderName, joinServiceId } from '../../cli/business/join-state.mjs';
 import { revokedByServer } from '../../cli/business/local-commands.mjs';
@@ -64,7 +64,7 @@ async function recoverOrRedeem({ code, origin, businessId, agent, folder, store,
   ...(name ? { device_name: name } : {}), working_folder: workingFolder(folder),
  }, { quiet: true });
  if (result?.status !== 'paired' || result.business_id !== businessId || !/^[a-f0-9]{40}$/.test(result.harness_revision)) {
-  throw Error('Business returned an invalid join response.');
+  throw unconfirmed('Business returned an invalid join response.');
  }
  const paired = { version: 1, credentialVersion: 2, origin, businessId, executorId: identifier(result.executor_id),
   workingFolder: folder, vendorHandles: [], awakeConsent: false, harnessRevision: result.harness_revision,

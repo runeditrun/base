@@ -10,8 +10,7 @@ import { loadProgress, saveProgress } from './progress.mjs';
 import { Lease } from './lease.mjs';
 import { runDiscovery } from './discovery-task.mjs';
 import { applyChoices } from './choices.mjs';
-import { businessCommand } from './invocation.mjs';
-import { describe } from './errors.mjs';
+import { describe, unconfirmed } from './errors.mjs';
 import { serverSaid } from './refusal.mjs';
 
 // The one task this computer performs itself: the names-only folder scan. Move in and every other step is reported by `next`.
@@ -68,14 +67,17 @@ export async function run({ once = false } = {}) {
    let claimed;
    try { claimed = await api.post('/api/business/executors/claim', { ...progress.pendingClaim, wait_seconds: 25 }, { signal: stop.signal }); }
    catch (error) {
-    if (error.status !== 409) throw error;
+    if (!error.definiteRefusal || error.status !== 409) throw error;
     progress = {}; await saveProgress(progress);
     held = null;
     if (once) throw error;
     say(describe(error));
     await pause(checkIn, stop.signal); continue;
    }
-   if (!claimed.task || claimed.task.state !== 'leased' || claimed.task.fence !== claimed.fence || Date.parse(claimed.lease_expires_at) <= Date.now()) {
+   if (claimed?.task !== null && (!claimed?.task || claimed.task.id !== progress.pendingClaim.task_id
+    || claimed.task.state !== 'leased' || claimed.task.fence !== claimed.fence || !(Date.parse(claimed.lease_expires_at) > Date.now())))
+    throw unconfirmed('Business did not confirm the task claim.');
+   if (!claimed.task) {
     const interrupted = held === progress.pendingClaim?.task_id;
     progress = {}; await saveProgress(progress);
     // A task this computer held before it was stopped stays leased until the
@@ -110,9 +112,9 @@ export async function run({ once = false } = {}) {
     say('Business discover.local completed and checked by the server.');
    } catch (error) { failure = lease.signal.aborted ? lease.signal.reason : error; }
    finally {
-    if (!finished && failure?.status !== 401) {
+    if (!finished && !(failure?.status === 401 && failure.definiteRefusal)) {
      try { await lease.release(stop.signal.aborted ? 'handover' : 'failed'); released = true; }
-     catch (error) { if (error.status === 401) failure = error; }
+     catch (error) { if (error.status === 401 && error.definiteRefusal && !failure?.outcomeUnknown) failure = error; }
     }
     await lease.close();
     if (finished || released) { progress = {}; await saveProgress(progress); }
@@ -129,6 +131,6 @@ export async function run({ once = false } = {}) {
   await stopCarry?.();
   clearInterval(monitor);
   await unlock();
-  if (stop.signal.reason?.signal) process.stdout.write(`Business supervisor stopped (${stop.signal.reason.signal}); run.lock removed. Run ${businessCommand('run')} again to continue from the saved checkpoint.\n`);
+  if (stop.signal.reason?.signal) process.stdout.write(`Business supervisor stopped (${stop.signal.reason.signal}). Check the current task in Business against the saved checkpoint.\n`);
  }
 }
