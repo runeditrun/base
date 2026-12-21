@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.263
+
+- Agent Door verification can follow a job across several signed sponsors. Declare each participant’s expected roles in `verification.journeyRoles` and label each step. The verifier checks the tools each person sees and follows their own approvals, retries and audit records.
+- Existing MCP endpoints can declare exact unprefixed wire names in `legacyToolNames`. Native registration rules still apply.
+- Update the seed’s rer pin and lockfile together. This release keeps the 0.2.262 Worker runtime. For earlier copies, follow `modules/agent-door/ADOPTING.md` for the matching Agent Door, access revocation code and migrations. Keep synthetic enrollment and service adapters in disposable tests.
+
 ## 0.2.262
 
 - The Agent Door verifier now checks pending and refused calls for withheld report values. It compares successful results and receipts with evidence from authorized approvals and audit records.

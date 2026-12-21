@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
 import { proveConditionalDiscovery } from './conditional-discovery.mjs'
+import { proveJourneySponsors } from './journey-sponsors.mjs'
+import { proveSurfaceDiscovery } from './surface-discovery.mjs'
 import { runtime } from './runtime.mjs'
 
 export async function proveGrantDiscovery(t) {
+  await proveJourneySponsors(t)
   const r = await runtime({ toolNames: [
     { name: 'synthetic.catalogue.list', scope: 'catalogue:read' },
     { name: 'synthetic.sales.list', scope: 'sales:read' },
@@ -37,6 +40,7 @@ export async function proveGrantDiscovery(t) {
   assert.equal((await r.tool('sales.list', {}, { token: sales })).result.isError, false)
   await denied(catalogue, 'sales')
   await denied(sales, 'catalogue')
+  await proveSurfaceDiscovery(r, catalogue, sales, await agent('reviewer', 'sales:read'))
 
   assert.deepEqual(await list(both), ['synthetic.catalogue.list', 'synthetic.sales.list'])
   await grant('both', ['sales:read', 'records:read'])

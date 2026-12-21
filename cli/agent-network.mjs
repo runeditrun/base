@@ -50,7 +50,7 @@ export async function createAgentConformanceNetwork(root, config, { email, spons
   if (error instanceof NetworkAdapterError) throw new RerError('agent_network_invalid', error.message, 1);
   throw error;
  }
- return { mail: mailFor(email), mailFor, fixtures: { set: (origin, value) => fixtures.set(origin, value) },
+ return { origins: declaration?.origins ?? new Set(), mail: mailFor(email), mailFor, fixtures: { set: (origin, value) => fixtures.set(origin, value) },
  provision: async hosted => {
   if (config?.secretSource === undefined) return {};
   const secrets = await verificationSecrets(root, config.secretSource, hosted.database);
