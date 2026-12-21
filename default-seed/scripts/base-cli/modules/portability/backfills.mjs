@@ -7,6 +7,7 @@ import { preservingColumnCopies } from './column-copies.mjs';
 import { replayViews, viewReads } from './replay-views.mjs';
 import { sqliteTokens } from './sqlite-tokens.mjs';
 import { schemaSQL } from './schema-identity.mjs';
+import { backfillSources, newColumnBackfill } from './backfill-sources.mjs';
 import { transientTables } from './transient-tables.mjs';
 
 // The data statements of later migrations, judged by the tables they write
@@ -17,13 +18,14 @@ import { transientTables } from './transient-tables.mjs';
 //   (reachingTables) changes no restored row, whatever it reads: admitted.
 // - An eligible seed or backfill of a catalogue table replays at finalize.
 //   A carried table keeps its archived rows and admits only one later writer,
-//   naming its target columns. An absent table is reset first; each later write is a
+//   naming its target columns, including a fill of a newly added column.
+//   An absent table is reset first; each later write is a
 //   replayable INSERT or a bounded UPDATE of a newly reconstructed table. They
 //   run in migration order, exactly as written, after archived rows are inserted and with the destination's triggers still
 //   dropped, so the table holds what the live upgrade gave it. A replay may read
 //   only archived tables (complete by then), views over those tables and the
 //   table itself, by named
-//   columns that are not secret; no trigger on the table may write a catalogue
+//   columns that are not secret; no trigger active at the write may write a catalogue
 //   table; no later statement may write it another way (directly or through a
 //   trigger) or change its columns other than by ADD COLUMN.
 // - Everything else keeps today's rule (changesData), with the tables admitted
@@ -68,6 +70,7 @@ export async function laterData({applied,unapplied,replay,catalogue,archived,emp
     if(s.data && (restorable.includes(s.data.target) || transients.has(s.data.target))){if(!writes.has(s.data.target))writes.set(s.data.target,[]);writes.get(s.data.target).push(s);}
     else if(s.today)refused.add(s);
   }
+  const sources=await backfillSources({applied,unapplied,replay,statements,writes});
   const choices=new Map(),required=new Set();
   for(const [table,list] of writes) {
     // Seed INSERTs into a new table replay too: the rows already present in a
@@ -78,7 +81,11 @@ export async function laterData({applied,unapplied,replay,catalogue,archived,emp
     // Dependencies are checked below before any of the plan is selected.
     const available=[...transients.keys(),...(!carried.includes(table)?[...writes.keys()].filter(name=>!carried.includes(name)):[])];
     const allowUpdate=!transient && !carried.includes(table) && list.some(s=>['insert','replace'].includes(s.data.verb));
-    const options={table,allowUpdate,statements,restorable,writable,carried:[...carried,...absentEmpty,...available],tables:known,secrets,views,manifest};
+    if(carried.includes(table) && list.length===1 && list[0].data.verb==='update') {
+      const write=list[0];
+      write.columnBackfill=sources.has(write) && newColumnBackfill(write,later,manifest);
+    }
+    const options={table,allowUpdate,statements,sources,restorable,carried:[...carried,...absentEmpty,...available],tables:known,secrets,views,manifest};
     // Carried target rules must use the actual archive, not reconstructed reads.
     const bad=carried.includes(table) && list.length>1?list:list.filter(s=>!replayable(s,{...options,targetCarried:carried.includes(table)}));
     // Writes confined to tables created after the archive retain their
@@ -113,12 +120,13 @@ export async function laterData({applied,unapplied,replay,catalogue,archived,emp
     return {migration:s.migration,statement:s.index,table:named[table]??table,sql:s.sql,...(carried.includes(table)?{carried:true}:{}),...(transients.has(table)?{transient:true}:{}),...(schema.has(s)?{schema:true}:{})};
   })};
 }
-function replayable({data},{table,allowUpdate,statements,restorable,writable,carried,targetCarried,tables,secrets,views,manifest}) {
-  if(!['insert','replace',...(allowUpdate?['update']:[])].includes(data.verb) || data.star)return false;
+function replayable(write,{table,allowUpdate,statements,sources,restorable,carried,targetCarried,tables,secrets,views,manifest}) {
+  const {data,columnBackfill}=write;
+  if(data.star || !(['insert','replace'].includes(data.verb) || allowUpdate && data.verb==='update' || columnBackfill))return false;
   if(targetCarried) {
     // sqlite_sequence's high-water mark is not archived, so replay cannot
     // reproduce a carried AUTOINCREMENT table's live key allocation.
-    if(!data.columns || autoincrement(manifest.find(t=>folded(t.name)===table).sql))return false;
+    if(!columnBackfill && (!data.columns || autoincrement(manifest.find(t=>folded(t.name)===table).sql)))return false;
     // Keyed tables carry their key columns, not their hidden physical rowids.
     // Treat unarchived aliases as unreadable cells, including through views.
     secrets={...secrets};
@@ -129,9 +137,11 @@ function replayable({data},{table,allowUpdate,statements,restorable,writable,car
   }
   // A carried target participates in secret checks, even through a view.
   if(!viewReads(data.names,data.words,{views,tables,carried,table:targetCarried?undefined:table,secrets}))return false;
-  if(triggerBodies(statements,table).some(name=>writable.includes(name)))return false;
+  const effects=sources.get(write)??statements;
+  const bodies=triggerBodies(effects,table);
+  if(bodies.length && reachingTables(effects,restorable).some(name=>bodies.includes(name)))return false;
   // Foreign key actions: a row the replay deletes or rekeys (REPLACE, upsert) must reach no other catalogue table.
-  return !reachingTables(statements,restorable.filter(name=>name!==table)).includes(table);
+  return !reachingTables(effects,restorable.filter(name=>name!==table)).includes(table);
 }
 // Whether a later statement other than the table's replays writes it, through a
 // trigger as well, or changes its columns other than by ADD COLUMN.
@@ -139,7 +149,7 @@ function writesAnother(s,table,reach,replays) {
   if(s.data)return reach.includes(s.data.target);
   if(!statementNames(s.sql).includes(table))return false;
   const shape=schemaChange(s.sql);
-  if(shape==='add column')return !replays.every(r=>r.data.columns);
+  if(shape==='add column')return !replays.every(r=>r.data.columns || r.columnBackfill);
   return !['create table','create index','drop index','create view','drop view','trigger'].includes(shape);
 }
 // Finalize statements for the job's replays, to run after the archived rows are

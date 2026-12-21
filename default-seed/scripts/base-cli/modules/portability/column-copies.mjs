@@ -102,7 +102,7 @@ function firesOnCopy(sql,temporary) {
 
 export async function preservingColumnCopies(later,manifest,destination,replay) {
   const skipped=new Set(),copied=new Map(),candidates=[];
-  if(!replay.columnCopySources)return {skipped,copied};
+  if(!replay.statementSources)return {skipped,copied};
   for(let i=0;i+3<later.length;i++) {
     const block=later.slice(i,i+4);
     if(block[1].data?.verb!=='update' || block.some(s=>s.migration!==block[0].migration))continue;
@@ -121,7 +121,7 @@ export async function preservingColumnCopies(later,manifest,destination,replay) 
     i+=3;
   }
   if(!candidates.length)return {skipped,copied};
-  const snapshots=await replay.columnCopySources(candidates.map(({table,block:[{migration,index}]})=>({table,migration,index})));
+  const snapshots=await replay.statementSources(candidates.map(({table,block:[{migration,index,sql}]})=>({table,migration,index,sql})));
   for(const [i,{table,column,temporary,block,original}] of candidates.entries()) {
     const source=snapshots[i],definition=source && columnDefinition(source.sql,folded(column));
     if(!definition || spelling(definition)!==original || source.triggers.some(sql=>firesOnCopy(sql,temporary)))continue;

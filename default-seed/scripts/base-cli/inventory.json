@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.264-dev.gd5f06ba6",
+  "cliVersion": "0.2.265-dev.ged45ca34",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -5607,15 +5607,19 @@
     },
     "modules/portability/README.md": {
       "source": "modules/portability/README.md",
-      "sha256": "2d18a1304426c80c6752990b79dafc1c4d00cb761e3eed584cf3f243d7c4b679"
+      "sha256": "1da5337b5b2cc9988db1552342b0df1b5752cd93d35fed43ef1fe2375f8d16f3"
     },
     "modules/portability/archive-step.mjs": {
       "source": "modules/portability/archive-step.mjs",
       "sha256": "be90f9089b03dfc5e9b597942cbfb57dc85eab30aaf07ff542c7fde4f46a7bc3"
     },
+    "modules/portability/backfill-sources.mjs": {
+      "source": "modules/portability/backfill-sources.mjs",
+      "sha256": "756d07cd7e0488ef75c999a3b4dedd5c1e559f874e57c99af6d66a2a82da1916"
+    },
     "modules/portability/backfills.mjs": {
       "source": "modules/portability/backfills.mjs",
-      "sha256": "c8d3619c087c20026d09dc892687bfbd1f99c49cabc14040b8c9bd68a08120b8"
+      "sha256": "477066b5a8383f723c531c946258ce8643f36857a935284242f97b2899b397ee"
     },
     "modules/portability/bookkeeping.mjs": {
       "source": "modules/portability/bookkeeping.mjs",
@@ -5643,7 +5647,7 @@
     },
     "modules/portability/column-copies.mjs": {
       "source": "modules/portability/column-copies.mjs",
-      "sha256": "8e22c11f93c79c95e3686d70af9be4599baa99266080d38fda1cb5dd85f9a29a"
+      "sha256": "dff219d16a58bfb58e38339bd1890f29635488f9e0b27a1eea53225a237abb5b"
     },
     "modules/portability/copies.mjs": {
       "source": "modules/portability/copies.mjs",
@@ -5767,7 +5771,7 @@
     },
     "modules/portability/migration-history.mjs": {
       "source": "modules/portability/migration-history.mjs",
-      "sha256": "7e80715ec1d9b977b483eb322b7272d3b3a868b61fe8654ad138905ce70a416b"
+      "sha256": "952f5a92839fe2a40900e23a13b37532b063ad2f5cea5ed5906f3bd559846e33"
     },
     "modules/portability/migration-sql.mjs": {
       "source": "modules/portability/migration-sql.mjs",

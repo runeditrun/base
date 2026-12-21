@@ -883,6 +883,15 @@ with `AUTOINCREMENT`, carried-table replay is refused: the archive does not
 retain `sqlite_sequence`'s high-water mark, so generated keys could differ.
 Reads of a keyed table's unarchived hidden `rowid`, `_rowid_` or `oid` also
 refuse, including through views: restoring its keys can change physical rowids.
+Local migration replay also permits one unconditional `UPDATE` assigning one
+newly added column, with named archived inputs and bounded expressions.
+It cannot overwrite an archived column, allocate a key or share its target
+with another writer. For a known migration suffix, SQLite supplies the active
+triggers just before each write, by file and statement index. A trigger created
+after a fill cannot affect that fill. Foreign key actions and competing writers
+are checked across the whole history. Without exact statement evidence the
+full trigger history still counts and the new-column update cannot qualify.
+
 For a table the archive lacks (one a later migration adds), finalize empties the table
 (resetting its `AUTOINCREMENT` counter, as the live upgrade created it).
 Finalize runs the eligible writes in migration order, exactly as written,
@@ -893,8 +902,8 @@ table then holds what the live upgrade gave it. Time functions such as
 `INSERT ... SELECT` without `ORDER BY` assigns new keys in the order SQLite
 scans the restored rows. Rows the restore normalizes (import safety) are read
 as restored. The restore is refused with
-`schema_mismatch:migration_data:<migration>` instead when a write is not an `INSERT` or
-`REPLACE`, reads any table other than archived ones and itself (including through
+`schema_mismatch:migration_data:<migration>` instead when a write is ineligible,
+reads any table other than archived ones and itself (including through
 a view resolved from applied migration history), selects `*` or
 a secret column, when a trigger on it or a foreign key action from it reaches a
 catalogue table, when any other later statement writes it (directly or through
