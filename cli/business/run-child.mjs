@@ -59,7 +59,7 @@ export async function runChild(command, lease, { signal, source = process.env, o
    let spawnError;
    child.on('error', error => { spawnError = error; });
    child.on('close', (code, exitSignal) => resolve(spawnError ? { code: spawnError.code === 'ENOENT' ? 127 : 126, spawnError: spawnError.code }
-    : { code: code ?? signalCode(exitSignal ?? stopped ?? 'SIGTERM'), signal: exitSignal }));
+    : { started: true, code: code ?? signalCode(exitSignal ?? stopped ?? 'SIGTERM'), signal: exitSignal }));
   });
   if (result.spawnError) errors.write(`Command could not start (${String(result.spawnError).replace(/[^A-Z0-9_]/g, '')}).\n`);
   return { ...result, credentialExpired };

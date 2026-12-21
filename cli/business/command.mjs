@@ -25,7 +25,7 @@ Advanced commands (Usage: ${rerInvocation()} business VERB)
                                  Print a code and link for the owner to approve in a signed-in browser
                                  Connect carries the Business name into local apps
   run --grant G -- <command> [args...]
-                                 Run a command with an approved scoped cloud credential; revoked after
+                                 Run with an approved scoped credential and report cleanup separately
   cleanup LEASE [--github] [--status]
                                  Retry cleanup or read its safe status (--github: a GitHub grant's lease)
   run [--once]                   Work this computer's tasks: the folder scan the owner allows. Says what
@@ -87,12 +87,14 @@ Run any software command under this paired agent’s explicit deploy action and 
 The scoped Cloudflare token and account reach only the child environment. A GitHub
 grant (its id starts with github-) gives the child GH_TOKEN and GITHUB_TOKEN instead:
 push to the approved repositories only, for at most an hour. Ambient Cloudflare and
-GitHub credential variables never reach the child. Output is masked and cleanup
-is reported separately; the child’s exit status is kept.
+GitHub credential variables never reach the child. Output is masked. On stderr,
+rer reports the command outcome and then the result of credential cleanup.
+An unconfirmed or missing cleanup result leaves the lease state unknown,
+even when the command exits 0. Cleanup does not change the child’s exit status.
 Before starting, stderr shows the credential's UTC expiry and minutes remaining
-(rounded up). At expiry the command is interrupted and says: run it again to resume.
-The reported caller exit status keeps the child's code or terminating signal
-(normally SIGTERM, shell status 143); a child that handles it keeps its own code.
+(rounded up). At expiry rer interrupts the command and reports its exit code or
+terminating signal (normally SIGTERM, shell status 143). A child that handles
+expiry keeps its own code. A signal sent to rer can still terminate rer after cleanup.
 A refused exchange starts nothing and exits 1. When Business says why (a pending
 grant's gap), stderr prints it on one line after "Not started:".
 

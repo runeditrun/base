@@ -18,7 +18,7 @@ const longest = { cloudflare: 86_460_000, github: 3_660_000 };
 // shorter lease, and one that does know it gives a client that omits it a short lease.
 const dayLease = { 'Rer-Cloudflare-Lease-Max-Seconds': '86400' };
 const usage = `Usage: ${rerInvocation()} business run --grant G -- <command> [args...]\n`;
-const refused = 'Business command refused or its credential exchange failed. Check pairing, selected account, deploy action, grant and Cloudflare consent in Business.';
+const refused = 'Command did not start. The credential exchange failed or was refused. Check pairing, selected account, deploy action, grant and provider consent in Business.';
 // The lease's own expiry is the key's true expiry: any shorter life is taken as given, and the child stops at it.
 const leaseDeadline = lease => typeof lease?.credential_expires_at === 'string' ? Date.parse(lease.credential_expires_at) : NaN;
 // Read only safe prose, the pending flag and the catalogue's two counts.
@@ -30,7 +30,7 @@ function exchangeGap(body) {
   catalogue: rows === null || workers === null ? null : { rows, workers } };
 }
 function refusalLine({ gap, reason, pending, catalogue } = {}) {
- return [(gap ? `Not started: ${gap}${/[.!?…]$/.test(gap) ? '' : '.'}` : refused) + serverSaid(reason), pending && 'The grant stays pending; nothing was issued.',
+ return [(gap ? `Not started: ${gap}${/[.!?…]$/.test(gap) ? '' : '.'}` : refused) + serverSaid(reason), pending && 'The grant stays pending.',
   catalogue && `catalogue: ${catalogue.rows} rows, ${catalogue.workers} mention Workers (see the audit row cloudflare.token.catalogue)`]
   .filter(Boolean).join(' ') + '\n';
 }
@@ -75,27 +75,28 @@ export async function grantCommand(args) {
   const handler = () => { if (!stop.signal.aborted) stop.abort({signal}); };
   handlers.set(signal, handler); process.on(signal, handler);
  }
- let lease, code = 1, exitSignal;
+ let expiry, code = 1, exitSignal;
  try {
   // No automatic retry: a lost response may already have minted a child. Cleanup uses the preselected lease id.
-  process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s)…\n`);
-  lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, ...(kind === 'cloudflare' ? { headers: dayLease } : {}), signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
+  process.stderr.write(`Waiting for Business to issue the ${providers[kind]} key (up to ${exchangeSeconds} s). Requested lease ID ${id}.\n`);
+  const lease = await api.post(routes[kind], {grant_id: args[1], lease_id: id}, {quiet: true, ...(kind === 'cloudflare' ? { headers: dayLease } : {}), signal: stop.signal, timeout: exchangeSeconds * 1000, detail: exchangeGap});
   if (!validLease(lease, state, args[1], id, kind) || lease.credential === credential) throw Error('invalid credential exchange');
-  const expiry = new Date(lease.credential_expires_at).toISOString(), minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
+  expiry = new Date(lease.credential_expires_at).toISOString();
+  const minutes = Math.ceil((Date.parse(expiry) - Date.now()) / 60000);
   process.stderr.write(`Cloud credential expiry: ${expiry} (${minutes} ${minutes === 1 ? 'minute' : 'minutes'} remaining).\n`);
   const result = await runChild(args.slice(3), {...lease, kind}, {signal: stop.signal, source: {...process.env, RER_BUSINESS_GRANT: args[1]}});
   code = result.code; exitSignal = result.signal;
-  if (result.credentialExpired) process.stderr.write(`Command stopped because the credential expired; run it again to resume. Caller exit status: ${code}${exitSignal ? ` (${exitSignal})` : ''}.\n`);
+  if (result.started) process.stderr.write(exitSignal ? `Command terminated by ${exitSignal} (status ${code}).\n` : `Command exited with status ${code}.\n`);
+  else if (!result.spawnError) process.stderr.write(result.credentialExpired ? 'Command did not start.\n' : `Command did not start. Stopped by ${exitSignal}.\n`);
+  if (result.credentialExpired) process.stderr.write('The credential expired. Run the command again to resume.\n');
  } catch (error) {
   code = stop.signal.aborted ? signalCode(stop.signal.reason.signal) : 1;
-  // A stop before the credential arrived is the caller's doing, not a refusal: say so, and keep the signal's status.
-  process.stderr.write(stop.signal.aborted && !lease ? `Stopped by ${stop.signal.reason.signal} before the credential arrived; nothing ran; the lease was cleaned up.\n`
-   : refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
+  if (expiry) process.stderr.write('Command outcome unknown.\n');
+  else if (stop.signal.aborted) process.stderr.write(`Stopped by ${stop.signal.reason.signal} during credential exchange. Command did not start.\n`);
+  else process.stderr.write(refusalLine(error instanceof ApiError ? error.detail ?? { reason: error.reason } : undefined));
  } finally {
   const { status, reason } = await cleanup(api, id, kind);
-  const expiry = lease && Number.isFinite(Date.parse(lease.credential_expires_at)) ? new Date(lease.credential_expires_at).toISOString() : `the server-enforced expiry (at most ${kind === 'github' ? 'an hour' : 'a day'})`;
-  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
-  lease = undefined;
+  process.stderr.write(`Cloud credential cleanup: ${status}. Lease ${id}.${serverSaid(reason)}${status === 'unconfirmed' ? ` Credential expiry: ${expiry ?? 'unknown'}. Retry: ${rerInvocation()} business cleanup ${id}${kind === 'github' ? ' --github' : ''}.` : ''}\n`);
   for (const [signal, handler] of handlers) process.removeListener(signal, handler);
  }
  // Keep the child's exit status even if cleanup is unconfirmed; cleanup has its own explicit status above.

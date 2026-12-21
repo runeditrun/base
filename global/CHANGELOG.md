@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.267
+
+- `rer business run --grant` prints the requested lease ID before exchange. It reports whether the command started and how it ended, then reports credential cleanup separately. Even if the command succeeds or the exchange is interrupted, cleanup remains unknown without a matching confirmation from Business.
+- If cleanup is unconfirmed, use the printed `rer business cleanup LEASE` command with the same ID. Keep `--github` for GitHub grants. Add `--status` to read the status without retrying cleanup. Exit codes, signal handling and the single automatic cleanup attempt are unchanged.
+
 ## 0.2.266
 
 - An authorized agent can collect a completed mutation's receipt when that mutation filled the daily allowance. Retry with the original key and arguments. The door checks current access and policy and counts the matching execution once. New work and fresh reads still face the full daily total.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.266-dev.g24e6ce51",
+  "cliVersion": "0.2.267-dev.g24e6ce51",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -627,7 +627,7 @@
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
-      "sha256": "5aef6284c9ef926f1d1f825d8c1df744b245b3d05bfc1e6fe57322846d87c50e"
+      "sha256": "d6781a536a0e4f4d7c25981d13fe610ec4530deb7cca654113afd885984f53c7"
     },
     "cli/business/config-policy.mjs": {
       "source": "cli/business/config-policy.mjs",
@@ -755,11 +755,11 @@
     },
     "cli/business/run-child.mjs": {
       "source": "cli/business/run-child.mjs",
-      "sha256": "fb0ab0a049bb2d1f9741f4fe8966df1b67dea5d292c4cfc0d84de201f31510ea"
+      "sha256": "5efab71ba77896d6f8fb4fea321e30929bd252203ea10e50feed3eb13784271c"
     },
     "cli/business/run-grant.mjs": {
       "source": "cli/business/run-grant.mjs",
-      "sha256": "22ad007c13bf85be52fd5ef305a0d05a34edcb27e45c812391c425b1a33512fb"
+      "sha256": "99fc76b00163e0aa346721ae438867140d096b6a63d6869f1cc221d541cb1f68"
     },
     "cli/business/run-mask.mjs": {
       "source": "cli/business/run-mask.mjs",
