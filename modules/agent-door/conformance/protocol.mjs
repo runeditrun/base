@@ -83,7 +83,8 @@ export function createProtocol(context) {
   if (!['approve', 'reject'].includes(action)) throw new Error('Approval decision must be approve or reject');
   const handle = pending.result?._meta?.[APPROVAL], path = `/agents/api/approvals/${encodeURIComponent(handle.id)}`;
   const { approval } = await context.personJson(path);
-  const valid = approval?.id === handle.id && approval.decision_id === pending.decision?.id && approval.revision === pending.decision?.revision && /^[a-f0-9]{64}$/.test(approval.summary_sha256);
+  const valid = approval?.id === handle.id && approval.decision_id === pending.decision?.id && approval.revision === pending.decision?.revision && /^[a-f0-9]{64}$/.test(approval.summary_sha256)
+   && Array.isArray(approval.classes) && isDeepStrictEqual(classIds(approval.classes), classIds(pending.decision.classes));
   context.add(`BASE-AGENT-008.5.summary.${handle.id}`, valid, 'The person approval must expose its exact decision, revision and summary SHA-256.');
   if (!valid) throw new Error('Cannot decide an approval without its exact summary evidence');
   // Only the person sees the held facts. Join them by class for the exact receipt and execution checks.
@@ -125,6 +126,7 @@ export function createProtocol(context) {
   if (['tools/call', 'resources/read'].includes(method) && track && erased !== false && (response.status !== 401 || typeof body.error?.data?.code === 'string')) context.calls.push({
    kind: method, name: method === 'resources/read' ? 'resources/read' : params.name,
    args: structuredClone(method === 'resources/read' ? { uri: params.uri } : params.arguments ?? {}),
+   expectedMeasures: options.expectedMeasures,
    decision: structuredClone(decision ?? null), code: errorCode(answer), result: structuredClone(result), principal,
    approval: structuredClone(result?._meta?.[APPROVAL] ?? body.error?.data?.approval ?? null),
    pending: result?.resultType === 'input_required' || method === 'resources/read' && errorCode(answer) === 'approval_required',

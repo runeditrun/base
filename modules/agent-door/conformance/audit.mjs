@@ -1,6 +1,7 @@
+import { validMeasure } from './measures.mjs';
 import { offers } from '../capabilities.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { classIds } from './protocol.mjs';
+import { classIds, subset } from './protocol.mjs';
 import { AGENT_CLASSES } from './surface.mjs';
 import { targetIdentity } from './target.mjs';
 import { auditRows } from './audit-rows.mjs';
@@ -72,7 +73,7 @@ function continuationRows(c, rows, differs, report = () => {}) {
   if (row.continuation_item_id === undefined) continue;
   const origin = origins.get(row.operation_id)?.find(item => isDeepStrictEqual(item.agent, row.agent) && isDeepStrictEqual(item.sponsor, row.sponsor) && item.consent === row.consent && item.client_id === row.client_id);
   const dispositions = ['autonomous', 'review', 'approval', 'blocked', 'unset', 'unavailable', 'paused'];
-  const classes = Array.isArray(row.classes) && row.classes.length > 0 && new Set(classIds(row.classes)).size === row.classes.length && row.classes.every(item => AGENT_CLASSES.includes(item.class) && item.facts && typeof item.facts === 'object');
+  const classes = Array.isArray(row.classes) && row.classes.length > 0 && new Set(classIds(row.classes)).size === row.classes.length && row.classes.every(item => AGENT_CLASSES.includes(item.class) && validMeasure(c.surface, item));
   const rules = classes && Array.isArray(row.rules) && isDeepStrictEqual(classIds(row.rules), classIds(row.classes)) && row.rules.every(rule => dispositions.includes(rule.do) && (['unset', 'unavailable', 'paused'].includes(rule.do) ? rule.rule === null : typeof rule.rule === 'string' && rule.rule.length > 0));
   const completed = (row.outcome === 'done' && row.replay_of === null || row.outcome === 'replayed' && continuationReplay(row, earlier.get(row.replay_of)))
    && ['autonomous', 'review', 'approval'].includes(row.decision) && row.code === null;
@@ -132,8 +133,12 @@ export async function auditPhase(c) {
   c.add(`BASE-AGENT-009.2.link.${index}`, call.kind === 'approval/execute' ? row.id !== decision?.id && row.decision_id === decision?.id : row.decision_id === null, `${call.name} must ${call.kind === 'approval/execute' ? 'link its own execution row to the pending decision' : 'have its own call row without an approval execution link'}.`);
   const withheld = call.kind !== 'approval/execute' && (call.pending || call.code);
   const validClasses = Array.isArray(row.classes) && new Set(classIds(row.classes)).size === row.classes.length && row.classes.every(item =>
-   AGENT_CLASSES.includes(item.class) && Number.isSafeInteger(item.facts?.measure) && item.facts.measure >= 0);
-  const matches = validClasses && (decision ? isDeepStrictEqual(classIds(row.classes), classIds(decision.classes)) && decision.classes.every(item =>
+   AGENT_CLASSES.includes(item.class) && validMeasure(c.surface, item));
+  const expectedMeasures = !call.code || call.code === 'policy_blocked' ? call.expectedMeasures : undefined;
+  const measuresMatch = !expectedMeasures || validClasses
+   && row.classes.filter(item => Object.hasOwn(c.surface.policyMeasures, item.class)).length === expectedMeasures.length
+   && expectedMeasures.every(expected => row.classes.some(actual => actual.class === expected.class && subset(actual.facts, expected.facts)));
+  const matches = validClasses && measuresMatch && (decision ? isDeepStrictEqual(classIds(row.classes), classIds(decision.classes)) && decision.classes.every(item =>
    isDeepStrictEqual(item.facts, withheld ? {} : row.classes.find(actual => actual.class === item.class)?.facts))
    : call.kind === 'resources/read' || row.classes.length === 0);
   c.add(`BASE-AGENT-006.6.audit.${index}`, matches, `${call.name} must retain computed facts in audit and disclose them only on success.`);

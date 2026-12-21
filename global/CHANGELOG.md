@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.264
+
+- Agent Door verification now accepts exact major currency amounts with up to six decimal places for editions that already use those units. Declare `"policyMeasures": {"money": "major-millionths"}` in `agent-surface.json` and supply the exact measure and currency in each matching journey expectation. Opt in to `commitment` separately. Other measures still require nonnegative safe integers.
+- Update the seed’s exact rer pin and lockfile together. The Worker runtime is unchanged. Check historical units and policy arithmetic before opting in. The verifier cannot recover precision lost before serialization. See `modules/agent-door/ADOPTING.md` for the range and adoption checks.
+
 ## 0.2.263
 
 - Agent Door verification can follow a job across several signed sponsors. Declare each participant’s expected roles in `verification.journeyRoles` and label each step. The verifier checks the tools each person sees and follows their own approvals, retries and audit records.

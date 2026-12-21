@@ -195,12 +195,29 @@ evidence" or "Pay supplier". Keep the payee and any existing explanation of
 the effect in the summary. The door never infers an effect or units from those
 words. A payee alone does not establish that this action sends funds.
 
-Check each tool's classifier, policy limits and summary separately. The
+Check each tool's classifier, policy limits and summary separately. In the shared door,
 `money` and `commitment` measures are nonnegative safe integers in native
 units. Policy compares and adds those integers directly for the matching
 currency. The worked USD example in `policy/vectors.json` uses 40000 for
 USD 400. Neither a currency code nor the separate `summary.amount.value`
 number establishes how a particular tool stores its amounts.
+
+An edition whose own classifier, limits, usage and saved approvals already
+use **major currency units to millionths** can declare that contract in
+`agent-surface.json` for verification. Set the top-level field
+`"policyMeasures": {"money": "major-millionths"}`. Declare `commitment`
+independently if used that way. Each entry applies across tools for that
+class. All other measures remain nonnegative safe integers.
+
+Give every matching journey expectation the exact measure and three-letter
+currency, for example `"facts": {"measure": 0.005, "currency": "usd"}`.
+The verifier checks the canonical JSON number, with at most six fractional
+digits and a value below 2^33 major units so adjacent millionths are distinct.
+It never converts the returned facts. This declaration affects verification
+only. It cannot change the shared classifier, policy arithmetic or display,
+or detect rounding before serialization. Validate inputs before conversion,
+sum whole millionths with overflow checks and verify historical units before
+opting in. Keep mixed units out of the same policy class.
 
 For example, if the classifier rounds up to cents and the summary rounds to
 the nearest cent, USD 12.001 appears as **Policy amount USD 12.01 (1,201

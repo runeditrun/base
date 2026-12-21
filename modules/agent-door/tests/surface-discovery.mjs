@@ -30,8 +30,35 @@ function checkLegacyNames() {
   assert.equal(validateAgentSurface({ ...legacy, witness: { tool: 'synthetic.read_catalogue', args: {} } }).ok, false)
 }
 
+function checkPolicyMeasures() {
+  for (const cls of ['money', 'commitment']) {
+    const surface = declaration()
+    surface.tools[0].classes.push(cls)
+    const facts = { measure: 0.005, currency: 'usd' }
+    surface.journey[0].expect.push({ class: cls, facts })
+    const accepts = policyMeasures => validateAgentSurface({ ...surface, policyMeasures }).ok
+    const units = { [cls]: 'major-millionths' }
+    assert.equal(accepts(), false)
+    assert.equal(accepts({ [cls]: 'minor' }), false)
+    assert.equal(accepts({ ...units, standard: 'major-millionths' }), false)
+    assert.equal(accepts({ money: 'major-millionths', commitment: 'major-millionths' }), false)
+    for (const value of [0.005, 0.000001, 1.000001, 0, 1]) {
+      facts.measure = value
+      assert.equal(accepts(units), true)
+    }
+    for (const value of [0.0000001, 0.0050001, 0.1 + 0.2, -1, Number.MAX_SAFE_INTEGER, Infinity, NaN, '0.005']) {
+      facts.measure = value
+      assert.equal(accepts(units), false)
+    }
+    facts.measure = 0.005
+    delete facts.currency
+    assert.equal(accepts(units), false)
+  }
+}
+
 export async function proveSurfaceDiscovery(r, catalogue, sales, reviewer) {
   checkLegacyNames()
+  checkPolicyMeasures()
   const surface = declaration()
   const session = (label, token) => ({ label, roles: [label], async rpc(method, params) {
     assert.equal(method, 'tools/list')
