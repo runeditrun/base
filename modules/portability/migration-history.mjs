@@ -1,3 +1,4 @@
+import { folded } from './generated.mjs';
 import { policy, schemaIdentity } from './catalogue.mjs';
 import { splitStatements } from './sql-text.mjs';
 
@@ -18,15 +19,15 @@ export function migrationReplay(plan,input,{dataOnly=[]}={}) {
       return await schemaIdentity(db,config,options);
     }finally{scratch.close();}
   },
-  // Inspect the real definitions and active triggers right before each copy.
-  // The statements outside the four-statement block can drop or create triggers.
-  async columnCopySources(requests) {
+  // Inspect the real schema immediately before each requested statement.
+  // Equal SQL text can occur on both sides of a trigger change.
+  async statementSources(requests) {
     const {DatabaseSync}=await import(sqlite);
     const scratch=new DatabaseSync(':memory:');
     const snapshots=[],pending=new Map();
-    requests.forEach(({migration,index,table},position)=>{
+    requests.forEach(({migration,index,table,sql},position)=>{
       if(!pending.has(migration))pending.set(migration,new Map());
-      pending.get(migration).set(index,{table,position});
+      pending.get(migration).set(index,{table,position,sql});
     });
     try {
       for(const {name,statements} of plan) {
@@ -34,7 +35,7 @@ export function migrationReplay(plan,input,{dataOnly=[]}={}) {
         if(!points){for(const sql of statements)scratch.exec(sql);continue;}
         for(const [index,sql] of statements.flatMap(splitStatements).entries()) {
           const point=points.get(index);
-          if(point)snapshots[point.position]=copySource(scratch,point.table);
+          if(point && point.sql===sql)snapshots[point.position]=statementSource(scratch,point.table);
           scratch.exec(sql);
         }
         pending.delete(name);
@@ -61,12 +62,13 @@ export function migrationReplay(plan,input,{dataOnly=[]}={}) {
   }};
 }
 
-function copySource(scratch,table) {
+function statementSource(scratch,table) {
   const shadow=scratch.prepare("SELECT 1 FROM temp.sqlite_schema WHERE type IN ('table','view') AND name=? COLLATE NOCASE").get(table);
   const source=scratch.prepare("SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE").get(table);
   if(shadow || !source)return;
-  const triggers=['main','temp'].flatMap(schema=>scratch.prepare(
-    `SELECT sql FROM ${schema}.sqlite_schema WHERE type='trigger' AND tbl_name=? COLLATE NOCASE`
-  ).all(table).map(row=>row.sql));
-  return {sql:source.sql,triggers};
+  const active=['main','temp'].flatMap(schema=>scratch.prepare(
+    `SELECT sql, tbl_name FROM ${schema}.sqlite_schema WHERE type='trigger'`
+  ).all());
+  return {sql:source.sql,triggers:active.filter(row=>folded(row.tbl_name)===folded(table)).map(row=>row.sql),
+    allTriggers:active.map(row=>row.sql)};
 }

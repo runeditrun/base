@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.265
+
+- Local import can restore a retained backup through a migration that fills a newly added column before a later trigger exists. The planner checks triggers at each write and keeps foreign key and competing writer checks across the migration history.
+- Update the seed’s exact rer pin, lockfile and any copied portability planner together. Existing backup files and migrations need no changes.
+
 ## 0.2.264
 
 - Agent Door verification now accepts exact major currency amounts with up to six decimal places for editions that already use those units. Declare `"policyMeasures": {"money": "major-millionths"}` in `agent-surface.json` and supply the exact measure and currency in each matching journey expectation. Opt in to `commitment` separately. Other measures still require nonnegative safe integers.

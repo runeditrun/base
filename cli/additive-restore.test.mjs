@@ -156,6 +156,28 @@ async function checkColumnCopyRestores(t) {
  const source=await connect('source',[initial]),path=join(root,'old.rer');
  await source.db.exec("INSERT INTO quotes VALUES(1,'USD','design'),(2,'AUD','prints'); INSERT INTO lines VALUES(1,4200)");
  await exportArchive(source.service,path);
+ const add='ALTER TABLE lines ADD COLUMN original_amount INTEGER',fill='UPDATE lines SET original_amount=amount';
+ const trigger="CREATE TRIGGER adjust AFTER UPDATE ON lines BEGIN UPDATE quotes SET note='changed' WHERE id=NEW.quote_id; END";
+ const upgraded=(name,...statements)=>connect(name,[initial,{name:'0002_fill.sql',statements}]);
+ // A glued trigger belongs to its SQLite statement boundary. Restore the
+ // historical result and verify that future writes still fire the trigger.
+ const late=await upgraded('late',add,fill+'; '+trigger);
+ await importArchive(late.service,path);
+ assert.equal(await late.db.prepare('SELECT original_amount FROM lines').first('original_amount'),4200);
+ const note=()=>late.db.prepare('SELECT note FROM quotes WHERE id=1').first('note');
+ assert.equal(await note(),'design');
+ await late.db.exec('UPDATE lines SET amount=4900');
+ assert.equal(await note(),'changed');
+ for(const [name,...statements] of [
+  ['active',add,trigger+'; '+fill,'DROP TRIGGER adjust'],
+  ['second',add,fill,trigger,fill],
+  ['cascade','ALTER TABLE quotes ADD COLUMN previous_note TEXT','UPDATE quotes SET previous_note=note'],
+  ['overwrite',add,fill+', amount=0'],
+ ]) {
+  const unsafe=await upgraded(name,...statements);
+  await assert.rejects(importArchive(unsafe.service,path),/schema_mismatch:migration_data:0002_fill/);
+  assert.equal(await unsafe.db.prepare('SELECT COUNT(*) AS n FROM lines').first('n'),0);
+ }
  const copy=declaration=>({name:'0002_widen.sql',statements:[
   "ALTER TABLE quotes ADD COLUMN priority INTEGER NOT NULL DEFAULT 5",
   `ALTER TABLE quotes ADD COLUMN currency_next ${declaration} CHECK(currency_next IN ('AUD','USD','EUR'))`,
