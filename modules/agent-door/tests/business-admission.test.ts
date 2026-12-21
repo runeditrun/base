@@ -70,6 +70,26 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.deepEqual(bound.result.tools, [])
  assert.equal(await pull(), 200)
  await provePairedDelivery(t, r)
+
+ // The revision signs the integer. Only an exact representation of it
+ // can be saved locally or delivered in the separately signed envelope.
+ const limited = (amount: unknown) => ({ ...blocked, rules: [
+   { id: 'daily', class: 'money', seed: 'synthetic', do: 'blocked', max_per_day: { amount, currency: 'USD' } },
+   ...blocked.rules,
+ ] })
+ const put = (body: string) => local.fetch('/agents/api/policy', { method: 'PUT', body,
+   headers: { cookie: local.c.person.cookie, origin: local.c.origin, 'content-type': 'application/json' } })
+ const daily = (token: string) => limited(JSON.rawJSON(token))
+ const saveLimit = (token: string) => JSON.stringify({ document: daily(token) })
+ const deliver = (token: string) => r.adopt(limited(25), { document: daily(token) })
+ const rounded = '24.9999999999999999'
+ assert.equal((await put(saveLimit(rounded))).status, 400)
+ assert.equal((await put(saveLimit('25').replace('"amount"', '"amou\\u006et":24,"amount"'))).status, 400)
+ const refusedLimit = await deliver(rounded)
+ assert.equal(refusedLimit.body.code, 'policy_document_invalid')
+ assert.equal(refusedLimit.receipt, null)
+ assert.equal((await put(saveLimit('250e-1'))).status, 200)
+ assert.equal((await deliver('250e-1')).status, 200)
  assert.equal((await r.adopt()).status, 200)
  // An access grant can arrive before the signed envelope. It cannot
  // install policy, reveal the tool list or consume the mutation key.
