@@ -1985,7 +1985,7 @@ Update `audit.ts` and `pipeline.ts` together with the exact rer pin and lock.
 In adapted doors, pass replay evidence only after matching the request digest
 and obtaining a completed mutation result. Keep native checks for current
 access, expiry, erasure and the integrity of any retained result. A reservation,
-hold or uncertain execution alone cannot establish completion. Keep reads,
+hold or uncertain execution alone cannot establish completion. Keep ordinary reads,
 new calls and approval execution on the ordinary usage path. A changed revision
 or unmatched charge gets the ordinary policy check too.
 
@@ -2032,6 +2032,37 @@ saved content; unchanged visible data returns the same result and approval
 receipt. The original approval outcome remains recorded, and pending approvals
 remain pending. Keep native read implementations free of mutations: once-only
 effect replay applies to mutating tools, while read visibility is always current.
+
+### Collecting a fixed approved report
+
+A Business MCP read tool with a native `target` can opt specific arguments
+into fixed collection. Give the tool an async `fixedRead(args, ctx)` returning
+`{ revision, snapshot }`. Return `null` only for unrelated arguments on a
+mixed tool. Refuse missing data or access. Load current native evidence each
+time, including after a wait. The revision is a safe integer or nonempty
+string. The snapshot is a lowercase SHA-256 hex digest of the entire report
+under the reader's current visibility. Keep it private. In `run`, return
+`{ result, resources, fixedRead: { revision, snapshot } }` with evidence from
+the same native snapshot used to project the page. Keep these reads free of
+effects. See [the synthetic report](tests/report.ts).
+
+Bind the dataset, ordering, filters, cutoff, delegation, visibility and all
+later detail, even detail that leaves the opening totals unchanged. Include
+that commitment in the native page identity checked for continuations. Each
+new page must verify its paid root, predecessor, page boundaries and current
+authority, day, policy and usage in the seed. The door verifies one approved
+execution. During its run and collection, `ctx.approvedReadId` is the execution
+that owns usage, while `ctx.operationId` identifies the hold. Two identical
+starts have separate executions. Neither ID grants access.
+
+Collect with identical arguments and the original `requestState` beside
+`arguments`. The door excludes only that execution from today's prior sum
+and tests the full facts under the same rules. It verifies the fresh page,
+links and trust flag against the execution before returning them with the
+receipt, even with spare capacity. The ledger stays intact. Missing evidence
+(including older approvals), a changed result or a new UTC day ends collection.
+Discard partials. Before downgrading, drain requests and withdraw outstanding
+fixed approvals while isolated. Older workers cannot enforce this contract.
 
 For an explicit current-authority proof, declare
 `verification.replayAdmission: {prepare:['create']}`. Preparation names existing

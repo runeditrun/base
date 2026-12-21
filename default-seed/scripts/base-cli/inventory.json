@@ -2567,7 +2567,7 @@
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "54024951624bafd47ba403b3e13ea70e57d3477c1ffc8bea9c48538753a25c99"
+      "sha256": "3ca797573bb528a5910649e039fa7a1bf3736791ad589c31c4c36b70de54bf0c"
     },
     "modules/agent-door/business-state.ts": {
       "source": "modules/agent-door/business-state.ts",
@@ -2775,7 +2775,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "da9ddec135afc0224a93e535e6667b2022b069c80cd6b4e7e79e8a27cd419177"
+      "sha256": "3e91e863fab2ad76b20151625bcd8ac18cf4e671bfbc9b92b7deec3e107875b1"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",

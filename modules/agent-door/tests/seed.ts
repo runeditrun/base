@@ -1,4 +1,5 @@
 import { stagedTool } from './staged-tool.ts'
+import { report } from './report.ts'
 import { createAgentDoor, defineTool, operatorAuthPeople, prepareBearerWrite, reviewedSnapshot, reviewGuard, ToolRefusal } from '../index.ts'
 import type { ToolDefinition, ToolContext } from '../index.ts'
 import { sponsorTools } from './sponsor-tools.ts'
@@ -139,6 +140,7 @@ export default {
     if (config.nativeTargets) for (const tool of tools.filter(tool => tool.name.startsWith('synthetic.records.') && tool.name !== 'synthetic.records.list')) {
       tool.target = async args => ({ kind: 'record', id: config.nativeTargets === 'invalid' ? '' : config.nativeTargets === 'mutable' ? (await read(String(args.id)))?.value ?? String(args.id) : `redacted:${String(args.id)}` })
     }
+    if (config.aggregateRead === 'report') tools.push(report(config.readEdge))
     if (config.aggregateRead) tools.push(defineTool({
       name: 'synthetic.context.read', title: 'Read client context', description: 'Read the aggregate visible through the native client grant.',
       scope: 'records:read', readOnly: true, inputSchema: object({ required: { type: 'boolean' } }, []), outputSchema: object({ records: { type: 'array', items: { type: 'object' } } }),

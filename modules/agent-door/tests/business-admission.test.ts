@@ -7,7 +7,7 @@ import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
 import { proveStages } from './stages.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
-import { proveReadAuthority } from './read-authority.mjs'
+import { proveFixedRead, proveReadAuthority } from './read-authority.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
 import { proveIndependentItems } from './independent-items.mjs'
 import { decide } from '../policy/decide.ts'
@@ -109,6 +109,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
  await proveReadAuthority()
+ await proveFixedRead()
  await proveSavedAuthority()
  await proveStages()
  await proveGrantDiscovery(t)

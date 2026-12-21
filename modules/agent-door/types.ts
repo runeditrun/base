@@ -33,6 +33,8 @@ export interface ToolContext {
   readonly person: Readonly<Person>; readonly agent: Readonly<Agent>
   readonly consent?: string; readonly scopes: readonly string[]; readonly clientId?: string
   readonly operationId: string; readonly idempotencyKey: string | null
+  /** During run of a fixed approved read, including collection, the execution that owns usage. */
+  readonly approvedReadId?: string
   readonly continuationItemId?: string
   readonly nativeProof?: Readonly<{ kind: string; reference: string }>
   readonly actor: { readonly agent: Readonly<PreparedBy['agent']>; readonly for: Readonly<PreparedBy['for']>; readonly label: string }
@@ -44,6 +46,8 @@ export interface ToolContext {
   readonly emit: (type: string, uri: string, data?: Record<string, unknown>) => void
 }
 export interface NativeTarget { kind: string; id: string }
+/** SHA-256 of the entire visible report snapshot, including detail outside this page. */
+export interface FixedRead { revision: string | number; snapshot: string }
 export interface InvocationIdentity {
   person: Pick<Person, 'id'>; agent: Agent; scopes: readonly string[]; clientId?: string; consent?: string
   /** Resume a native queue item using its door-issued admission identity. */
@@ -68,7 +72,10 @@ export interface ToolDefinition {
   /** Always enforce current native authority. On completed replay, use the
    * recorded effect facts instead of requiring consumed preparation state. */
   classify(args: Record<string, unknown>, ctx: ToolContext, completed?: readonly ClassAndFacts[]): ClassAndFacts[] | Promise<ClassAndFacts[]>
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; resources?: Array<{ uri: string; name: string }>; undo?: unknown }>
+  /** Resolve current native evidence. Only unrelated arguments return null. Repeat
+   * the evidence from the actual projection in run, alongside the result. */
+  fixedRead?(args: Record<string, unknown>, ctx: ToolContext): Promise<FixedRead | null>
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>

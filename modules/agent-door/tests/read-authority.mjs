@@ -92,3 +92,37 @@ export async function proveReadAuthority() {
     assert.equal((await r.tool('records.list', {}, { token: r.localToken })).result.isError, false)
   } finally { await r.close() }
 }
+
+export async function proveFixedRead() {
+  const r = await runtime({ aggregateRead: 'report' })
+  try {
+    const { db } = r
+    const doc = heldPolicy()
+    doc.rules = [{ ...doc.rules[0], seed: 'synthetic', max_per_day: 2 }, { id: 'closed', class: '*', do: 'blocked' }]
+    assert.equal((await r.adopt(doc)).status, 200)
+    await r.person('/__client-grant', { clientId: 'rer-agent-conformance', granted: true })
+    await db.prepare("INSERT INTO test_records VALUES('1','opening',1,'internal'),('2','later',1,'internal')").run()
+    const read = async requestState => (await r.mcp('tools/call', { name: 'synthetic.report.page', arguments: {}, requestState })).result
+    const held = await read()
+    const path = '/agents/api/approvals/' + held._meta['com.runeditrun/approval'].id
+    const { revision, summary_sha256 } = (await r.person(path)).body.approval
+    assert.equal((await r.person(path + '/approve', { revision, summary_sha256 })).body.approval.state, 'executed')
+    const page = await read(held.requestState)
+    assert.equal(page.structuredContent.value, 'opening')
+    assert.equal(page.structuredContent.continuation, await db.prepare('SELECT decision_id FROM agent_door_usage').first('decision_id'))
+    assert.equal((await read())._meta['com.runeditrun/error'].code, 'policy_blocked')
+    const withheld = async () => {
+      const retry = await read(held.requestState)
+      assert.equal(retry._meta['com.runeditrun/error'].code, 'approval_evidence_changed')
+      assert.ok(!retry.structuredContent && !retry._meta['com.runeditrun/receipt'])
+    }
+    await db.prepare("INSERT INTO test_revisions VALUES('format','changed')").run()
+    await withheld()
+    await db.prepare('DELETE FROM test_revisions').run()
+    assert.deepEqual((await read(held.requestState)).structuredContent, page.structuredContent)
+    await db.prepare("UPDATE test_records SET value='changed' WHERE id='2'").run()
+    await withheld()
+    assert.equal(await db.prepare('SELECT count(*) n FROM agent_door_usage').first('n'), 1)
+    assert.equal((await r.person('/agents/api/audit')).body.differs_from_policy, 0)
+  } finally { await r.close() }
+}
