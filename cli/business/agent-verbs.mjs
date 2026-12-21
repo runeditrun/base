@@ -69,7 +69,7 @@ export async function agentCommand(argv) {
   if (!row) return usage(`Unknown command: ${rerInvocation()} business ${first}${second ? ` ${clean(second, 40)}` : ''}.`);
  }
  let parsed;
- try { parsed = await parseArguments(tail, { sender: row.tool === 'mail.sender' }); } catch (error) { if (error instanceof Usage) return usage(error.message); throw error; }
+ try { parsed = await parseArguments(tail, { tool: row.tool }); } catch (error) { if (error instanceof Usage) return usage(error.message); throw error; }
  if (row.tool === 'mail.sender' && !parsed.control.envFile) {
   const message = `A private --env-file is required before issuing a sender. Run ${senderCommand()}.`;
   if (parsed.control.json) process.stdout.write(JSON.stringify({ status: 'refused', message }) + '\n');

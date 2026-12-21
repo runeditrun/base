@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { aliases } from './agent-table.mjs';
 import { readArgsFile } from './agent-args-file.mjs';
+import { reportProblem } from './report-input.mjs';
 
 const booleans = new Set(['json', 'help']);
 export class Usage extends Error {}
@@ -11,21 +12,32 @@ function kebab(written) {
  const flag = written.toLowerCase().replaceAll('_', '-');
  return /^[a-z][a-z0-9-]{0,40}$/.test(flag) ? ` Use --${flag}.` : '';
 }
+function parseJson(source, tool, flag) {
+ const parsed = JSON.parse(source);
+ if (tool === 'session.report' && (flag === 'need' || flag === 'args')) {
+  const problem = reportProblem(source, parsed, flag === 'need' ? parsed : parsed?.need);
+  if (problem) throw new Usage(problem);
+ }
+ return parsed;
+}
+
 // A value that starts like JSON is sent as JSON; @FILE reads a JSON (or text) file. Anything else is text.
-async function value(flag, text) {
+async function value(flag, text, tool) {
  let source = text;
  if (text.startsWith('@')) {
   try { source = (await readFile(text.slice(1), 'utf8')).trim(); } catch { throw new Usage(`Could not read ${text.slice(1)} for --${flag}.`); }
-  if (!/^[[{]/.test(source)) return source;
  }
  if (!/^[[{]/.test(source)) return source;
- try { return JSON.parse(source); } catch { throw new Usage(`--${flag} is not valid JSON.`); }
+ try { return parseJson(source, tool, flag); } catch (error) {
+  if (error instanceof Usage) throw error;
+  throw new Usage(`--${flag} is not valid JSON.`);
+ }
 }
 
 /** Flags and bare words to { arguments, control, positional }. Flags become arguments (kebab-case to snake_case; --snake_case is the same flag); --json
  * steers rer itself; --args JSON adds a whole arguments object, and
  * --args-file PATH (or - for stdin) reads that object from an owner-only file so its values never sit on a command line. */
-export async function parseArguments(args, { sender = false } = {}) {
+export async function parseArguments(args, { tool } = {}) {
  const control = {}, named = {}, words = [];
  for (let index = 0; index < args.length; index++) {
   const token = args[index];
@@ -36,7 +48,7 @@ export async function parseArguments(args, { sender = false } = {}) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(flag)) throw new Usage(`Unknown flag ${token.slice(0, 40)}.${kebab(written)}`);
   if (booleans.has(flag)) { control[flag] = true; continue; }
   const text = inline ?? args[++index];
-  if (sender && flag === 'env-file') {
+  if (tool === 'mail.sender' && flag === 'env-file') {
    if (!text || (inline === undefined && text.startsWith('--'))) throw new Usage('--env-file requires a private file path.');
    if (control.envFile !== undefined) throw new Usage('Repeated flag --env-file.');
    control.envFile = text;
@@ -51,13 +63,13 @@ export async function parseArguments(args, { sender = false } = {}) {
   if (text === undefined || inline === undefined && text.startsWith('--')) throw new Usage(`A value is required for --${flag}.`);
   const key = snake(flag);
   if (Object.hasOwn(named, key)) throw new Usage(`Repeated flag --${flag}.`);
-  named[key] = await value(flag, text);
+  named[key] = await value(flag, text, tool);
  }
  const { args: inlineWhole, ...rest } = named;
  if (control.argsFile !== undefined && inlineWhole !== undefined) throw new Usage('Arguments are given both by --args and by --args-file. Use one.');
  let whole = inlineWhole;
  if (control.argsFile !== undefined) {
-  try { whole = JSON.parse(await readArgsFile(control.argsFile, { Usage })); } catch (error) {
+  try { whole = parseJson(await readArgsFile(control.argsFile, { Usage }), tool, 'args'); } catch (error) {
    if (error instanceof Usage) throw error;
    throw new Usage(`${control.argsFile === '-' ? 'stdin' : control.argsFile} is not valid JSON for --args-file.`);
   }

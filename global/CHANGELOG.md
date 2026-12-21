@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.268
+
+- `rer business call session.report` and `rer business mcp` check the original JSON before sending a policy proposal. Use each field name once and supply an exact nonnegative safe integer for each object limit's `max.amount` or `max_per_day.amount`. Exact exponent notation works. A local refusal identifies the limit or a repeated name without printing the input.
+- Check the original source if a proposal fails. Rer cannot recover digits lost before it received the JSON. It leaves the supplied digest and the receiver's unit and policy checks unchanged.
+
 ## 0.2.267
 
 - `rer business run --grant` prints the requested lease ID before exchange. It reports whether the command started and how it ended, then reports credential cleanup separately. Even if the command succeeds or the exchange is interrupted, cleanup remains unknown without a matching confirmation from Business.

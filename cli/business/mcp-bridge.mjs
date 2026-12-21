@@ -5,6 +5,7 @@ import { describe, redact } from './errors.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
 import { senderCommand } from './mail-sender-call.mjs';
 import { withReplyKind } from './tool-list.mjs';
+import { reportProblem } from './report-input.mjs';
 
 const protocolVersion = '2025-11-25';
 const forwarded = /^(tools|resources|prompts|completion|logging)\//;
@@ -21,12 +22,16 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
  const send = message => output.write(redact(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
  const fail = (id, code, text) => send({ id, error: { code, message: text } });
 
- async function handle(message) {
+ async function handle(message, source) {
   const { id, method, params } = message;
   if (typeof method !== 'string') return;
   if (id === undefined || id === null) return; // A notification needs no answer.
   try {
    if (method === 'ping') return send({ id, result: {} });
+   if (method === 'tools/call' && params?.name === 'session.report') {
+    const problem = reportProblem(source, message, params.arguments?.need);
+    if (problem) return fail(id, -32602, problem);
+   }
    if (method === 'tools/call' && params?.name === 'mail.sender') return fail(id, -32602, `This sender requires a private destination. Run ${senderCommand()}.`);
    const upstream = await connection();
    if (method === 'initialize') {
@@ -59,7 +64,7 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
   let message;
   try { message = JSON.parse(line); } catch { fail(null, -32700, 'Parse error'); continue; }
   if (message === null || typeof message !== 'object' || Array.isArray(message)) { fail(null, -32600, 'Invalid request'); continue; }
-  const work = handle(message).finally(() => pending.delete(work));
+  const work = handle(message, line).finally(() => pending.delete(work));
   pending.add(work);
  }
  await Promise.all(pending);

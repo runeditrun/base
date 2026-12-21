@@ -186,6 +186,23 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const fromStdin = await rerBusiness(['call', 'read_handover', '--args-file', '-', '--json'], { cwd, env, input: JSON.stringify(secret) });
  assert.equal(fromStdin.code, 0, fromStdin.stderr);
  assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
+
+ // A proposal must survive the first JSON read intact, including on the stdio bridge.
+ const proposal = amount => String.raw`{"policy_revision":{"document":{"rules":[{},{"max_per_d\u0061y":{"am\u006funt":${amount}}}]}}}`;
+ const report = ['call', 'session.report'];
+ const before = seen.length;
+ const rounded = proposal('2.00000000000000001');
+ assert.equal((await rerBusiness([...report, '--need', rounded], { cwd, env })).code, 2);
+ const repeated = `{"need":${proposal('2,"amount":3')}}`;
+ assert.equal((await rerBusiness([...report, '--args-file', '-'], { cwd, env, input: repeated })).code, 2);
+ const input = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"session.report","arguments":{"need":${rounded}}}}\n`;
+ const rpc = JSON.parse((await rerBusiness(['mcp'], { cwd, env, input })).stdout);
+ assert.deepEqual([rpc.id, rpc.error.code], [7, -32602]);
+ assert.equal(seen.length, before);
+ const exact = await rerBusiness([...report, '--args', `{"need":${proposal('20e-1')}}`, '--json'], { cwd, env });
+ assert.equal(exact.code, 0, exact.stderr);
+ assert.deepEqual(JSON.parse(exact.stdout).got.need, JSON.parse(proposal('2')));
+
  await chmod(argsPath, 0o644);
  const open = await rerBusiness(['call', 'read_handover', '--args-file', argsPath], { cwd, env });
  assert.equal(open.code, 2); assert.ok(open.stderr.includes(`chmod 600 '${argsPath}'`), open.stderr);
