@@ -165,7 +165,7 @@ export const approvalScope = {
 export const standingScope = {
   standing: 'Covers this one and later ones of this kind, from any of your agents, without asking. It ends when you take it back on Agents.',
   once: 'Covers only this one. Nothing stands afterwards, and the next one of this kind asks you again.',
-  ticked: 'The ones you tick below are approved for themselves.',
+  ticked: 'A yes to one you tick below covers only that one.',
   policy: 'Company policy decides each later one, so a yes here covers only this one.',
   each: 'Every one of this kind asks you, so a yes covers only this one.',
   afterOnce: 'Nothing. Your yes covered this one only and is used up. The next one of this kind asks again.',

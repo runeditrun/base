@@ -197,9 +197,14 @@ standing: {
   first its own kind, or return `null` to let policy alone decide it. Return
   `null` for a step in something the owner already approved, and for a call that
   sends nothing. A name missing from `words` fails the call.
-- Classify the send as `external`. Policy still decides first: a cap, a
-  counterparty or direction limit, review, approval, block or company policy
-  hold keeps deciding, and the door does not add its own question.
+- Classify the send as `external`. The door asks only where a bare `*` rule lets
+  the call run. A rule that names `external` and says `autonomous` is the owner's
+  yes already: nothing is held and no lasting yes is written. Such a rule for one
+  seed, specialist or agent answers for that one alone. Without the rule the
+  door asks again, unless a lasting yes stands.
+- Policy still decides first: a cap, a counterparty or direction limit, review,
+  approval, block or company policy hold keeps deciding, and the door does not
+  add its own question.
 - Add `once: true` when a yes to these kinds must never last.
 - Put `ctx.standing` in the write that sends, when it is set:
   `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that
@@ -208,8 +213,8 @@ standing: {
 The owner sees what stands on `/agents` and takes it back there. The row counts
 for one Business and installation, while the person who gave it is the owner.
 Agents read `_meta["com.runeditrun/standing"]` in `tools/list` before they call:
-`needed`, `standing`, `each_time` or `policy` per kind. Afterwards the receipt's
-`yes` is `once` or `standing`.
+`needed`, `standing`, `not_needed` (policy names it), `each_time` or `policy` per
+kind. Afterwards the receipt's `yes` is `once` or `standing`.
 
 To take this into an existing copy, refresh the whole `agent-door` module and
 apply [`schema/standing-approvals.sql`](schema/standing-approvals.sql) (reference
@@ -217,7 +222,8 @@ migration `0053_agent_standing_approvals.sql`) in a new numbered migration
 **before** the new files run. It only adds one table, one index and one trigger,
 and can run again. A copy that already has this table keeps its rows. Add
 `agent_door_standing_approvals` to the erasure map as in
-`default-seed/src/agent-door/erasure.ts`: erasing the owner deletes their rows.
+`default-seed/src/agent-door/erasure.ts`. Where the map retires operator
+references, erasing the owner deletes the rows they gave.
 Archives carry the rows, so restoring an older one brings back the yeses it
 held. Look at `/agents` after a restore. Then declare `standing`.
 

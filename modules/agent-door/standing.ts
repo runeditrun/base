@@ -13,7 +13,7 @@ import type { ClassAndFacts, CompanyPolicyDecision, Person, PolicyState, Princip
  * The door's own hold on a new way of writing to customers. A tool declares its kinds in `standing`. Where company
  * policy would let the call run, the first call of a kind waits for the owner's yes on the exact words. A lasting yes
  * writes one row together with the start of the send it was given for. Later calls of the kind run while that row is
- * active, and taking it back ends it. A cap, review, approval rule, block or company hold is stricter: it keeps deciding
+ * active, and taking it back ends it. A policy rule that names customer sends and allows them is his yes already. A cap, review, approval rule, block or company hold is stricter: it keeps deciding
  * and this hold stays out of its way.
  */
 export interface StandingKind { surface: string; owner: string; rule: string; classes: ClassId[]; fingerprint: string }
@@ -36,12 +36,17 @@ const callOf = (rt: Runtime, agent: Principal['agent']) => ({ seed: rt.options.s
 const reaches = (rule: Rule, call: StandingCall) => (['seed', 'specialist', 'agent'] as const)
   .every(key => rule[key] === undefined || call[key] === undefined || rule[key] === call[key])
 
-/** Whether the first yes decides this call: the policy lets it run, and no cap, counterparty or direction sits on a `*`
+/** The owner already answered for customer sends: a rule that names their class, and not only `*`, lets this call run. A
+ * rule for one seed, specialist or agent answers for that one alone. */
+const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && rule.do === 'autonomous' &&
+  (['seed', 'specialist', 'agent'] as const).every(key => rule[key] === undefined || rule[key] === call[key]))
+
+/** Whether the first yes decides this call: only a `*` rule lets it run, no cap, counterparty or direction sits on a `*`
  * or customer-send rule that reaches it, and no company rule holds it. */
 export function standingApplies(tool: ToolDefinition | undefined, surface: string | null, document: PolicyDocument | null,
   decision: Pick<Decision, 'result'>, call: StandingCall, company?: CompanyPolicyDecision | null): boolean {
   if (!surface || !tool?.standing || !Object.hasOwn(tool.standing.words, surface) || !document || company && company.decision !== 'allow') return false
-  if (decision.result !== 'autonomous') return false
+  if (decision.result !== 'autonomous' || answersSends(document, call)) return false
   return !document.rules.some(rule => (rule.class === '*' || rule.class === SENDS) && reaches(rule, call) && limits.some(field => rule[field] !== undefined))
 }
 
@@ -154,6 +159,7 @@ export async function standingNotice(rt: Runtime, state: PolicyState, tool: Tool
   const decision = expected(rt, state, tool.classes, principal.agent)
   const kinds = await Promise.all(Object.entries(tool.standing!.words).map(async ([surface, words]) => ({ surface, words,
     yes: decision.result === 'approval' ? 'each_time' as const
+      : decision.result === 'autonomous' && answersSends(state.document!, callOf(rt, principal.agent)) ? 'not_needed' as const
       : !standingApplies(tool, surface, state.document, decision, callOf(rt, principal.agent)) ? 'policy' as const
       : tool.standing!.once ? 'each_time' as const
       : await activeStanding(rt, state, surface) ? 'standing' as const : 'needed' as const })))
@@ -163,6 +169,7 @@ const notices = {
   needed: '(The owner has not said yes to this yet: the first one waits for them.)',
   standing: '(The owner gave a lasting yes: this goes out without asking.)',
   each_time: '(A person is asked each time.)',
+  not_needed: '(Company policy already allows this by name: no first yes is needed. Its limits still apply.)',
   policy: '(Company policy decides each one.)',
 }
 

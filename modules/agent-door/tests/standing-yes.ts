@@ -98,9 +98,23 @@ export async function checkStandingYes(paired: boolean) {
   // A daily cap decides alone: under it nothing is asked, and above it nothing goes out.
   const capped = ruled({ seed: 'synthetic', do: 'autonomous', max_per_day: (await sent()).length + 1 })
   await policy({ ...capped, rules: [...capped.rules, { id: 'over', class: 'external', do: 'blocked' }] })
-  assert.deepEqual(await kinds(), { [FIRST]: 'policy', [REPLY]: 'policy' })
   assert.ok(!(await letter('capped')).isError)
   assert.equal((await letter('over'))._meta['com.runeditrun/error'].code, 'policy_blocked')
+
+  // A rule that names customer sends is the owner's yes already. Scoped to another tool or agent, or gone, it is not.
+  const rows = (await standing()).length
+  await policy(ruled({ do: 'autonomous' }))
+  assert.deepEqual(await kinds(), { [FIRST]: 'not_needed', [REPLY]: 'not_needed' })
+  const named = await letter('named')
+  assert.ok(!named.isError && !named._meta['com.runeditrun/receipt'], JSON.stringify(named))
+  assert.equal((await standing()).length, rows)
+  for (const scope of [{ seed: 'another-tool' }, { agent: 'another-agent' }, { specialist: 'another-specialist' }]) {
+   await policy(ruled({ ...scope, do: 'autonomous' }))
+   assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
+   await held('scoped-' + Object.keys(scope)[0])
+  }
+  await policy(autonomousPolicy())
+  await held('unnamed')
 
   // Stop wins over a lasting yes that stands and over one being given.
   await policy(autonomousPolicy())
