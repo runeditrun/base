@@ -33,7 +33,7 @@ const parts = 'Send a file in parts that fit, each as its own call with its own 
 export const doorAnswers = {
   // Approval and review
   approval_required: f => f.url ? {
-    message: `${f.approvers} must approve ${f.action} at ${f.url} before ${f.expires_at}. This request is pending.`,
+    message: `${f.approvers} must approve ${f.action} at ${f.url} before ${f.expires_at}. This request is pending.${f.first ? ' The door asks because the owner has not given a lasting yes to this way of writing to customers. Their answer covers either this one only, or this one and later ones of its kind; the receipt says which.' : ''}`,
     next: `Wait for the decision. Approval can start the action immediately. To check this request afterward, keep the same arguments. Use the original idempotency_key for a change${f.requestState ? `, or requestState "${f.requestState}" for a read` : ''}. Current policy still applies. Do not start another action.`,
   } : f.method ? {
     message: `Company policy asks a person to approve everyday work, and ${f.method} cannot open an approval request.`,
@@ -56,6 +56,10 @@ export const doorAnswers = {
     next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
     : { message: 'A person declined this approval request.',
       next: 'Respect the decision. Leave this request closed and carry on with other work.' },
+  approval_effect_changed: { message: 'A yes to this request no longer does what its page said. Nothing ran and the request still waits.',
+    next: 'Wait for the owner to read the request again. Do not start another action.' },
+  standing_approval_withdrawn: { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before it was sent.',
+    next: 'Check the native record. If nothing was sent and it is still wanted, make the same call again with the same key: it then waits for the owner.' },
   approval_expired: { message: 'This approval request is no longer available for a decision.',
     next: `Leave this request closed. ${reconcile}` },
   approval_evidence_changed: { message: 'The record, policy or approvers changed. This approval no longer applies.',

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.276-dev.g6b192b2d",
+  "cliVersion": "0.2.276-dev.g4677eaec",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2567,11 +2567,11 @@
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
-      "sha256": "bb43d3db36618fee6845face06a680e65367d358901611b8649bd8d521754eee"
+      "sha256": "76bac8436ca357d7f0161fe9ab681def04ea0317b64628481eb2b83476c97114"
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "1b60679fcfba5aceed95d353d6134f9085e223c51aa69bfaf8ccc9b86dcd4bb4"
+      "sha256": "c97c70f41b2cb0c62ef346a12a6908dccdcd7cb721193ffa65f31b114f66ae68"
     },
     "modules/agent-door/bearer-lifetime.ts": {
       "source": "modules/agent-door/bearer-lifetime.ts",
@@ -2591,7 +2591,7 @@
     },
     "modules/agent-door/company-policy.ts": {
       "source": "modules/agent-door/company-policy.ts",
-      "sha256": "afe0aeebaa954ada9d7c068d2b92d1c649078dfc3955e57ac3d7702e091b49dc"
+      "sha256": "8e81ed608aab2a4d8cdf1b8f7b9984d86255fc871b96311dcc6126f3ccb733ec"
     },
     "modules/agent-door/conformance/audit-pages.mjs": {
       "source": "modules/agent-door/conformance/audit-pages.mjs",
@@ -2603,7 +2603,7 @@
     },
     "modules/agent-door/conformance/audit.mjs": {
       "source": "modules/agent-door/conformance/audit.mjs",
-      "sha256": "9554d4e9c62825d27020678406b6f25b0a0c5c970450c3ed164a57eed68efa92"
+      "sha256": "6d3f3b5acb211b68ce867a4617d72bad930b5a077e29031de246d2ed64f9fa9e"
     },
     "modules/agent-door/conformance/authority.d.mts": {
       "source": "modules/agent-door/conformance/authority.d.mts",
@@ -2787,7 +2787,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "4eb63ef560ca27145f707d8dc51a658f9addf9d17af13bf0c0eb5974f5edd95c"
+      "sha256": "982394694c7bc6a233fe351c170437e15ffd835318098c5dcf4e51ffa8a3ff67"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",

@@ -37,6 +37,24 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
       await db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat).run()
       return { result: { id: chat }, resources: [{ uri: `synthetic://reply/${chat}`, name: `Reply to ${customer}` }, { uri: `${ctx.origin}/replies/${chat}`, name: `Reply to ${customer}` }] }
     } })),
+  // Declares its new ways of writing to customers. Whether somebody wrote first is read from the tool's own records.
+  defineTool({ name: 'synthetic.letters.send', title: 'Send a letter', description: 'Send one letter to a customer.', scope: 'records:write', readOnly: false,
+    inputSchema: object({ id: text, to: text, body: text }), outputSchema: object({ id: text }), classes: ['external'], clauses: ['BASE-AGENT-006'],
+    summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, text: String(body) }),
+    classify: () => [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }],
+    standing: {
+      words: { 'synthetic.letters.first': 'Agents may send a first letter to somebody who never wrote to us.', 'synthetic.letters.reply': 'Agents may answer somebody who wrote to us first.' },
+      async kind({ to }) {
+        const known = (await db.prepare('SELECT value FROM test_records WHERE id=?').bind(to).first<{ value: string }>())?.value
+        return known === 'agreed' ? null : known === 'wrote-first' ? 'synthetic.letters.reply' : 'synthetic.letters.first'
+      },
+    },
+    async run({ id }, ctx) {
+      const { sql, values } = ctx.standing ?? { sql: '1', values: [] }
+      const written = await db.prepare(`INSERT INTO test_sent(id) SELECT ? WHERE ${sql}`).bind(id, ...values).run()
+      if (!written.meta.changes) throw new ToolRefusal('conflict', 'Synthetic refusal: not sent.')
+      return { result: { id } }
+    } }),
   defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, file: { type: 'string', minLength: 1, maxLength: 20_000_000 } }), outputSchema: object({ id: text, lines: { type: 'integer' }, first: { type: 'string' } }),
     classes: ['standard'], clauses: ['BASE-AGENT-002'],

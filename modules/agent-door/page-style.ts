@@ -47,7 +47,11 @@ const messages = {
   policy_document_invalid: 'The policy document is invalid.',
   undo_unavailable: 'This action cannot be undone.',
   undo_evidence_changed: 'The saved note changed or was removed. It cannot be undone from this review.',
-  review_closed: 'This review is already closed.'
+  review_closed: 'This review is already closed.',
+  approval_effect_changed: 'What a yes does here changed since you opened this page. Nothing was approved. Reload and read it again.',
+  approval_conflict: 'This request was just decided. Reload to see the result.',
+  decision_busy: 'The app was busy with another decision. The request is still waiting. Try again.',
+  standing_conflict: 'This changed just now. Reload to see what stands.'
 };
 function fieldError(control, error, message) {
   if (!control || !error) return;
@@ -109,6 +113,7 @@ document.addEventListener('submit', async event => {
     if (form.elements.namedItem('summary_sha256')) body.summary_sha256 = form.elements.namedItem('summary_sha256').value;
     const reason = form.elements.namedItem('reason');
     if (reason && reason.value.trim()) body.reason = reason.value;
+    if (event.submitter && event.submitter.name === 'yes') body.yes = event.submitter.value;
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
       const rules = Array.from(form.querySelectorAll('[data-policy-class]')).map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? {approver:['role:owner'], wait:'P30D'} : {})}));

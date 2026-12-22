@@ -160,7 +160,8 @@ summary: args => ({ target: { id: args.chat, name: args.customer }, text: args.b
   app's own origin. Other schemes are not linked.
 - Waiting requests with the same tool and agent are offered on one page. Each
   tick is a separate approval with its own revision and summary hash.
-- One approval releases one request. Nothing stands afterwards.
+- One approval releases one request. Nothing stands afterwards, except a lasting
+  yes to a kind of [customer send](#ask-before-the-first-customer-send).
 
 To take this into an existing copy, refresh the whole `agent-door` module and
 then add `text` in the tools that send words. There is no migration. A request
@@ -168,6 +169,61 @@ that was already waiting when its tool's summary changed answers
 `approval_evidence_changed` and the agent has to ask again, so decide waiting
 requests first. To undo, restore the previous files. A decline reason stays in
 the saved request and older doors ignore it.
+
+## Ask before the first customer send
+
+A tool can declare that some of its calls write to a company's customers in a
+new way. The first call of each kind then waits for the owner, also where
+company policy lets it run. The owner chooses a lasting yes, or a yes to this
+one only. A tool that declares nothing behaves as before.
+
+```ts
+standing: {
+  words: {
+    'outreach.email.first': 'Agents may send a first email to somebody who never wrote to us.',
+    'outreach.email.reply': 'Agents may answer somebody who wrote to us first.',
+  },
+  async kind({ thread, campaign }) {
+    if (await campaignApproved(campaign)) return null
+    return await customerWroteFirst(thread) ? 'outreach.email.reply' : 'outreach.email.first'
+  },
+},
+```
+
+- `words` holds one sentence per kind. The owner reads it beside the button,
+  and it says all that a lasting yes allows. Name a kind once in the app.
+- `kind` names the kind of this call from the tool's own records. Never take the
+  answer from an argument the agent sets. Give an answer to somebody who wrote
+  first its own kind, or return `null` to let policy alone decide it. Return
+  `null` for a step in something the owner already approved, and for a call that
+  sends nothing. A name missing from `words` fails the call.
+- Classify the send as `external`. Policy still decides first: a cap, a
+  counterparty or direction limit, review, approval, block or company policy
+  hold keeps deciding, and the door does not add its own question.
+- Add `once: true` when a yes to these kinds must never last.
+- Put `ctx.standing` in the write that sends, when it is set:
+  `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that
+  lands first then stops that write. The door checks once itself, as the call starts.
+
+The owner sees what stands on `/agents` and takes it back there. The row counts
+for one Business and installation, while the person who gave it is the owner.
+Agents read `_meta["com.runeditrun/standing"]` in `tools/list` before they call:
+`needed`, `standing`, `each_time` or `policy` per kind. Afterwards the receipt's
+`yes` is `once` or `standing`.
+
+To take this into an existing copy, refresh the whole `agent-door` module and
+apply [`schema/standing-approvals.sql`](schema/standing-approvals.sql) (reference
+migration `0053_agent_standing_approvals.sql`) in a new numbered migration
+**before** the new files run. It only adds one table, one index and one trigger,
+and can run again. A copy that already has this table keeps its rows. Add
+`agent_door_standing_approvals` to the erasure map as in
+`default-seed/src/agent-door/erasure.ts`: erasing the owner deletes their rows.
+Archives carry the rows, so restoring an older one brings back the yeses it
+held. Look at `/agents` after a restore. Then declare `standing`.
+
+To undo, remove `standing` from the tools: policy alone decides again and saved
+rows have no effect. Decide waiting first sends before you restore older files,
+because those answer `approval_evidence_changed`. Leave the table in place.
 
 ## Read approval and activity outcomes
 
@@ -788,7 +844,9 @@ The tagged schemas in `rer-v0.2.93` and `rer-v0.2.94` are identical.
 `rer-v0.2.95` adds erasure/replay custody (reference migrations `0038` and
 `0039`). `rer-v0.2.96` adds the relay (`0040`). The current source additionally
 needs policy-reference suppression (`0041`), relay privacy (`0043`), installer
-grants (`0048`), access revocations (`0049`), review versions (`0051`) and [saved approvals](#saved-business-approvals) (`0052`).
+grants (`0048`), access revocations (`0049`), review versions (`0051`), [saved approvals](#saved-business-approvals) (`0052`)
+and [lasting yeses](#ask-before-the-first-customer-send) (`0053`), which every row
+below applies last.
 
 | Starting Base release | Additive SQL needed for current source |
 | --- | --- |

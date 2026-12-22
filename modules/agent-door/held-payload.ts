@@ -80,7 +80,7 @@ export function heldCallErasure(db: D1Database, values: readonly string[], now =
       OR decision_id IN (SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE state<>'executing' AND ${carried})`)
       .bind(people, refusal, now + REPLAY_WINDOW_MS),
     db.prepare(`UPDATE agent_door_approvals SET state=CASE state WHEN 'pending' THEN 'refused' ELSE state END,version=version+1,
-      saved=json_set(json_remove(saved,'$.args','$.digest','$.declined.reason'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256',''),
+      saved=json_set(json_remove(saved,'$.args','$.digest','$.declined.reason','$.standing.fingerprint'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256',''),
       result=CASE WHEN json_extract(result,'$.execution_id') IS NULL THEN ?2 ELSE json_set(?2,'$.execution_id',json_extract(result,'$.execution_id')) END
       WHERE state<>'executing' AND ${carried}`).bind(people, refusal),
   ]

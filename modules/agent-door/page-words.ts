@@ -20,6 +20,7 @@ const reasons: Record<string, string> = {
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
   execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
+  standing_approval_withdrawn: 'the lasting yes was taken back first',
 }
 export const classHelp = (cls: ClassId) => cls === 'money'
   ? 'Includes payments and any other actions this app classifies as money.'
@@ -159,6 +160,22 @@ export const approvalScope = {
   before: 'Approve covers only this request. The agent gets no lasting permission: the policy decides every later request again.',
   beforeTicked: 'Approve covers this request and any you tick below. The agent gets no lasting permission: the policy decides every later request again.',
   after: 'Nothing. This approval covered one request and is used up, so there is nothing to take back. The policy decides every later request again.',
+}
+/** The two answers to a first send, what each covers and how it ends. */
+export const standingScope = {
+  standing: 'Covers this one and later ones of this kind, from any of your agents, without asking. It ends when you take it back on Agents.',
+  once: 'Covers only this one. Nothing stands afterwards, and the next one of this kind asks you again.',
+  ticked: 'The ones you tick below are approved for themselves.',
+  policy: 'Company policy decides each later one, so a yes here covers only this one.',
+  each: 'Every one of this kind asks you, so a yes covers only this one.',
+  afterOnce: 'Nothing. Your yes covered this one only and is used up. The next one of this kind asks again.',
+  afterStanding: 'Later ones of this kind go out without asking.',
+  afterTakenBack: 'Nothing. The lasting yes was taken back. The next one of this kind asks again.',
+}
+export const standingOver: Record<string, string> = {
+  policy_blocked: 'Company policy now blocks this action, so it cannot be approved. You can decline it.',
+  policy_unset: 'Company policy has no answer for this action yet, so it cannot be approved now.',
+  approval_evidence_changed: 'Company policy now asks somebody else for this, so your yes cannot carry it out. You can decline it.',
 }
 
 const RECORD_ID = /\s*\([0-9a-f]{8}-[0-9a-f-]*(?:…|\.\.\.)?\)/gi

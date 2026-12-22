@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { runtime } from './runtime.mjs'
+
+const FIRST = 'synthetic.letters.first', REPLY = 'synthetic.letters.reply'
+const ruled = (rule: object) => ({ ...autonomousPolicy(), rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'letters', class: 'external', ...rule }] })
+const asks = ruled({ do: 'approval', approver: ['role:owner'], wait: 'PT1H' })
+
+/** The first letter of a kind waits for the owner. A lasting yes lets later ones go until it is taken back, a yes to one
+ * leaves nothing standing, and a stricter policy or a Stop keeps deciding. */
+export async function checkStandingYes(paired: boolean) {
+ const r = await runtime({ pages: true, paired })
+ try {
+  const policy = async (document: object, options = {}) => {
+   if (paired) return assert.equal((await r.adopt(document, options)).status, 200)
+   const saved = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, Origin: r.c.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ document, revision: (await r.person('/agents/api/policy')).body.policy?.revision ?? 0 }) })
+   assert.equal(saved.status, 200, await saved.clone().text())
+  }
+  const token = paired ? undefined : r.localToken
+  await policy(autonomousPolicy())
+  const letter = async (id: string, to = 'Ada Example', body = 'Hello from us.') => (await r.tool('letters.send', { id, to, body, idempotency_key: id }, { token })).result
+  const held = async (...input: Parameters<typeof letter>) => {
+   const result = await letter(...input), id = result._meta['com.runeditrun/approval']?.id
+   assert.ok(id, JSON.stringify(result))
+   return id as string
+  }
+  const page = async (path: string) => (await r.fetch(path, { headers: { cookie: r.c.person.cookie } })).text()
+  const view = async (id: string) => (await r.person('/agents/api/approvals/' + id)).body.approval
+  const decide = async (id: string, action: string, extra = {}) => {
+   const { revision, summary_sha256 } = await view(id)
+   return r.person(`/agents/api/approvals/${id}/${action}`, { revision, summary_sha256, ...extra })
+  }
+  const sent = async () => (await r.db.prepare('SELECT id FROM test_sent ORDER BY rowid').all<{ id: string }>()).results.map(row => row.id)
+  const kinds = async () => Object.fromEntries((await r.mcp('tools/list', {}, { token })).result.tools.find((tool: { name: string }) => tool.name === 'synthetic.letters.send')
+   ._meta['com.runeditrun/standing'].map((kind: { surface: string; yes: string }) => [kind.surface, kind.yes]))
+  const standing = async () => (await r.person('/agents/api/standing')).body.standing
+
+  // The open policy lets it run, and the door still asks once. The agent knew before it called. A no sends nothing.
+  assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
+  const refused = await held('no')
+  assert.equal((await decide(refused, 'reject')).body.approval.state, 'rejected')
+  assert.deepEqual(await sent(), [])
+
+  // Today's form, which names no yes, covers one letter. So does a yes to this one only. The next one asks again.
+  const today = await held('today'), asked = await page('/agents/approvals/' + today)
+  assert.ok(asked.indexOf('value="standing"') > 0 && asked.indexOf('value="standing"') < asked.indexOf('value="once"'), 'the lasting yes comes first')
+  assert.match(asked, /Agents may send a first letter to somebody who never wrote to us\./)
+  assert.equal((await decide(today, 'approve')).body.approval.state, 'executed')
+  const only = await held('only')
+  assert.equal((await decide(only, 'approve', { yes: 'always' })).status, 400)
+  assert.equal((await decide(only, 'approve', { yes: 'once' })).body.approval.state, 'executed')
+  assert.match(await page('/agents/approvals/' + only), /Your yes covered this one only/)
+  const receipt = (await letter('only'))._meta['com.runeditrun/receipt']
+  assert.ok(receipt.yes === 'once' && !receipt.standing_approval)
+  assert.deepEqual(await standing(), [])
+
+  // A lasting yes pressed twice sends once. The one already waiting is offered and not released.
+  const waiting = await held('waiting', 'Bo Example'), lasting = await held('lasting')
+  assert.ok((await page('/agents/approvals/' + lasting)).split('data-also-waiting')[1]!.includes(waiting))
+  const presses = await Promise.all([decide(lasting, 'approve', { yes: 'standing' }), decide(lasting, 'approve', { yes: 'standing' })])
+  assert.ok(presses.some(press => press.status === 200), JSON.stringify(presses))
+  assert.deepEqual(await sent(), ['today', 'only', 'lasting'])
+  const [row, ...more] = await standing()
+  assert.ok(row.in_force && row.surface === FIRST && row.granted_by_approval === lasting && !more.length)
+  assert.equal((await view(waiting)).state, 'pending')
+  const after = await page('/agents/approvals/' + lasting), agents = await page('/agents')
+  assert.ok(after.includes(`href="/agents/standing/${row.id}"`) && agents.includes(`data-standing-id="${row.id}"`))
+  assert.match(await page('/agents/standing/' + row.id), /data-standing-state="in-force"/)
+
+  // Later ones go unasked, and only of that kind. A step in something already agreed is no first approach.
+  assert.deepEqual(await kinds(), { [FIRST]: 'standing', [REPLY]: 'needed' })
+  const unasked = await letter('unasked', 'Cy Example')
+  assert.ok(!unasked.isError && unasked._meta['com.runeditrun/receipt'].yes === 'standing' && unasked._meta['com.runeditrun/receipt'].standing_approval === row.id)
+  await r.db.batch([['Di Example', 'wrote-first'], ['Ed Example', 'agreed']].map(([id, value]) => r.db.prepare('INSERT INTO test_records(id,value,version) VALUES(?,?,1)').bind(id, value)))
+  const reply = await held('reply', 'Di Example')
+  assert.equal((await view(reply)).standing.surface, REPLY)
+  assert.ok(!(await letter('agreed', 'Ed Example')).isError)
+
+  // Taken back, the next one waits again. Repeating the take-back changes nothing.
+  for (let i = 0; i < 2; i++) assert.equal((await r.person(`/agents/api/standing/${row.id}/take-back`, {})).body.standing.in_force, false)
+  const again = await held('again')
+  assert.match(await page('/agents/standing/' + row.id), /data-standing-state="taken-back"/)
+  assert.deepEqual(await sent(), ['today', 'only', 'lasting', 'unasked', 'agreed'])
+
+  // Under a policy that asks each time, a lasting yes read on the old page does nothing and is not used up.
+  await policy(asks)
+  const changed = await decide(again, 'approve', { yes: 'standing' })
+  assert.ok(changed.status === 409 && changed.body.code ==='approval_effect_changed', JSON.stringify(changed))
+  assert.equal((await view(again)).state, 'pending')
+  assert.doesNotMatch(await page('/agents/approvals/' + again), /value="standing"/)
+  assert.equal((await decide(again, 'approve', { yes: 'once' })).body.approval.state, 'executed', 'waiting requests live through a policy that still allows them')
+  const each = await held('each')
+  assert.equal((await view(each)).standing, undefined)
+  assert.equal((await decide(each, 'approve', { yes: 'standing' })).status, 409)
+  assert.equal((await decide(each, 'approve')).body.approval.state, 'executed')
+  assert.deepEqual(await standing().then((rows: Array<{ revoked_at: string | null }>) => rows.filter(item => !item.revoked_at)), [])
+
+  // A daily cap decides alone: under it nothing is asked, and above it nothing goes out.
+  const capped = ruled({ seed: 'synthetic', do: 'autonomous', max_per_day: (await sent()).length + 1 })
+  await policy({ ...capped, rules: [...capped.rules, { id: 'over', class: 'external', do: 'blocked' }] })
+  assert.deepEqual(await kinds(), { [FIRST]: 'policy', [REPLY]: 'policy' })
+  assert.ok(!(await letter('capped')).isError)
+  assert.equal((await letter('over'))._meta['com.runeditrun/error'].code, 'policy_blocked')
+
+  // Stop wins over a lasting yes that stands and over one being given.
+  await policy(autonomousPolicy())
+  const stopping = await held('stopping')
+  assert.equal((await decide(await held('stands'), 'approve', { yes: 'standing' })).body.approval.state, 'executed')
+  const before = await sent()
+  assert.equal((await r.person('/agents/api/pause', { paused: true })).status, 200)
+  assert.equal((await letter('stopped'))._meta['com.runeditrun/error'].code, 'agents_paused')
+  assert.equal((await decide(stopping, 'approve', { yes: 'standing' })).body.approval.state, 'refused')
+  assert.deepEqual(await sent(), before)
+  assert.ok((await standing()).every((item: { in_force: boolean }) => !item.in_force))
+ } finally { await r.close() }
+}

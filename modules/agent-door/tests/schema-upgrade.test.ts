@@ -29,6 +29,7 @@ const installerSql = await read('../../../default-seed/migrations/core/0048_agen
 const revocationSql = await read('../../../default-seed/migrations/core/0049_agent_access_revocations.sql')
 const reviewSql = await read('../../../default-seed/migrations/core/0051_agent_review_version.sql')
 const authoritySql = await read('../schema/saved-authority.sql')
+const standingSql = await read('../../../default-seed/migrations/core/0053_agent_standing_approvals.sql')
 const apply = async (db: D1Database, sql: string) => {
  if (sql.trim()) for (const statement of split(sql)) await db.prepare(statement).run()
 }
@@ -112,6 +113,7 @@ for (const [start, schema, delta] of [
  assert.deepEqual(await db.prepare('SELECT rowid,* FROM agent_door_reviews').first(), { ...prior, version: 0 })
  assert.deepEqual(await reviewedSnapshot(db, 'prior', 'synthetic-decision'), { id: 'prior', decision_id: 'synthetic-decision', version: 0, marked_by: 'owner' })
  await apply(db, authoritySql)
+ for (let i = 0; i < 2; i++) await apply(db, standingSql)
  const after = await inventory(db)
  assert.deepEqual(after, await inventory(fresh), 'tables, PRAGMA columns, indexes and trigger definitions must all match')
  assert.equal(await db.prepare('SELECT name FROM agent_door_agents').first('name'), 'Synthetic Agent')

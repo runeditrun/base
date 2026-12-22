@@ -2,6 +2,7 @@ import { capabilitySet, offers } from './capabilities.mjs'
 import { json } from './errors.ts'
 import { said, type Said } from './explain.ts'
 import { noticedResult } from './arguments.ts'
+import { isYes } from './standing.ts'
 import type { CallResult, Runtime, ToolDefinition } from './types.ts'
 
 export const versions = ['2026-07-28', '2025-11-25', '2025-06-18']
@@ -39,6 +40,11 @@ export function agentDecision({ outcome, decision }: CallResult) {
 /** A wait for a person, on the protocol versions that have no result type for one. It stays `isError`: clients check a
  * successful result against the tool's output schema and refuse this answer for having no structured content. */
 const held = (result: CallResult) => result.outcome === 'pending' ? { status: 'pending', approval: result.approval } : {}
+/** Which yes the owner gave, for clients that do not show an agent the receipt. */
+const yesText = {
+  once: 'The owner said yes to this one only. The next one of this kind waits for the owner again.',
+  standing: 'This ran on the owner\'s lasting yes. Later ones of this kind go out without asking until the owner takes it back.',
+}
 export function toolResult(result: CallResult, answer: Said | null, version: string, clientCapabilities: unknown, tool?: ToolDefinition) {
   const meta: Record<string, unknown> = { 'com.runeditrun/decision': agentDecision(result) }
   if (result.review) meta['com.runeditrun/review'] = result.review
@@ -57,6 +63,7 @@ export function toolResult(result: CallResult, answer: Said | null, version: str
   const { value, text } = noticedResult(result, tool)
   return { resultType: 'complete', ...(result.outcome === 'pending' ? { requestState: result.requestState } : {}), content: [{ type: 'text', text: JSON.stringify(code ? { ...answer, ...result.fields, ...held(result), ...(notice ? { notice } : {}) } : value ?? null) },
     ...(!code && text ? [{ type: 'text', text }] : []),
+    ...(!code && isYes(result.receipt?.yes) ? [{ type: 'text', text: yesText[result.receipt.yes] }] : []),
     ...(!code ? (result.resources ?? []).map(resource => ({ type: 'resource_link', ...resource })) : [])],
     ...(!code ? { structuredContent: value } : {}), isError: !!code, _meta: meta }
 }
