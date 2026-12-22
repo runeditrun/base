@@ -13,7 +13,7 @@ import { harnessPath, installHarness } from './harness.mjs';
 import { checkPython, signedInAgent } from './runtime.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
-const revision = '4d87ae8b94aeb5dd39878e4e16d5193b42ab7fff';
+const revision = '24b56aa5924d8f35f5feeaa17c852f2b9b4efd99';
 
 export async function installDesktop(state, self) {
  const kind = self.device?.agent_kind?.value;
