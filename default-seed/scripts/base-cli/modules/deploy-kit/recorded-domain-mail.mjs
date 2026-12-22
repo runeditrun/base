@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
 import { cloudflare } from './provider.mjs';
 import { activeWorker } from './worker.mjs';
+import { unidentifiedFirst } from './first-owner-claim.mjs';
 import { matchesPendingUpload, ownerStateTarget, readOwnerState } from './owner.mjs';
 
 // Reconstruct the last explicit domain answer for a credentials-only retry.
@@ -16,7 +17,7 @@ export async function recordedDomainMail(root, environment, state, declaration, 
  const target = await ownerStateTarget({ accountId: missingCredentials ? env.CLOUDFLARE_ACCOUNT_ID?.trim() : env.CLOUDFLARE_ACCOUNT_ID }, { project: declaration.project, environment, statePath, offline:offline || missingCredentials });
  const { receipt, mailOff, pendingUpload, owned } = await readOwnerState(statePath, target);
  // The first settings read can fail here, before the upload controller runs.
- if (pendingUpload || owned.publicWorker?.pending) onPendingUpload?.({worker:!!pendingUpload, publicWorker:!!owned.publicWorker?.pending});
+ if (pendingUpload || owned.publicWorker?.pending) onPendingUpload?.({worker:!!pendingUpload, publicWorker:!!owned.publicWorker?.pending, unidentified:unidentifiedFirst({pendingUpload})});
  if (missingCredentials) return {declaration};
  if (mailOff && (!pendingUpload || pendingUpload.domainMail === null) && !mailSetting(declaration, env, 'MAIL_PROVIDER')) {
   const provider = declaration.secrets?.find(item => item.binding === 'MAIL_PROVIDER')?.environment ?? 'MAIL_PROVIDER';

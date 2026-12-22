@@ -70,7 +70,7 @@ export async function checkLegacyDoor(t, declaration = {...switchable, vars:{[do
  const file = join(f.root, '.rer/deploy/production.json');
  const record = async () => JSON.parse(await readFile(file));
  const {state} = f.provider;
- f.provider.fail('PUT', /^\/workers\/scripts\/fixture-production$/, {afterApply:true});
+ f.provider.fail('PUT', /^\/workers\/scripts\/fixture-production$/, {afterApply:true, unreadable:true});
  process.env[door] = 'off';
  assert.notEqual(await f.run(), 0);
  const pending = await record();

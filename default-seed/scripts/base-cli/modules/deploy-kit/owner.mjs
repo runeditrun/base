@@ -4,14 +4,14 @@ import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
 import { domainMailConfig, confirmedPendingMail, uncertainMail } from './pending-domain-mail.mjs';
-import { firstClaimIntent, heldFirstClaim, renewedFirstClaim } from './first-owner-claim.mjs';
+import { firstClaimIntent, heldFirstClaim, renewedFirstClaim, unidentifiedFirst } from './first-owner-claim.mjs';
 import { checkOwnerRecipient } from './owner-recipient.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, mailSetting } from './domain-mail-input.mjs';
 import { pause } from './cancellation.mjs';
 import { validateOwnerFields, validateOwnerVariables } from './owner-schema.mjs';
 import { shared } from '../../cli/shared.mjs';
 import { readinessWindow } from './readiness-window.mjs';
-import { uploadedWorker, uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
+import { landedUpload, uploadedWorker, uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assert, hash, hexId, identifier, resourceName, uuid, validatePlan } from './validation.mjs';
@@ -514,6 +514,10 @@ export function matchesPendingUpload(pending, live) {
     && (!pending.firstClaim || pending.firstClaim.uploadVersionId === live.versionId)
     && (pending.provider ? sameDeployment(live, pending.provider) : !sameDeployment(live, pending.previous)));
 }
+// How long one run reads the live Worker for an upload whose answer did not settle it.
+const LOST_UPLOAD_MS = 30000;
+// A gateway error, a timeout, or a lost or unreadable answer: Cloudflare may still have applied the upload.
+const unsettledUpload = error => error?.status >= 500 || ['provider-transport-failed','malformed-response'].includes(error?.message);
 export const deploymentIdentity = live => ({versionId:live.versionId,deploymentId:live.deploymentId,etag:live.etag});
 /** Record an upload's intent just before it is sent: its fingerprint, and the live identity this
  * record verified as its own right before it (if any), so a retry still recognizes that Worker
@@ -670,7 +674,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   readiness = {...readiness,window};
   const upload = `/workers/scripts/${plan.worker}?bindings_inherit=strict`;
-  let sentUpload = false, uploadAccepted = false;
+  let sentUpload = false, uploadAccepted = false, readBack = false;
   let scheduleUpdate;
   const observed = {...api, async request(path, options) {
     // Even an unchanged Worker can need a schedule repair. Only a refusal
@@ -706,14 +710,24 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       catch (error) { throw recordDeployFailure(error,{step:'save Worker upload intent'}); }
       sentUpload = true;
     }
-    const result = await api.request(path, options);
+    const result = !sending ? await api.request(path, options) : await api.request(path, options).catch(async error => {
+      // The PUT is never sent again. A first restricted upload is known only by the version its own answer names.
+      if (!unsettledUpload(error) || unidentifiedFirst(state)) throw error;
+      onProgress?.('Cloudflare did not confirm the upload; reading the live Worker');
+      const live = await landedUpload({api, worker:plan.worker, previous:priorWorker, matches:live => matchesPendingUpload(state.pendingUpload, live), window:window.begin(LOST_UPLOAD_MS)});
+      if (!live) throw error;
+      readBack = true;
+      onProgress?.('The upload is live; finishing its deployment');
+      return {deployment_id:live.versionId};
+    });
     if (sending) {
       uploadAccepted = true;
       // A successful upload creates a Worker only when ownership preflight found
       // it absent. Record it before readback, which can fail after creation.
       if (!exists) api.recordCreated?.(`Worker:${plan.worker}`);
       const versionId = uploadVersionId(result);
-      if (inheritedFrom && versionId) {
+      // A version found by reading back is not the upload's own acknowledgement: it proves no inherited secrets.
+      if (inheritedFrom && versionId && !readBack) {
         state.pendingUpload.settingsInheritance = {from:inheritedFrom, to:versionId};
         await save();
       }
@@ -767,6 +781,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       if (error instanceof Error && state.pendingUpload &&
           (uploadAccepted || authenticatedUpload || sentUpload && !definiteProviderRefusal(error))) {
         error.unverifiedUpload = true;
+        if (unidentifiedFirst(state)) error.unidentifiedFirstUpload = true;
       }
       throw error;
     });

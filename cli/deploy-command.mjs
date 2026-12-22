@@ -11,6 +11,7 @@ import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-control
 import { ownerDeploy, unverifiedHookFailure } from './deploy.mjs';
 import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { usesOwnerKit } from './deploy-outcome.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { checkHostedSetup, hostedSetupFailure } from './deploy-setup.mjs';
@@ -180,7 +181,7 @@ async function deployScoped(context) {
   if (!options.dryRun) {
    try { return await runHook(context); }
    catch (error) {
-    const message = unverifiedHookFailure(error, store.redact);
+    const message = unverifiedHookFailure(error, store.redact, deployAgain(options));
     if (!message) throw error;
     const { commandFailure } = await shared('failures.mjs');
     throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
@@ -311,7 +312,9 @@ async function deployScoped(context) {
   const { commandFailure } = await shared('failures.mjs');
   if (!options.dryRun) {
    const redact = value => store.redact(redaction.redact(value));
-   const message = verifying ? hookVerificationFailure(error, step, redact) : unverifiedHookFailure(error, redact);
+   // Only a hook that deploys through the owner kit finishes from its record when it runs again.
+   const finish = usesOwnerKit(adapter) ? again : undefined;
+   const message = verifying ? hookVerificationFailure(error, step, redact, finish) : unverifiedHookFailure(error, redact, finish);
    if (message) throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
   }
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));

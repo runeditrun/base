@@ -14,7 +14,7 @@ export function readinessWindow({ totalMs = 90000, clock = () => performance.now
   get active() { return start !== undefined; },
   start() { start ??= clock(); },
   // A separate bound on the same clock, started now: the uploaded version's readback, which comes before activation.
-  begin() { const next = readinessWindow({totalMs,clock,sleep,signal,timeout}); next.start(); return next; },
+  begin(limitMs = totalMs) { const next = readinessWindow({totalMs:Math.min(limitMs,totalMs),clock,sleep,signal,timeout}); next.start(); return next; },
   remaining() { return start === undefined ? totalMs : Math.max(0, totalMs - (clock() - start)); },
   async pause() { const left = this.remaining(); if (left > 0) await this.sleep(Math.min(2000, left)); },
  };

@@ -22,7 +22,7 @@ import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { removeInstallation } from './installation-remove.mjs';
 import { checkPublicWorkerSecretChange, publicWorkerName } from './public-worker.mjs';
-import { firstClaimMailbox, strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
+import { firstClaimMailbox, strandedFirstClaim, unidentifiedFirst, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
 import { claimedOwnerEmail, ownerSignin } from './owner-signin.mjs';
 import { memberSignin, closeSmokeAccount } from './member-signin.mjs';
@@ -341,6 +341,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     if (window.active) error.readiness ??= {...window.conditions};
     else {
       if (state.pendingUpload) error.unverifiedUpload = true;
+      if (unidentifiedFirst(state)) error.unidentifiedFirstUpload = true;
       if (state.owned.publicWorker?.pending) error.unverifiedPublicWorker = true;
     }
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);

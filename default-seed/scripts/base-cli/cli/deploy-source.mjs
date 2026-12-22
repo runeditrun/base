@@ -1,4 +1,4 @@
-import { reconcileDeployment } from './deploy-outcome.mjs';
+import { finishUpload, finishPublicWorker } from './deploy-outcome.mjs';
 import { rerInvocation } from './shared.mjs';
 import { execFileSync } from 'node:child_process';
 import { refuse } from './errors.mjs';
@@ -28,7 +28,7 @@ const commitHint = 'commit them (git commit -am "Describe the change") or discar
 // Say so before any build or upload, naming the tracked files that differ.
 export function committedSource(root, options, pending) {
  const stopped = (reason, guidance) => refuse(pending
-  ? `${reason}\nThe recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification.\n${reconcileDeployment}`
+  ? `${reason}\nThe recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification.\n${(pending.publicWorker ? finishPublicWorker : finishUpload)(deployAgain(options))}`
   : `${reason}${guidance}`);
  const again = deployAgain(options);
  const paths = trackedChanges(root);
@@ -40,6 +40,7 @@ export function committedSource(root, options, pending) {
  const shown = paths.slice(0, 20).map(path => `  ${path}`);
  if (paths.length > shown.length) shown.push(`  and ${paths.length - shown.length} more`);
  const reason = `Deploy stopped before building: these tracked files have changes that are not committed:\n${shown.join('\n')}`;
+ if (pending) throw stopped(`${reason}\nSet them aside first (git stash) and put them back once this deploy has finished.`);
  throw stopped(reason, `\nrer deploy publishes the last commit. To include them, ${commitHint}, then run ${again} again. Nothing was uploaded.`);
 }
 

@@ -24,7 +24,7 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   assert.equal(f.provider.state.writes.length,before);
   assert.equal((await f.read()).installerKey,undefined);
 
-  f.provider.fail('PUT',/^\/workers\/scripts\/fixture-production$/,{afterApply:true,status:503});
+  f.provider.fail('PUT',/^\/workers\/scripts\/fixture-production$/,{afterApply:true,status:503,unreadable:true});
   assert.notEqual(await f.run(),0);
   const file = await f.keyFile();
   const proveKey = async () => {

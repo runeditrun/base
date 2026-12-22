@@ -68,6 +68,9 @@ export const unfinishedFirstClaim = () => Object.assign(refuse('The first owner 
 export const heldFirstClaim = state => state.ownerClaim ? undefined
  : state.pendingUpload?.firstClaim ?? state.pendingUpload?.heldFirstClaim ?? state.receipt?.firstClaim;
 
+/** The first upload's own answer was lost before it named a version: nothing read later can prove which one it made. */
+export const unidentifiedFirst = state => Boolean(state.pendingUpload?.firstClaim && !state.pendingUpload.firstClaim.uploadVersionId);
+
 /** The proof was left on an earlier version than the one the record now holds. */
 export const strandedFirstClaim = state => Boolean(!state.ownerClaim && !state.pendingUpload && state.receipt?.firstClaim
  && !sameDeployment(state.receipt.firstClaim.provider, state.receipt.provider));

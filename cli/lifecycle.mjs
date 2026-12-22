@@ -1,4 +1,5 @@
 import { interruptedCommand } from './deploy-outcome.mjs';
+import { deployAgain } from './deploy-inputs.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { ensureChromium } from './browser-runtime.mjs';
 import { dependencyInputs } from './dependency-input.mjs';
@@ -272,7 +273,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
   for (const [name, handler] of handlers) process.removeListener(name, handler);
   if (termination) {
    const stopped = unclosed.length ? `Stopped by ${termination}. Local cleanup could not confirm that all owned children stopped.` : `Stopped by ${termination} after owned children were stopped.`;
-   throw new RerError('cancelled', interruptedDeploy ? stopped + '\n' + interruptedDeploy : interruptedCommand(options, stopped), termination === 'SIGINT' ? 130 : 143);
+   throw new RerError('cancelled', interruptedDeploy ? stopped + '\n' + interruptedDeploy : interruptedCommand(options, stopped, deployAgain(options), project.adapter), termination === 'SIGINT' ? 130 : 143);
   }
  }
 }

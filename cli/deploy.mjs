@@ -1,4 +1,4 @@
-import { reconcileDeployment } from './deploy-outcome.mjs';
+import { confirmMail, finishChecks, finishPublicWorker, finishUpload, foreignVersion, keepRecord, ownHook, unidentifiedFirstUpload } from './deploy-outcome.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
@@ -80,11 +80,11 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     offline:options.dryRun, signal, onPendingUpload: value => { if (!options.dryRun) pending = value; }
    }).catch(error => {
     if (!pending) throw error;
-    throw refuse(pendingFailure(pending, error));
+    throw refuse(pendingFailure(pending, error, again));
    });
    if (pending) {
     const absent = cloudflareCredentials.filter(name => !production.env[name]?.trim());
-    if (absent.length) throw missing(`Missing Cloudflare credentials: ${absent.join(' and ')}. The recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification.\n${reconcileDeployment}`);
+    if (absent.length) throw missing(`Missing Cloudflare credentials: ${absent.join(' and ')}. The recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is pending verification. Set them first.\n${finishPending(pending, again)}`);
    }
    sourceDeclaration = recorded.declaration;
    Object.assign(production.env, recorded.retainedOff);
@@ -113,7 +113,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     try { return live ??= (await (await import('../modules/deploy-kit/owner-cli.mjs')).main(['address', '--declaration', declarationPath, '--environment', environment, ...(state ? ['--state', state] : [])], production.env, { cwd: root, localOnlyKeys, signal, checkMail: true })).liveSecrets; }
     catch (error) {
      signal?.throwIfAborted();
-     if (pending) throw refuse(pendingFailure(pending, error));
+     if (pending) throw refuse(pendingFailure(pending, error, again));
      if (error instanceof RerError) throw error;
      const scope = workersScopeMessage(error);
      if (scope) throw refuse(scope);
@@ -232,7 +232,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     }
     return { bindings, present: Boolean(options.setSecret), deployed: false };
    }
-   store.report(`Deploying the ${environment} environment to your Cloudflare account. A deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log${store.logPath ? ` (${relative(root, store.logPath)})` : ''}. If interrupted, preserve the deployment record. Use read-only checks to confirm the live Worker, settings and schedule set before making any changes.`);
+   store.report(`Deploying the ${environment} environment to your Cloudflare account. A deploy with many migrations or a long build can run longer than a tool's time limit: run it in the background and read its log${store.logPath ? ` (${relative(root, store.logPath)})` : ''}. If it is interrupted, keep the deployment record and repeat this command from the same commit: rer reads the live Worker first, then finishes the deploy or says why it cannot.`);
    await keepInstallationKey({ root, environment, declaration, env, generated });
    deployed = await owner('deploy', [], env, { ownerEmailField: localSettingKeys({setupManifest, adapter}).email, ownerTokenField:lifecycle.hooks?.owner?.tokenKey ?? claim?.tokenField, ssoIssuer, automaticMail: Boolean(sender), notice: line => store.report(line), onCreated: resource => created.push(redaction.redact(resource)) });
    step = 'save generated secrets';
@@ -289,11 +289,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // Keep the refusal without recommending another deploy or removal.
    if (step === 'deploy' && error instanceof RerError && error.firstClaim === 'unfinished') {
     const status = pending ? ` The recorded ${pending.publicWorker ? 'public Worker' : 'Worker'} upload is still pending verification.` : '';
-    throw refuse(`The first owner claim is not finished. Changing mail settings cannot establish ownership.${status}\n${reconcileDeployment}`);
+    throw refuse(`The first owner claim is not finished. Changing mail settings cannot establish ownership.${status}\n${keepRecord}\nPut back the mail settings of the first deploy, then run the same deploy again from the same commit: ${again}\nIt uploads nothing while that first version is live and finishes the claim.`);
    }
    if (error instanceof RerError && !saving && !(pending && step === 'deploy')) throw error;
    if (step === 'deploy' && pending && !error.receipt && error instanceof Error) {
     if (pending.worker) error.unverifiedUpload = true;
+    if (pending.unidentified) error.unidentifiedFirstUpload = true;
     if (pending.publicWorker) error.unverifiedPublicWorker = true;
    }
    const { commandFailure } = await shared('failures.mjs');
@@ -341,19 +342,21 @@ function secretChangeInputs(declaration, options, env, again) {
 }
 
 // The address lookup runs before the build and can fail before the kit takes its lock.
-function pendingFailure(pending, error) {
- const reason = workersScopeMessage(error) ?? (/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : 'settings unavailable');
- return `Could not verify the pending ${pending.publicWorker ? 'public Worker' : 'Worker'} upload (${reason}).\n${reconcileDeployment}`;
+function pendingFailure(pending, error, again) {
+ const reason = workersScopeMessage(error) ?? (/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : error.uncertainMail ? 'its email grant could not be confirmed' : 'settings unavailable');
+ return `Could not verify the pending ${pending.publicWorker ? 'public Worker' : 'Worker'} upload (${reason}).\n${finishPending(pending, again, error)}`;
 }
+
+const finishPending = (pending, again, error) => (pending.unidentified ? unidentifiedFirstUpload : error?.uncertainMail ? confirmMail : pending.publicWorker ? finishPublicWorker : finishUpload)(again);
 
 // A custom hook can propagate a kit error without returning its deployment.
 // Use the same redacted observations before any hook-specific recovery advice.
-export function unverifiedHookFailure(error, redact) {
+export function unverifiedHookFailure(error, redact, again) {
  if (!(error instanceof Error)) return;
- if (error.secretChange) return mutationReadinessFailure(error, redact);
+ if (error.secretChange) return mutationReadinessFailure(error, redact, again);
  const diagnostic = deployDiagnostic(error, redact);
  if (!unverifiedKitFailure(error, diagnostic, 'deploy')) return;
- return failureText({error, step:'deploy', created:diagnostic?.created ?? [], redact, diagnostic});
+ return failureText({error, step:'deploy', created:diagnostic?.created ?? [], again, redact, diagnostic});
 }
 
 function unverifiedKitFailure(error, diagnostic, step) {
@@ -391,7 +394,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  if (!unverified) {
   const setup = hostedSetupFailure(error, { origin: deployed?.origin, again });
   if (setup) return redact(setup);
-  const readiness = mutationReadinessFailure(error, redact);
+  const readiness = mutationReadinessFailure(error, redact, again);
   if (readiness) return readiness;
   const limitsMessage = workerLimitsMessage(code);
   if (limitsMessage) return limitsMessage;
@@ -428,7 +431,13 @@ function failureText({ error, step, environment, created, again, retry, secretCh
   else if (error.receipt?.changed || deployed?.changed) lines.push('rer recorded the Worker activation.');
   if (error.receipt?.health?.ok || deployed) lines.push('The application Worker passed its initial health check.');
   if (step === 'inspect Worker') lines.push('The independent health check also passed. Final inspection did not finish.');
-  lines.push(reconcileDeployment);
+  // A refusal rer raised itself says its reason in words, not as a code.
+  if (error instanceof RerError) lines.push(redact(error.message));
+  const foreign = ['owned-resource-replaced', 'uncertain-resource-create'].includes(code) && resource?.startsWith('worker:');
+  const next = !again ? () => ownHook : error.unidentifiedFirstUpload ? unidentifiedFirstUpload : error.uncertainMail ? confirmMail : foreign ? foreignVersion
+   : error.unverifiedPublicWorker ? finishPublicWorker : error.unverifiedUpload ? finishUpload : finishChecks;
+  if (next === finishUpload && error instanceof RerError) lines.push('Resolve that first.');
+  lines.push(next(again));
   return lines.join('\n');
  }
  const migration = migrationFailure(error, again);

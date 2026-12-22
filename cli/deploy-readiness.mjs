@@ -1,10 +1,11 @@
 import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
-import { reconcileDeployment } from './deploy-outcome.mjs';
+import { finishRecordedChange, ownHook } from './deploy-outcome.mjs';
 import { workersScopeMessage } from './deploy-secret-error.mjs';
 
 // Mutation readiness errors carry confirmed state separately from the hosted
 // response. Only show that response through the command's existing redactor.
-export function mutationReadinessFailure(error, redact) {
+// `again`: the plain deploy command, absent when a custom hook would run instead.
+export function mutationReadinessFailure(error, redact, again) {
  if (!error.secretChange) return undefined;
  const { bindings } = error.secretChange, binding = bindings.join(', ');
  const last = error.attempts?.at(-1);
@@ -17,5 +18,5 @@ export function mutationReadinessFailure(error, redact) {
  const reason = /^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'health-check-failed';
  const detail = workersScopeMessage(error) ?? providerFailure(error, redact, {readOnly:true});
  const message = `${state} Hosted readiness failed after ${step} (${reason}).${status}${first ? ` First response line: ${first}` : ''}`;
- return redact([message, detail, reconcileDeployment].filter(Boolean).join('\n'));
+ return redact([message, detail, again ? finishRecordedChange(again) : ownHook].filter(Boolean).join('\n'));
 }

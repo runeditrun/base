@@ -1,5 +1,5 @@
 import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
-import { reconcileDeployment } from './deploy-outcome.mjs';
+import { finishChecks, ownHook } from './deploy-outcome.mjs';
 import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { edgeRollMs, waitHealth } from '../modules/deploy-kit/health-request.mjs';
 import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
@@ -47,9 +47,9 @@ function hookFailure(message) {
 
 // Inspection can fail after the kit has already committed the receipt. Name
 // only classified causes and provider facts, without generic retry advice.
-export function hookVerificationFailure(error, step, redact) {
+export function hookVerificationFailure(error, step, redact, again) {
  const cause = /^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'verification incomplete';
  const reason = error.hookFailure ? error.message : `Deploy failed at ${step}: ${cause}.`;
  const detail = [reason, workersScopeMessage(error), providerFailure(error, redact, {readOnly:true})].filter(Boolean);
- return redact([...detail, reconcileDeployment].join('\n'));
+ return redact([...detail, again ? finishChecks(again) : ownHook].join('\n'));
 }

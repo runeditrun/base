@@ -1,6 +1,7 @@
 import { readinessAPI } from './readiness-window.mjs';
 import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { assert, uuid } from './validation.mjs';
+import { definiteProviderRefusal } from './provider.mjs';
 
 /** Normalize the version identity returned by the script upload endpoint. */
 export function uploadVersionId(upload) {
@@ -61,4 +62,24 @@ export async function uploadedWorker({ api, worker, upload, previous, fingerprin
   await window.pause();
  }
  throw uploadTimeout(worker, versionId);
+}
+
+/** After an upload whose answer did not settle it: the live Worker once `matches` proves it is that
+ * upload, or undefined when the window ends, another version serves, or a read is refused. Reads only. */
+export async function landedUpload({ api, worker, previous, matches, window }) {
+ const bounded = readinessAPI(api, window, timeoutCode);
+ while (window.remaining() > 0) {
+  try {
+   const current = await activeWorker(bounded, worker);
+   if (matches(current)) return current;
+   if (current && !(current.versionId === previous?.versionId && current.deploymentId === previous.deploymentId && current.etag === previous.etag)) return undefined;
+  } catch (error) {
+   window.signal?.throwIfAborted();
+   // The provider may still be failing. Only its definite refusal ends the wait early.
+   const versionId = error.providerCall?.operation?.split('/').at(-1);
+   if (definiteProviderRefusal(error) && !versionNotYetReadable(error, worker, versionId)) return undefined;
+  }
+  await window.pause();
+ }
+ return undefined;
 }

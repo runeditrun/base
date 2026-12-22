@@ -1,4 +1,5 @@
 import {interruptedCommand,mutatingDeploy} from './deploy-outcome.mjs';
+import {deployAgain} from './deploy-inputs.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -80,7 +81,7 @@ export async function boundedCommand(project,options,argv,out){
   const stopped=result?.cleanupUnknown||unclosed.length
    ? `Stopped by ${termination}. Local cleanup could not confirm that all owned children stopped.`
    : `Stopped by ${termination} after owned children were stopped.`;
-  out.error(new RerError('cancelled',started?interruptedCommand(options,stopped):stopped,exitCode));
+  out.error(new RerError('cancelled',started?interruptedCommand(options,stopped,deployAgain(options),project.adapter):stopped,exitCode));
   out.result(false,exitCode);
  }else if(result.timedOut){
   const {busyMessage}=await shared('busy.mjs');
@@ -102,8 +103,8 @@ export async function boundedCommand(project,options,argv,out){
   out.result(exitCode===0,exitCode,shown);
  }else{
   const cause=result.supervisorEnded?store.redact(result.error):'Bounded command ended before its result; owned children and private files were recovered.';
-  const error=new RerError('command_failed',interruptedCommand(options,cause),exitCode||1);
-  if(mutatingDeploy(options)&&!options.json)out.human('Deployment outcome unknown. Keep the record and use read-only checks before making changes.');
+  const error=new RerError('command_failed',interruptedCommand(options,cause,deployAgain(options),project.adapter),exitCode||1);
+  if(mutatingDeploy(options)&&!options.json)out.human('Deployment outcome unknown. Keep the deployment record; the message below says how to finish.');
   out.error(error);out.result(false,error.exitCode);return {exitCode:error.exitCode};
  }
  return {exitCode};

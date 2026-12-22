@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { refuse } from '../../cli/errors.mjs';
 import { domainMailIssue } from './domain-mail.mjs';
 
-export const uncertainMail = () => refuse('The pending EMAIL grant could not be verified on the active Worker version and settings. Keep the deployment record and confirm the complete mail.domain answer before retrying.');
+export const uncertainMail = () => Object.assign(refuse('The pending EMAIL grant could not be verified on the active Worker version and settings. Keep the deployment record and confirm the complete mail.domain answer before retrying.'), {uncertainMail:true});
 
 export function domainMailConfig(plan) {
  return plan.send_email ? {send_email:plan.send_email, vars:{MAIL_PROVIDER:plan.vars.MAIL_PROVIDER, MAIL_FROM:plan.vars.MAIL_FROM}} : null;

@@ -35,8 +35,8 @@ async function setup(t, declared = declaration, {maxRequests} = {}) {
     healthOptions:{now:() => now,sleep:async ms => { now += ms; }}};
   return {...provider,args};
 }
-function change(args) {
-  const artifact = build('export default {scheduled() {},fetch(){return new Response("next")}}');
+function change(args, text = 'next') {
+  const artifact = build(`export default {scheduled() {},fetch(){return new Response("${text}")}}`);
   return {...args,artifact,plan:ownerPlan(args.target,declaration,artifact)};
 }
 
@@ -463,9 +463,11 @@ test('state locks preserve the active owner, and a checkout build can wait for i
   });
 });
 
-test('first-upload recovery requires the pending fingerprint as binding and annotation, and remains resumable after another lost response', async t => {
+test('first-upload recovery requires the pending fingerprint as binding and annotation, and a lost upload answer is settled in its own run or the next, never sent twice', async t => {
   const {args,state,fail} = await setup(t);
-  fail('PUT',/^\/workers\/scripts\/penny-production$/,{afterApply:true});
+  const lose = how => fail('PUT',/^\/workers\/scripts\/penny-production$/,how);
+  const uploads = () => state.writes.filter(write => write.method === 'PUT' && write.path === '/workers/scripts/penny-production').length;
+  lose({afterApply:true,unreadable:true});
   await assert.rejects(ownerDeploy(args),/provider-transport-failed/);
   const annotation = state.version.annotations['workers/message'];
   state.version.annotations['workers/message'] = 'Deploy from the dashboard';
@@ -473,10 +475,39 @@ test('first-upload recovery requires the pending fingerprint as binding and anno
   await assert.rejects(ownerDeploy(change(args)),/uncertain-resource-create/);
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
   state.version.annotations['workers/message'] = annotation;
-  fail('PUT',/^\/workers\/scripts\/penny-production$/,{afterApply:true});
+  lose({afterApply:true,unreadable:true});
   await assert.rejects(ownerDeploy(change(args)),/provider-transport-failed/);
   assert.equal((await ownerDeploy(change(args))).receipt.changed,true);
   assert.equal((await ownerDeploy(change(args))).receipt.changed,false);
+
+  // Applied, but neither its answer nor a read confirmed it: the next run finishes it without an upload.
+  lose({afterApply:true,unreadable:true});
+  await assert.rejects(ownerDeploy(change(args,'later')),/provider-transport-failed/);
+  let sent = uploads();
+  assert.equal((await ownerDeploy(change(args,'later'))).receipt.changed,true);
+  assert.equal(uploads(),sent);
+
+  // Applied, but its answer was lost: the same run finds it live, finishes it and keeps the way back.
+  const record = async () => JSON.parse(await readFile(args.statePath,'utf8'));
+  for (const [code,how] of [['third',{afterApply:true}],['fourth',{afterApply:true,status:503}]]) {
+    const prior = (await record()).receipt.provider.versionId;
+    lose(how); sent = uploads();
+    assert.equal((await ownerDeploy(change(args,code))).receipt.changed,true);
+    assert.equal(uploads(),sent + 1);
+    const {receipt,pendingUpload} = await record();
+    assert.equal(pendingUpload,undefined);
+    assert.equal(receipt.provider.versionId,state.version.id);
+    assert.equal(receipt.previous.provider.versionId,prior);
+  }
+
+  // Not applied: the run stops with the upload pending and does not send it again. The next run does.
+  const live = state.version.id;
+  lose({status:503}); sent = uploads();
+  await assert.rejects(ownerDeploy(change(args,'fifth')),error => error.message === 'provider-http-503' && error.unverifiedUpload === true);
+  assert.equal(uploads(),sent);
+  assert.equal(state.version.id,live);
+  assert.equal((await ownerDeploy(change(args,'fifth'))).receipt.changed,true);
+  assert.equal((await record()).receipt.previous.provider.versionId,live);
 });
 
 test('a replaced R2 bucket, or a D1, KV or Queue record without its identity, refuses an upgrade before any write', async t => {
