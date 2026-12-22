@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.272
+
+- A desktop company on rer 0.2.261 to 0.2.271 can run Connect again with this version. Newer versions refused it with "The saved desktop installation could not be verified", because the list of released versions they check ended at 0.2.260. The company keeps the agent files it was set up with. Building this package now stops if the last released version is missing from that list.
+- When a Cloudflare account already holds as many Workers as its plan allows, `rer deploy` now shows Cloudflare's own refusal (code 10037) instead of saying the token lacks a permission. The token is fine: remove a Worker you no longer need or raise the account's limit, then run the same command again. Other 401 and 403 answers still name the permission to check.
+- To undo this release, use rer 0.2.271. It has neither fix, so do not run Connect again from it on a desktop set up by 0.2.261 to 0.2.270 or by this version.
+
 ## 0.2.271
 
 - `rer deploy` can finish a deploy whose upload answer was lost. When Cloudflare answers the main Worker upload with a server error, a timeout or a lost connection, rer reads the live Worker for up to 30 seconds. If that upload is live, the same run finishes the deploy and completes the record. rer never sends an upload twice in one run, and a definite refusal still fails at once.

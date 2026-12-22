@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.271-dev.g3c7ce4a4",
+  "cliVersion": "0.2.272-dev.g92e289de",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3331,7 +3331,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "8c2f0889abf5388ba4232eedaf8273f39469e12b6eb60e71f9909f7ccea0d01f"
+      "sha256": "86fb90f041a369f186a902a0ccd8628c5a41eca4475eee5057bc154bc7cdf65b"
     },
     "modules/deploy-kit/artifact.mjs": {
       "source": "modules/deploy-kit/artifact.mjs",
@@ -3535,7 +3535,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "8f6c4d4eb5b421e8fea3ce604efe55e0e51e9999370c2c3b16898302f43a9fc4"
+      "sha256": "6b63337ff0580a3a8a9080a6f32c1767a9c7344928304a365e2535f1811b2198"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",

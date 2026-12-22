@@ -62,7 +62,10 @@ export function ownerResourceName(worker, binding) {
   return `${worker}-${slug}`;
 }
 /* A 401 or 403 on a known path gets a scope hint. Only fixed Workers operations
- * and phases travel with the hint so a renderer need not inspect the request. */
+ * and phases travel with the hint so a renderer need not inspect the request.
+ * Cloudflare also answers 403 to a new Worker once the account is at its Worker
+ * limit (10037): the token is fine, so its own code and message stand. */
+const atWorkerLimit = error => error.providerRefusal?.errors?.some(item => item.code === 10037) === true;
 const SCOPES = [[/^\/d1\//,'d1'],[/^\/r2\//,'r2'],[/^\/storage\/kv\//,'kv'],[/^\/queues(?:[/?]|$)/,'queues'],[/^\/workers\//,'workers']];
 const WORKERS_OPERATIONS = [
   ['GET', /^\/workers\/scripts\/[^/?]+\/secrets$/, 'secret-list', 'secret-bindings'],
@@ -71,7 +74,7 @@ const WORKERS_OPERATIONS = [
 export function withScopeHints(api) {
   if (api.scopeHints) return api;
   const hint = (path, method, error) => {
-    const scope = (error.status === 401 || error.status === 403) && SCOPES.find(([pattern]) => pattern.test(path));
+    const scope = (error.status === 401 || error.status === 403) && !atWorkerLimit(error) && SCOPES.find(([pattern]) => pattern.test(path));
     if (scope) {
       error.message = `token-scope-missing-${scope[1]}`;
       if (scope[1] === 'workers') {
