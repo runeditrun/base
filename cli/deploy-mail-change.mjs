@@ -87,8 +87,8 @@ export const relayBindings = declaration => RELAY.filter(name => secretsOf(decla
  * held ones would leave the Worker's mail in pieces (a held MAIL_PROVIDER=none or own provider beside the relay's URL
  * and key), so that is refused with the one secret change that sets them whole. Given settings the Worker holds already
  * are kept as held, and the returned line says so. `live` names the secrets the Worker holds. */
-export function heldMailChange(declaration, env, live, again) {
- const given = secretsOf(declaration).filter(item => MAIL.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
+export function heldMailChange(declaration, env, live, again, names = MAIL) {
+ const given = secretsOf(declaration).filter(item => names.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
  const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name));
  if (!held.length) return;
  // A change of sender or key without the provider would pair them with the provider the Worker holds (the relay's, say).

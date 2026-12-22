@@ -11,10 +11,11 @@ import { main as launch } from '../global/main.mjs';
 import { deployProviderFixture } from './fixtures/deploy-provider.mjs';
 import { productionSender } from './fixtures/production-sender.mjs';
 import { checkPinnedOwnerInheritance } from './fixtures/pinned-owner-inheritance.mjs';
+import { checkHookSavedMail } from './fixtures/hook-saved-mail.mjs';
 import { checkPinnedDeployMigrations } from './fixtures/pinned-deploy-migrations.mjs';
 import { regularBytes } from '../modules/deploy-kit/artifact.mjs';
 
-test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building, reads setup and deployment files from a parent directory, and plans a custom installer\'s declaration written in a temporary folder reached through a link', async t => {
+test('the installed launcher repairs missing relay bindings on a Worker deployed by an older pin without building, reads setup and deployment files from a parent directory, and plans a custom installer\'s declaration written in a temporary folder reached through a link, and lets a custom installer\'s saved mail settings follow the ones the Worker holds', async t => {
  const mail = { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_API_KEY: 'fixture-mail-credential' };
  const urls = { MAIL_RELAY_URL: 'https://relay.example.test/send', TEXT_RELAY_URL: 'https://relay.example.test/text' };
  const f = await deployProviderFixture(t, {
@@ -72,6 +73,7 @@ test('the installed launcher repairs missing relay bindings on a Worker deployed
  assert.equal(await readFile(built, 'utf8'), 'legacy build');
  await checkCheckoutFiles(t, f.root);
  await checkHookDeclaration(t, output);
+ await checkHookSavedMail(t, output);
  await checkPinnedDeployMigrations(t);
  await checkPinnedOwnerInheritance(t, output);
 });

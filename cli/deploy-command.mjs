@@ -21,6 +21,7 @@ import { committedSource, uncommittedNotice } from './deploy-source.mjs';
 import { hookOrigin, hookVerificationFailure, waitForSource } from './deploy-hook.mjs';
 import { rememberHookState, validatedHookState, hookState, ownRecordExists } from './deploy-hook-record.mjs';
 import { collisionNote } from './deploy-collision.mjs';
+import { followHookMail } from './deploy-hook-mail.mjs';
 import { unsentOptionalSecrets, unsentSecretsLine } from './deploy-hook-secrets.mjs';
 import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploySignal } from '../modules/deploy-kit/owner-cli.mjs';
 import { ownerStateTarget, withScopeHints } from '../modules/deploy-kit/owner.mjs';
@@ -168,6 +169,7 @@ async function deployScoped(context) {
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
  }) : withDeployProgress(line => store.report(line), async () => {
+  await followHookMail({ root, options, readEnv: () => process.env, report: line => store.report(line) });
   try { return await deploy(hookContext); }
   catch (error) { throw await deployHookError(error, root, store.redact); }
  }, 'Running the application deployment');

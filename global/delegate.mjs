@@ -28,7 +28,7 @@ export async function delegate(target, args) {
  if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
  process.argv = [process.argv[0], entry, ...args];
  if (!own && selected.mode === 'package' && target.profile === 'first-party' && args[0] === 'deploy' &&
-     await refuseMissingPinnedDeployAnswers(target, args)) return;
+     (await refuseMissingPinnedDeployAnswers(target, args) || await refuseSplitHookMail(target, args))) return;
  await import(pathToFileURL(entry).href);
 }
 
@@ -46,12 +46,37 @@ async function refuseMissingPinnedDeployAnswers(target, args) {
   await requireFirstDeployAnswers(await resolveProject(target.root), options);
  } catch (error) {
   if (error.code !== 'missing_input') return false;
-  const out = (await import('../cli/output.mjs')).output(options);
-  out.error(error);
-  out.result(false, error.exitCode);
-  process.exitCode = error.exitCode;
-  return true;
+  return reportRefusal(options, error);
  }
+ return false;
+}
+
+async function reportRefusal(options, error) {
+ const out = (await import('../cli/output.mjs')).output(options);
+ out.error(error);
+ out.result(false, error.exitCode);
+ process.exitCode = error.exitCode;
+ return true;
+}
+
+// An older pin runs its custom hook without the step that lets the hook's saved mail settings follow the owner's.
+async function refuseSplitHookMail(target, args) {
+ const { compareVersions } = await import('./update/registry.mjs');
+ if (compareVersions(pinnedPackage(target.root).installed, ownManifest().version) >= 0) return false;
+ const { parse } = await import('../cli/parse.mjs');
+ let options;
+ try { options = parse(args, target.root); } catch { return false; }
+ const { checksFirstDeployAnswers } = await import('../cli/deploy-answer-preflight.mjs');
+ if (!checksFirstDeployAnswers(options)) return false;
+ const { readDeployEnvFiles } = await import('../modules/deploy-kit/env-file.mjs');
+ let file = {};
+ // The pin reads the same file next and says what is wrong with it.
+ try { if (options.envFile) file = await readDeployEnvFiles(target.root, options.envFiles ?? [options.envFile]); } catch { return false; }
+ const { followHookMail } = await import('../cli/deploy-hook-mail.mjs');
+ const { output } = await import('../cli/output.mjs'), { RerError } = await import('../cli/errors.mjs'), out = output(options);
+ const report = message => options.json ? out.event('warning', { code: 'hook_settings', message }) : out.progress(message + '\n');
+ try { await followHookMail({ root: target.root, options, readEnv: () => ({ ...process.env, ...file }), report }); }
+ catch (error) { if (error instanceof RerError) return reportRefusal(options, error); throw error; }
  return false;
 }
 
