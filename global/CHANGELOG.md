@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.278
+
+- What a tool holds for your first yes can now show on Today in your Business: the act, whom it is for, the exact words, what your yes does, and a link to the tool's own page. You still answer on that page. The lasting yeses you gave can be listed there too, with the way to take each back.
+- This needs both sides. The tool takes this version's `agent-door`, and your Business must be one that shows any tool's requests. An older Business refuses the agent's report and the request waits on the tool's Agents page as before.
+- It covers every request that only you, the Business owner, can answer in a paired tool, not only customer sends. A tool that is not paired behaves as with 0.2.277.
+- An agent's held answer now carries `business_request`: ids, digests and classes, never the words. The agent passes it to `native_approval.reference` at the Business and the answer to `session.report`. The Business reads the words, the state and the lasting yeses from the tool with signed reads that change nothing.
+- To take this, refresh the whole `modules/agent-door` and route on `isAgentDoorPath` (`modules/agent-door/ADOPTING.md`, "Show waiting requests in the Business"). A tool that keeps its own list of paths adds `/api/rer/native-approval-read` and `/api/rer/standing-approvals-read`. There is no new migration and nothing new to declare beyond what 0.2.277 asks.
+- Requests that already wait when a tool updates are answered on the tool's Agents page; they do not appear on Today.
+- A desktop company set up by 0.2.277 can run Connect again with this version. A new one gets the same manager harness.
+- Updating rer alone does not change a Worker. To undo this release, use rer 0.2.277; it cannot run Connect again on a desktop that this version set up. In a tool, put the earlier door files back: waiting requests keep their deadline and are answered on the Agents page.
+
 ## 0.2.277
 
 - A tool can now ask you before an agent writes to your customers in a new way. The first such send waits for you with its exact words, also where your policy lets agents act. You can say yes to this and later ones of its kind, or to this one only. `/agents` lists what goes out without asking, and you can take any of it back. A take-back or a Stop that lands before a send starts stops it.
