@@ -175,7 +175,7 @@ the saved request and older doors ignore it.
 A tool can declare that some of its calls write to a company's customers in a
 new way. The first call of each kind then waits for the owner, also where
 company policy lets it run. The owner chooses a lasting yes, or a yes to this
-one only. A tool that declares nothing behaves as before.
+one only. A tool that declares nothing is never held this way.
 
 ```ts
 standing: {
@@ -191,20 +191,29 @@ standing: {
 ```
 
 - `words` holds one sentence per kind. The owner reads it beside the button,
-  and it says all that a lasting yes allows. Name a kind once in the app.
+  and it says all that a lasting yes allows. Name a kind once in the app. A
+  lasting yes stands for the name, so give a kind a new name when what it
+  allows grows. Rewording a sentence also closes the requests that wait on it
+  (`approval_evidence_changed`).
 - `kind` names the kind of this call from the tool's own records. Never take the
   answer from an argument the agent sets. Give an answer to somebody who wrote
   first its own kind, or return `null` to let policy alone decide it. Return
   `null` for a step in something the owner already approved, and for a call that
   sends nothing. A name missing from `words` fails the call.
-- Classify the send as `external`. The door asks only where a bare `*` rule lets
-  the call run. A rule that names `external` and says `autonomous` is the owner's
-  yes already: nothing is held and no lasting yes is written. Such a rule for one
-  seed, specialist or agent answers for that one alone. Without the rule the
-  door asks again, unless a lasting yes stands.
-- Policy still decides first: a cap, a counterparty or direction limit, review,
-  approval, block or company policy hold keeps deciding, and the door does not
-  add its own question.
+- Classify the send as `external`. Only silence keeps the first ask: the door
+  asks where the call would run and no rule names `external` and lets it. A `*`
+  rule names no customer sends, whatever limit, counterparty or direction it
+  carries, and also when it says `review`. A rule that names `external` and says
+  `autonomous` or `review` is the owner's yes already, for every kind: nothing is
+  held and no lasting yes is written. Such a rule for one seed, specialist or
+  agent answers for that one alone. Without the rule the door asks again, unless
+  a lasting yes stands. Look at the `external` rules already in place: the policy
+  form and per-class Business settings write them.
+- Policy still decides first: an approval rule, block or company policy hold
+  keeps deciding, and the door does not add its own question. Under a `*` rule
+  that says `review`, calls on a lasting yes are still reviewed afterwards.
+- A lasting yes begins with the send it was given for. Where the door or the tool
+  then refuses that send, the lasting yes ends with it.
 - Add `once: true` when a yes to these kinds must never last.
 - Put `ctx.standing` in the write that sends, when it is set:
   `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that
@@ -212,6 +221,7 @@ standing: {
 
 The owner sees what stands on `/agents` and takes it back there. The row counts
 for one Business and installation, while the person who gave it is the owner.
+Under a new owner it no longer counts and the next one asks them.
 Agents read `_meta["com.runeditrun/standing"]` in `tools/list` before they call:
 `needed`, `standing`, `not_needed` (policy names it), `each_time` or `policy` per
 kind. Afterwards the receipt's `yes` is `once` or `standing`.
@@ -227,9 +237,25 @@ references, erasing the owner deletes the rows they gave.
 Archives carry the rows, so restoring an older one brings back the yeses it
 held. Look at `/agents` after a restore. Then declare `standing`.
 
+Without the table, a tool that declares `standing` sends nothing: those sends
+fail, and so do `tools/list` and `/agents`.
+
+A request that already waits when the app is updated is approved as before,
+unless the update changes what its summary says, for example by moving the words
+from `items` to `text`. That one answers `approval_evidence_changed` and the
+agent asks again.
+
+Conformance (`rer verify`) answers the first ask once, as the person, and checks
+that nothing changed before the yes. Its other phases then state a rule that
+names `external`. An earlier rer fails a tool that declares kinds at its first
+send, so pin rer 0.2.277 or later with the declaration.
+
 To undo, remove `standing` from the tools: policy alone decides again and saved
-rows have no effect. Decide waiting first sends before you restore older files,
-because those answer `approval_evidence_changed`. Leave the table in place.
+rows have no effect. Keep the new migration and the erasure map entry. If you
+restore the older door files instead, on the same store: a first send that waits
+answers `approval_evidence_changed`; new sends run as policy says, with no first
+ask; lasting yes rows stay, unseen, and count again after the next update; and
+the audit counts the calls that were held as differing from policy.
 
 ## Read approval and activity outcomes
 
