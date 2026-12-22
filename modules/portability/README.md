@@ -1218,7 +1218,8 @@ try {
 ## Erasure fence
 
 Include `await service.erasureStatements(table,primaryKey)` in the product's own
-deletion batch. Keys are objects of primary-key columns; a keyless table uses
+deletion batch. For many rows, read `await service.sourceIdentity()` once and pass
+it as the third argument: each call then makes no D1 call of its own. Keys are objects of primary-key columns; a keyless table uses
 `{rowid:integer}`. Tombstones are opaque hashes bound to source identity, table
 and canonical key. Journals grow and epochs prevent older source restoration.
 For rows deliberately kept with all personal values replaced, include

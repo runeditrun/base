@@ -58,7 +58,7 @@ export async function emptyNativePreflight({ root, binding, policy, policyModule
    bind(...args) { values = args; return this; },
    async all() { return { results: query.all(...values) }; },
    async first() { return query.get(...values) ?? null; },
-  }; } };
+  }; }, batch: statements => Promise.all(statements.map(statement => statement.all())) };
   const owners = await ownerMigrationSources(root, binding);
   const rules = ownerMigrationPolicy(await loadPolicy(root, policy, policyModule), owners), declaration = platformMigrationDeclaration(platformMigrations);
   const migrations = async () => migrationReplay(await appliedMigrations(root, db, binding, declaration, splitStatements, owners), rules, declaration);

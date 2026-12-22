@@ -158,17 +158,22 @@ export async function resumePendingErasures(bindings: Bindings) {
   // removed meanwhile has nothing left to erase.
   await bindings.DB.prepare('DELETE FROM person_erasure_redactions WHERE person_id NOT IN (SELECT id FROM people)').run()
   const requested = (await bindings.DB.prepare('SELECT person_id AS id FROM person_erasure_redactions ORDER BY updated_at LIMIT 5').all<{ id: string }>()).results
+  // One erasure that cannot finish is reported after the others had their turn.
+  const failures: unknown[] = []
   for (const { id } of requested) {
-    if (await custodyRetired(bindings.DB, id)) { await (await peopleErasure(bindings.DB, bindings.FILES, bindings.SESSION_SECRET)).start('person', { id }); continue }
-    const chain = newUlid()
-    await bindings.DB.prepare('UPDATE person_erasure_redactions SET chain=?,updated_at=? WHERE person_id=?').bind(chain, new Date().toISOString(), id).run()
-    await continueRedaction(bindings, id, chain)
+    try {
+      if (await custodyRetired(bindings.DB, id)) { await (await peopleErasure(bindings.DB, bindings.FILES, bindings.SESSION_SECRET)).start('person', { id }); continue }
+      const chain = newUlid()
+      await bindings.DB.prepare('UPDATE person_erasure_redactions SET chain=?,updated_at=? WHERE person_id=?').bind(chain, new Date().toISOString(), id).run()
+      await continueRedaction(bindings, id, chain)
+    } catch (error) { failures.push(error) }
   }
   const pending = (await bindings.DB.prepare("SELECT id FROM rer_erasure_operations WHERE phase<>'complete' ORDER BY requested_at LIMIT 5").all<{ id: string }>()).results
   for (const { id } of pending) {
     try { await continueErasure(bindings, id) }
-    catch (error) { if (!(error instanceof ErasureError && error.code === 'erasure_busy')) throw error }
+    catch (error) { if (!(error instanceof ErasureError && error.code === 'erasure_busy')) failures.push(error) }
   }
+  if (failures.length) throw new AggregateError(failures, 'An erasure could not finish: ' + failures.map(error => error instanceof Error ? error.message : String(error)).join(', '))
 }
 
 export function peopleRoutes() {

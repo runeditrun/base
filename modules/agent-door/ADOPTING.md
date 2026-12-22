@@ -2785,7 +2785,8 @@ checkpoint refuses older archives that could resurrect original keys or payload.
 
 `erasure.fenced(name,args,ctx)` reads the existing native subject/installation
 fence and refuses concurrent capture with HTTP 409
-`subject_erasure_in_progress`. Enforce that fence in every native effect
+`subject_erasure_in_progress`. A fence that throws its own `ToolRefusal` with that
+code sends its details (value-free, such as the erasure's reason) with the refusal. Enforce that fence in every native effect
 transaction too. Cancel/hold pending work and approvals there. The reference uses
 its pending request/operation and numbered native note/file write triggers.
 Late audit, approval/review and event completion cannot overwrite a tombstone.

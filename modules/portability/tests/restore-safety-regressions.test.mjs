@@ -5,6 +5,7 @@ import { createPortability } from '../index.mjs';
 import { requireEmptyTables } from '../restore-empty.mjs';
 import { verifyMailRestore } from './restore-mail-authority.mjs';
 import { verifyFirstRunStarter } from './first-run-starter.mjs';
+import { verifyErasureWithinHostedLimit } from '../../erasure/tests/hosted-limit.mjs';
 import { withFirstRun } from '../../first-run/index.mjs';
 
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
@@ -38,7 +39,7 @@ test('excluded dependents added during staged validation are protected by the co
   assert.equal((await service.imports.status(id)).phase,'staging');
 });
 
-test('restore replaces installer rows while protecting owner changes',async t=>{
+test('restore replaces installer rows while protecting owner changes, and a large erasure fits a hosted request',async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
     'CREATE TABLE oa_sessions(id TEXT PRIMARY KEY,tenant TEXT REFERENCES tenants(id) ON DELETE CASCADE)'];
   const policy={product:'fixture'},source=await database(t,ddl,policy);
@@ -65,6 +66,7 @@ test('restore replaces installer rows while protecting owner changes',async t=>{
   assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
   await verifyFirstRunStarter(t);
   await verifyMailRestore(t);
+  await verifyErasureWithinHostedLimit();
 });
 
 test('transitive cascades cannot remove excluded auth rows through replaceable children',async t=>{
