@@ -1,7 +1,7 @@
 import { classDefinition, isClass, type ClassId } from './policy/catalogue.ts'
-import { scopeFields, type Disposition, type PolicyDocument } from './policy/document.ts'
+import { monetary, scopeFields, type Disposition, type PolicyDocument, type Rule } from './policy/document.ts'
 import { savedTool } from './resource-tool.ts'
-import type { ApprovalSummary, ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
+import type { ApprovalDisplaySummary, ApprovalSummary, ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
 
 /** Owner wording for the person pages: names and sentences in place of ids, codes and JSON. */
 const classLabels: Record<ClassId, string> = {
@@ -106,14 +106,35 @@ export async function approverNames(rt: Runtime, refs: readonly string[]): Promi
   return [...new Set(names)].join(', ')
 }
 
-/** One answer per declared class from the document's unscoped rule, as the quick form writes them. */
-export function policyAnswer(document: PolicyDocument, cls: ClassId): string {
-  const unscoped = (rule: PolicyDocument['rules'][number]) => scopeFields.every(field => rule[field] === undefined)
-  const rules = document.rules.filter(rule => rule.class === cls || rule.class === '*')
-  const plain = rules.find(rule => rule.class === cls && unscoped(rule)) ?? rules.find(rule => rule.class === '*' && unscoped(rule))
-  if (!plain) return rules.length ? 'Custom rules' : 'Not answered'
-  return rules.length > 1 ? `${answers[plain.do]}, with exceptions` : answers[plain.do]
+/** From the loosest answer to the strictest, as policy/decide.ts orders them. */
+const strict = Object.keys(answers)
+const towards: Record<string, string> = { internal: 'inside the company', known: 'to a known counterparty', new: 'to a new counterparty', public: 'to the public' }
+/** When a rule applies: "to a new counterparty, up to 3 recipients a day". */
+function ruleScope(rule: Rule, cls: ClassId, agents: ReadonlyMap<string, string>): string {
+  const [one, many] = measures[classDefinition(cls).measure] ?? []
+  const limit = (max: NonNullable<Rule['max']>) => typeof max === 'number' ? `up to ${max.toLocaleString('en')} ${max === 1 ? one : many}` : `up to ${max.amount.toLocaleString('en')} ${max.currency} as this app counts it`
+  return [...(rule.specialist === undefined ? [] : [`for the ${rule.specialist} specialist`]), ...(rule.agent === undefined ? [] : [`for ${agents.get(rule.agent) ?? 'an agent not seen here'}`]),
+    ...(rule.counterparty === undefined ? [] : [towards[rule.counterparty]!]), ...(rule.direction === undefined ? [] : [rule.direction === 'widens' ? 'when it gives access' : 'when it removes access']),
+    ...(rule.max === undefined ? [] : [`${limit(rule.max)} at once`]), ...(rule.max_per_day === undefined ? [] : [`${limit(rule.max_per_day)} a day`])].join(', ')
 }
+/** One answer per declared class, then each case in this app where the policy answers otherwise (policy/decide.ts picks the winner). */
+export function policyAnswer(document: PolicyDocument, cls: ClassId, seed: string, agents: ReadonlyMap<string, string>): string {
+  const counts = (max: Rule['max']) => max === undefined || (typeof max === 'number') !== monetary(cls)
+  const facts: readonly string[] = classDefinition(cls).facts, known = (rule: Rule) => (['counterparty', 'direction'] as const).every(field => rule[field] === undefined || facts.includes(field))
+  const rules = document.rules.filter(rule => (rule.class === cls || rule.class === '*') && (rule.seed === undefined || rule.seed === seed) && counts(rule.max) && counts(rule.max_per_day) && known(rule))
+  const score = (rule: Rule) => scopeFields.filter(field => rule[field] !== undefined).length
+  const beats = (a: Rule, b: Rule) => score(a) > score(b) || score(a) === score(b) && strict.indexOf(a.do) > strict.indexOf(b.do)
+  const everywhere = rules.filter(rule => scopeFields.every(field => field === 'seed' || rule[field] === undefined))
+  const named = everywhere.filter(rule => rule.class === cls)
+  const plain = (named.length ? named : everywhere).reduce<Rule | undefined>((best, rule) => !best || beats(rule, best) ? rule : best, undefined)
+  if (!plain) return rules.length ? 'Custom rules' : 'Not answered'
+  const others = rules.filter(rule => beats(rule, plain) && (!named.length || rule.class === cls))
+  const differ = others.filter(rule => rule.do !== plain.do)
+  const cases = others.filter(rule => differ.includes(rule) || differ.some(other => score(other) < score(rule)))
+  return [answers[plain.do], ...cases.map(rule => `${sentence(ruleScope(rule, cls, agents))}: ${answers[rule.do]}`)].join('. ') + (cases.length ? '.' : '')
+}
+/** Said in the same line where the door itself still asks before a customer send that the policy lets go. */
+export const asksFirst = { first: 'The first of each kind of message to a customer waits for the owner, until they give that kind a lasting yes.', each: 'Some kinds of message to a customer wait for the owner every time.' }
 
 // A completed call can return an unresolved outcome. Only the tool knows
 // what its result means for a payment, delivery or other external effect.
@@ -191,6 +212,8 @@ export function wordsAndLabels({ text, items = [] }: ApprovalSummary): { texts: 
   return { texts: [...(text === undefined ? [] : [text]), ...items.filter(isText)], labels: items.filter(item => !isText(item)) }
 }
 
+/** Whom a request's words go to: its recipients, or the one address the tool names. */
+export const addressees = (summary: ApprovalDisplaySummary): string[] => 'arguments' in summary || 'uri' in summary ? [] : summary.recipients ?? (summary.target?.email ? [summary.target.email] : [])
 /** Refusals with words of their own above. For any other code the page shows what the tool said. */
 export const knownReason = (code: string) => Object.hasOwn(reasons, code)
 

@@ -148,7 +148,7 @@ export async function checkStandingYes(paired: boolean) {
    await mended()
    assert.equal((await letter(id, 'ada@example.com'))._meta['com.runeditrun/approval'].returned.again_from, opens)
    const done = (await Promise.all([decide(early, 'approve', { yes: 'standing' }), decide(early, 'approve', { yes: 'standing' })])).find(press => press.status === 200)!
-   assert.deepEqual([await sent(), (await active()).length, done.body.approval.state], [[...was, id], 1, 'executed'])
+   assert.deepEqual([await sent(), (await active()).length, done.body.approval.to], [[...was, id], 1, ['ada@example.com']])
    await r.person(`/agents/api/standing/${(await active())[0].id}/take-back`, {})
   }
   // A refusal about the letter itself ends the request in the tool's words. A crash ends it without them.

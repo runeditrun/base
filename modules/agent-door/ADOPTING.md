@@ -368,7 +368,9 @@ and saved result intact even after reconciliation.
 
 “Repeated request” records another call. It can still be waiting for
 approval. The audit alone cannot tell you whether a result was sent or
-received. A refusal describes that call only. Even the original key and
+received. Right after a yes the page names the recipients of the `summary`, or
+`target.email` for an `external` act. The closed record does not keep them, so
+later it shows only when the action ran. A refusal describes that call only. Even the original key and
 arguments can be refused under current policy, for example when earlier
 usage counts against a daily limit. The refusal leaves any earlier effect
 intact. Use existing access to verify it. Do not repeat the action, change

@@ -193,7 +193,7 @@ export const kindTool = (rt: Runtime, surface: string) => rt.tools.find(tool => 
 export const kindWords = (rt: Runtime, surface: string) => kindTool(rt, surface)?.standing?.words[surface] ?? null
 
 /** What an agent reads in tools/list, before it calls: whether each kind still waits for the owner's first yes. */
-export async function standingNotice(rt: Runtime, state: PolicyState, tool: ToolDefinition, principal: Principal) {
+export async function standingNotice(rt: Runtime, state: PolicyState, tool: ToolDefinition, principal: Pick<Principal, 'agent'>) {
   const decision = expected(rt, state, tool.classes, principal.agent)
   const kinds = await Promise.all(Object.entries(tool.standing!.words).map(async ([surface, words]) => ({ surface, words,
     yes: decision.result === 'approval' ? 'each_time' as const
@@ -202,6 +202,13 @@ export async function standingNotice(rt: Runtime, state: PolicyState, tool: Tool
       : tool.standing!.once ? 'each_time' as const
       : await activeStanding(rt, state, surface) ? 'standing' as const : 'needed' as const })))
   return { kinds, text: kinds.map(({ words, yes }) => `${words} ${notices[yes]}`).join(' ') }
+}
+/** Where the policy lets customer sends go and the door still asks, for the policy lines on the Agents page. */
+export async function stillAsks(rt: Runtime, state: PolicyState): Promise<{ first: boolean; each: boolean }> {
+  const tools = rt.tools.filter(tool => tool.standing && goes(expected(rt, state, tool.classes).result))
+  const kinds = await Promise.all(tools.map(async tool => (await standingNotice(rt, state, tool, { agent: { id: '', name: '' } })).kinds))
+  const has = (yes: string) => kinds.flat().some(kind => kind.yes === yes)
+  return { first: has('needed'), each: has('each_time') }
 }
 const notices = {
   needed: '(The owner has not said yes to this yet: the first one waits for them.)',

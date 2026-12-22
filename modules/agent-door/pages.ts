@@ -11,13 +11,13 @@ import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
 import { pageScript, pageStyle } from './page-style.ts'
 import { installerGrants } from './installer-grants.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, asksFirst, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
-import { kindTool, offersStanding, type yesEffect } from './standing.ts'
+import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
 
-type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>>
+type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string }
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
@@ -94,13 +94,27 @@ function shell(rt: Runtime, title: string, content: string, status = 200, curren
 const choice = (cls: ClassId, current: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}"${value === current ? ' selected' : ''}>${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
-function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
+/** What the policy lets agents do in each class, with the cases it answers otherwise and where the door still asks. */
+async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId, string>> {
+  const { document } = state, missing = unanswered(rt, state)
+  if (!document) return new Map()
+  const ids = [...new Set(document.rules.flatMap(rule => rule.agent ?? []))]
+  const agents = new Map(ids.length ? (await rt.options.db.prepare('SELECT id,name FROM agent_door_agents WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{ id: string; name: string }>()).results.map(agent => [agent.id, agent.name]) : [])
+  const asks = await stillAsks(rt, state)
+  return new Map(declaredClasses(rt).filter(cls => !missing.includes(cls)).map(cls => {
+    const answer = policyAnswer(document, cls, rt.options.seed, agents)
+    return [cls, cls !== 'external' || !asks.first && !asks.each ? answer
+      : [answer.replace(/\.$/, ''), ...(asks.first ? [asksFirst.first] : []), ...(asks.each ? [asksFirst.each] : [])].join('. ').replace(/\.\. /g, '. ')]
+  }))
+}
+
+function setup(rt: Runtime, state: PolicyState, owner: boolean, lines: ReadonlyMap<ClassId, string>): string {
   const missing = unanswered(rt, state), current = publicState(rt, state), classes = declaredClasses(rt)
   const quick = owner && !rt.options.trust && state.revision === 0
   let content = '<h2 id="policy-title">Agent policy</h2>'
   if (quick) content += '<p>Your agent uses these defaults. Change any action your company wants to review.</p>'
   else {
-    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : policyAnswer(state.document, cls))}</dd></div>`).join('')}</dl>`
+    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(lines.get(cls) ?? 'Not answered')}</dd></div>`).join('')}</dl>`
     if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   }
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
@@ -228,7 +242,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
     canAudit ? recentActivity(rt) : null,
   ])
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
-  const policy = canAudit ? setup(rt, state, role === 'owner') : ''
+  const policy = canAudit ? setup(rt, state, role === 'owner', await policyLines(rt, state)) : ''
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (canAudit && await pendingRetirement(rt.options.db, state.document)) content += `<p data-policy-retirement>${escape(retirementNotice)} <a href="${escape(rt.options.trust ? setupUrl(rt, state) : '#policy-title')}">${rt.options.trust ? 'Manage policy in Business' : 'Edit policy'}</a></p>`
   if (!complete) content += policy
@@ -300,7 +314,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}${rule.rule && rule.rule !== rule.class ? `, rule ${rule.rule}` : ''}`
   })
-  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval.started))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : ''}</p>`
+  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval.started))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? '<p class="meta">This request is closed. If you still want it, ask the agent to make a new one.</p>' : ''}`
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`

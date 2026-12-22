@@ -12,6 +12,7 @@ import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
+import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
 import { BUSINESS_REQUEST_TOOL, businessRequest, type BusinessRequest } from './business-today.ts'
 import { EFFECT_CHANGED, isYes, kindWords, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
@@ -126,7 +127,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) {
     const approval = approvalView(rt, row)
-    return json({ approval: saved.standing && approval.state === 'pending' ? { ...approval, ...await yesEffect(rt, saved, await policyState(rt), person) } : approval })
+    if (saved.standing && approval.state === 'pending') return json({ approval: { ...approval, ...await yesEffect(rt, saved, await policyState(rt), person) } })
+    const ran = approval.state === 'executed' && await rt.options.db.prepare('SELECT at FROM agent_door_audit WHERE id=?').bind(JSON.parse(row.result!).execution_id ?? null).first<string>('at')
+    return json({ approval: ran ? { ...approval, ran_at: ran } : approval })
   }
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
   let body: { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
@@ -174,5 +177,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if (complete && final.state === 'pending' && !final.returned) return error(final.code!, 409, { approval: approvalView(rt, current) })
   await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(saved.standing && action === 'approve' ? { yes } : {}), ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)
   if (final.returned) return error(final.code!, 409, { message: final.returned.message, again_from: final.returned.again_from, approval: approvalView(rt, current) })
-  return json({ approval: approvalView(rt, current) })
+  // The closed record keeps nobody's address, so only this answer can tell the person whom it was for.
+  const to = current.state === 'executed' && saved.classes.some(item => item.class === 'external') ? addressees(saved.summary) : []
+  return json({ approval: { ...approvalView(rt, current), ...(to.length ? { to } : {}) } })
 }

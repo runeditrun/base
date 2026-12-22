@@ -94,6 +94,8 @@ async function approveAlso(first) {
   return !went(first) ? 'This request did not run, so the others you ticked were not approved. They are still waiting.'
     : 'Also approved: ' + done + ' of ' + chosen.length + '.' + (failed.length ? ' Open these to see why they did not run: ' + failed.join('; ') + '.' : '');
 }
+// The record keeps no address once a request is closed, so only the person who said yes reads here whom it was for.
+const ranFor = approval => approval && approval.to ? 'The action ran. To: ' + approval.to.join(', ') + '. Whether it arrived is not known here.' : '';
 try { const note = sessionStorage.getItem(NOTE); if (note) { sessionStorage.removeItem(NOTE); status.textContent = note; } } catch {}
 document.addEventListener('submit', async event => {
   const form = event.target;
@@ -137,7 +139,7 @@ document.addEventListener('submit', async event => {
       throw new Error(message);
     }
     if (form.hasAttribute('data-approve-also')) {
-      const note = await approveAlso(returned ? null : result.approval);
+      const note = [ranFor(result.approval), await approveAlso(returned ? null : result.approval)].filter(Boolean).join(' ');
       if (note) try { sessionStorage.setItem(NOTE, note); } catch {}
     }
     location.reload();
