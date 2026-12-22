@@ -575,7 +575,9 @@ the [discovery error](README.md#errors-and-capacity) before reading the list.
 ### Let a request wait for 30 days
 
 From rer 0.2.275 a request outlives the bearer that asked for it, and the door
-accepts and advertises day-long Business bearers. There is no migration. Refresh
+accepts and advertises day-long Business bearers. A door from rer 0.2.262 or
+later needs no migration; an older one adds one (see "Saved Business
+approvals"). Refresh
 all of `modules/agent-door` with `modules/agent-access-revocation`, rebuild and
 deploy. In a copy with its own edits, merge these together: `bearer-lifetime.ts`
 (new), `credentials.ts`, `index.ts`, `transport.ts`, `native-write.ts`,
@@ -594,7 +596,11 @@ deploy. In a copy with its own edits, merge these together: `bearer-lifetime.ts`
   expired stays expired and the agent must ask again.
 - To undo, put the earlier copies back. Under the earlier door a yes given after
   the asking bearer expired closes the request as `approval_authority_lost`.
-  Nothing runs and the agent must ask again.
+  Nothing runs and the agent must ask again. An app that came from a door older
+  than rer 0.2.262 and goes back to it reads the stored policy as another head
+  and refuses agents (`policy_unavailable`) until a new policy arrives. To repair
+  it, once the old version serves, run
+  `UPDATE agent_door_state SET envelope=json_remove(envelope,'$.receipt_sha256') WHERE id=1`.
 
 Check with `rer verify`. The conformance run fails a door that does not
 advertise the lifetime (`BASE-AGENT-004.3.day.advertised`).
