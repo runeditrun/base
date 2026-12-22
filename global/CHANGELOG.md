@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.276
+
+- `rer deploy` no longer refuses a tool over mail settings the tool saved at an earlier deploy and the owner has changed since with `rer deploy --set-secret`. When the Worker holds every mail setting you give, the tool's saved copy takes your values, the deploy goes on, and one line says the Worker keeps its own. When the Worker holds only some of them, rer stops before anything is built or uploaded and names the one `--set-secret` command that sets them together. Install this version and repeat the same deploy; nobody edits the saved file. Only mail settings follow: if another saved setting differs, rer names it and the tool can still refuse.
+- A deploy no longer fails with `cron-readback-mismatch` when Cloudflare still lists the earlier schedules for a moment after accepting the new ones, for example when they were paused before the deploy. rer reads again for up to 30 seconds. A set that is still wrong stops the deploy and the message says what is live and what is declared.
+- When your Business refuses a deploy, rer now prints the Business's own reason and code. Before, it asked you to check your Cloudflare token.
+- A deploy that has just set the form bot check keys or a mail sender no longer lists them under "Optional secrets not set".
+- A desktop company set up by 0.2.275 can run Connect again with this version.
+- The mail change needs only this version, also for a tool that pins an older rer. Some tools run part of their deploy with the rer they pin: those get the schedule and reason changes with their own release that pins this version. There is no migration, and updating rer does not change a Worker by itself.
+- To undo this release, use rer 0.2.275; it cannot run Connect again on a desktop that this version set up. A deploy already made stays live and unchanged. A tool's saved mail settings that this version updated keep the new values.
+
 ## 0.2.275
 
 - When an agent asks a person for a yes, the person now has 30 days to answer, or as long as the company's own policy says. Before, the request died with the agent's key. In an app that did not ask for longer keys, that was about five minutes.
@@ -9,7 +19,7 @@
 - The Agent Door accepts Business keys of up to 24 hours and says so in its metadata (`bearer_max_lifetime_seconds: 86400`). It ends such a key itself on Stop, on unpairing and when a newer policy is adopted. `rer verify` now fails an Agent Door that does not advertise this (`BASE-AGENT-004.3.day.advertised`).
 - The Agent Door's own default policy lets a person wait 30 days instead of one. A policy that is already saved keeps the wait it has.
 - A desktop company set up by 0.2.274 can run Connect again with this version.
-- These changes reach an app only when it refreshes `modules/agent-door` and `modules/agent-access-revocation` together from Base `rer-v0.2.275`; updating rer alone does not change a Worker. There is no migration. An app with its own edits to the door finds the list of files to merge in `modules/agent-door/ADOPTING.md`, "Let a request wait for 30 days".
+- These changes reach an app only when it refreshes `modules/agent-door` and `modules/agent-access-revocation` together from Base `rer-v0.2.275`; updating rer alone does not change a Worker. There is no migration, with one exception: an app whose door is older than rer 0.2.262 adds one (`modules/agent-door/ADOPTING.md`, "Saved Business approvals"). An app with its own edits to the door finds the list of files to merge in `modules/agent-door/ADOPTING.md`, "Let a request wait for 30 days".
 - Requests that already wait when an app is updated keep the short deadline they were given. One that has expired stays expired, and the agent asks again.
 - To undo this release, use rer 0.2.274 for the command line; it cannot run Connect again on a desktop that this version set up. In an app, put the earlier copies back. A yes given there to a request whose key has expired closes the request without running it, and the agent must ask again. No stored data changes shape.
 
