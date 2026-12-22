@@ -72,6 +72,8 @@ export async function reconcileResources(api, plan, { create = true } = {}) {
   }
   return resources;
 }
+/** RER_REAPPLY_SCHEDULES=1: write the schedules again although Cloudflare lists them, for one that is listed but does not fire. */
+export const reapplySchedules = (env = process.env) => env.RER_REAPPLY_SCHEDULES === '1';
 export async function reconcileTriggers(api, plan, resources, { mutate = true, mutateCrons = mutate, reapplyCrons = false, host = plan.worker, window } = {}) {
   // PUT replaces the entire schedule set. Inspect it before any trigger write,
   // and never remove a schedule that the requested plan does not own.
@@ -104,6 +106,8 @@ export async function reconcileTriggers(api, plan, resources, { mutate = true, m
   // Validate every consumer's ownership before applying any trigger update.
   for (const {path,options,read} of updates) await writeWithReadback(api,path,options,{target:host,read,window});
   const desired = JSON.stringify([...plan.crons].sort());
+  // Cloudflare can miss scheduled runs until a written set has spread, up to 15 minutes by its documentation, which makes no
+  // exception for an unchanged set. So an update leaves a set that is already right alone.
   if (JSON.stringify(crons) !== desired || reapplyCrons && plan.crons.length > 0) {
     assert(mutateCrons,'cron-drift');
     const read = async client => JSON.stringify(await checkCronOwnership(client,plan)) === desired;

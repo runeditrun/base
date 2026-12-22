@@ -40,7 +40,9 @@ import { recordedDomainMail } from './recorded-domain-mail.mjs';
 import { withMailInputs } from './mail-inputs.mjs';
 import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mjs';
 
-export const cronNotice = 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.';
+// Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
+const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
+  : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
 const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
@@ -324,8 +326,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     await ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness,defaults:propagation?.defaults}}).catch(error=>{throw api.annotateFailure(error,'health');});
     return {ok:true,worker:target.worker,origin:target.origin};
   }
-  // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
-  if (plan.crons.length) notice(cronNotice);
   // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
   const declaredSecrets = retiredSecrets.length ? ownerPlan(target,declaration,artifact,planOptions).secrets : plan.secrets;
   const window = readinessWindow({...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}), ...healthOptions?.readiness,signal});
@@ -335,7 +335,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload,schedulesWritten} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     // Preflight (including adoption) can stop before the upload callback.
     if (signal?.aborted && !(error instanceof Error)) error = new Error('cancelled');
     if (window.active) error.readiness ??= {...window.conditions};
@@ -347,6 +347,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     api.annotateFailure(error,error.message.startsWith('missing-secret-') ? 'secrets' : undefined);
     throw error;
   });
+  if (schedulesWritten) notice(cronNotice(freshUpload));
   for (const {binding,value} of defaultedSecrets) notice(`Secret ${binding}: rer sent the declared default ${JSON.stringify(value)}.`);
   for (const {binding,retried = []} of receipt.migrations) for (const name of retried) notice(`Migrations: retried ${name}: the earlier attempt was rolled back (D1 ${plan.d1.find(item => item.binding === binding).name}).`);
   // Optional secrets the Worker does not hold: never supplied, or removed with --unset.

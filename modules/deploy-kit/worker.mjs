@@ -21,8 +21,9 @@ export async function activeWorker(api, worker) {
   return {settings,versionId,deploymentId:deployment.id,etag:version.resources.script.etag,version};
 }
 /** Read authenticated runtime detection, never infer handlers from uploaded source text. */
+export const handlesSchedules = worker => Array.isArray(worker?.version?.resources?.script?.handlers) && worker.version.resources.script.handlers.includes('scheduled');
 export function verifyScheduledHandler(active, plan) {
-  if (plan.crons.length) assert(Array.isArray(active?.version?.resources?.script?.handlers) && active.version.resources.script.handlers.includes('scheduled'), 'missing-scheduled-handler');
+  if (plan.crons.length) assert(handlesSchedules(active), 'missing-scheduled-handler');
 }
 /** The build fingerprint a Worker's settings (or an upload's metadata) carry as a plain-text binding. */
 export const deployedFingerprint = settings => settings?.bindings?.find(x => x.type === 'plain_text' && x.name === 'RER_DEPLOY_FINGERPRINT')?.text;

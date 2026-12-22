@@ -803,7 +803,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     }
   }
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
-  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed};
+  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed, schedulesWritten:scheduleUpdate !== undefined};
 }
 
 /** Independent read-only health of the last owner deployment recorded in the state file. */

@@ -114,6 +114,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const output = [];
  for (const stream of [process.stdout, process.stderr]) t.mock.method(stream, 'write', chunk => { output.push(String(chunk)); return true; });
  const deploy = async (...flags) => { output.length = 0; const code = await f.run(...flags); return { code, text: output.join('') }; };
+ const scheduleWrites = () => f.provider.state.writes.filter(({ path }) => path.endsWith('/schedules')).length;
  const held = () => Object.fromEntries(f.provider.state.secrets.map(({ name, value }) => [name, value]));
 
  const outside = await deploy();
@@ -128,6 +129,8 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.equal(held().MAIL_PROVIDER, 'none');
  assert.equal(door.calls.length, 0);
  assert.deepEqual(schedules(), crons.toSorted());
+ assert.match(off.text, /two hours to start its first scheduled run/);
+ const firstVersion = f.provider.state.version.id, written = scheduleWrites();
 
  // The uploaded build can declare its schedule without a source declaration.
  const built = join(f.root, 'dist/server/wrangler.json');
@@ -160,6 +163,10 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  assert.deepEqual(held(), { MAIL_PROVIDER: 'rer', MAIL_FROM: productionSender, MAIL_RELAY_URL: `${origin}/api/managed-mail/send`, MAIL_API_KEY: key,
   TEXT_RELAY_URL: `${origin}/api/managed-mail/text`, MAIL_SUBSCRIBE_SITE_KEY: '0x4AAAAAAAsubscribeFixture' });
  assert.deepEqual(schedules(), crons.toSorted());
+ // The new version runs on the schedules Cloudflare already lists: writing them again would cost it runs.
+ assert.notEqual(f.provider.state.version.id, firstVersion);
+ assert.equal(scheduleWrites(), written);
+ assert.doesNotMatch(on.text, /Cron Trigger|scheduled triggers were written/);
  // The key reaches only the Worker's secret: never the output, the deploy records or the Business state.
  assert.ok(!on.text.includes(key));
  for (const folder of [join(f.root, '.rer'), home]) for (const file of await readdir(folder, { recursive: true, withFileTypes: true })) {
@@ -189,6 +196,20 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  scheduleReads = undefined;
  assert.equal(f.provider.state.version.id, liveVersion);
  assert.deepEqual(schedules(), crons.toSorted());
+
+ // A schedule that is listed but does not fire: written again on request, and when the version before could not run one.
+ const listed = scheduleWrites();
+ process.env.RER_REAPPLY_SCHEDULES = '1';
+ const repaired = await deploy();
+ delete process.env.RER_REAPPLY_SCHEDULES;
+ assert.equal(repaired.code, 0, repaired.text);
+ assert.match(repaired.text, /scheduled triggers were written\./);
+ assert.deepEqual([scheduleWrites(), f.provider.state.version.id], [listed + 1, liveVersion]);
+ f.provider.state.version.resources.script.handlers = ['fetch'];
+ execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'next', '--allow-empty'], { cwd: f.root });
+ const able = await deploy();
+ assert.equal(able.code, 0, able.text);
+ assert.equal(scheduleWrites(), listed + 2);
 
  // The Business lists this Worker's sender as live: the key stays. It lists none (disconnected or revoked): the key is dead and replaced.
  const address = asked[0].arguments.address, issued = () => door.calls.filter(call => call.name === 'mail.sender').length;
