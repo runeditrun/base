@@ -30,6 +30,18 @@ export class AuthStore {
     const { email, displayName, role, status, version, operatorCreatedAt, ...fields } = session;
     return { ...fields, operator: { id: session.operatorId, email, displayName, role, status, version, createdAt: operatorCreatedAt } };
   }
+  // Moves only the end of a session that is still live when this runs, and only
+  // later: one that has ended, or whose person changed, stays ended.
+  // A scheduled policy may deactivate people without a recent sign-in, so where
+  // one is installed (and with it last_signin_at) a renewal counts as recent.
+  async renewSession(hash, now, expiresAt, recordUse) {
+    const [renewed] = await this.batch([[`UPDATE oa_sessions SET expires_at=? WHERE token_hash=? AND expires_at<? AND expires_at>? AND revoked_at IS NULL
+      AND kind IN ('native','password') AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=oa_sessions.operator_id AND o.status='active' AND o.version=oa_sessions.operator_version)
+      RETURNING expires_at AS expiresAt`, [expiresAt, hash, expiresAt, now]],
+      ...recordUse ? [[`UPDATE oa_operators SET last_signin_at=? WHERE last_signin_at<?
+      AND id=(SELECT operator_id FROM oa_sessions WHERE token_hash=? AND expires_at=? AND revoked_at IS NULL)`, [now, now, hash, expiresAt]]] : []]);
+    return renewed.results[0]?.expiresAt;
+  }
   async limits(keys, now, windowMs) {
     const window = Math.floor(now / windowMs);
     const rows = await this.batch(keys.map((key) => [`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)

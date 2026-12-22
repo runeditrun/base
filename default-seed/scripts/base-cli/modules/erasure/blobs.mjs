@@ -3,9 +3,12 @@ import { settle } from './completion.mjs';
 
 /** Runs only after the D1 commit recorded every key. Deleting an absent object
  * succeeds, so an interrupted run repeats safely; a key leaves the work list
- * only after a read shows the object gone. */
-export async function deleteBlobs(ctx, d, id, { until = Infinity, page = 1000 } = {}) {
-  const { db, buckets } = ctx;
+ * only after a read shows the object gone. Every object costs one read of its
+ * bucket, and a Worker invocation admits a fixed number of calls, so a page is
+ * small enough that each invocation records the objects it removed.
+ * `view()` is a fresh context: each settling pass reads the schema again. */
+export async function deleteBlobs(view, d, id, { until = Infinity, page = 200 } = {}) {
+  const { db, buckets } = view();
   const op = await statement(db, 'SELECT phase FROM rer_erasure_operations WHERE id=?', id).first();
   insist(op, 'erasure_not_found', 404);
   if (op.phase !== 'blobs') return op.phase;
@@ -18,10 +21,14 @@ export async function deleteBlobs(ctx, d, id, { until = Infinity, page = 1000 } 
   for (;;) {
     const rows = await all(db, 'SELECT bucket,key FROM rer_erasure_blobs WHERE operation=? ORDER BY bucket,key LIMIT ?', id, page);
     if (!rows.length) {
-      const phase = await settle(ctx, d, id);
+      const phase = await settle(view(), d, id);
       if (phase === 'complete' || phase === 'deleting') return phase;
-      if (phase === 'changed') insist(++changes < 3, 'erasure_scope_unstable', 409);
-      else changes = 0;
+      if (phase === 'changed') {
+        insist(++changes < 3, 'erasure_scope_unstable', 409);
+        // Nothing was committed: try again, or say so. A spent deadline must not hide it.
+        continue;
+      }
+      changes = 0;
       if (Date.now() > until) return 'blobs';
       continue;
     }

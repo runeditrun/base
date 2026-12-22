@@ -107,16 +107,19 @@ function inventoryIdentity({entries,excluded,schemaObjects},{legacyExcludedObjec
 export async function catalogue(db,config) {
   const schemaGuards=await editionSchemaGuards(db,config);
   const {objects,kinds,excluded,entries,schemaObjects}=await archived(db,config);
-  const tables=[];
+  for(const entry of entries)insist(!/^CREATE\s+VIRTUAL\s+TABLE/i.test(entry.sql) && kinds.find(x=>x.name===entry.name)?.type!=='shadow','virtual_table:'+entry.name);
+  // Every request that opens the service reads this: two D1 calls, however many tables there are.
+  const listed=JSON.stringify(entries.map(entry=>entry.name)),tables=[];
+  const cells=Map.groupBy(await all(db,'SELECT t.value AS owner,c.name,c.type,c."notnull",c.pk,c.hidden FROM json_each(?) t JOIN pragma_table_xinfo(t.value) c ORDER BY t.key,c.cid',listed),c=>c.owner);
+  const references=Map.groupBy(await all(db,'SELECT t.value AS owner,f."table" FROM json_each(?) t JOIN pragma_foreign_key_list(t.value) f ORDER BY t.key,f.id,f.seq',listed),f=>f.owner);
   for(const entry of entries) {
-    insist(!/^CREATE\s+VIRTUAL\s+TABLE/i.test(entry.sql) && kinds.find(x=>x.name===entry.name)?.type!=='shadow','virtual_table:'+entry.name);
-    const columns=(await all(db,`PRAGMA table_xinfo(${quote(entry.name)})`)).map(c=>({name:c.name,type:c.type,notnull:c.notnull,pk:c.pk,hidden:c.hidden}));
+    const columns=(cells.get(entry.name)??[]).map(c=>({name:c.name,type:c.type,notnull:c.notnull,pk:c.pk,hidden:c.hidden}));
     insist(columns.every(c=>[0,2,3].includes(c.hidden) && !c.name.startsWith('rer_portability_')),'unsupported_column:'+entry.name);
     columns.forEach(c=>{if(c.hidden)c.generated=c.hidden===2?'virtual':'stored';delete c.hidden;});
     // Both archived base cells and visible staging reads must fit D1's SQL
     // limit, with room for copy names and joins.
     insist([false,true].every(encoded=>utf8(projectedColumns({columns},encoded)).length+1024+columns.length*64<=100000),'transfer_sql_limit:'+entry.name);
-    const dependencies=[...new Set((await all(db,`PRAGMA foreign_key_list(${quote(entry.name)})`)).map(ref=>objects.find(x=>x.type==='table' && identifier(x.name)===identifier(ref.table))?.name??ref.table))].sort();
+    const dependencies=[...new Set((references.get(entry.name)??[]).map(ref=>objects.find(x=>x.type==='table' && identifier(x.name)===identifier(ref.table))?.name??ref.table))].sort();
     for(const parent of dependencies) insist(!excluded.some(x=>x.name===parent),'excluded_foreign_key:'+entry.name+':'+parent);
     const rowidAlias=columns.some(c=>c.pk)?null:['rowid','_rowid_','oid'].find(alias=>!columns.some(c=>c.name.toLowerCase()===alias));
     insist(rowidAlias!==undefined,'unsupported_rowid:'+entry.name);

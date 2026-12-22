@@ -39,7 +39,7 @@ export function createOperatorAuth(options) {
   if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
   if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
   const store = new AuthStore(db, config.ownerMailRestoreGenerationSql);
-  const sessions = oaSessions({ config, store, clock });
+  const sessions = oaSessions({ config, store, clock, recordUse: options.scheduledPolicies !== undefined });
   const { hash, newSession, completed, authenticate } = sessions;
   const accounts = createOaAccounts({ config, store, clock, sessions, rolePolicy });
   const admission = createAdmission({ accounts, config, clock, hooks });

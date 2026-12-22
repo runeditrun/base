@@ -106,6 +106,19 @@ archive can restore the anonymous row. The portability adapter must forward
 link that label back to the opaque identity. Root setters must be deterministic
 for their input and must not read or copy personal data.
 
+A hosted Worker invocation admits 1,000 D1 calls (Workers Paid), a batch being
+one. Each preview and step reads the schema and the restore identity once and its
+rows in batches, so it makes about 10 to 20 calls whatever the number of tables;
+opening the portability service adds 7. Two things still add calls: each level a
+subject's rows nest (a reply to a reply to a reply), and each stored object, which
+is read back once. Objects are removed 200 at a time and recorded, so an
+invocation that reaches the limit keeps its progress. It then refuses with
+`erasure_invocation_limit` (503); call `run` again in a new invocation. Rows that
+keep changing under a step refuse with `erasure_scope_unstable` (409) after three
+tries, even when `until` has passed. Both leave the receipt `deleting` or `blobs`.
+An adapter that wraps the portability service forwards `sourceIdentity()` and the
+third argument of `erasureStatements`, or every deleted row costs two more calls.
+
 A subject too large for one request continues through the seed's queue, and a
 scheduled sweep picks up any erasure whose message was lost. The default seed's
 `src/core/features/people/routes.ts` shows both. The receipt (`receipt(id)`)
@@ -207,6 +220,7 @@ modules/erasure/index.d.mts
 modules/erasure/declaration.mjs
 modules/erasure/plan.mjs
 modules/erasure/order.mjs
+modules/erasure/schema.mjs
 modules/erasure/root.mjs
 modules/erasure/scope.mjs
 modules/erasure/completion.mjs
@@ -233,6 +247,23 @@ cannot prove completeness without the earlier parent keys.
 Add `rer_erasure_blobs`, `rer_erasure_guard`, and `rer_erasure_scope` to the portability
 policy's `excludeTables`. Receipts (`rer_erasure_operations`) travel in
 archives; the blob work list does not.
+
+### Taking the hosted call limit fix
+
+`retain` tables are counted before and after each step's effects and no key of them is
+copied, so an installation's history can be long. A subject's rows and declared
+`where` predicates are still read in full: keep them indexed.
+
+Refresh `modules/erasure` (with its new `schema.mjs`), `modules/portability` and
+`modules/agent-door` together. There is no migration. A seed with its own edits
+merges these: `matching` in `plan.mjs` returns statements to batch instead of rows,
+`tableKeys` moved from `plan.mjs` to `schema.mjs`, and `deleteBlobs` in `blobs.mjs`
+takes a function that opens a context. A seed with its own agent artifact map also
+takes `decisions` (`modules/agent-door/ADOPTING.md`, "A long agent history"); without
+it each erasure searches the whole agent audit again for every table. An erasure that
+stopped at the limit keeps its receipt and finishes on its next `run`: by itself where
+a scheduled sweep resumes unfinished receipts, as the default seed's does, and otherwise
+when it is resumed or requested again.
 
 ## Historical measurements before the review fixes
 

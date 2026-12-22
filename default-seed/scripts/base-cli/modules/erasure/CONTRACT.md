@@ -22,7 +22,7 @@ outside D1 and R2.
   redaction, an audit reference or a retained exception). Otherwise the call
   refuses with `undeclared_dependent:<child>:<parent>` (409) and changes
   nothing. This includes product tables named `rer_*`. Destructive FK actions
-  into retained/redacted/audit rows are refused; retained keys are verified
+  into retained/redacted/audit rows are refused; retained rows are counted before and
   after effects, so `ON DELETE` actions never remove a promised retained row.
 - **ERASE-003 — Preview without values.** `preview` returns counts per deleted,
   redacted and audited table, the blob count, the retained exceptions, a hold
@@ -37,7 +37,9 @@ outside D1 and R2.
   subject and every remembered parent, so the work of an erasure is linear in its
   rows. A guard on the operation's step
   counter makes a concurrent runner fail with `erasure_busy` (409) instead of
-  committing twice.
+  committing twice. The D1 calls of a step do not grow with the number of tables.
+  A step the platform's call limit stops refuses with `erasure_invocation_limit`
+  (503) and stays resumable.
 - **ERASE-005 — Blobs after the commit.** For a declared `blob` edge, each row's
   object key is recorded in the same batch that deletes the row. Objects are
   deleted only after that commit. Each recorded key is checked with a read, and

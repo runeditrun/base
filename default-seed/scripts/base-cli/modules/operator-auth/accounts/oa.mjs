@@ -8,24 +8,39 @@ import { devAdmitted } from '../dev-admission.mjs';
 import { emailAllowed, isActiveOperator } from './roles.mjs';
 import { verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 
-export function oaSessions({ config, store, clock }) {
+export function oaSessions({ config, store, clock, recordUse = false }) {
   const hash = (purpose, token) => hashToken(config.SESSION_SECRET, purpose, token);
   async function newSession(kind = 'native') {
     const token = opaqueToken();
     const seconds = kind === 'review' ? config.reviewSeconds : kind === 'oidc' ? Math.min(config.sessionSeconds, 86400) : config.sessionSeconds;
     return { id: crypto.randomUUID(), token, hash: await hash('session', token), expiresAt: clock() + seconds * 1000 };
   }
+  // A native or password session in use carries on for sessionSeconds from its
+  // last use, up to sessionMaxSeconds from its sign-in. Every other kind keeps
+  // the end it was given.
+  const renewable = session => ['native', 'password'].includes(session.kind);
+  const fixedEnd = session => session.createdAt + config.sessionMaxSeconds * 1000;
+  // At most one write an hour for a session, however often it is used.
+  const renewStep = Math.min(3600000, config.sessionSeconds * 125);
+  async function renew(session, digest, now) {
+    const expiresAt = Math.min(now + config.sessionSeconds * 1000, fixedEnd(session));
+    if (!renewable(session) || expiresAt - session.expiresAt < renewStep) return session;
+    return { ...session, expiresAt: await store.renewSession(digest, now, expiresAt, recordUse) ?? session.expiresAt };
+  }
   function completed(session, record, returnTo) {
     if (!record) deny('invalid_or_expired', 400);
+    // The browser keeps the cookie to the fixed end; the stored session decides whether it still counts.
+    const cookieEnd = renewable(record) ? Math.max(record.expiresAt, fixedEnd(record)) : record.expiresAt;
     return { session: { id: record.id, kind: record.kind, createdAt: record.createdAt, expiresAt: record.expiresAt }, operator: record.operator,
-      cookie: sessionCookie(session.token, config, Math.max(0, Math.floor((record.expiresAt - clock()) / 1000))), returnTo: safeReturnTo(returnTo) };
+      cookie: sessionCookie(session.token, config, Math.max(0, Math.floor((cookieEnd - clock()) / 1000))), returnTo: safeReturnTo(returnTo) };
   }
   async function authenticate(request) {
     requireOrigin(request, config);
     const token = readCookie(request, config);
     if (!token) return null;
     const digest = await hash('session', token);
-    const session = await store.session(digest, clock());
+    const now = clock();
+    const session = await store.session(digest, now);
     if (!session || !isActiveOperator(session.operator, config.allowList)) return null;
     // A dev session counts only behind the local key gate, on every request.
     if (session.kind === 'dev' && !await devAdmitted(request, session.id)) return null;
@@ -33,7 +48,7 @@ export function oaSessions({ config, store, clock }) {
       requireLoopback(request);
       if (config.review?.enabled !== true || session.operator.email !== normalizeEmail(config.review.operatorEmail)) return null;
     }
-    return { ...session, hash: digest };
+    return { ...await renew(session, digest, now), hash: digest };
   }
   return { hash, newSession, completed, authenticate };
 }

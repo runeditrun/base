@@ -42,7 +42,8 @@ export async function createExport(context,actor='direct') {
     await dropDevData(db,cat.tables,copies);
     await dropProviderData(db,cat.tables,copies);
     await revokePolicyApprovals(db,copies);
-    for(const t of manifest.tables) t.count=(await statement(db,`SELECT COUNT(*) AS n FROM ${quote(copies[t.name])}`).first()).n;
+    const counted=manifest.tables.length?await db.batch(manifest.tables.map(t=>statement(db,`SELECT COUNT(*) AS n FROM ${quote(copies[t.name])}`))):[];
+    manifest.tables.forEach((t,i)=>{t.count=counted[i].results[0].n;});
     for(const [name,producer] of Object.entries(config.extraPayloads).sort()) {
       const descriptor=await capturePayload(db,id,manifest.payloads.length,await producer.produce());manifest.payloads.push({name,...descriptor});
     }
