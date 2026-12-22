@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.274-dev.g72b52f29",
+  "cliVersion": "0.2.274-dev.g3d22ee93",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -3691,11 +3691,11 @@
     },
     "modules/erasure/CONTRACT.md": {
       "source": "modules/erasure/CONTRACT.md",
-      "sha256": "5b63387a35989652f84553f90a81640019edfccdf1d2842a7d509d5b87000c03"
+      "sha256": "ad98e6d7c230d05d85846246e4a7be7693445e7c331353e2cc2a9a5a0bf232e4"
     },
     "modules/erasure/README.md": {
       "source": "modules/erasure/README.md",
-      "sha256": "f9e99d5b280d9812e7a3d2552f12ba7f4ef93ddd9f6ba2a5cc3e3e12bb1cbca8"
+      "sha256": "83c9228ea93a83559c6ce6a9bdf01aaf1841bea70d940800ec6b04dc4de23b1a"
     },
     "modules/erasure/audit.mjs": {
       "source": "modules/erasure/audit.mjs",
@@ -3755,7 +3755,7 @@
     },
     "modules/erasure/schema.mjs": {
       "source": "modules/erasure/schema.mjs",
-      "sha256": "f5253cf6c7a3ca29b43326803b3ad6318bc191a9d6b526f06251951d35380cf0"
+      "sha256": "31b3d6a36fb1ea95d31637373fa9e67d4d6778d41cc99d0f1ac3f18d0f24a44e"
     },
     "modules/erasure/schema/erasure-rates.sql": {
       "source": "modules/erasure/schema/erasure-rates.sql",
@@ -3767,7 +3767,7 @@
     },
     "modules/erasure/scope.mjs": {
       "source": "modules/erasure/scope.mjs",
-      "sha256": "1971e02892e093f9770727044bf884485bc293a3cab54ba3446c08d5fadb469f"
+      "sha256": "bd8397f3b13ad7b6d90975d5ae51b0de26fc50924a4942ec6874abead085a31b"
     },
     "modules/erasure/sql.mjs": {
       "source": "modules/erasure/sql.mjs",
