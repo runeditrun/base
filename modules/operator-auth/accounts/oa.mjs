@@ -8,7 +8,7 @@ import { devAdmitted } from '../dev-admission.mjs';
 import { emailAllowed, isActiveOperator } from './roles.mjs';
 import { verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 
-export function oaSessions({ config, store, clock }) {
+export function oaSessions({ config, store, clock, recordUse = false }) {
   const hash = (purpose, token) => hashToken(config.SESSION_SECRET, purpose, token);
   async function newSession(kind = 'native') {
     const token = opaqueToken();
@@ -25,7 +25,7 @@ export function oaSessions({ config, store, clock }) {
   async function renew(session, digest, now) {
     const expiresAt = Math.min(now + config.sessionSeconds * 1000, fixedEnd(session));
     if (!renewable(session) || expiresAt - session.expiresAt < renewStep) return session;
-    return { ...session, expiresAt: await store.renewSession(digest, now, expiresAt) ?? session.expiresAt };
+    return { ...session, expiresAt: await store.renewSession(digest, now, expiresAt, recordUse) ?? session.expiresAt };
   }
   function completed(session, record, returnTo) {
     if (!record) deny('invalid_or_expired', 400);
