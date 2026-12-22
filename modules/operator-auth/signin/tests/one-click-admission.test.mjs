@@ -6,7 +6,7 @@ const key = 'fixture-only-one-click-local-key-0000000000000000';
 const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
 const crossSite = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
 
-test('local one-click entry and custom sign-in choices refuse cookie-only cross-site navigation without consuming invitations', async t => {
+test('local one-click entry and custom sign-in choices refuse cookie-only cross-site navigation without consuming invitations, and a hosted runtime keeps one-click entry unavailable even with a local key header', async t => {
   const origin = 'http://127.0.0.1:8787';
   const r = await runtime(t, { ...presets(origin), devKey: key,
     core: { origin, local: true, branding: { productName: 'Workspace', signInPath: '/login' } } });
@@ -57,12 +57,10 @@ test('local one-click entry and custom sign-in choices refuse cookie-only cross-
   assert.equal(returned.status, 303, 'OAuth callback with Lax cookies needs no key header');
   assert.equal(returned.headers.get('location'), '/app/queue');
   assert.equal((await r.call('/auth/session', { cookie: `${gate}; ${cookies(returned)}` })).status, 200);
-});
 
-test('ordinary hosted runtime keeps one-click entry unavailable even with a local key header', async t => {
-  const r = await runtime(t);
-  await r.bootstrap();
-  const response = await r.call('/auth/one-click?as=owner%40example.com', { headers: { ...crossSite, 'x-rer-dev-key': key } });
+  const hosted = await runtime(t);
+  await hosted.bootstrap();
+  const response = await hosted.call('/auth/one-click?as=owner%40example.com', { headers: { ...crossSite, 'x-rer-dev-key': key } });
   assert.equal(response.status, 404);
   assert.equal(cookies(response), '');
 });

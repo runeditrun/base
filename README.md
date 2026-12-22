@@ -76,6 +76,7 @@ implementations and tests, then be verified in other editions that adopt them.
 - [Portable installation data](modules/portability/README.md)
 - [Local browser review harness](modules/review-harness/README.md)
 - [Reusable import validation and runtime](modules/import-kit/README.md)
+- [One page before a company switches sending on](modules/switch-on-page/README.md)
 
 New family work starts with `pnpm foundation --base-repo /path/to/base --ref <commit>
 --output /tmp/new-family --family <family> --edition <edition> --repository <owner/repo>`.
