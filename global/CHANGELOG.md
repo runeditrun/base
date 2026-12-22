@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.277
+
+- A tool can now ask you before an agent writes to your customers in a new way. The first such send waits for you with its exact words, also where your policy lets agents act. You can say yes to this and later ones of its kind, or to this one only. `/agents` lists what goes out without asking, and you can take any of it back. A take-back or a Stop that lands before a send starts stops it.
+- Your own policy rule that names customer sends (`external`) and lets them go is your yes, for every tool and every kind: nothing asks again. A `*` rule, or none, keeps the first ask. A rule saved by the policy form or by per-class Business settings names customer sends.
+- The approval page of every tool changes. It shows the words first, takes a reason when you decline, offers the other requests that wait, and says what stands afterwards. `/agents` folds an agent's reading into one line.
+- An agent is told more: a held action says `status: "pending"`, a refusal for a missing scope names it, and a declined request carries your reason.
+- A tool that declares no kinds is never held by the new question. Apart from the pages and those answers, it behaves as with 0.2.276.
+- Updating rer alone does not change a Worker, and no tool asks until it declares its kinds. To take this, refresh the whole `modules/agent-door`, add `default-seed/migrations/core/0053_agent_standing_approvals.sql` as a new numbered migration **before** the new files run, add `agent_door_standing_approvals` to the erasure map, and declare `standing` on the tools that write to customers (`modules/agent-door/ADOPTING.md`, "Ask before the first customer send"). Without the table, a tool that declares kinds sends nothing and its `tools/list` and `/agents` fail.
+- A tool that declares kinds pins this version or later: the `rer verify` of an earlier one fails at the first ask.
+- A request that already waits when a tool updates is approved as before, unless the update changes what its summary says. That one is closed without running and the agent asks again. Decide waiting requests before you update.
+- A new desktop company gets a newer manager harness: a customer who writes now wakes the manager. A desktop company set up by 0.2.276 can run Connect again with this version.
+- To undo this release, use rer 0.2.276; it cannot run Connect again on a desktop that this version set up. In a tool, put the earlier door files back and keep the new migration: a first send that waits is closed without running, new sends go out with no first ask, and saved lasting yeses count again after the next update. The audit then counts the calls that were held as differing from policy.
+
 ## 0.2.276
 
 - `rer deploy` no longer refuses a tool over mail settings the tool saved at an earlier deploy and the owner has changed since with `rer deploy --set-secret`. When the Worker holds every mail setting you give, the tool's saved copy takes your values, the deploy goes on, and one line says the Worker keeps its own. When the Worker holds only some of them, rer stops before anything is built or uploaded and names the one `--set-secret` command that sets them together. Install this version and repeat the same deploy; nobody edits the saved file. Only mail settings follow: if another saved setting differs, rer names it and the tool can still refuse.
