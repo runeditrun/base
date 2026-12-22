@@ -6,6 +6,7 @@ import { runtime } from './runtime.mjs'
 import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
 import { proveStages } from './stages.mjs'
+import { proveArgumentAnswers } from './argument-answers.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
 import { proveFixedRead, proveReadAuthority } from './read-authority.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
@@ -108,6 +109,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await r.person('/agents/api/reviews')).body.reviews.length, 1)
  assert.equal((await r.adopt()).status, 200)
  await proveAccessRevocation(r)
+ await proveArgumentAnswers()
  await proveReadAuthority()
  await proveFixedRead()
  await proveSavedAuthority()

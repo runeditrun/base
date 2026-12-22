@@ -3,6 +3,7 @@ import { recordOnlyAuthority } from './conformance/authority.mjs'
 import { narrowingContract } from './conformance/narrowing.mjs'
 import { isClass } from './policy/catalogue.ts'
 import { schemaValid } from './json-schema.ts'
+import { publishedOutput } from './arguments.ts'
 import type { AgentDoorOptions, ToolDefinition } from './types.ts'
 import { validToolName } from './conformance/tool-name.mjs'
 
@@ -40,7 +41,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
   }).sort((a, b) => a.name.localeCompare(b.name))
 }
 export function describeTool(tool: ToolDefinition) {
-  return { name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema,
+  return { name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, outputSchema: publishedOutput(tool.outputSchema),
     annotations: { readOnlyHint: tool.readOnly, destructiveHint: tool.classes.includes('destructive'), openWorldHint: tool.classes.includes('external') },
     _meta: { 'com.runeditrun/classes': tool.classes, 'com.runeditrun/clauses': tool.clauses, 'com.runeditrun/scope': tool.scope, ...(tool.authority === 'none' ? { 'com.runeditrun/authority': 'none', 'com.runeditrun/effect': tool.effect } : {}), ...(tool.proof ? { 'com.runeditrun/proof': tool.proof, 'com.runeditrun/proof-kind': tool.proofKind } : {}), ...(tool.widens === false ? { 'com.runeditrun/widens': false, 'com.runeditrun/narrowing': tool.narrowing } : {}) } }
 }

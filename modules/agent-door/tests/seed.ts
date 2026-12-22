@@ -1,5 +1,6 @@
 import { stagedTool } from './staged-tool.ts'
 import { report } from './report.ts'
+import { pageTools } from './page-tools.ts'
 import { createAgentDoor, defineTool, operatorAuthPeople, prepareBearerWrite, reviewedSnapshot, reviewGuard, ToolRefusal } from '../index.ts'
 import type { ToolDefinition, ToolContext } from '../index.ts'
 import { sponsorTools } from './sponsor-tools.ts'
@@ -82,6 +83,7 @@ export default {
     const tools: ToolDefinition[] = [
       ...(config.queueContext?.stages ? [stagedTool(env.DB)] : []),
       ...(config.money ? moneyTools() : []),
+      ...(config.pages ? pageTools(env.DB) : []),
       ...(config.queueContext ? queueTools : []),
       defineTool({ name: 'synthetic.records.list', title: 'Read records', description: 'Read native records.', scope: 'records:read', readOnly: true, inputSchema: object({}), outputSchema: object({ records: { type: 'array', items: { type: 'object' } }, sent: { type: 'array', items: { type: 'object' } } }), classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
         async run() {

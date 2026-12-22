@@ -1,0 +1,25 @@
+import { defineTool, type ToolDefinition } from '../index.ts'
+
+const text = { type: 'string', minLength: 1 }
+const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
+
+/** A read with a filter and a write with nested fields, a reference and a union. */
+export const pageTools = (db: D1Database): ToolDefinition[] => [
+  defineTool({ name: 'synthetic.pages.find', title: 'Find pages', description: 'Find saved pages.', scope: 'records:read', readOnly: true,
+    inputSchema: object({ q: text, limit: { type: 'integer', minimum: 1, maximum: 50 } }, []), outputSchema: object({ pages: { type: 'array', items: text } }),
+    classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+    async run(args) {
+      const { results } = await db.prepare('SELECT id FROM test_records WHERE instr(id,?)>0 ORDER BY id').bind(args.q ?? '').all<{ id: string }>()
+      return { result: { pages: results.map(page => page.id) } }
+    } }),
+  defineTool({ name: 'synthetic.pages.save', title: 'Save page', description: 'Save one page.', scope: 'records:write', readOnly: false,
+    inputSchema: { ...object({ id: text, copy: object({ headline: { type: 'string', maxLength: 20 }, offer: { $ref: '#/$defs/link' } }),
+      contact: { oneOf: [object({ kind: { const: 'email' }, address: { type: 'string', format: 'email' } }), object({ kind: { const: 'phone' }, number: text })] },
+      note: text }, ['id', 'copy']), $defs: { link: object({ href: { type: 'string', format: 'uri' }, label: text }) } },
+    outputSchema: object({ id: text }), classes: ['standard'], clauses: ['BASE-AGENT-002'], summary: args => ({ target: { id: String(args.id) } }),
+    classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+    async run(args) {
+      await db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,'saved',1)").bind(args.id).run()
+      return { result: { id: args.id } }
+    } }),
+]

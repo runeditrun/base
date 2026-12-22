@@ -951,8 +951,9 @@ operation from an operation that also grants authority when needed.
 
 A narrowing-only tool still declares `authority`, returning `widens: false`.
 A contradictory widening answer refuses as `narrowing_contract_violation`.
-Unlike ordinary tools' ignored extras, undeclared narrowing-tool arguments
-refuse as `invalid_arguments`, including attempts to replay a prior key.
+An ordinary write refuses undeclared arguments only when it is new, and returns
+a saved answer with a [notice](README.md#arguments). Undeclared narrowing-tool
+arguments refuse as `invalid_arguments`, including attempts to replay a prior key.
 When a journey step's `inject` adds an undeclared narrowing argument, the
 injected replay must return `invalid_arguments` and leave the native witness
 unchanged. An injection containing only declared arguments retains the success
@@ -2240,7 +2241,7 @@ including nested and camel-case variants, are refused.
 
 The registry publishes this class and record effect; conformance matches them
 to the runtime schema. Normal policy, approval, execution and audit still apply.
-Undeclared arguments return `undeclared_arguments` instead of being ignored.
+Undeclared arguments return `undeclared_arguments`, including on a replay.
 Every success, pending execution and refusal records `authority: 'none'` in its
 audit row. The extra conformance phase probes widening arguments, unchanged
 native state, audit attribution and a rejected authority-bearing declaration.

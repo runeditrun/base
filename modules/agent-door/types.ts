@@ -141,7 +141,12 @@ export interface AgentDoorOptions {
   answers?: Record<string, import('./answers.ts').AnswerEntry>
 }
 export interface DecisionMeta { company_policy?: CompanyPolicyDecision; id: string; disposition: string; revision: number | null; classes: Array<{ class: string; facts: object; rule: string | null; do: string }> }
+/** One place where a value differs from its schema. `expected` completes "<field> must be ...". */
+export interface SchemaProblem { field: string; reason: 'missing' | 'invalid'; expected: string }
+/** Undeclared argument names a call was answered without. `more` counts names too long or unusual to repeat. */
+export interface CallNotice { message: string; arguments: string[]; more?: number }
 export interface CallResult {
+  notice?: CallNotice
   outcome: 'done' | 'pending' | 'refused'; code?: string; result?: unknown; decision: DecisionMeta | null
   /** A refusal's words: what happened and what the agent can do next (`ToolRefusal` message, else the answers table). */
   message?: string; next?: string
