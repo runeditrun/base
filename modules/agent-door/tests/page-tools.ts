@@ -3,6 +3,13 @@ import { defineTool, ToolRefusal, type ToolDefinition } from '../index.ts'
 const text = { type: 'string', minLength: 1 }
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
 
+/** What this tool meets at one step of a letter: a refusal of its own, or a crash. */
+async function fault(db: D1Database, step: string) {
+  const saved = (await db.prepare('SELECT value FROM test_records WHERE id=?').bind('fault:' + step).first<{ value: string }>())?.value
+  if (!saved) return
+  const { code, message, ...details } = JSON.parse(saved)
+  throw code ? new ToolRefusal(code, message, details) : new Error(message)
+}
 const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.split(',')[0] ?? ''
 
 /** A read with a filter and a write with nested fields, a reference and a union. */
@@ -40,8 +47,11 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
   // Declares its new ways of writing to customers. Whether somebody wrote first is read from the tool's own records.
   defineTool({ name: 'synthetic.letters.send', title: 'Send a letter', description: 'Send one letter to a customer.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, to: text, body: text }), outputSchema: object({ id: text }), classes: ['external'], clauses: ['BASE-AGENT-006'],
-    summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, text: String(body) }),
-    classify: () => [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }],
+    summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, ...(String(to).includes('@') ? { recipients: [String(to)] } : {}), text: String(body) }),
+    async classify() {
+      await fault(db, 'classify')
+      return [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }]
+    },
     standing: {
       words: { 'synthetic.letters.first': 'Agents may send a first letter to somebody who never wrote to us.', 'synthetic.letters.reply': 'Agents may answer somebody who wrote to us first.' },
       async kind({ to }) {
@@ -50,6 +60,7 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
       },
     },
     async run({ id }, ctx) {
+      await fault(db, 'run')
       const { sql, values } = ctx.standing ?? { sql: '1', values: [] }
       const written = await db.prepare(`INSERT INTO test_sent(id) SELECT ? WHERE ${sql}`).bind(id, ...values).run()
       if (!written.meta.changes) throw new ToolRefusal('conflict', 'Synthetic refusal: not sent.')

@@ -361,7 +361,8 @@ the agent carries on with the rest. Embedded `invoke` returns the same `message`
 The words come from one table, `doorAnswers` in `answers.ts`, keyed by code. A seed adds its own codes, or replaces
 the door's words for one, with `createAgentDoor({ answers: { code: { message, next } } })`; an entry can also be a
 function of the refusal's fields. `new ToolRefusal(code, message, details)` requires its message, which names the
-record and replaces the table's; `details.next` replaces the table's `next` for that one refusal. Generic seed codes
+record and replaces the table's; `details.next` replaces the table's `next` for that one refusal,
+and `details.again_from` says that [the reason ends by itself](ADOPTING.md#say-when-a-refusal-ends-by-itself). Generic seed codes
 `not_found`, `forbidden`, `conflict` and the `invalid_*` family have door entries already.
 
 ### Arguments

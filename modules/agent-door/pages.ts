@@ -11,7 +11,7 @@ import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
 import { pageScript, pageStyle } from './page-style.ts'
 import { installerGrants } from './installer-grants.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, type yesEffect } from './standing.ts'
@@ -278,6 +278,12 @@ async function standsNow(rt: Runtime, request: Request, person: Person, approval
   return `<p data-approval-standing>${escape(standingWords(standing))}</p><p>${standing.in_force ? escape(standingScope.afterStanding) : resting} <a href="/agents/standing/${segment(standing.id)}" data-standing-link>Take it back</a></p>`
 }
 
+/** Why the last yes carried nothing out, and from when another can. */
+function returnedYes(rt: Runtime, { name, at, message, again_from }: NonNullable<Approval['returned']>): string {
+  const next = !again_from ? 'This ends by itself, but the app does not say when.' : rt.now() < Date.parse(again_from) ? `A yes can work from ${time(again_from)}.` : 'A yes can work again now.'
+  return `<div class="notice" data-approval-returned><p><strong>${escape(name)} said yes ${time(at)}, and nothing ran.</strong></p><p>${escape(message)}</p><p>The request still waits, with the same words. ${next}</p></div>`
+}
+
 async function approvalPage(rt: Runtime, request: Request, person: Person, id: string): Promise<Response> {
   const response = await approvalDoor(rt, request, person, id)
   if (!response.ok) return shell(rt, 'Approval', '<h1>Request not found</h1><p>It does not exist, or it is not yours to see.</p><a href="/agents">Open Agents</a>', response.status)
@@ -294,7 +300,9 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}${rule.rule && rule.rule !== rule.class ? `, rule ${rule.rule}` : ''}`
   })
-  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : ''}</p>`
+  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval.started))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : ''}</p>`
+  if (approval.returned) content += returnedYes(rt, approval.returned)
+  if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? '<p class="meta">This request is closed. If you still want it, ask the agent to make a new one.</p>' : ''}`
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
   const { declined, links } = approval
   if (declined) content += `<p class="meta">Declined by ${escape(declined.name)}, ${time(declined.at)}</p>${declined.reason ? `<p>Reason, which the agent can read:</p><div class="words" data-decline-reason>${escape(declined.reason)}</div>` : ''}`
@@ -311,7 +319,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const lasting = approval.yes === 'standing'
     const plain = (scope: string) => `<p id="approval-scope" class="meta">${escape(scope)}</p><button type="submit" data-approval-action="approve" aria-describedby="approval-scope">Approve</button>`
     const answer = !approval.standing ? plain(others.length ? approvalScope.beforeTicked : approvalScope.before)
-      : approval.yes === 'none' ? `<p class="notice">${escape(standingOver[approval.over!])}</p>`
+      : approval.yes === 'none' ? `<p class="notice">${escape(standingOver[approval.over!])}${approval.again_from ? ` A yes can work from ${time(approval.again_from)}.` : ''}</p>`
       : lasting ? `<p data-approval-standing>${escape(approval.standing.words)}</p><p id="yes-standing" class="meta">${escape(standingScope.standing)}</p><p><button type="submit" name="yes" value="standing" data-approval-action="approve" aria-describedby="yes-standing">Yes, to this and later ones</button></p><p id="yes-once" class="meta">${escape(standingScope.once)}</p><p><button type="submit" name="yes" value="once" class="secondary" data-approval-action="approve-once" aria-describedby="yes-once">Yes to this one only</button></p>${others.length ? `<p class="meta">${escape(standingScope.ticked)}</p>` : ''}`
       : plain((kindTool(rt, approval.standing.surface)?.standing?.once ? standingScope.each : standingScope.policy) + (others.length ? ` ${standingScope.ticked}` : ''))
     content += `<div class="decide"><form id="approve-form" action="${url}/approve" method="post" data-json-action data-approve-also>${evidence}${answer}</form><form action="${url}/reject" method="post" data-json-action>${evidence}<label for="decline-reason">If you decline, why? (optional)</label><p id="decline-help" class="meta">The agent reads this with your answer.</p><textarea id="decline-reason" name="reason" rows="2" maxlength="${DECLINE_REASON_LENGTH}" aria-describedby="decline-help"></textarea><p><button type="submit" class="secondary" data-approval-action="reject">Decline</button></p></form>${approval.yes === 'none' ? '' : alsoWaiting(rt, others, 'approve-form', lasting)}</div>`

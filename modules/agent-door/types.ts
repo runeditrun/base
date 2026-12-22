@@ -170,7 +170,9 @@ export interface CallResult {
   /** A refusal's words: what happened and what the agent can do next (`ToolRefusal` message, else the answers table). */
   message?: string; next?: string
   fields?: Record<string, unknown>; resources?: Array<{ uri: string; name: string }>; review?: { id: string }
-  approval?: { id: string; url: string; expires_at: string }
+  approval?: { id: string; url: string; expires_at: string
+    /** A yes was given and carried nothing out, for a reason that ends by itself. The request waits for the person again. */
+    returned?: Omit<import('./standing.ts').Returned, 'name'> }
   /** While it waits for the owner of the Business that asked: the Business tool that puts it on their Today, and its arguments. */
   business_request?: { tool: string; arguments: import('./business-today.ts').BusinessRequest }
   receipt?: Record<string, unknown>; requestState?: string; untrusted?: boolean; execution_id?: string

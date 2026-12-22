@@ -10,7 +10,7 @@ import { canonical } from './policy/document.ts'
 import { durationSeconds } from './policy/document.ts'
 import { validateSchema } from './json-schema.ts'
 import { ignoredArguments, invalidArguments, undeclaredArguments } from './arguments.ts'
-import { ToolRefusal } from './errors.ts'
+import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_ARGUMENT_BYTES } from './held-payload.ts'
@@ -35,7 +35,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
   if (name === 'resources/read') row.resource = String((input as { uri: string }).uri)
   let claimKey: string | null = null
   let confirmRead: (() => Promise<void>) | undefined
-  let notice: CallNotice | undefined
+  let notice: CallNotice | undefined, waits: CallResult | undefined
   let evidence: Evidence | undefined, owned = false, effected = false, locked = false, privateRefusal = false
   let result: CallResult = { outcome: 'refused', decision: null }, status: number | undefined, scope: string | undefined
   // A return inside the try already holds this object when the final checks run.
@@ -148,6 +148,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (!validInput) return refuse('invalid_arguments', invalidArguments(tool, input, declared))
     const cached = previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined
     if (cached?.code === 'subject_erased') { row.replay_of = previous!.decision_id; return refuse('subject_erased') }
+    if (cached?.outcome === 'pending') waits = cached
     // A successful read replay performs a new native read. The polling
     // credential cannot supply authority missing from the original hold.
     const reread = approvedRead && cached?.outcome === 'done'
@@ -354,7 +355,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     return { result }
   } catch (cause) {
-    if (cause instanceof ToolRefusal) return refuse(cause.code, cause.details, cause.message)
+    // A repeat of a waiting request that the tool refuses for now: the request is still there.
+    if (cause instanceof ToolRefusal) return refuse(cause.code, waits && againFrom(cause.details) !== undefined ? { ...cause.details, status: 'pending', approval: waits.approval, ...(waits.business_request ? { business_request: waits.business_request } : {}) } : cause.details, cause.message)
     row.outcome = 'failed'; status = 500
     const failed = refuse('execution_failed')
     if (owned && effected) await saveCall(rt, principal, claimKey, result)

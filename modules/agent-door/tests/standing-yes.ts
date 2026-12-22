@@ -131,6 +131,48 @@ export async function checkStandingYes(paired: boolean) {
   assert.deepEqual(await standing().then((rows: Array<{ revoked_at: string | null }>) => rows.filter(item => !item.revoked_at)), [])
   await held('after-nowhere')
 
+  // The tool refuses the yes before or in its own write, for a reason that ends by itself. Nothing ran and the yes is not used up: the
+  // owner and the agent read why and from when, and the next yes sends the same words once.
+  const fault = (step: string, value: object) => r.db.prepare('INSERT INTO test_records(id,value,version) VALUES(?,?,1)').bind('fault:' + step, JSON.stringify(value)).run()
+  const mended = () => r.db.prepare("DELETE FROM test_records WHERE id LIKE 'fault:%'").run()
+  const opens = new Date(r.c.now + 3_600_000).toISOString(), closed = { code: 'outside_sending_hours', message: 'Letters go from nine.', again_from: opens }
+  const active = async () => (await standing()).filter((item: { revoked_at: string | null }) => !item.revoked_at)
+  for (const step of ['classify', 'run']) {
+   const id = 'closed-' + step, early = await held(id, 'ada@example.com'), was = await sent()
+   await fault(step, closed)
+   const press = await decide(early, 'approve', { yes: 'standing' })
+   assert.ok(press.status === 409 && press.body.code === closed.code && press.body.again_from === opens, JSON.stringify(press))
+   const waits = await view(early), shown = await page('/agents/approvals/' + early)
+   assert.deepEqual([waits.state, waits.approvals, await sent(), await active()], ['pending', [], was, []])
+   assert.ok(shown.includes(closed.message) && shown.includes(`datetime="${opens}"`) && shown.includes('value="standing"'))
+   await mended()
+   assert.equal((await letter(id, 'ada@example.com'))._meta['com.runeditrun/approval'].returned.again_from, opens)
+   const done = (await Promise.all([decide(early, 'approve', { yes: 'standing' }), decide(early, 'approve', { yes: 'standing' })])).find(press => press.status === 200)!
+   assert.deepEqual([await sent(), (await active()).length, done.body.approval.state], [[...was, id], 1, 'executed'])
+   await r.person(`/agents/api/standing/${(await active())[0].id}/take-back`, {})
+  }
+  // A refusal about the letter itself ends the request in the tool's words. A crash ends it without them.
+  for (const [value, code] of [[{ code: 'recipient_refused', message: 'Ada asked for no letters.' }, 'recipient_refused'], [{ message: 'synthetic internals' }, 'execution_failed']] as const) {
+   const ends = await held('ends-' + code)
+   await fault('classify', value)
+   assert.deepEqual([(await decide(ends, 'approve')).body.approval.state, (await view(ends)).code], ['refused', code])
+   assert.equal((await page('/agents/approvals/' + ends)).includes(value.message), code === 'recipient_refused')
+   await mended()
+   const told = await letter('ends-' + code)
+   assert.equal(told._meta['com.runeditrun/error'].code, code)
+   assert.ok(!JSON.stringify(told).includes('synthetic internals'))
+  }
+
+  // A daily limit used up: the page offers no yes that would be refused, and none that would end the request.
+  const last = await held('last'), used = (await r.db.prepare('SELECT count(*) AS n FROM agent_door_usage').first<{ n: number }>())!.n
+  const daily = (over: object) => ({ ...autonomousPolicy(), rules: [{ id: 'few', class: '*', seed: 'synthetic', do: 'autonomous', max_per_day: used }, { id: 'over', class: '*', ...over }] })
+  await policy(daily({ do: 'approval', approver: ['role:owner'], wait: 'PT1H' }))
+  assert.doesNotMatch(await page('/agents/approvals/' + last), /value="standing"/)
+  await policy(daily({ do: 'blocked' }))
+  assert.equal((await view(last)).over, 'limit_used_up')
+  assert.equal((await decide(last, 'approve')).status, 409)
+  assert.equal((await view(last)).state, 'pending')
+
   // Stop wins over a lasting yes that stands and over one being given.
   await policy(autonomousPolicy())
   const stopping = await held('stopping')

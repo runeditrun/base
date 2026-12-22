@@ -95,6 +95,14 @@ export async function checkBusinessToday() {
   const again = await held('again')
   assert.equal((await read(again)).body.state, 'pending')
 
+  // The tool refuses for now and the yes is given back: Today still shows the request as a waiting one.
+  await r.db.prepare("INSERT INTO test_records(id,value,version) VALUES('fault:classify',?,1)").bind(JSON.stringify({ code: 'outside_sending_hours', message: 'Letters go from nine.', again_from: null })).run()
+  assert.equal((await decide(again.id, 'approve', { yes: 'standing' })).status, 409)
+  const back = (await read(again)).body
+  assert.deepEqual([back.state, back.standing, back.ask], ['pending', false, open.body.ask])
+  await r.db.prepare("DELETE FROM test_records WHERE id='fault:classify'").run()
+  assert.equal((await read(again)).body.standing, true)
+
   // A daily limit that is used up leaves a yes for this one only, as the send would: no lasting yes is offered that it would refuse.
   const limited = [{ id: 'few', class: '*', seed: 'synthetic', do: 'autonomous', max_per_day: 3 }, { id: 'rest', class: '*', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }]
   assert.equal((await r.adopt({ ...allow, rules: limited })).status, 200)

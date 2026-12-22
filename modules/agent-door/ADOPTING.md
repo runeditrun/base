@@ -170,6 +170,52 @@ that was already waiting when its tool's summary changed answers
 requests first. To undo, restore the previous files. A decline reason stays in
 the saved request and older doors ignore it.
 
+## Say when a refusal ends by itself
+
+A person can say yes at a time when the tool may not act: outside the
+recipient's sending hours, or with the tool's own limit for the day used up.
+Such a yes is not used up when the tool says that the reason ends by itself.
+Put `again_from` in the refusal's details:
+
+```ts
+throw new ToolRefusal('outside_sending_hours', 'It is 18:00 where Ada is. Letters go out from 9:00.',
+  { again_from: '2026-12-23T08:00:00Z' })
+```
+
+- `again_from` is the time from which a yes can work, in ISO form with its zone,
+  or `null` where the tool does not know it.
+- The request goes back to waiting, bound to the same words, with no approval and
+  no lasting yes. The page shows the message and the time. The agent reads them
+  in `approval.returned` when it repeats the call. `approval.decided` goes out
+  with `state: "pending"` and the code. Nothing is sent later by itself: a person
+  says yes again.
+- Leave it out when the refusal is about the request itself: the person may not be
+  written to, the record changed. That ends the request, in the tool's words.
+- Throw it only while nothing has been done. It counts from `authority`,
+  `target`, `revision`, `classify`, `summary` and `standing.kind`, and from `run`
+  before its first write or outside request. After an `approvalBatch` has
+  committed it has no effect.
+- `message` is shown to the person who decides and to the agent. Other details
+  reach the agent. With a call that waits for nobody, `again_from` tells the
+  agent when to make the same call again.
+- A refusal in `classify` also stops an agent from asking at that time. To let it
+  ask at any hour, check the hours in `run`.
+
+Once a person has said yes, a `ToolRefusal` thrown before the call starts keeps
+its code, message and details. Any other error keeps its text in the app: before
+the start the answer is `execution_failed` with `started: false` and nothing ran,
+after it the effect is unknown. A `max_per_day` that is used up needs no code:
+where the policy then blocks the act, the request waits for the next day (UTC).
+
+To take this from rer 0.2.278, refresh the whole `agent-door` module and add
+`again_from` to the refusals it fits. There is no migration, and waiting requests
+stay as they are. Without `again_from` such a refusal ends the request, now with
+its own code and message. If your `answers` tell the agent to resend the same
+call after such a refusal, that is right only with `again_from`. To undo, restore
+the previous files: requests given back keep waiting, without the reason. If the
+older files then close one, its reason stays in the saved record. After the next
+update, erasing a person the reason names removes it.
+
 ## Ask before the first customer send
 
 A tool can declare that some of its calls write to a company's customers in a
@@ -287,8 +333,8 @@ tool: a tool adds no code. The owner still answers and takes back here.
    the call is given back and the request waits again. `standing` is true only
    where the send would accept a lasting yes: with a daily limit used up, or a
    company rule holding the act, the yes is for this one only. The approval page
-   here can still show the lasting choice then; pressing it says the effect
-   changed, and the request keeps waiting.
+   here makes the same test. A request given back stays `pending`, also while the
+   tool still refuses; `standing` is false until it stops.
 4. `POST /api/rer/standing-approvals-read` lists the lasting yeses in force, with
    `words` and `classes` under the same header. It lists none where a policy rule
    names `external` and lets it go, because that rule is the owner's yes. It

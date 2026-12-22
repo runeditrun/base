@@ -122,16 +122,17 @@ const approved = 'Approved. The action ran'
 const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
+const neverStarted = 'The app failed before this started. Nothing ran.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, started = true): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
   if (state === 'uncertain') return uncertain
   if (state === 'executed') return approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
-  if (state === 'refused') return code === 'execution_failed' || code === 'output_invalid' ? failed : code ? `Refused: ${reason(code)}` : 'Refused'
+  if (state === 'refused') return !started ? neverStarted : code === 'execution_failed' || code === 'output_invalid' ? failed : code ? `Refused: ${reason(code)}` : 'Refused'
   return words(state)
 }
 
@@ -175,6 +176,8 @@ export const standingScope = {
 export const standingOver: Record<string, string> = {
   policy_blocked: 'Company policy now blocks this action, so it cannot be approved. You can decline it.',
   policy_unset: 'Company policy has no answer for this action yet, so it cannot be approved now.',
+  limit_used_up: 'The limit company policy sets is used up for today, so a yes cannot carry this out now. The request keeps waiting.',
+  company_policy_unavailable: 'The app could not check company policy just now, so it cannot be approved. The request keeps waiting. Reload to try again.',
   approval_evidence_changed: 'Company policy now asks somebody else for this, so your yes cannot carry it out. You can decline it.',
 }
 
@@ -187,5 +190,8 @@ export function wordsAndLabels({ text, items = [] }: ApprovalSummary): { texts: 
   const isText = (item: string) => text === undefined && (item.trim().includes('\n') || item.length > 160)
   return { texts: [...(text === undefined ? [] : [text]), ...items.filter(isText)], labels: items.filter(item => !isText(item)) }
 }
+
+/** Refusals with words of their own above. For any other code the page shows what the tool said. */
+export const knownReason = (code: string) => Object.hasOwn(reasons, code)
 
 export const retirementNotice = 'The policy still names an erased person. Choose a replacement before their approvals can proceed.'
