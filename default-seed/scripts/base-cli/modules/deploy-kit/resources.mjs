@@ -1,6 +1,10 @@
 import { assert, uuid, hexId, kvOf } from './validation.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
 import { writeWithReadback } from './write-readback.mjs';
+import { readinessWindow } from './readiness-window.mjs';
+
+// How long the schedule list may still show the set from before an accepted PUT.
+const CRON_READBACK_MS = 30_000;
 function unique(rows, key, name) { const found = rows.filter(x => x?.[key] === name); assert(found.length <= 1,'ambiguous-resource-name'); return found[0]; }
 /** Account-level resources found or created by name. Durable Object namespaces
  * belong to their Worker and are created by its upload migration instead. */
@@ -105,7 +109,21 @@ export async function reconcileTriggers(api, plan, resources, { mutate = true, m
     const read = async client => JSON.stringify(await checkCronOwnership(client,plan)) === desired;
     await writeWithReadback(api,`/workers/scripts/${plan.worker}/schedules`,
       {method:'PUT',step:'scheduled triggers',body:plan.crons.map(cron => ({cron}))},{target:host,read,window});
-    assert(await read(api),'cron-readback-mismatch');
+    await schedulesReadBack(api,plan,read,window);
+  }
+}
+
+// The list can answer with the earlier set for a moment after Cloudflare accepted the new one. It goes unseen while both
+// are the same, and shows when the schedules were paused before the deploy. Read again until it agrees; a set that is
+// still wrong at the bound is a real mismatch, and a schedule outside the plan is refused at once.
+async function schedulesReadBack(api, plan, read, window) {
+  const wait = readinessWindow({totalMs:CRON_READBACK_MS,clock:window?.clock,sleep:window?.sleep,signal:window?.signal});
+  wait.start();
+  while (!await read(api)) {
+    if (wait.remaining() > 0) { await wait.pause(); continue; }
+    const live = await checkCronOwnership(api,plan);
+    throw Object.assign(new Error('cron-readback-mismatch'),
+      {detail:`${CRON_READBACK_MS / 1000} seconds after Cloudflare accepted the schedules it lists ${live.join(', ') || 'none'}; this build declares ${plan.crons.join(', ')}.`});
   }
 }
 
