@@ -251,7 +251,8 @@ archives; the blob work list does not.
 ### Taking the hosted call limit fix
 
 `retain` tables are counted before and after each step's effects and no key of them is
-copied, so an installation's history can be long. A subject's rows and declared
+copied, so an installation's history can be long. Only a table that one of the tool's
+triggers deletes from is compared key by key, which costs every step in its length. A subject's rows and declared
 `where` predicates are still read in full: keep them indexed.
 
 Refresh `modules/erasure` (with its new `schema.mjs`), `modules/portability` and
