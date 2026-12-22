@@ -264,7 +264,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       evidence!.result = decision.result; evidence!.rules = decision.classes
     }
     if (previous) {
-      if (decision.result === 'autonomous' && cached?.approval && cached.decision?.classes.some(item => item.rule === STANDING_RULE)) { hold(); evidence.firstSend = STANDING_RULE }
+      if ((decision.result === 'autonomous' || decision.result === 'review') && cached?.approval && cached.decision?.classes.some(item => item.rule === STANDING_RULE)) { hold(); evidence.firstSend = STANDING_RULE }
     } else if (tool.standing) {
       const surface = await callKind(tool, args, ctx, classes)
       const call = { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id }
@@ -272,7 +272,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         standing = tool.standing.once ? null : await activeStanding(rt, state, surface)
         if (!standing) {
           const { ref, owner } = await standingOwner(rt, principal)
-          kind = await kindOf(name, args, classes, surface, owner)
+          kind = await kindOf(tool, args, classes, surface, owner)
           hold(ref); evidence.firstSend = surface
         }
       }

@@ -165,7 +165,7 @@ export async function auditPage(rt: Runtime, url: URL) {
       const evidence: Evidence = JSON.parse(record.evidence)
       const result = decide({ document: evidence.document, revision: row.revision, call: { seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
       const restricted = restrictDecision(result, evidence.company_policy)
-      const effective = evidence.firstSend && restricted.result === 'autonomous' ? holdDecision(restricted) : restricted
+      const effective = evidence.firstSend && (restricted.result === 'autonomous' || restricted.result === 'review') ? holdDecision(restricted) : restricted
       if (canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(effective.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(effective.classes) !== JSON.stringify(row.rules)) differs++
     }
     if (row.approval) {

@@ -19,7 +19,7 @@ import { savedTool } from './resource-tool.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
 import { fixedRead, readResult } from './fixed-read.ts'
-import { activeStanding, callKind, EFFECT_CHANGED, giveBack, grantStatement, heldDigest, kindOf, NOT_USED_UP, ownerId, standingApplies, type Yes } from './standing.ts'
+import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, standingApplies, type Yes } from './standing.ts'
 
 /** Everyone who approved, still active and still entitled to the approval they gave. */
 async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor: string) {
@@ -121,7 +121,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         // A first send must also still be the same kind on the same action, asked of whoever is the owner now. The tool
         // answers as it did when it was asked, before anybody had approved.
         const surface = first && await callKind(tool, args, context(rt, principal, saved.door, []), classes)
-        const kind = first && surface === first.surface && owner ? await kindOf(saved.tool, args, classes, surface, owner) : undefined
+        const kind = first && surface === first.surface && owner ? await kindOf(tool, args, classes, surface, owner) : undefined
         if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) throw refused('approval_evidence_changed')
         if (yes === 'standing' && (!stands || tool.standing!.once)) throw refused(EFFECT_CHANGED)
         if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision })
@@ -139,7 +139,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         execution.revision = state.revision
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true, undefined, undefined,
-          yes === 'standing' ? grantStatement(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined)
+          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined)
         locked = false
         given = first ? { yes, ...(yes === 'standing' ? { standing_approval: (await activeStanding(rt, state, first.surface))?.id } : {}) } : {}
         const admitted = principal
@@ -180,6 +180,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},saved=${dropped.sql} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, dropped.value, id),
     ...(saved.key === null ? [] : [rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=? AND decision_id=?`)
       .bind(uncertain ? 'uncertain' : result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key, saved.decision_id)]),
+    // Refused for certain, by the door or by the tool: a send that did not go out leaves no lasting yes behind.
+    ...(given?.yes === 'standing' && state === 'refused' ? [dropGrant(rt, id)] : []),
   ])
   if (row.outcome === 'running') row.outcome = result.outcome
   outcomeRow(row, result); row.approval = { id, by }

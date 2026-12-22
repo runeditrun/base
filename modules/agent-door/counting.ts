@@ -68,8 +68,8 @@ async function admissionFailure(rt: Runtime, row: AuditRow, principal: Principal
   throw refused('decision_busy')
 }
 /** The execution's audit, usage and idempotency ownership commit together. `standing` must still hold in that write, and
- * `granted` is a lasting yes that begins with it. */
-export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, leased: boolean, claim?: Claim, standing?: SqlGuard, granted?: D1PreparedStatement) {
+ * `granted` writes a lasting yes that begins with it. */
+export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, leased: boolean, claim?: Claim, standing?: SqlGuard, granted?: D1PreparedStatement[]) {
   row.outcome = 'running'
   const audit = await auditInsert(rt, row, evidence, { sql: 'EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)', bindings: [row.id] })
   const guard = admissionGuard(rt, row, principal, state, leased, claim)
@@ -79,7 +79,7 @@ export async function startExecution(rt: Runtime, row: AuditRow, principal: Prin
       ...guard.bindings, row.operation_id, row.decision_id, ...standing?.bindings ?? [])
   const statements = [reserve, audit]
   if (claim) statements.push(callClaim(rt, row, principal, claim))
-  if (granted) statements.push(granted)
+  if (granted) statements.push(...granted)
   if (leased) statements.push(releaseLock(rt, row.id, true))
   const result = await rt.options.db.batch(statements)
   if (!result[0]!.meta.changes) {

@@ -5,15 +5,16 @@ import { STANDING_RULE } from './company-policy.ts'
 import { digest } from './execution.ts'
 import { businessRole, matchesRef } from './people.ts'
 import { decide, type Decision, type PolicyCall } from './policy/decide.ts'
-import type { ApproverRef, PolicyDocument, Rule } from './policy/document.ts'
+import type { ApproverRef, Disposition, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import type { ClassAndFacts, CompanyPolicyDecision, Person, PolicyState, Principal, Runtime, StandingGuard, ToolContext, ToolDefinition } from './types.ts'
 
 /**
- * The door's own hold on a new way of writing to customers. A tool declares its kinds in `standing`. Where company
- * policy would let the call run, the first call of a kind waits for the owner's yes on the exact words. A lasting yes
- * writes one row together with the start of the send it was given for. Later calls of the kind run while that row is
- * active, and taking it back ends it. A policy rule that names customer sends and allows them is his yes already. A cap, review, approval rule, block or company hold is stricter: it keeps deciding
+ * The door's own hold on a new way of writing to customers. A tool declares its kinds in `standing`. Where the owner
+ * is silent on customer sends and policy would still let the call run, the first call of a kind waits for the owner's
+ * yes on the exact words. A lasting yes writes one row together with the start of the send it was given for. Later
+ * calls of the kind run while that row is active, and taking it back ends it. A policy rule that names customer sends
+ * and lets them go is the owner's yes already. An approval rule, block or company hold is stricter: it keeps deciding
  * and this hold stays out of its way.
  */
 export interface StandingKind { surface: string; owner: string; rule: string; classes: ClassId[]; fingerprint: string }
@@ -29,25 +30,23 @@ export const isYes = (value: unknown): value is Yes => value === 'once' || value
 export const EFFECT_CHANGED = 'approval_effect_changed'
 export const STANDING_WITHDRAWN = 'standing_approval_withdrawn'
 
-const limits = ['max', 'max_per_day', 'counterparty', 'direction'] as const
 const SENDS = 'external'
 type StandingCall = Pick<PolicyCall, 'seed'> & Partial<Pick<PolicyCall, 'specialist' | 'agent'>>
 const callOf = (rt: Runtime, agent: Principal['agent']) => ({ seed: rt.options.seed, specialist: agent.specialist ?? null, agent: agent.id })
-const reaches = (rule: Rule, call: StandingCall) => (['seed', 'specialist', 'agent'] as const)
-  .every(key => rule[key] === undefined || call[key] === undefined || rule[key] === call[key])
+/** The call runs without anybody's yes: now, or with a review afterwards. */
+const goes = (action: Disposition | 'unset') => action === 'autonomous' || action === 'review'
 
-/** The owner already answered for customer sends: a rule that names their class, and not only `*`, lets this call run. A
- * rule for one seed, specialist or agent answers for that one alone. */
-const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && rule.do === 'autonomous' &&
+/** The owner already answered for customer sends: a rule that names their class, and not only `*`, lets them go. A rule
+ * for one seed, specialist or agent answers for that one alone. */
+const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && goes(rule.do) &&
   (['seed', 'specialist', 'agent'] as const).every(key => rule[key] === undefined || rule[key] === call[key]))
 
-/** Whether the first yes decides this call: only a `*` rule lets it run, no cap, counterparty or direction sits on a `*`
- * or customer-send rule that reaches it, and no company rule holds it. */
+/** Whether the first yes decides this call: policy lets it run, the owner said nothing that names customer sends, and no
+ * company rule holds it. A `*` rule names none, whatever limits it carries. */
 export function standingApplies(tool: ToolDefinition | undefined, surface: string | null, document: PolicyDocument | null,
   decision: Pick<Decision, 'result'>, call: StandingCall, company?: CompanyPolicyDecision | null): boolean {
   if (!surface || !tool?.standing || !Object.hasOwn(tool.standing.words, surface) || !document || company && company.decision !== 'allow') return false
-  if (decision.result !== 'autonomous' || answersSends(document, call)) return false
-  return !document.rules.some(rule => (rule.class === '*' || rule.class === SENDS) && reaches(rule, call) && limits.some(field => rule[field] !== undefined))
+  return goes(decision.result) && !answersSends(document, call)
 }
 
 /** The kind this call sends, or null when it is no new way of writing to a customer. The tool answers from its own records. */
@@ -59,11 +58,12 @@ export async function callKind(tool: ToolDefinition, args: Record<string, unknow
   return surface
 }
 
-/** The exact action a yes covers, bound into the digest the person's answer names. */
-const firstSendFingerprint = (tool: string, args: Record<string, unknown>, classes: ClassAndFacts[], surface: string) =>
-  digest({ tool, arguments: args, classes: [...classes].sort((a, b) => a.class.localeCompare(b.class)), surface })
+/** The exact action a yes covers and the sentence on what a lasting one allows, bound into the digest the person's answer
+ * names. A tool update that rewords the kind closes the request, so no yes stands on words its page did not show. */
+const firstSendFingerprint = (tool: ToolDefinition, args: Record<string, unknown>, classes: ClassAndFacts[], surface: string) =>
+  digest({ tool: tool.name, arguments: args, classes: [...classes].sort((a, b) => a.class.localeCompare(b.class)), surface, words: tool.standing!.words[surface] })
 export const heldDigest = (summary: unknown, kind?: StandingKind) => digest(kind ? { summary, effect: kind.fingerprint } : summary)
-export async function kindOf(tool: string, args: Record<string, unknown>, classes: ClassAndFacts[], surface: string, owner: string): Promise<StandingKind> {
+export async function kindOf(tool: ToolDefinition, args: Record<string, unknown>, classes: ClassAndFacts[], surface: string, owner: string): Promise<StandingKind> {
   return { surface, owner, rule: STANDING_RULE, classes: classes.map(item => item.class).sort(), fingerprint: await firstSendFingerprint(tool, args, classes, surface) }
 }
 
@@ -88,11 +88,14 @@ function place(rt: Runtime, state: Pick<PolicyState, 'business'>) {
 /** Agents may act at all: nobody pressed Pause and the Business did not stop. Read in the write it guards. */
 const running = (rt: Runtime) => `EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0${rt.options.trust ? " AND json_extract(envelope,'$.paused')=0" : ''})${rt.options.trust ? ` AND (${rt.options.people.businessRunningSql ?? '1'})` : ''}`
 
+const unrevoked = (rt: Runtime, state: Pick<PolicyState, 'business'>, surface: string) => {
+  const { business, installation } = place(rt, state)
+  return rt.options.db.prepare('SELECT * FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at IS NULL')
+    .bind(business, installation, surface).first<StandingRow>()
+}
 /** The active row of a kind, while the person who said yes is still the owner. */
 export async function activeStanding(rt: Runtime, state: Pick<PolicyState, 'business'>, surface: string): Promise<StandingRow | null> {
-  const { business, installation } = place(rt, state)
-  const row = await rt.options.db.prepare('SELECT * FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at IS NULL')
-    .bind(business, installation, surface).first<StandingRow>()
+  const row = await unrevoked(rt, state, surface)
   return row && await rowStands(rt, row, state) ? row : null
 }
 async function rowStands(rt: Runtime, row: StandingRow, state: Pick<PolicyState, 'business'>) {
@@ -108,17 +111,26 @@ export function standingGuard(rt: Runtime, row: StandingRow): StandingGuard {
 }
 
 /** Written in the batch that starts the send this yes was given for, so a yes that sends nothing leaves nothing standing.
- * One approval grants at most once: a late duplicate cannot stand the kind again after it was taken back. */
-export function grantStatement(rt: Runtime, state: PolicyState, execution: string, approval: string, kind: StandingKind, owner: string, person: Person) {
-  const { business, installation } = place(rt, state)
-  return rt.options.db.prepare(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval)
+ * One approval grants at most once: a late duplicate cannot stand the kind again after it was taken back. A row that
+ * no longer counts, because its giver is no longer the owner, ends first: it would hold the kind's one active place. */
+export async function grantStatements(rt: Runtime, state: PolicyState, execution: string, approval: string, kind: StandingKind, owner: string, person: Person) {
+  const { business, installation } = place(rt, state), at = new Date(rt.now()).toISOString()
+  const old = await unrevoked(rt, state, kind.surface)
+  const ended = old && !await rowStands(rt, old, state) ? [rt.options.db.prepare(`UPDATE agent_door_standing_approvals SET revoked_at=?,revoked_by=?
+    WHERE id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)`).bind(at, person.id, old.id, execution)] : []
+  return [...ended, rt.options.db.prepare(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval)
     SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)
       AND EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=? AND state='executing' AND json_extract(saved,'$.withdrawn') IS NULL)
       AND NOT EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at IS NULL)
       AND NOT EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE granted_by_approval=?)`)
-    .bind(crypto.randomUUID(), business, installation, owner, person.id, kind.surface, kind.rule, JSON.stringify(kind.classes), new Date(rt.now()).toISOString(), approval,
-      execution, approval, business, installation, kind.surface, approval)
+    .bind(crypto.randomUUID(), business, installation, owner, person.id, kind.surface, kind.rule, JSON.stringify(kind.classes), at, approval,
+      execution, approval, business, installation, kind.surface, approval)]
 }
+
+/** A yes is given with the start of one send. Where that send then certainly did not go out, its lasting yes goes too:
+ * the next one asks again. */
+export const dropGrant = (rt: Runtime, approval: string) =>
+  rt.options.db.prepare('DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?').bind(approval)
 
 /** A yes the door could not even start is not used up: the request waits as before, unless a Stop or an erasure ended it. */
 export async function giveBack(rt: Runtime, id: string, approvals: ApprovalMark[]): Promise<boolean> {
@@ -159,7 +171,7 @@ export async function standingNotice(rt: Runtime, state: PolicyState, tool: Tool
   const decision = expected(rt, state, tool.classes, principal.agent)
   const kinds = await Promise.all(Object.entries(tool.standing!.words).map(async ([surface, words]) => ({ surface, words,
     yes: decision.result === 'approval' ? 'each_time' as const
-      : decision.result === 'autonomous' && answersSends(state.document!, callOf(rt, principal.agent)) ? 'not_needed' as const
+      : goes(decision.result) && answersSends(state.document!, callOf(rt, principal.agent)) ? 'not_needed' as const
       : !standingApplies(tool, surface, state.document, decision, callOf(rt, principal.agent)) ? 'policy' as const
       : tool.standing!.once ? 'each_time' as const
       : await activeStanding(rt, state, surface) ? 'standing' as const : 'needed' as const })))

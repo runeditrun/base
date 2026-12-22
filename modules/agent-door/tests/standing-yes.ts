@@ -116,6 +116,21 @@ export async function checkStandingYes(paired: boolean) {
   await policy(autonomousPolicy())
   await held('unnamed')
 
+  // Only silence keeps the first ask: a bare review rule and a limited `*` rule name no customer sends.
+  await policy({ ...autonomousPolicy(), reviewers: ['role:owner'], rules: [{ id: 'all', class: '*', do: 'review' }] })
+  await held('reviewed')
+  await policy({ ...autonomousPolicy(), rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'inside', class: '*', counterparty: 'internal', do: 'blocked' }] })
+  await held('limited')
+
+  // A send the tool refuses after the yes went nowhere: it leaves no lasting yes behind.
+  await policy(autonomousPolicy())
+  const nowhere = await held('nowhere')
+  await r.db.prepare('CREATE TRIGGER test_unsent BEFORE INSERT ON test_sent BEGIN SELECT RAISE(IGNORE); END').run()
+  assert.equal((await decide(nowhere, 'approve', { yes: 'standing' })).body.approval.state, 'refused')
+  await r.db.prepare('DROP TRIGGER test_unsent').run()
+  assert.deepEqual(await standing().then((rows: Array<{ revoked_at: string | null }>) => rows.filter(item => !item.revoked_at)), [])
+  await held('after-nowhere')
+
   // Stop wins over a lasting yes that stands and over one being given.
   await policy(autonomousPolicy())
   const stopping = await held('stopping')
