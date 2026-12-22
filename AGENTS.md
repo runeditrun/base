@@ -20,8 +20,9 @@ owner the `RER_READY` address and the `RER_OPEN` link, a credential for the owne
 ## Commands
 
 `rer` means that `npx` line with a verb after it: install, setup, dev, build, verify, deploy, smoke, signin, export,
-import, describe. `rer signin --as operator` opens a deployed tool as an agent's own member. `rer --help` holds the
-rest. Run them in a runnable seed, not a family authoring folder.
+import, describe. `rer signin --as operator` opens a deployed tool as a member, to check a deploy; an agent's
+regular work uses its own grant (`rer agent-grant issue`) at the tool's `/mcp`. `rer --help` holds the rest. Run
+them in a runnable seed, not a family authoring folder.
 
 ## Working in Base
 

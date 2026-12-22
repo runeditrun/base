@@ -19,7 +19,7 @@ test('auth-3 store upgrade preserves old people, invitations, bindings and nativ
  const token=randomBytes(32).toString('base64url');
  const now=Date.now();
  sqlite.exec("INSERT INTO oa_operators VALUES('owner','owner@example.com','Owner','owner','active',4,1);INSERT INTO oa_operators VALUES('invitee','staff@example.com','Staff','member','invited',1,2);INSERT INTO oa_bootstrap VALUES(1,'owner',1);INSERT INTO oa_external_identities VALUES('https://old.example','old-subject','owner');");
- sqlite.prepare("INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at) VALUES('native',?,'owner',4,'native',?,?)").run(await hashToken(secret,'session',token),now,now+86400000);
+ sqlite.prepare("INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at) VALUES('native',?,'owner',4,'native',?,?)").run(await hashToken(secret,'session',token),now,now+7*86400000);
  sqlite.prepare("INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,issuer_id,issuer_version,return_to,created_at,expires_at) VALUES('invite','invitation-hash','invite','invitee',1,'owner',4,'/app',?,?)").run(now,now+3600000);
  const tables=sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>r.name),snapshot=()=>Object.fromEntries(tables.map(name=>[name,sqlite.prepare('SELECT * FROM '+name).all()]));
  const before=snapshot();

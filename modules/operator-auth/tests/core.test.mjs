@@ -1,4 +1,5 @@
 import { verifyBusinessOpen } from './business-open.mjs';
+import { verifySessionRenewal } from './session-renewal.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runtime, SETUP } from './runtime.mjs';
@@ -98,6 +99,7 @@ test('expiry, duplicate cookies, missing cookie and revocation deny both known a
     await db.prepare('UPDATE oa_sessions SET expires_at=? WHERE id=?').bind(Date.now() - 1, secondSession.id).run();
     for (const path of ['/private/known', '/private/unknown']) assert.equal((await r.call(path, { cookie: second })).status, 401);
   } finally { await r.close(); }
+  await verifySessionRenewal();
 });
 
 test('durable IP and normalized email limits are independent, atomic, and persist on restart', async () => {

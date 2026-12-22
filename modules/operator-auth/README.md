@@ -237,9 +237,28 @@ Cookies are host-only, Path=/, HttpOnly, SameSite=Lax; production uses Secure an
 `__Host-operator_session`. Explicit `local:true` allows only literal localhost,
 127.0.0.1 or [::1] and uses `operator_session_local_<port>` (for example
 `operator_session_local_8787`): browsers keep cookies per host, not per port, so
-checkouts side by side on one loopback host each keep their own session. Session expiry defaults to
-7 days (maximum 30), sign-in and step-up links to 15 minutes (maximum 60), and
-invitations to 7 days; no silent sliding renewal.
+checkouts side by side on one loopback host each keep their own session. Sign-in and step-up links
+default to 15 minutes (maximum 60) and invitations to 7 days.
+
+A session left unused ends after `sessionSeconds`: 7 days by default, at most 30. A `native` (email link, setup,
+owner link) or `password` session in use carries on, up to `sessionMaxSeconds` from its sign-in: 30 days by default
+and at most. `getSession` and every other authenticated call move the end, at most once an hour, so a session can end
+up to an hour less than seven days after its last use. Provider sessions still end after 24 hours, review sessions
+after an hour and local `dev` sessions after `sessionSeconds`.
+
+- Only `oa_sessions.expires_at` moves, only later, and only for a session that is live in that statement. Revoking,
+  sign-out, a deactivated person and a changed role end it at once, and no later request brings it back.
+- `created_at` stays the real sign-in, so renewal is never a step-up proof. A tool that keeps its own proof per
+  session, such as a second factor, must give that proof its own end: the session can now outlive seven days.
+- The cookie's `Max-Age` runs to the fixed end and the cookie is never reissued. The stored session decides.
+- A tool that sets only `sessionSeconds` keeps that as a fixed end; set `sessionMaxSeconds` too to let use renew it.
+  Someone who comes once a week can pass seven days by minutes: `sessionSeconds: 8 * 86400` with
+  `sessionMaxSeconds: 30 * 86400` covers that.
+- There is no migration. A session from before this change is renewed too, but its browser drops the cookie at the
+  seven days it was issued with, so each person signs in once more. Native account adapters keep their own expiry.
+
+An agent needs none of this: its access is a grant at the tool's agent door (`modules/agent-door`), without a session.
+
 `returnTo` must be a local absolute path; unsafe values become `/app`. It is stored
 with the token, and cannot be replaced on confirmation. Auth methods never return
 raw link tokens. `CompletedSession.cookie` is server-only and must only be emitted

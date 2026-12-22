@@ -202,8 +202,8 @@ The sign-in screen requests a link with `/auth/magic-link`. GET and HEAD
 `/auth/confirm?token=…` only preview; explicit POST confirmation consumes once
 and redirects to the stored safe `returnTo`. The operator app includes
 invitations, role/status management and session revocation. Every action is
-authorized by the shared server policy. Native sessions last seven days and
-links last 15 minutes by default, without sliding renewal. Role/status changes
+authorized by the shared server policy. A native session ends after seven unused days, or
+30 days after the sign-in however much it is used. Links last 15 minutes. Role/status changes
 invalidate existing sessions and links; reactivation does not resurrect them.
 `/auth/signout` revokes the current session. Public errors contain fixed codes
 and no credentials.
@@ -218,6 +218,9 @@ An agent proving a deploy uses `rer signin --as operator --environment NAME`
 instead: a one-time link for a member account rer keeps for agents
 (operator@rer.invalid, shown in the team list), never the owner, so it opens
 the app past the owner's first run, leaves /setup untouched and sends no mail.
+That session ends like a person's. An agent's regular work goes through `/mcp`
+with its own grant from `rer agent-grant issue` (30 days by default, at most
+90), which needs nobody's sign-in and which its key can issue again.
 `--as EMAIL` takes an existing active member. A failure names the Cloudflare
 call, HTTP status and error, or the local error when no Cloudflare answer came.
 
