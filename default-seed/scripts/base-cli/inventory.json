@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.274-dev.g3d22ee93",
+  "cliVersion": "0.2.275-dev.gf3aeeb68",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1179,7 +1179,7 @@
     },
     "cli/export.mjs": {
       "source": "cli/export.mjs",
-      "sha256": "b9d3588253e9a6726e2eb8f4930878ba7b9421800e23f75cd3b3beeef3650915"
+      "sha256": "b00b217b181e93aa9e8dfd8df161ae5b941044f094881a885294110d5f122e8a"
     },
     "cli/font-cache.mjs": {
       "source": "cli/font-cache.mjs",
@@ -2551,7 +2551,7 @@
     },
     "modules/agent-access-revocation/index.ts": {
       "source": "modules/agent-access-revocation/index.ts",
-      "sha256": "d778b5e45b283c1685908033fc15beb07e9196b0a56aab16be800a5ffd599e44"
+      "sha256": "7150c3ecb1760ed98c232aa754866849a85aacd05e5c55fbe941c9e5bb9f779c"
     },
     "modules/agent-access-revocation/schema.sql": {
       "source": "modules/agent-access-revocation/schema.sql",
@@ -2559,7 +2559,7 @@
     },
     "modules/agent-door/CLAUSES.md": {
       "source": "modules/agent-door/CLAUSES.md",
-      "sha256": "403180752aaf21591740d2e484e3ccc998914de0207d7e29a5ca3e8685a5b323"
+      "sha256": "f53dbb19afc704f370fdd0217287e5f624b03834bb4f8254d5a1c0fff1df779c"
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
@@ -2567,7 +2567,11 @@
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "3ca797573bb528a5910649e039fa7a1bf3736791ad589c31c4c36b70de54bf0c"
+      "sha256": "1b60679fcfba5aceed95d353d6134f9085e223c51aa69bfaf8ccc9b86dcd4bb4"
+    },
+    "modules/agent-door/bearer-lifetime.ts": {
+      "source": "modules/agent-door/bearer-lifetime.ts",
+      "sha256": "c26700940c2082817cfd02069754420d3290baec29384cbb3bcc8352c35d411c"
     },
     "modules/agent-door/business-state.ts": {
       "source": "modules/agent-door/business-state.ts",
@@ -2613,6 +2617,10 @@
       "source": "modules/agent-door/conformance/crypto.mjs",
       "sha256": "8c3283b01e64b55bb5ff8d400be44d7eaea2167cd49e2f1e235c1058de9b08d0"
     },
+    "modules/agent-door/conformance/day-bearer.mjs": {
+      "source": "modules/agent-door/conformance/day-bearer.mjs",
+      "sha256": "7a8314d51fb5de7435cdc97658f98a3527ef2ee70ac322f4f09a8b3203176d7a"
+    },
     "modules/agent-door/conformance/discovery.mjs": {
       "source": "modules/agent-door/conformance/discovery.mjs",
       "sha256": "c8f7c246b88df5f715a25b21d6c379a085866a0a933b9b129abca682d776e289"
@@ -2631,7 +2639,7 @@
     },
     "modules/agent-door/conformance/index.mjs": {
       "source": "modules/agent-door/conformance/index.mjs",
-      "sha256": "aaf24fb458a899656ee2453f4f7ea48fa41c58b7c1c9e3767373da7c31a443df"
+      "sha256": "79a0f0a7de18575ac3438d1d04bd112aeaa046652133297bd7ba3b16c285b1cf"
     },
     "modules/agent-door/conformance/injection.mjs": {
       "source": "modules/agent-door/conformance/injection.mjs",
@@ -2663,7 +2671,7 @@
     },
     "modules/agent-door/conformance/negative.mjs": {
       "source": "modules/agent-door/conformance/negative.mjs",
-      "sha256": "28687fb1f7a48ed52af82a5d714ebaede858d0303ee6ccbfe391ddc0d45aa541"
+      "sha256": "efcd3eaf4e6bbe50197541e1c72a22ef0c609a43b0b67ec43faa96c22b627eb5"
     },
     "modules/agent-door/conformance/network-modules.mjs": {
       "source": "modules/agent-door/conformance/network-modules.mjs",
@@ -2735,7 +2743,7 @@
     },
     "modules/agent-door/conformance/unpair.mjs": {
       "source": "modules/agent-door/conformance/unpair.mjs",
-      "sha256": "16502214c5a345bb6ea093d0438f3225da91df4e85bd8edd68685cb4c5e1d07c"
+      "sha256": "be73abbbc709fda268de258bbef25855524d92b87ab2ad1018b2ef8c420568d3"
     },
     "modules/agent-door/conformance/webhooks.mjs": {
       "source": "modules/agent-door/conformance/webhooks.mjs",
@@ -2743,7 +2751,7 @@
     },
     "modules/agent-door/credentials.ts": {
       "source": "modules/agent-door/credentials.ts",
-      "sha256": "03702b12970b0af53012ae4daa21bb7720539be78fc5e7895055b1cc26039cbe"
+      "sha256": "9820cc22723fdf229de8328cb34d4412db726b14ce76ac19efeb70cddc71861d"
     },
     "modules/agent-door/errors.ts": {
       "source": "modules/agent-door/errors.ts",

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.275
+
+- When an agent asks a person for a yes, the person now has 30 days to answer, or as long as the company's own policy says. Before, the request died with the agent's key. In an app that did not ask for longer keys, that was about five minutes.
+- A request still ends at once by a No, by Stop or Pause, or when access is withdrawn: the key, consent or agent is revoked, the person it acts for is gone, or the app is unpaired. Revoking a key that has already expired now closes the requests it left waiting.
+- If the company changes its policy while a request waits, the policy at the time of the yes decides. What is now forbidden does not run (`policy_blocked`). If someone else must now approve, the agent has to ask again. A routine renewal of the policy changes nothing. If the app's copy of the policy is out of date, the yes answers `policy_unavailable` and the request keeps waiting.
+- An agent that asks again with the same idempotency key, with any later key of its own, gets the same request back, and after the yes its one receipt. The action never runs twice.
+- The Agent Door accepts Business keys of up to 24 hours and says so in its metadata (`bearer_max_lifetime_seconds: 86400`). It ends such a key itself on Stop, on unpairing and when a newer policy is adopted. `rer verify` now fails an Agent Door that does not advertise this (`BASE-AGENT-004.3.day.advertised`).
+- The Agent Door's own default policy lets a person wait 30 days instead of one. A policy that is already saved keeps the wait it has.
+- A desktop company set up by 0.2.274 can run Connect again with this version.
+- These changes reach an app only when it refreshes `modules/agent-door` and `modules/agent-access-revocation` together from Base `rer-v0.2.275`; updating rer alone does not change a Worker. There is no migration. An app with its own edits to the door finds the list of files to merge in `modules/agent-door/ADOPTING.md`, "Let a request wait for 30 days".
+- Requests that already wait when an app is updated keep the short deadline they were given. One that has expired stays expired, and the agent asks again.
+- To undo this release, use rer 0.2.274 for the command line; it cannot run Connect again on a desktop that this version set up. In an app, put the earlier copies back. A yes given there to a request whose key has expired closes the request without running it, and the agent must ask again. No stored data changes shape.
+
 ## 0.2.274
 
 - Erasing a person needs far less of the database in an app built from Base, so an app with many tables or a long agent history can finish it. A step used to make about ten database calls per table, so in a large app it passed the 1,000 calls a hosted Worker may make, died and was retried for ever. A step of an app with 120 tables now makes about 15 calls. Each step also searched the whole agent audit again for every table and copied the key of every row it keeps: with 51,000 audit rows the reference app took 50 seconds on a local database, and now takes 3, with 1.4 in the longest batch. A kept table is counted before and after a step; only one that a trigger of the app deletes from is still compared key by key. All of this was measured locally, with the hosted call limit enforced; a hosted database with a history of that size has not been timed. "Complete" is still said only after the rows and files are gone and that was checked.
