@@ -331,7 +331,7 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 | 401 with Bearer `resource_metadata` challenge | Missing, invalid, expired or revoked agent authority. |
 | 403 `insufficient_scope` | Challenge identifies the needed scope. |
 | 403 for foreign Origin | Request cannot cross the application's Origin boundary. |
-| 413 | MCP body exceeds the configured byte capacity. |
+| 413 | MCP body exceeds the configured byte capacity. `body_too_large` carries `max_bytes` and, when the request declared its length, `sent_bytes`. The credential is checked before the body is read. |
 | 429 `rate_limited`, with `Retry-After` | Per-agent request capacity exceeded. |
 | Tool result `isError:true` | Text content `{code, message, next, ...fields}`; the stable code also sits in the result error metadata; for example `policy_unset`, `policy_unavailable`, `agents_paused`, `policy_blocked`, `self_escalation`, `approval_rejected`, `approval_expired`, `idempotency_conflict` or `revision_conflict`. |
 

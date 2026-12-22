@@ -23,6 +23,8 @@ const repaired = (origin: unknown) => `No call here works for this agent until a
 // disclose whether a previous call exists from the current refusal.
 const reconcile = 'For an unresolved earlier call, keep its key and arguments and check the effect with an authorized read or the operator. Do not repeat the action, switch keys or widen policy to get a result.'
 
+const parts = 'Send a file in parts that fit, each as its own call with its own idempotency_key. Split a table by rows and repeat its heading line in every part.'
+
 /**
  * The door's code -> {message, next} table. Seeds add their own codes through
  * `createAgentDoor({ answers })`; a seed entry with the same code replaces this one.
@@ -147,7 +149,8 @@ export const doorAnswers = {
   // The wire
   rate_limited: f => ({ message: `This agent passed the door's limit of ${f.limit} requests per minute.`, next: `Wait ${f.retry_after} seconds (Retry-After) before further calls. ${reconcile}` }),
   origin_refused: f => ({ message: `Requests from origin ${f.from} are refused here.`, next: `Send the request without an Origin header, or from ${f.origin}.` }),
-  body_too_large: f => ({ message: `The request body is larger than this door's ${f.max_bytes} byte limit.`, next: 'Send less in one request: split the work across calls or shorten the arguments.' }),
+  body_too_large: f => ({ message: `This request is ${f.sent_bytes === undefined ? 'larger' : `${f.sent_bytes} bytes, more`} than the ${f.max_bytes} bytes this app takes in one request. Nothing ran.`,
+    next: `${parts} A file sent as base64 grows by a third, so at most about ${Math.floor(Number(f.max_bytes) * 0.74)} bytes of file fit in one request.` }),
   invalid_request: { message: 'The body is not a JSON-RPC 2.0 request.',
     next: 'Send one JSON object with jsonrpc "2.0", a string method, optional object params and an optional string or number id.' },
   unsupported_protocol_version: f => ({ message: `MCP protocol version ${f.requested} is not supported here. Supported versions: ${list(f.supported)}.`,

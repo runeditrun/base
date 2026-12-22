@@ -8,7 +8,7 @@ const ada = 'ada.private@example.com', file = `email,name\n${ada},Ada\nben@examp
 const answer = result => result.isError ? JSON.parse(result.content[0].text) : result.structuredContent
 
 /** A held file import runs from its record once, then the record proves the decision without the file.
- * Erasing a person closes the waiting calls that carry them. */
+ * Erasing a person closes the waiting calls that carry them. A file too large to go through is refused with its size. */
 export async function proveHeldPayload() {
   const r = await runtime({ pages: true })
   try {
@@ -67,5 +67,15 @@ export async function proveHeldPayload() {
     await r.setNow(exp * 1000)
     assert.equal(answer((await send('late')).result).code, 'approval_expired')
     await closed(late, 'pending')
+
+    // The credential is checked first. Only a known agent learns the size and the limit.
+    const body = 'x'.repeat(20_000_000), size = String(body.length)
+    const post = headers => r.fetch('/mcp', { method: 'POST', body, headers: { origin: r.c.origin, 'content-type': 'application/json', ...headers } })
+    assert.equal((await post({ 'content-length': size })).status, 401)
+    const response = await post({ 'content-length': size, authorization: `Bearer ${await r.token()}` })
+    assert.equal(response.status, 413)
+    const { data } = (await response.json()).error
+    assert.equal(data.code, 'body_too_large')
+    for (const value of [size, String(data.max_bytes)]) assert.ok(data.message.includes(value))
   } finally { await r.close() }
 }
