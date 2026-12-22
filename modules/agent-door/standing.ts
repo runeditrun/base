@@ -38,7 +38,7 @@ const goes = (action: Disposition | 'unset') => action === 'autonomous' || actio
 
 /** The owner already answered for customer sends: a rule that names their class, and not only `*`, lets them go. A rule
  * for one seed, specialist or agent answers for that one alone. */
-const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && goes(rule.do) &&
+export const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && goes(rule.do) &&
   (['seed', 'specialist', 'agent'] as const).every(key => rule[key] === undefined || rule[key] === call[key]))
 
 /** Whether the first yes decides this call: policy lets it run, the owner said nothing that names customer sends, and no

@@ -39,7 +39,7 @@ export function agentDecision({ outcome, decision }: CallResult) {
 }
 /** A wait for a person, on the protocol versions that have no result type for one. It stays `isError`: clients check a
  * successful result against the tool's output schema and refuse this answer for having no structured content. */
-const held = (result: CallResult) => result.outcome === 'pending' ? { status: 'pending', approval: result.approval } : {}
+const held = (result: CallResult) => result.outcome === 'pending' ? { status: 'pending', approval: result.approval, ...(result.business_request ? { business_request: result.business_request } : {}) } : {}
 /** Which yes the owner gave, for clients that do not show an agent the receipt. */
 const yesText = {
   once: 'The owner said yes to this one only. The next one of this kind waits for the owner again.',
@@ -54,12 +54,13 @@ export function toolResult(result: CallResult, answer: Said | null, version: str
   const notice = result.notice?.message
   if (result.outcome === 'pending' && version === '2026-07-28') {
     meta['com.runeditrun/approval'] = result.approval
+    if (result.business_request) meta['com.runeditrun/business-request'] = result.business_request
     const elicits = (clientCapabilities as { elicitation?: { url?: unknown } } | null)?.elicitation?.url !== undefined
     return { resultType: 'input_required', requestState: result.requestState, _meta: meta,
       ...(elicits ? { inputRequests: { approval: { method: 'elicitation/create', params: { mode: 'url', url: result.approval!.url, message: notice ? `${answer!.message} ${notice}` : answer!.message } } } } : {}) }
   }
   const code = result.outcome === 'pending' ? 'approval_required' : result.code
-  if (code) meta['com.runeditrun/error'] = { code, ...result.fields, ...(result.outcome === 'pending' ? { approval: result.approval } : {}) }
+  if (code) meta['com.runeditrun/error'] = { code, ...result.fields, ...(result.outcome === 'pending' ? { approval: result.approval, ...(result.business_request ? { business_request: result.business_request } : {}) } : {}) }
   const { value, text } = noticedResult(result, tool)
   return { resultType: 'complete', ...(result.outcome === 'pending' ? { requestState: result.requestState } : {}), content: [{ type: 'text', text: JSON.stringify(code ? { ...answer, ...result.fields, ...held(result), ...(notice ? { notice } : {}) } : value ?? null) },
     ...(!code && text ? [{ type: 'text', text }] : []),

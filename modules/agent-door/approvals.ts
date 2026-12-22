@@ -4,7 +4,7 @@ import { retire } from './retired-refs.ts'
 import { erasedResult } from './erasure.ts'
 import type { Evidence } from './audit.ts'
 import { recoverAudit } from './audit.ts'
-import type { ClassAndFacts, CallResult, Person, Principal, Runtime, ToolContext, ApprovalDisplaySummary } from './types.ts'
+import type { ClassAndFacts, CallResult, Person, PolicyState, Principal, Runtime, ToolContext, ApprovalDisplaySummary } from './types.ts'
 import { appendEvents } from './events.ts'
 import { error, json } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
@@ -13,6 +13,7 @@ import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
+import { BUSINESS_REQUEST_TOOL, businessRequest, type BusinessRequest } from './business-today.ts'
 import { EFFECT_CHANGED, isYes, kindWords, yesEffect, type StandingKind, type Yes } from './standing.ts'
 
 export interface SavedApproval {
@@ -25,6 +26,8 @@ export interface SavedApproval {
   declined?: Declined
   /** Set when the door held the first of a kind the tool declared, and not when company policy asked. */
   standing?: StandingKind
+  /** Set when the Business can show it to its owner, who alone answers it. Kept after the answer: ids and digests only. */
+  today?: BusinessRequest & { grant_expires: number }
 }
 /** Who declined, and why when they said so. The reason is that person's text: the agent that asked reads it with the refusal. */
 export interface Declined { person: string; name: string; at: string; reason?: string }
@@ -32,17 +35,19 @@ export const DECLINE_REASON_LENGTH = 1000
 interface ApprovalRecord { id: string; state: string; saved: string; approvals: string; result: string | null; version: number }
 /** `yes` is kept for a first send: whether it was for that one only, or lasting. */
 export interface ApprovalMark { ref: string; person: string; name: string; at: string; yes?: Yes }
-export async function openApproval(rt: Runtime, saved: SavedApproval, seq: number | null): Promise<CallResult> {
+export async function openApproval(rt: Runtime, saved: SavedApproval, state: PolicyState): Promise<CallResult> {
   const binding = saved.businessAuthority
   const erased = await rt.options.db.prepare("SELECT json_extract(row,'$.tombstone') AS tombstone FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ tombstone: string | null }>()
   if (erased?.tombstone) return erasedResult(JSON.parse(erased.tombstone))
   await dropFinishedPayloads(rt)
   const id = crypto.randomUUID(), requestState = crypto.randomUUID()
   const approval = { id, url: `${rt.options.origin}/agents/approvals/${id}`, expires_at: saved.expires_at }
-  saved.result = { ...saved.result, outcome: 'pending', approval, requestState }
+  const today = await businessRequest(rt, id, saved, state)
+  if (today) saved.today = { ...today, grant_expires: binding!.exp }
+  saved.result = { ...saved.result, outcome: 'pending', approval, requestState, ...(today ? { business_request: { tool: BUSINESS_REQUEST_TOOL, arguments: today } } : {}) }
   const stored = await retire(rt.options.db, saved)
   // Only asking needs a live bearer. From here on the request has its own deadline.
-  const guard = binding ? authorityGuard(rt, saved, seq, saved.revision, binding.exp * 1000) : { sql: '1', bindings: [] }
+  const guard = binding ? authorityGuard(rt, saved, state.seq, saved.revision, binding.exp * 1000) : { sql: '1', bindings: [] }
   const inserted = await rt.options.db.prepare(`INSERT INTO agent_door_approvals(id,state,saved) SELECT ?,?,${stored.sql}
     WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL)
       AND ${guard.sql}`).bind(id, 'pending', stored.value, saved.decision_id, ...guard.bindings).run()

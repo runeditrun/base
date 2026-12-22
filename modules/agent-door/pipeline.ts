@@ -325,7 +325,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       owned = key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
         classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(rt.now() + durationSeconds(decision.wait)! * 1000).toISOString(), door, evidence,
-        ...(kind ? { standing: kind } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state.seq)
+        ...(kind ? { standing: kind } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)
       if (result.outcome !== 'pending') return { result }
       effected = true
       await saveCall(rt, principal, claimKey, result)

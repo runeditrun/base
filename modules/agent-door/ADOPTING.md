@@ -257,6 +257,44 @@ answers `approval_evidence_changed`; new sends run as policy says, with no first
 ask; lasting yes rows stay, unseen, and count again after the next update; and
 the audit counts the calls that were held as differing from policy.
 
+## Show waiting requests in the Business
+
+A copy paired with a Business can put a request that waits for the owner on
+their Today, and list the lasting yeses they gave. The door does it for every
+tool: a tool adds no code. The owner still answers and takes back here.
+
+1. The held answer carries `business_request`, also under
+   `_meta["com.runeditrun/business-request"]`: `tool` names the Business tool and
+   `arguments` are ids, digests and classes, never the words. The agent passes
+   them on unchanged. The same call with the same key returns them again. The
+   field is absent when somebody other than the owner has to answer, or when no
+   Business asked.
+2. The Business reads the request with a signed pull,
+   `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
+   the answer also has `classes`, and while it waits `ask`: `title`, `subject`,
+   `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
+   `summary` and `standing.words`. Put what goes out in the summary's `text`, and
+   whom it goes to in `recipients`: this is what the owner reads.
+3. `state` is `pending` until it is decided, then how it ended. `standing` says
+   whether a lasting yes is on offer under the policy in force. `ended` means a yes
+   can no longer carry it out.
+4. `POST /api/rer/standing-approvals-read` lists the lasting yeses in force, with
+   `words` and `classes` under the same header. It lists none where a policy rule
+   names `external` and lets it go, because that rule is the owner's yes. It
+   answers 404 when no tool declares a kind.
+
+Both reads are for this Business, installation and owner only, last a minute and
+change nothing. While the Business or this copy is stopped, waiting requests are
+unavailable.
+
+To take this into an existing copy, refresh the whole `agent-door` module and
+route on `isAgentDoorPath(path)` from its index in place of a list of paths, as
+in `default-seed/src/server.ts`. A copy that keeps its own list must add the two
+paths above, or the Business cannot read them. There is no migration. Requests
+that were already waiting have no `business_request` and are answered on
+`/agents`. To undo, restore the previous files: waiting requests keep their
+deadline and are answered on `/agents`.
+
 ## Read approval and activity outcomes
 
 “Approved. The action ran” means the decision passed and the call

@@ -1,8 +1,28 @@
+import { answerPull, describes } from './business-pull.ts'
+import { businessRunning } from './business-state.ts'
 import { error, json } from './errors.ts'
 import { appendEvents } from './events.ts'
 import { policyState } from './policy-store.ts'
-import { inForce, kindTool, kindWords, offersStanding, takeBack, type StandingRow } from './standing.ts'
+import { answersSends, inForce, kindTool, kindWords, offersStanding, ownerId, takeBack, type StandingRow } from './standing.ts'
 import type { Person, Runtime } from './types.ts'
+
+export const STANDING_READ_PATH = '/api/rer/standing-approvals-read'
+/** The lasting yeses the owner of the Business gave here, for their Today. They take them back on this tool's own page. */
+export async function relayStanding(rt: Runtime, request: Request): Promise<Response> {
+  if (!offersStanding(rt)) return error('not_found', 404)
+  return answerPull(rt, request, { type: 'rer-standing-approvals-read+jwt', name: 'standing', claims: ['business', 'owner'], async answer({ business, owner }) {
+    const state = await policyState(rt), person = await rt.options.people.sponsor({ sub: owner })
+    if (state.business !== business || !person?.active || await ownerId(rt, person) !== owner) return null
+    // Where a policy rule names customer sends, that rule lets them run and taking a yes back would change nothing.
+    const rows = state.document && answersSends(state.document, { seed: rt.options.seed }) ? [] : (await rt.options.db.prepare(`SELECT * FROM agent_door_standing_approvals
+      WHERE business=? AND installation=? AND owner=? AND native_owner=? AND revoked_at IS NULL ORDER BY surface LIMIT 100`)
+      .bind(business, rt.options.trust!.installationId, owner, person.id).all<StandingRow>()).results.filter(row => kindTool(rt, row.surface))
+    return { business, installation: rt.options.trust!.installationId, owner, native_owner: person.id, observed_at: new Date(rt.now()).toISOString(),
+      business_stopped: state.paused || !await businessRunning(rt.options.people), local_stopped: state.localPaused,
+      standing: await Promise.all(rows.map(async row => ({ id: row.id, surface: row.surface, granted_at: row.granted_at, granted_by_approval: row.granted_by_approval,
+        in_force: await inForce(rt, row, state), ...(describes(request) ? { words: kindWords(rt, row.surface)!, classes: JSON.parse(row.classes) } : {}) }))) }
+  } })
+}
 
 const load = (rt: Runtime, id: string) => rt.options.db.prepare('SELECT * FROM agent_door_standing_approvals WHERE id=?').bind(id).first<StandingRow>()
 

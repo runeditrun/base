@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { runtime } from './runtime.mjs'
+
+const APPROVAL = '/api/rer/native-approval-read', STANDING = '/api/rer/standing-approvals-read', FIRST = 'synthetic.letters.first'
+const OWNER = { 'Rer-Native-Approval-Owner-Authority': 'v1', 'Rer-Native-Approval-Policy-Change': 'v1' }, SHOWN = { 'Rer-Business-Today': 'v1' }
+
+/** The owner's Business puts a waiting call on their Today: the agent carries the ids, and the Business reads the words, the state and the
+ * lasting yeses here with signed pulls. A pull for anybody or anything else reads nothing, and no read changes anything. */
+export async function checkBusinessToday() {
+ const r = await runtime({ pages: true })
+ try {
+  const allow = autonomousPolicy(), external = (rule: object) => ({ ...allow, rules: [...allow.rules, { id: 'letters', class: 'external', ...rule }] })
+  assert.equal((await r.adopt(allow)).status, 200)
+  const letter = async (id: string, options = {}) => (await r.tool('letters.send', { id, to: 'Ada Example', body: 'Hello from us.\n\nSecond paragraph.', idempotency_key: id }, options)).result
+  const held = async (id: string) => {
+   const request = (await letter(id))._meta['com.runeditrun/business-request']
+   assert.equal(request?.tool, 'native_approval.reference')
+   return request.arguments
+  }
+  const pull = async (path: string, typ: string, claims: object, headers = {}) => {
+   const iat = Math.floor(r.c.now / 1000)
+   const response = await r.post(path, { pull: await r.sign(typ, { v: 1, iss: r.c.signer.issuer, aud: r.c.origin, sub: r.c.signer.installationId, business: r.c.business,
+    owner: r.c.person.sub, jti: crypto.randomUUID(), iat, exp: iat + 60, ...claims }) }, { Origin: '', ...headers })
+   return { status: response.status, headers: response.headers, body: await response.json() as any }
+  }
+  const read = (c: any, headers: object = { ...OWNER, ...SHOWN }, claims = {}) => pull(APPROVAL, 'rer-native-approval-read+jwt', { manager: c.actor, approval: c.id, decision: c.decision, ...claims }, headers)
+  const kinds = (headers = SHOWN, claims = {}) => pull(STANDING, 'rer-standing-approvals-read+jwt', claims, headers)
+  const decide = async (id: string, action: string, extra = {}) => {
+   const { revision, summary_sha256 } = (await r.person('/agents/api/approvals/' + id)).body.approval
+   return r.person(`/agents/api/approvals/${id}/${action}`, { revision, summary_sha256, ...extra })
+  }
+
+  // The held answer says what to pass on, in ids only. The same call again answers the same, also for clients that read plain text.
+  const asked = await held('first')
+  assert.ok(!JSON.stringify(asked).includes('Ada') && !JSON.stringify(asked).includes('Hello'))
+  assert.deepEqual([asked.tool, asked.business, asked.owner, asked.classes], ['synthetic.letters.send', r.c.business, r.c.person.sub, [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }]])
+  assert.deepEqual(await held('first'), asked)
+  const older = await letter('first', { version: '2025-11-25' }), said = JSON.parse(older.content[0].text)
+  assert.deepEqual(said.business_request.arguments, asked)
+  assert.match(said.next, /native_approval\.reference/)
+
+  // The Business reads whom it is for, the exact words and what a lasting yes allows. One that does not ask for them gets the older answer.
+  const open = await read(asked)
+  assert.deepEqual([open.status, open.body.state, open.body.standing, open.body.classes, open.body.act_by <= open.body.lease_expires_at], [200, 'pending', true, asked.classes, true])
+  assert.deepEqual(open.body.ask, { title: open.body.ask.title, subject: 'Ada Example', text: 'Hello from us.\n\nSecond paragraph.', allows: 'Agents may send a first letter to somebody who never wrote to us.' })
+  for (const key of ['business', 'installation', 'owner', 'native_owner', 'actor', 'tool', 'rule', 'decision', 'summary_sha256', 'effect']) assert.equal(open.body[key], asked[key], key)
+  const plain = (await read(asked, {})).body
+  assert.ok(plain.state === 'pending' && !('ask' in plain) && !('classes' in plain) && !('owner_authority' in plain) && !('decided_under' in plain))
+  for (const claims of [{ business: 'another' }, { owner: 'another' }, { manager: 'another' }, { decision: crypto.randomUUID() }, { approval: crypto.randomUUID() }])
+   assert.deepEqual([(await read(asked, undefined, claims)).status, Object.keys((await read(asked, undefined, claims)).body)], [404, ['code']])
+  for (const claims of [{ sub: 'another' }, { aud: 'https://another.invalid' }, { exp: Math.floor(r.c.now / 1000) + 3600 }, { extra: 1 }])
+   assert.equal((await read(asked, undefined, claims)).status, 401)
+  assert.equal((await pull(APPROVAL, 'rer-standing-approvals-read+jwt', { manager: asked.actor, approval: asked.id, decision: asked.decision })).status, 401)
+
+  // A later policy is followed: one that asks each time makes the yes for this one only, one that blocks ends the request.
+  assert.equal((await r.adopt(external({ do: 'approval', approver: ['role:owner'], wait: 'PT1H' }))).status, 200)
+  const once = (await read(asked)).body
+  assert.deepEqual([once.state, once.standing, once.decided_under.revision], ['pending', false, r.c.revision])
+  assert.equal((await read(asked, SHOWN)).status, 404)
+  assert.equal((await r.adopt(external({ do: 'blocked' }))).status, 200)
+  assert.equal((await read(asked)).body.state, 'ended')
+  // Somebody else has to answer: nothing for this owner's Today.
+  await r.db.batch(["INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('colleague','colleague@example.com','Colleague','member','active',1)",
+   "INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES('colleague@example.com','colleague',0,'active','another','member')"].map(sql => r.db.prepare(sql)))
+  assert.equal((await r.adopt(external({ do: 'approval', approver: ['person:another'], wait: 'PT1H' }))).status, 200)
+  assert.equal((await letter('theirs'))._meta?.['com.runeditrun/business-request'], undefined)
+  assert.equal((await r.adopt(allow)).status, 200)
+
+  // Limits and a review on `*` name no customer sends: the first one is still held, and a lasting yes is still on offer.
+  for (const rules of [[{ id: 'all', class: '*', do: 'review' }], [...allow.rules, { id: 'inside', class: '*', counterparty: 'internal', do: 'blocked' }]]) {
+   assert.equal((await r.adopt({ ...allow, reviewers: ['sponsor'], rules })).status, 200)
+   const silent = await held('silent-' + rules.length)
+   assert.deepEqual([(await read(silent)).body.state, (await read(silent)).body.standing], ['pending', true])
+  }
+  assert.equal((await r.adopt(allow)).status, 200)
+
+  // Answered here, it is over there. The lasting yes is listed in the tool's words until it is taken back, and then the next one waits again.
+  assert.deepEqual((await kinds()).body.standing, [])
+  const [no, yes] = [await held('no'), await held('yes')]
+  await decide(no.id, 'reject')
+  assert.equal((await decide(yes.id, 'approve', { yes: 'standing' })).body.approval.state, 'executed')
+  assert.deepEqual([(await read(no)).body.state, (await read(yes)).body.state, 'ask' in (await read(yes)).body], ['rejected', 'executed', false])
+  const [stands, ...others] = (await kinds()).body.standing
+  assert.deepEqual([stands.surface, stands.words, stands.classes, stands.granted_by_approval, stands.in_force, others], [FIRST, open.body.ask.allows, ['external'], yes.id, true, []])
+  assert.deepEqual(Object.keys((await kinds({} as never)).body.standing[0]).sort(), ['granted_at', 'granted_by_approval', 'id', 'in_force', 'surface'])
+  assert.equal((await kinds(SHOWN, { owner: 'another' })).status, 404)
+  assert.ok(!(await letter('unasked')).isError)
+  // Where a rule names these sends, taking the yes back would change nothing, so it is not offered.
+  assert.equal((await r.adopt(external({ do: 'autonomous' }))).status, 200)
+  assert.deepEqual((await kinds()).body.standing, [])
+  assert.equal((await r.adopt(allow)).status, 200)
+  await r.person(`/agents/api/standing/${stands.id}/take-back`, {})
+  assert.deepEqual((await kinds()).body.standing, [])
+  const again = await held('again')
+  assert.equal((await read(again)).body.state, 'pending')
+  assert.equal((await r.adopt(allow, { paused: true })).status, 200)
+  assert.equal((await read(again)).status, 404)
+ } finally { await r.close() }
+}
