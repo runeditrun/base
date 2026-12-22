@@ -5,13 +5,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const hour = 3_600_000, day = 24 * hour, now = Date.parse('2026-12-22T01:00:00Z');
-const iso = at => new Date(at).toISOString(), on = text => Date.parse(`${text}Z`);
-const refunds = 'Say how much I may refund without asking.';
+export const hour = 3_600_000, now = Date.parse('2026-12-22T01:00:00Z');
+export const iso = at => new Date(at).toISOString();
+const day = 24 * hour, on = text => Date.parse(`${text}Z`);
+export const refunds = 'Say how much I may refund without asking.';
 const firsts = ['Ana', 'Ben', 'Chloe', 'Dev', 'Elif', 'Femi', 'Grace', 'Hugo', 'Ines', 'Jun', 'Kofi', 'Lena'];
 const lasts = ['Abbott', 'Baptiste', 'Castro', 'Dunne', 'Eriksen', 'Farah', 'Gupta', 'Holm', 'Ito', 'Jansen'];
 const customer = index => ({ id: `contact-${index % 120}`, name: `${firsts[index % 12]} ${lasts[Math.floor((index % 120) / 12)]}`, email: `${firsts[index % 12]}.${lasts[Math.floor((index % 120) / 12)]}@example.com`.toLowerCase() });
-const topics = [
+export const topics = [
   ['Where is my order?', 'I ordered two tins of Assam last week and nothing has come.', 'Your parcel left us on Monday and should reach you within two working days.'],
   ['Wrong tea', 'I asked for loose leaf and got bags. Can you swap it?', 'Sorry about that. We will post the loose leaf today, and you can keep the bags.'],
   ['Change of address', 'Please send my next box to my new flat.', 'Your next box will go to the new address.'],
@@ -108,9 +109,12 @@ function orbit() {
 
 export const example = () => ({ ...happytohelp(), ...mango(), ...orbit() });
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Writes an example's answers when its own file is the one that was run. */
+export function saveWhenRun(url, answers) {
+  if (!process.argv[1] || resolve(process.argv[1]) !== fileURLToPath(url)) return;
   const folder = process.argv[2];
-  if (!folder) throw Error('Usage: node example/make.mjs FOLDER');
+  if (!folder) throw Error('Give a folder to write to.');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  for (const [name, answer] of Object.entries(example())) writeFileSync(join(folder, `${name}.json`), JSON.stringify(answer), { mode: 0o600 });
+  for (const [name, answer] of Object.entries(answers())) writeFileSync(join(folder, `${name}.json`), JSON.stringify(answer), { mode: 0o600 });
 }
+saveWhenRun(import.meta.url, example);

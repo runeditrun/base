@@ -1,5 +1,7 @@
-// Reads the saved answers of the three tools' switch-on reads. An answer that is not exactly what the page needs is
-// refused, by file number and field name only: what it holds is customer text.
+// Reads the saved answers of the three tools' switch-on reads and the agent's own evidence file. One that is not exactly
+// what the page needs is refused, by file number and field name only: what it holds is customer text.
+import { joinEvidence, readEvidence } from './evidence.mjs';
+
 export class Refused extends Error {}
 
 const oneOf = (...values) => new Set(values);
@@ -79,36 +81,40 @@ function check(value, shape, path, file) {
 }
 
 function kindOf(value) {
-  if (Array.isArray(value.turns) && value.totals) return 'support';
+  if (Array.isArray(value.turns)) return 'totals' in value || 'next_page' in value ? 'support' : 'evidence';
   if (Array.isArray(value.conversations)) return 'customers';
   if (Array.isArray(value.proposals) && 'customer_flows_not_compared' in value) return 'letters';
   if (Array.isArray(value.needs_from_owner)) return 'letterNeeds';
   if (Array.isArray(value.people) && 'senderReady' in value) return 'sales';
 }
 
-/** Each text is one saved answer, as the tool gave it or inside its MCP result. */
+/** A number too long for JavaScript, such as a ticket's, is a name: it keeps its digits. */
+const exact = (_key, value, context) => Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value;
+
+/** Each text is one saved answer, as the tool gave it or inside its MCP result, or an evidence file. */
 export function readAnswers(texts) {
-  const found = { support: [], customers: [], letters: [], letterNeeds: [], sales: [] };
+  const found = { support: [], customers: [], letters: [], letterNeeds: [], sales: [], evidence: [] };
   texts.forEach((text, index) => {
     const file = index + 1;
     let value;
     // The parser's own message quotes the file.
-    try { value = JSON.parse(text); } catch { throw new Refused(`File ${file} is not JSON.`); }
+    try { value = JSON.parse(text.replace(/^\ufeff/, ''), exact); } catch { throw new Refused(`File ${file} is not JSON.`); }
     value = value?.result?.structuredContent ?? value?.structuredContent ?? value;
     const kind = value && typeof value === 'object' ? kindOf(value) : undefined;
-    if (!kind) throw new Refused(`File ${file} is not an answer this page uses. README.md lists the calls to save.`);
+    if (!kind) throw new Refused(`File ${file} is not an answer this page uses. README.md lists what to save.`);
+    if (kind === 'evidence') { found.evidence.push(readEvidence(value, file, Refused)); return; }
     check(value, shapes[kind], '', file);
     if (kind === 'support') value.turns.forEach((turn, at) => {
       if (value.view !== 'not_looked') check(turn.actual, shapes.actual, `turns[${at}].actual`, file);
     });
     if (kind === 'customers') value.conversations.forEach((row, at) => {
-      if (!('requester' in row)) throw new Refused(`File ${file}: conversations[${at}] does not say who wrote. Ask again with happytohelp.people.read.`);
+      if (!('requester' in row)) throw new Refused(`File ${file}: conversations[${at}] does not say who wrote. Leave this file out, or ask again with happytohelp.people.read.`);
       check(row.requester, shapes.requester, `conversations[${at}].requester`, file);
     });
     found[kind].push(value);
   });
-  if (!found.support.length && !found.letters.length && !found.sales.length) throw new Refused('Give the saved switch-on read of at least one tool.');
-  return { support: support(found.support, found.customers), letters: letters(found.letters, found.letterNeeds), sales: sales(found.sales) };
+  if (!['support', 'letters', 'sales', 'evidence'].some(kind => found[kind].length)) throw new Refused('Give the saved switch-on read of at least one tool, or your evidence file.');
+  return { evidence: joinEvidence(found.evidence, Refused), support: support(found.support, found.customers), letters: letters(found.letters, found.letterNeeds), sales: sales(found.sales) };
 }
 
 function support(pages, lists) {
@@ -127,7 +133,7 @@ function support(pages, lists) {
   const names = Object.keys(shapes.support.totals);
   const requesters = new Map(lists.flatMap(list => list.conversations).map(row => [row.id, row.requester]));
   return {
-    days: latest.days, totals: latest.totals, needs: latest.needs, turns: [...turns.values()].sort((a, b) => b.created_at - a.created_at), requesters,
+    days: latest.days, totals: latest.totals, needs: latest.needs, turns: [...turns.values()], requesters,
     moved: pages.some(page => names.some(name => page.totals[name] !== latest.totals[name])),
   };
 }
