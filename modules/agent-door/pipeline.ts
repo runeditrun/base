@@ -145,6 +145,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     if (!validInput) return refuse('invalid_arguments', invalidArguments(tool, input, declared))
     const cached = previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined
+    if (cached?.code === 'subject_erased') { row.replay_of = previous!.decision_id; return refuse('subject_erased') }
     // A successful read replay performs a new native read. The polling
     // credential cannot supply authority missing from the original hold.
     const reread = approvedRead && cached?.outcome === 'done'

@@ -282,6 +282,16 @@ SHA-256 identify exactly what the person decides. Missing or stale hashes get
 `approval_summary_mismatch`. A pending approval can expire or be rejected.
 An approved call passes through `executing` to `executed`, `refused` (with its
 code) or `uncertain`. Completion has its own audit row linked by `decision_id`. Approved runs expose `ctx.approvers`.
+
+A waiting call keeps its arguments, because it runs from them. Once it has run,
+been refused, been rejected or expired, the record drops them. It keeps the
+tool, agent, sponsor, approvers and their marks, times, the argument digest, the
+summary hash, the outcome and a summary without personal details;
+`summary.withheld` names what was removed. The digest still tells a repeated
+call from a changed one, and a repeat returns its saved answer. A call that
+expires undecided drops its arguments when the next call is held, decided or
+polled, or in the scheduled `expireReplayCalls`. `heldCallErasure` removes one
+person from held calls and saved answers; see ADOPTING.md.
 Undo is a reviewer act with `UndoContext.agent: null` and a person actor.
 
 Mutating tools require `idempotency_key`; `expected_revision` is optional for

@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { heldPolicy } from '../conformance/crypto.mjs'
+import { heldCallErasure } from '../index.ts'
+import { runtime } from './runtime.mjs'
+
+const policy = { ...heldPolicy(), rules: [heldPolicy().rules[0]] }
+const ada = 'ada.private@example.com', file = `email,name\n${ada},Ada\nben@example.com,Ben\n`
+const answer = result => result.isError ? JSON.parse(result.content[0].text) : result.structuredContent
+
+/** A held file import runs from its record once, then the record proves the decision without the file.
+ * Erasing a person closes the waiting calls that carry them. */
+export async function proveHeldPayload() {
+  const r = await runtime({ pages: true })
+  try {
+    const send = (id, content = file, options) => r.tool('leads.import', { id, file: content, idempotency_key: id }, options)
+    const row = async id => {
+      const { saved, ...rest } = await r.db.prepare('SELECT state,saved,approvals,result FROM agent_door_approvals WHERE id=?').bind(id).first()
+      return { ...rest, saved: JSON.parse(saved) }
+    }
+    const hold = async (id, content, options) => (await send(id, content, options)).result._meta['com.runeditrun/approval'].id
+    const decide = async (id, action = 'approve') => {
+      const path = '/agents/api/approvals/' + id, { revision, summary, summary_sha256 } = (await r.person(path)).body.approval
+      assert.ok(JSON.stringify(summary).includes('@'), 'the person sees what they decide')
+      return (await r.person(`${path}/${action}`, { revision, summary_sha256 })).body
+    }
+    const closed = async (id, state) => {
+      const { saved, ...now } = await row(id)
+      assert.equal(now.state, state)
+      assert.ok(!JSON.stringify(saved).includes(ada) && saved.args === undefined, state)
+      assert.ok(saved.tool && saved.digest && saved.summary_sha256 && saved.principal.agent.id && saved.approvers.length)
+      assert.ok(saved.summary.items.length && saved.summary.withheld.length)
+    }
+    assert.equal((await r.adopt(policy)).status, 200)
+
+    const ran = await hold('ran')
+    assert.equal((await row(ran)).saved.args.file, file, 'a call that has not run keeps its file')
+    assert.equal((await decide(ran)).approval.state, 'executed')
+    await closed(ran, 'executed')
+    assert.equal(JSON.parse((await row(ran)).approvals).length, 1)
+    assert.match(await (await r.fetch('/agents/approvals/' + ran, { headers: { cookie: r.c.person.cookie } })).text(), /not kept once a request is closed/)
+    const first = (await send('ran')).result
+    assert.equal(answer(first).lines, 3)
+    assert.deepEqual((await send('ran')).result.structuredContent, first.structuredContent)
+    assert.equal(answer((await send('ran', file + 'x')).result).code, 'idempotency_conflict')
+
+    const rejected = await hold('rejected')
+    await decide(rejected, 'reject')
+    await closed(rejected, 'rejected')
+    assert.equal(answer((await send('rejected')).result).code, 'approval_rejected')
+    const failed = await hold('failed', file + 'refuse-me')
+    await decide(failed)
+    await closed(failed, 'refused')
+
+    // One person is erased. Someone else's waiting call still runs.
+    const waiting = await hold('waiting'), other = await hold('other', 'email,name\nzoe@example.com,Zoe\n')
+    await r.db.batch(heldCallErasure(r.db, [ada], r.c.now))
+    for (const table of ['approvals', 'calls', 'audit', 'events']) {
+      assert.ok(!JSON.stringify((await r.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results).includes(ada), table)
+    }
+    assert.equal((await row(waiting)).state, 'refused')
+    for (const id of ['waiting', 'ran']) assert.equal(answer((await send(id)).result).code, 'subject_erased')
+    assert.equal((await decide(other)).approval.state, 'executed')
+
+    // A call that expires undecided lets go of its file too.
+    const exp = Math.floor(r.c.now / 1000) + 120
+    const late = await hold('late', file, { token: await r.token({ exp }) })
+    await r.setNow(exp * 1000)
+    assert.equal(answer((await send('late')).result).code, 'approval_expired')
+    await closed(late, 'pending')
+  } finally { await r.close() }
+}

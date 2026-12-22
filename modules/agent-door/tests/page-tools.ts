@@ -1,7 +1,9 @@
-import { defineTool, type ToolDefinition } from '../index.ts'
+import { defineTool, ToolRefusal, type ToolDefinition } from '../index.ts'
 
 const text = { type: 'string', minLength: 1 }
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
+
+const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.split(',')[0] ?? ''
 
 /** A read with a filter and a write with nested fields, a reference and a union. */
 export const pageTools = (db: D1Database): ToolDefinition[] => [
@@ -21,5 +23,15 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
     async run(args) {
       await db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,'saved',1)").bind(args.id).run()
       return { result: { id: args.id } }
+    } }),
+  defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
+    inputSchema: object({ id: text, file: { type: 'string', minLength: 1, maxLength: 20_000_000 } }), outputSchema: object({ id: text, lines: { type: 'integer' }, first: { type: 'string' } }),
+    classes: ['standard'], clauses: ['BASE-AGENT-002'],
+    summary: ({ id, file }) => ({ target: { id: String(id), email: first(file) }, items: ['Import a lead file', `Starts with ${first(file)}`] }),
+    classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+    async run({ id, file }) {
+      if (String(file).includes('refuse-me')) throw new ToolRefusal('conflict', 'Synthetic refusal: conflict.')
+      await db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,?,1)").bind(id, String(file).length).run()
+      return { result: { id, lines: String(file).split('\n').length - 1, first: first(file) } }
     } }),
 ]

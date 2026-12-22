@@ -7,6 +7,7 @@ import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
 import { proveStages } from './stages.mjs'
 import { proveArgumentAnswers } from './argument-answers.mjs'
+import { proveHeldPayload } from './held-payload.mjs'
 import { proveAccessRevocation } from './access-revocation.mjs'
 import { proveFixedRead, proveReadAuthority } from './read-authority.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
@@ -113,6 +114,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  await proveReadAuthority()
  await proveFixedRead()
  await proveSavedAuthority()
+ await proveHeldPayload()
  await proveStages()
  await proveGrantDiscovery(t)
  const businessReader = await r.token({ scope: 'records:read' })

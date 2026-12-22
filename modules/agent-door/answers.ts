@@ -135,7 +135,7 @@ export const doorAnswers = {
   subject_erasure_in_progress: { message: 'A person this call concerns is being erased from this app right now, so the call did not run.',
     next: 'Leave that person\'s records alone and carry on with other work.' },
   subject_erased: { message: 'The person this call concerns was erased from this app; only a tombstone of the call remains.',
-    next: 'Do not resend or recreate their data; carry on with other work.' },
+    next: 'Do not resend or recreate their data. If the call was also about other people, send it without this person as new work.' },
 
   // Generic codes a seed can refuse with; the seed's ToolRefusal message names the record.
   not_found: { message: 'No record matches what this call named.', next: 'Find the current id with this app\'s list or search tools, and verify it before any new work.' },
