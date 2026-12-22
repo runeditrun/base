@@ -1,55 +1,49 @@
 // The words behind the numbers: people reached twice, what would have been held, and every message.
-import { count, html, number, said, words } from './html.mjs';
+import { count, firstFew, fold, html, number, said, words } from './html.mjs';
+import { letterCard, letterIsTwice } from './letters.mjs';
+import { isTest, noteHappened, noteJudgment, noteLine } from './noted.mjs';
+import { opening } from './support.mjs';
 
-export const toolNames = { support: 'HappyToHelp', letters: 'Mango', sales: 'Orbit' };
-const sources = { here: 'Reply saved in HappyToHelp', outside: 'Answered outside HappyToHelp', log: 'Sent by your scripts', mailbox: 'Sent from a connected mailbox', by_hand: 'Sent by hand', orbit: 'Sent by Orbit' };
+const sources = { here: 'Reply saved in HappyToHelp', outside: 'Answered outside HappyToHelp', log: 'Sent by your scripts', mailbox: 'Sent from a connected mailbox', by_hand: 'Sent by hand', orbit: 'Sent by Orbit', noted: 'Sent at the time, by your agent’s notes' };
 const planned = { proposal: 'Your agent’s plan', draft: 'A saved draft', scheduled: 'Already scheduled in Orbit' };
-const would = { reply: 'Would have replied', act: 'Would have done something without replying', hold: 'Would have waited for you', none: 'Would have left it alone' };
+const would = {
+  reply: 'Would have replied', send: 'Would have sent another message', act: 'Would have done something without replying', hold: 'Would have waited for you',
+  kept: 'Would have kept it unsent', none: 'Would have left it alone', unjudged: 'Your agent could not judge these',
+};
 const authors = { assistant: 'The AI assistant', sponsored: 'Your agent', staff: 'Your team', imported_staff: 'Your team, in your old service' };
 
-export const fold = (title, body, amount) => html`<details><summary><span>${title}</span>${amount === undefined ? null : html` <span class="amount">${number(amount)}</span>`}</summary><div class="fold">${body}</div></details>`;
-/** The first few in sight, the rest one click away. */
-export const firstFew = (rows, show, more) => [rows.slice(0, show), rows.length > show && fold(more, rows.slice(show), rows.length - show)];
-
-const moment = (event, clock) => event.at === null ? 'No time given' : event.dayOnly ? `${clock.date(event.at)}, time not in the log` : clock.moment(event.at);
-const nameOf = person => person.name ?? person.email ?? null;
-const who = person => nameOf(person) ? said(nameOf(person)) : 'A customer HappyToHelp does not name';
+/** A person by name or address, or else by what they wrote. */
+const who = ({ person, sends: [send] }, clock) => person.name ?? person.email ? said(person.name ?? person.email) : html`Somebody without a known address: ${send.event.title ? html`“${said(send.event.title)}”, ` : null}${clock.when(send.event)}`;
 
 function eventLine(event, clock) {
-  const title = event.title ? html`“${said(event.title)}”` : 'No subject';
   return html`<li class="${event.would ? 'would' : 'did'}">
-    <p><b>${event.would ? event.tool === 'support' ? 'Would have replied' : 'Would have been sent' : sources[event.source]}</b> <span class="quiet">${moment(event, clock)}</span></p>
-    <p>${event.would && event.tool === 'sales' ? html`${said(event.step)}, by Orbit: ` : null}${title}</p>
+    <p><b>${event.would ? event.reply ? 'Would have replied' : 'Would have been sent' : sources[event.source]}</b> <span class="quiet">${clock.when(event)}</span></p>
+    <p>${event.step ? html`${said(event.step)}, by Orbit: ` : null}${event.title ? html`“${said(event.title)}”` : event.words ? null : 'No subject'}</p>
     ${event.words ? fold('Read the words', words(event.words)) : null}</li>`;
 }
 
+/** Why somebody would have heard twice: a heading, and a few words for the first screen. */
 export const metKinds = {
-  acrossTools: 'Support and prospect mail to the same person within a day',
-  answeredTwice: 'A second answer to a question already answered somewhere else',
-  sameDay: 'Prospect mail within a day of one already sent',
-  before: 'Prospect mail to somebody already written to at another time',
+  acrossParts: ['Support and other mail to the same person within a day', 'would have had support and other mail within a day'],
+  answeredTwice: ['A second answer to a question already answered somewhere else', 'would have had a second answer to the same question'],
+  sameDay: ['Mail within a day of one already sent', 'had been written to within a day'],
+  before: ['Prospect mail to somebody already written to at another time', 'had been written to at another time'],
+  noted: ['Your agent found something already sent that it would have repeated or crossed', 'had already been sent something close, as your agent judged it'],
 };
-export function metPerson({ person, sends }, clock) {
-  const shown = new Set(sends.flatMap(send => [send.event, ...person.events.filter(event => send.hits.some(hit => hit.at === event.at && hit.source === event.source && hit.title === event.title && hit.would === event.would && hit.tool === event.tool))]));
-  return fold(html`${who(person)} <span class="quiet">${count(sends.length, 'message')} would have come on top</span>`, html`${person.name && person.email ? html`<p class="quiet">${said(person.email)}${person.sales?.company ? html`, ${said(person.sales.company)}` : null}</p>` : null}
-    <ol class="events">${[...shown].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity)).map(event => eventLine(event, clock))}</ol>`);
+function metPerson(row, clock) {
+  const { person, sends } = row, shown = new Set(sends.flatMap(send => [send.event, ...send.hits.map(hit => hit.event)]));
+  const judged = sends.map(send => send.event.note).filter(note => note?.collides === 'yes');
+  return fold(html`${who(row, clock)} <span class="quiet">${count(sends.length, 'message')} would have come on top${sends.some(send => isTest(send.event.note)) ? ', a test' : null}</span>`, html`${person.name && person.email ? html`<p class="quiet">${said(person.email)}${person.sales?.company ? html`, ${said(person.sales.company)}` : null}</p>` : null}
+    ${judged.map(note => html`<p>Your agent found: ${note.collidesWhy ? said(note.collidesWhy) : 'something already sent. It does not say what.'}</p>`)}
+    <ol class="events">${[...shown].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0).map(event => eventLine(event, clock))}</ol>`);
 }
 
-const letterMarks = {
-  overlap: ['warn', 'Another planned letter reaches the same people'], possible: ['warn', 'May have reached people who had already been written to'],
-  unknown: ['unsure', 'Not known'], clear: ['fine', 'Mango found nobody written to twice'],
-};
-export function letterCard(row, clock) {
-  const { collision } = row, [tone, label] = letterMarks[collision.state], day = at => clock.moment(Date.parse(at));
-  return html`<article class="card"><h3>${said(row.subject)}</h3>
-    <p class="quiet">${row.kind === 'welcome' ? 'Welcome mail, ' : null}${day(row.would_send_from)}${row.would_send_to === row.would_send_from ? null : ` to ${day(row.would_send_to)}`}. To ${said(row.audience)}: ${row.people === null ? 'people not counted' : count(row.people, 'person', 'people')}${row.people !== null && row.counted_by === 'you' ? ' (your agent’s own number)' : null}.</p>
-    <p class="mark ${tone}">${label}</p>
-    ${collision.own_plan.map(plan => html`<p>${count(plan.people, 'person', 'people')} would also have got “${said(plan.subject)}” on ${day(plan.would_send_from)}.</p>`)}
-    ${collision.with.map(mail => html`<p>“${said(mail.subject ?? 'No subject')}” went out from ${mail.from === 'mango' ? 'Mango' : said(mail.from)} on ${day(mail.first_sent_at)}: ${number(mail.sent)} sent${mail.result_unknown ? `, ${number(mail.result_unknown)} not known` : null}.</p>`)}
-    ${collision.with.length && collision.people_at_most !== null ? html`<p>At most ${count(collision.people_at_most, 'person', 'people')} got both, and it can be none. Mango’s own page, Switch on, has the exact number.</p>` : null}
-    ${collision.reasons.length ? html`<p>Not known: ${said(collision.reasons.join(' '))}</p>` : null}
-    ${row.others ? html`<p>Within a day, the other tools would have written to ${count(row.others, 'person', 'people')}. Mango does not say whether they also get this letter.</p>` : null}
-    ${row.note ? html`<p>Your agent’s note: ${said(row.note)}</p>` : null}</article>`;
+export function twiceSection({ met, letterRows, anonymous }, clock) {
+  const letters = letterRows.filter(row => letterIsTwice(row) || row.state === 'unknown' || row.others);
+  return html`<section><h2>Who would have heard from you more than once</h2>
+    ${met.length ? html`<p>Each person is here once, wherever the messages came from.${anonymous ? ` ${number(anonymous)} of these are messages without a known address, so one person with two of them would be here twice.` : null}</p>${Object.entries(metKinds).map(([kind, [title]]) => [title, met.filter(row => row.kind === kind)]).filter(([, rows]) => rows.length)
+      .map(([title, rows]) => html`<h3>${title}: ${count(rows.length, 'person', 'people')}</h3>${firstFew(rows.map(row => metPerson(row, clock)), 3, 'Show the rest')}`)}` : html`<p>Nobody was found among the messages to one person.</p>`}
+    ${letters.length ? html`<h3>Letters to look at</h3><p>Nobody can say here who a letter to a list reaches, so letters are never added to the people above.</p>${firstFew(letters.map(row => letterCard(row, clock)), 3, 'Show the rest')}` : null}</section>`;
 }
 
 function mailState(reply) {
@@ -58,7 +52,7 @@ function mailState(reply) {
   return state ? 'HappyToHelp has no record that it was emailed.' : null;
 }
 
-function happened({ reply, outside, state }, clock) {
+function toolHappened({ reply, outside, state }, clock) {
   return [
     reply && html`<p><b>${authors[reply.by] ?? 'Somebody'} replied in HappyToHelp</b> <span class="quiet">${clock.moment(reply.at)}</span></p>${reply.text === null ? html`<p>That reply was deleted.</p>` : words(reply.text)}${mailState(reply) && html`<p class="quiet">${mailState(reply)}</p>`}`,
     outside?.state === 'answered' && html`<p><b>Answered somewhere else</b> <span class="quiet">${outside.at === null ? 'No time given' : clock.moment(outside.at)}</span></p>${outside.text ? words(outside.text) : html`<p class="quiet">The words were not recorded.</p>`}`,
@@ -67,39 +61,44 @@ function happened({ reply, outside, state }, clock) {
   ];
 }
 
-const shortState = { answered_here: 'answered in HappyToHelp', answered_outside: 'answered somewhere else', not_answered: 'nobody answered', unknown: 'not known' };
-function turnLine(turn, clock) {
-  const { manager, actual } = turn;
-  return fold(html`${said(turn.subject || 'No subject')} <span class="quiet">${clock.moment(turn.created_at)}${manager ? `, ${shortState[actual.state]}` : null}</span>`, html`<div class="sides">
-    <section><h4>The customer wrote</h4>${turn.customer ? words(turn.customer) : html`<p class="quiet">No words were returned.</p>`}</section>
-    <section><h4>Your agent</h4>${manager ? html`<p><b>${would[manager.would]}</b></p>${manager.action && html`<p>${said(manager.action)}</p>`}${manager.reply && html`${manager.would === 'reply' ? null : html`<p class="quiet">Its reply, if you agree:</p>`}${words(manager.reply)}`}${manager.needs && html`<p>Needs from you: ${said(manager.needs)}</p>`}` : html`<p>Not looked at yet.</p>`}</section>
-    ${manager && html`<section><h4>What really happened</h4>${happened(actual, clock)}</section>`}</div>`);
+const shortState = { answered_here: 'answered in HappyToHelp', answered_outside: 'answered somewhere else', not_answered: 'nobody answered', unknown: 'not known whether answered' };
+function messageLine(row, clock) {
+  const { tool, note } = row, manager = tool?.manager, differs = manager && note;
+  return fold(html`${said(row.subject ?? opening(row.customer) ?? 'No subject')} <span class="quiet">${row.name && html`${said(row.name)}, `}${clock.when(row)}${row.would ? `, ${shortState[row.state]}` : null}${isTest(note) ? ', a test' : null}</span>`, html`<div class="sides">
+    <section><h4>The customer wrote</h4>${row.customer ? words(row.customer) : html`<p class="quiet">No words were returned.</p>`}</section>
+    <section><h4>Your agent</h4>${row.would ? html`<p><b>${row.would === 'unjudged' ? 'Could not judge this one' : would[row.would]}</b></p>${row.action && html`<p>${said(row.action)}</p>`}${row.words && html`${['reply', 'send'].includes(row.would) ? null : html`<p class="quiet">Its reply, if you agree:</p>`}${words(row.words)}`}${row.needs && html`<p>Needs from you: ${said(row.needs)}</p>`}` : html`<p>Not looked at yet.</p>`}</section>
+    ${row.would && html`<section><h4>What really happened</h4>${manager ? toolHappened(tool.actual, clock) : noteHappened(note, clock)}</section>`}</div>
+    ${differs ? html`<p>This message is also in your agent’s own notes. It counts once, as HappyToHelp has it.</p>${noteHappened(note, clock)}` : null}${note && noteJudgment(note)}`);
 }
 
-export function heldSection({ held, letters }, clock) {
-  const waiting = held.filter(item => item.turn), stopped = held.filter(item => item.event);
+export function heldSection({ held, tools }, clock) {
+  const line = item => item.row ? messageLine(item.row, clock) : noteLine(item.note, clock);
+  const waiting = held.filter(item => item.waits), kept = held.filter(item => item.waits === false), stopped = held.filter(item => item.event);
   return html`<section><h2>What would have been held back</h2>
     ${held.length ? html`<p>${count(held.length, 'message')} would not have gone out without somebody deciding.</p>` : html`<p>Nothing is recorded as held back.</p>`}
-    ${waiting.length ? html`<h3>Customer messages waiting for you: ${number(waiting.length)}</h3>${firstFew(waiting.map(({ turn }) => turnLine(turn, clock)), 5, 'Show the rest')}` : null}
-    ${stopped.length ? html`<h3>Mail to prospects Orbit would not send yet: ${number(stopped.length)}</h3><ul>${stopped.map(({ person, event }) => html`<li>${who(person)}: “${said(event.title)}”. ${said(event.held)}.</li>`)}</ul>` : null}
-    ${letters ? html`<p>Mango does not record a letter as held back. A note on the letter may say so.</p>` : null}</section>`;
+    ${waiting.length ? html`<h3>Waiting for you: ${number(waiting.length)}</h3>${firstFew(waiting.map(line), 5, 'Show the rest')}` : null}
+    ${kept.length ? html`<h3>Kept unsent for another reason: ${number(kept.length)}</h3>${firstFew(kept.map(line), 5, 'Show the rest')}` : null}
+    ${stopped.length ? html`<h3>Mail to prospects Orbit would not send yet: ${number(stopped.length)}</h3><ul>${stopped.map(({ person, event }) => html`<li>${said(person.name ?? person.email)}: “${said(event.title)}”. ${said(event.held)}.</li>`)}</ul>` : null}
+    ${tools.letters ? html`<p>Mango does not record a letter as held back. A note on the letter may say so.</p>` : null}</section>`;
 }
 
 function plannedPerson(person, clock) {
-  const standing = { contacted: 'already written to', unknown: 'not known, no log loaded', not_in_log: 'not in the loaded log' }[person.standing];
+  const standing = { contacted: 'already written to', unknown: 'not known, no log loaded', not_in_log: 'not in the loaded log' }[person.standing], when = send => clock.when({ at: send.at === null ? null : Date.parse(send.at), logDay: send.dayOnly });
   return fold(html`${said(person.name ?? person.email)} <span class="quiet">${standing}</span>`, html`<p class="quiet">${said(person.email)}</p><div class="sides">
-    <section><h4>Would have been sent</h4><ul>${person.planned.map(send => html`<li><b>${said(send.step)}</b> ${send.sendAt ? clock.moment(Date.parse(send.sendAt)) : 'No time given'}<br>“${said(send.subject)}”. ${planned[send.kind]}.${send.reason && html`<br>Why: ${said(send.reason)}`}${person.blocked && html`<br>Orbit would not send: ${said(person.blocked)}.`}${send.needsReview && html`<br>Needs review first: ${said(send.needsReview)}.`}</li>`)}</ul></section>
-    <section><h4>What really happened</h4>${person.actual.length ? html`<ul>${person.actual.map(send => html`<li><b>${sources[send.source]}</b> ${moment({ at: send.at === null ? null : Date.parse(send.at), dayOnly: send.dayOnly }, clock)}<br>${send.subject ? html`“${said(send.subject)}”` : 'Subject not in the log'}</li>`)}</ul>` : html`<p>${person.standing === 'unknown' ? 'Not known until a log is loaded.' : 'Nothing in the loaded log.'}</p>`}
+    <section><h4>Would have been sent</h4><ul>${person.planned.map(send => html`<li><b>${said(send.step)}</b> ${when({ at: send.sendAt })}<br>“${said(send.subject)}”. ${planned[send.kind]}.${send.reason && html`<br>Why: ${said(send.reason)}`}${person.blocked && html`<br>Orbit would not send: ${said(person.blocked)}.`}${send.needsReview && html`<br>Needs review first: ${said(send.needsReview)}.`}</li>`)}</ul></section>
+    <section><h4>What really happened</h4>${person.actual.length ? html`<ul>${person.actual.map(send => html`<li><b>${sources[send.source]}</b> ${when(send)}<br>${send.subject ? html`“${said(send.subject)}”` : 'Subject not in the log'}</li>`)}</ul>` : html`<p>${person.standing === 'unknown' ? 'Not known until a log is loaded.' : 'Nothing in the loaded log.'}</p>`}
     ${person.replies.length ? html`<p>They wrote back on ${person.replies.map(at => clock.date(Date.parse(at))).join(', ')}.</p>` : null}</section></div>`);
 }
 
-export function everyMessage({ support, letters, plan, letterRows, sales }, clock) {
-  const groups = support ? [...Object.keys(would).map(key => [would[key], support.turns.filter(turn => turn.manager?.would === key)]), ['Not looked at yet', support.turns.filter(turn => !turn.manager)]].filter(([, turns]) => turns.length) : [];
+const orbitLink = page => URL.canParse(page) && new URL(page).protocol === 'https:' ? html`: <a href="${page}" rel="noreferrer">Before you switch on</a>` : null;
+const noted = (part, clock) => part.notes.length ? fold('From your agent’s own notes', part.notes.map(note => noteLine(note, clock)), part.notes.length) : null;
+
+export function everyMessage({ support, parts, plan, letterRows, tools: { letters, sales } }, clock) {
+  const groups = support ? [...Object.entries(would).map(([key, title]) => [title, support.rows.filter(row => row.would === key)]), ['Not looked at yet', support.rows.filter(row => !row.would)]].filter(([, rows]) => rows.length) : [];
+  const mangoRows = letterRows.filter(row => row.mango);
   return html`<section><h2>Every message</h2>
-    ${groups.length ? html`<h3>Support replies</h3>${groups.map(([title, turns]) => fold(title, turns.map(turn => turnLine(turn, clock)), turns.length))}` : null}
-    ${letters ? html`<h3>Letters to subscribers</h3><p>The words of a letter are on Mango’s own page, Switch on.</p>${letterRows.length ? fold('Letters that would have gone out', letterRows.map(row => letterCard(row, clock)), letterRows.length) : null}${letters.outside.length ? fold('Letters your scripts sent', html`<ul>${letters.outside.map(row => html`<li>“${said(row.subject ?? 'No subject')}” from ${said(row.source)}, ${clock.moment(Date.parse(row.first_sent_at))}: ${number(row.sent)} sent, ${number(row.refused)} refused, ${number(row.result_unknown)} not known</li>`)}</ul>`, letters.outside.length) : null}` : null}
-    ${plan ? html`<h3>Mail to prospects</h3><p>The words are on Orbit’s own page${orbitLink(sales.page)}.</p>${plan.people.length ? fold('Person by person', plan.people.map(person => plannedPerson(person, clock)), plan.people.length) : null}` : null}</section>`;
-}
-function orbitLink(page) {
-  return URL.canParse(page) && new URL(page).protocol === 'https:' ? html`: <a href="${page}" rel="noreferrer">Before you switch on</a>` : null;
+    ${groups.length ? html`<h3>Support replies</h3>${groups.map(([title, rows]) => fold(title, rows.map(row => messageLine(row, clock)), rows.length))}` : null}
+    ${parts.letters.from.length ? html`<h3>Letters to subscribers</h3>${letters && html`<p>The words of a letter in Mango are on its own page, Switch on.</p>`}${mangoRows.length ? fold('Letters that would have gone out', mangoRows.map(row => letterCard(row, clock)), mangoRows.length) : null}${letters?.outside.length ? fold('Letters your scripts sent', html`<ul>${letters.outside.map(row => html`<li>“${said(row.subject ?? 'No subject')}” from ${said(row.source)}, ${clock.moment(Date.parse(row.first_sent_at))}: ${number(row.sent)} sent, ${number(row.refused)} refused, ${number(row.result_unknown)} not known</li>`)}</ul>`, letters.outside.length) : null}${noted(parts.letters, clock)}` : null}
+    ${parts.sales.from.length ? html`<h3>Mail to prospects</h3>${plan && html`<p>The words of an email in Orbit are on its own page${orbitLink(sales.page)}.</p>`}${plan?.people.length ? fold('Person by person', plan.people.map(person => plannedPerson(person, clock)), plan.people.length) : null}${noted(parts.sales, clock)}` : null}
+    ${parts.customers.from.length ? html`<h3>Messages to customers your agent would have started</h3>${noted(parts.customers, clock)}` : null}</section>`;
 }
