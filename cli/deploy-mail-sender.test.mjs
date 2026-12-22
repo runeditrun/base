@@ -87,7 +87,9 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  Object.assign(process.env, { RER_BUSINESS_STATE_DIR: join(home, 'state'), RER_BUSINESS_CREDENTIAL_DIR: join(home, 'credentials') });
  for (const name of ['MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_RELAY_URL', 'MAIL_API_KEY', 'TEXT_RELAY_URL', 'MAIL_SUBSCRIBE_SITE_KEY', 'PUBLIC_ORIGIN']) delete process.env[name];
  const origin = 'https://business.example.test', keyFor = count => String(count).padStart(43, 'k'), key = keyFor(1), door = businessDoor(origin, keyFor);
- let discardScheduleWrite = false;
+ let discardScheduleWrite = false, scheduleReads, clock = 0;
+ const now = performance.now.bind(performance);
+ t.mock.method(performance, 'now', () => now() + clock);
  let uploadedVersion;
  globalThis.fetch.mock.mockImplementation(async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -97,6 +99,13 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
   }
   if (discardScheduleWrite && init.method === 'PUT' && url.pathname.endsWith('/schedules'))
    return Response.json({ success: true, errors: [], result: { schedules: JSON.parse(init.body) } });
+  // The list still shows the set from before the write for its next reads.
+  if (scheduleReads && url.pathname.endsWith('/schedules')) {
+   if (init.method === 'PUT') scheduleReads.earlier = f.provider.state.schedules;
+   else if (scheduleReads.earlier && scheduleReads.stale-- > 0) return Response.json({ success: true, errors: [], result: { schedules: scheduleReads.earlier } });
+  }
+  // A write that never lands: each read back comes 10 s later than the last.
+  if (discardScheduleWrite && url.pathname.endsWith('/schedules')) clock += 10_000;
   return url.origin === origin ? door.fetch(url, init) : f.provider.fetch(input, init);
  });
  const output = [];
@@ -162,8 +171,13 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const refused = await deploy();
  assert.notEqual(refused.code, 0, refused.text);
  assert.match(refused.text, /cron-readback-mismatch/);
+ assert.match(refused.text, /lists none; this build declares/);
  discardScheduleWrite = false;
- assert.equal((await deploy()).code, 0);
+ // Schedules paused before the deploy: Cloudflare takes the new set and lists the paused one a little longer.
+ scheduleReads = { stale: 2 };
+ const paused = await deploy();
+ assert.equal(paused.code, 0, paused.text);
+ scheduleReads = undefined;
  assert.equal(f.provider.state.version.id, liveVersion);
  assert.deepEqual(schedules(), crons.toSorted());
 
