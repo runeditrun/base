@@ -345,7 +345,10 @@ credential. The product name is escaped in HTML and is plain text in the subject
 and text part. Delivery results still control revocation as described below.
 
 Mail consumes actual IF-056-MAIL-v1 `createMailSender(config).send(message)`;
-`deliveryId` is the token record UUID. No parallel transport or implicit outbox
+`deliveryId` is the token record UUID. Sign-in and confirmation links carry
+`kind: 'auth'`, so a relay can tell mail the person asked for; an invitation carries
+no `kind`. Refresh `modules/mail` together with this module: an older copy refuses
+`kind`, and the link then goes without it. No parallel transport or implicit outbox
 exists. Missing or failing transport revokes the link and reports
 `mail_unavailable`; retries require a new link. An uncertain result keeps the link live, single use, and answers as
 sent. An owner's invitation is the one exception to revocation: its link stays live and is handed to that owner

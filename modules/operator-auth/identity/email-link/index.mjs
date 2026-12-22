@@ -48,14 +48,26 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     console.error('Sign-in mail not sent', JSON.stringify({ deliveryId, ...cause }));
   }
   const missing = () => ({ reason: mailSender ? 'mail_from_missing' : 'mail_sender_missing' });
+  // `kind` says the person just asked for this mail. An app can pair this module with an older copy of modules/mail,
+  // which refuses the field before it contacts a provider, so nothing was sent: that link goes without the label.
+  async function sendAsked(message) {
+    const older = answer => answer?.code === 'unsupported_provider_setting';
+    try {
+      const result = await mailSender.send({ ...message, kind: 'auth' });
+      if (!(result?.status === 'rejected' && older(result))) return result;
+    } catch (error) { if (!older(error)) throw error; }
+    console.warn('Sign-in mail goes without its kind: refresh modules/mail, whose copy here refuses it', JSON.stringify({ deliveryId: message.deliveryId }));
+    return mailSender.send(message);
+  }
   // The email link: the app's own proof that a person holds an address.
   async function sendLink(email, token, revoke = () => store.revokeLink(token.id, clock())) {
     if (!mailSender || !config.MAIL_FROM) { unsent(missing(), token.id); await revoke(); deny('mail_unavailable', 503); }
     let result;
     try {
-      result = await mailSender.send({ deliveryId: token.id, from: config.MAIL_FROM, to: [email],
+      const message = { deliveryId: token.id, from: config.MAIL_FROM, to: [email],
         ...linkMessage(config, token, linkUrl(config.origin, token)),
-        headers: { 'Auto-Submitted': 'auto-generated' } });
+        headers: { 'Auto-Submitted': 'auto-generated' } };
+      result = await (token.kind === 'invite' ? mailSender.send(message) : sendAsked(message));
     } catch (error) {
       unsent({ reason: 'send_threw', error: error instanceof Error ? error.name : typeof error,
         code: typeof error?.code === 'string' ? error.code : null }, token.id);
