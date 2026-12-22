@@ -136,11 +136,17 @@ export async function agentDoorPages(root) {
   await page.locator(`[data-review-id="${reviewId}"]`).waitFor({state:'detached'});
   await page.locator('[data-agents-pause]').click();await page.getByText('Agents are paused.',{exact:true}).waitFor();
   await page.locator('[data-agents-pause]').click();await page.getByText('Agents are on.',{exact:true}).waitFor();
-  const rejectedId=approvalId(await c.tool('base.access.invite',{...inviteArgs,email:'synthetic-rejected@example.com',idempotency_key:randomUUID()}));
+  const rejectedArgs={...inviteArgs,email:'synthetic-rejected@example.com',idempotency_key:randomUUID()};
+  const rejectedId=approvalId(await c.tool('base.access.invite',rejectedArgs));
   await page.goto(hosted.origin+`/agents/approvals/${rejectedId}`,{waitUntil:'networkidle'});
+  await page.locator('[name="reason"]').fill('This person joins next month.');
   const [rejected]=await Promise.all([page.waitForResponse(response=>response.url().endsWith(`/${rejectedId}/reject`)),page.locator('[data-approval-action="reject"]').click()]);
   assert.equal(typeof rejected.request().postDataJSON().summary_sha256,'string');
   await page.locator('[data-approval-state="rejected"]').waitFor();await captureState('rejected');
+  // The agent that asked reads why.
+  const refusal=(await c.tool('base.access.invite',rejectedArgs)).result;
+  assert.equal(JSON.parse(refusal.content[0].text).code,'approval_rejected');
+  assert.equal(JSON.parse(refusal.content[0].text).reason,'This person joins next month.');
   // Resume cannot restore the erase request that was open at Pause.
   await page.goto(hosted.origin+`/agents/approvals/${eraseId}`,{waitUntil:'networkidle'});
   assert.equal(await page.locator('[data-approval-state]').getAttribute('data-approval-state'),'refused');

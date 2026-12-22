@@ -155,7 +155,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       await checkApproval(rt, reread)
       const original = reread.saved.principal
       if (principal.source !== 'business') return refuse('approval_authority_lost')
-      if (original.scopes.some(scope => !principal.scopes.includes(scope))) return refuse('insufficient_scope')
+      const lost = original.scopes.filter(scope => !principal.scopes.includes(scope))
+      if (lost.length) return refuse('insufficient_scope', { scope: lost.join(' ') })
       // The bearer that asked is usually gone by now and the next one has its own consent. The read stays bound to the original's.
       principal = { ...principal, scopes: [...original.scopes], consent: original.consent }
       row.scopes = [...principal.scopes]

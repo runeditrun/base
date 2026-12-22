@@ -143,9 +143,35 @@ Run the focused proof from Base with the pinned workspace installed. The
 node --test --test-concurrency=1 --test-name-pattern='deltas plus relay' modules/agent-door/tests/schema-upgrade.test.ts
 ```
 
+## Show people what they decide
+
+The approval page puts the words a request sends or publishes first, with
+their line breaks. Give them as `text` in the tool's `summary`:
+
+```ts
+summary: args => ({ target: { id: args.chat, name: args.customer }, text: args.body, items: ['Channel: website'] })
+```
+
+- Without `text`, an item with a line break or more than 160 characters is
+  shown as the words. Tools that already pass the words as an item keep working.
+- Name the record in `target.name`. The page and the activity list use it.
+  Record ids in brackets after a label move to Details.
+- To link the result, return a resource whose `uri` is `https` or on the
+  app's own origin. Other schemes are not linked.
+- Waiting requests with the same tool and agent are offered on one page. Each
+  tick is a separate approval with its own revision and summary hash.
+- One approval releases one request. Nothing stands afterwards.
+
+To take this into an existing copy, refresh the whole `agent-door` module and
+then add `text` in the tools that send words. There is no migration. A request
+that was already waiting when its tool's summary changed answers
+`approval_evidence_changed` and the agent has to ask again, so decide waiting
+requests first. To undo, restore the previous files. A decline reason stays in
+the saved request and older doors ignore it.
+
 ## Read approval and activity outcomes
 
-“Approved. Tool returned a result” means the decision passed and the call
+“Approved. The action ran” means the decision passed and the call
 returned a result. That result can still report unknown delivery. A failed
 call can also leave a change at the destination, for example when a write
 succeeds but the reply fails validation. Neither status establishes delivery

@@ -27,7 +27,7 @@ export function doorCapabilities(rt: Runtime) {
     ...(offers(rt.options.capabilities, 'prompts') ? { prompts: { listChanged: false } } : {}) }
 }
 export function discovery(rt: Runtime) {
-  return { ...cache, supportedVersions: versions, capabilities: doorCapabilities(rt), instructions: `${rt.options.name}: ${rt.options.instructions ? `${rt.options.instructions} Its tools are for the ${rt.options.specialist} specialist.` : `tools for the ${rt.options.specialist} specialist.`} Act for the sponsoring person under their company policy; people decide approvals at the supplied URL.`,
+  return { ...cache, supportedVersions: versions, capabilities: doorCapabilities(rt), instructions: `${rt.options.name}: ${rt.options.instructions ? `${rt.options.instructions} Its tools are for the ${rt.options.specialist} specialist.` : `tools for the ${rt.options.specialist} specialist.`} Act for the sponsoring person under their company policy; people decide approvals at the supplied URL. An approval_required answer with status "pending" is a wait for a person, not a failure, even where the result is marked isError.`,
     _meta: { 'com.runeditrun/capabilities': capabilitySet(rt.options.capabilities), 'io.modelcontextprotocol/serverInfo': { name: rt.options.name, version: rt.options.version ?? '1' }, 'com.runeditrun/limits': rt.options.limits, 'com.runeditrun/notTools': rt.options.notTools ?? [] } }
 }
 // Classification can read the report before admission. Only a completed call
@@ -36,6 +36,9 @@ export function agentDecision({ outcome, decision }: CallResult) {
   if (!decision || outcome === 'done') return decision
   return { ...decision, classes: decision.classes.map(({ class: cls, rule, do: action }) => ({ class: cls, rule, do: action, facts: {} })) }
 }
+/** A wait for a person, on the protocol versions that have no result type for one. It stays `isError`: clients check a
+ * successful result against the tool's output schema and refuse this answer for having no structured content. */
+const held = (result: CallResult) => result.outcome === 'pending' ? { status: 'pending', approval: result.approval } : {}
 export function toolResult(result: CallResult, answer: Said | null, version: string, clientCapabilities: unknown, tool?: ToolDefinition) {
   const meta: Record<string, unknown> = { 'com.runeditrun/decision': agentDecision(result) }
   if (result.review) meta['com.runeditrun/review'] = result.review
@@ -52,7 +55,7 @@ export function toolResult(result: CallResult, answer: Said | null, version: str
   const code = result.outcome === 'pending' ? 'approval_required' : result.code
   if (code) meta['com.runeditrun/error'] = { code, ...result.fields, ...(result.outcome === 'pending' ? { approval: result.approval } : {}) }
   const { value, text } = noticedResult(result, tool)
-  return { resultType: 'complete', ...(result.outcome === 'pending' ? { requestState: result.requestState } : {}), content: [{ type: 'text', text: JSON.stringify(code ? { ...answer, ...result.fields, ...(notice ? { notice } : {}) } : value ?? null) },
+  return { resultType: 'complete', ...(result.outcome === 'pending' ? { requestState: result.requestState } : {}), content: [{ type: 'text', text: JSON.stringify(code ? { ...answer, ...result.fields, ...held(result), ...(notice ? { notice } : {}) } : value ?? null) },
     ...(!code && text ? [{ type: 'text', text }] : []),
     ...(!code ? (result.resources ?? []).map(resource => ({ type: 'resource_link', ...resource })) : [])],
     ...(!code ? { structuredContent: value } : {}), isError: !!code, _meta: meta }

@@ -69,7 +69,7 @@ export function peopleTools(bindings: Bindings): ToolDefinition[] {
         requirePeopleAccess(ctx.person)
         const target = await readPerson(ctx.db, args.id as string)
         if (!target) throw new ToolRefusal('person_not_found', `No person has id ${args.id}.`)
-        return { target: { id: target.id, name: target.name, email: target.email }, items: [(args.body as string).trim()] }
+        return { target: { id: target.id, name: target.name, email: target.email }, text: (args.body as string).trim() }
       },
       async run(args, ctx) {
         requirePeopleAccess(ctx.person)

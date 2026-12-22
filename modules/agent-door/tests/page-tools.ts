@@ -24,6 +24,19 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
       await db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,'saved',1)").bind(args.id).run()
       return { result: { id: args.id } }
     } }),
+  // Two ways to describe a reply: its words as `text`, and, as older tools do, as one more item. `chat` is a record id.
+  ...(['replies.send', 'replies.legacy'] as const).map(name => defineTool({ name: 'synthetic.' + name, title: 'Send a reply', description: 'Send one reply to a customer.', scope: 'records:write', readOnly: false,
+    inputSchema: object({ chat: text, customer: text, body: text }), outputSchema: object({ id: text }), classes: ['external'], clauses: ['BASE-AGENT-006'],
+    summary: ({ chat, customer, body }) => {
+      const label = `Widget chat: ${customer} (${chat})`
+      return name === 'replies.send' ? { target: { id: String(chat), name: String(customer) }, text: String(body), items: [label] }
+        : { target: { id: String(chat), name: String(customer) }, items: [label, 'Channel: website', String(body)] }
+    },
+    classify: () => [{ class: 'external', facts: { measure: 1, counterparty: 'known' } }],
+    async run({ chat, customer }, ctx) {
+      await db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat).run()
+      return { result: { id: chat }, resources: [{ uri: `synthetic://reply/${chat}`, name: `Reply to ${customer}` }, { uri: `${ctx.origin}/replies/${chat}`, name: `Reply to ${customer}` }] }
+    } })),
   defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, file: { type: 'string', minLength: 1, maxLength: 20_000_000 } }), outputSchema: object({ id: text, lines: { type: 'integer' }, first: { type: 'string' } }),
     classes: ['standard'], clauses: ['BASE-AGENT-002'],

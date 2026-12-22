@@ -55,6 +55,8 @@ export interface InvocationIdentity {
 }
 
 export interface ApprovalSummary {
+  /** The words this action sends or publishes, exactly as their reader will see them. The pages show them first, with their line breaks. */
+  text?: string
   target?: { id?: string; name?: string; email?: string }; recipients?: string[]
   amount?: { value: number; currency: string }; payee?: string; role?: string; items?: string[]
 }

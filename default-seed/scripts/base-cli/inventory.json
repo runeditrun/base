@@ -2567,7 +2567,7 @@
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
-      "sha256": "2ae92574ff46a79bae0ac7e5bce59150a01990b1e559a84cba83240cc356ea14"
+      "sha256": "bb43d3db36618fee6845face06a680e65367d358901611b8649bd8d521754eee"
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
@@ -2787,7 +2787,7 @@
     },
     "modules/agent-door/types.ts": {
       "source": "modules/agent-door/types.ts",
-      "sha256": "827a9264d1952c0d58c0ae8e9e561c2c45c1d9b5f241ca8ece056dafe6917b6d"
+      "sha256": "4eb63ef560ca27145f707d8dc51a658f9addf9d17af13bf0c0eb5974f5edd95c"
     },
     "modules/ai/LICENSE": {
       "source": "modules/ai/LICENSE",

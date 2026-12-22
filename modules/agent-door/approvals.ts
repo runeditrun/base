@@ -21,7 +21,11 @@ export interface SavedApproval {
   decision_id: string; revision: number | null; tool: string; /** Gone once the call can no longer run (held-payload.ts). */ args?: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
   classes: ClassAndFacts[]; principal: Principal; approvers: string[]; expires_at: string; door: ToolContext['door']; evidence: Evidence
   result: CallResult; expected_revision?: string | number; summary: ApprovalDisplaySummary; summary_sha256: string
+  declined?: Declined
 }
+/** Who declined, and why when they said so. The reason is that person's text: the agent that asked reads it with the refusal. */
+export interface Declined { person: string; name: string; at: string; reason?: string }
+export const DECLINE_REASON_LENGTH = 1000
 interface ApprovalRecord { id: string; state: string; saved: string; approvals: string; result: string | null; version: number }
 export interface ApprovalMark { ref: string; person: string; name: string; at: string }
 export async function openApproval(rt: Runtime, saved: SavedApproval, seq: number | null): Promise<CallResult> {
@@ -60,12 +64,18 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
     return { ...result, outcome: 'refused', code: state === 'executing' ? 'approval_executing' : 'approval_uncertain' }
   }
   if (row.state === 'pending' && unbound(saved)) return { ...result, outcome: 'refused', code: 'approval_unbound' }
-  if (row.state === 'rejected') return { ...result, outcome: 'refused', code: 'approval_rejected' }
+  if (row.state === 'rejected') return { ...result, outcome: 'refused', code: 'approval_rejected',
+    ...(saved.declined?.reason ? { fields: { reason: saved.declined.reason } } : {}) }
   if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
     await dropFinishedPayloads(rt)
     return { ...result, outcome: 'refused', code: 'approval_expired' }
   }
   return result
+}
+/** Results the tool named by a web address a person can open. Record URIs are for agents. */
+function resultLinks(rt: Runtime, result: string | null): Array<{ url: string; name: string }> {
+  const resources = result ? (JSON.parse(result) as CallResult).resources ?? [] : []
+  return resources.filter(({ uri }) => /^https:\/\//i.test(uri) || uri.startsWith(rt.options.origin + '/')).map(({ uri, name }) => ({ url: uri, name }))
 }
 export function approvalView(rt: Runtime, row: ApprovalRecord) {
   const saved: SavedApproval = JSON.parse(row.saved)
@@ -76,12 +86,19 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
   return { id: row.id, decision_id: saved.decision_id, revision: saved.revision, state: legacy ? 'refused' : approvalState(row.state, saved.expires_at, rt.now()),
     code: legacy ? 'approval_unbound' : row.result ? JSON.parse(row.result).code ?? null : null, summary: saved.summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
+    ...(saved.declined ? { declined: saved.declined } : {}), ...(row.state === 'executed' ? { links: resultLinks(rt, row.result) } : {}),
     prepared_by: preparedBy(saved.principal), rules: saved.result.decision?.classes.map(({ class: cls, rule, do: action }) => ({ class: cls, rule, do: action })) }
 }
 export const canReadApproval = async (rt: Runtime, person: Person, saved: SavedApproval) => (saved as any).tombstone ? !!businessRole(rt.options.people, person) : person.id === saved.principal.person.id || (await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)).length > 0
 export function approvalQueue(rt: Runtime, person: Person, after?: number) {
   return queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
     await canReadApproval(viewer, person, JSON.parse(row.saved)) ? approvalView(rt, row) : null)
+}
+/** SQL for the `saved` column of a declined request: its payload goes, and who declined it and why stays with it. */
+async function declined(rt: Runtime, saved: SavedApproval, person: Person, reason = '') {
+  const said = reason.trim(), mark: Declined = { person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(said ? { reason: said } : {}) }
+  const [dropped, kept] = await Promise.all([payloadDropped(rt.options.db, saved.summary), retire(rt.options.db, mark)])
+  return { sql: `json_set(${dropped.sql},'$.declined',json(${kept.sql}))`, values: [dropped.value, kept.value] }
 }
 export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string): Promise<Response> {
   if (!id) return queueResponse(request, 'approvals', after => approvalQueue(rt, person, after))
@@ -92,8 +109,10 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) return json({ approval: approvalView(rt, row) })
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
-  let body: { revision?: unknown; summary_sha256?: unknown }
+  let body: { revision?: unknown; summary_sha256?: unknown; reason?: unknown }
   try { body = await request.json() } catch { return error('invalid_arguments') }
+  if (action === 'reject' && body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > DECLINE_REASON_LENGTH))
+    return error('invalid_arguments', 400, { field: 'reason', max_length: DECLINE_REASON_LENGTH })
   if (body.summary_sha256 !== saved.summary_sha256) return error('approval_summary_mismatch', 409)
   if (body.revision !== saved.revision) return error('revision_conflict', 409, { current_revision: saved.revision })
   if (row.state === 'expired' || row.state === 'pending' && (rt.now() >= Date.parse(saved.expires_at) || !saved.args)) {
@@ -121,9 +140,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString() })))
   const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
   const nextState = action === 'reject' ? 'rejected' : complete ? 'executing' : 'pending'
-  const stored = await retire(rt.options.db, approvals), dropped = nextState === 'rejected' ? await payloadDropped(rt.options.db, saved.summary) : { sql: 'saved', value: null }
-  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${dropped.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
-    .bind(nextState, stored.value, ...(dropped.value === null ? [] : [dropped.value]), id, row.version, 'pending').run()
+  const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, body.reason as string | undefined) : { sql: 'saved', values: [] }
+  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
+    .bind(nextState, stored.value, ...closed.values, id, row.version, 'pending').run()
   if (!changed.meta.changes) return error('approval_conflict', 409)
   const final = complete ? await executeApproval(rt, id, saved, approvals) : { state: nextState, code: undefined }
   await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)

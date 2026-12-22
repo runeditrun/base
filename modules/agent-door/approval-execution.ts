@@ -30,6 +30,9 @@ async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor:
   }
   return [...people.values()]
 }
+/** The scopes the request was made with, or its tool needs, that the grant no longer includes. The agent held or can see each of them. */
+const lostScopes = (saved: SavedApproval, tool: { scope: string }, held: readonly string[]) =>
+  [...new Set([...saved.principal.scopes, ...tool.scope ? [tool.scope] : []])].filter(scope => !held.includes(scope)).join(' ')
 const named = (people: Person[]) => people.map(({ id, name }) => ({ id, name }))
 
 /** This person request executes once and has an audit separate from the held call. */
@@ -52,7 +55,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     const refusal = policyRefusal(rt, state, tool?.classes)
     if (saved.principal.consent && state.revoked.consents.includes(saved.principal.consent)) result = { ...result, outcome: 'refused', code: 'consent_revoked' }
     else if (!principal || !tool) result = { ...result, outcome: 'refused', code: 'sponsor_unavailable' }
-    else if (saved.principal.scopes.some(scope => !scopes.includes(scope)) || tool.scope && !principal.scopes.includes(tool.scope)) result = { ...result, outcome: 'refused', code: 'insufficient_scope' }
+    else if (lostScopes(saved, tool, scopes)) result = { ...result, outcome: 'refused', code: 'insufficient_scope', fields: { scope: lostScopes(saved, tool, scopes) } }
     else if (refusal) result = { ...result, outcome: 'refused', ...refusal }
     // A fixed read is paid once and collected under the policy it was asked under.
     else if (saved.evidence.fixedRead && state.revision !== saved.revision) result = { ...result, outcome: 'refused', code: 'approval_evidence_changed' }
@@ -81,7 +84,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           if (!current || revoked(state, principal)) throw refused('sponsor_unavailable')
           const agent = await rt.options.db.prepare('SELECT revoked,sponsor FROM agent_door_agents WHERE id=?').bind(principal.agent.id).first<{ revoked: number; sponsor: string }>()
           if (agent?.revoked || agent && agent.sponsor !== principal.person.id) throw refused('sponsor_unavailable')
-          if (saved.principal.scopes.some(scope => !current.scopes.includes(scope)) || tool.scope && !current.scopes.includes(tool.scope)) throw refused('insufficient_scope')
+          const lost = lostScopes(saved, tool, current.scopes)
+          if (lost) throw refused('insufficient_scope', { scope: lost })
           const refusal = policyRefusal(rt, state, tool.classes)
           if (refusal) throw refused(refusal.code, refusal.fields)
           if (saved.evidence.fixedRead && state.revision !== saved.revision) throw refused('approval_evidence_changed')
@@ -129,7 +133,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         const admitted = principal
         execution.runner = { id: row.id, audit: JSON.stringify(row), marks: JSON.stringify(approvals), async recheck() {
           const current = await narrowPrincipal(rt, admitted)
-          if (admitted.scopes.some(scope => !current.scopes.includes(scope))) throw refused('insufficient_scope')
+          const lost = lostScopes(saved, tool, current.scopes)
+          if (lost) throw refused('insufficient_scope', { scope: lost })
           await currentApprovers(rt, approvals, admitted.person.id)
           await captureFence(rt, saved.tool, args, ctx)
           if (!tool.revision || await tool.revision(args, ctx) !== saved.expected_revision ||

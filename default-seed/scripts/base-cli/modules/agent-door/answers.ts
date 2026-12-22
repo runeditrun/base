@@ -52,8 +52,10 @@ export const doorAnswers = {
     next: 'Wait for the decision record to update. Do not start another action.' },
   approval_uncertain: { message: 'The app cannot confirm the outcome of this approved action. It may have taken effect.',
     next: 'Check the native record and audit with the owner. Do not repeat this action.' },
-  approval_rejected: { message: 'A person declined this approval request.',
-    next: 'Respect the decision. Leave this request closed and carry on with other work.' },
+  approval_rejected: f => f.reason ? { message: `A person declined this approval request. Their reason: ${f.reason}`,
+    next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
+    : { message: 'A person declined this approval request.',
+      next: 'Respect the decision. Leave this request closed and carry on with other work.' },
   approval_expired: { message: 'This approval request is no longer available for a decision.',
     next: `Leave this request closed. ${reconcile}` },
   approval_evidence_changed: { message: 'The record, policy or approvers changed. This approval no longer applies.',

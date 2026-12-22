@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { heldPolicy } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { checkMoneyPages } from './money-pages.ts'
+import { checkOwnerDecisions } from './owner-decisions.ts'
 
 // Exercise the bundled Worker as a named reviewer who has no audit access.
 // Only the filler rows and tombstones are fabricated. The work and decisions use public doors.
 export async function checkQueuePages() {
  await checkMoneyPages()
+ await checkOwnerDecisions()
  const r = await runtime({ companyPolicy: true })
  try {
   const email = 'synthetic-reviewer@example.com'

@@ -1,7 +1,7 @@
 import { classDefinition, isClass, type ClassId } from './policy/catalogue.ts'
 import { scopeFields, type Disposition, type PolicyDocument } from './policy/document.ts'
 import { savedTool } from './resource-tool.ts'
-import type { ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
+import type { ApprovalSummary, ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
 
 /** Owner wording for the person pages: names and sentences in place of ids, codes and JSON. */
 const classLabels: Record<ClassId, string> = {
@@ -116,9 +116,9 @@ export function policyAnswer(document: PolicyDocument, cls: ClassId): string {
 
 // A completed call can return an unresolved outcome. Only the tool knows
 // what its result means for a payment, delivery or other external effect.
-const returned = 'Tool returned a result'
-const approved = 'Approved. Tool returned a result'
-const running = 'Approved. Tool call in progress'
+// So these say that the action ran, never that something was sent or paid.
+const approved = 'Approved. The action ran'
+const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
 
@@ -150,8 +150,25 @@ export function activityOutcome(decision: string, outcome: string, code: string 
   // A repeat can still be pending. The audit records no delivery acknowledgment.
   if (outcome === 'replayed') return 'Repeated request'
   if (outcome === 'pending') return 'Waiting for approval'
-  if (outcome === 'done') return decision === 'approval' ? approved : decision === 'review' ? `${returned} for review` : returned
+  if (outcome === 'done') return decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : 'Ran without asking, as the policy allows'
   return words(outcome)
+}
+
+/** What a yes covers, beside the button that gives it, and what is left of it afterwards. */
+export const approvalScope = {
+  before: 'Approve covers only this request. The agent gets no lasting permission: the policy decides every later request again.',
+  beforeTicked: 'Approve covers this request and any you tick below. The agent gets no lasting permission: the policy decides every later request again.',
+  after: 'Nothing. This approval covered one request and is used up, so there is nothing to take back. The policy decides every later request again.',
+}
+
+const RECORD_ID = /\s*\([0-9a-f]{8}-[0-9a-f-]*(?:…|\.\.\.)?\)/gi
+/** A label without the record id a tool added in brackets. The ids stay in the request's details. */
+export const withoutIds = (label: string) => label.replace(RECORD_ID, '')
+/** The words a request sends or publishes, apart from the labels about them. A tool that does not name them as `text`
+ * lists them among its items, where line breaks or length tell them from a label. */
+export function wordsAndLabels({ text, items = [] }: ApprovalSummary): { texts: string[]; labels: string[] } {
+  const isText = (item: string) => text === undefined && (item.trim().includes('\n') || item.length > 160)
+  return { texts: [...(text === undefined ? [] : [text]), ...items.filter(isText)], labels: items.filter(item => !isText(item)) }
 }
 
 export const retirementNotice = 'The policy still names an erased person. Choose a replacement before their approvals can proceed.'
