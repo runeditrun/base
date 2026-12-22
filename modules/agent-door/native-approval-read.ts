@@ -10,7 +10,7 @@ import { decide } from './policy/decide.ts'
 import { document_sha256 } from './policy/document.ts'
 import { policyState } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
-import { callKind, heldDigest, kindOf, ownerId, yesEffect } from './standing.ts'
+import { callKind, heldDigest, kindOf, ownerId, standingApplies } from './standing.ts'
 import { nativeTarget } from './target.ts'
 import type { Person, PolicyState, Runtime } from './types.ts'
 
@@ -39,12 +39,12 @@ async function waiting(rt: Runtime, saved: SavedApproval, state: PolicyState, ow
   // A cap that is used up today lets a yes through again tomorrow.
   if (policy.result === 'blocked') return under(() => 0).result === 'blocked' ? 'ended' : null
   if (policy.result === 'unset') return 'ended'
-  const fresh = restrictDecision(policy, await companyDecision(rt, saved.tool, args, classes, target, policy, ctx))
+  const company = await companyDecision(rt, saved.tool, args, classes, target, policy, ctx), fresh = restrictDecision(policy, company)
   if (fresh.result === 'blocked') return 'ended'
   for (const ref of fresh.approvers ?? []) if (!await matchesRef(rt, owner, principal.person.id, ref)) return 'ended'
-  if (!first) return 'once'
-  const { yes } = await yesEffect(rt, saved, state, owner)
-  return yes === 'none' ? 'ended' : yes
+  // The test the send makes of a lasting yes (approval-execution.ts), so that none is offered which it would refuse: a limit used up
+  // today, or a company rule that holds the act now, leaves a yes for this one only.
+  return first && standingApplies(tool, first.surface, state.document, fresh, call, company) && !tool.standing!.once ? 'standing' : 'once'
 }
 
 /** The Business reads one waiting request, or how it ended, to show it on the owner's Today. The owner still answers it here. */
@@ -56,6 +56,7 @@ export async function relayNativeApproval(rt: Runtime, request: Request): Promis
       const row = await db.prepare('SELECT state,saved,version,approvals FROM agent_door_approvals WHERE id=?').bind(approval).first<{ state: string; saved: string; version: number; approvals: string }>()
       const saved: SavedApproval | null = row && JSON.parse(row.saved), asked = saved?.today, state = await policyState(rt)
       if (!row || !saved || !asked || asked.decision !== decision || asked.actor !== manager || asked.business !== business || asked.owner !== owner ||
+        asked.installation !== rt.options.trust!.installationId ||
         state.business !== business || state.paused || state.localPaused || !state.document || !state.revision || state.seq === null || !state.expires ||
         !await businessRunning(people)) return null
       const person = await people.sponsor({ sub: owner })

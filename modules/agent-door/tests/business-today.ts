@@ -94,7 +94,15 @@ export async function checkBusinessToday() {
   assert.deepEqual((await kinds()).body.standing, [])
   const again = await held('again')
   assert.equal((await read(again)).body.state, 'pending')
+
+  // A daily limit that is used up leaves a yes for this one only, as the send would: no lasting yes is offered that it would refuse.
+  const limited = [{ id: 'few', class: '*', seed: 'synthetic', do: 'autonomous', max_per_day: 3 }, { id: 'rest', class: '*', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }]
+  assert.equal((await r.adopt({ ...allow, rules: limited })).status, 200)
+  const next = await held('next')
+  assert.equal((await read(next)).body.standing, true)
+  assert.equal((await decide(again.id, 'approve')).body.approval.state, 'executed')
+  assert.deepEqual([(await read(next)).body.state, (await read(next)).body.standing], ['pending', false])
   assert.equal((await r.adopt(allow, { paused: true })).status, 200)
-  assert.equal((await read(again)).status, 404)
+  assert.equal((await read(next)).status, 404)
  } finally { await r.close() }
 }

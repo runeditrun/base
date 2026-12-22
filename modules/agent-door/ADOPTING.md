@@ -268,18 +268,27 @@ tool: a tool adds no code. The owner still answers and takes back here.
    `arguments` are ids, digests and classes, never the words. The agent passes
    them on unchanged. The same call with the same key returns them again. The
    field is absent when somebody other than the owner has to answer, or when no
-   Business asked.
+   Business asked. It is not only for customer sends: every held call that only
+   the owner can answer has it, also in a tool that declares no kinds. A Business
+   that does not know these arguments refuses them; the request waits here as
+   before and nothing is lost.
 2. The Business reads the request with a signed pull,
    `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
    the answer also has `classes`, and while it waits `ask`: `title`, `subject`,
    `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
    `summary` and `standing.words`. Put what goes out in the summary's `text`, and
-   whom it goes to in `recipients`: this is what the owner reads.
+   whom it goes to in `recipients`: this is what the owner reads. Long words are
+   cut and marked `more`. Name each kind `<seed>.<name>` with letters, digits,
+   `-`, `_` and dots only, or the Business cannot list this copy's lasting yeses.
 3. `state` is `pending` until it is decided, then how it ended. `standing` says
    whether a lasting yes is on offer under the policy in force. `ended` means a yes
    can no longer carry it out. In the first minute after a yes, while the call is
    still being carried out, the read answers 404: a yes that could not start
-   the call is given back and the request waits again.
+   the call is given back and the request waits again. `standing` is true only
+   where the send would accept a lasting yes: with a daily limit used up, or a
+   company rule holding the act, the yes is for this one only. The approval page
+   here can still show the lasting choice then; pressing it says the effect
+   changed, and the request keeps waiting.
 4. `POST /api/rer/standing-approvals-read` lists the lasting yeses in force, with
    `words` and `classes` under the same header. It lists none where a policy rule
    names `external` and lets it go, because that rule is the owner's yes. It
@@ -287,7 +296,8 @@ tool: a tool adds no code. The owner still answers and takes back here.
 
 Both reads are for this Business, installation and owner only, last a minute and
 change nothing. While the Business or this copy is stopped, waiting requests are
-unavailable.
+unavailable. A request your erasure map removed can no longer be read, so it may
+stay on Today until its deadline.
 
 To take this into an existing copy, refresh the whole `agent-door` module and
 route on `isAgentDoorPath(path)` from its index in place of a list of paths, as
