@@ -95,6 +95,16 @@
         "modules/agent-door/schema/saved-authority.sql",
         "modules/agent-door/schema/business-stop.sql"
       ]
+    },
+    {
+      "id": "agent-door-standing-approvals",
+      "introduced": "fd6892e48d2cd57f1c336f447e878f10556ca4b4",
+      "origin": "modules/agent-door/index.ts",
+      "guide": "modules/agent-door/ADOPTING.md",
+      "edit": "Apply default-seed/migrations/core/0053_agent_standing_approvals.sql in a new numbered migration before the refreshed door runs, and add agent_door_standing_approvals to the erasure map. Then declare `standing` on the tools that write to customers. See ADOPTING.md “Ask before the first customer send”.",
+      "deliver": [
+        "modules/agent-door/schema/standing-approvals.sql"
+      ]
     }
   ]
 }
