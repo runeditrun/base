@@ -39,6 +39,12 @@ function cut(text: string, chars: number, bytes: number): string {
   return /[\ud800-\udbff]$/.test(kept) ? kept.slice(0, -1) : kept
 }
 
+/** The sentence on what a lasting yes covers. The Business refuses a whole answer over one that is longer. */
+export const kindLine = (words: string) => {
+  const kept = cut(words, 399, 2_400)
+  return kept === words ? words : kept + '…'
+}
+
 /** The request in the tool's own words, as its approval page shows it: the act, whom it is for and exactly what goes out. */
 export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const { summary } = saved, shown = 'arguments' in summary || 'uri' in summary ? {} : summary
@@ -61,5 +67,5 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const to = fit(recipients ?? (target?.email ? [target.email] : []), 320, 8_000), subject = fit([withoutIds(target?.name ?? '')], 300, 1_800)[0]
   const allows = saved.standing && kindWords(rt, saved.standing.surface)
   return { title: cut(actionName(rt, saved.tool), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
-    ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows } : {}) }
+    ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows: kindLine(allows) } : {}) }
 }

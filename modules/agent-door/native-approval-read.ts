@@ -1,4 +1,4 @@
-import { approvalState, type SavedApproval } from './approvals.ts'
+import { approvalState, type ApprovalMark, type SavedApproval } from './approvals.ts'
 import { usage, usageToday } from './audit.ts'
 import { answerPull, describes } from './business-pull.ts'
 import { businessRunning } from './business-state.ts'
@@ -53,7 +53,7 @@ export async function relayNativeApproval(rt: Runtime, request: Request): Promis
   const response = await answerPull(rt, request, { type: 'rer-native-approval-read+jwt', name: 'native_approval',
     claims: ['business', 'manager', 'owner', 'approval', 'decision'], async answer({ business, manager, owner, approval, decision }) {
       const { db, people } = rt.options
-      const row = await db.prepare('SELECT state,saved,version FROM agent_door_approvals WHERE id=?').bind(approval).first<{ state: string; saved: string; version: number }>()
+      const row = await db.prepare('SELECT state,saved,version,approvals FROM agent_door_approvals WHERE id=?').bind(approval).first<{ state: string; saved: string; version: number; approvals: string }>()
       const saved: SavedApproval | null = row && JSON.parse(row.saved), asked = saved?.today, state = await policyState(rt)
       if (!row || !saved || !asked || asked.decision !== decision || asked.actor !== manager || asked.business !== business || asked.owner !== owner ||
         state.business !== business || state.paused || state.localPaused || !state.document || !state.revision || state.seq === null || !state.expires ||
@@ -62,6 +62,8 @@ export async function relayNativeApproval(rt: Runtime, request: Request): Promis
       if (!person?.active || person.id !== asked.native_owner || await ownerId(rt, person) !== owner) return null
       let status = approvalState(row.state, saved.expires_at, rt.now()), stands = false
       if (status === 'expired') status = 'ended'
+      // A yes that is being carried out can still be given back, and then the request waits as before (approval-execution.ts).
+      if (status === 'executing' && (JSON.parse(row.approvals) as ApprovalMark[]).some(mark => rt.now() - Date.parse(mark.at) < 60_000)) return null
       if (status === 'pending') {
         if (!follows && state.revision !== asked.policy.revision) return null
         const now = await waiting(rt, saved, state, person)

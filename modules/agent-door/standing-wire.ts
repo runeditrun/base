@@ -1,5 +1,6 @@
 import { answerPull, describes } from './business-pull.ts'
 import { businessRunning } from './business-state.ts'
+import { kindLine } from './business-today.ts'
 import { error, json } from './errors.ts'
 import { appendEvents } from './events.ts'
 import { policyState } from './policy-store.ts'
@@ -20,7 +21,7 @@ export async function relayStanding(rt: Runtime, request: Request): Promise<Resp
     return { business, installation: rt.options.trust!.installationId, owner, native_owner: person.id, observed_at: new Date(rt.now()).toISOString(),
       business_stopped: state.paused || !await businessRunning(rt.options.people), local_stopped: state.localPaused,
       standing: await Promise.all(rows.map(async row => ({ id: row.id, surface: row.surface, granted_at: row.granted_at, granted_by_approval: row.granted_by_approval,
-        in_force: await inForce(rt, row, state), ...(describes(request) ? { words: kindWords(rt, row.surface)!, classes: JSON.parse(row.classes) } : {}) }))) }
+        in_force: await inForce(rt, row, state), ...(describes(request) ? { words: kindLine(kindWords(rt, row.surface)!), classes: JSON.parse(row.classes) } : {}) }))) }
   } })
 }
 

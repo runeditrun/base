@@ -277,7 +277,9 @@ tool: a tool adds no code. The owner still answers and takes back here.
    whom it goes to in `recipients`: this is what the owner reads.
 3. `state` is `pending` until it is decided, then how it ended. `standing` says
    whether a lasting yes is on offer under the policy in force. `ended` means a yes
-   can no longer carry it out.
+   can no longer carry it out. In the first minute after a yes, while the call is
+   still being carried out, the read answers 404: a yes that could not start
+   the call is given back and the request waits again.
 4. `POST /api/rer/standing-approvals-read` lists the lasting yeses in force, with
    `words` and `classes` under the same header. It lists none where a policy rule
    names `external` and lets it go, because that rule is the owner's yes. It

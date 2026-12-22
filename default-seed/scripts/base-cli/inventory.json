@@ -2567,7 +2567,7 @@
     },
     "modules/agent-door/answers.ts": {
       "source": "modules/agent-door/answers.ts",
-      "sha256": "2c44a9d81ccc03236b0363ddcab459d4822d7626d03d436e1e0da6b8576b2cd5"
+      "sha256": "316cbfa9df60306d8628b6d26a7c6ccd9e05d695f12b47c7c49bab1b2e70c903"
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
