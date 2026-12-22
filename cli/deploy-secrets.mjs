@@ -2,6 +2,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { invalid, missing, refuse } from './errors.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
+import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { shared } from './shared.mjs';
 import { CloudflareEnvFileError, readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
@@ -69,7 +70,11 @@ export const forgetSecrets = (root, environment) => rm(join(root, savedSecretsFi
 export async function liveSecretNames(env, declaration, environment) {
  const api = cloudflare({ accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
  try { return (await api.request(`/workers/scripts/${ownerWorkerName(declaration.project, environment)}/secrets`)).map(row => row.name); }
- catch (error) { if (error.status === 404) return []; throw error; }
+ catch (error) {
+  if (error.status === 404) return [];
+  if (error.businessRefusal) throw refuse(`${workersScopeMessage(error)}. Nothing was uploaded.`);
+  throw error;
+ }
 }
 
 /** Refuse to replace generated secrets a live Worker holds when rer kept no value for them. */

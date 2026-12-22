@@ -1,4 +1,6 @@
 export function workersScopeMessage(error) {
+ // The Business refused this itself (a tool missing from its proposal, access that ended): its reason, not a token hint.
+ if (error.businessRefusal) return `The Business refused ${error.providerRefusal?.operation ?? 'this request'}${error.status ? ` (HTTP ${error.status})` : ''}: ${error.businessRefusal.message || 'it gave no reason'} (${error.businessRefusal.code})`;
  if (error.message !== 'token-scope-missing-workers') return;
  const {operation, phase} = error.workersScope ?? {};
  const status = error.status === 401 || error.status === 403 ? ` (HTTP ${error.status})` : '';

@@ -128,6 +128,8 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
       const bounded = text => redactAuth(text).replace(/[\x00-\x1f\x7f-\x9f]+/g,' ').trim().slice(0,300);
       const said = (Array.isArray(payload?.errors) ? payload.errors : []).filter(x => Number.isSafeInteger(x?.code) || typeof x?.message === 'string').slice(0,3)
         .map(x => ({...(Number.isSafeInteger(x.code) ? {code:x.code} : {}),...(typeof x.message === 'string' ? {message:bounded(x.message)} : {})}));
+      // A Business that lends its hosting account answers beside Cloudflare's envelope, with a code and a reason of its own.
+      if (typeof payload?.code === 'string' && /^[a-z][a-z0-9_]{0,80}$/.test(payload.code) && typeof payload.error === 'string') error.businessRefusal = {code:payload.code,message:bounded(payload.error)};
       error.providerRefusal = {operation:redactCredentials(operation),errors:said.length || payload !== undefined || !output.trim() ? said : [{message:bounded(output.trim().split('\n')[0])}]};
       throw recordDeployFailure(error,{step:failureStep,providerRequest:detail(response.status,'HTTP refusal'),providerCodes:(Array.isArray(payload?.errors) ? payload.errors : []).filter(x => Number.isSafeInteger(x?.code)).map(x=>x.code).slice(0,8),
         output:providerText(/^\/d1\/database\//.test(path) && Array.isArray(payload?.errors) ? payload.errors.filter(x=>typeof x?.message==='string').map(x=>x.message).join('\n') : output,redactAuth,Infinity)});

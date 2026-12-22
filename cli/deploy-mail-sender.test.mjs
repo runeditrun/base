@@ -90,13 +90,16 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  let discardScheduleWrite = false, scheduleReads, clock = 0;
  const now = performance.now.bind(performance);
  t.mock.method(performance, 'now', () => now() + clock);
- let uploadedVersion;
+ let uploadedVersion, notChosen = true;
  globalThis.fetch.mock.mockImplementation(async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (init.method === 'PUT' && url.searchParams.get('bindings_inherit') === 'strict') {
    const { bindings } = JSON.parse(await init.body.get('metadata').text());
    uploadedVersion = bindings.find(binding => binding.name === 'RER_DEPLOY_VERSION');
   }
+  // A Business that lends its hosting account refuses a tool that is not in its proposal, in its own words.
+  if (notChosen && url.pathname.endsWith('/assets-upload-session'))
+   return Response.json({ error: 'This tool is not in the proposal of this Business.', code: 'managed_cloudflare_scope' }, { status: 403 });
   if (discardScheduleWrite && init.method === 'PUT' && url.pathname.endsWith('/schedules'))
    return Response.json({ success: true, errors: [], result: { schedules: JSON.parse(init.body) } });
   // The list still shows the set from before the write for its next reads.
@@ -112,6 +115,12 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  for (const stream of [process.stdout, process.stderr]) t.mock.method(stream, 'write', chunk => { output.push(String(chunk)); return true; });
  const deploy = async (...flags) => { output.length = 0; const code = await f.run(...flags); return { code, text: output.join('') }; };
  const held = () => Object.fromEntries(f.provider.state.secrets.map(({ name, value }) => [name, value]));
+
+ const outside = await deploy();
+ assert.notEqual(outside.code, 0, outside.text);
+ assert.match(outside.text, /The Business refused POST [^:]*: This tool is not in the proposal of this Business\. \(managed_cloudflare_scope\)/);
+ assert.doesNotMatch(outside.text, /Cloudflare token|token-scope-missing/);
+ notChosen = false;
 
  // Not connected to a Business: one line says mail is off, and the deploy goes out with MAIL_PROVIDER=none.
  const off = await deploy();
