@@ -5,10 +5,11 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { example } from '../example/make.mjs';
+import { happytohelpAlone, notes } from '../example/small.mjs';
 
 const cli = join(import.meta.dirname, '../cli.mjs');
 
-test('saved answers of the tools become one private page that counts each person, message and need once and keeps the unknown apart', t => {
+test('saved answers of the tools and the agent’s own notes become one private page that counts each person, message and need once and keeps the unknown apart', t => {
   const root = mkdtempSync(join(tmpdir(), 'switch-on-page-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const run = answers => {
@@ -53,7 +54,32 @@ test('saved answers of the tools become one private page that counts each person
   const nameless = run(Object.fromEntries(Object.entries(all).filter(([name]) => name.startsWith('happytohelp-looked'))));
   assert.match(nameless.page, /Up to 25 people would have heard from you more than once/);
 
-  for (const broken of [{ plan: 'Grace Castro wrote this' }, { plan: { ...plan, people: [{ ...plan.people[0], standing: 'Grace Castro' }] } }]) {
+  // HappyToHelp alone: the answer and the first need come before anything unknown, and the rest of the company in one line.
+  const small = happytohelpAlone(), own = notes(), first = run(small);
+  assert.match(first.stdout, /100 in all, 62 looked at, 42 would be answered, 34 with an unknown outcome\n.*42 in all, 3 met another message, 22 not known, 17 nothing found/);
+  assert.match(first.page, /answered 42 customer messages and left 12 for you to decide\.<\/h2><p class="verdict">Up to 3 people/);
+  assert.match(first.page, /says nothing about your letters to subscribers and mail to prospects/);
+
+  // The evidence file beside it. Ten tickets come on top, and the message HappyToHelp has too counts once.
+  const both = run({ ...small, own });
+  assert.match(both.stdout, /11 that came in, 2 to prospects, 1 to subscribers, 0 to customers\. 1 also in HappyToHelp and counted once, 1 perhaps in a tool too/);
+  // Met: HappyToHelp's 3, two the notes give, and Dana's ticket and prospect mail on one day, which only the join finds.
+  assert.match(both.stdout, /110 in all, 72 looked at, 47 would be answered, 36 with an unknown outcome\n.*49 in all, 7 met another message, 25 not known, 17 nothing found\. Letters to a list: 1\n.*more than once: up to 6\. Held back: 15\./);
+  assert.doesNotMatch(both.page, /says nothing about your/);
+  assert.match(both.page, /read in <bdi>Old support desk<\/bdi>/);
+  assert.match(both.page, /1 message in your agent’s own notes may be in HappyToHelp too\./);
+  assert.equal(both.page.match(/<ol class="needs">.*?<\/ol>/s)[0].match(/how much I may refund/gi).length, 1);
+  assert.doesNotMatch(both.stdout, /@|Dana|Old support desk|café/i);
+
+  // The file alone. Without anything read of the scripts, a bare `no` is not known, and the two clear sends are open.
+  assert.match(run({ own }).stdout, /7 in all, 4 met another message, 1 not known, 2 nothing found/);
+  assert.match(run({ own: { ...own, scripts_read: '' } }).stdout, /7 in all, 4 met another message, 3 not known, 0 nothing found/);
+  // The same numbers in another desk name another message.
+  const elsewhere = { ...own, turns: own.turns.map(turn => turn.source === 'HappyToHelp' ? { ...turn, source: 'Old support desk' } : turn) };
+  assert.match(run({ ...small, own: elsewhere }).stdout, /0 also in HappyToHelp and counted once, 2 perhaps[\s\S]*111 in all/);
+
+  for (const broken of [{ plan: 'Grace Castro wrote this' }, { plan: { ...plan, people: [{ ...plan.people[0], standing: 'Grace Castro' }] } },
+    { own: { ...own, turns: [{ ...own.turns[0], collides: 'Grace Castro' }] } }, { own: { ...own, turns: [own.turns[0], own.turns[0]] } }]) {
     const refused = run(broken);
     assert.equal(refused.status, 1);
     assert.equal(refused.name, undefined);

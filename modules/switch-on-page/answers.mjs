@@ -88,8 +88,8 @@ function kindOf(value) {
   if (Array.isArray(value.people) && 'senderReady' in value) return 'sales';
 }
 
-/** A number too long for JavaScript, such as a ticket's, is a name: it keeps its digits. */
-const exact = (_key, value, context) => Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value;
+/** A conversation or message can be named by a number too long for JavaScript. It keeps its digits. */
+const exact = (key, value, context) => ['thread', 'turn'].includes(key) && Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value;
 
 /** Each text is one saved answer, as the tool gave it or inside its MCP result, or an evidence file. */
 export function readAnswers(texts) {

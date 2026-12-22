@@ -5,7 +5,7 @@ const time = value => value === null ? null : Date.parse(value);
 
 export const reasons = {
   answer: 'Nobody has said whether these customers were answered another way.',
-  noted: 'Your agent could not tell whether these would have met something already sent.',
+  noted: 'Your agent could not tell what had already been sent.',
   twin: 'The same message may be in your agent’s notes and in one of the tools, and the two do not name each other.',
   who: 'Nothing given here says who wrote, so nobody can match them with other mail.',
   address: 'The customer left no address, so nobody can match them with Orbit.',

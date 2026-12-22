@@ -63,7 +63,7 @@ function readTurn(raw, where, readScripts, problems) {
   if (!thread || !turn) say(': "thread" and "turn" name the conversation and the message in it, as the source names them');
   for (const key of ['desk', 'source']) if (raw[key] !== null && raw[key] !== undefined && typeof raw[key] !== 'string') say(` ${key}: text, or left out`);
   const outbound = raw.outbound === null || raw.outbound === undefined || raw.outbound === '' ? null : raw.outbound;
-  if (outbound && !Object.hasOwn(parts, outbound)) say(` outbound: not one of ${Object.keys(parts).join(', ')}`);
+  if (outbound !== null && !Object.keys(parts).includes(outbound)) say(` outbound: not one of ${Object.keys(parts).join(', ')}`);
   if (!actions.includes(mine.action)) say(` mine.action: not one of ${actions.join(', ')}`);
   if (['reply', 'send'].includes(mine.action) && !words(mine.words)) say(` mine.words: a ${mine.action} carries the words it would have sent`);
   if (mine.action === 'unknown' && !words(mine.why)) say(' mine.why: an unknown says why the history available cannot settle it');
