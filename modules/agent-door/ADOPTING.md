@@ -2702,6 +2702,27 @@ linked decision, approval, review and event rows. Do not select by a common
 name alone. Resolve native target IDs before admitting pending execution,
 including tools that return only a child row ID.
 
+**A long agent history.** No index can find a person inside `agent_door_audit`, and an
+installation keeps every row of it. A map whose matches each repeat that search reads
+the whole audit a dozen times in one erasure: with 51,000 rows the reference took 50
+seconds on a local database, 24 of them in one batch, close to the 30 seconds hosted D1
+allows. So put the search in the map's `decisions: {sql, params}`. It runs once before
+the batch and once inside it, and every match takes the ids as the parameter `decisions`:
+
+```ts
+const map: AgentArtifactMap = {
+  decisions: { sql: "SELECT id FROM agent_door_audit WHERE ... ?1 ...", params: ['values'] },
+  artifacts: [
+    { table: 'agent_door_usage', columns: [...],
+      match: { sql: 'decision_id IN (SELECT value FROM json_each(?2))', params: ['values', 'decisions'] } },
+  ] }
+```
+
+Code that uses a match outside `agentErasureStatements` gets the same list from
+`relatedDecisions(db, map, subject)`. Inside the search, look for the person's values as
+plain text first and parse only the rows that have one; the reference's `mentions` does
+this. The same database then takes 3 seconds, 1.4 in the longest batch.
+
 **Operator subjects.** Select the operator's own rows by native id and exact
 contacts. Also match the operator’s mapped subject specifically at
 `saved.businessAuthority.subject`. Avoid matching a policy reference or

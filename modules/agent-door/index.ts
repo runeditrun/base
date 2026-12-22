@@ -18,7 +18,7 @@ import { INSTALLER_GRANT_PATH, issueInstallerGrant, validateInstaller } from './
 import { expireReplayCalls as expireCalls } from './erasure.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 
-export { REPLAY_WINDOW_MS, agentErasureStatements, checkAgentArtifacts } from './erasure.ts'
+export { REPLAY_WINDOW_MS, agentErasureStatements, checkAgentArtifacts, relatedDecisions } from './erasure.ts'
 export { heldCallErasure } from './held-payload.ts'
 export type { AgentArtifactMap, AgentArtifact, Tombstone } from './erasure.ts'
 export { CORE_CAPABILITIES, OPTIONAL_CAPABILITIES } from './capabilities.mjs'

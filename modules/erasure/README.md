@@ -250,14 +250,20 @@ archives; the blob work list does not.
 
 ### Taking the hosted call limit fix
 
+`retain` tables are counted before and after each step's effects and no key of them is
+copied, so an installation's history can be long. A subject's rows and declared
+`where` predicates are still read in full: keep them indexed.
+
 Refresh `modules/erasure` (with its new `schema.mjs`), `modules/portability` and
 `modules/agent-door` together. There is no migration. A seed with its own edits
 merges these: `matching` in `plan.mjs` returns statements to batch instead of rows,
 `tableKeys` moved from `plan.mjs` to `schema.mjs`, and `deleteBlobs` in `blobs.mjs`
-takes a function that opens a context. An erasure that stopped at the limit keeps
-its receipt and finishes on its next `run`: by itself where a scheduled sweep
-resumes unfinished receipts, as the default seed's does, and otherwise when it is
-resumed or requested again.
+takes a function that opens a context. A seed with its own agent artifact map also
+takes `decisions` (`modules/agent-door/ADOPTING.md`, "A long agent history"); without
+it each erasure searches the whole agent audit again for every table. An erasure that
+stopped at the limit keeps its receipt and finishes on its next `run`: by itself where
+a scheduled sweep resumes unfinished receipts, as the default seed's does, and otherwise
+when it is resumed or requested again.
 
 ## Historical measurements before the review fixes
 

@@ -37,25 +37,33 @@ const textMention = (column: string) => `EXISTS(
     AND ${boundary('pos-1', -1)}
     AND ${boundary('pos+length(source)', 1)}
 )`
-const mentions = (table: string, columns: string[]) => 'EXISTS(SELECT 1 FROM json_each(?1) subject WHERE ' + columns.map(name => {
+const named = (table: string, columns: string[]) => 'EXISTS(SELECT 1 FROM json_each(?1) subject WHERE ' + columns.map(name => {
   const column = table + '.' + name
   return "((subject.type='text' OR subject.type='object') AND (CAST(" + column + " AS TEXT)=(" + sourceId + ') OR ' + textMention(column) + '))'
 }).join(' OR ') + ')'
+// Stored JSON spells a value as it is or as json_quote escapes it, unless its
+// writer used \u or \/. A row with none of these cannot name the person, and is
+// answered by a plain search before any JSON is parsed.
+const needles = `SELECT ${textValue} FROM json_each(?1) subject UNION SELECT substr(json_quote((${textValue})),2,length(json_quote((${textValue})))-2) FROM json_each(?1) subject UNION SELECT '\\u' UNION SELECT '\\/'`
+const mentions = (table: string, columns: string[]) => `${table}.rowid IN (WITH needle(value) AS MATERIALIZED (${needles})
+  SELECT rowid FROM ${table} WHERE CASE WHEN EXISTS(SELECT 1 FROM needle WHERE ${columns.map(column => `instr(${table}.${column},needle.value)>0`).join(' OR ')}) THEN ${named(table, columns)} END)`
 const calls = mentions('agent_door_calls', ['key', 'outcome']), reviews = mentions('agent_door_reviews', ['saved', 'marked_by']), audits = mentions('agent_door_audit', ['row', 'evidence'])
 // Walk the complete saved JSON, including businessAuthority.subject. The
 // approval tombstone removes this binding along with the original arguments.
 const approvals = mentions('agent_door_approvals', ['saved', 'approvals', 'result'])
-const decisions = "SELECT decision_id FROM agent_door_calls WHERE " + calls + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE " + approvals + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE " + reviews + " UNION SELECT id FROM agent_door_audit WHERE " + audits + " UNION SELECT json_extract(details,'$.operationId') FROM audit_events WHERE (entity_type='person' AND entity_id IN (SELECT value FROM json_each(?1))) OR (entity_type='note' AND entity_id IN (SELECT id FROM person_notes WHERE person_id IN (SELECT value FROM json_each(?1))))"
-const match = (sql: string) => ({ sql, params: ['values'] })
-export const personAgentArtifacts: AgentArtifactMap = { artifacts: [
+// The audit is the longest table and no index can search it, so the decisions
+// about the person are found once and every selection takes them as ?2.
+const related = "SELECT decision_id FROM agent_door_calls WHERE " + calls + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE " + approvals + " UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE " + reviews + " UNION SELECT id FROM agent_door_audit WHERE " + audits + " UNION SELECT json_extract(details,'$.operationId') FROM audit_events WHERE (entity_type='person' AND entity_id IN (SELECT value FROM json_each(?1))) OR (entity_type='note' AND entity_id IN (SELECT id FROM person_notes WHERE person_id IN (SELECT value FROM json_each(?1))))"
+const decisions = 'SELECT value FROM json_each(?2)'
+const match = (sql: string) => ({ sql, params: ['values', 'decisions'] })
+export const personAgentArtifacts: AgentArtifactMap = { decisions: { sql: related, params: ['values'] }, artifacts: [
   { table: 'agent_door_retired_refs', columns: ['digest','marker'], unrelated: 'Value-free suppression digests and erasure markers preserve retirement across restore.' },
   { table: 'agent_door_relay', columns: ['sequence','decision_id','business'], unrelated: 'Value-free decision ids and installation Business id only; projections are computed from the erasure-aware audit.' },
   { table: 'agent_door_access_revocations', columns: ['issuer','origin','business','installation_id','token_id','token_exp'], unrelated: 'Retirements identify a signed token and its installation. They contain no person identifiers.' },
   { table: 'agent_door_state', columns: ['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'], unrelated: 'Installation policy and admission leases; customer subjects are not policy principals.' },
   { table: 'agent_door_agents', columns: ['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'], unrelated: 'Non-person agent identities and native operator sponsors; customer subjects are not operators.' },
   { table: 'agent_door_calls', columns: ['agent','key','digest','decision_id','created_at','state','outcome','expires_at'], match: match('decision_id IN (' + decisions + ')') },
-  // Resolve the same decision set once for the audit row's multiple links.
-  { table: 'agent_door_audit', columns: ['sequence','id','at','agent','classes','row','evidence'], match: match(`rowid IN (WITH selected(decision_id) AS MATERIALIZED (${decisions}) SELECT rowid FROM agent_door_audit WHERE id IN (SELECT decision_id FROM selected) OR json_extract(row,'$.decision_id') IN (SELECT decision_id FROM selected) OR json_extract(row,'$.replay_of') IN (SELECT decision_id FROM selected))`) },
+  { table: 'agent_door_audit', columns: ['sequence','id','at','agent','classes','row','evidence'], match: match(`id IN (${decisions}) OR json_extract(row,'$.decision_id') IN (${decisions}) OR json_extract(row,'$.replay_of') IN (${decisions})`) },
   { table: 'agent_door_approvals', columns: ['id','state','saved','approvals','result','version'], match: match('json_extract(saved,\'$.decision_id\') IN (' + decisions + ') OR ' + approvals) },
   { table: 'agent_door_reviews', columns: ['id','state','saved','marked_by','marked_at','version'], match: match('json_extract(saved,\'$.decision_id\') IN (' + decisions + ') OR ' + reviews) },
   { table: 'agent_door_events', columns: ['sequence','id','uri','event'], match: match(mentions('agent_door_events', ['uri','event']) + ' OR json_extract(event,\'$.decision_id\') IN (' + decisions + ')') },

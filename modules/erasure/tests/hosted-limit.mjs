@@ -36,7 +36,7 @@ export async function verifyErasureWithinHostedLimit() {
       'CREATE INDEX files_person ON files(person);', 'CREATE TABLE unkeyed(person TEXT NOT NULL REFERENCES people(id));',
       "INSERT INTO people VALUES('leaving'),('staying'),('unsettled');", "INSERT INTO unkeyed VALUES('leaving'),('staying'),('leaving');",
       `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<${FILES - 1}) INSERT INTO files SELECT 'f'||i,'leaving','object-'||i FROM n;`,
-      "INSERT INTO files VALUES('kept','staying','object-kept');");
+      "INSERT INTO files VALUES('kept','staying','object-kept');", 'CREATE TABLE history(id TEXT PRIMARY KEY);', "INSERT INTO history VALUES('a'),('b'),('c');");
     const edges = [{ table: 'files', from: 'people', on: { person: 'id' }, blob: { bucket: 'FILES', keyColumn: 'object' } }, { table: 'unkeyed', from: 'people', on: { person: 'id' } }];
     for (let i = 0; i < TABLES - 3; i++) {
       // Every third table hangs off the one before it, so its rows are found and ordered through their parent.
@@ -51,7 +51,7 @@ export async function verifyErasureWithinHostedLimit() {
     async function request(work) {
       const worker = invocation(db, objects);
       const portability = await createPortability({ db: worker.db, policy: { product: 'limit', excludeTables: ['rer_erasure_blobs', 'rer_erasure_guard', 'rer_erasure_scope'] } });
-      try { return await work(createErasure({ db: worker.db, buckets: { FILES: worker.files }, portability, declarations: [{ entity: 'person', root: { table: 'people' }, edges }] })); }
+      try { return await work(createErasure({ db: worker.db, buckets: { FILES: worker.files }, portability, declarations: [{ entity: 'person', root: { table: 'people' }, edges, retain: [{ table: 'history', reason: 'kept' }] }] })); }
       finally { spent.push(worker.calls()); }
     }
     const count = async (person, table = 'files', column = 'person') => (await db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column}=?`).bind(person).first()).n;
@@ -80,9 +80,15 @@ export async function verifyErasureWithinHostedLimit() {
       assert.equal(await count('staying', table, column), 1);
     }
 
+    // A kept row that goes missing refuses the step, even when another row was added in its place.
+    await db.exec("CREATE TRIGGER swap AFTER DELETE ON records_0 BEGIN DELETE FROM history WHERE id='b'; INSERT INTO history VALUES('d'); END;");
+    const unsettled = await request(erasure => erasure.start('person', { id: 'unsettled' }));
+    await assert.rejects(request(erasure => erasure.run(unsettled.id)), { code: 'retained_row_missing', status: 409 });
+    assert.deepEqual((await db.prepare('SELECT id FROM history ORDER BY id').all()).results.map(row => row.id), ['a', 'b', 'c']);
+    await db.exec('DROP TRIGGER swap;');
+
     // A subject that keeps gaining rows: a bounded number of tries, then the reason, even past the deadline.
     await db.exec("CREATE TRIGGER regrow AFTER DELETE ON records_0 BEGIN INSERT INTO records_1 VALUES('again-'||hex(randomblob(8)),'unsettled'); END;");
-    const unsettled = await request(erasure => erasure.start('person', { id: 'unsettled' }));
     await assert.rejects(request(erasure => erasure.run(unsettled.id, { until: 0 })), { code: 'erasure_scope_unstable', status: 409 });
     assert.equal((await request(erasure => erasure.receipt(unsettled.id))).phase, 'deleting');
     assert.equal(await count('unsettled', 'people', 'id'), 1);
