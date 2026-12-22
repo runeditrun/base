@@ -5,7 +5,9 @@ export interface Operator<R extends string = Role> { id: string; email: string; 
 export interface OperatorListing<R extends string = Role> extends Operator<R> { needsInvite: boolean }
 export interface Session<R extends string = Role> { issuer?: string; subject?: string; sid?: string; id: string; kind: SessionKind; operatorId: string; operator: Operator<R>; createdAt: number; expiresAt: number }
 export interface CompletedSession<R extends string = Role> { session: Pick<Session<R>, 'id' | 'kind' | 'createdAt' | 'expiresAt'>; operator: Operator<R>; cookie: string; returnTo: string }
-export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
+export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string>
+  kind?: 'auth' | 'transactional' | 'bulk';
+}
 export interface MailSender { send(message: MailMessage): Promise<{ status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }> }
 /** One line each, at most 280 characters: `signIn` sits under the sign-in heading, `mail` closes sign-in and invitation mail, `lobby` is the Lobby's line (read by the Lobby, ignored here). */
 export interface BrandWording { signIn?: string; mail?: string; lobby?: string }

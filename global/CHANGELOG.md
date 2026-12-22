@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.273
+
+- A desktop company you connect now starts with the present agent harness: one general manager with a short set of skills. A desktop company that is already connected keeps the harness it has, also when it runs Connect again. That includes one set up by 0.2.272.
+- The public publisher list in this package (`@runeditrun/rer/modules/release/publisher-keys`) now names `just-every/run-doorplate`, so its signed release receipts verify against this list. Nothing else in the list changed.
+- A tool's mail can say what it is. Give a message `kind: 'auth'` for a code or link the person just asked for, `'transactional'` for a confirmation of their own order, payment or agreement, and `'bulk'` or nothing for everything else. The rer mail relay delivers the first two even to someone who opted out of the company's mail. Other providers ignore `kind` and send as before. Sign-in and confirmation links now carry `auth`; an invitation carries no kind.
+- An app that takes its sign-in code from this package and keeps its own copy of the mail module should refresh `modules/mail` when it moves to this version. Until then its sign-in links go without the kind, as before, and its log says so.
+- The Agent Door source has these changes. They reach an app only when it refreshes its Agent Door copy from Base `rer-v0.2.273`; updating rer alone does not change a Worker. There is no migration.
+  - One call may be 8 MiB instead of 1 MiB, about 6 MB of a file sent as base64. A call that waits for a person's approval may carry 1.8 MB. An app that sets its own `maxBodyBytes` or text limits keeps them until you raise them.
+  - A call that is too large is told its size, the limit, that nothing ran and how to send the content in parts.
+  - A held call lets go of its contents once it has run or been refused, rejected or left to expire. The record keeps who, when, which tool, the hashes and the outcome. Call `expireReplayCalls` from your scheduled job, and add `heldCallErasure` when you erase a person. See `modules/agent-door/ADOPTING.md`.
+- To undo this release, use rer 0.2.272. It cannot run Connect again on a desktop that this version set up. If your mail relay goes back to a version that refuses `kind`, first release every app that sends it without it.
+
 ## 0.2.272
 
 - A desktop company on rer 0.2.261 to 0.2.271 can run Connect again with this version. Newer versions refused it with "The saved desktop installation could not be verified", because the list of released versions they check ended at 0.2.260. The company keeps the agent files it was set up with. Building this package now stops if the last released version is missing from that list.
