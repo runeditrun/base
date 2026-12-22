@@ -42,6 +42,8 @@ export const doorAnswers = {
     message: 'Current approval rules prevent this call from returning the earlier outcome. The earlier action may have taken effect.',
     next: reconcile,
   },
+  held_call_too_large: f => ({ message: `A person must approve this call, and a waiting call can carry at most ${f.max_bytes} bytes of arguments. These are ${f.sent_bytes} bytes. Nothing ran and nobody was asked.`,
+    next: `${parts} Each part asks for its own approval.` }),
   approval_unbound: { message: 'This older request lacks the original Business authorization. It cannot run.',
     next: `Leave this request closed. ${reconcile}` },
   approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',

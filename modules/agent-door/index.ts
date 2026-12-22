@@ -53,7 +53,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
     if (offers(options.capabilities, 'resources') && !options.resources?.length) throw new TypeError('Declared resources must offer a resource')
     if (offers(options.capabilities, 'prompts') && !options.prompts?.length) throw new TypeError('Declared prompts must offer a prompt')
   }
-  const limits = { requestsPerMinute: 600, maxBodyBytes: 1048576, ...options.limits }
+  const limits = { requestsPerMinute: 600, maxBodyBytes: 8 * 1048576, ...options.limits }
   if (Object.values(limits).some(value => !Number.isSafeInteger(value) || value < 1)) throw new TypeError('Invalid capacity limits')
   const rt: Runtime = { options: { ...options, limits }, tools: registry(options), now: options.now ?? Date.now }
   rt.tools = [...rt.tools, ...(offers(options.capabilities, 'events') ? [eventsTool(rt)] : [])].sort((a, b) => a.name.localeCompare(b.name))

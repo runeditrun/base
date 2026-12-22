@@ -7,6 +7,10 @@ import type { ApprovalDisplaySummary } from './types.ts'
  * without personal details. A repeated call is matched by `digest` and answered from its saved result. */
 type Store = { options: { db: D1Database }; now(): number }
 
+/** D1 stores at most 2,000,000 bytes in one row. The rest is room for the record around the arguments. */
+export const HELD_ARGUMENT_BYTES = 1_800_000
+export const argumentBytes = (args: unknown) => new TextEncoder().encode(JSON.stringify(args)).byteLength
+
 const EMAIL = /[^\s@<>"']+@[^\s@<>"']+/, PHONE = /\d(?:[\s().-]*\d){8,}/
 // Dates, UUIDs and hashes hold long runs of digits too.
 const NUMBERED = /\d{4}-\d{2}-\d{2}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{32,}\b/gi

@@ -68,6 +68,16 @@ export async function proveHeldPayload() {
     assert.equal(answer((await send('late')).result).code, 'approval_expired')
     await closed(late, 'pending')
 
+    // Too large to wait for a person: nothing is asked or run. Without a person it goes through.
+    const large = 'email\n' + 'person@example.com\n'.repeat(150_000)
+    const asked = () => r.db.prepare('SELECT count(*) n FROM agent_door_approvals').first('n'), before = await asked()
+    const refused = answer((await send('large', large)).result)
+    assert.equal(refused.code, 'held_call_too_large')
+    assert.ok(refused.sent_bytes > refused.max_bytes && refused.message.includes(refused.sent_bytes) && refused.next)
+    assert.equal(await asked(), before)
+    assert.equal((await r.adopt()).status, 200)
+    assert.equal(answer((await send('large', large)).result).lines, 150_001)
+
     // The credential is checked first. Only a known agent learns the size and the limit.
     const body = 'x'.repeat(20_000_000), size = String(body.length)
     const post = headers => r.fetch('/mcp', { method: 'POST', body, headers: { origin: r.c.origin, 'content-type': 'application/json', ...headers } })

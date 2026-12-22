@@ -388,8 +388,18 @@ The state is `"none"` for an explicit no-cap answer and null without a spend ans
 Estimates, reservations and `budget_exhausted` remain follow-up work.
 
 Default MCP capacity is **600 requests per minute per agent** and
-**1,048,576 body bytes**, configurable through `limits`. These protect request
-rate and size; they are not daily business-volume policy. Subscriptions poll
+**8,388,608 body bytes** (8 MiB), configurable through `limits`. These protect request
+rate and size; they are not daily business-volume policy.
+
+The body limit is set by Worker memory. One isolate has 128 MB and can serve
+several calls at once; a full 8 MiB call holds about 60 MB at its peak before
+the tool runs. A tool that parses its file into many objects needs its own lower
+`maxLength`. A call that waits for a person is stored in one D1 row, which holds
+2,000,000 bytes, so its arguments can be at most **1,800,000 bytes**. A larger one is
+refused with `held_call_too_large` and nobody is asked. A file larger than either limit
+goes in parts, each its own call with its own key.
+
+Subscriptions poll
 retained events every **one second** and close after at most **120 seconds**;
 reopen the subscription and use the cursor-based events tool for replay. The
 first SSE message acknowledges the honored notification filter; subsequent
