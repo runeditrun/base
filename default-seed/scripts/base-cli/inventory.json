@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.276-dev.gfd6892e4",
+  "cliVersion": "0.2.277-dev.g09d7d2f5",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -2571,7 +2571,7 @@
     },
     "modules/agent-door/audit.ts": {
       "source": "modules/agent-door/audit.ts",
-      "sha256": "c97c70f41b2cb0c62ef346a12a6908dccdcd7cb721193ffa65f31b114f66ae68"
+      "sha256": "c4aee729e0e1b18ce005f6e888e4792f7129d42029b87d51281acd2e9e04993c"
     },
     "modules/agent-door/bearer-lifetime.ts": {
       "source": "modules/agent-door/bearer-lifetime.ts",
@@ -2591,7 +2591,7 @@
     },
     "modules/agent-door/company-policy.ts": {
       "source": "modules/agent-door/company-policy.ts",
-      "sha256": "8e81ed608aab2a4d8cdf1b8f7b9984d86255fc871b96311dcc6126f3ccb733ec"
+      "sha256": "30149c8ce8bdafb235594d11620b19b7b957af59f5be491c5fa3f88791217e8d"
     },
     "modules/agent-door/conformance/audit-pages.mjs": {
       "source": "modules/agent-door/conformance/audit-pages.mjs",
@@ -2659,7 +2659,7 @@
     },
     "modules/agent-door/conformance/journey.mjs": {
       "source": "modules/agent-door/conformance/journey.mjs",
-      "sha256": "509c4bdef47581d2b32856accbaa448780d866a706855f14361a74760e28c8a7"
+      "sha256": "3dec26ac6cc07fdda78aa46db8db9722517dcef09880472381687ecd806f7bc5"
     },
     "modules/agent-door/conformance/measures.mjs": {
       "source": "modules/agent-door/conformance/measures.mjs",
@@ -2691,7 +2691,7 @@
     },
     "modules/agent-door/conformance/protocol.mjs": {
       "source": "modules/agent-door/conformance/protocol.mjs",
-      "sha256": "46d41d1f4342bd310f2243c0ee3ce58330e4047ee1e7e09cb8e924e2557ff96b"
+      "sha256": "1b4b0633405e85ab739f74ceb2f837734bb5d77ce3411472cdda8b7fa800f658"
     },
     "modules/agent-door/conformance/relay.mjs": {
       "source": "modules/agent-door/conformance/relay.mjs",

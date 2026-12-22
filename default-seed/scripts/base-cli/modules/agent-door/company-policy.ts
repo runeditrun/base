@@ -25,7 +25,9 @@ export function restrictDecision(policy: Decision, native?: CompanyPolicyDecisio
 export const STANDING_RULE = 'ask-customer-send'
 /** The policy let the call run and the door holds it. The agent's bearer can end long before the owner answers. */
 export function holdDecision(decision: Decision, ref: ApproverRef = 'role:owner'): Decision {
-  const held = decision.classes.findIndex(item => item.do === 'autonomous')
+  const runs = (item: Decision['classes'][number]) => item.do === 'autonomous' || item.do === 'review'
+  const send = decision.classes.findIndex(item => item.class === 'external' && runs(item))
+  const held = send < 0 ? decision.classes.findIndex(runs) : send
   return { ...decision, result: 'approval', approvers: [ref], wait: 'P30D', deciding: { class: decision.classes[held]!.class, rule: STANDING_RULE },
     classes: decision.classes.map((item, index) => index === held ? { ...item, rule: STANDING_RULE, do: 'approval' } : item) }
 }
