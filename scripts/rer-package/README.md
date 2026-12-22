@@ -119,5 +119,19 @@ Base is private, so npm records no provenance attestation.
    `rer-release.yml`, environment `npm`. Then delete the `NPM_TOKEN` environment
    secret and revoke the token on npmjs.com.
 
-Release: set `global/package.json` to the version, land it on `main`, wait for
-its `Verify` run to pass, then push the tag `rer-v<version>` at that commit.
+Release:
+
+1. Add the last released version's row to `global/join/desktop-recovery.mjs`, or a
+   desktop company on that version cannot run Connect again. The build stops
+   without it. From a Base checkout, with `LAST` set to that version:
+
+   ```sh
+   dir=$(mktemp -d) && npm pack --silent --pack-destination "$dir" "@runeditrun/rer@$LAST" && tar -xzf "$dir"/*.tgz -C "$dir"
+   node --input-type=module -e 'import { packageDigest } from "./global/package-info.mjs"; console.log(await packageDigest(process.argv[1]))' "$dir/package"
+   grep "^const revision" "$dir/package/global/join/desktop.mjs"
+   ```
+
+   The row is `['LAST', ['<digest>', '<revision>']]`.
+2. Set `global/package.json` to the version, land it on `main` and wait for its
+   `Verify` run to pass.
+3. Push the tag `rer-v<version>` at that commit.

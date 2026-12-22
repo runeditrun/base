@@ -8,10 +8,12 @@
 // commit time, SOURCE_DATE_EPOCH style).
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inventory } from '../cli/export.mjs';
 import { stampedVersion } from '../cli/version.mjs';
+import { published } from '../global/join/desktop-recovery.mjs';
 import { tarball } from './rer-package/tarball.mjs';
 
 const manifestPath = 'global/package.json';
@@ -52,9 +54,21 @@ export async function buildPackage(base, out) {
  return target;
 }
 
+// A desktop company on a release with no recovery row is refused when it runs
+// Connect again with a newer rer, so each release carries the row of the last.
+function requireRecoveryRow(base) {
+ const { version } = JSON.parse(readFileSync(join(base, manifestPath), 'utf8'));
+ const last = git(base, ['tag', '--merged', 'HEAD', '--list', 'rer-v*', '--sort=-v:refname']).split('\n')
+  .filter(tag => /^rer-v\d+\.\d+\.\d+$/.test(tag)).map(tag => tag.slice('rer-v'.length)).find(released => released !== version);
+ if (!last) process.stderr.write('No earlier rer-v tag in this clone: the desktop recovery row was not checked.\n');
+ else if (!published.has(last)) throw Error(`rer ${last} is released but has no row in global/join/desktop-recovery.mjs. Add it from the published package: scripts/rer-package/README.md, Release.`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const args = process.argv.slice(2);
  if (args.length !== 2 || args[0] !== '--out') { process.stderr.write('Usage: node scripts/rer-package.mjs --out DIR\n'); process.exit(2); }
- const tarball = await buildPackage(resolve(import.meta.dirname, '..'), resolve(args[1]));
+ const base = resolve(import.meta.dirname, '..');
+ requireRecoveryRow(base);
+ const tarball = await buildPackage(base, resolve(args[1]));
  process.stdout.write(tarball + '\n');
 }

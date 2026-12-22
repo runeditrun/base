@@ -9,8 +9,9 @@ import { starterConfig } from './verified-starter.mjs';
 // packageDigest of the published desktop packages, paired with the revision
 // each installed. Neither the directory's short suffix nor local Git HEAD is
 // authority to run code. The launcher may have advanced independently.
+// scripts/rer-package.mjs refuses to build until the last release has its row.
 const original = '189100b7cc94c156527604d0aa3c272e7f2e9320';
-const published = new Map([
+export const published = new Map([
  ['0.2.239', ['7fa31dff81fbce6aa9b15928fc0a7dab0f642b34238fcd09c4f1a326f5367fa3', original]],
  ['0.2.240', ['ef263e0a61f2df99b12ec440e1dfa5cc82dfb3fd966b232c68a57591ee6eaba4', original]],
  ['0.2.241', ['7d3fb41c4e334c08d58a26c921014a5d54a7d5d71398e60b2efa85dec4de75c2', 'f3a8b109ad596b083316471502d0cc394c213756']],
@@ -33,6 +34,17 @@ const published = new Map([
  ['0.2.258', ['0ece2c98b15d46cf2f379d3f0789d520d4ea2f247576220fa98a66f4e9f1ed29', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
  ['0.2.259', ['ab7f4397bcb6bb10f843041aee2566f20bbf883b2ecb9b0426973977f0104586', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
  ['0.2.260', ['28c6ed07aa93239e5646a03f9fe4941263a5cd3687350fd89e562a58e9cb9c8e', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.261', ['f9b224a4cc81e794ba038344be518733e47c5240b15b3bab93cd5aed590a7efe', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.262', ['6df561cd2bf9f662ece33958de464ca1b938091fbf889fdff65f2385f1de1c69', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.263', ['c32cc76f39b4a4e905e537f4bb56c2e30b37214d75813b5674e9db996806acd2', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.264', ['51485200a8a17ae8a9f361fafdccb70728afd07e8a108ea448c7767a194308ae', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.265', ['b81cdbb6a472f78d2d21280b7f3737850caf4c6ef88f4cf28ae01bbd9cf5207d', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.266', ['dfe9b1545d3aeea3f3c5642e3ae89bde8645f0f49984c419abf35b65d5425b96', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.267', ['c8c08a4eea4bece98958ab12077fc63df17d9546a69a90e1fd01fef0c7c9cd31', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.268', ['a1bf35170a4acfd8f1272b88ef8a42a71c0c9e092023553927defff95925f017', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.269', ['177d9e7ef1290155a557798b0ec04398f38bda6a20f0d66ffe21ce12d3b31dd6', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.270', ['344c6df12b942f0a9e1667460467675546c2dfc79e5e1c2a84a642928509e536', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
+ ['0.2.271', ['eb677a5ac252c41457215d638d03c6925934a774516bb5bd3c4f7a2b71fbe845', '85176a3c3d67b7aee7737182e17521bc1c17c587']],
 ]);
 
 const changed = () => Error('The saved desktop installation could not be verified. The helper and company folder were left unchanged.');
