@@ -146,13 +146,13 @@ export async function agentDoorPages(root) {
   assert.equal(await page.locator('[data-approval-state]').getAttribute('data-approval-state'),'refused');
   assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'approval_authority_lost');
   assert.equal(await page.locator('[data-approval-action]').count(),0);
-  // A fresh request still has to match the policy evidence at execution.
+  // The policy in force at the yes decides: what the company now forbids does not run.
   const changedId=approvalId(await c.tool('base.people.erase',{id:person.id,idempotency_key:randomUUID()}));
-  await c.adopt(heldPolicy());
+  const held=heldPolicy();await c.adopt({...held,rules:[...held.rules,{id:'no-erasure',class:'destructive',do:'blocked'}]});
   await page.goto(hosted.origin+`/agents/approvals/${changedId}`,{waitUntil:'networkidle'});
   await page.locator('[data-approval-action="approve"]').click();
   await page.locator('[data-approval-state="refused"]').waitFor();
-  assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'approval_evidence_changed');await captureState('refused');
+  assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'policy_blocked');await captureState('refused');
   assert.equal((await approvedPersonRead(c,person.id)).name,'Synthetic Customer');
   await page.goto(hosted.origin+'/agents',{waitUntil:'networkidle'});
   const audit=(await c.personJson('/agents/api/audit')).rows;
