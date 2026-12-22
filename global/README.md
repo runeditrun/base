@@ -567,8 +567,8 @@ const publisherKeys = JSON.parse(readFileSync(anchorsPath, 'utf8'));
 ```
 
 This snapshot is the exact public `public/agents/release-keys.json` from Site
-commit `21335bced7c7ef867177f8564f3a02da3adf9e0d`
-(SHA-256 `6223c1add7ab8ea1cdc2108a7661406c19fcc66d9776ec1f4c07f559b35e50e8`).
+commit `d96c3c20eaaa981ee2c2404537810a91872bbc45`
+(SHA-256 `f293c8b706d59a138bed7961cdaf37915f9c442d2e62e98b92ed0fe0ea20858d`).
 Installing rer leaves your trust settings unchanged. Choose the anchors for
 your environment explicitly and pass their path with `--anchors` when
 verifying a release receipt.

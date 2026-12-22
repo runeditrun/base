@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "environment": "production",
-  "serial": 8,
+  "serial": 9,
   "legacyUnsigned": {},
   "keys": [
     {
@@ -50,6 +50,7 @@
         "just-every/run-coaster",
         "just-every/run-coffer",
         "just-every/run-crank",
+        "just-every/run-doorplate",
         "just-every/run-easel",
         "just-every/run-gasket",
         "just-every/run-glove",
