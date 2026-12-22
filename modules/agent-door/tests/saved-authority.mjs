@@ -17,7 +17,8 @@ export async function proveSavedAuthority() {
     const { c, db } = r
     const adopt = async options => assert.equal((await r.adopt(policy, { revision: 2, ...options })).status, 200)
     const iat = Math.floor(c.now / 1000)
-    const hold = async (id, value = 'ok', exp = iat + 250) => {
+    const hold = async (id, value = 'ok') => {
+      const exp = Math.floor(c.now / 1000) + 250
       const jti = crypto.randomUUID()
       const token = await r.token({ jti, exp })
       const invoke = token => r.tool('records.guarded', { id, value, idempotency_key: id }, { token })
@@ -35,7 +36,7 @@ export async function proveSavedAuthority() {
         business: c.business, subject: c.person.sub, tokenId: jti, exp })
       assert.ok(!saved.includes(token))
       assert.ok(!JSON.stringify([current, response]).includes(jti))
-      assert.equal(Date.parse(meta.expires_at), exp * 1000)
+      assert.ok(Date.parse(meta.expires_at) > exp * 1000, 'the bearer does not end the request')
       const retire = async () => {
         const revocation = await r.sign('rer-agent-access-revocation+jwt', { iss: c.signer.issuer, aud: c.origin,
           installation_id: c.signer.installationId, business: c.business, token_id: jti, token_exp: exp, iat, exp: iat + 200 })
@@ -77,7 +78,7 @@ export async function proveSavedAuthority() {
     assert.equal(await db.prepare('SELECT count(*) FROM agent_door_usage').first('count(*)'), 2)
     assert.equal((await r.person('/agents/api/audit')).body.differs_from_policy, 0)
     await adopt()
-    assert.equal((await last.poll())._meta[error].code, 'approval_required')
+    assert.deepEqual((await last.poll())._meta['com.runeditrun/receipt'], receipt._meta['com.runeditrun/receipt'], 'a later policy keeps the receipt with its key')
 
     const valid = await hold('valid')
     const lost = await hold('lost')
@@ -191,8 +192,11 @@ export async function proveSavedAuthority() {
     await relay(unknown)
     assert.ok((await dashboard()).includes(`href="/agents/approvals/${unknown.meta.id}"`))
     assert.deepEqual(await effects('unknown'), { ...once, events: 0 })
-    const expired = await hold('expired', 'ok', iat + 120)
-    await during(await hold('late', 'wait', iat + 120), () => r.setNow((iat + 120) * 1000))
+    const expired = await hold('expired'), late = await hold('late', 'wait')
+    await during(late, async () => {
+      await r.setNow(Date.parse(late.meta.expires_at))
+      await adopt({ revoked })
+    })
     assert.equal((await expired.decide()).code, 'approval_expired')
     assert.equal((await expired.poll())._meta[error].code, 'approval_expired')
     assert.deepEqual(await effects('expired'), none)

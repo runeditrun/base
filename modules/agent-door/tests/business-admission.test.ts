@@ -5,6 +5,7 @@ import { autonomousPolicy, canonical } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { proveGrantDiscovery } from './grant-discovery.mjs'
 import { proveSavedAuthority } from './saved-authority.mjs'
+import { proveLongApproval } from './long-approval.mjs'
 import { proveStages } from './stages.mjs'
 import { proveArgumentAnswers } from './argument-answers.mjs'
 import { proveHeldPayload } from './held-payload.mjs'
@@ -114,6 +115,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  await proveReadAuthority()
  await proveFixedRead()
  await proveSavedAuthority()
+ await proveLongApproval()
  await proveHeldPayload()
  await proveStages()
  await proveGrantDiscovery(t)

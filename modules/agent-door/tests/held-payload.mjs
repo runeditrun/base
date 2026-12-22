@@ -62,9 +62,9 @@ export async function proveHeldPayload() {
     assert.equal((await decide(other)).approval.state, 'executed')
 
     // A call that expires undecided lets go of its file too.
-    const exp = Math.floor(r.c.now / 1000) + 120
-    const late = await hold('late', file, { token: await r.token({ exp }) })
-    await r.setNow(exp * 1000)
+    const late = await hold('late')
+    await r.setNow(Date.parse((await row(late)).saved.expires_at))
+    assert.equal((await r.adopt(policy)).status, 200)
     assert.equal(answer((await send('late')).result).code, 'approval_expired')
     await closed(late, 'pending')
 

@@ -112,8 +112,7 @@ export async function checkQueuePages() {
   assert.equal((await post(path + '/approve', { ...choice, summary_sha256: 'wrong' })).status, 409)
   await r.setNow(exp * 1000)
   assert.equal((await r.mcp('tools/list', {}, { token: shortToken })).status, 401)
-  const expired = await held(newerId)
-  assert.equal((await post(expired.path + '/approve', expired.choice)).body.code, 'approval_expired')
+  assert.equal((await (await held(newerId)).decide()).state, 'executed', 'the request outlives the bearer that asked')
   assert.equal((await decide()).state, 'executed')
   assert.equal((await decide()).approvals.length, 1)
   assert.equal(await r.db.prepare("SELECT id FROM test_records WHERE id='older'").first(), null)
@@ -127,12 +126,12 @@ export async function checkQueuePages() {
   await r.db.prepare('DELETE FROM test_grants WHERE agent=?').bind(r.c.agentId).run()
   const deny = { decision: 'deny', rule: 'native-denial', revision: '2' }
   await r.db.prepare('INSERT INTO test_company_policy VALUES(?,?)').bind('synthetic.records.erase', JSON.stringify(deny)).run()
-  assert.equal((await policyChange.decide()).code, 'approval_evidence_changed')
+  assert.equal((await policyChange.decide()).code, 'company_policy_denied')
   await r.db.prepare("DELETE FROM test_company_policy WHERE tool='synthetic.records.erase'").run()
   assert.equal((await r.person('/agents/api/agents/' + r.c.agentId + '/revoke', {})).status, 200)
   assert.equal((await removed.decide()).code, 'sponsor_unavailable')
   const remaining = await r.db.prepare('SELECT id FROM test_records ORDER BY id').all<{ id: string }>()
-  assert.deepEqual(remaining.results.map(row => row.id), ['grant', 'newer', 'policy', 'revoked'])
+  assert.deepEqual(remaining.results.map(row => row.id), ['grant', 'policy', 'revoked'])
 
   // Stop must cut off the same cursors even if the membership mapping survives.
   await r.setBusinessStopped('true')

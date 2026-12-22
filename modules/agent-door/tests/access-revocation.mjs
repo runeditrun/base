@@ -21,7 +21,7 @@ export async function proveAccessRevocation(r) {
     await signJws(foreign.privateKey, c.signer.kid, typ, claims), first, 'invalid',
     ...await Promise.all([{ aud: c.signer.issuer }, { iss: c.origin }, { business: 'other-business' },
       { installation_id: 'other-installation' }, { iat: iat + 60 }, { exp: iat }, { exp: iat + 301 },
-      { token_exp: iat }, { token_exp: 'tomorrow' }, { token_id: [] }].map(fields => r.sign(typ, { ...claims, ...fields }))),
+      { token_exp: iat - 31 * 86400 }, { token_exp: 'tomorrow' }, { token_id: [] }].map(fields => r.sign(typ, { ...claims, ...fields }))),
   ]) assert.equal((await post(command)).ok, false)
   assert.equal((await read(first)).result.isError, false)
   const command = await r.sign(typ, claims)
