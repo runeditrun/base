@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.271
+
+- `rer deploy` can finish a deploy whose upload answer was lost. When Cloudflare answers the main Worker upload with a server error, a timeout or a lost connection, rer reads the live Worker for up to 30 seconds. If that upload is live, the same run finishes the deploy and completes the record. rer never sends an upload twice in one run, and a definite refusal still fails at once.
+- If rer cannot settle the upload, it prints the exact command to run again from the same commit, and what each outcome means. If the upload is live, the rerun uploads nothing and finishes. If the earlier version is still live, it uploads the build. If another version is live, or rer cannot tell, it changes nothing and says why. Finish that commit before you deploy a newer one. Keep the deployment record, and do not remove the environment or roll back while the outcome is unknown.
+- Some cases still need a person. When a first install may send mail only to named recipients and its upload answer is lost, rer cannot prove which version is its own. It stops without claiming an owner; use another `--environment` name, or check and delete that Worker yourself. rer also stops and explains when another version is live, a Cloudflare Email grant is unconfirmed, the record cannot be read, or the app deploys through its own hook. A lost upload of a companion public Worker is finished by the rerun, not in the same run.
+- `--put-back` may refuse a version that was finished by reading it back when the app has opaque secrets, because that read does not prove which secrets the version inherited.
+- To undo this release, use rer 0.2.270. The deployment record has no new fields, so 0.2.270 reads records written by this version.
+- The Agent Door source in this package has three changes. They reach an app only when it refreshes its Agent Door copy from Base `rer-v0.2.271`; updating rer alone does not change a Worker. See `modules/agent-door/ADOPTING.md`.
+  - A refused call names up to six arguments to correct and says what fits each one. A new write with an undeclared argument is refused before any effect or approval request, and the corrected call keeps its idempotency key. A read still answers, with a notice that names what was left out. Tests that send invented fields on a new write must now expect `undeclared_arguments`.
+  - A read tool can opt in to collecting a fixed approved report against its own approved execution, so later pages do not count the original usage again. Before moving an app back to an older door, withdraw outstanding fixed approvals.
+  - When the outcome of an approved action is unknown, the owner's page says not to repeat it and to check the app's records and audit log.
+
 ## 0.2.270
 
 - Agent door verification now checks the unbound challenge, delivers the first signed head with no policy and then reads owner audit. Seeds that require paired membership can verify the initial refusals and sponsor. The relay check excludes earlier audit history while counting calls made during adoption.
