@@ -73,6 +73,7 @@ test('rer deploy makes the Turnstile widget a seed declares for its form, throug
  assert.equal(refused.code, 0, refused.text);
  assert.match(refused.text, /Not done: the form bot check\. The Business refused turnstile\.widget: Turnstile needs the owner to reconnect Cloudflare \(https:\/\/business\.example\.test\/api\/auth\/cloudflare\/start\)/);
  assert.ok(!keys.some(name => name in held()));
+ assert.match(refused.text, /Optional secrets not set: TURNSTILE_SITE_KEY, TURNSTILE_SECRET/);
  // Once it answers, the Worker holds the secret the Business wrote and the site key it answered, and rer owns that version.
  refuse.now = false;
  const business = await deploy();
@@ -81,6 +82,7 @@ test('rer deploy makes the Turnstile widget a seed declares for its form, throug
  assert.equal(held().TURNSTILE_SITE_KEY, '0x4AAAAAAAbusiness');
  assert.ok(held().TURNSTILE_SECRET.startsWith('platform-written-'));
  assert.match(business.text, /your Business made a Cloudflare Turnstile widget/);
+ assert.doesNotMatch(business.text, /Optional secrets not set/);
  const kept = await deploy();
  assert.equal(kept.code, 0, kept.text);
  assert.equal(door.calls.filter(call => call.name === 'turnstile.widget').length, 2);

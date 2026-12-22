@@ -38,6 +38,7 @@ import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy
 import { deployCrons } from './scheduled.mjs';
 import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
+import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
 import { collisionNote } from './deploy-collision.mjs';
 
@@ -274,7 +275,10 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     const paths = await deployEntryPaths({ root, declaration, adapter, setupManifest });
     await checkHostedEntry({ origin: deployed.origin, paths, options, signal, redact: redaction.redact });
    }
-   if (deployed.optionalUnset) store.report(`Optional secrets not set: ${deployed.optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: deployed.optionalUnset });
+   // The upload listed these; a sender or widget made after it may have set some.
+   const setSince = [...(sender?.replace ?? []), ...(turnstile?.status === 'created' ? Object.values(turnstileNeed(declaration)) : [])];
+   const optionalUnset = (deployed.optionalUnset ?? []).filter(name => !setSince.includes(name));
+   if (optionalUnset.length) store.report(`Optional secrets not set: ${optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: optionalUnset });
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    if (deployed.publicWorker) store.report(`Its public Worker ${deployed.publicWorker.worker} serves at ${deployed.publicWorker.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
