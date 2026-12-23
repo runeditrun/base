@@ -1241,6 +1241,24 @@ older archive; a post-redaction archive remains restorable with anonymous rows.
 This stricter checkpoint is necessary when preserved identities still appear in
 new archives. It does not change offline transfer's need for a trusted later journal.
 
+A complete later archive does more than its journal. `rer import --input OLDER
+--journal LATER` restores the older archive without the people erased since
+(`erased-rows.mjs`; a direct caller passes `laterJournal.records`):
+
+- rows the journal names are left out, with their files and the rows that
+  reference them;
+- a row the erasure kept without its values (an agent call, an audit entry, a
+  redacted root, import history) comes from the later archive in that form;
+- any other row holding a value that only the erased rows held comes from the
+  later archive too, or is left out when that archive no longer has it;
+- the erasure receipts and retirements of the later archive come along, and its
+  journal is recorded, so a still older archive cannot bring the person back.
+
+The receipt's `leftOut` and the summary give the records left out by table.
+Without a later archive the summary names the backup's date: whoever was erased
+after it is back. An archive with extra payloads is still refused
+(`erased_payload`), since a payload's content is opaque here.
+
 Archives, separately supplied later journals and destination journals all fence
 restore. Commit adopts source identity so subsequent erasures keep matching.
 
@@ -1275,6 +1293,7 @@ modules/portability/lines.mjs
 modules/portability/hash.mjs
 modules/portability/format.mjs
 modules/portability/references.mjs
+modules/portability/erased-rows.mjs
 modules/portability/catalogue.mjs
 modules/portability/edition-schema.mjs
 modules/portability/edition-schema-error.mjs

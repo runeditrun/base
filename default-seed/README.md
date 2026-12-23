@@ -308,10 +308,12 @@ when rolling application code back or pruning expired credentials.
 Erasure deletes the person, notes, files and their bytes, plus any historical
 development mail stored for the person. Audit rows stay, relabelled
 `erased:<random>`. Each deleted row is written to portability's erasure
-journal, so `rer import` refuses an older archive that still
-holds any of them. On a fresh destination, pass the latest archive as
-`--journal FILE`. An old archive restored into a brand-new store without that
-journal cannot be recognised.
+journal, so `rer import` never brings one back into a store that knows the
+erasure. To restore an archive made before an erasure, pass the latest archive as
+`--journal FILE`: the restore leaves out the people erased since and says how many
+records that is. An old archive restored into a brand-new store without that
+journal cannot be recognised: whoever was erased after it is back, and the
+restore says so with the archive's date.
 
 For each relayed agent decision, the Business holds only the 17-key public
 projection, including raw resource URIs for records the decision touched.
@@ -333,9 +335,9 @@ back before reviewing a clean source; a completed lineage whose head was
 withdrawn still refuses new plans (see [IMPORTING.md](IMPORTING.md)). A source upload named exactly their email is retired whole (its rows stay, its
 undo and resume end). Matching is exact; a name is never used. Each erasure
 appends one journal row, which nothing can rewrite. That batch also writes
-portability's redaction checkpoint, so with `--journal` any archive made before
-the erasure is refused whole, including one from while the person was still
-pending in an import. Their ids also leave other people's imported reactions;
+portability's redaction checkpoint, so with `--journal` an archive made before
+the erasure takes its import history, agent calls and audit entries from the later
+one, without the erased values. Their ids also leave other people's imported reactions;
 when those span more imports than one request rewrites, the erasure answers 202
 and queues the next bounded step until it completes. The request and where its
 redaction stands (job ids and revisions, never a value) are kept in

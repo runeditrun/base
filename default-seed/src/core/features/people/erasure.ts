@@ -37,8 +37,8 @@ export async function peopleErasure(db: D1Database, files: R2Bucket, secret?: st
 
 /** Portability's redaction checkpoint, as import-kit statements. The batch that
  * rewrites or retires import custody carries it, so `rer import --journal LATER`
- * refuses every archive older than the erasure whole, even one with no native row
- * of the person. `transfers` also drops in-flight export copies, for a batch that
+ * restores an archive older than the erasure without the person, even one with no
+ * native row of theirs. `transfers` also drops in-flight export copies, for a batch that
  * does not already carry the erasure's native statements. */
 export async function custodyCheckpoint(db: D1Database, files: R2Bucket, transfers: boolean) {
   const portability = await createPortability({ db, buckets: { FILES: files }, policy: portabilityPolicy })

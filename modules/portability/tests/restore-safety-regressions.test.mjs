@@ -8,6 +8,43 @@ import { verifyFirstRunStarter } from './first-run-starter.mjs';
 import { verifyErasureWithinHostedLimit } from '../../erasure/tests/hosted-limit.mjs';
 import { withFirstRun } from '../../first-run/index.mjs';
 
+// A company's only older backup still loads after somebody was erased, without that person.
+async function verifyBackupFromBeforeAnErasure(t) {
+  const ddl=['CREATE TABLE people(id TEXT PRIMARY KEY,name TEXT,status TEXT)',
+    'CREATE TABLE notes(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),body TEXT)',
+    'CREATE TABLE files(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),storage_key TEXT NOT NULL)',
+    'CREATE TABLE audit(id TEXT PRIMARY KEY,subject TEXT,details TEXT)','CREATE TABLE mail(id TEXT PRIMARY KEY,message TEXT)'];
+  const policy={product:'fixture',buckets:{FILES:{prefix:'people/',objectReferences:{table:'files',keyColumn:'storage_key'}}}};
+  const source=await database(t,ddl,policy),{db,bucket,service}=source,erased=['Wren Halloway','person-wren-0001'];
+  await db.batch(["INSERT INTO people VALUES('person-asa-0001','Asa Alder','lead'),('person-wren-0001','Wren Halloway','lead')",
+    "INSERT INTO notes VALUES('note-1','person-asa-0001','Called'),('note-2','person-wren-0001','Called')",
+    "INSERT INTO files VALUES('file-1','person-asa-0001','people/asa'),('file-2','person-wren-0001','people/wren')",
+    "INSERT INTO audit VALUES('audit-1','person-asa-0001','{\"status\":\"lead\"}'),('audit-2','person-wren-0001','{\"name\":\"Wren Halloway\"}')",
+    `INSERT INTO mail VALUES('mail-1','{"text":"Hello Asa Alder"}'),('mail-2','{"text":"Dear Wren Halloway, thank you"}')`].map(sql=>db.prepare(sql)));
+  for(const name of ['asa','wren'])await bucket.put('people/'+name,name);
+  const older=await bundle(service);
+  await db.batch([db.prepare("DELETE FROM notes WHERE id='note-2'"),db.prepare("DELETE FROM files WHERE id='file-2'"),db.prepare("DELETE FROM people WHERE id='person-wren-0001'"),db.prepare("DELETE FROM mail WHERE id='mail-2'"),
+    db.prepare("UPDATE audit SET subject='erased:0123456789abcdef',details='{}' WHERE id='audit-2'"),
+    ...await service.erasureStatements('notes',{id:'note-2'}),...await service.erasureStatements('files',{id:'file-2'}),...await service.erasureStatements('people',{id:'person-wren-0001'}),
+    ...await service.redactionStatements(),...await service.invalidateTransfersStatements()]);
+  await bucket.delete('people/wren');
+  const later=await bundle(service),{sourceIdentity,epoch,journal}=later.manifest;
+  const laterJournal={sourceIdentity,epoch,journal,records:async function*(){yield* later.records;}};
+  const target=await database(t,ddl,policy),done=await target.service.imports.finalize(await stage(target.service,older),{archiveHash:older.closing.archiveHash,laterJournal});
+  assert.deepEqual(done.leftOut,{tables:[{name:'files',records:1},{name:'mail',records:1},{name:'notes',records:1},{name:'people',records:1}],files:1,anonymous:1});
+  const read=async table=>(await target.db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results;
+  assert.deepEqual([(await read('people')).map(p=>p.name),(await read('notes')).map(n=>n.id),(await read('mail')).map(m=>m.id)],[['Asa Alder'],['note-1'],['mail-1']]);
+  assert.deepEqual((await read('audit')).map(a=>a.subject),['person-asa-0001','erased:0123456789abcdef']);
+  assert.deepEqual((await target.bucket.list()).objects.map(o=>o.key),['people/asa']);
+  // Neither the restored store nor what the import kept of the archive names the person.
+  const names=(await target.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB '_cf*'").all()).results.map(r=>r.name);
+  for(const name of names){const text=JSON.stringify((await target.db.prepare(`SELECT * FROM "${name}"`).all()).results);for(const value of erased)assert.equal(text.includes(value),false,name);}
+  assert.equal((await target.db.prepare('SELECT COUNT(*) AS n FROM rer_portability_segments').first()).n,0);
+  // The restored store knows the erasure, so the older archive alone stays refused.
+  await target.db.batch(['notes','files','mail','audit','people'].map(name=>target.db.prepare(`DELETE FROM ${name}`)));await target.bucket.delete('people/asa');
+  await assert.rejects(stage(target.service,older),/erasure_epoch/);
+}
+
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
     `CREATE TABLE oa_sessions(id TEXT PRIMARY KEY,tenant TEXT REFERENCES tenants(id) ON DELETE ${action})`];
@@ -64,6 +101,7 @@ test('restore replaces installer rows while protecting owner changes, and a larg
   await assert.rejects(requireEmptyTables({db:edited.db,policy}),/target_not_empty:tenants/);
   assert.equal((await lateEdit.imports.status(refused)).phase,'staging');
   assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
+  await verifyBackupFromBeforeAnErasure(t);
   await verifyFirstRunStarter(t);
   await verifyMailRestore(t);
   await verifyErasureWithinHostedLimit();

@@ -122,6 +122,8 @@ async function nativeWorker(store,direction,input,signal) {
    : receipt.reason === 'schema_mismatch:owner_migration_history' ? 'Restore refused (schema_mismatch:owner_migration_history): the recorded migration order or file contents differ from this checkout.'
    : receipt.reason?.startsWith('migration_ledger:') ? ledgerRefusal(receipt)
    : receipt.migration ? `Restore refused (schema_mismatch:migration_data): migration ${receipt.migration} changed data after this archive was made, so its rows would skip that change. Restore an archive made after it.`
+   : ['erasure_epoch','erased_row'].includes(receipt.reason) ? `Restore refused (${receipt.reason}): people were erased from this installation after the archive was made. Add --journal and a backup made after the last erasure: the restore then leaves those people out and says how many records that is.`
+   : receipt.reason === 'later_journal' ? 'Restore refused (later_journal): the archive given with --journal is not a later backup of the same installation as --input.'
    : receipt.occupied ? occupiedRefusal(input,receipt.reason)
    : receipt.storageTransport ? `The connection to the local Wrangler storage runtime failed (${receipt.storageTransport}) while ${receipt.step}. Keep the archive and retry the import once local Wrangler can start and respond.`
    : direction === 'import' && receipt.native?.class === 'TypeError' ? `Local restore stopped while ${receipt.step} (TypeError). Keep the archive. Report this stage and the rer version if the same command fails again.`
