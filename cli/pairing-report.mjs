@@ -22,12 +22,11 @@ export function pairingRefusal(error, { again, agreed = [], reason }) {
  if (error.otherPairings) {
   const who = named(error.otherPairings), command = pairCommand(again, ids(error.otherPairings));
   return refuse(`${error.trusted ? `This tool trusts the pairing lines you gave, but it is still bound to ${who}. The change to the new Business is half finished${neither(error.otherPairings, ', and until it is finished the tool accepts neither')}.` : `This tool is paired with ${who}, and the pairing lines you gave are for another Business.`} This run changed nothing.
-If you agree, ${who} and its agents lose all access to this tool. This ends: ${ending(error.contents)}.
+If ${error.granted ? 'the owner agrees' : 'you agree'}, ${who} and its agents lose all access to this tool. This ends: ${ending(error.contents)}.
 This stays: ${staying(error.contents)}.
-To agree, run: ${command}`);
+${error.granted ? `This run works with access a Business gave, and only the tool's owner can agree. To agree, the owner runs this command with their own Cloudflare access, outside rer business run --grant: ${command}` : `To agree, run: ${command}`}`);
  }
  if (error.message === 'pairing-owner-mismatch') return refuse('This tool is paired with another Business, and the pairing lines you gave name an owner who is not the owner of this tool. Nothing was changed. Make the pairing in the Business that belongs to this tool\'s owner, with the email address they sign in to the tool with, then run the same command again.');
- if (error.message === 'pairing-move-needs-owner') return refuse(`This tool is paired with another Business, and this command runs on access a Business gave. Only the tool's owner can end a pairing. Nothing was changed. The owner runs ${pairCommand(again)} with their own Cloudflare token, outside a Business grant: it says first what ends.`);
  if (error.pairingUnfinished) return refuse(`Half finished: this tool now trusts only the new pairing, so ${named(error.pairingUnfinished)} is refused, but rer could not confirm that what it left in the tool has ended (${reason}).${neither(error.pairingUnfinished, ' Until it has, the tool accepts neither Business.')} Finish it with: ${pairCommand(again, agreed)}`);
 }
 

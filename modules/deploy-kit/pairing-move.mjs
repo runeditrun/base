@@ -153,12 +153,12 @@ export function pairingMove({given, originVar, targetOrigin, agreed = [], grante
       if (earlier) state.earlierSubject = earlier;
       if (!others.length) return [];
       await assertOwnerPairing(api, state, live, given, stored);
-      // Access a Business handed out proves that Business, never the tool's owner.
-      if (granted) throw new Error('pairing-move-needs-owner');
       contents = stored ? await bindingContents(api, stored) : undefined;
-      if (others.some(({installationId}) => !agreed.includes(installationId))) {
+      // Access a Business handed out proves that Business, never the tool's owner: it is told the same, read with that
+      // access, and whatever it names as agreed ends nothing.
+      if (granted || others.some(({installationId}) => !agreed.includes(installationId))) {
         const name = others.some(({installationId}) => installationId !== given[installationName]) ? installationName : issuerName;
-        throw Object.assign(pairingMismatch(state, name), {otherPairings:others, contents, trusted});
+        throw Object.assign(pairingMismatch(state, name), {otherPairings:others, contents, trusted, granted});
       }
       return others.map(({installationId}) => installationId);
     },

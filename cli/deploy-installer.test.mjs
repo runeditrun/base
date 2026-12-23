@@ -130,9 +130,23 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   const held = async () => [f.provider.state.version.id, await row('SELECT * FROM bs_settings'), await row('SELECT envelope FROM agent_door_state')];
   const paired = await held(), agree = ['--pair','--end-business',f.installationId];
   pairing('second-installation');
-  assert.equal(await f.run(...agree),4,'access a Business gave cannot end a pairing');
+  const refused = async (...flags) => {
+    const lines = [], write = t.mock.method(process.stdout,'write',text => { lines.push(String(text)); return true; });
+    try { assert.equal(await f.run(...flags),4); } finally { write.mock.restore(); }
+    const {message} = lines.join('').trim().split('\n').map(line => JSON.parse(line)).find(({event}) => event === 'error');
+    const [says, ends, stays, next] = message.split('\n');
+    assert.match(next,/: .* deploy --environment production .*--pair --end-business fixture-installation$/);
+    return {found:[says,ends.replace(/^If (you agree|the owner agrees), /,''),stays], next};
+  };
+  // An agent on access a Business gave learns what the owner would, and whatever it names as agreed ends nothing.
+  const asked = await refused('--pair');
+  assert.deepEqual(await refused(...agree),asked,'access a Business gave cannot end a pairing');
+  assert.match(asked.next,/the owner runs this command with their own Cloudflare access/);
+  assert.match(asked.found[0],/biz_fixture \(installation fixture-installation\).*This run changed nothing/);
+  assert.match(asked.found[1],/1 lasting yes, /);
+  assert.deepEqual(await held(),paired);
   delete process.env.RER_BUSINESS_GRANT;
-  assert.equal(await f.run('--pair'),4,'the owner is asked first');
+  assert.deepEqual((await refused('--pair')).found,asked.found,'the owner is asked first');
   pairing('second-installation','somebody@else.example');
   assert.equal(await f.run(...agree),4,'another person’s Business');
   assert.deepEqual(await held(),paired);
