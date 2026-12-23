@@ -26,6 +26,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
     if ('cost' in tool) throw new TypeError(`Provider cost is not enforced: ${tool.name}`)
     if (!tool.readOnly && typeof tool.summary !== 'function') throw new TypeError(`Missing approval summary: ${tool.name}`)
     if (tool.target !== undefined && typeof tool.target !== 'function') throw new TypeError(`Invalid target resolver: ${tool.name}`)
+    if (tool.reads !== undefined && typeof tool.reads !== 'function') throw new TypeError(`Invalid reads resolver: ${tool.name}`)
     if (tool.fixedRead !== undefined && (!tool.readOnly || !tool.target || typeof tool.fixedRead !== 'function')) throw new TypeError(`Invalid fixed read: ${tool.name}`)
     if (tool.continuationItem !== undefined && (tool.readOnly || typeof tool.continuationItem !== 'function')) throw new TypeError(`Invalid continuation item resolver: ${tool.name}`)
     if (tool.authority === 'none' && !recordOnlyAuthority(tool)) throw new TypeError(`Invalid no-subject authority: ${tool.name}`)

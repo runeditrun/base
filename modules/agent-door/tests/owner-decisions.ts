@@ -48,6 +48,21 @@ export async function checkOwnerDecisions() {
   const later = await ask(4, 'Third reply')
   assert.deepEqual(await sent(), [chat(1)])
 
+  // The desk has one revision for all its chats. Other replies move it on, and a yes still counts until this chat changes.
+  const seen = (await sent()).length
+  const reply = async (n: number, key = 'desk-' + n) => (await r.tool('replies.send', { chat: chat(n), customer: 'Ada Example', body: 'Reply', idempotency_key: key, expected_revision: seen })).result
+  const write = (n: number, value: string) => r.db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,?,1) ON CONFLICT(id) DO UPDATE SET value=excluded.value,version=version+1").bind(chat(n), value).run()
+  const [steady, answered] = [(await reply(5))._meta['com.runeditrun/approval'].id, (await reply(6))._meta['com.runeditrun/approval'].id]
+  await r.db.prepare("INSERT INTO test_sent(id) VALUES('elsewhere')").run()
+  assert.equal((await decide(steady, 'approve')).body.approval.state, 'executed')
+  assert.equal((await sent()).filter(id => id === chat(5)).length, 1)
+  await write(6, 'The customer wrote again')
+  const ended = (await decide(answered, 'approve')).body.approval
+  assert.ok(ended.state === 'refused' && ended.code === 'revision_conflict' && ended.changed[0] === 'the chat')
+  assert.ok((await page('/agents/approvals/' + answered)).includes('Refused. Changed after this was asked: the chat'))
+  assert.match(JSON.parse((await reply(6)).content[0].text).message, /the chat\. Nothing ran/)
+  assert.ok(!(await sent()).includes(chat(6)))
+
   // An older client learns that it waits. A second request about the same chat marks the first.
   const legacy = (await send(4, 'Third reply', 'reply-4', { version: '2025-11-25' })), waiting = JSON.parse(legacy.content[0].text)
   assert.ok(legacy.isError && waiting.code === 'approval_required' && waiting.status === 'pending' && waiting.approval.id === later)

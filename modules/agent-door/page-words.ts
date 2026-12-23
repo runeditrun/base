@@ -17,7 +17,7 @@ const reasons: Record<string, string> = {
   approval_unbound: 'the original Business authorization is missing', approval_authority_lost: 'the original Business authorization ended',
   approval_rejected: 'it was declined', approval_expired: 'the request expired', approval_evidence_changed: 'the facts or policy changed first',
   consent_revoked: 'its access was withdrawn', sponsor_unavailable: 'the person it works for is unavailable', self_escalation: 'it would widen its own access',
-  narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record changed first', rate_limited: 'too many requests',
+  narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record, or another one that shares its revision, changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
   execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
   standing_approval_withdrawn: 'the lasting yes was taken back first',
@@ -151,14 +151,14 @@ const failed = 'Tool call failed. Check the record before retrying.'
 const neverStarted = 'The app failed before this started. Nothing ran.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did }: { started?: boolean; did?: string | null } = {}): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed }: { started?: boolean; did?: string | null; changed?: string[] } = {}): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
   if (state === 'uncertain') return uncertain
   if (state === 'executed') return did ? approvedDid(did) : approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
-  if (state === 'refused') return !started ? neverStarted : code === 'execution_failed' || code === 'output_invalid' ? failed : code ? `Refused: ${reason(code)}` : 'Refused'
+  if (state === 'refused') return !started ? neverStarted : code === 'execution_failed' || code === 'output_invalid' ? failed : changed ? `Refused. Changed after this was asked: ${changed.join(', ')}` : code ? `Refused: ${reason(code)}` : 'Refused'
   return words(state)
 }
 

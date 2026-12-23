@@ -41,6 +41,9 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
         : { target: { id: String(chat), name: String(customer) }, items: [label, 'Channel: website', String(body)] }
     },
     classify: () => [{ class: 'external', facts: { measure: 1, counterparty: 'known' } }],
+    // The desk has one revision for all its chats, so a reply names the chat it rests on.
+    ...(name === 'replies.send' ? { revision: async () => (await db.prepare('SELECT count(*) AS n FROM test_sent').first<{ n: number }>())!.n,
+      reads: async ({ chat }) => ({ 'the chat': await db.prepare('SELECT value,version FROM test_records WHERE id=?').bind(chat).first() }) } satisfies Partial<ToolDefinition> : {}),
     async run({ chat, customer }, ctx) {
       await db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat).run()
       return { result: { id: chat }, resources: [{ uri: `synthetic://reply/${chat}`, name: `Reply to ${customer}` }, { uri: `${ctx.origin}/replies/${chat}`, name: `Reply to ${customer}` }] }

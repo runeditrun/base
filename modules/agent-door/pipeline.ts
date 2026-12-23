@@ -14,6 +14,7 @@ import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_ARGUMENT_BYTES } from './held-payload.ts'
+import { requestReads } from './request-reads.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
 import { acquireDecision, releaseDecision, startExecution, startPending } from './counting.ts'
@@ -332,11 +333,17 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const carried = argumentBytes(args)
       if (carried > HELD_ARGUMENT_BYTES) return refuse('held_call_too_large', { max_bytes: HELD_ARGUMENT_BYTES, sent_bytes: carried })
       if (tool.fixedRead) evidence.fixedRead = await fixedRead(tool, args, ctx, target)
+      const reads = await requestReads(tool, args, ctx)
+      if (reads && tool.revision && expected !== undefined) {
+        // The records were read under the revision the agent expected, or it is not what the agent saw.
+        const current = await tool.revision(args, ctx)
+        if (expected !== current) return refuse('revision_conflict', { current_revision: current })
+      }
       await startPending(rt, row, principal, state, evidence, claim)
       owned = key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
         classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(rt.now() + durationSeconds(decision.wait)! * 1000).toISOString(), door, evidence,
-        ...(kind ? { standing: kind } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)
+        ...(kind ? { standing: kind } : {}), ...(reads ? { reads } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)
       if (result.outcome !== 'pending') return { result }
       effected = true
       await saveCall(rt, principal, claimKey, result)

@@ -7,6 +7,7 @@ import { classify, context, livePrincipal, sameFacts, selfEscalation, summary } 
 import { matchesRef } from './people.ts'
 import { document_sha256 } from './policy/document.ts'
 import { policyState } from './policy-store.ts'
+import { sinceAsked } from './request-reads.ts'
 import { savedTool } from './resource-tool.ts'
 import { callKind, heldDigest, kindOf, ownerId, weigh } from './standing.ts'
 import { nativeTarget } from './target.ts'
@@ -27,7 +28,7 @@ async function waiting(rt: Runtime, saved: SavedApproval, state: PolicyState, ow
   try {
     const authority = typeof tool.authority === 'function' ? await tool.authority(args, ctx) : null
     if (tool.widens === false && authority?.widens || selfEscalation(authority, principal) || saved.evidence.fixedRead && state.revision !== saved.revision ||
-      tool.revision && saved.expected_revision !== undefined && await tool.revision(args, ctx) !== saved.expected_revision) return 'ended'
+      (await sinceAsked(tool, saved, args, ctx)).lapsed) return 'ended'
     target = await nativeTarget(tool, args, ctx); classes = await classify(tool, args, ctx)
     const surface = first && await callKind(tool, args, ctx, classes), member = await ownerId(rt, owner)
     const kind = first && surface === first.surface && member ? await kindOf(tool, args, classes, surface, member) : undefined

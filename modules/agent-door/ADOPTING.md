@@ -170,6 +170,44 @@ that was already waiting when its tool's summary changed answers
 requests first. To undo, restore the previous files. A decline reason stays in
 the saved request and older doors ignore it.
 
+## Let a request wait while other work goes on
+
+A person can answer an hour later. A request that carried `expected_revision` is
+compared with `revision` again before it runs. Where the app keeps one revision
+for its whole book, any other change ends every waiting request. Name the
+records the call rests on, and only those can end it:
+
+```ts
+revision: async (_args, ctx) => (await book(ctx.db)).revision,
+reads: async (args, ctx) => ({
+  [`invoice ${args.invoice}`]: await invoice(ctx.db, args.invoice),
+  'the payee': await payeeOf(ctx.db, args.invoice),
+}),
+```
+
+- The key is a name a person understands. The approval page, the agent and the
+  saved refusal show it, so leave personal details out. The value is the record,
+  or its own revision, as plain data. Give `null` where there is no record.
+- Name everything `run` relies on, above all what `summary` does not show. The
+  door cannot know about a record you leave out: a change to it does not end
+  the request.
+- The door saves only a digest of each record, and only while the request can
+  still run. A record that changed ends the request with `revision_conflict`, and
+  `changed` names it. The words, amount, facts and policy are still compared too.
+- `expected_revision` keeps its meaning on the call itself: an agent that sends
+  an old one is refused at once, and nobody is asked.
+- A tool whose `revision(args, ctx)` already answers for the record of these
+  arguments needs no `reads`. Without `reads` every tool keeps the rule it had.
+- The door looks just before the call starts. Bind the write itself to what
+  `run` reads, as before. Do not bind it to the revision the agent sent. In
+  [stages](#queue-claim-and-settle-in-one-saved-execution) `version` is the
+  revision in force when the yes was carried out.
+
+To take this into an existing copy, refresh the whole `agent-door` module and add
+`reads` to the tools that share a revision. There is no migration. Requests that
+already wait keep the old rule. To undo, remove `reads` or restore the previous
+files: waiting requests then follow the whole revision again.
+
 ## Say when a refusal ends by itself
 
 A person can say yes at a time when the tool may not act: outside the
@@ -192,7 +230,7 @@ throw new ToolRefusal('outside_sending_hours', 'It is 18:00 where Ada is. Letter
 - Leave it out when the refusal is about the request itself: the person may not be
   written to, the record changed. That ends the request, in the tool's words.
 - Throw it only while nothing has been done. It counts from `authority`,
-  `target`, `revision`, `classify`, `summary` and `standing.kind`, and from `run`
+  `target`, `revision`, `reads`, `classify`, `summary` and `standing.kind`, and from `run`
   before its first write or outside request. After an `approvalBatch` has
   committed it has no effect.
 - `message` is shown to the person who decides and to the agent. Other details
@@ -1951,7 +1989,8 @@ record exists. Declare `revisionType: 'string'` for UUIDs or other string tokens
 `expected_revision` input schema uses that type. Tokens are compared strictly
 and saved unchanged with pending approvals. A stale initial token returns
 `revision_conflict`; a token changed before approved execution also returns
-`revision_conflict` without running the tool. Native services
+`revision_conflict` without running the tool, unless the tool
+[names the records it rests on](#let-a-request-wait-while-other-work-goes-on). Native services
 still own atomic revision checks at their effect boundary.
 
 ## Checking existing MCP inventories

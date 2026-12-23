@@ -62,7 +62,7 @@ export function authorityGuard(rt: Runtime, saved: SavedApproval, seq: number | 
 export interface ApprovalExecution {
   id: string; saved: SavedApproval; seq: number | null; revision: number | null; reread?: boolean; dispatched?: boolean; committed?: boolean
   readExecutionId?: string
-  runner?: { id: string; audit: string; marks: string; recheck(): Promise<void> }
+  runner?: { id: string; audit: string; marks: string; revision?: string | number | null; recheck(): Promise<void> }
 }
 
 function executionGuard(rt: Runtime, execution: ApprovalExecution): SqlGuard {

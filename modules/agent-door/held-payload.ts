@@ -37,13 +37,13 @@ export function keptSummary(summary: ApprovalDisplaySummary): ApprovalDisplaySum
 }
 
 /** The same record in memory, for a hash that must match the stored row. */
-export const withoutPayload = <T extends { args?: unknown; returned?: unknown; summary: ApprovalDisplaySummary }>({ args: _args, returned: _returned, ...saved }: T) =>
+export const withoutPayload = <T extends { args?: unknown; reads?: unknown; returned?: unknown; summary: ApprovalDisplaySummary }>({ args: _args, reads: _reads, returned: _returned, ...saved }: T) =>
   ({ ...saved, summary: keptSummary(saved.summary) })
 
 /** SQL for the `saved` column of a row that can no longer run. Bind value where the SQL is used. */
 export async function payloadDropped(db: D1Database, summary: ApprovalDisplaySummary) {
   const { sql, value } = await retire(db, keptSummary(summary))
-  return { sql: `json_set(json_remove(saved,'$.args','$.returned'),'$.summary',json(${sql}))`, value }
+  return { sql: `json_set(json_remove(saved,'$.args','$.reads','$.returned'),'$.summary',json(${sql}))`, value }
 }
 
 // A read made before this rule compares its whole saved record until its deadline.
@@ -81,7 +81,7 @@ export function heldCallErasure(db: D1Database, values: readonly string[], now =
       OR decision_id IN (SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE state<>'executing' AND ${carried})`)
       .bind(people, refusal, now + REPLAY_WINDOW_MS),
     db.prepare(`UPDATE agent_door_approvals SET state=CASE state WHEN 'pending' THEN 'refused' ELSE state END,version=version+1,
-      saved=json_set(json_remove(saved,'$.args','$.returned','$.digest','$.declined.reason','$.standing.fingerprint'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256',''),
+      saved=json_set(json_remove(saved,'$.args','$.reads','$.returned','$.digest','$.declined.reason','$.standing.fingerprint'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256',''),
       result=CASE WHEN json_extract(result,'$.execution_id') IS NULL THEN ?2 ELSE json_set(?2,'$.execution_id',json_extract(result,'$.execution_id')) END
       WHERE state<>'executing' AND ${carried}`).bind(people, refusal),
     db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','subject_erased') WHERE state='executing'

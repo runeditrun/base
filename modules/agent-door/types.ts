@@ -88,6 +88,10 @@ export interface ToolDefinition {
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
+  /** The records this call rests on, each under a plain name a person understands, such as "invoice 1042", and without personal
+   * details. The value is the record or its own revision, and null where there is none. A waiting request then stays good while
+   * other work goes on, and ends when one of these changes. Name everything `run` relies on, also what `summary` does not show. */
+  reads?(args: Record<string, unknown>, ctx: ToolContext): Promise<Record<string, unknown>>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
   target?(args: Record<string, unknown>, ctx: ToolContext): NativeTarget | null | Promise<NativeTarget | null>
   /** Resolve persisted native queue identity, bound to its originating admission. */

@@ -26,7 +26,7 @@ export interface SavedApproval {
   nativeCommitted?: number
   decision_id: string; revision: number | null; tool: string; /** Gone once the call can no longer run (held-payload.ts). */ args?: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
   classes: ClassAndFacts[]; principal: Principal; approvers: string[]; expires_at: string; door: ToolContext['door']; evidence: Evidence
-  result: CallResult; expected_revision?: string | number; summary: ApprovalDisplaySummary; summary_sha256: string
+  result: CallResult; expected_revision?: string | number; /** A digest of each record the request rests on, by the tool's name for it (request-reads.ts). Gone with `args`. */ reads?: Record<string, string>; summary: ApprovalDisplaySummary; summary_sha256: string
   declined?: Declined
   /** Set while it waits again after a yes that carried nothing out. */
   returned?: Returned
@@ -115,6 +115,7 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
+    ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),
     ...(saved.declined ? { declined: saved.declined } : {}), ...(row.state === 'executed' ? { links: resultLinks(rt, row.result) } : {}),
     ...(saved.standing ? { standing: { surface: saved.standing.surface, words: kindWords(rt, saved.standing.surface) } } : {}), ...(stands ? { standing_approval: stands } : {}),
