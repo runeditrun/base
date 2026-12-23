@@ -189,4 +189,4 @@ export function answerFor(code: string, fields: Record<string, unknown> = {}, se
 }
 
 /** A refusal Base raises from inside a tool run: the table's message, with the fields it names. */
-export const refused = (code: DoorCode, details: Record<string, unknown> = {}) => new ToolRefusal(code, answerFor(code, details)!.message, details)
+export const refused = (code: DoorCode, details: Record<string, unknown> = {}) => new ToolRefusal(code, answerFor(code, details)!.message, details, { untrusted: false })

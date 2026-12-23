@@ -101,11 +101,19 @@ reads pass through policy, review, approval and audit. They enforce current
 native visibility; unknown and invisible records share the unavailable result.
 The reference raw people read tools conservatively carry `sensitive` because
 they expose native detail fields; its workspace witness returns fingerprints.
-External content can carry untrusted result metadata:
+A tool whose answers can hold words from outside the company (a customer's note, a sender's name, a file) declares
+`untrusted: true`. Its answers, and the refusals it raises itself, then carry
 
 ```json
 {"_meta":{"com.runeditrun/untrusted":true}}
 ```
+
+and one sentence beside them, for clients that show an agent no metadata: in `_notice` of a structured result with room
+for it, else as a second text item, and in `notice` of a refusal. The door's instructions tell the agent what the mark
+means before any call. The events list is always marked. A resource read carries the mark on the record it returns. A
+refusal that quotes such words from a tool without the mark says so itself, and one that quotes none from a marked tool
+may say `false`: `new ToolRefusal(code, message, details, { untrusted: true })`. The door's own refusals are never marked.
+
 Embedded calls supply explicit principal scopes and use the same execution
 pipeline and audit attribution. Resource authorization, events and subscriptions
 retain the originating agent/client and scopes; `currentScopes` can intersect

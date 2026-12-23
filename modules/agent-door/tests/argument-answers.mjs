@@ -33,6 +33,12 @@ export async function proveArgumentAnswers() {
     assert.ok(!JSON.stringify(found).includes('private'))
     assert.deepEqual((await r.tool('pages.find', { q: 'x' })).result.structuredContent, { pages: [] })
 
+    // Words from outside the company are told apart, in the instructions and beside the answer that can hold them.
+    assert.match((await r.mcp('server/discover')).result.instructions, /com\.runeditrun\/untrusted/)
+    const events = (await r.tool('events.list', {})).result
+    assert.equal(events._meta['com.runeditrun/untrusted'], true)
+    assert.match(events.structuredContent._notice, /outside the company/)
+
     // A new write stops before any effect or approval request. The corrected call keeps its key.
     const extra = { results: 'private' }
     assert.equal(errorCode({ result: await save(extra) }), 'undeclared_arguments')

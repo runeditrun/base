@@ -35,6 +35,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
   if (name === 'resources/read') row.resource = String((input as { uri: string }).uri)
   let claimKey: string | null = null
   let confirmRead: (() => Promise<void>) | undefined
+  // The tool this call reached, for what the catch below says about its words.
+  let reached: ToolDefinition | undefined
   let notice: CallNotice | undefined, waits: CallResult | undefined
   let evidence: Evidence | undefined, owned = false, effected = false, locked = false, privateRefusal = false
   let result: CallResult = { outcome: 'refused', decision: null }, status: number | undefined, scope: string | undefined
@@ -49,6 +51,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (optional && !offers(rt.options.capabilities, optional)) return refuse('capability_not_declared', { capability: optional })
     const tool = resourceTool ?? rt.tools.find(tool => tool.name === name && (door !== 'mcp' || tool.exposure !== 'invoke'))
     if (!tool) { status = 400; return refuse('tool_not_found', { name }) }
+    reached = tool
     if (tool.authority === 'none') row.authority = 'none'
     const raw = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : null
     const properties = tool.inputSchema.properties ?? {}
@@ -352,7 +355,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (standing && result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: row.id, standing_approval: standing.id,
         approved_by: [standing.native_owner], prepared_by: preparedBy(principal), yes: 'standing' }
       // A tool that put the guard in its own write refuses there. Say why, so that the agent asks again.
-      else if (standing && result.code !== 'output_invalid' && !await activeStanding(rt, state, standing.surface)) result = { ...result, code: STANDING_WITHDRAWN, message: undefined, fields: undefined }
+      else if (standing && result.code !== 'output_invalid' && !await activeStanding(rt, state, standing.surface)) result = { ...result, code: STANDING_WITHDRAWN, message: undefined, fields: undefined, untrusted: undefined }
       if (result.outcome === 'done' && decision.result === 'review') result.review = await openReview(rt, name, principal, row.id, evidence, run.undo, door, savedSummary)
       if (result.code && result.code !== 'output_invalid') effected = false
       if (effected) await saveCall(rt, principal, claimKey, result)
@@ -361,8 +364,12 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     return { result }
   } catch (cause) {
-    // A repeat of a waiting request that the tool refuses for now: the request is still there.
-    if (cause instanceof ToolRefusal) return refuse(cause.code, waits && againFrom(cause.details) !== undefined ? { ...cause.details, status: 'pending', approval: waits.approval, ...(waits.business_request ? { business_request: waits.business_request } : {}) } : cause.details, cause.message)
+    if (cause instanceof ToolRefusal) {
+      // A repeat of a waiting request that the tool refuses for now: the request is still there.
+      const refusal = refuse(cause.code, waits && againFrom(cause.details) !== undefined ? { ...cause.details, status: 'pending', approval: waits.approval, ...(waits.business_request ? { business_request: waits.business_request } : {}) } : cause.details, cause.message)
+      if (cause.untrusted ?? reached?.untrusted) refusal.result.untrusted = true
+      return refusal
+    }
     row.outcome = 'failed'; status = 500
     const failed = refuse('execution_failed')
     if (owned && effected) await saveCall(rt, principal, claimKey, result)

@@ -99,7 +99,7 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
     const did = execution && oneSentence(value.did)
     return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}) }, effects, undo: value.undo, confirmRead }
   } catch (cause) {
-    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message }, effects: [] } }
+    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [] } }
     throw cause
   }
 }

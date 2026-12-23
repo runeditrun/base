@@ -40,7 +40,7 @@ async function roleTarget(args: Record<string, unknown>, ctx: ToolContext) {
   requirePeopleAccess(ctx.person)
   const target = await readOperator(ctx.db, args.id as string)
   if (!target) throw new ToolRefusal('operator_not_found', `No teammate has id ${args.id}.`)
-  if (target.id === ctx.person.id || target.role === 'owner') throw new ToolRefusal('delegated_owner_change', target.role === 'owner' ? `${target.displayName} is an owner; agents cannot change an owner's access.` : 'Agents cannot change the access of the person they act for.')
+  if (target.id === ctx.person.id || target.role === 'owner') throw new ToolRefusal('delegated_owner_change', target.role === 'owner' ? `${target.displayName} is an owner; agents cannot change an owner's access.` : 'Agents cannot change the access of the person they act for.', {}, { untrusted: target.role === 'owner' })
   return target
 }
 export function accessTools(bindings: Bindings): ToolDefinition[] {
@@ -85,7 +85,7 @@ export function accessTools(bindings: Bindings): ToolDefinition[] {
       },
       async run(args, ctx) {
         const current = await roleTarget(args, ctx)
-        if (current.role === args.role) throw new ToolRefusal('role_unchanged', `${current.displayName} is already ${current.role}. Nothing changed.`)
+        if (current.role === args.role) throw new ToolRefusal('role_unchanged', `${current.displayName} is already ${current.role}. Nothing changed.`, {}, { untrusted: true })
         const target = await native(bindings, ctx).setRole(args.id as string, args.role as 'admin' | 'member')
         ctx.emit('operator.role.changed', operatorUri(target.id), { id: target.id, role: target.role, version: target.version, approved_by: ctx.approvers })
         return { result: { id: target.id, role: target.role, status: target.status, version: target.version } }

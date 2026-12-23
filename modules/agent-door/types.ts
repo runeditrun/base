@@ -97,6 +97,7 @@ export interface ToolDefinition {
   effect?: { kind: 'record'; justification: string }
   proof?: 'native'; proofKind?: string
   widens?: false; narrowing?: { effect: 'revoke' | 'narrow'; target: string | string[] }
+  /** Its answers, refusals included, can hold words from outside the company: a customer's note, a sender's name, a file. */
   untrusted?: boolean
   /** The new ways this tool writes to a company's customers. Without it the tool behaves as it always did. */
   standing?: StandingKinds
