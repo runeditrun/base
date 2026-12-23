@@ -209,7 +209,7 @@ export async function inForce(rt: Runtime, row: StandingRow, state: PolicyState)
   return standingApplies(kindTool(rt, row.surface), row.surface, state.document, expected(rt, state, JSON.parse(row.classes)), { seed: rt.options.seed })
 }
 /** The policy's answer for these classes before their facts are known. */
-const expected = (rt: Runtime, state: PolicyState, classes: ClassId[], agent: Principal['agent'] = { id: '', name: '' }) =>
+export const expected = (rt: Runtime, state: PolicyState, classes: ClassId[], agent: Principal['agent'] = { id: '', name: '' }) =>
   decide({ document: state.document, revision: state.revision, call: { ...callOf(rt, agent), classes: classes.map(cls => ({ class: cls, facts: { measure: 1 } })) }, usageToday: usageToday({}) })
 
 export const offersStanding = (rt: Runtime) => rt.tools.some(tool => tool.standing)

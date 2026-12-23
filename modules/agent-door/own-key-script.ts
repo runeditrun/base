@@ -27,7 +27,7 @@ export const ownKeyScript = `
       put('key-claude-code', answer.connect.claude_code);
       put('key-codex', answer.connect.codex);
       const ends = new Date(answer.key.ends_at);
-      made.querySelector('[data-key-ends]').textContent = answer.key.name + ' can call until ' + new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'}).format(ends) + '.';
+      made.querySelector('[data-key-ends]').textContent = 'The key of ' + answer.key.name + ' ends on ' + new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'}).format(ends) + '.';
       status.textContent = '';
       document.querySelector('[data-own-key-make]').hidden = true;
       // The page was written before this key was made: its list comes back, with the key in it, on the reload below.
