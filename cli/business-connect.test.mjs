@@ -292,6 +292,12 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
   assert.ok(idle.polls() >= run, 'it polled while waiting');
  }
  await assert.rejects(stat(join(idleEnv.RER_BUSINESS_STATE_DIR, 'credentials')), { code: 'ENOENT' });
+ // Approved between two runs: the next one says so, and sends nobody to a link that is finished.
+ idle.approveNow();
+ const since = await rerBusiness(['connect', '--business', 'biz_1', '--origin', idle.origin, '--timeout', '5'], { cwd, env: idleEnv });
+ assert.equal(since.code, 0, since.stdout + since.stderr);
+ assert.match(since.stdout, /^Approved\. Device credential stored in /);
+ assert.doesNotMatch(since.stdout + since.stderr, /Code:|Approve at:|Open the link/);
 
  // The owner's Approve lands while a poll is in flight at the deadline: the poll goes out about 1 s in and is answered
  // about 3.5 s in, 1.5 s past a 2 s --timeout. Production 9f912c98 consumed that approval while rer dropped the answer.

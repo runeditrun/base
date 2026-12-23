@@ -782,7 +782,10 @@ credential storage before starting, then polls at the server's interval,
 including any increased interval after `slow_down`. Without `--timeout`, it
 waits until the pairing ends. `--timeout` accepts an integer from 0 to 900;
 when the wait ends first, exit 75 means still waiting. Run the same command
-again: it prints the same code and link and resumes the saved pairing.
+again: it resumes the saved pairing. It first asks the Business whether the
+owner approved meanwhile, and prints the same code and link only while the
+pairing still waits. Show the owner the lines of the latest run: after
+`Approved.` there is nothing left for them to do at the link.
 Ctrl-C and SIGTERM also keep it, exiting 130 and 143. Exit 0 means the credential
 was stored and the server has seen the connected computer; exit 1 means refusal,
 expiry, an already-used pairing or another failure, and exit 2 means bad usage.

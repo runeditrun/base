@@ -17,7 +17,7 @@ export function rerBusiness(args, { cwd, env, input, entry = rer }) {
 
 // The platform is the network edge: pairing, the device's own routes and the MCP door, as app.runeditrun.com answers them.
 // holdMs holds each poll's answer, as the owner's Approve landing mid-poll does; approve: false answers every poll
-// authorization_pending. Once a poll answers with the credential the pairing is consumed, whether or not anyone read
+// authorization_pending until approveNow(). Once a poll answers with the credential the pairing is consumed, whether or not anyone read
 // the answer, and every later poll is refused with pairing_used.
 // cloudflare answers POST /executors/cloudflare-token as the Business would: ({ headers, body }) => { status?, body }.
 // tokenSeconds is the lifetime the Business gives a scoped tool bearer.
@@ -79,5 +79,5 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
  const polls = () => seen.filter(request => request.url.endsWith('/poll')).length;
- return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, tools, replies, expireReply: () => { expireNextReply = true; } };
+ return { origin: `http://127.0.0.1:${server.address().port}`, credential, seen, polls, approved, tasks, tools, replies, expireReply: () => { expireNextReply = true; }, approveNow: () => { approve = true; } };
 }
