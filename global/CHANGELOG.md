@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.282
+
+- A backup made before somebody was erased still loads. The erased person stays out, and the import says how many records and files it left out. The rows of every table keep their order.
+- `rer export --target remote` and `rer import --target remote` move a hosted tool to an archive and into another empty installation, or down to your computer. They need a signed-in owner session. A hosted import does not take `--journal` yet: import both locally, export, and import that.
+- `rer setup` and `rer dev` stop when the local database of a tool is gone, unreadable, half migrated or short of a table, and say what is missing and how to get it back. Before, they built an empty tool over the loss. Setup also stops when the installation key is gone but the data was sealed with it. `rer reset` names the keys it removes before it asks, and `rer doctor` reports all of this. A first setup is never stopped by it.
+- A sign-in stays with its person. Replacing an owner key, starting a backup of a hosted tool and making a key for your own agent need a sign-in by mailed link, or for the last two an Open from your Business, within the last ten minutes. Where no mail reaches the owner nothing more is asked. A new sign-in address counts once its link is opened. A first owner key is mailed to the owner and recorded, and it proves nothing more than a sign-in.
+- Requests for a sign-in link by somebody else no longer keep the owner out, and the answer is the same for every address.
+- A waiting request now stands while other work goes on. A tool names the records a request rests on with `reads(args, ctx)`; only a change to those ends it, and you and the agent read which one. A tool without `reads` keeps its present rule. When a daily limit fills after an agent asked, the request waits and says from when it can run.
+- A request that ran out of time is closed and says so. When the agent asks again, only the new request waits.
+- One agent can leave at most 200 requests, or 36 MB of arguments, waiting for a person. The next one is told so before anything is saved.
+- Reads by an agent touch far fewer database rows: 128 instead of 2,400 in our measured store, and 23 instead of 823 for the list of tools.
+- A tool that moves to its own domain keeps its agent. The next signed policy for the new address is taken; before, it was refused as stale and the agent was locked out. A tool that is already stuck comes free with this update.
+- In a tool linked to a Business, imports are open from the moment the signed link holds. The owner turns them off, and on again, on Agents under "Records coming in". Pause, Stop and a withdrawn link close them at once. A tool takes this with `imports` in `createAgentDoor` and on each call that brings records in.
+- Imports: a later file that still holds an erased person comes in without them, and the preview says how many were left out. One record with a credential no longer refuses the whole file. A person can be erased however much was imported.
+- The approval page shows numbers in brackets as they were written, and marks characters that nothing on the page would show. Words written by somebody outside the company are marked for the agent in refusals and events too. The record of an agent's search leaves out the search words.
+- Invitation mail names the company and the person who invites.
+- `rer logs` shows the log of the running app, with `--lines` and `--json`. The app keeps running.
+- An export or import no longer ends now and then with `ERR_ASSERTION`. `rer deploy --version-only` refuses before any migration when it cannot go on. A demo setting is ignored by a tool that has an owner or a Business, and a demo no longer replaces the saved link to your own tool.
+- The manager harness takes updates about once a week, wakes for a published fault that concerns a version you run, and tells Run Edit Run after three failed sessions in a row.
+- To take the new parts in a tool, refresh the whole `modules/agent-door`, `modules/operator-auth`, `modules/owner-claim`, `modules/portability`, `modules/import-kit`, `modules/demo` and `modules/business-settings` together. There is no new migration. `modules/agent-door/ADOPTING.md`, `modules/import-kit/src/door/ADOPTING.md` and `modules/portability/README.md` have the lines.
+- On a computer that is already set up, install this rer and run Connect again: the background helper and its manager harness are updated, and your files stay as they are.
+- Updating rer alone changes no Worker and no helper. To undo this release, use rer 0.2.281; a helper that this version set up or updated keeps running, but Connect of 0.2.281 cannot start it again once it is stopped. In a tool, put the earlier module files back; nothing in the data changes.
+
 ## 0.2.281
 
 - You can let your own agent, such as Claude Code or Codex, into a tool without a Business account, also into a copy on your own computer. Open `/agents/keys` in the tool, choose "Look only" or "Look and work" and an end date, and give the agent the lines shown there. The key is shown once. You see when it was last used and what it did last, and you stop it there at once. Your policy, approvals and Pause hold for it as for any other agent.
