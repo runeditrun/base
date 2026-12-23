@@ -10,6 +10,11 @@ export const runtimeName = version => `node-v${version}-${process.platform}-${pr
 export const runtimeBinary = directory => join(directory, ...(process.platform === 'win32' ? ['node.exe'] : ['bin', 'node']));
 export const shellQuote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 
+// As root, tar gives files the owner and modes their archive names (the official Node archive: user 1000) instead of
+// this user's own, so rer would refuse the copy it just verified. With these root unpacks as any other user does.
+// GNU, BSD and BusyBox tar all take them.
+export const unpackAsThisUser = ['-o', '--no-same-permissions'];
+
 export async function binaryDigest(path) {
  const hash = createHash('sha256');
  for await (const chunk of createReadStream(path)) hash.update(chunk);

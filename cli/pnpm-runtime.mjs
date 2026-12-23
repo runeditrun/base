@@ -4,7 +4,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'n
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { missing } from './errors.mjs';
-import { shellQuote } from './node-runtime-cache.mjs';
+import { shellQuote, unpackAsThisUser } from './node-runtime-cache.mjs';
 import { rerHome } from './rer-home.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { npmRegistry } from './npm-registry.mjs';
@@ -72,7 +72,7 @@ export async function preparePnpmShim(directory) {
 }
 
 function extract(archive, directory, signal) {
- const child = spawn('tar', ['-xzf', archive, '-C', directory], { stdio: 'ignore', signal });
+ const child = spawn('tar', ['-xzf', archive, '-C', directory, ...unpackAsThisUser], { stdio: 'ignore', signal });
  return new Promise((resolve, reject) => {
   let failure;
   child.once('error', error => { failure = error; });

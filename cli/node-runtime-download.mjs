@@ -4,7 +4,7 @@ import { chmod, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { matchesRuntime } from './node-runtime-discovery.mjs';
-import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime } from './node-runtime-cache.mjs';
+import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime, unpackAsThisUser } from './node-runtime-cache.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { downloadRuntimeFile, totalSeconds as limitSeconds } from './runtime-download.mjs';
 
@@ -15,7 +15,7 @@ async function download(url, destination, limit, signal, started) {
 }
 
 async function extract(archive, directory, name, signal) {
- const child = spawn('tar', ['-xzf', archive, '-C', directory, '--exclude', name + '/include'], { stdio: ['ignore', 'ignore', 'pipe'], signal });
+ const child = spawn('tar', ['-xzf', archive, '-C', directory, ...unpackAsThisUser, '--exclude', name + '/include'], { stdio: ['ignore', 'ignore', 'pipe'], signal });
  let said = '';
  child.stderr.setEncoding('utf8').on('data', text => { if (said.length < 4096) said += text; });
  await new Promise((resolve, reject) => {
