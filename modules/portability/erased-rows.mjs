@@ -8,8 +8,8 @@ import { copyRowid, readCopy, sidecar } from './copies.mjs';
 // and its own rows show what each erasure removed or replaced. Restoring the
 // older one leaves the deleted rows out and takes the replaced ones over.
 
-/** Records that an erasure happened. The older archive cannot know them. */
-const registries=['rer_erasure_operations','bs_retired','agent_door_retired_refs'];
+/** Records that an erasure happened, and who asked not to be written to. The older archive cannot know them. */
+const registries=['rer_erasure_operations','bs_retired','agent_door_retired_refs','rer_stops'];
 /** An erased agent call gets a new key and keeps its decision. */
 const identities={agent_door_calls:['decision_id']};
 const importHistory=name=>name.startsWith('ik_');

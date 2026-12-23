@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { database,bundle,stage } from './regression-helpers.mjs';
 import { createPortability } from '../index.mjs';
 import { requireEmptyTables } from '../restore-empty.mjs';
@@ -13,25 +14,31 @@ async function verifyBackupFromBeforeAnErasure(t) {
   const ddl=['CREATE TABLE people(id TEXT PRIMARY KEY,name TEXT,status TEXT)',
     'CREATE TABLE notes(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),body TEXT)',
     'CREATE TABLE files(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),storage_key TEXT NOT NULL)',
-    'CREATE TABLE audit(id TEXT PRIMARY KEY,subject TEXT,details TEXT)','CREATE TABLE mail(id TEXT PRIMARY KEY,message TEXT)'];
+    'CREATE TABLE audit(id TEXT PRIMARY KEY,subject TEXT,details TEXT)','CREATE TABLE mail(id TEXT PRIMARY KEY,message TEXT)',
+    (await readFile(new URL('../../company-stops/schema/0001_company_stops.sql',import.meta.url),'utf8')).replace(/^--.*\n/gm,'').split(';\n')[0]];
+  const stop=(place,mark,email,words)=>`INSERT INTO rer_stops VALUES(${place},'${mark.repeat(64)}',${email},'2026-03-31T23:59:59.999Z','${words}',NULL)`;
   const policy={product:'fixture',buckets:{FILES:{prefix:'people/',objectReferences:{table:'files',keyColumn:'storage_key'}}}};
-  const source=await database(t,ddl,policy),{db,bucket,service}=source,erased=['Wren Halloway','person-wren-0001'];
+  const source=await database(t,ddl,policy),{db,bucket,service}=source,erased=['Wren Halloway','person-wren-0001','wren@fixture.test'];
   await db.batch(["INSERT INTO people VALUES('person-asa-0001','Asa Alder','lead'),('person-wren-0001','Wren Halloway','lead')",
     "INSERT INTO notes VALUES('note-1','person-asa-0001','Called'),('note-2','person-wren-0001','Called')",
     "INSERT INTO files VALUES('file-1','person-asa-0001','people/asa'),('file-2','person-wren-0001','people/wren')",
     "INSERT INTO audit VALUES('audit-2','person-wren-0001','{\"name\":\"Wren Halloway\"}'),('audit-1','person-asa-0001','{\"status\":\"lead\"}')",
-    `INSERT INTO mail VALUES('mail-1','{"text":"Hello Asa Alder"}'),('mail-2','{"text":"Dear Wren Halloway, thank you"}')`].map(sql=>db.prepare(sql)));
+    `INSERT INTO mail VALUES('mail-1','{"text":"Hello Asa Alder"}'),('mail-2','{"text":"Dear Wren Halloway, thank you"}')`,stop(1,'a',"'wren@fixture.test'",'Wren Halloway at the counter')].map(sql=>db.prepare(sql)));
   for(const name of ['asa','wren'])await bucket.put('people/'+name,name);
   const older=await bundle(service);
   await db.batch([db.prepare("DELETE FROM notes WHERE id='note-2'"),db.prepare("DELETE FROM files WHERE id='file-2'"),db.prepare("DELETE FROM people WHERE id='person-wren-0001'"),db.prepare("DELETE FROM mail WHERE id='mail-2'"),
     db.prepare("UPDATE audit SET subject='erased:0123456789abcdef',details='{}' WHERE id='audit-2'"),
+    db.prepare("UPDATE rer_stops SET email=NULL,said_to='Kept' WHERE place=1"),db.prepare(stop(2,'b',"'late@fixture.test'",'Phone')),
     ...await service.erasureStatements('notes',{id:'note-2'}),...await service.erasureStatements('files',{id:'file-2'}),...await service.erasureStatements('people',{id:'person-wren-0001'}),
     ...await service.redactionStatements(),...await service.invalidateTransfersStatements()]);
   await bucket.delete('people/wren');
   const later=await bundle(service),{sourceIdentity,epoch,journal}=later.manifest;
   const laterJournal={sourceIdentity,epoch,journal,records:async function*(){yield* later.records;}};
   const target=await database(t,ddl,policy),done=await target.service.imports.finalize(await stage(target.service,older),{archiveHash:older.closing.archiveHash,laterJournal});
-  assert.deepEqual(done.leftOut,{tables:[{name:'files',records:1},{name:'mail',records:1},{name:'notes',records:1},{name:'people',records:1}],files:1,anonymous:1});
+  assert.deepEqual(done.leftOut,{tables:[{name:'files',records:1},{name:'mail',records:1},{name:'notes',records:1},{name:'people',records:1}],files:1,anonymous:2});
+  // Who asked not to be written to: the erased person still counts, unnamed, and so does one who asked after this backup.
+  assert.deepEqual((await target.db.prepare('SELECT place,email,said_to FROM rer_stops ORDER BY place').all()).results,
+    [{place:1,email:null,said_to:'Kept'},{place:2,email:'late@fixture.test',said_to:'Phone'}]);
   const read=async table=>(await target.db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results;
   assert.deepEqual([(await read('people')).map(p=>p.name),(await read('notes')).map(n=>n.id),(await read('mail')).map(m=>m.id)],[['Asa Alder'],['note-1'],['mail-1']]);
   assert.deepEqual((await read('audit')).map(a=>a.subject),['person-asa-0001','erased:0123456789abcdef']);
@@ -43,7 +50,7 @@ async function verifyBackupFromBeforeAnErasure(t) {
   for(const name of names){const text=JSON.stringify((await target.db.prepare(`SELECT * FROM "${name}"`).all()).results);for(const value of erased)assert.equal(text.includes(value),false,name);}
   assert.equal((await target.db.prepare('SELECT COUNT(*) AS n FROM rer_portability_segments').first()).n,0);
   // The restored store knows the erasure, so the older archive alone stays refused.
-  await target.db.batch(['notes','files','mail','audit','people'].map(name=>target.db.prepare(`DELETE FROM ${name}`)));await target.bucket.delete('people/asa');
+  await target.db.batch(['notes','files','mail','audit','people','rer_stops'].map(name=>target.db.prepare(`DELETE FROM ${name}`)));await target.bucket.delete('people/asa');
   await assert.rejects(stage(target.service,older),/erasure_epoch/);
 }
 
