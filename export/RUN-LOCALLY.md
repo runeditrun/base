@@ -132,7 +132,9 @@ rer dev
 `rer install` installs the locked dependencies only. The Playwright browser a
 seed's tests use downloads the first time a command needs it (`rer verify`, or
 `rer run` of a script that runs Playwright), so an owner who only deploys never
-fetches it. `rer setup` ends by listing what a hosted deploy will still need,
+fetches it. `rer dev` and `rer preview` open the page once in a hidden browser before
+they announce it: the checkout's own when it is there, else the Chrome installed on this
+computer, and they download one only without either. `rer setup` ends by listing what a hosted deploy will still need,
 read from the deploy declaration: the Cloudflare account ID and API token (with
 the permissions, or the project's deploy guide), each required secret not yet
 set, and production sign-in's mail inputs.

@@ -160,7 +160,8 @@ install in place.
   `rer run X -- ARGS`. `rer install` downloads no browser: the checkout's
   Playwright Chromium and headless shell download the first time a command needs
   them (`rer verify`, or `rer run` of a script that runs Playwright), or
-  up front with `rer browser-install`. Downloads
+  up front with `rer browser-install`. `rer dev` uses an installed Chrome instead
+  when those are not there yet. Downloads
   print progress. `rer doctor` lists browsers not downloaded yet, without
   counting them as a problem or downloading anything itself.
 

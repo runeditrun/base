@@ -10,7 +10,7 @@ parentPort.once('message', () => cancellation.abort());
 try { parentPort.postMessage(await probe(workerData, cancellation.signal)); }
 finally { parentPort.close(); }
 
-async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal) {
+async function probe({ root, link, timeout, browserHome, pageMs = 5000, executablePath }, signal) {
  const { playwright } = checkoutPlaywright(root);
  const entry = new URL(link), deadline = performance.now() + timeout;
  const local = loopbackEntry(entry);
@@ -33,7 +33,7 @@ async function probe({ root, link, timeout, browserHome, pageMs = 5000 }, signal
  try {
   bounded.throwIfAborted();
   browser = await playwright.chromium.launch({
-   headless: true, timeout: remaining(),
+   headless: true, timeout: remaining(), ...(executablePath && { executablePath }),
    ...(browserHome === undefined ? {} : { env: { ...process.env, HOME: browserHome } }),
    args: ['--use-mock-keychain', '--password-store=basic', ...(local ? [localResolverRule] : [])],
   });
