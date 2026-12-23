@@ -48,7 +48,7 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
   // Declares its new ways of writing to customers. Whether somebody wrote first is read from the tool's own records.
   defineTool({ name: 'synthetic.letters.send', title: 'Send a letter', description: 'Send one letter to a customer.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, to: text, body: text }), outputSchema: object({ id: text }), classes: ['external'], clauses: ['BASE-AGENT-006'],
-    summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, ...(String(to).includes('@') ? { recipients: [String(to)] } : {}), text: String(body) }),
+    summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, ...(String(to).includes('@') ? { recipients: String(to).split('; ') } : {}), text: String(body) }),
     async classify() {
       await fault(db, 'classify')
       return [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }]

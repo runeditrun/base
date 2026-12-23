@@ -37,7 +37,8 @@ export async function checkStandingYes(paired: boolean) {
 
   // The open policy lets it run, and the door still asks once. The agent knew before it called. A no sends nothing.
   assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
-  const refused = await held('no')
+  const refused = await held('no', 'Example, Ada <ada@example.com>; Example, Bo <bo@example.com>')
+  assert.match(await page('/agents/approvals/' + refused), /<li>Example, Ada &lt;ada@example\.com&gt;<\/li><li>Example, Bo &lt;bo@example\.com&gt;<\/li>/)
   assert.equal((await decide(refused, 'reject')).body.approval.state, 'rejected')
   assert.deepEqual(await sent(), [])
 

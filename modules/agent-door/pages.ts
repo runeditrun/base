@@ -32,7 +32,6 @@ const attribution = (item: Approval | Review) => {
 }
 const empty = (text: string) => `<p class="muted">${escape(text)}</p>`
 const uriOf = (summary: ApprovalDisplaySummary | undefined) => summary && 'uri' in summary ? summary.uri : undefined
-const list = (items: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(items)
 
 /** Arguments as a field table: words for keys, ids small, never JSON. */
 function fieldValue(value: unknown): string {
@@ -56,8 +55,10 @@ function actionSummary(summary: ApprovalDisplaySummary | undefined, display?: Mo
   const { target } = summary, { texts, labels } = wordsAndLabels(summary)
   const lines = texts.map(text => `<div class="words" data-approval-words>${escape(text)}</div>`)
   if (target?.name || target?.email) lines.push(`<p class="target">${escape(target.name ?? target.email)}${target.name && target.email ? ` <span class="meta">${escape(target.email)}</span>` : ''}</p>`)
-  const recipients = summary.recipients?.filter(recipient => recipient !== target?.email) ?? []
-  if (recipients.length) lines.push(`<p>To ${escape(list(recipients))}</p>`)
+  // A name can hold a comma, so several recipients stand one to a line, all of them.
+  const recipients = summary.recipients ?? []
+  if (recipients.length > 1) lines.push(`<p>To:</p><ul class="items" data-recipients>${recipients.map(recipient => `<li>${escape(recipient)}</li>`).join('')}</ul>`)
+  else if (recipients.length && recipients[0] !== target?.email) lines.push(`<p>To ${escape(recipients[0])}</p>`)
   if (summary.amount) lines.push(`<p>Amount: ${escape(amountText(summary.amount.value, summary.amount.currency, display?.summary))}</p>`)
   if (summary.payee) lines.push(`<p>Payee: ${escape(summary.payee)}</p>`)
   if (summary.role) lines.push(`<p>Role: ${escape(summary.role)}</p>`)
