@@ -33,7 +33,7 @@ import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { checkPairingIdentity } from './pairing-identity.mjs';
-import { importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
+import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
@@ -360,7 +360,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ...(publicWorker ? {publicWorker:{worker:publicWorker.worker,origin:publicWorker.origin}} : {}),created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
   // Public, but never part of the printed result: the caller keeps it for this environment's later deploys.
-  Object.defineProperty(result, 'pairing', {value:pairingTrust(receipt.config.vars)});
+  const pairing = pairingTrust(receipt.config.vars);
+  Object.defineProperties(result, {pairing:{value:pairing},
+    newlyPaired:{value:receipt.changed && hasPairingTrust(pairing) && !hasPairingTrust(receipt.previous?.config?.vars)}});
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,sentSecrets,versionId:receipt.provider.versionId,
     defaults, ...deploymentInspection(receipt, plan, {unsetSecrets, retiredSecrets, defaults}),
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});
