@@ -205,8 +205,9 @@ still be answered, because the answer only closes it. A yes that would leave it 
 
 `PeopleAdapter.businessStopped()` is required. The shared `operatorAuthPeople`
 adapter answers `false` only when the applied settings row has `stopped=0` and
-its Business, issuer, installation subject and application audience match
-the adopted policy. Send signed settings before the first policy. A Business
+its Business, issuer and installation subject match
+the adopted policy. Each receiver checks the audience against the tool's own
+address. Send signed settings before the first policy. A Business
 token receives 401 until both documents bind that installation. A policy
 envelope with `document: null` leaves the policy unset.
 Business token admission, `person:`/`role:` reference resolution,
@@ -231,10 +232,13 @@ Signed policy adoption verifies the existing owner-claim issuer, app audience,
 installation subject, ring and revision signature. With Business settings
 installed, a missing or mismatched applied document returns 409 without
 installing a head. Stop retains the document for matching policy deliveries.
-A greater sequence may replace the head within this binding if
-it preserves all exclusions and the signature of any reused current revision.
-An equal sequence with later issue time may change only `iat`/`exp`,
-retaining all authority and the exact revision signature. Before requests the
+A greater sequence may replace the head of the same issuer, installation and
+Business if it preserves all exclusions and the signature of any reused current
+revision. An equal sequence with later issue time may change only `iat`/`exp`,
+retaining all authority and the exact revision signature. Either may name a new
+audience after the tool moved, for example from its first address to its own
+domain: the audience must always be the address the tool answers at now, so
+sign the next policy and settings for that address. Before requests the
 verifier renews an envelope with less than 60 seconds left, keeping its 300-second lifetime. The closed
 answer is `{"adopted":{"seq":n,"revision":r},"door":{"classes":[{"class":"standard","tools":["seed.area.verb"]}]}}`,
 where `revision` can be null. On success `Rer-Adopted-Policy-Sha256` identifies

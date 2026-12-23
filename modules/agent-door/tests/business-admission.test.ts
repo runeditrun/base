@@ -94,6 +94,25 @@ test('a Business token is refused before a policy envelope binds the Business, a
  assert.equal((await put(saveLimit('250e-1'))).status, 200)
  assert.equal((await deliver('250e-1')).status, 200)
  assert.equal((await r.adopt()).status, 200)
+ // The tool moved to its own domain. Both saved documents name its first
+ // address until the Business signs for the new one, in either order.
+ const former = 'https://synthetic-former.invalid'
+ await r.db.batch(['agent_door_state SET envelope=json_set(envelope', 'bs_settings SET document=json_set(document']
+   .map(row => r.db.prepare(`UPDATE ${row},'$.aud',?)`).bind(former)))
+ assert.equal((await listed()).status, 401)
+ for (const claims of [{ aud: former }, { aud: 'https://synthetic-another.invalid' }, { sub: 'synthetic-another' }])
+   assert.equal((await r.adopt(autonomousPolicy(), claims)).status, 400)
+ assert.equal((await r.adopt(autonomousPolicy(), { seq: r.c.seq - 1 })).status, 409)
+ assert.equal((await listed()).status, 401)
+ assert.equal((await r.adopt()).status, 200, 'the next signed policy reaches a tool that moved')
+ assert.equal((await listed()).status, 200)
+ assert.equal((await r.settings({ detached: true })).status, 200)
+ assert.equal((await listed()).status, 401, 'Stop reaches a tool that moved')
+ assert.equal((await r.adopt()).status, 200)
+ assert.equal((await listed()).status, 401)
+ // Stop is final. Reopen the row for the independent cases below.
+ await r.db.prepare('UPDATE bs_settings SET stopped=0').run()
+ assert.equal((await r.settings()).status, 200)
  // An access grant can arrive before the signed envelope. It cannot
  // install policy, reveal the tool list or consume the mutation key.
  const review = { ...autonomousPolicy(), rules: [{ id: 'owner', class: '*', do: 'review' }], reviewers: ['sponsor'] }

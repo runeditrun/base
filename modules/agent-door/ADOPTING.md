@@ -723,9 +723,12 @@ Neither check recalls a committed effect or guarantees provider ordering.
 ## Pairing and read authority
 
 Send signed settings before policy. In the same D1 write that installs a
-policy, the door compares `iss`, `aud`, `sub` and `business` with applied
+policy, the door compares `iss`, `sub` and `business` with applied
 `bs_settings.document`. Use the canonical application origin as the audience
-and the installation ID as the subject. The settings delivery signature's
+and the installation ID as the subject. When a tool moves to another address,
+sign the next settings and policy for that address, in either order: each
+receiver refuses any audience but the tool's own address, and the order of
+policies carries on from the former one. The settings delivery signature's
 expiry does not expire the applied document. Keep Stop, the last settings
 document and the subject mapping intact so signed controls can still arrive.
 If stored identities disagree, isolate the installation and reconcile them
