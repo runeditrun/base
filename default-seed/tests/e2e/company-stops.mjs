@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { prepareBearerWrite, runWithBearer } from '../../../modules/agent-door/native-write.ts'
 import { createCompanyStops } from '../../../modules/company-stops/index.ts'
 import { emittedRuntime, owner, setupToken } from '../operator-auth/emitted-runtime.mjs'
 
@@ -325,6 +326,7 @@ async function otherTools({ runtime: { db } }, relay) {
     await newsletter(relay, options => make({ ...relayed, ...options }))
     await wroteAgain(relay, make, relayed)
     await ownRecords(db, relay, make, relayed)
+    await oneBatch(db, make)
   } finally { globalThis.fetch = fetched }
 }
 
@@ -348,6 +350,34 @@ async function ownRecords(db, relay, make, relayed) {
   assert.deepEqual([heard.stops.map(({ email }) => email), heard.address_unknown, given.every(({ email }) => relay.stops.has(email))], [[undated, dated], 1, true], 'the other tools and the relay hear of them')
   assert.doesNotMatch(JSON.stringify((await db.prepare('SELECT * FROM rer_stops').all()).results), /era\.gone/)
   assert.equal((await plain.check({ to: [erased] })).length, 1)
+}
+
+/** The tool's own statements and the check that the caller still may are one batch with the stop: together or not at all. */
+async function oneBatch(db, make) {
+  await db.prepare('CREATE TABLE test_calls(email TEXT, yes_at TEXT, by TEXT)').run()
+  const { tools, take } = make({
+    async record(stops, caller) {
+      return {
+        before: caller?.door ? [prepareBearerWrite(caller, "SELECT json_extract('[]','$[this access has ended') WHERE NOT")] : [],
+        after: stops.map(({ email, erased, yes_at }) => db.prepare('INSERT INTO test_calls SELECT ?,?,? WHERE changes()=1').bind(erased ? null : email, yes_at ?? null, caller?.desk ?? caller?.person.id ?? null)),
+      }
+    },
+  })
+  const saved = async () => [(await db.prepare("SELECT email FROM rer_stops WHERE email LIKE '%@batch.example.test'").all()).results.map(row => row.email), (await db.prepare('SELECT by FROM test_calls').all()).results.map(row => row.by)]
+  const [, tool] = tools({ clauses: [], allow() {} }), exp = Math.floor(Date.now() / 1000) + 600
+  const token = { issuer: 'https://issuer.example.test', origin: 'https://desk.example.test', installation: 'one', business: 'two', subject: 'pat', tokenId: 'three', exp }
+  const call = email => runWithBearer({ admission: { businessAuthority: token, seq: 1 } }, { source: 'business' }, tool, { stops: [{ email, at: day(-1), said_to: 'Fair' }] },
+    { db, now: () => Date.now(), door: 'mcp', person: { id: 'pat' } })
+  await take([{ email: 'a@batch.example.test', at: day(-1), said_to: 'Fair' }], undefined, { desk: 'front' })
+  assert.equal((await call('b@batch.example.test')).result.taken, 1)
+  const before = await saved()
+  assert.deepEqual(before, [['a@batch.example.test', 'b@batch.example.test'], ['front', 'pat']])
+  await db.prepare('INSERT INTO agent_door_access_revocations(issuer,origin,business,installation_id,token_id,token_exp) VALUES(?,?,?,?,?,?)').bind(token.issuer, token.origin, token.business, token.installation, token.tokenId, exp).run()
+  await assert.rejects(call('c@batch.example.test'), /this access has ended/)
+  assert.deepEqual(await saved(), before, 'access that ended while the call ran stores nothing')
+  await db.prepare('DROP TABLE test_calls').run()
+  await assert.rejects(take([{ email: 'd@batch.example.test', at: day(-1), said_to: 'Fair' }]), /test_calls/)
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM rer_stops WHERE email LIKE '%@batch.example.test'").first('n'), 2, 'nor does a statement of the tool that fails')
 }
 
 /** Somebody said stop and wrote to the company after it: the answer to them may go, and a stop after their message holds it. */

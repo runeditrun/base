@@ -53,6 +53,25 @@ holds the answer. A relay lifts no stop, so behind one the letter stays held, an
 the tool may send the answer as their own mail (`transactional`). Without `at` nobody
 knows the day, and it does not go.
 
+### Statements in the batch of a stop
+
+Leave `record` out unless the tool changes rows of its own with a stop, or must check
+in the same batch that the caller still may.
+
+```ts
+record: async (stops, caller) => ({
+  // Runs first. A failing statement undoes the whole batch, and `take` throws.
+  before: caller && 'door' in caller ? [prepareBearerWrite(caller, "SELECT json_extract('[]','$[this access has ended') WHERE NOT")] : [],
+  // Runs after the stops are stored. `erased`: do not write the address down. `yes_at`: the tool's own later yes, which stays.
+  after: stops.filter(stop => !stop.erased && !stop.yes_at).map(stop => unsubscribe(env.DB, stop)),
+})
+```
+
+An agent call hands over the door's context, so `prepareBearerWrite` works there. A page
+hands over what the tool likes: `take(stops, undefined, caller)`, typed by
+`createCompanyStops<Mail, Caller>`. A stop learned from the relay has no caller.
+`record` is asked only when a stop is stored, not for one that already holds.
+
 ### Records only the tool can read
 
 Leave `own` out unless the tool holds stops or erased people under salted digests, or

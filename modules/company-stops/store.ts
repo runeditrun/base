@@ -1,5 +1,6 @@
 import { readStops, stopAddress, STOPS_AT_ONCE, type Stop, type Unreadable } from './shape.ts'
 import { sha256 } from './digest.ts'
+import type { ToolContext } from '../agent-door/index.ts'
 
 // The stops this tool heard, in the order it heard them (schema/0001_company_stops.sql). A stop is found by the one-way
 // mark of its address, so it still holds after the person was erased. Nothing here takes a stop away: a yes lives in the
@@ -22,7 +23,10 @@ export interface OwnRecords {
 /** People whose stop the relay does not know. `waiting`: it has not taken them yet, and they are told again by themselves. `refused`: it cannot use the
  * address (up to 1,000 of them), so other tools hear of the stop only from a person. `erased`: their address is no longer here to tell. */
 export interface NotTold { waiting: number; refused: Stop[]; erased: number }
-export interface StoreOptions<Mail> {
+/** A stop as it is about to be stored. `erased`: it is kept without the address, so a tool must not write the address down either.
+ * `yes_at`: the tool's own later yes, which stays. */
+export interface Recording extends Stop { erased: boolean; yes_at?: string }
+export interface StoreOptions<Mail, Caller = never> {
   db: D1Database
   /** The latest yes this tool itself has on record for each of these addresses, as a time with its zone. Leave out those without one.
    * With `mail`, only a yes that was given for letters like this one. Without it, the latest yes to any letter.
@@ -32,13 +36,17 @@ export interface StoreOptions<Mail> {
   known?(): Promise<readonly string[]>
   /** Stops and erased people the tool keeps in records of its own that `take` cannot copy. */
   own?: OwnRecords
+  /** Statements of the tool's own for the batch that stores these stops: `before` them, such as the check that the caller still may, and
+   * `after` them. When one fails, nothing is stored and `take` throws. Asked only when something is stored. The caller is what `take` was
+   * given: the door's context in an agent call, nothing for a stop learned from the relay. */
+  record?(stops: readonly Recording[], caller?: Caller | ToolContext): Promise<{ before?: D1PreparedStatement[]; after?: D1PreparedStatement[] }>
   now?(): number
 }
 interface Row extends Omit<Stop, 'email'> { place: number; mark: string; email: string | null }
 
 const ERASED = 'Kept after the person was erased'
 const refusedBy = (relay: string) => `refused:${relay}`
-const addressMark =(address: string) => sha256(`rer-stop\n${address}`)
+const addressMark = (address: string) => sha256(`rer-stop\n${address}`)
 // The place alone would match again after a restore of an older copy; the row's own mark and time tell the two apart.
 const feedMark = (row: Pick<Row, 'place' | 'mark' | 'at'>) => `${row.place}.${row.mark.slice(0, 12)}.${Date.parse(row.at).toString(36)}`
 const byMark = async (addresses: Iterable<string>) => new Map(await Promise.all([...addresses].map(async address => [await addressMark(address), address] as const)))
@@ -61,7 +69,7 @@ export async function eraseStops(db: D1Database, emails: readonly unknown[]): Pr
   ]
 }
 
-export function stopStore<Mail>({ db, yes, known, own, now = Date.now }: StoreOptions<Mail>) {
+export function stopStore<Mail, Caller = never>({ db, yes, known, own, record, now = Date.now }: StoreOptions<Mail, Caller>) {
   /** Where these addresses stand for one mail, or for any letter. */
   async function standing(addresses: readonly string[], mail?: Mail): Promise<Map<string, Standing>> {
     const marks = await byMark(new Set(addresses)), answer = new Map<string, Standing>()
@@ -102,7 +110,7 @@ export function stopStore<Mail>({ db, yes, known, own, now = Date.now }: StoreOp
   }
 
   /** Take stops from anywhere. `told` names the relay that already knows them. */
-  async function take(rows: readonly unknown[], told: string | null = null): Promise<Taken & { given: Stop[] }> {
+  async function take(rows: readonly unknown[], { told = null, caller }: { told?: string | null; caller?: Caller | ToolContext } = {}): Promise<Taken & { given: Stop[] }> {
     const { stops, unreadable } = readStops(rows, now()), before = await standing(stops.map(stop => stop.email))
     const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Stop & { mark: string; erased?: boolean })[] = []
     for (const stop of stops) {
@@ -119,12 +127,19 @@ export function stopStore<Mail>({ db, yes, known, own, now = Date.now }: StoreOp
     const erased = await erasedMarks(add.map(({ mark, email }) => ({ mark, own: before.get(email)!.erased })))
     // Whoever has a yes on record here is back too.
     for (const row of add) if (erased.has(row.mark)) row.erased = !erased.get(row.mark) && !before.get(row.email)!.yes
+    if (!add.length) return { ...answer, given: stops }
+    const recording = add.map(({ email, at, said_to, erased = false }): Recording => {
+      const { yes: yes_at } = before.get(email)!
+      return { email, at, said_to, erased, ...(yes_at && yes_at > at ? { yes_at } : {}) }
+    })
+    const ownStatements = await record?.(recording, caller)
     // An erasure that commits right before this insert counts as well: the insert looks once more.
-    if (add.length) await db.prepare(`INSERT INTO rer_stops(mark,email,at,said_to,told)
+    const insert = db.prepare(`INSERT INTO rer_stops(mark,email,at,said_to,told)
       SELECT value->>'$.mark',iif(erased,NULL,value->>'$.email'),value->>'$.at',iif(erased,?3,value->>'$.said_to'),?2 FROM (SELECT key,value,
         coalesce(value->>'$.erased',(SELECT count(*)>0 AND count(gone.email)=0 FROM rer_stops gone WHERE gone.mark=value->>'$.mark')) AS erased FROM json_each(?1))
       WHERE NOT EXISTS(SELECT 1 FROM rer_stops held WHERE held.mark=value->>'$.mark' AND held.at>=value->>'$.at') ORDER BY key`)
-      .bind(JSON.stringify(add), told, ERASED).run()
+      .bind(JSON.stringify(add), told, ERASED)
+    await db.batch([...ownStatements?.before ?? [], insert, ...ownStatements?.after ?? []])
     return { ...answer, given: stops }
   }
 
@@ -179,4 +194,4 @@ export function stopStore<Mail>({ db, yes, known, own, now = Date.now }: StoreOp
   }
   return { standing, take, read, waiting, untold, markTold, notTold }
 }
-export type StopStore<Mail> = ReturnType<typeof stopStore<Mail>>
+export type StopStore<Mail, Caller = never> = ReturnType<typeof stopStore<Mail, Caller>>

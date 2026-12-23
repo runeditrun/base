@@ -141,7 +141,7 @@ export function letterCheck<Mail>({ name, store, relay, letter, now = Date.now }
         message: `${email} asked another tool of this company not to be emailed${day ? `, on ${day.slice(0, 10)}` : ''} (${FROM_RELAY}).${
           yes && !(day && day >= yes) ? ` Their yes to ${name} on ${yes.slice(0, 10)} stays, but the relay does not lift a stop and refuses the letter.` : ''} The letter was not sent.` })
     }
-    if (learned.length) await store.take(learned, await relay.id())
+    if (learned.length) await store.take(learned, { told: await relay.id() })
     return held
   }
 

@@ -12,7 +12,7 @@ interface Calls {
   tool: string
   waiting(since?: string): Promise<number>
   read(since?: string): Promise<Heard>
-  take(stops: readonly unknown[], since?: string): Promise<Taken & Partial<Heard>>
+  take(stops: readonly unknown[], since: string | undefined, caller: ToolContext): Promise<Taken & Partial<Heard>>
 }
 const SHOWN = 50
 
@@ -40,7 +40,7 @@ export function stopTools({ tool, waiting, read, take }: Calls, { allow, clauses
         const stops = args.stops as Stop[], more = stops.length - SHOWN
         return { items: [...stops.slice(0, SHOWN).map(({ email, at, said_to }) => `No more letters to ${email}: ${at}, ${said_to}`), ...more > 0 ? [`and ${more} more`] : []] }
       },
-      async run(args, ctx) { await allow(ctx); return { result: await take(args.stops as unknown[], args.since as string | undefined) } },
+      async run(args, ctx) { await allow(ctx); return { result: await take(args.stops as unknown[], args.since as string | undefined, ctx) } },
     }),
   ]
 }
