@@ -47,7 +47,7 @@ once that person is back.
 
 | Where | Line |
 | --- | --- |
-| Agent door | `tools: [...own, ...stops.tools({ clauses, allow: ctx => requireStaff(ctx.person) })]`, `instructions: stops.round`, and the two tools with a journey step each in `agent-surface.json` |
+| Agent door | `tools: [...own, ...stops.tools({ clauses, allow: ctx => requireStaff(ctx.person) })]`, `instructions: stops.round` (with words of its own, a tool reads `stops.carried`), and the two tools with a journey step each in `agent-surface.json` |
 | Every place a mail leaves | `const held = await companyStops(env).check(mail)`; send only when it is empty, otherwise show `held[0].message`. Check again right before a queued or approved mail leaves. |
 | Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])`, also when one already holds: the later time reaches the other tools |
 | Schedule | `await companyStops(env).tell()` |

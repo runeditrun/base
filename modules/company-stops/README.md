@@ -23,6 +23,8 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
   "allowed": the letter is held and can be tried again. A stop counts as told only
   after the relay took it, so the schedule repeats it until then. An address the relay
   cannot use holds up nobody else's stop and stays in `notTold`, for the owner to see.
+- **With relay settings that can never work** (no key, no https address) letters are
+  held, and `carried` is false: the agent is told to carry the stops, as without a relay.
 
 ## What holds
 

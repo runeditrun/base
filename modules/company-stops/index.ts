@@ -35,7 +35,10 @@ export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
   return {
     read, take, check, tell, notTold, toldBeforeErasure,
     tools: (tools: StopToolOptions) => stopTools({ tool: options.tool, waiting: store.waiting, read, take }, tools),
+    /** Whether the company's mail relay brings stops to and from this tool. False without it, and with settings it can never be reached with:
+     * then an agent carries them. It says nothing about a relay that is down or refuses the key: for that, `check` holds the letter. */
+    carried: !!relay?.carries,
     /** One paragraph for the door's `instructions`. */
-    round: STOP_ROUND(options.tool, !!relay),
+    round: STOP_ROUND(options.tool, !!relay?.carries),
   }
 }

@@ -145,12 +145,14 @@ export async function emittedRuntime({ migrateThrough, prior = false, noMail = f
     return { origin, call, get db() { return db }, mails, get mf() { return mf }, provider, networkRequests,
       // Deploy changed real Worker source against the same persisted D1. This
       // models policy edits without an application-only test endpoint/binding.
-      async redeploy(transform = source => source) {
+      // `settings` are bindings this deploy changes.
+      async redeploy(transform = source => source, settings = {}) {
         const changed = await Promise.all(modules.map(async module => ({ ...module,
           contents: transform(module.contents ?? await readFile(module.path, 'utf8'), module.path) })))
         deploying = (async () => {
           await Promise.all(active)
           await mf.dispose()
+          Object.assign(legacyOptions.bindings, settings)
           mf = start(changed)
           await mf.ready
           db = await mf.getD1Database('DB')

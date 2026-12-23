@@ -10,6 +10,8 @@ export const RELAY_STOPS: readonly string[] = ['business_mail_recipient_opted_ou
  * `wait`: asked too often. `unreadable`: it answered, and what it says about these people cannot be read. */
 export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait' | 'unreadable'; seconds?: number }
 export interface RelayStops {
+  /** False with settings no call can ever go out with. Letters stay held then as well, and stops travel without the relay. */
+  carries: boolean
   /** Tell it stops this tool heard. The same stop with the same time changes nothing there, so a repeat after a lost answer is safe.
    * `invalid` are the addresses it cannot use, whose stops it did not take. A name there that cannot be read or was not sent: `unreadable`, and nothing counts as told. */
   tell(stops: readonly { email: string; at: string }[]): Promise<{ invalid: string[] } | RelayProblem>
@@ -29,7 +31,7 @@ function relayBase(value: string | undefined) {
   } catch { return null }
 }
 
-/** Undefined unless this installation sends through the company's relay. With settings that cannot reach it, every call answers `absent`. */
+/** Undefined unless this installation sends through the company's relay. With settings that cannot reach it, `carries` is false and every call answers `absent`. */
 export function relayStops(env: RelaySettings): RelayStops | undefined {
   if (env.MAIL_PROVIDER !== 'rer' || env.RER_DEMO === '1') return undefined
   const base = relayBase(env.MAIL_RELAY_URL), key = env.MAIL_API_KEY
@@ -55,6 +57,7 @@ export function relayStops(env: RelaySettings): RelayStops | undefined {
     return read.every(email => email !== null && sent.has(email)) ? read as string[] : null
   }
   return {
+    carries: !!base && !!key,
     async tell(stops) {
       const answer = await post('outside/opt-outs', { opt_outs: stops.map(({ email, at }) => ({ email, at })) })
       if (relayFailed(answer)) return answer

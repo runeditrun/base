@@ -59,6 +59,7 @@ async function tool(relay) {
     return result.structuredContent
   }
   return { runtime, sent, rpc, call,
+    instructions: async () => (await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).result.instructions,
     read: since => done('base.stops.read', since === undefined ? {} : { since }),
     take: (stops, since) => done('base.stops.take', { stops, ...(since === undefined ? {} : { since }), idempotency_key: randomUUID() }),
     person: async (name, email) => (await post('/api/people', { name, email }, cookie)).body.id,
@@ -87,7 +88,7 @@ const without = answer => answer.stops.map(({ email, said_to }) => [email, said_
 async function handedOver(shop, news) {
   const pat = await shop.person("Pat O'Brien", "Pat.O'Brien@Example.test"), kim = await news.person('Kim Ito', 'kim@example.test')
   const newsPat = await news.person("Pat O'Brien", "pat.o'brien@example.test")
-  assert.match((await shop.rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).result.instructions, /stops travel with you.*base\.stops\.take/)
+  assert.match(await shop.instructions(),/stops travel with you.*base\.stops\.take/)
   assert.equal((await shop.says(pat, 'stop')).body.taken, 1)
   assert.equal((await news.says(kim, 'stop', { at: '2026-03-31' })).body.taken, 1)
 
@@ -211,6 +212,7 @@ async function throughTheRelay(relay, shop) {
   assert.equal((await shop.mail(lee, 'letter')).status, 202)
   assert.deepEqual([relay.asked, relay.sent.length], [['lee@example.test'], 1])
   relay.down = 503
+  assert.match(await shop.instructions(), /tells the company’s mail relay/, 'a relay that is down still carries the stops')
   assert.equal((await shop.says(lee, 'stop')).body.taken, 1, 'a stop is taken while the relay is down')
   const unknown = await shop.mail(mia, 'letter')
   assert.deepEqual([unknown.status, unknown.body.held[0].why], [409, 'relay'])
@@ -281,11 +283,19 @@ async function throughTheRelay(relay, shop) {
   }
 }
 
+/** Deployed with relay settings no call can go out with: the agent is told to carry the stops, and a new one does not count as told. */
+async function neverCarried(tool, relay) {
+  await tool.runtime.redeploy(undefined, { MAIL_RELAY_URL: relayUrl.replace('https:', 'http:') })
+  assert.match(await tool.instructions(), /stops travel with you.*base\.stops\.take/)
+  assert.equal((await tool.take([{ email: 'eve@example.test', at: day(-1), said_to: 'Fair' }])).taken, 1)
+  assert.deepEqual([(await tool.rows()).at(-1).told, relay.stops.has('eve@example.test')], [null, false])
+}
+
 export async function companyStops() {
   const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay)])
   try {
     const [shop, news, relayed] = tools
-    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)), (async () => {
+    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
       await saidAgain(shop, news)
