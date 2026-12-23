@@ -15,8 +15,9 @@ export async function apply(options: Options, signed: SettingsDocument, supplied
   const document: SettingsDocument = roster ? { ...signed, team: roster.kept } : signed;
   const before = await settingsRow(db) ?? initialSettings();
   if (before.stopped) throw new SettingsError('not_found', 404);
-  if (document.rev <= before.rev) return Response.json(ack(await snapshot(db), business), { status: 409, headers: { 'cache-control': 'no-store' } });
+  // Before the revision: a conflict answers with what this tool holds, which is the bound Business's alone.
   if (before.document && (JSON.parse(before.document) as SettingsDocument).business !== document.business) throw new SettingsError('business_binding_mismatch');
+  if (document.rev <= before.rev) return Response.json(ack(await snapshot(db), business), { status: 409, headers: { 'cache-control': 'no-store' } });
   // A Stop stores no owner and touches no one, so who owns either side now never holds it back.
   if (!document.detached && before.owner_id && document.owner_id && before.owner_id !== document.owner_id) throw new SettingsError('business_owner_binding_mismatch');
   const ownerId = document.owner_id ?? before.owner_id;
