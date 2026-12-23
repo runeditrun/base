@@ -125,7 +125,9 @@ document.addEventListener('submit', async event => {
     if (event.submitter && event.submitter.name === 'yes') body.yes = event.submitter.value;
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
-      const rules = Array.from(form.querySelectorAll('[data-policy-class]')).map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})}));
+      const selects = Array.from(form.querySelectorAll('[data-policy-class]')), named = selects.filter(select => select.value !== 'unnamed');
+      const rules = named.map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})}));
+      if (named.length < selects.length) rules.push(...JSON.parse(form.dataset.policyUnnamed));
       body.document = {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, ...${JSON.stringify(formPolicy.rest)}};
     }
     const editor = form.elements.namedItem('document');

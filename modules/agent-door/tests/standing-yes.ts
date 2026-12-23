@@ -37,6 +37,39 @@ export async function checkStandingYes(paired: boolean) {
    ._meta['com.runeditrun/standing'].map((kind: { surface: string; yes: string }) => [kind.surface, kind.yes]))
   const standing = async () => (await r.person('/agents/api/standing')).body.standing
 
+  // The form shows what holds before any policy is saved. A change to one answer leaves the first letter waiting, and allowing all is one answer.
+  if (!paired) {
+   await r.db.prepare('UPDATE agent_door_state SET local_document=NULL,local_revision=0 WHERE id=1').run()
+   const form = async () => {
+    const html = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await page('/agents'))![0]
+    return { unnamed: JSON.parse(/data-policy-unnamed="([^"]*)"/.exec(html)![1]!.replaceAll('&quot;', '"')),
+     shown: Object.fromEntries([...html.matchAll(/data-policy-class="(\w+)"[\s\S]*?<\/select>/g)].map(([select, cls]) => [cls, /value="(\w+)" selected/.exec(select)?.[1]])) }
+   }
+   // What the page sends on Save: a named rule for each answer, and the form's own rules where customer sends stay unnamed.
+   const save = async (changed: Record<string, string>) => {
+    const { unnamed, shown } = await form(), all = { ...shown, ...changed }, named = Object.entries(all).filter(([, answer]) => answer !== 'unnamed')
+    await policy({ ...autonomousPolicy(), reviewers: ['role:owner'], rules: [...named.map(([cls, answer]) => ({ id: cls, class: cls, do: answer })), ...named.length < Object.keys(all).length ? unnamed : []] })
+    assert.deepEqual((await form()).shown, all)
+   }
+   const { shown } = await form()
+   assert.equal(shown.external, 'unnamed')
+   await save({ standard: 'review' })
+   assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
+   assert.equal((await decide(await held('form'), 'reject')).body.approval.state, 'rejected')
+   await save({ external: 'autonomous' })
+   assert.deepEqual(await kinds(), { [FIRST]: 'not_needed', [REPLY]: 'not_needed' })
+   // An owner who allowed all before keeps that through another change, and can ask for the first of each kind again.
+   await save({ standard: 'autonomous' })
+   assert.deepEqual(await kinds(), { [FIRST]: 'not_needed', [REPLY]: 'not_needed' })
+   await save({ external: 'unnamed' })
+   assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
+   // A kind of action the tool gains later is never allowed by that policy without a question.
+   assert.ok(['money', 'live'].every(cls => !(cls in shown)))
+   const { document } = (await r.person('/agents/api/policy')).body
+   for (const cls of ['money', 'live']) assert.equal(document.rules.find((rule: { class: string }) => rule.class === cls).do, 'approval')
+   await policy(autonomousPolicy())
+  }
+
   // The open policy lets it run, and the door still asks once. The agent knew before it called. A no sends nothing.
   assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
   const refused = await held('no', 'Example, Ada <ada@example.com>; Example, Bo <bo@example.com>')

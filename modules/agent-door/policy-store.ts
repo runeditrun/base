@@ -3,6 +3,7 @@ import { installHead, type PolicyHead } from './policy-head.ts'
 import { BodyTooLarge } from './body.ts'
 import { policyBody, verifiedPolicy } from './policy-input.ts'
 import { offers } from './capabilities.mjs'
+import { unnamedAllowed } from './policy-form.ts'
 import { SCHEMA, type PolicyDocument, answered, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
 import { error, json } from './errors.ts'
@@ -14,7 +15,7 @@ const localDefault: PolicyDocument = {
   schema: SCHEMA, catalogue: CATALOGUE, rules: [
     { id: 'provider-step', class: 'gated', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
     { id: 'payment', class: 'money', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
-    { id: 'approved-tools', class: '*', do: 'autonomous' },
+    unnamedAllowed,
   ], spend: { none: true },
 }
 

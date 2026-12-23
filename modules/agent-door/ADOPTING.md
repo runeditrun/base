@@ -399,8 +399,12 @@ standing: {
   `autonomous` or `review` is the owner's yes already, for every kind: nothing is
   held and no lasting yes is written. Such a rule for one seed, specialist or
   agent answers for that one alone. Without the rule the door asks again, unless
-  a lasting yes stands. Look at the `external` rules already in place: the policy
-  form and per-class Business settings write them.
+  a lasting yes stands. Look at the `external` rules already in place: per-class
+  Business settings write them, and so did every save of the policy form before
+  it had an answer for this ask. The door leaves such a rule alone. An owner who
+  wants the first ask picks "Allow, but ask first for new kinds" in the form.
+  That answer is what holds until a policy is saved, and it writes no rule that
+  names `external`.
 - Policy still decides first: an approval rule, block or company policy hold
   keeps deciding, and the door does not add its own question. Under a `*` rule
   that says `review`, calls on a lasting yes are still reviewed afterwards.
