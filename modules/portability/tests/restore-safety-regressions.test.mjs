@@ -19,7 +19,7 @@ async function verifyBackupFromBeforeAnErasure(t) {
   await db.batch(["INSERT INTO people VALUES('person-asa-0001','Asa Alder','lead'),('person-wren-0001','Wren Halloway','lead')",
     "INSERT INTO notes VALUES('note-1','person-asa-0001','Called'),('note-2','person-wren-0001','Called')",
     "INSERT INTO files VALUES('file-1','person-asa-0001','people/asa'),('file-2','person-wren-0001','people/wren')",
-    "INSERT INTO audit VALUES('audit-1','person-asa-0001','{\"status\":\"lead\"}'),('audit-2','person-wren-0001','{\"name\":\"Wren Halloway\"}')",
+    "INSERT INTO audit VALUES('audit-2','person-wren-0001','{\"name\":\"Wren Halloway\"}'),('audit-1','person-asa-0001','{\"status\":\"lead\"}')",
     `INSERT INTO mail VALUES('mail-1','{"text":"Hello Asa Alder"}'),('mail-2','{"text":"Dear Wren Halloway, thank you"}')`].map(sql=>db.prepare(sql)));
   for(const name of ['asa','wren'])await bucket.put('people/'+name,name);
   const older=await bundle(service);
@@ -35,6 +35,8 @@ async function verifyBackupFromBeforeAnErasure(t) {
   const read=async table=>(await target.db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results;
   assert.deepEqual([(await read('people')).map(p=>p.name),(await read('notes')).map(n=>n.id),(await read('mail')).map(m=>m.id)],[['Asa Alder'],['note-1'],['mail-1']]);
   assert.deepEqual((await read('audit')).map(a=>a.subject),['person-asa-0001','erased:0123456789abcdef']);
+  // Lists page by rowid, so rows keep the order they were written in, not their key's.
+  assert.deepEqual((await target.db.prepare('SELECT id FROM audit ORDER BY rowid').all()).results.map(a=>a.id),['audit-2','audit-1']);
   assert.deepEqual((await target.bucket.list()).objects.map(o=>o.key),['people/asa']);
   // Neither the restored store nor what the import kept of the archive names the person.
   const names=(await target.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB '_cf*'").all()).results.map(r=>r.name);

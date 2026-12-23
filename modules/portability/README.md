@@ -501,11 +501,14 @@ The manifest includes product, export time, persistent random installation
 identity, schema identity, table SQL/columns/counts/FK dependencies, object and
 payload sizes/hashes/metadata, exclusions, required configuration, part count and
 the source erasure epoch/journal. The closing `contentHash` hashes canonical JSON
-of the schema, normalized rows ordered by archived primary key (original row order without a key),
-object metadata/hashes, payload hashes and required configuration. Keyless row
+of the schema, normalized rows in the order the source stored them (rowid; the
+primary key of a `WITHOUT ROWID` table), object metadata/hashes, payload hashes and required configuration. Keyless row
 parts also preserve the original rowid, including gaps, for restoration and
 erasure matching. Export time,
-source identity, job ids and boundaries do not affect equivalence.
+source identity, job ids and boundaries do not affect equivalence. A restore
+writes rows in archive order, so a list that pages or breaks ties by rowid keeps
+its order. Archives from earlier versions hold keyed rows in primary key
+order: they restore whole, but those lists then follow the key.
 
 Schema identity covers table definitions (including constraints and generated
 expressions), explicit indexes (including uniqueness and partial predicates),
