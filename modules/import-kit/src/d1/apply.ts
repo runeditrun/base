@@ -8,7 +8,7 @@ import { validateEffect } from '../plan/index.ts';
 import { prospectiveEffect, admissionWindow } from './apply-effects.ts';
 import type { D1ImportContext, D1Sql } from './types.ts';
 import type { D1UndoEffect } from './undo-types.ts';
-import { reversalState } from './undo-state.ts';
+import { admitPreservedUndo, reversalState } from './undo-state.ts';
 import { atomic, atomicCount, atomicPrefix, authorize, guard, limits, sql, fitsBatch, readAtomic } from './database.ts';
 import { stored, boundary, storedReads } from './jobs.ts';
 import { custodyGuards, validatedProvenance, inventoryGuards, reusedSourceGuards } from './integrity.ts';
@@ -83,6 +83,8 @@ export async function applyD1ImportBatches(jobOrId: ImportJob | string, context:
         await admissionWindow(job, entries, undoEffects, plan, context, maxBatches - count, batchSize, planned);
         const snapshot = await prepare.call(targets, database, context.destination, structuredClone(undoEffects));
         const admission = classifyUndo(undoEffects, snapshot, context);
+        // An import whose undo could never be sent is refused while nothing of it exists.
+        if (job.checkpoint === 0) admitPreservedUndo(id, plan, snapshot.nativeRows, context);
         await readAtomic(context, admission.guards, nativeStagingScope(job, plan), 'apply');
         admitted.clear();
         for (const effect of undoEffects) admitted.set(effect.provenance.id, sha256(canonicalJson(effect)));

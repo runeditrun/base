@@ -12,7 +12,8 @@ import { stored, storedReads, boundary } from './jobs.ts';
 import { custodyGuards, inventoryGuards, validatedProvenance } from './integrity.ts';
 import { noSuccessors, releaseKeptPredecessors, restorePredecessor } from './history.ts';
 import { readOriginals } from './originals.ts';
-import { reversalState, reportHash, reversalGuards, undoEvidence } from './undo-state.ts';
+import { reversalState, reportHash, reportRecord, reversalGuards, undoEvidence } from './undo-state.ts';
+import { batchBytes, REVERSAL_BATCH_BYTES } from './transport.ts';
 import { classifyUndo } from './undo-snapshot.ts';
 import { insertJsonRows } from './sets.ts';
 import { compactCustodyGuards } from './read-fence.ts';
@@ -55,33 +56,48 @@ export async function preserveReverse(current: { job: ImportJob; plan: ImportPla
           observed: undoEvidence(null, context), protectedBy: [], evidence: null });
       }
       const decision = classifyUndo(effects, await targets.preparePreservedUndo(db, context.destination, structuredClone(effects)), context);
-      statements.push(...decision.guards);
+      // Every pending observation is fenced while together they fit one call.
+      // Beyond that, a batch fences the complete snapshot guards and the
+      // observations its own decisions rest on; the others are read, classified
+      // and fenced again by the batch that reverses or keeps them.
+      const unbounded = context.maxBatchBytes === undefined, whole = !unbounded || batchBytes([...decision.observed.values()]) <= REVERSAL_BATCH_BYTES;
+      statements.push(...whole ? decision.guards : decision.snapshotGuards);
       if(context.maxBatchBytes!==undefined)for(const effect of effects)await readStagedTarget(context,scope,effect.provenance.targetKind,effect.provenance.targetId);
-      const selected: typeof decision.ordered = [], newRows: any[] = superseded.map((d, index) => ({ job_id: id, effect_id: d.effectId, position: state.cursor + index, record_json: canonicalJson(d) }));
+      const selected: typeof decision.ordered = [], newRows: any[] = superseded.map((d, index) => ({ job_id: id, effect_id: d.effectId, position: state.cursor + index, record_json: reportRecord(d) }));
+      const columns = ['job_id','effect_id','position','record_json'], work: D1Sql[] = [], fenced = new Set<string>();
+      let sent = 0;
       for (const group of decision.groups) {
         if (selected.length && selected.length + group.length > batchSize) break;
-        selected.push(...group);
+        const candidate: D1Sql[] = [], rows: any[] = [];
+        for (const d of group) {
+          const effect = effects.find(e => e.provenance.id === d.effectId)!, p = effect.provenance;
+          if (d.disposition === 'reversed') {
+            const restoration: D1Sql[] = [];
+            await restorePredecessor(p, context, candidate, restoration);
+            const o = decision.observations.get(p.id)!;
+            candidate.push(guard(o.guard ?? targets.matches(o.current, context.destination, p.targetKind, p.targetId)), ...(p.before ? targets.write(p.before) : targets.remove(context.destination, p.targetKind, p.targetId)), guard(targets.matches(p.before, context.destination, p.targetKind, p.targetId)), changed(retainedSql(['UPDATE ik_provenance SET reversed=1,record_json=', ' WHERE id=', ''], [canonicalJson({ ...p, reversed: true }), p.id], [0]),updateRows('ik_provenance',row=>row.id===p.id,row=>({...row,reversed:1,record_json:canonicalJson({...p,reversed:true})}))), ...restoration);
+          } else await releaseKeptPredecessors(p, context, candidate);
+          rows.push({ job_id: id, effect_id: d.effectId, position: state.cursor + newRows.length + rows.length, record_json: reportRecord(d) });
+        }
+        const observed = whole ? [] : decision.connected(group.map(d => d.effectId)).filter(id => !fenced.has(id) && decision.observed.has(id));
+        // Its report rows travel twice, written and compared.
+        const reports = unbounded ? insertJsonRows('ik_d1_reversal_reports', columns, rows) : [];
+        const bytes = unbounded ? batchBytes([...observed.map(id => decision.observed.get(id)!), ...candidate, ...reports, ...reports]) : 0;
+        if (selected.length && sent + bytes > REVERSAL_BATCH_BYTES) break;
+        for (const id of observed) { fenced.add(id); statements.push(decision.observed.get(id)!); }
+        for (const d of group) expectedStagedTarget(scope,d.targetKind,d.targetId,d.disposition==='reversed'?!!effects.find(e => e.provenance.id === d.effectId)!.provenance.before:!!decision.observations.get(d.effectId)!.current);
+        work.push(...candidate); newRows.push(...rows); selected.push(...group); sent += bytes;
         if (selected.length >= batchSize) break;
       }
-      for (const d of selected) {
-        const effect = effects.find(e => e.provenance.id === d.effectId)!, p = effect.provenance;
-        if (d.disposition === 'reversed') {
-          const restoration: D1Sql[] = [];
-          await restorePredecessor(p, context, statements, restoration);
-          const o = decision.observations.get(p.id)!;
-          statements.push(guard(o.guard ?? targets.matches(o.current, context.destination, p.targetKind, p.targetId)), ...(p.before ? targets.write(p.before) : targets.remove(context.destination, p.targetKind, p.targetId)), guard(targets.matches(p.before, context.destination, p.targetKind, p.targetId)), changed(retainedSql(['UPDATE ik_provenance SET reversed=1,record_json=', ' WHERE id=', ''], [canonicalJson({ ...p, reversed: true }), p.id], [0]),updateRows('ik_provenance',row=>row.id===p.id,row=>({...row,reversed:1,record_json:canonicalJson({...p,reversed:true})}))), ...restoration);
-        } else await releaseKeptPredecessors(p, context, statements);
-        expectedStagedTarget(scope,p.targetKind,p.targetId,d.disposition==='reversed'?!!p.before:!!decision.observations.get(p.id)!.current);
-        newRows.push({ job_id: id, effect_id: d.effectId, position: state.cursor + newRows.length, record_json: canonicalJson(d) });
-      }
+      statements.push(...work);
       if(context.maxBatchBytes!==undefined)for(const effect of effects){const p=effect.provenance,reverse=selected.some(d=>d.effectId===p.id&&d.disposition==='reversed'),row=reverse?p.before:decision.observations.get(p.id)!.current;scope.postGuards.push(...targetGuards(targets,row,context.destination,p.targetKind,p.targetId));}
-      statements.push(...insertJsonRows('ik_d1_reversal_reports', ['job_id','effect_id','position','record_json'], newRows));
+      statements.push(...insertJsonRows('ik_d1_reversal_reports', columns, newRows));
       const done = selected.length === decision.ordered.length, allRows = [...state.rows, ...newRows];
       const next = { ...state, cursor: allRows.length, hash: reportHash(allRows), rows: allRows, dispositions: [...state.dispositions, ...superseded, ...selected] };
       statements.push(changed(sql('DELETE FROM ik_sources WHERE job_id=? AND NOT EXISTS(SELECT 1 FROM ik_provenance WHERE ik_provenance.source_identity=ik_sources.identity AND reversed=0) AND NOT EXISTS(SELECT 1 FROM ik_d1_history WHERE ik_d1_history.source_identity=ik_sources.identity)', id),deleteRows('ik_sources',(row,expected)=>row.job_id===id&&![...expected.rows('ik_provenance').values()].some(p=>p.source_identity===row.identity&&!p.reversed)&&![...expected.rows('ik_d1_history').values()].some(p=>p.source_identity===row.identity))),
         changed(sql('INSERT INTO ik_batches(job_id,action,position,end_position,fence) VALUES(?,?,?,?,?)', id, action, job.fence, job.fence + 1, job.fence + 1),putRow('ik_batches',{job_id:id,action,position:job.fence,end_position:job.fence+1,fence:job.fence+1})),
         changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1,error=NULL,reversal_cursor=?,reversal_hash=? WHERE id=?', done ? terminal : reversing, next.cursor, next.hash, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state:done?terminal:reversing,fence:job.fence+1,error:null,reversal_cursor:next.cursor,reversal_hash:next.hash}))),
-        ...reversalGuards(id, next));
+        ...reversalGuards(id, next, unbounded ? { rows: newRows, dispositions: [...superseded, ...selected] } : undefined));
       await atomic(context, action, statements, storedReads(job),scope);
       current = await stored(id, context, action); published = current.job;
       if (done || remaining(context) < 200) return published;

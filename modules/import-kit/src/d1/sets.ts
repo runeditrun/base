@@ -75,10 +75,15 @@ export function exactRows(table: string, columns: string[], rows: any[], scope?:
 }
 
 /** One bound JSON value per statement; SQLite preserves strings as TEXT even
- * in BLOB-affinity columns. Column names are internal constants only. */
+ * in BLOB-affinity columns. Column names are internal constants only. A row the
+ * value ceiling refuses only because JSON escapes its text a second time binds
+ * each column as it is, as exactRows compares it. */
 export function insertJsonRows(table: string, columns: string[], rows: any[]): D1Sql[] {
-  return jsonChunks(rows, PACKED_JSON_BYTES).map(chunk => changedLazy(retainedSql(
-    [`INSERT INTO ${table}(${columns.join(',')}) SELECT ${columns.map(c => `json_extract(value,'$.${c}')`).join(',')} FROM json_each(`,')'],[chunk],['ik_originals','ik_d1_original_chunks'].includes(table)?[]:[0]),()=>JSON.parse(chunk).map((row:any)=>putRow(table,row))));
+  const retain = !['ik_originals','ik_d1_original_chunks'].includes(table), oversized = (row: any) => Buffer.byteLength(JSON.stringify(row)) + 2 > PACKED_JSON_BYTES;
+  return [...jsonChunks(rows.filter(row => !oversized(row)), PACKED_JSON_BYTES).map(chunk => changedLazy(retainedSql(
+    [`INSERT INTO ${table}(${columns.join(',')}) SELECT ${columns.map(c => `json_extract(value,'$.${c}')`).join(',')} FROM json_each(`,')'],[chunk],retain?[0]:[]),()=>JSON.parse(chunk).map((row:any)=>putRow(table,row)))),
+    ...rows.filter(oversized).map(row => { const params = columns.map(c => row[c] ?? null); return changedLazy(retainedSql(
+      columns.map((_, i) => i ? ',' : `INSERT INTO ${table}(${columns.join(',')}) VALUES(`).concat(')'),params,retain?params.flatMap((value,i)=>typeof value==='string'?[i]:[]):[]),()=>[putRow(table,row)]); })];
 }
 
 function originalRow(row:any):any{if(row.name_json===null)throw new Error('ORIGINAL_CUSTODY_MISMATCH');return {...row,name:JSON.parse(row.name_json)};}

@@ -15,6 +15,7 @@ import { readOriginals } from './originals.ts';
 import { reversalState } from './undo-state.ts';
 import { preserveReverse } from './preserved-reverse.ts';
 import { compactCustodyGuards } from './read-fence.ts';
+import { batchBytes, REVERSAL_BATCH_BYTES } from './transport.ts';
 import { fencedReversal, recordReversalFence, reversalProgress } from './reversal-fence.ts';
 
 export async function reverseD1Import(id: string, action: 'undo' | 'rollback', context: D1ImportContext): Promise<ImportJob> {
@@ -64,7 +65,7 @@ export async function reverseD1Import(id: string, action: 'undo' | 'rollback', c
         statements: [...statements, ...reversalProgress(job, action, done), ...unbounded ? recordReversalFence(id, action, job.erasedRecords!, true) : []],
         scope: { ...scope, postGuards: [...scope.postGuards, guard(sql('EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state=? AND fence=? AND error IS NULL)', id, done ? final : state, job.fence + 1))] },
       }), cost = (request: ReturnType<typeof publication>) => atomicCount(context, action, request.statements, returnReads, request.scope);
-      let processed = 0, scope = nativeStagingScope(job, plan), planned = cost(publication(statements, scope, remainingRow!.n === 0));
+      let processed = 0, sent = 0, scope = nativeStagingScope(job, plan), planned = cost(publication(statements, scope, remainingRow!.n === 0));
       for (const raw of rows) {
         // Leave room for this row's reads; the exact request is counted once built.
         if (remaining(context) - planned < 70) { if (!processed) { if (count > 0) return job; throw new D1RequestLimitError(); } break; }
@@ -80,6 +81,7 @@ export async function reverseD1Import(id: string, action: 'undo' | 'rollback', c
         if (spent > remaining(context)) { if (processed) break; if (count > 0) return job; throw new D1RequestLimitError(); }
         const fits = fitsBatch(context, action, next.statements, next.scope);
         if (!fits && processed) break;
+        if (unbounded && (sent += batchBytes(candidate.slice(statements.length))) > REVERSAL_BATCH_BYTES && processed) break;
         statements.splice(0, statements.length, ...candidate);
         expectedStagedTarget(nextScope,p.targetKind,p.targetId,!!p.before);
         scope = nextScope; processed++; planned = spent;
