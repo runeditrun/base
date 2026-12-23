@@ -39,16 +39,20 @@ export interface ErasurePublication {
   custody: D1Sql[];
   /** Reads the caller still makes after the batch. */
   returnReads: number;
-  /** One request only: a batch that does not fit it fails, with this error for its
-   * statements, before anything is written. */
-  whole?: (needed: number) => Error;
+  /** The caller can still make this smaller: a batch that does not fit one call is
+   * refused, before anything is written, instead of staged. */
+  smaller?: boolean;
+  /** The refusal when the request has no room left for this many statements. */
+  refusal?: (needed: number) => Error;
+  /** A query answered by the same batch, after every write. */
+  read?: D1Sql;
 }
 
-function compose(context: D1ImportContext, parts: ErasureParts, own: D1Sql[] = []): { batch: D1Sql[]; offset: number } {
+function compose(context: D1ImportContext, parts: ErasureParts, read?: D1Sql, own: D1Sql[] = []): { batch: D1Sql[]; offset: number } {
   const prefix = packGuards([authority(context, 'erase'), ...own, ...parts.before]);
   // Assertion cleanup can itself revoke authority through native SQL triggers.
   // The last statement must abort the same batch without creating another row.
-  const suffix = [...packGuards([...parts.after, ...clearErasureStages(context.destination), authority(context, 'erase'), sql('DELETE FROM ik_d1_assertions')]), ...readonlyChecks(parts.final), finalAuthority(context, 'erase')];
+  const suffix = [...packGuards([...parts.after, ...clearErasureStages(context.destination), authority(context, 'erase'), sql('DELETE FROM ik_d1_assertions')]), ...readonlyChecks(parts.final), ...read ? [read] : [], finalAuthority(context, 'erase')];
   return { batch: [...prefix, ...parts.native, ...parts.checkpoint, ...suffix], offset: prefix.length };
 }
 
@@ -59,22 +63,24 @@ function address(value: string): { page: number; ordinal: number; hash: string }
   return { page: Number.parseInt(hash.slice(0, 12), 16), ordinal: Number.parseInt(hash.slice(12, 24), 16), hash };
 }
 
-/** Commits the erasure and answers the product's own statement results. */
-export async function publishErasure(context: D1ImportContext, parts: ErasureParts, publication: ErasurePublication): Promise<unknown[]> {
+/** Commits the erasure; answers the product's own statement results and the caller's read. */
+export async function publishErasure(context: D1ImportContext, parts: ErasureParts, publication: ErasurePublication): Promise<{ native: unknown[]; read: unknown }> {
   const db = context.storage.database, destination = context.destination;
-  const send = async ({ batch, offset }: ReturnType<typeof compose>) =>
-    (await db.batch(batch.map(statement => prepare(db, statement)))).slice(offset, offset + parts.native.length);
+  const send = async ({ batch, offset }: ReturnType<typeof compose>) => {
+    const results = await db.batch(batch.map(statement => prepare(db, statement)));
+    return { native: results.slice(offset, offset + parts.native.length), read: publication.read && results[results.length - 2] };
+  };
   const admit = (batches: number[]) => {
     const needed = batches.reduce((n, statements) => n + batchExecutions(context, statements), 0) + publication.returnReads;
-    if (needed > remaining(context)) throw publication.whole?.(needed) ?? new D1RequestLimitError();
+    if (needed > remaining(context)) throw publication.refusal?.(needed) ?? new D1RequestLimitError();
   };
-  const limit = publication.whole ? RPC_LIMIT : ERASURE_BATCH_BYTES;
+  const limit = publication.smaller ? RPC_LIMIT : ERASURE_BATCH_BYTES;
   const bound = [...parts.before, ...parts.native, ...parts.checkpoint, ...parts.after, ...parts.final].reduce((n, s) => n + (s.params ?? []).reduce((m, p) => m + valueBytes(p), 0), 0);
-  if (bound <= limit || publication.whole) {
-    const direct = compose(context, parts);
+  if (bound <= limit || publication.smaller) {
+    const direct = compose(context, parts, publication.read);
     admit([direct.batch.length]);
     if (bound <= limit && batchBytes(direct.batch) <= limit) return send(direct);
-    if (publication.whole) throw new D1RequestLimitError();
+    if (publication.smaller) throw new D1RequestLimitError();
   }
   const id = sha256(canonicalJson(['erasure-stage', destination, publication.key ?? randomUUID()]));
   const values = new Map<string, ReturnType<typeof address>>();
@@ -90,9 +96,10 @@ export async function publishErasure(context: D1ImportContext, parts: ErasurePar
   // A value that is missing would read as NULL, so the batch first proves each is there.
   const present = guard(sql("NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(SELECT 1 FROM ik_d1_staging_chunks c WHERE c.stage_id=? AND c.page_ordinal=json_extract(e.value,'$[0]') AND c.ordinal=json_extract(e.value,'$[1]')))",
     JSON.stringify([...values.values()].map(place => [place.page, place.ordinal])), id));
-  const staged = compose(context, compact, [present]);
-  // What is left is the product's own statements and small rows. Refused before anything is written.
-  if (batchBytes(staged.batch) > RPC_LIMIT) throw new D1RequestLimitError();
+  const staged = compose(context, compact, publication.read, [present]);
+  // What is left is the product's own rows and statements. Refused before anything is written.
+  const own = batchBytes(staged.batch);
+  if (own > RPC_LIMIT) throw Object.assign(new D1RequestLimitError(), { cause: new Error(`The product's own rows and statements need ${Math.ceil(own / 1e6)} MB in one transaction, which holds ${Math.floor(RPC_LIMIT / 1e6)}. With field redactions, give the target adapter redaction(), which fences only the rows holding a selected value; otherwise make nativeStatements smaller.`) });
   const held = new Set((await db.prepare('SELECT page_ordinal,ordinal FROM ik_d1_staging_chunks WHERE stage_id=?').bind(id).all<{ page_ordinal: number; ordinal: number }>()).results.map(row => `${row.page_ordinal}:${row.ordinal}`));
   const uploads: D1Sql[][] = [];
   let cost = 0;

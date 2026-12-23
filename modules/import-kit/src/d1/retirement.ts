@@ -100,7 +100,7 @@ async function retireOnce(person: D1ImportPerson, values: string[], nativeStatem
     }
     if (progress.page || pending.length > progress.span) {
       if (person.related?.snapshot !== undefined) throw new Error('IMPORT_REDACTION_SNAPSHOT_UNBOUNDED_ONLY');
-      return redactionSteps(fields, context, fence, progress, pending, undefined, sever);
+      return redactionSteps(fields, context, fence, progress, pending, custody, undefined, sever);
     }
     // The final step reads only pending jobs; a lineage job an earlier step cleaned holds no unsevered copy.
     step = { selection: { jobs: pending.map(job => job.id), clean, complete: true }, matched: progress.matched };
@@ -117,16 +117,16 @@ async function retireOnce(person: D1ImportPerson, values: string[], nativeStatem
     const before = [...tallyBefore(stores, receiptId, touched), ...(wave.roots.length ? [sql("UPDATE ik_door_wave_roots SET state='withdrawn' WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(wave.roots))] : []), ...wave.tombstones.map(alias=>sql('INSERT OR IGNORE INTO ik_door_wave_erased_aliases(installation_id,namespace,destination,identity) VALUES(?,?,?,?)',alias.installation,alias.namespace,destination,alias.identity)), ...tallyWithdraw(stores, touched), ...erasure.before, ...scopeGuards(scope), ...wave.guards.map(guard), ...lineage.fence.map(guard)];
     const after = [...erasure.after, ...retirementWrites(scope, destination, receiptId, recordedAt), ...headerAbsence(destination, values), ...tallyJournal(stores, receiptId, touched, entry, fenced)];
     // One read after the batch returns its journal row. A final step too large
-    // for one D1 call goes on in steps too.
-    const nativeResults = await publishErasure(context, { before, native: nativeStatements, checkpoint: fence, after, final: erasure.final },
-      { key: person.target && targetIdentity(destination, person.target.kind, person.target.id), custody: erasure.custody, returnReads: 1, ...step ? { whole: overflow } : {} });
+    // for one D1 call goes on in steps too, while there are jobs left to take out of it.
+    const { native: nativeResults } = await publishErasure(context, { before, native: nativeStatements, checkpoint: fence, after, final: erasure.final },
+      { key: person.target && targetIdentity(destination, person.target.kind, person.target.id), custody: erasure.custody, returnReads: 1, smaller: steps !== undefined && pending.length > 0 && person.related?.snapshot === undefined, refusal: overflow });
     const [journal] = await readJournal(db, destination, receiptId);
     return { ...journal, phase: 'complete', fieldMatches: erasure.fieldMatches, retiredJobs: scope.jobs, retiredStreams: scope.anchors, nativeResults };
   } catch (error) {
     // A redaction too large for one request goes on in steps; nothing was written.
     if (!step || !pending.length || person.related?.snapshot !== undefined || !(error instanceof D1RequestLimitError)) throw error;
     const needed = (error as { needed?: number }).needed;
-    return redactionSteps(fields, context, fence, progress!, pending, { cost: needed === undefined ? undefined : start - remaining(context) + needed }, sever);
+    return redactionSteps(fields, context, fence, progress!, pending, custody, { cost: needed === undefined ? undefined : start - remaining(context) + needed }, sever);
   }
 }
 

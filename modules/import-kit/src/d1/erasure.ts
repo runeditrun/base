@@ -45,7 +45,7 @@ export async function eraseD1ImportTarget(kind: string, id: string, nativeStatem
   const key = targetIdentity(context.destination, kind, id);
   return settleErasure(context, key, async fence => {
     const { before, after, final, decisions, fieldMatches, custody } = await targetErasure({ kind, id }, context, related, undefined, undefined, fence);
-    const nativeResults = await publishErasure(context, { before, native: nativeStatements, checkpoint: [], after, final }, { key, custody, returnReads: 0 });
+    const { native: nativeResults } = await publishErasure(context, { before, native: nativeStatements, checkpoint: [], after, final }, { key, custody, returnReads: 0 });
     return { nativeResults, erasedRecords: decisions.length, fieldMatches };
   });
 }
