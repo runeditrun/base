@@ -17,8 +17,8 @@ export async function proveReadAuthority() {
   try {
     const { c, db } = r
     const iat = Math.floor(c.now / 1000), exp = iat + 240
-    const read = async (jti, requestState) => r.mcp('tools/call',
-      { name: 'synthetic.records.list', arguments: {}, requestState }, { token: await r.token({ jti, exp }) })
+    const read = async (jti, requestState, name = 'synthetic.records.list') => r.mcp('tools/call',
+      { name, arguments: {}, requestState }, { token: await r.token({ jti, exp }) })
     const retire = async token_id => {
       const revocation = await r.sign('rer-agent-access-revocation+jwt', {
         iss: c.signer.issuer, aud: c.origin, installation_id: c.signer.installationId,
@@ -49,12 +49,12 @@ export async function proveReadAuthority() {
 
     const policy = { ...heldPolicy(), rules: [heldPolicy().rules[0]] }
     assert.equal((await r.adopt(policy)).status, 200)
-    const hold = async jti => {
-      const { result } = await read(jti)
+    const hold = async (jti, name) => {
+      const { result } = await read(jti, undefined, name)
       const path = '/agents/api/approvals/' + result._meta['com.runeditrun/approval'].id
       const { revision, summary_sha256 } = (await r.person(path)).body.approval
       return { approve: async () => (await r.person(path + '/approve', { revision, summary_sha256 })).body.approval,
-        poll: token => read(token, result.requestState) }
+        poll: token => read(token, result.requestState, name) }
     }
     const interrupted = await hold('interrupted')
     during = () => retire('interrupted')
@@ -72,8 +72,22 @@ export async function proveReadAuthority() {
     const next = await allowed.poll('fresh')
     visible(next)
     assert.deepEqual(next.result._meta['com.runeditrun/receipt'], receipt)
+    // A yes that saved no answer has none to hold a later read to. Only a tool that says so is read anew.
+    const acknowledged = await hold('acknowledged', 'synthetic.private.read'), undeclared = await hold('undeclared', 'synthetic.private.undeclared')
+    for (const held of [acknowledged, undeclared]) assert.equal((await held.approve()).state, 'executed')
+    const refusedAsChanged = async held => {
+      const { result } = await held.poll('fresh')
+      assert.equal(result._meta['com.runeditrun/error'].code, 'approval_evidence_changed')
+      assert.ok(!result.structuredContent && !result._meta['com.runeditrun/receipt'] && !JSON.stringify(result).includes('private-record'))
+    }
+    await refusedAsChanged(undeclared)
+    const disclosed = await acknowledged.poll('fresh')
+    visible(disclosed)
+    assert.ok(disclosed.result._meta['com.runeditrun/receipt'])
+    assert.equal(await db.prepare("SELECT 1 FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='synthetic.private.read' AND instr(result,'private-record')>0").first(), null)
     // The yes named the records that were there. One written later waits for its own.
     await db.prepare("INSERT INTO test_records VALUES('two','written-later',1,'internal')").run()
+    await refusedAsChanged(acknowledged)
     const again = await allowed.poll('fresh')
     visible(again)
     assert.ok(!JSON.stringify(again).includes('written-later'))

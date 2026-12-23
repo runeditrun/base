@@ -14,7 +14,7 @@ import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_ARGUMENT_BYTES, waitingLimit } from './held-payload.ts'
-import { requestReads } from './request-reads.ts'
+import { requestReads, stillAsShown } from './request-reads.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
 import { acquireDecision, releaseDecision, startExecution, startPending } from './counting.ts'
@@ -317,7 +317,10 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         if (fresh.result.outcome !== 'done') { result = fresh.result; return { result } }
         confirmRead = paid ? () => paid.confirm(policy, fresh.confirmRead!) : fresh.confirmRead
         if (paid) result = verifiedPage(fresh.result, cached)
-        else {
+        else if (reread && tool.acknowledges) {
+          await stillAsShown(tool, reread.saved, args, ctx)
+          result = { ...cached, ...fresh.result }
+        } else {
           const named = namedAnswer(tool, fresh.result, cached)
           result = named.result
           if (named.notice) notice = notice ? { ...notice, message: `${notice.message} ${named.notice.message}` } : named.notice

@@ -90,6 +90,10 @@ export interface ToolDefinition {
    * after an approval and names somebody or something in the approved answer ends that approval. Never on a tool that shows
    * consents, stops or messages. */
   laterRecords?: 'separate'
+  /** Only for a read that, at the yes, returns nothing but that it was given, so that no private data stays in the saved request.
+   * The repeated call then reads anew and is held to what the person was shown and its facts, not to records named at the yes. The
+   * tool itself must still check the approval, and keep out what the yes did not cover. Leave it off any read that answers at the yes. */
+  acknowledges?: true
   /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
    * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>

@@ -1,6 +1,22 @@
 import { digest } from '../execution.ts'
 import { defineTool, ToolRefusal, type ToolContext } from '../index.ts'
 
+// The yes saves only that it was given. The record itself is read by the repeated call. `acknowledges` left out keeps the default.
+export const privateRead = (name: string, acknowledges?: true) => defineTool({
+  name, title: 'Private record', description: 'Read one private record.', scope: 'records:read', readOnly: true, untrusted: true, acknowledges,
+  classes: ['sensitive'], clauses: ['BASE-AGENT-012'], inputSchema: { type: 'object', properties: {} },
+  outputSchema: { type: 'object', anyOf: [
+    { type: 'object', properties: { status: { const: 'acknowledged' } }, required: ['status'], additionalProperties: false },
+    { type: 'object', properties: { status: { const: 'complete' }, records: { type: 'array', items: { type: 'object' } } }, required: ['status', 'records'], additionalProperties: false },
+  ] },
+  classify: async (_args, ctx) => [{ class: 'sensitive', facts: { kind: 'records', measure: await ctx.db.prepare('SELECT count(*) AS n FROM test_records').first<number>('n') ?? 0 } }],
+  async run(_args, ctx) {
+    const state = await ctx.db.prepare("SELECT state FROM agent_door_approvals WHERE json_extract(saved,'$.decision_id')=?").bind(ctx.operationId).first('state')
+    if (state === 'executing') return { result: { status: 'acknowledged' } }
+    return { result: { status: 'complete', records: (await ctx.db.prepare('SELECT * FROM test_records ORDER BY id').all()).results } }
+  },
+})
+
 // A one-record opening page. Its source includes later detail. Formatting
 // and link labels can change independently of that source.
 export function report(readEdge: boolean) {

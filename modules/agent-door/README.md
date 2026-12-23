@@ -171,7 +171,9 @@ shares a word with the rows beside it, and is left out and counted when it share
 none. A later record names somebody when it holds an id, address or name from the
 answer. An answer that cannot be held to its records ends the approval too. A
 `fixedRead` tool keeps its own exact comparison, so the pages of one approved
-report do not ask again.
+report do not ask again. A tool that saves only an acknowledgement at the yes
+declares `acknowledges`: its repeated call reads anew, for as long as what the
+person was shown and its facts are the same.
 
 Only `pending` accepts a decision. During `executing`, a retry reports
 `approval_executing` without another prompt. An unconfirmed execution reports

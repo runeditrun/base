@@ -1,5 +1,5 @@
 import { stagedTool } from './staged-tool.ts'
-import { report } from './report.ts'
+import { privateRead, report } from './report.ts'
 import { pageTools } from './page-tools.ts'
 import { createAgentDoor, defineTool, operatorAuthPeople, prepareBearerWrite, reviewedSnapshot, reviewGuard, ToolRefusal } from '../index.ts'
 import type { ToolDefinition, ToolContext } from '../index.ts'
@@ -146,6 +146,7 @@ export default {
     if (config.readEdge) tools.push(defineTool({ name: 'synthetic.figures.read', title: 'Read figures', description: 'Read the figures of each channel.', scope: 'records:read', readOnly: true, laterRecords: 'separate',
       inputSchema: object({}), outputSchema: object({ rows: { type: 'array', items: { type: 'object' } } }), classes: ['standard'], clauses: ['BASE-AGENT-012'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
       run: async () => ({ result: { rows: JSON.parse((await env.DB.prepare("SELECT token FROM test_revisions WHERE id='figures'").first<string>('token'))!) } }) }))
+    if (config.readEdge) tools.push(privateRead('synthetic.private.read', true), privateRead('synthetic.private.undeclared'))
     if (config.aggregateRead === 'report') tools.push(report(config.readEdge))
     if (config.aggregateRead) tools.push(defineTool({
       name: 'synthetic.context.read', title: 'Read client context', description: 'Read the aggregate visible through the native client grant.',

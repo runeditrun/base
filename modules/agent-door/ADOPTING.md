@@ -2673,6 +2673,22 @@ laterRecords: 'separate',
 Leave it off a tool that shows consents, stops or messages. A field added to a
 record ends the approval with it too. To undo, remove the line.
 
+### An approved read that saves no private data
+
+A sensitive read can keep private data out of the saved request: at the yes `run`
+returns only that it was given, such as `{ status: 'acknowledged' }`, and the
+repeated call reads the records. The request whose `saved.decision_id` is
+`ctx.operationId` is `executing` in `agent_door_approvals` at the yes, and
+`executed` afterwards. The door has no saved answer to hold that later read to and
+refuses it with `approval_evidence_changed`, unless the tool declares
+`acknowledges: true`. The later read must then still have the summary, native
+target, facts and sent `expected_revision` the person said yes to, or it is
+refused with that same code. Nothing else is compared, and `reads` holds a request
+only until the yes. So put what the yes depends on, such as a count, in `classify`
+or `summary`, and check the approval in the same query that reads the records.
+Never declare it on a read that already answers at the yes, or beside `fixedRead`.
+See [the synthetic private read](tests/report.ts).
+
 ### Collecting a fixed approved report
 
 A Business MCP read tool with a native `target` can opt specific arguments

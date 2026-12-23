@@ -1,6 +1,7 @@
 import { classDefinition, type ClassFacts, type ClassId, type Measure } from './policy/catalogue.ts'
 import { canonical, monetary } from './policy/document.ts'
-import { digest } from './execution.ts'
+import { refused } from './answers.ts'
+import { classify, digest, summary } from './execution.ts'
 import type { SavedApproval } from './approvals.ts'
 import { heldDigest, type StandingKind } from './standing.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
@@ -36,6 +37,14 @@ export async function sinceAsked(tool: ToolDefinition, saved: SavedApproval, arg
     return { revision, ...(changed.length ? { lapsed: { changed, ...current } } : {}) }
   }
   return { revision, ...(tool.revision && asked !== undefined && revision !== asked ? { lapsed: { asked_revision: asked, ...current } } : {}) }
+}
+
+/** An approved read that saved only its acknowledgement has no answer to hold a later read to. What the person was shown, the
+ * record it is about, a revision the agent sent and the facts must still be the same. */
+export async function stillAsShown(tool: ToolDefinition, saved: SavedApproval, args: Args, ctx: ToolContext) {
+  const shown = { ...await summary(tool, args, ctx), ...(saved.evidence.company_policy ? { company_policy: saved.evidence.company_policy } : {}) }
+  if ((await sinceAsked(tool, saved, args, ctx)).lapsed || !factsSince(saved.classes, await classify(tool, args, ctx), true).stand ||
+      await heldDigest(shown) !== saved.summary_sha256) throw refused('approval_evidence_changed')
 }
 
 const parts: Record<string, string> = { text: 'the words', target: 'the record it is about', nativeTarget: 'the record it is about', uri: 'the record it is about', recipients: 'the recipients',
