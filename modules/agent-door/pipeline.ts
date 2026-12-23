@@ -24,7 +24,7 @@ import { nativeProof } from './native-proof.ts'
 import { hasToolScope, narrowPrincipal } from './principal.ts'
 import { continuationItem, operationKey, resumeOperation, UnfinishedOperation } from './operation.ts'
 import { auditUnfinishedContinuation } from './continuation-audit.ts'
-import { fixedRead, paidRead, verifiedPage } from './fixed-read.ts'
+import { fixedRead, namedAnswer, paidRead, verifiedPage } from './fixed-read.ts'
 import { activeStanding, asGuard, callKind, heldDigest, kindOf, standingApplies, standingGuard, standingOwner, STANDING_WITHDRAWN, type StandingKind, type StandingRow } from './standing.ts'
 
 export interface PipelineAnswer { result: CallResult; status?: number; scope?: string }
@@ -307,7 +307,12 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
           paid ? { ...reread!, readExecutionId: paid.fixedRead } : reread)
         if (fresh.result.outcome !== 'done') { result = fresh.result; return { result } }
         confirmRead = paid ? () => paid.confirm(policy, fresh.confirmRead!) : fresh.confirmRead
-        result = paid ? verifiedPage(fresh.result, cached) : { ...cached, ...fresh.result }
+        if (paid) result = verifiedPage(fresh.result, cached)
+        else {
+          const named = namedAnswer(tool, fresh.result, cached)
+          result = named.result
+          if (named.notice) notice = notice ? { ...notice, message: `${notice.message} ${named.notice.message}` } : named.notice
+        }
       } else result = { ...cached, decision: { ...meta, id: row.id } }
       row.replay_of = previous.decision_id; row.outcome = 'replayed'
       return { result }

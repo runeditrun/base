@@ -132,6 +132,16 @@ credential and the saved approval must both remain valid. Losing either
 withholds the payload, resource links and receipt. A polling credential can
 expire without cancelling the original approval.
 
+An approval of a read names the records of the answer it was given for. Asking
+again with the same `requestState` reads them anew: a removed record stays away
+and a field of a named record shows its present value. A record that was added
+later is left out, and the answer says so in its notice; the agent sees it by
+making the call without `requestState`, which asks again under the current
+policy. Records are told apart by `id`, `uri` or `email`, else by their whole
+value. If the answer cannot be held to those records, it is refused with
+`approval_evidence_changed`. A `fixedRead` tool keeps its own exact comparison,
+so the pages of one approved report do not ask again.
+
 Only `pending` accepts a decision. During `executing`, a retry reports
 `approval_executing` without another prompt. An unconfirmed execution reports
 `approval_uncertain` and needs native reconciliation. A withdrawal can close

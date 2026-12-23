@@ -72,6 +72,14 @@ export async function proveReadAuthority() {
     const next = await allowed.poll('fresh')
     visible(next)
     assert.deepEqual(next.result._meta['com.runeditrun/receipt'], receipt)
+    // The yes named the records that were there. One written later waits for its own.
+    await db.prepare("INSERT INTO test_records VALUES('two','written-later',1,'internal')").run()
+    const again = await allowed.poll('fresh')
+    visible(again)
+    assert.ok(!JSON.stringify(again).includes('written-later'))
+    assert.match(again.result._meta['com.runeditrun/notice'].message, /added after the approval/)
+    assert.equal((await read('asked-anew')).result._meta['com.runeditrun/approval'].id === receipt.approval_id, false)
+    await db.prepare("DELETE FROM test_records WHERE id='two'").run()
     await withheld(() => retire('original'), () => allowed.poll('fresh'), 'approval_authority_lost')
     assert.equal((await allowed.poll('fresh')).result.isError, true)
 
