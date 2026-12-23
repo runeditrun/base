@@ -48,6 +48,11 @@ export default withDemo({
       const businessResponse = await businessSettings(bindings).handle(request)
       if (businessResponse) return rejectedResponse(request, businessResponse)
     }
+    // The owner's backup (rer export and rer import with --target remote). Its parts are larger than dispatch's body limit.
+    if (agentPath.startsWith('/api/portability/')) {
+      const backup = await (await import('./core/platform/portability.server')).portabilityResponse(request, bindings)
+      if (backup) return rejectedResponse(request, backup)
+    }
     const imported = await importDoorResponse(request, bindings)
     // Admission runs before dispatch, so finish refused uploads with the same
     // bounded drain as the normal router. Otherwise workerd can replace 4xx

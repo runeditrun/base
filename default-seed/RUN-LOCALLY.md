@@ -387,8 +387,19 @@ stops part-way (the machine slept, or the process was killed), run the same comm
 the unfinished import's staged data, says so, and starts over. An unexpected failure names its error
 class and code, never row data, and says to run the same command again.
 After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Remote
-transfer is unsupported by the maintained references and fails visibly.
+private settings and transient runtime state are excluded.
+
+The same archives move a hosted tool. `rer export --target remote --output FILE`
+writes the hosted tool's own data, and `rer import --target remote --input FILE --yes`
+restores an archive into a hosted tool that is still empty; either archive also
+loads into the local copy. Both act as the tool's owner. From the checkout that
+deployed it, the Cloudflare credentials of that deployment sign in for the length
+of the command. Without them, give `--origin URL` and `--session-file FILE`, a
+private file with the owner's session cookie (`name=value`). A hosted tool
+deployed before this road existed answers that it has no backup service yet:
+deploy the current version first. `--journal` works on a local import only; to
+leave later-erased people out of a hosted restore, import both backups locally,
+export that copy and import the result with `--target remote`.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this
@@ -398,7 +409,7 @@ origin has been saved. Every HTTPS URL, other host (including a front-door
 import refuses before reading the archive or preparing data. Leaving out
 `--origin`, or supplying a matching local origin, keeps the usual local restore
 behavior. `--target remote` still refuses when the adapter does not support
-complete remote import, as in the maintained references.
+complete remote import.
 
 ## Deployment and command inspection
 
@@ -535,9 +546,10 @@ a stale supplied setup token unset so rer can issue a fresh token. A completed
 claim retires the one-time token; deploying again keeps an existing owner.
 
 `rer deploy --environment NAME --remove` deletes the hosted install's
-Worker and its databases and files. Save the hosted data first: `rer export`
-saves only the local copy on this computer, and refuses `--origin` or
-`--target remote` (exit 2), saving nothing. Its refusal names the command that
+Worker and its databases and files. Save the hosted data first with
+`rer export --target remote`: a plain `rer export` saves only the local copy on
+this computer. In a seed without that road, export refuses `--origin` and
+`--target remote` (exit 2), saving nothing, and names the command that
 exports each hosted database, with the Cloudflare credentials that deployed it:
 `npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.
 Files the hosted install keeps in R2 are not in that export. Removal

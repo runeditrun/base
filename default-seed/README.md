@@ -129,8 +129,8 @@ Developer-only installation backup and restore use the shared portability
 module for supported D1 domain data, with explicit auth, credential and transient-state exclusions. Reset
 preserves archives; restoration requires an empty destination and explicit
 confirmation. Each first-party seed verifies export/import/export equivalence
-across all supported resources. Remote transfer is unsupported and fails
-visibly. Setup reads the single root `rer-setup.json` through the shared
+across all supported resources. `--target remote` moves the same archive out of
+or into the hosted tool. Setup reads the single root `rer-setup.json` through the shared
 manifest reader.
 
 See [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and

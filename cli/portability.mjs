@@ -18,8 +18,14 @@ const reExport = `Re-export from the original installation with ${rerInvocation(
 
 // Seeds declare their real bindings and data policy. The shared module owns the
 // archive format and atomic restore; the shared runner owns its native children.
-export function localPortability({ database, binding = 'DB', buckets = {}, policy, policyModule, transient = [], platformMigrations, managedData = false }) {
- async function run({ root, path, journal, store, signal, operationToken, platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects }, direction) {
+// `hosted`: the seed's Worker also serves createPortabilityHandler at /api/portability
+// to its owner, so --target remote moves the same archives out of and into a deployment.
+export function localPortability({ database, binding = 'DB', buckets = {}, policy, policyModule, transient = [], platformMigrations, managedData = false, hosted = false }) {
+ async function run(context, direction) {
+  if (hosted && context.target === 'remote') return (await import('./hosted-transfer.mjs')).hostedTransfer({ ...context, transient }, direction);
+  return runLocal(context, direction);
+ }
+ async function runLocal({ root, path, journal, store, signal, operationToken, platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects }, direction) {
   if (direction === 'export') {
    if (await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw refuse('Export requires a new archive path.');
   }
@@ -87,7 +93,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
  }
  const restore = context => run(context, 'import');
  const intake = context => withManagedDataImport(context, { binding, buckets, policy, policyModule, platformMigrations, transient }, restore);
- return { legacyRecovery:true, export: context => run(context, 'export'), import: managedData ? intake : restore, ...(managedData ? { managedDataImport: intake } : {}) };
+ return { legacyRecovery:true, ...(hosted ? { remote:true } : {}), export: context => run(context, 'export'), import: managedData ? intake : restore, ...(managedData ? { managedDataImport: intake } : {}) };
 }
 
 async function nativeWorker(store,direction,input,signal) {

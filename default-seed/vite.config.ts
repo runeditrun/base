@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, normalizePath } from 'vite'
 import { excludeLocalVariables } from './scripts/base-onboarding/local-variables-output.mjs'
 import { archiveOutputGuard } from './scripts/base-onboarding/archive-output.mjs'
+import { legacyMigrationEvidence } from './scripts/base-cli/cli/portability-evidence.mjs'
 import { demoSockets } from '../modules/demo/vite.mjs'
 
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build
@@ -31,6 +32,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [seedIcons(),
     demoSockets(),
     firstRunInput(),
+    legacyMigrationEvidence(),
     cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' },
       config: command === 'serve' && !isPreview ? serve : built,
     }),

@@ -1392,8 +1392,17 @@ const response = await handler(request); // null means another route owns it
 Policy, erasure planning, destination maintenance and UI stay in the product.
 Base's default-seed and composed foundation CLI adapters adopt direct local D1
 bindings with explicit identity/configuration exclusions. Their CLI journeys
-exercise archive/reset/restore/archive equivalence. Remote transfer and deployed
-product acceptance remain outside this local adoption.
+exercise archive/reset/restore/archive equivalence.
+
+A seed whose Worker serves the handler above at `/api/portability`, with
+`authorize` returning only its owner, adds `hosted: true` to `localPortability`.
+`rer export --target remote` and `rer import --target remote` then move the same
+archives out of and into the hosted tool. Its `migrations` come from
+`workerMigrations(db, policy, evidence)` with the evidence that
+`legacyMigrationEvidence()` (`cli/portability-evidence.mjs`) puts in the Vite
+build. When a migration cannot be replayed on an empty database, the build says so
+and that Worker still exports, but refuses imports.
+`default-seed/src/core/platform/portability.server.ts` is the reference.
 
 
 ### Optional Managed data intake

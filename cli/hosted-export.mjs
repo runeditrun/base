@@ -12,7 +12,10 @@ export async function refuseHostedExport(project, options) {
   await hostedExportCommand(project.root, project.adapter.portability.hostedExport);
   return;
  }
- if (project.adapter?.portability?.remote === true) return;
+ if (project.adapter?.portability?.remote === true) {
+  if (options.target === 'remote') return;
+  throw invalid(`--origin ${new URL(options.origin).origin} names the hosted tool. Add --target remote to export it, or drop --origin to export the local copy. Nothing was exported.`);
+ }
  const origin = options.origin === undefined ? undefined : new URL(options.origin).origin;
  const held = await heldDeployments(project.root);
  const matched = held.filter(({ record }) => origin !== undefined && record.receipt?.origin === origin);

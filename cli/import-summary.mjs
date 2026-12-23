@@ -15,12 +15,12 @@ export function importSummary(details = {}) {
  ].filter(Boolean).join('\n');
 }
 // Who was erased after the backup is known only to a later one.
-function erasedSummary({ leftOut, laterArchive, exportedAt }) {
+function erasedSummary({ target = 'local', leftOut, laterArchive, exportedAt }) {
  if (leftOut) {
   const records = leftOut.tables.reduce((sum, table) => sum + table.records, 0);
   return `Left out ${count(records, 'record')}${leftOut.files ? ` and ${count(leftOut.files, 'file')}` : ''} of people erased after this backup was made${records ? ` (${leftOut.tables.map(table => `${table.name} ${table.records.toLocaleString('en-US')}`).join(', ')})` : ''}.${leftOut.anonymous ? ` ${count(leftOut.anonymous, 'record')} came back without the erased details, as the later backup has them.` : ''}`;
  }
- if (!laterArchive && typeof exportedAt === 'string') return `This backup is from ${exportedAt.slice(0, 16).replace('T', ' ')} UTC. Anyone erased after that is back: erase them again, or restore with --journal and a later backup of this installation, which leaves them out.`;
+ if (!laterArchive && typeof exportedAt === 'string') return `This backup is from ${exportedAt.slice(0, 16).replace('T', ' ')} UTC. Anyone erased after that is back: erase them again${target === 'local' ? ', or restore with --journal and a later backup of this installation, which leaves them out' : ''}.`;
 }
 // Sign-in never travels: say who needs a new invite, and where.
 function staffSummary({ tables, heldStaff, removedStaff = 0 }) {
