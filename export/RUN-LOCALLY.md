@@ -418,7 +418,10 @@ original caller has `CI=true`. Release retains its own compatibility flags.
 
 Local durable state is `.wrangler/state`; CLI bookkeeping is `.rer/local`,
 installer state is `.seed/installer`, and the default private settings file is
-`.dev.vars` with mode 0600. Setup writes this checkout's dev key to
+`.dev.vars` with mode 0600. If an installation that already has an owner lacks
+its session secret there, `rer setup` and `rer dev` say so and make a new one:
+everyone signs in again and links sent earlier stop working (warning
+`new_session_secret` under `--json`). Setup writes this checkout's dev key to
 `.rer/local/dev-key.env` (mode 0600); a repeat setup keeps it and reset removes
 it, which also ends every browser's earlier dev cookie. The key's cookie
 allows browsing and switching between personas. An explicit `--as` link

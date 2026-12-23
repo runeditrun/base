@@ -124,6 +124,13 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   throw refuse(`Owner conflicts with the saved installation (${savedEmail}). Run ${rerInvocation()} setup --owner-email ${savedEmail}, or back up data, run ${rerInvocation()} dev --stop, then ${rerInvocation()} reset --yes followed by ${rerInvocation()} setup --owner-email ${answers[names.email]}. Reset deletes local data.`);
  }
 
+ // An installation that already has an owner had this secret too. Setup makes another, never without a word.
+ const session=project.adapter.hooks?.sessionSecretKey??'SESSION_SECRET',file=project.adapter.hooks?.secrets?.file??'.dev.vars';
+ if((savedEmail||owners.length)&&!Object.hasOwn(vars,session)&&seed.manifest.fields.some(field=>field.name===session&&field.generate)){
+  const message=`${session} is missing from ${file}, so setup makes a new one. Everyone signs in again, and links sent earlier no longer work. Other data is kept. If you have the earlier ${file}, put its ${session} line back and run ${rerInvocation()} setup again.`;
+  if(options.json)out.event('warning',{code:'new_session_secret',names:[session],message});else out.progress(`${message}\n`);
+ }
+
  try{return seed.model.validateInput(answers,known);}catch{throw missing(`Installer answers are incomplete. Supply the active manifest fields using ${rerInvocation()} setup --answers answers.json --non-interactive.`);}
 }
 
