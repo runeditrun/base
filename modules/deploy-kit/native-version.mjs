@@ -23,7 +23,7 @@ import { readUploadedVersion } from './uploaded-worker.mjs';
  * replaces (`versionUpdate`); a run that stopped is settled by the next one, which adopts an
  * activation that landed or starts again from the version that still serves. */
 
-const human = (code, message) => Object.assign(new Error(message), {code});
+const human = (code, message, fields) => Object.assign(new Error(message), {code, ...fields});
 const identity = version => ({versionId:version.versionId, deploymentId:version.deploymentId, etag:version.etag});
 const withoutPrevious = ({previous: _, settingsInheritance: __, ...receipt}) => receipt;
 
@@ -74,7 +74,7 @@ function assertSameDatabases(state, worker, served, next) {
   const owned = new Set(Object.values(state.owned.d1).filter(entry => entry.status === 'created').map(entry => entry.id));
   const foreign = served.bindings.filter(row => row.type === 'd1' && !owned.has(row.id)).map(row => row.name);
   if (foreign.length) throw human('wrong-installation', `Worker ${worker} serves D1 binding ${foreign.join(', ')} on a database this deployment record did not create, so rer changed nothing. Run this command from the checkout that installed it.`);
-  if (databases(next) !== databases(served)) throw human('database-changed', `Version ${next.versionId} of Worker ${worker} binds different D1 databases (${databases(next) || 'none'}) from the serving version (${databases(served) || 'none'}), so rer did not activate it. A version-only change keeps the installation's databases.`);
+  if (databases(next) !== databases(served)) throw human('database-changed', `Version ${next.versionId} of Worker ${worker} binds different D1 databases (${databases(next) || 'none'}) from the serving version (${databases(served) || 'none'}), so rer did not activate it. A version-only change keeps the installation's databases.`, {fullDeploy:true});
 }
 
 /** The serving version, once the record proves it is this installation's: settles a journaled
@@ -131,14 +131,28 @@ export async function activateVersion(api, worker, version, {readbackMs = 60000,
   }
 }
 
+/** The adapter's own judgement of an update. `fullDeploy` tells `rer deploy` that nothing was migrated or
+ * activated and that a full deploy applies what this update may not change. A provider failure is not a judgement. */
+async function judged(run) {
+  try { await run(); }
+  catch (error) {
+    throw error instanceof Error && error.status === undefined ? Object.assign(error, {fullDeploy:true}) : error;
+  }
+}
+
+async function assertStillServing(api, worker, served, when) {
+  const current = await servedVersion(api, worker);
+  if (!sameDeployment(current, served))
+    throw human('owned-resource-replaced', `Worker ${worker} moved from deployment ${served.deploymentId} to ${current.deploymentId} (version ${current.versionId}) ${when}. Rer left that deployment serving.`);
+}
+
 // Other checkouts have independent locks. Re-read the full deployment identity after
 // preparation and journaling, immediately before posting the new deployment.
 async function activateAndRecord(api, worker, state, save, served, version, timing) {
-  const current = await servedVersion(api, worker);
-  if (!sameDeployment(current, served)) {
-    delete state.versionUpdate;
-    await save();
-    throw human('owned-resource-replaced', `Worker ${worker} moved from deployment ${served.deploymentId} to ${current.deploymentId} (version ${current.versionId}) before activation. Rer left that deployment serving.`);
+  try { await assertStillServing(api, worker, served, 'before activation'); }
+  catch (error) {
+    if (error.code === 'owned-resource-replaced') { delete state.versionUpdate; await save(); }
+    throw error;
   }
   const live = await activateVersion(api, worker, version, timing);
   state.receipt = {...state.versionUpdate.receipt, provider:identity(live), previous:state.versionUpdate.previous};
@@ -155,10 +169,11 @@ function options({api: provider, target, statePath, commands = {}, readbackMs = 
   return {api, target, statePath, commands:text, readbackMs, clock, sleep, signal, notice};
 }
 
-/** `rer deploy --version-only` for a native adapter: settle and verify custody, journal the
- * update, `prepare` (the adapter's additive migrations on the installation's databases),
+/** `rer deploy --version-only` for a native adapter: settle and verify custody,
  * `upload` (a version upload that does not deploy, with both rer marks for `fingerprint`;
- * returns its version id), verify that version, activate it and record it.
+ * returns its version id), verify that version, journal the update, `prepare` (the adapter's
+ * additive migrations on the installation's databases), activate the version and record it.
+ * Every refusal comes before `prepare`, so a refused update leaves the data and the record alone.
  * Only an uploader that inherited all held secrets without sending replacements
  * may return {versionId, inheritedFrom:served.versionId} to authorize put-back
  * with opaque bindings. A bare id proves the upload only. `check(served)`
@@ -173,11 +188,9 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     const state = await readOwnerState(statePath, target);
     const save = () => writeOwnerState(statePath, state);
     const served = await settle(api, target, state, save, {commands, notice});
-    await check(served);
+    await judged(() => check(served));
     if (state.receipt.fingerprint === fingerprint && fingerprinted(served, fingerprint)) return {...state.receipt, unchanged:true};
-    state.versionUpdate = {kind:'update', receipt:{...receipt, fingerprint}, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString()};
-    await save();
-    await prepare(served);
+    // An uploaded version serves nobody until it is activated, so it is judged in full before the data changes.
     const result = await upload(served);
     const versionId = typeof result === 'string' ? result : result?.versionId;
     assert(uuid(versionId), 'invalid-uploaded-version');
@@ -185,12 +198,13 @@ export async function nativeVersionUpdate({fingerprint, receipt = {}, check = ()
     if (!carries(uploaded, fingerprint))
       throw human('upload-unmarked', `Uploaded version ${versionId} of Worker ${target.worker} does not carry RER_DEPLOY_FINGERPRINT ${fingerprint} and message ${uploadMessage(fingerprint)}, so rer did not activate it. Version ${served.versionId} still serves.`);
     assertSameDatabases(state, target.worker, served, uploaded);
-    await check(uploaded, served);
-    delete state.versionUpdate.receipt.settingsInheritance;
-    if (result?.inheritedFrom === served.versionId) {
-      state.versionUpdate.receipt.settingsInheritance = {from:served.versionId, to:versionId};
-    }
-    state.versionUpdate.versionId = versionId; await save();
+    await judged(() => check(uploaded, served));
+    await assertStillServing(api, target.worker, served, 'before the update');
+    const {settingsInheritance: _, ...fields} = receipt;
+    state.versionUpdate = {kind:'update', versionId, previous:withoutPrevious(state.receipt), startedAt:new Date().toISOString(),
+      receipt:{...fields, fingerprint, ...(result?.inheritedFrom === served.versionId ? {settingsInheritance:{from:served.versionId, to:versionId}} : {})}};
+    await save();
+    await prepare(served);
     return activateAndRecord(api, target.worker, state, save, served, uploaded, {...timing, commands});
   });
 }

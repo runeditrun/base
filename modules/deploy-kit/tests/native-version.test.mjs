@@ -253,17 +253,29 @@ test('an existing installation updates in place, settles interruptions, puts bac
       assert.equal(fresh.cf.writes.length, 0);
       assert.equal(fresh.cf.deployments[0].versions[0].version_id, fresh.first);
     }
-    await assert.rejects(fresh.update('fp-next-0002', {upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}), error => error.code === 'database-changed');
+    // Every reason to refuse is found before the installation's data is migrated, and the record stays as it was.
+    const recorded = await readFile(fresh.statePath, 'utf8'), migrated = [];
+    const prepare = async served => { migrated.push(served.versionId); };
+    await assert.rejects(fresh.update('fp-next-0002', {prepare, upload:async () => fresh.cf.version('fp-next-0002', randomUUID())}),
+      {code:'database-changed', fullDeploy:true});
+    const settings = () => { throw new Error('different import settings'); };
+    await assert.rejects(fresh.update('fp-next-0002', {prepare, check:(candidate, served) => served && settings()}), {message:'different import settings', fullDeploy:true});
+    await assert.rejects(fresh.update('fp-next-0002', {prepare, check:settings}), {message:'different import settings', fullDeploy:true});
+    assert.deepEqual(migrated, []);
     assert.equal(fresh.cf.writes.length, 0);
+    assert.equal(await readFile(fresh.statePath, 'utf8'), recorded);
+    // An update that stops while migrating stays journaled for the next run.
+    await assert.rejects(fresh.update('fp-next-0002', {prepare:async () => { throw new Error('stopped'); }}), /stopped/);
     const pending = await readFile(fresh.statePath, 'utf8');
     await assert.rejects(nativePutBack({...fresh.common, versionId:randomUUID()}), {code:'unsettled-deploy'});
     assert.equal(await readFile(fresh.statePath, 'utf8'), pending);
     assert.equal(fresh.cf.writes.length, 0);
     // Another deployment of even the same version during upload must win.
-    await assert.rejects(fresh.update('fp-race-0003', {upload:async () => {
+    await assert.rejects(fresh.update('fp-race-0003', {prepare, upload:async () => {
       fresh.cf.deploy(fresh.first);
       return fresh.cf.version('fp-race-0003');
     }}), error => error.code === 'owned-resource-replaced');
+    assert.deepEqual(migrated, []);
     assert.equal(fresh.cf.writes.length, 0);
     assert.equal(fresh.cf.deployments[0].versions[0].version_id, fresh.first);
     await writeFile(fresh.statePath, '{}');
