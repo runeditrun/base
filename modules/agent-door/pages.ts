@@ -297,6 +297,12 @@ function comesLater(rt: Runtime, { tool, planned }: Approval): string {
     : `<p data-approval-later="passed">This was planned for ${time(planned.at)}. This page does not know whether it happened. See ${place}.</p>`
 }
 
+/** Why nothing followed a yes that came after its time, and what to do about it. */
+function cameLate({ late, code, approvals }: Approval): string {
+  const yes = (approvals as Mark[]).at(-1)!
+  return `<p data-approval-late>${code === 'approval_expired' ? `The time to answer ended ${time(late!)}, before the yes could be carried out.` : `This was for ${time(late!)}. The yes came ${time(yes.at)}, when that had passed.`}</p><p class="meta">This request is closed. If you still want it, ask the agent to make a new one${code === 'approval_expired' ? '' : ', for a time that is still to come'}.</p>`
+}
+
 /** Why the last yes carried nothing out, and from when another can. */
 function returnedYes(rt: Runtime, { name, at, message, again_from }: NonNullable<Approval['returned']>): string {
   const next = !again_from ? 'This ends by itself, but the app does not say when.' : rt.now() < Date.parse(again_from) ? `A yes can work from ${time(again_from)}.` : 'A yes can work again now.'
@@ -327,7 +333,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   })
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
-  if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran, and this agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
+  if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.late ? cameLate(approval) : approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran, and this agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
+  if (approval.state === 'expired') content += '<p class="meta">The time to answer is over and nothing was done. If you still want it, ask the agent to make a new request.</p>'
   if (approval.classes_now) content += factsMoved(rt, approval, approval.classes_now)
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
   const { declined, links } = approval

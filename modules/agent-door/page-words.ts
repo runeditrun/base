@@ -147,13 +147,14 @@ const approved = 'Approved. The app carried out the request'
 /** Where the tool does say it, in its own sentence. */
 export const approvedDid = (did: string) => `Approved. ${did}`
 const planned = 'Approved, for a later time'
+const tooLate = 'The yes came too late. Nothing was done'
 const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
 const neverStarted = 'The app failed before this started. Nothing ran.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed, planned: later }: { started?: boolean; did?: string | null; changed?: string[]; planned?: object } = {}): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed, planned: later, late }: { started?: boolean; did?: string | null; changed?: string[]; planned?: object; late?: string } = {}): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
   if (state === 'uncertain') return uncertain
@@ -161,12 +162,14 @@ export function approvalStatus(state: string, code: string | null, waiting: bool
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
   if (state !== 'refused') return words(state)
+  if (late) return tooLate
   if (!started) return neverStarted
   if (code === 'execution_failed' || code === 'output_invalid') return failed
   const moved = changed && `Changed after this was asked: ${changed.join(', ')}`
   // Where policy refused what changed, the owner reads both.
   if (code === 'policy_blocked' || code === 'company_policy_denied') return `Refused: ${reason(code)}${moved ? `. ${moved}` : ''}`
-  return moved ? `Refused. ${moved}` : code ? `Refused: ${reason(code)}` : 'Refused'
+  // A code without words here is the tool's own. The page shows what the tool said, and never the code.
+  return moved ? `Refused. ${moved}` : code && knownReason(code) ? `Refused: ${reason(code)}` : 'The app refused this'
 }
 
 /** Why nobody was asked: the owner's lasting yes to a kind of send, in the tool's words, or the rule of the policy that let it go. A rule

@@ -9,7 +9,7 @@ import { recoverAudit } from './audit.ts'
 import type { ClassAndFacts, CallResult, Person, PolicyState, Principal, Runtime, ToolContext, ApprovalDisplaySummary } from './types.ts'
 import { appendEvents } from './events.ts'
 import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
-import { error, json } from './errors.ts'
+import { error, json, tooLateSince } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
@@ -124,11 +124,14 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     expires_at: saved.expires_at, prepared_by: { agent: { id: '', name: '' }, for: { id: '', name: '' }, label: '' }, rules: [] as Array<{ class: string; rule: string | null; do: string }> }
   const legacy = row.state === 'pending' && unbound(saved)
   const result: CallResult | null = row.result ? JSON.parse(row.result) : null, stands = result?.receipt?.standing_approval as string | undefined
+  // A yes that nothing followed, because the time for it was over: the tool's own time, or the deadline of the request.
+  const late = row.state === 'refused' && row.approvals !== '[]' && (tooLateSince(result?.fields) ?? (result?.code === 'approval_expired' ? saved.expires_at : undefined))
   return { id: row.id, decision_id: saved.decision_id, revision: saved.revision, state: legacy ? 'refused' : approvalState(row.state, saved.expires_at, rt.now()),
     code: legacy ? 'approval_unbound' : result?.code ?? null, summary: saved.summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(row.state === 'executed' && result?.planned ? { planned: { at: result.planned.at, ...(result.planned.stop && opens(rt, result.planned.stop) ? { stop: result.planned.stop } : {}) } } : {}),
+    ...(late ? { late } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
     ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}), ...factsNow(saved, result),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),

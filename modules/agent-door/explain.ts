@@ -1,5 +1,5 @@
 import { answerFor, type DoorCode } from './answers.ts'
-import { againFrom } from './errors.ts'
+import { againFrom, tooLateSince } from './errors.ts'
 import { actionName, approverNames } from './page-words.ts'
 import type { CallResult, Runtime } from './types.ts'
 
@@ -32,7 +32,8 @@ export async function explain(rt: Runtime, result: CallResult): Promise<Said | n
   }
   const code = result.code!
   const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id }, rt.options.answers)
-  const message = result.message ?? answer?.message, next = typeof result.fields?.next === 'string' ? result.fields.next : answer?.next ?? refusedNext(result)
+  const late = result.approval && tooLateSince(result.fields) ? 'The yes came after the time this was for, and nothing was done. This request is closed. If it is still wanted, call again with a time that is still to come and a new idempotency_key: a person is asked again.' : undefined
+  const message = result.message ?? answer?.message, next = typeof result.fields?.next === 'string' ? result.fields.next : late ?? answer?.next ?? refusedNext(result)
   return { code, ...(message === undefined ? {} : { message }), ...(next === undefined ? {} : { next }) }
 }
 /** What comes next after a tool's own refusal that does not say it. */

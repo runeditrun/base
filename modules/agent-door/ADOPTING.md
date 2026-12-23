@@ -343,6 +343,25 @@ return { result: { id }, planned: { at: '2026-12-24T08:00:00Z', stop: `${ctx.ori
 There is no migration. Requests approved before keep the words of a tool that
 says nothing. To undo, leave `planned` out or restore the previous files.
 
+## Say that a yes came too late
+
+A request can be for a time, such as a post at noon, and the yes can come after it.
+A tool that then does nothing says which time that was, in the refusal's details:
+
+```ts
+throw new ToolRefusal('time_passed', 'The post was for 12:00 today.', { too_late_since: '2026-12-23T11:00:00Z' })
+```
+
+- The page says that the yes came too late, that nothing was done and for when it
+  was, and asks the person to have the agent ask again for a later time. The agent
+  reads the same in `next`. The request is closed.
+- Throw it only while nothing has been done, like [`again_from`](#say-when-a-refusal-ends-by-itself).
+  With both, `again_from` counts and the request keeps waiting.
+- Any other refusal of the tool shows as "The app refused this" with the tool's
+  message, and never with its code.
+
+There is no migration. Without `too_late_since` the page shows only the message.
+
 ## Ask before the first customer send
 
 A tool can declare that some of its calls write to a company's customers in a

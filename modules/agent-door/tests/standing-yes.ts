@@ -193,6 +193,14 @@ export async function checkStandingYes(paired: boolean) {
   assert.match((await letter('planned', 'Ada Example', `For ${leaves}`)).content.at(-2).text, /planned for/)
   await r.setNow(Date.parse(leaves))
   assert.match(await page('/agents/approvals/' + planned), /does not know whether it happened/)
+  // The yes comes after the time the letter was for: nothing was done, and both read what to do next.
+  const late = await held('late')
+  await fault('run', { code: 'request_invalid', message: 'Synthetic: the time is over.', too_late_since: leaves })
+  assert.deepEqual([(await decide(late, 'approve')).body.approval.state, (await view(late)).late], ['refused', leaves])
+  const missed = await page('/agents/approvals/' + late)
+  assert.ok(missed.includes('The yes came too late. Nothing was done') && missed.includes(`This was for <time datetime="${leaves}"`) && !missed.includes('request invalid'))
+  assert.match(JSON.parse((await letter('late')).content[0].text).next, /a time that is still to come/)
+  await mended()
 
   // A daily limit used up: the page offers no yes that would be refused, and none that would end the request.
   const last = await held('last'), used = (await r.db.prepare('SELECT count(*) AS n FROM agent_door_usage').first<{ n: number }>())!.n
