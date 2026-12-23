@@ -117,6 +117,7 @@ export const doorAnswers = {
   token_in_query: { message: 'Access tokens in the URL are refused.',
     next: 'Send the token in the Authorization header as "Bearer <token>" and remove access_token from the URL.' },
   consent_revoked: f => ({ message: 'The consent that let this agent act here was withdrawn.', next: repaired(f.origin) }),
+  agent_revoked: f => ({ message: 'The owner of this app stopped this agent. A request that was waiting for a person is closed, and nothing ran.', next: repaired(f.origin) }),
   sponsor_unavailable: f => ({ message: 'The person this agent acts for is no longer active in this app, so the agent cannot act for them.', next: repaired(f.origin) }),
   insufficient_scope: f => ({ message: `This call needs the ${f.scope ?? 'tool\'s'} scope, which this agent's grant does not include.`,
     next: `For new work, request a token that includes scope ${f.scope ?? 'named in the WWW-Authenticate header'}; a person grants it when they approve that request. Tools within your current scopes keep working.` }),

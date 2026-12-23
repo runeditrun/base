@@ -15,6 +15,7 @@ import { refused } from './answers.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
+import { agentStopped } from './lapsed-requests.ts'
 import { factsStand, sinceAsked, sinceShown } from './request-reads.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
@@ -57,7 +58,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (tool?.authority === 'none') row.authority = 'none'
     const refusal = policyRefusal(rt, state, tool?.classes)
     if (saved.principal.consent && state.revoked.consents.includes(saved.principal.consent)) result = { ...result, outcome: 'refused', code: 'consent_revoked' }
-    else if (closing || !principal || !tool) result = { ...result, outcome: 'refused', code: 'sponsor_unavailable' }
+    else if (closing || !principal || !tool) result = { ...result, outcome: 'refused', code: !closing && await agentStopped(rt, saved.principal.agent.id) ? 'agent_revoked' : 'sponsor_unavailable' }
     else if (lostScopes(saved, tool, scopes)) result = { ...result, outcome: 'refused', code: 'insufficient_scope', fields: { scope: lostScopes(saved, tool, scopes) } }
     else if (refusal) result = { ...result, outcome: 'refused', ...refusal }
     // A fixed read is paid once and collected under the policy it was asked under.
@@ -84,9 +85,9 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           const current = await livePrincipal(rt, principal)
           state = await policyState(rt)
           if (principal.consent && state.revoked.consents.includes(principal.consent)) throw refused('consent_revoked')
-          if (!current || revoked(state, principal)) throw refused('sponsor_unavailable')
           const agent = await rt.options.db.prepare('SELECT revoked,sponsor FROM agent_door_agents WHERE id=?').bind(principal.agent.id).first<{ revoked: number; sponsor: string }>()
-          if (agent?.revoked || agent && agent.sponsor !== principal.person.id) throw refused('sponsor_unavailable')
+          if (agent?.revoked) throw refused('agent_revoked')
+          if (!current || revoked(state, principal) || agent && agent.sponsor !== principal.person.id) throw refused('sponsor_unavailable')
           const lost = lostScopes(saved, tool, current.scopes)
           if (lost) throw refused('insufficient_scope', { scope: lost })
           const refusal = policyRefusal(rt, state, tool.classes)
@@ -160,7 +161,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
       }
     }
   } catch (cause) {
-    const kept = ['decision_busy', 'approval_evidence_changed', 'consent_revoked', 'approval_unbound', 'approval_authority_lost', 'sponsor_unavailable']
+    const kept = ['decision_busy', 'approval_evidence_changed', 'consent_revoked', 'approval_unbound', 'approval_authority_lost', 'sponsor_unavailable', 'agent_revoked']
     // Until the call starts a refusal is the whole story, the tool's own included: nothing ran.
     const own = cause instanceof ToolRefusal && (!started || kept.includes(cause.code) || rt.options.companyPolicy && ['company_policy_invalid', 'company_policy_unavailable'].includes(cause.code))
     if (cause instanceof ToolRefusal && !started) result.fields = cause.details

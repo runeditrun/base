@@ -11,6 +11,8 @@ import { reviewDoor } from './reviews.ts'
 import { standingDoor } from './standing-wire.ts'
 import { auditPage } from './audit.ts'
 import { installerGrants, revokeInstallerGrants } from './installer-grants.ts'
+import { dropFinishedPayloads } from './held-payload.ts'
+import { endStopped } from './lapsed-requests.ts'
 import { isOwnKeyAgent, OWN_KEYS_API, ownKeyDoor } from './own-keys.ts'
 import { unproven } from './person-proof.ts'
 
@@ -65,7 +67,9 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
         revokeInstallerGrants(rt, id, person),
       ] : []),
       ...(ends ? await rt.options.checkpoint!() : []),
+      endStopped(rt, id),
     ])
+    await dropFinishedPayloads(rt)
     return results.some(result => result.meta.changes) ? json({ revoked: true }) : error('not_found', 404)
   }
   const approval = /^\/agents\/api\/approvals(?:\/([^/]+)(?:\/(approve|reject))?)?$/.exec(path)

@@ -135,7 +135,7 @@ export async function checkQueuePages() {
   assert.equal((await policyChange.decide()).code, 'company_policy_denied')
   await r.db.prepare("DELETE FROM test_company_policy WHERE tool='synthetic.records.erase'").run()
   assert.equal((await r.person('/agents/api/agents/' + r.c.agentId + '/revoke', {})).status, 200)
-  assert.equal((await removed.decide()).code, 'sponsor_unavailable')
+  assert.deepEqual([(await removed.decide()).state, (await removed.decide()).code], ['refused', 'agent_revoked'])
   const remaining = await r.db.prepare('SELECT id FROM test_records ORDER BY id').all<{ id: string }>()
   assert.deepEqual(remaining.results.map(row => row.id), ['grant', 'policy', 'revoked'])
 

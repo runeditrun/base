@@ -3262,8 +3262,10 @@ Each key is an agent of its own, `own:<id>`, acting for the owner who made it, w
 `clientId:'own-key:<id>'`. Its scopes are narrowed at every call to what `ownKeys` still offers and to the seed's
 `currentScopes`. It is admitted while it is not stopped, its end date is ahead and its maker is an active owner with
 the access they had when they made it. An owner who loses access and gets it back makes a new key. `GET /agents/api/keys`
-reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`. `POST /agents/api/agents/:id/revoke` stops one,
-and a request it left waiting can no longer run. Making a key writes an `agent-door.agent-key.made` audit row.
+reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`. `POST /agents/api/agents/:id/revoke` stops one.
+That also closes every request the agent left waiting, for any agent: it ends `refused` with the code `agent_revoked`,
+its page says that the key or access was stopped, and it offers no answer. A request that an earlier door left waiting
+for a stopped agent closes the same way when it is next opened. Making a key writes an `agent-door.agent-key.made` audit row.
 
 Signing out does not end a key. Last use is kept to the minute. To take the feature back, remove the option: every key is refused at
 once, and an earlier door refuses them too. The rows can stay.

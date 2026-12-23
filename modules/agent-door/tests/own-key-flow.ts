@@ -79,8 +79,16 @@ export async function ownKeyFlow(r: Door) {
   const late = await r.tool('records.write', { id: 'own-3', value: 'late', idempotency_key: 'work-2' }, { token: work.token }) as any
   assert.equal((await stop(work.agent)).status, 200)
   assert.equal((await list(work.token)).status, 401)
-  await approve(late.result._meta['com.runeditrun/approval'].id)
+  const ended = late.result._meta['com.runeditrun/approval'].id
+  const requestPage = async () => (await (await r.fetch(`/agents/approvals/${ended}`, { headers: { cookie: r.c.person.cookie } })).text()).replace(/ nonce="[^"]*"/g, '')
+  const closed = await requestPage()
+  assert.match(closed, /data-approval-state="refused"[^>]*><strong>Refused: the key or access of this agent was stopped/)
+  assert.ok(!closed.includes('data-approval-action') && !closed.includes('the person it works for'))
+  await approve(ended)
   assert.equal(await r.db.prepare("SELECT 1 FROM test_records WHERE id='own-3'").first(), null)
+  // A request that an older door left waiting says the same as soon as it is opened.
+  await r.db.prepare("UPDATE agent_door_approvals SET state='pending',result=NULL,saved=json_remove(saved,'$.withdrawn') WHERE id=?").bind(ended).run()
+  assert.equal(await requestPage(), closed)
   assert.equal((await stateOf(work.id)).state, 'stopped')
   assert.equal((await list(look.token)).status, 200)
   const unused = await key('Unused', 'look')

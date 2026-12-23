@@ -14,7 +14,7 @@ import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
-import { closeLapsed, closeReplaced } from './lapsed-requests.ts'
+import { agentStopped, closeLapsed, closeReplaced, endStopped } from './lapsed-requests.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
@@ -154,10 +154,17 @@ async function declined(rt: Runtime, saved: SavedApproval, person: Person, reaso
 }
 export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string): Promise<Response> {
   if (!id) return queueResponse(request, 'approvals', after => approvalQueue(rt, person, after))
-  const row = await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>()
+  const load = () => rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>()
+  let row = await load()
   if (!row) return error('not_found', 404)
-  const saved: SavedApproval = JSON.parse(row.saved)
+  let saved: SavedApproval = JSON.parse(row.saved)
   if (!await canReadApproval(rt, person, saved)) return error('forbidden', 403)
+  // An older door stopped agents and left their requests waiting. Nobody is asked for a yes that can carry nothing out.
+  if (row.state === 'pending' && saved.principal && await agentStopped(rt, saved.principal.agent.id) && (await endStopped(rt, saved.principal.agent.id).run()).meta.changes) {
+    await dropFinishedPayloads(rt)
+    row = (await load())!
+    saved = JSON.parse(row.saved)
+  }
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) {
     const approval = approvalView(rt, row)

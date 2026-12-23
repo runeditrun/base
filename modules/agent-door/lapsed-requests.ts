@@ -13,6 +13,15 @@ import type { CallResult, ClassAndFacts, Runtime } from './types.ts'
 
 type Waiting = { id: string; saved: string; version: number }
 
+/** Whether the owner stopped this agent. Stopping an own key stops the one agent that has it. */
+export const agentStopped = async (rt: Runtime, agent: string) => !!await rt.options.db.prepare('SELECT 1 FROM agent_door_agents WHERE id=? AND revoked=1').bind(agent).first()
+
+/** Ends what a stopped agent still asks for, so that nobody is asked for a yes that can carry nothing out. The trigger
+ * agent_door_approval_withdrawn closes a waiting request. One that is being carried out keeps its own outcome, and does not wait again. */
+export const endStopped = (rt: Runtime, agent: string) => rt.options.db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','agent_revoked')
+  WHERE state IN ('pending','executing') AND json_extract(saved,'$.principal.agent.id')=?1 AND json_extract(saved,'$.withdrawn') IS NULL
+    AND json_extract(saved,'$.nativeCommitted') IS NULL AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=1)`).bind(agent)
+
 /** Why a yes could no longer carry this request out, judged as the yes itself judges it (approval-execution.ts). Null: it still can,
  * or nothing can be said now, and it keeps waiting. A first send of a kind also depends on the owner, so only its records are compared.
  * `classes` holds today's facts, where they are what ended it. */
