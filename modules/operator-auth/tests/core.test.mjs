@@ -243,6 +243,7 @@ test('trusted external and password seams share native policy and subject bindin
     const external = await r.call('/test/external', post({ identity }));
     assert.equal(external.status, 200);
     assert.equal((await session(r, cookie(external))).kind, 'oidc');
+    assert.equal(await (await r.call('/test/proves-person', { cookie: cookie(external) })).json(), true);
     // Binding a provider principal revokes the operator's earlier password credentials.
     assert.equal((await r.call('/auth/session', { cookie: cookie(password) })).status, 401);
     assert.deepEqual(await (await r.call('/test/password', post({ operatorId: member.operator.id }))).json(), { error: 'password_revoked' });

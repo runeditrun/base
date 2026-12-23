@@ -1,7 +1,7 @@
 // Base's own accounts: operators, roles, invitations and sessions in the oa_
 // store, behind the accounts adapter interface (./adapter.mjs).
 import { deny } from '../errors.mjs';
-import { opaqueToken, hashToken } from '../crypto.mjs';
+import { opaqueToken, hashToken, markedFor, markedToken } from '../crypto.mjs';
 import { safeReturnTo, normalizeEmail, emailDomain } from '../policy.mjs';
 import { requireOrigin, requireLoopback, readCookie, sessionCookie } from '../http.mjs';
 import { devAdmitted } from '../dev-admission.mjs';
@@ -10,8 +10,9 @@ import { verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 
 export function oaSessions({ config, store, clock, recordUse = false }) {
   const hash = (purpose, token) => hashToken(config.SESSION_SECRET, purpose, token);
-  async function newSession(kind = 'native') {
-    const token = opaqueToken();
+  // `person` is the id of the operator who showed at this sign-in that they are there. The token says so itself.
+  async function newSession(kind = 'native', person) {
+    const token = person === undefined ? opaqueToken() : await markedToken(hash, 'person:' + person);
     const seconds = kind === 'review' ? config.reviewSeconds : kind === 'oidc' ? Math.min(config.sessionSeconds, 86400) : config.sessionSeconds;
     return { id: crypto.randomUUID(), token, hash: await hash('session', token), expiresAt: clock() + seconds * 1000 };
   }
@@ -50,7 +51,9 @@ export function oaSessions({ config, store, clock, recordUse = false }) {
     }
     return { ...await renew(session, digest, now), hash: digest };
   }
-  return { hash, newSession, completed, authenticate };
+  /** Whether the sign-in that made this browser's session showed its operator. */
+  const showedPerson = (request, session) => markedFor(hash, 'person:' + session.operatorId, readCookie(request, config));
+  return { hash, newSession, completed, authenticate, showedPerson };
 }
 
 function personOf(operator, ownerFlag = operator.role === 'owner' && operator.status === 'active') {
@@ -71,12 +74,12 @@ export function createOaAccounts({ config, store, clock, sessions, rolePolicy })
       return store.bind({ issuer, subject, operatorId: person.id, expectedVersion: person.version, associated, now: clock() });
     },
     async issueSession({ person, principal, returnTo }) {
-      const session = await sessions.newSession('oidc');
+      const session = await sessions.newSession('oidc', person.id);
       const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
     async bindAndIssueSession({ person, principal, returnTo }) {
-      const session = await sessions.newSession('oidc');
+      const session = await sessions.newSession('oidc', person.id);
       const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, associated: principal.associatedEmail !== undefined, establish: true, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
@@ -86,7 +89,7 @@ export function createOaAccounts({ config, store, clock, sessions, rolePolicy })
       const inviter = await store.operator(invitation.issuerId);
       if (!isActiveOperator(inviter, config.allowList) || inviter.version !== invitation.issuerVersion
         || !await rolePolicy({ actor: inviter, action: 'operators:invite', role: person.role })) return null;
-      const session = await sessions.newSession('oidc');
+      const session = await sessions.newSession('oidc', person.id);
       const record = await store.acceptByBinding({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, tokenId: invitation.id, operatorId: person.id,
         expectedVersion: person.version, inviter, session, now: clock() });
       return record ? sessions.completed(session, record, returnTo ?? invitation.returnTo) : null;

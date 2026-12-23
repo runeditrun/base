@@ -84,10 +84,10 @@ export function createOperatorAuth(options) {
       stepUpChallenge: (...args) => store.stepUpChallenge(...args), steppedUp: (...args) => store.steppedUp(...args),
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),
       revokeStepUp: id => store.run('UPDATE oa_step_up_challenges SET expires_at=0 WHERE id=?', [id]),
-      async consumeLink({ digest, approval, now }) {
+      async consumeLink({ digest, approval, now, mailed }) {
         const { link } = approval;
         await requireRoute({ email: link.email, role: link.role, status: link.kind === 'invite' ? 'invited' : 'active' });
-        const session = await newSession();
+        const session = await newSession('native', mailed ? link.operatorId : undefined);
         const verifiedOwnerEmail = verifiedLinkMailbox(config, link, link.role === 'owner');
         const record = await store.consume(digest, now, session, config.allowList, approval.issuer, null, verifiedOwnerEmail);
         return completed(session, record, record?.returnTo);
@@ -193,7 +193,7 @@ export function createOperatorAuth(options) {
       if (!isActiveOperator(operator, config.allowList)) deny();
       await requireRoute(operator);
       if (await store.hasBinding(operator.id)) deny('password_revoked');
-      const session = await newSession('password');
+      const session = await newSession('password', operator.id);
       const record = await store.issue({ operatorId, expectedVersion: operator.version, session, now: clock(), kind: 'password' });
       return completed(session, record, returnTo);
     },

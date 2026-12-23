@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ownerSigninDigest, MEMBER_SIGNIN_ID } from '../owner-signin-grant.mjs';
+import { ownerSigninDigest } from '../owner-signin-grant.mjs';
 import { hashToken, opaqueToken } from '../crypto.mjs';
 import { signJws } from '../../agent-door/conformance/crypto.mjs';
 import { businessOpenProof } from '../../owner-claim/business-open.mjs';
@@ -72,6 +72,12 @@ export async function verifySignedOpen({ issue, invite }) {
     await update("UPDATE oa_step_up_challenges SET token_hash='business-open:'||session_id,action='owner:business-open',return_to=? WHERE session_id=?", opened.signed.signed, target.id);
     for (const session of [terminal, `${terminal}; ${kept}`, `${unsigned}; ${kept}`, opened.own, `${opened.session}; ${kept}`, opened.session.replace(/.$/, last => last === '0' ? '1' : '0')])
       assert.equal(await proves(session), false, 'a statement beside a session its Open did not begin');
+    // Nor does another account of how the session began.
+    await update(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at) SELECT 'written','written','magic',id,version,'/app',1,2 FROM oa_operators WHERE id=?`, owner);
+    for (const change of ["kind='password'", "kind='native',source_token_id='written'"]) {
+      await update(`UPDATE oa_sessions SET ${change} WHERE id=?`, target.id);
+      assert.equal(await proves(terminal), false, change);
+    }
     // The row of the owner's session, answering to the other session's cookie.
     const swap = async (from, to) => { await update("UPDATE oa_sessions SET token_hash='none' WHERE token_hash=?", to); await update('UPDATE oa_sessions SET token_hash=? WHERE token_hash=?', to, from); };
     await swap(mine, theirs);
@@ -90,11 +96,14 @@ export async function verifySignedOpen({ issue, invite }) {
     assert.equal(await proves(mailed), true);
     const member = await invite(r, mailed, 'admin@example.com', 'admin');
     assert.equal(await proves(member), true);
-    await db.prepare(`UPDATE oa_sessions SET source_token_id=NULL WHERE source_token_id IN (SELECT id FROM oa_tokens WHERE kind='invite')`).run();
-    assert.equal(await proves(member), false, 'a session nothing accounts for');
-    await db.prepare(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at) SELECT ?,'x','magic',id,version,'/app',1,2 FROM oa_operators WHERE email='admin@example.com'`).bind(MEMBER_SIGNIN_ID + '1').run();
-    await db.prepare(`UPDATE oa_sessions SET source_token_id=? WHERE operator_id=(SELECT id FROM oa_operators WHERE email='admin@example.com')`).bind(MEMBER_SIGNIN_ID + '1').run();
-    assert.equal(await proves(member), false, '`rer signin --as` is a link nobody was mailed');
+    const admin = await db.prepare("SELECT id FROM oa_operators WHERE email='admin@example.com'").first('id');
+    assert.equal(await proves(cookie(await r.call('/test/password', { method: 'POST', input: { operatorId: admin } }))), true);
+    const as = opaqueToken();
+    await update(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at) SELECT ?,?,'magic',id,version,'/app',?,? FROM oa_operators WHERE id=?`,
+      crypto.randomUUID(), await hashToken(SECRET, 'link', as), now, now + 60000, admin);
+    const written = cookie(await r.call('/auth/confirm', { method: 'POST', input: { token: as } }));
+    assert.equal((await r.call('/auth/session', { cookie: written })).status, 200);
+    assert.equal(await proves(written), false, '`rer signin --as` is a link nobody was mailed');
 
     // Used once, and wrong in any one respect: no session at all.
     await refused(opened.g.begin(issuer, undefined, opened.signed));

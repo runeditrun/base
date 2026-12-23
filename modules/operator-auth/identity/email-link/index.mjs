@@ -1,6 +1,6 @@
 import { configure } from '../../config.mjs';
 import { AuthError, deny } from '../../errors.mjs';
-import { opaqueToken, validToken } from '../../crypto.mjs';
+import { markedFor, markedToken, opaqueToken, validToken } from '../../crypto.mjs';
 import { safeReturnTo, normalizeEmail } from '../../policy.mjs';
 import { requirePost, requireOrigin } from '../../http.mjs';
 import { emailAllowed, isActiveOperator } from '../../accounts/roles.mjs';
@@ -37,8 +37,10 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     // unauthenticated caller must not spend another client's setup budget.
     if (scope !== 'bootstrap') await count(`${scope}:email:${email}`, config.emailLimit);
   }
-  async function newToken(kind, returnTo) {
-    const token = opaqueToken();
+  // `person` is the id of the operator this link is mailed to. The token says so itself, so a link written into the
+  // store by anyone else signs in and shows nothing more.
+  async function newToken(kind, returnTo, person) {
+    const token = person === undefined ? opaqueToken() : await markedToken(hash, 'link:' + person);
     const lifetime = kind === 'invite' ? config.invitationSeconds : config.linkSeconds;
     return { id: crypto.randomUUID(), token, hash: await hash('link', token), kind, returnTo, expiresAt: clock() + lifetime * 1000 };
   }
@@ -136,7 +138,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (!isActiveOperator(operator, config.allowList)) return;
     if (required && !operator.owner && operator.role !== 'owner') return;
     if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return;
-    const token = await newToken('magic', safeReturnTo(returnTo));
+    const token = await newToken('magic', safeReturnTo(returnTo), operator.id);
     const { token: _secret, ...record } = token;
     const persist = ownerOnly ? store.ownerToken : store.token;
     if (await persist.call(store, { ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
@@ -172,7 +174,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
         return { stepUp: proof.action, returnTo: safeReturnTo(proof.returnTo) };
       }
       const completed = pending ? await deferred.consume(digest, pending.email, clock())
-        : await store.consumeLink({ request, digest, approval, now: clock() });
+        : await store.consumeLink({ request, digest, approval, now: clock(), mailed: await markedFor(hash, 'link:' + approval.link.operatorId, token) });
       if (!completed) deny('invalid_or_expired', 400);
       const result = await complete(request, { ...completed, returnTo: safeReturnTo(completed.returnTo) }, 'email');
       return { ...result, returnTo: safeReturnTo(result.returnTo) };

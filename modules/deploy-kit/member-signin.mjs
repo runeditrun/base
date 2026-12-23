@@ -5,7 +5,6 @@ import { literal } from './migration-ledger.mjs';
 import { withScopeHints, withSettledLists, withStateLock } from './owner.mjs';
 import { deployedAuth } from './owner-signin.mjs';
 import { hashToken } from '../operator-auth/crypto.mjs';
-import { MEMBER_SIGNIN_ID } from '../operator-auth/owner-signin-grant.mjs';
 import { SMOKE_AS, SMOKE_EMAIL, openSmokeAccount, shutSmokeAccount } from './smoke-account.mjs';
 export { SMOKE_AS, SMOKE_EMAIL, closeSmokeAccount } from './smoke-account.mjs';
 
@@ -75,7 +74,7 @@ async function operatorLink({ rows, origin, as, sessionSecret, fetch, clock }) {
   if (person.role === 'owner') throw fail('member-is-owner', { email });
   if (person.status !== 'active') throw fail('member-not-active', { email, status: person.status });
   // The Worker's own email-link token: 32 random bytes, stored only as its keyed digest.
-  const token = randomBytes(32).toString('base64url'), id = MEMBER_SIGNIN_ID + randomUUID(), now = clock(), expiresAt = now + MEMBER_SIGNIN_SECONDS * 1000;
+  const token = randomBytes(32).toString('base64url'), id = randomUUID(), now = clock(), expiresAt = now + MEMBER_SIGNIN_SECONDS * 1000;
   const withdraw = async () => {
     await rows(created ? `DELETE FROM oa_tokens WHERE id=${literal(id)}` : `UPDATE oa_tokens SET revoked_at=${clock()} WHERE id=${literal(id)}`);
     if (created) await rows(`DELETE FROM oa_operators WHERE id=${literal(created)} AND NOT EXISTS(SELECT 1 FROM oa_sessions WHERE operator_id=${literal(created)}) AND NOT EXISTS(SELECT 1 FROM oa_tokens WHERE operator_id=${literal(created)})`);

@@ -49,8 +49,9 @@ export function administration(context) {
       const reinviting = existing?.status === 'inactive' && !!await store.cancellation(existing.id);
       if (existing && (existing.role !== role || (!reinviting && existing.status !== 'invited'))) deny('invitation_conflict', 409);
       const now = clock();
-      const token = await newToken('invite', safeReturnTo(input.returnTo));
-      const mutation = { operatorId: existing?.id ?? crypto.randomUUID(), expectedVersion: existing?.version ?? 1, reinviting, email, displayName: displayName(input.displayName), role, token, now };
+      const operatorId = existing?.id ?? crypto.randomUUID();
+      const token = await newToken('invite', safeReturnTo(input.returnTo), operatorId);
+      const mutation = { operatorId, expectedVersion: existing?.version ?? 1, reinviting, email, displayName: displayName(input.displayName), role, token, now };
       return { mutation, actor, ...await store.prepareInvitation(mutation, actor, audit), async afterCommit(revoke) {
         const issued = await store.first('SELECT id FROM oa_tokens WHERE id=? AND revoked_at IS NULL AND consumed_at IS NULL', [token.id]);
         if (issued) return sendLink(email, token, revoke);

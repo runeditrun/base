@@ -138,7 +138,7 @@ export class AuthStore {
     }
   }
   async preview(hash, now) {
-    return this.first(`SELECT t.kind,t.expires_at AS expiresAt,t.return_to AS returnTo,o.email,o.role,t.issuer_id AS issuerId,t.issuer_version AS issuerVersion,
+    return this.first(`SELECT t.kind,t.expires_at AS expiresAt,t.return_to AS returnTo,o.id AS operatorId,o.email,o.role,t.issuer_id AS issuerId,t.issuer_version AS issuerVersion,
       EXISTS(SELECT 1 FROM oa_dev_credentials d WHERE d.credential='oa_tokens' AND d.id=t.id) AS dev FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id
       WHERE t.token_hash=? AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>? AND t.operator_version=o.version
       AND (o.status='active' OR (o.status='invited' AND t.kind='invite'))`, [hash, now]);
