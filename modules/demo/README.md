@@ -4,6 +4,18 @@ Import `withDemo` first in the Worker entry and wrap the worker with
 `withDemo(worker, { seed })`. It changes behavior only with `RER_DEMO=1`.
 Production build/deploy refuses that setting; ordinary builds keep real effects.
 
+The Worker refuses it too, because a demo lets its visitor in as the owner. It
+ignores `RER_DEMO`, says so in its log and runs as the real tool, with real
+sign-in and real effects, when it carries a deployment's identity
+(`RER_DEPLOY_FINGERPRINT`, `RER_DEPLOY_SOURCE`, `RER_VERSION`), when it is linked
+to a Business and not local (`RER_INSTALLATION_ID`, `RER_BUSINESS_TRUST`), or when
+its store had an owner before the demo began. A demo therefore starts on an empty
+store: its first request writes a `started` mark in `rer_demo` before anyone
+claims it, and until that is settled no fence is lifted. Only `rer dev --demo`,
+which serves this computer from a throwaway store, may find its owner already
+there. A seed with its own accounts passes `owner`, which also answers that
+question.
+
 - Public internet reads and checks run for real: pages, feeds, previews and
   monitor probes against any URL. GET, HEAD and OPTIONS use the real network.
   A check using POST uses `fetchDemoRead(url, init)` to declare read intent.
