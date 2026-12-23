@@ -263,7 +263,8 @@ install_node() {
   fi
   [ "${actual%% *}" = "$expected" ] || fail "Node $node_version does not match nodejs.org's SHA-256; nothing was installed."
   mkdir "$work/node"
-  tar -xzf "$work/$archive" -C "$work/node" || fail "could not unpack Node $node_version."
+  # As root, tar would give this Node to the user its archive names (1000), who could then change what root runs.
+  tar -xzf "$work/$archive" -C "$work/node" -o --no-same-permissions || fail "could not unpack Node $node_version."
   [ "$("$work/node/$node_name/bin/node" --version)" = "v$node_version" ] || fail "Node $node_version cannot run on this system."
   mkdir -p "$data/runtimes"
   # Move only into our prefix, and never overlay an existing runtime.
