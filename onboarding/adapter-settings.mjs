@@ -10,6 +10,7 @@ import { localVariables } from './local/environment.mjs';
 import { assertRegular, inspect } from './local/files.mjs';
 import { localOperation } from './local/operation.mjs';
 import { recoverInterrupted } from './local/recovery.mjs';
+import { databases } from './local/owner.mjs';
 import { probePort } from './port-probe.mjs';
 // The shared loopback predicate, beside this copy in Base or in a seed's scripts/.
 const portable = basename(dirname(fileURLToPath(import.meta.url))) === 'base-onboarding';
@@ -88,19 +89,32 @@ function dotenvText(text = '', updates, file = '.dev.vars') {
  return result;
 }
 
+// A new session secret beside an existing local database ends what the earlier
+// one kept working, so it is never made without saying so.
+async function sayNewSessionSecret(context, options, names) {
+ const key = context.sessionSecretKey ?? 'SESSION_SECRET', file = options.file ?? '.dev.vars';
+ if (!names.includes(key) || !(await databases(context.root)).length) return;
+ const sealed = names.includes('INSTALLATION_KEY') ? ' INSTALLATION_KEY was missing too: connections saved under the earlier one, such as to a Business, must be made again.' : '';
+ const message = `${key} was missing from ${file}, but this checkout already has a local database, so setup made a new one. The database is kept. Everyone signed in here must sign in again, and sign-in links made before no longer work.${sealed} If you still have the earlier ${file}, put its values back in place of the new ones and start again.`;
+ context.store.report?.(message);
+ context.onStartupPhase?.('setup', message);
+}
+
 // A kept settings file gains only the managed generated secrets a newer
 // manifest declares and the file lacks (an install from before them). Saved
 // values and bytes are untouched, and an owner-visible token the owner removed
 // stays removed. A file is kept only when it holds an earlier setup's owner
 // (`context.ownerKey`, where the caller names it); one that holds only other
 // keys gains this setup's settings beside them.
-async function keepSettings(current, { manifest, store }, { format = 'dotenv' }) {
+async function keepSettings(current, context, options) {
+ const { manifest, store } = context, { format = 'dotenv' } = options;
  const added = Object.fromEntries((manifest?.fields ?? []).filter(field => field.kind === 'secret' && field.input === 'managed' && field.generate && !Object.hasOwn(current.values, field.name))
   .map(field => [field.name, randomBytes(32).toString(field.generate)]));
  if (!Object.keys(added).length) return current.values;
  store.addSecrets?.(Object.values(added));
  const merged = { ...current.values, ...added };
  await writePrivateFile(current.path, format === 'json' ? JSON.stringify(merged, null, 1) + '\n' : dotenvText(current.text, added));
+ await sayNewSessionSecret(context, options, Object.keys(added));
  return merged;
 }
 
@@ -132,6 +146,7 @@ async function writeSecrets(context, options) {
   const merged = { ...current.values, ...updates };
   store.addSecrets?.([...generated.map(field => merged[field.name]).filter(Boolean), ...(manifest?.fields??[]).filter(field=>field.kind==='secret').map(field=>merged[field.name]).filter(Boolean), ...credentialValues(merged)]);
   if (Object.keys(updates).length) await writePrivateFile(current.path, format === 'json' ? JSON.stringify(merged, null, 1) + '\n' : dotenvText(current.text, updates, options.file));
+  await sayNewSessionSecret(context, options, generated.map(field => field.name).filter(name => Object.hasOwn(updates, name)));
   return merged;
  }
 }

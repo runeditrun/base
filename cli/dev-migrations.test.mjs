@@ -199,7 +199,11 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(setupText,/Full output: \S*setup-\S+\.log/);
  assert.match(setupText,/MAIL_PROVIDER[^]*development/);
  assert.equal(await readFile(settingsPath,'utf8'),originalSettings,'repeat setup repairs mail without changing the owner or secrets');
- await f.run(['setup','--non-interactive','--json']);
+ // A lost session secret beside the existing database is replaced only with a word about it.
+ await writeFile(settingsPath,originalSettings.replace(/^SESSION_SECRET=.*\n/m,''),{mode:0o600});
+ const resecured=await f.run(['setup','--non-interactive','--json']);
+ assert.match(resecured.stdoutText+resecured.stderrText,/SESSION_SECRET was missing from \.dev\.vars[^]*already has a local database[^]*sign in again/);
+ assert.match(await readFile(settingsPath,'utf8'),/^SESSION_SECRET=\S{32,}$/m);
  t.diagnostic(`human rer setup: ${((performance.now()-setupStarted)/1000).toFixed(2)} s; source warnings only in capture`);
  await f.sql("CREATE TABLE saved_before_upgrade(value TEXT); INSERT INTO saved_before_upgrade VALUES('owner content')");
  const path = join(f.root, 'migrations/core/9998_local_upgrade.sql');
