@@ -111,7 +111,14 @@ export function legacyMigrationEvidence({binding='DB'}={}) {
   async load(source){
    if(source!==internal)return;
    if(this.environment?.name==='client')throw new Error('Legacy migration evidence is server-only.');
-   const evidence = await migrationEvidence(root,{binding});
+   let evidence;
+   try { evidence = await migrationEvidence(root,{binding}); }
+   catch(error) {
+    // The migration step names the file that fails. Without evidence the hosted tool still exports, and refuses imports.
+    if(error.code!=='ERR_SQLITE_ERROR')throw error;
+    this.warn(`The migrations cannot be replayed on an empty database (${error.message}). A hosted tool from this build can export a backup but refuses to import one.`);
+    return 'export default {};';
+   }
    if (evidence.version === 1) return 'export default '+canonicalJson(evidence)+';';
    return `import wasm from ${JSON.stringify(wasmPath)};
 import { sqliteMemory } from ${JSON.stringify(sqlitePath)};

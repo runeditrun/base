@@ -200,6 +200,12 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
    if(reply?.unclosed?.length)throw refuse(`The ${mode} server could not confirm cleanup (${reply.unclosed.join('; ')}). Preserve its local state.`);
   }
  }
+ // This checkout's own live server, if any. Nothing is recovered or stopped.
+ async function running() {
+  try { await lstat(join(directory,'state.json')); }
+  catch(error) { if(error.code==='ENOENT')return undefined;throw error; }
+  return change(async state=>{await inspect(state);return state.running.find(item=>item.checkout===checkout);});
+ }
  async function reserve(mode,options) {
   return change(async state=>{
    await inspect(state,{recover:true});
@@ -252,7 +258,7 @@ export async function serverRegistry(root,{env=process.env,memory=availableMemor
   const slow=loadScale();throw refuse(`The existing server is still starting.${slow.busy?` ${slowNote(slow)} It waited ${Math.round(timeoutMs/1000)} seconds for it.`:''} Wait for its ready output.`);
  }
 
- return {checkout,owner:()=>owned?.owner,existing,stop,reserve,serve,update,updateActivity,waitReady,ownerEntry:record=>request(record,'owner-entry'),custodyToken:()=>owned?.token,
+ return {checkout,owner:()=>owned?.owner,existing,running,stop,reserve,serve,update,updateActivity,waitReady,ownerEntry:record=>request(record,'owner-entry'),custodyToken:()=>owned?.token,
   // The sockets close even when the record cannot be removed (its registry
   // deleted under it, say): an open listener would keep this process alive.
   close(){return closing??=(async()=>{

@@ -109,11 +109,25 @@ async function resetHeld(project,options,out,operation) {
  const paths = [...new Set(['.wrangler/state', '.rer/local', '.seed/installer', ...declared])];
  const inventory = [];
  for (const path of paths) if (await safeTree(project, path)) inventory.push(path);
- if (options.json) out.event('inventory', { paths: inventory }); else out.human(`reset inventory: ${inventory.length ? inventory.join(', ') : '(empty)'}`);
+ const warning = await keysWarning(project, inventory);
+ if (options.json) out.event('inventory', { paths: inventory, ...(warning ? { warning } : {}) }); else out.human([`reset inventory: ${inventory.length ? inventory.join(', ') : '(empty)'}`, ...(warning ? [warning] : [])].join('\n'));
  if (!options.yes) throw refuse('Reset requires explicit confirmation. Review the inventory, then pass --yes.');
  // The shared lock lives outside every removal path and remains held throughout.
  for (const path of inventory) { const absolute = await safeTree(project, path); if (absolute) await rm(absolute, { recursive: true, force: true }); }
  return { paths: inventory };
+}
+
+// Reset takes the settings file with the data. Name the secrets in it, because a
+// backup loaded later opens its sealed values only with this installation key.
+async function keysWarning(project, inventory) {
+ const settings = project.adapter.hooks?.secrets ?? {}, file = settings.file ?? '.dev.vars';
+ if (!inventory.includes(file)) return;
+ const { readSettings } = await shared('adapter-settings.mjs'), { secretValues } = await shared('local/environment.mjs');
+ let values;
+ try { ({ values } = await readSettings(project.root, settings)); } catch { return `Reset deletes ${file} and every key in it. Copy it first if you may need them.`; }
+ const names = Object.keys(values).filter(name => secretValues({ [name]: values[name] }).length);
+ if (!names.length) return;
+ return `Reset deletes ${file} and with it ${names.join(', ')}.${names.includes('INSTALLATION_KEY') ? ' A backup of this tool opens its sealed values only with this INSTALLATION_KEY.' : ''} To keep them: cp ${file} FILE, somewhere outside this checkout, before you reset.`;
 }
 
 export async function refuseLegacyProcess(project,{reset=false,verb='dev',operation,isolated=false}={}) {

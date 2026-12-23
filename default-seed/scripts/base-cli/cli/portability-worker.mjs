@@ -12,8 +12,10 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createPortability, PortabilityError, readArchive } from '../modules/portability/index.mjs';
 import { transferProgress } from '../modules/portability/progress.mjs';
+import { compactLocalDatabase } from './portability-compact.mjs';
 import { localStorageTransport, nativeFailure, stateBytes } from './portability-progress.mjs';
 import { parseJsonc } from './jsonc.mjs';
+import { awaitMiniflareReplies } from './miniflare-replies.mjs';
 import { loadPolicy } from './portability-policy.mjs';
 import { appliedMigrations, platformMigrationDeclaration, nativeMigrationPreflight } from './portability-migrations.mjs';
 import { nativeMigrationHistory, ownerMigrationPolicy, ownerMigrationSources } from './portability-owners.mjs';
@@ -47,6 +49,7 @@ async function run(direction, { root, path, journal, binding, buckets, policy, p
  importStep = 'opening local D1 and R2';
  const require = createRequire(join(root, 'package.json'));
  const { getPlatformProxy, unstable_splitSqlQuery } = require('wrangler');
+ awaitMiniflareReplies();
  installD1Preflight(createRequire(require.resolve('wrangler/package.json'))('miniflare').D1_PLUGIN);
 
  // Unlike Wrangler's --persist-to base, the API takes the versioned directory.
@@ -82,7 +85,10 @@ async function run(direction, { root, path, journal, binding, buckets, policy, p
   if (direction === 'import' && await service.imports.abortAbandoned()) process.send({ progress: 'Cleaned up an unfinished earlier import: a restore that stopped part-way left its staged data here. Its staging is removed and this import starts from the beginning.' });
   importStep = 'preparing the restore';
   return await (direction === 'export' ? exportArchive(service,path,transient,progress) : importArchive(service,path,transient,journal,progress,{acknowledgeUnverifiedSchemaObjects}));
- } finally { await proxy?.dispose(); await rm(configPath, { force: true }); }
+ } finally {
+  await proxy?.dispose(); await rm(configPath, { force: true });
+  if (direction === 'import' && proxy) await compactLocalDatabase(root).catch(error => process.send({ progress: `The local database file could not be rewritten after this import (${/^[A-Z_]+$/.test(error.code ?? '') ? error.code : error.name}), so parts of the imported archive can still be read in it. Free some disk space, then run the import again; for a completed import, export, reset and import once more.` }));
+ }
 }
 
 // The receipt goes to the CLI over IPC: nothing it holds reaches the terminal.

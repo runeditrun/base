@@ -379,7 +379,8 @@ restore (`restored_staff_unguarded`): an archive does not prove that an
 address belongs to someone on this installation, so no restored link, session or
 provider binding admits them, and Reactivate refuses (`invitation_required`).
 The normal invite reopens the same operator id and role; accepting it is the
-proof that re-links them. The import status reports `heldStaff`, and
+proof that re-links them. The import status reports `heldStaff`,
+with `removedStaff` for those among them who were inactive before the backup, and
 `listOperators` marks such operators `needsInvite`. A seed with its own
 destination-only staff approval records can declare `restoredStaffAdmission: 'seed'`
 in its local policy to keep the archived operator rows intact. Its restore
@@ -487,15 +488,28 @@ Import uploads enforce the policy's part limit before any staging write.
 A part has at most 1,000 rows;
 R2 and payload parts contain base64 byte chunks.
 
+An import keeps the uploaded archive only while it can still be resumed. The
+batch that publishes it deletes the staged rows, the stored parts and the file
+list, and leaves the receipt and part checksums. The local CLI does the same
+when an import is refused or fails, and the hosted CLI when finalize refuses the
+archive; a dropped connection or an expired session keeps the job for
+`--resume`. Afterwards the local CLI rewrites the D1 file, because SQLite keeps
+deleted rows readable in its free pages. A hosted D1 has no such rewrite: its
+provider reuses the pages and keeps its own point-in-time copies for as long as
+the plan says.
+
 The manifest includes product, export time, persistent random installation
 identity, schema identity, table SQL/columns/counts/FK dependencies, object and
 payload sizes/hashes/metadata, exclusions, required configuration, part count and
 the source erasure epoch/journal. The closing `contentHash` hashes canonical JSON
-of the schema, normalized rows ordered by archived primary key (original row order without a key),
-object metadata/hashes, payload hashes and required configuration. Keyless row
+of the schema, normalized rows in the order the source stored them (rowid; the
+primary key of a `WITHOUT ROWID` table), object metadata/hashes, payload hashes and required configuration. Keyless row
 parts also preserve the original rowid, including gaps, for restoration and
 erasure matching. Export time,
-source identity, job ids and boundaries do not affect equivalence.
+source identity, job ids and boundaries do not affect equivalence. A restore
+writes rows in archive order, so a list that pages or breaks ties by rowid keeps
+its order. Archives from earlier versions hold keyed rows in primary key
+order: they restore whole, but those lists then follow the key.
 
 Schema identity covers table definitions (including constraints and generated
 expressions), explicit indexes (including uniqueness and partial predicates),
@@ -1231,6 +1245,24 @@ older archive; a post-redaction archive remains restorable with anonymous rows.
 This stricter checkpoint is necessary when preserved identities still appear in
 new archives. It does not change offline transfer's need for a trusted later journal.
 
+A complete later archive does more than its journal. `rer import --input OLDER
+--journal LATER` restores the older archive without the people erased since
+(`erased-rows.mjs`; a direct caller passes `laterJournal.records`):
+
+- rows the journal names are left out, with their files and the rows that
+  reference them;
+- a row the erasure kept without its values (an agent call, an audit entry, a
+  redacted root, import history) comes from the later archive in that form;
+- any other row holding a value that only the erased rows held comes from the
+  later archive too, or is left out when that archive no longer has it;
+- the erasure receipts and retirements of the later archive come along, and its
+  journal is recorded, so a still older archive cannot bring the person back.
+
+The receipt's `leftOut` and the summary give the records left out by table.
+Without a later archive the summary names the backup's date: whoever was erased
+after it is back. An archive with extra payloads is still refused
+(`erased_payload`), since a payload's content is opaque here.
+
 Archives, separately supplied later journals and destination journals all fence
 restore. Commit adopts source identity so subsequent erasures keep matching.
 
@@ -1265,6 +1297,7 @@ modules/portability/lines.mjs
 modules/portability/hash.mjs
 modules/portability/format.mjs
 modules/portability/references.mjs
+modules/portability/erased-rows.mjs
 modules/portability/catalogue.mjs
 modules/portability/edition-schema.mjs
 modules/portability/edition-schema-error.mjs
@@ -1359,8 +1392,22 @@ const response = await handler(request); // null means another route owns it
 Policy, erasure planning, destination maintenance and UI stay in the product.
 Base's default-seed and composed foundation CLI adapters adopt direct local D1
 bindings with explicit identity/configuration exclusions. Their CLI journeys
-exercise archive/reset/restore/archive equivalence. Remote transfer and deployed
-product acceptance remain outside this local adoption.
+exercise archive/reset/restore/archive equivalence.
+
+A seed whose Worker serves the handler above at `/api/portability`, with
+`authorize` returning only its owner, adds `hosted: true` to `localPortability`.
+`rer export --target remote` and `rer import --target remote` then move the same
+archives out of and into the hosted tool. Its `migrations` come from
+`workerMigrations(db, policy, evidence)` with the evidence that
+`legacyMigrationEvidence()` (`cli/portability-evidence.mjs`) puts in the Vite
+build. When a migration cannot be replayed on an empty database, the build says so
+and that Worker still exports, but refuses imports.
+`default-seed/src/core/platform/portability.server.ts` is the reference. A backup
+is everything at once, so its `authorize` also asks operator-auth's
+`provenWhereMailReaches(request)` when an export starts (`operation` is `export`
+and `jobId` is null) and answers `step_up_required`. The later parts need only
+the session that started it, however long they take. `rer export --target remote`
+signs in with the deployment's own credentials and passes.
 
 
 ### Optional Managed data intake

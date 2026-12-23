@@ -9,7 +9,7 @@ import { oneClickPage } from './one-click.mjs';
 import { OWNER_KEY_SIGNIN_PATH } from '../owner-key.mjs';
 
 const NOTICES = {
-  sent: ['status', 'If this address can sign in here, a sign-in link is on its way. Open it on this device and press Confirm.'],
+  sent: ['status', 'If this address can sign in here, a sign-in link is on its way. Open the latest one on this device and press Confirm. If none arrives in a few minutes, tell the person who runs this app.'],
   step_up_sent: ['status', 'A confirmation link is on its way to your email address. Open it in this browser to continue.'],
   signed_out: ['status', 'You are signed out.'],
   rate_limited: ['alert', 'Too many attempts. Wait a few minutes and try again.'],

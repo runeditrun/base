@@ -1,5 +1,5 @@
 import { rerInvocation } from './rer-invocation.mjs';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile, readdir, unlink } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,13 +7,7 @@ import { privateDirectory, writePrivateFile } from './private-files.mjs';
 import { selectLocalState } from './local/state.mjs';
 import { labels } from './adapter-labels.mjs';
 import { commandFailure, installationFailure } from './failures.mjs';
-
-// Miniflare's named D1 identity: the declared database id determines its SQLite file.
-function databaseFile(id) {
- const key = createHash('sha256').update('miniflare-D1DatabaseObject').digest();
- const name = createHmac('sha256', key).update(id).digest().subarray(0, 16);
- return Buffer.concat([name, createHmac('sha256', key).update(name).digest().subarray(0, 16)]).toString('hex') + '.sqlite';
-}
+import { databaseFile, refuseLostData, rememberDatabase } from './local-data.mjs';
 
 async function inspectLedger(root, state, table, targetFile) {
  const directory = join(state, 'v3/d1/miniflare-D1DatabaseObject');
@@ -63,12 +57,14 @@ export async function migrateOperator(context, database) {
  const table = binding.migrations_table ?? 'd1_migrations';
  const id = binding.preview_database_id ?? binding.database_id;
  const targetFile = typeof id === 'string' && id ? databaseFile(id) : undefined;
+ if (!demo) await refuseLostData(root, database);
  const before = await inspectLedger(root, state, table, targetFile);
  // A restored or already-current local database needs no extra Wrangler/workerd
  // start just to report zero pending migrations right before Vite opens it.
  const pending = names.filter(name => !(before.targetReady ? before.targetNames : before.names).has(name));
  if (before.targetReady && names.length > 0 && pending.length === 0) {
   if (store.state) store.state.migrationsApplied = 0;
+  if (!demo) await rememberDatabase(root);
   return;
  }
  const directory = await privateDirectory(root, ['.rer', 'local']);
@@ -85,5 +81,6 @@ export async function migrateOperator(context, database) {
   const applied = names.filter(name => !before.names.has(name) && after.names.has(name));
   if (applied.length) store.report(`Applied local migrations: ${applied.join(', ')}`);
   if (store.state) store.state.migrationsApplied = applied.length;
+  if (!demo) await rememberDatabase(root);
  } finally { await unlink(path); }
 }

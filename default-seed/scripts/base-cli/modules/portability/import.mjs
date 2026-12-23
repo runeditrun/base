@@ -2,7 +2,7 @@ import { editionSchemaGuards } from './edition-schema.mjs';
 import { editionSchemaMismatch } from './edition-schema-error.mjs';
 import { prepareInventory, metadataJson, inventoryStatements } from './object-inventory.mjs';
 import { libraryMigrations } from './library-history.mjs';
-import { all, statement, state, guard, job, save, partQueries, parts, readPart, dropCopyStatements, cleanCopyStatements, quote, stream, insist, run, editionSchemaBatch, portabilityErrorCode } from './storage.mjs';
+import { all, statement, state, guard, job, save, partQueries, parts, readPart, spentImportStatements, cleanCopyStatements, quote, stream, insist, run, editionSchemaBatch, portabilityErrorCode } from './storage.mjs';
 import { stagePart } from './import-staging.mjs';
 import { normalizeStaged } from './import-safety.mjs';
 import { ensureImportLeases, createImportLease, importLeaseStatus, importRunning, withImportLease } from './import-lease.mjs';
@@ -26,19 +26,20 @@ import { checkArchivedLedgers, archivedHistory, archivedLedgerTables, ledgerRead
 import { transferHistory } from './owner-history.mjs';
 import { legacyEmptyGuards, legacyAuditStatements, requireLegacyEmpty } from './legacy-safety.mjs';
 import { checkReferences } from './references.mjs';
+import { restoredObjects } from './erased-rows.mjs';
 import { rebuildDerivedStatements } from './derived.mjs';
 import { restoredStaffHold, withTriggers } from './restored-staff.mjs';
 import { sealedRowsToReopen, unverifySealedColumns } from './installation-seals.mjs';
 const acceptedUpgrade=(config,manifest)=>manifest.migrationLedger?.origin==='d1_migrations'?undefined:config.acceptedSchemas[manifest.schema];
 // ledgers: the rows of each migration ledger table the archive carries, as the
 // caller read them from it ({table:rows}); uploadPart binds them to its parts.
-export async function createImport(context,manifest,actor='direct',legacyRecovery,ledgers,acknowledgeUnverifiedSchemaObjects=false,id=crypto.randomUUID()) {
+export async function createImport(context,manifest,actor='direct',legacyRecovery,ledgers,acknowledgeUnverifiedSchemaObjects=false,id=crypto.randomUUID(),later) {
   if (legacyRecovery) insist(legacyRecovery.acknowledgedUnverifiedMetadata===true,'legacy_acknowledgement_required',409);
   const {db,buckets}=context;await checkManifest(manifest);checkArchivedLedgers(manifest,ledgers);
   insist(manifest.product===context.config.product,'wrong_product');
   // An already-stale backup cannot become restorable. Refuse before schema
   // inventory, staging copies and part uploads; fence checks again at finalize.
-  await checkEpoch(db,manifest);
+  await checkEpoch(db,manifest,later);
   // Explicit schema upgrades can reconcile rows, but cannot attest an interrupted deployment.
   const {config,ledger:historyLedger,migrations}=await transferHistory(context),ledger=historyLedger?.entries;
   const original=manifest;manifest=await restorableManifest(original,{canonical:true});
@@ -203,7 +204,8 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   }
   const digest=verifier.digest();if(contentHash!==undefined)insist(contentHash===digest,'content_checksum');
   insist(archiveHash===archive.digest(),'archive_checksum',409);
-  const checked=await fence(db,row.metadata.restoreManifest??manifest,row.metadata.copies,laterJournal);
+  const checked=await fence(context,row,row.metadata.restoreManifest??manifest,laterJournal);
+  const objects=restoredObjects(row);
   if(row.metadata.legacyRecovery)await requireLegacyEmpty(context,row.metadata.legacyRecovery);
   const {seeded,replaceable,replaced,firstRun}=await destinationState(context,row);
   const empty=row.metadata.targets.filter(t=>!replaceable.includes(t.name) && !seeded.some(s=>s.name===t.name));
@@ -218,10 +220,10 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
   await normalizeStaged(context,row);
   await refusePolicyApprovals(db,row.metadata.copies);
   // The rows publication restores may name only this archive's objects, in their namespace.
-  await checkReferences(context,row.metadata.copies,manifest.objects);
+  await checkReferences(context,row.metadata.copies,objects);
   if(config.validateStaged) {
     const read=async table=>{insist(row.metadata.copies[table],'staged_table:'+table);const target=row.metadata.targets.find(t=>t.name===table);return (await readCopy(db,target,row.metadata.copies[table],0,row.metadata.manifest.tables.find(t=>t.name===table)?.count??0)).map(x=>x.row);};
-    insist(await config.validateStaged({db,tables:{...row.metadata.copies},read,manifest})!==false,'staged_validation');
+    insist(await config.validateStaged({db,tables:{...row.metadata.copies},read,manifest:{...manifest,objects}})!==false,'staged_validation');
   }
   // Restored ciphertext from another installation-key era is kept and named.
   const sealStatus=await sealedRowsToReopen(db,row.metadata,config);
@@ -237,8 +239,9 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     if(cached?.index!==index)cached=await readPart(db,id,index);
     return cached;
   };
+  const applying=structuredClone(row.metadata);
   try {
-    for(const object of manifest.objects) {
+    for(const object of objects) {
       await run(db,'INSERT OR IGNORE INTO rer_portability_owned VALUES(?,?,?)',id,object.bucket,object.key);
       await writeObject(context.buckets[object.bucket],object,binaryStream(object,binaryIndexes,readBinaryPart));
       const stored=await context.buckets[object.bucket].get(object.key);insist(stored,'object_write_failed');
@@ -250,8 +253,9 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     for(const payload of manifest.payloads)await config.extraPayloads[payload.name].consume(binaryStream(payload,binaryIndexes,readBinaryPart),payload);
     const derived=await rebuildDerivedStatements(db,config);
     const staff=config.restoredStaffAdmission==='seed'?null:await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
-    row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;
+    row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;if(staff?.removed)row.metadata.removedStaff=staff.removed;
     if(row.metadata.schemaUnverified)row.metadata.schemaUnverified.archiveHash=archiveHash;
+    const spent=spentImportStatements(db,row);
     await editionSchemaBatch(db,schemaGuards,[db.prepare('PRAGMA defer_foreign_keys=ON'),...empty.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`)),...seeded.map(t=>guard(db,...(t.firstRun?firstRunCondition(t):seededCondition(t)))),...dependentGuards,...legacyEmptyGuards(db,row),
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
@@ -260,14 +264,16 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...restoredFirstRun(db,row.metadata.targets.map(t=>t.name),firstRun),
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),...unverifySealedColumns(db,sealStatus.installationKeyReopen),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
-      // Publication and removal of this import's scratch commit together. A lost
-      // acknowledgement still finds a complete job with no staging left behind.
-      ...dropCopyStatements(db,row),
+      // Publication and removal of this import's scratch and archive copy commit
+      // together. A lost acknowledgement still finds a complete job with neither
+      // left behind; the part checksums stay for a retried upload.
+      ...spent,
       db.prepare('UPDATE rer_portability_state SET import_job=NULL,applying=0 WHERE id=1'),db.prepare('DELETE FROM rer_portability_guard')]);
   }catch(e){
     // D1 may have committed even when its acknowledgement failed.
     if((await job(db,id)).phase==='complete')return importStatus(context,id);
     if(!await context.importLease.owned())throw new (await import('./storage.mjs')).PortabilityError('import_lease_expired',409);
+    row.metadata=applying;
     await removeOwned(context,id);row.phase='staging';await db.batch([save(db,row),statement(db,'UPDATE rer_portability_state SET applying=? WHERE id=1',row.metadata.schemaUnverified?1:0)]);
     // An owner write between the read and the commit rolls back the batch.
     // Recheck to report the same named refusal as the ordinary empty check.
@@ -279,7 +285,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
 // Upload receipts stay idempotent; the status door exposes the moving lease.
 export async function importStatus(context,id,{includeLease=true}={}) {
   const row=await job(context.db,id,'import');return {id,kind:'import',phase:row.phase,completed:row.completed,total:row.metadata.manifest.partCount,...(includeLease?await importLeaseStatus(context.db,row):{}),
-    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{}),...(row.phase==='complete'&&row.metadata.installationKeyInventoryUnknown?{installationKeyInventoryUnknown:true}:{}),...(row.phase==='complete'&&row.metadata.installationKeyReopen?{installationKeyReopen:row.metadata.installationKeyReopen}:{})};
+    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{}),...(row.phase==='complete'&&row.metadata.removedStaff?{removedStaff:row.metadata.removedStaff}:{}),...(row.phase==='complete'&&row.metadata.leftOut?{leftOut:row.metadata.leftOut}:{}),...(row.phase==='complete'&&row.metadata.installationKeyInventoryUnknown?{installationKeyInventoryUnknown:true}:{}),...(row.phase==='complete'&&row.metadata.installationKeyReopen?{installationKeyReopen:row.metadata.installationKeyReopen}:{})};
 }
 export async function activeImport(context,actor='direct') {
   const id=(await state(context.db)).import_job;
@@ -322,7 +328,7 @@ export function libraryImports(context,direct,migrationRoot) {
       await (context.migrationHistory?.()??readLedger(context.db));
       insist(!(await statement(context.db,'SELECT import_job FROM rer_portability_state WHERE id=1').first())?.import_job && ![...pending.values()].some(row=>row.phase==='staging'),'import_running',409);
       context.migrations??=await libraryMigrations(context.db,context.inputPolicy,migrationRoot);
-      const id=crypto.randomUUID();pending.set(id,{id,manifest:structuredClone(manifest),actor,parts:[],phase:'staging'});return id;
+      const id=crypto.randomUUID();pending.set(id,{id,manifest:structuredClone(manifest),actor,parts:[],phase:'staging',later:options.later});return id;
     },
     async uploadPart(id,index,part) {
       const row=pending.get(id);if(!row)return direct.uploadPart(id,index,part);
@@ -344,7 +350,7 @@ export function libraryImports(context,direct,migrationRoot) {
       const replay=await context.migrations(),files=replay.names.map(name=>({name,sha256:replay.sha256?.(name),aliases:replay.aliases?.(name)}));
       const recorded=matchMigrationLedger(history,files,replay);
       insist(canonicalJson(recorded)===canonicalJson(replay.names.slice(0,recorded.length)),'schema_mismatch:migration_history',409);
-      const actual=await direct.create(manifest,row.actor,{ledgers,id});
+      const actual=await direct.create(manifest,row.actor,{ledgers,id,later:row.later});
       pending.delete(id);
       for(const part of parts)await direct.uploadPart(actual,part.index,part);
       return direct.finalize(actual,options);

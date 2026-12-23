@@ -28,7 +28,7 @@ export function output(options) {
    // A finished export ends with one line naming its archive; the receipt is --json data.
    else if (options.verb === 'export' && (ok || details.hostedExport) && exportSummary({ ...details, exitCode })) this.human(exportSummary({ ...details, exitCode }));
    else if (ok && options.verb === 'import' && (importSummary(details) || importNotices(details))) this.human(importSummary(details) || ('import: complete (exit 0)\n' + importNotices(details)));
-   else if (!['describe', 'check', 'dev', 'preview', 'setup'].includes(options.verb) || !ok) this.human(`${options.verb}: ${ok ? 'complete' : 'failed'} (exit ${exitCode})`);
+   else if (!['describe', 'check', 'dev', 'preview', 'setup', 'logs'].includes(options.verb) || !ok) this.human(`${options.verb}: ${ok ? 'complete' : 'failed'} (exit ${exitCode})`);
   },
   error(error) {
    if (structuredResult) this.event('error', { code: error.code, message: error.message, exitCode: error.exitCode, ...(!options.json && error.humanMessage ? { humanMessage: error.humanMessage } : {}), ...(error.availableDeployments ? { environment: error.environment, availableDeployments: error.availableDeployments } : {}), ...(error.siteDeploy ? {siteDeploy:error.siteDeploy} : {}), ...(error.nextSteps ? {nextSteps:error.nextSteps} : {}), ...(error.step ? { step: error.step } : {}), ...(error.setupAttempt ? { setupAttempt: error.setupAttempt } : {}), ...(error.d1Import ? {d1Import:error.d1Import} : {}), ...(error.localOperation && process.env.RER_BOUNDED_OUTPUT === '1' ? { localOperation: error.localOperation } : {}) });

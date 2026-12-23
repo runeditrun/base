@@ -7,6 +7,9 @@ import { recordOwnerMailbox } from './owner-mailbox.mjs';
 // operator authority are repeated inside the same database transaction.
 // RETURNING keys witness each write; D1 meta.changes also counts trigger writes.
 export const operatorColumns = 'id, email, display_name AS displayName, role, status, version, created_at AS createdAt';
+// A new sign-in address waiting for its own mailed link, kept among the step-up challenges with the address as its
+// return_to. It proves that address and nothing else, so it is never a fresh proof of the person.
+export const EMAIL_CONFIRM = 'email:confirm';
 export class AuthStore {
   constructor(db, ownerMailRestoreGenerationSql) {
     this.db = db;
@@ -290,7 +293,7 @@ export class AuthStore {
   async consumeStepUp(hash, actor, now) {
     const fence = this.actorFence(actor, now);
     return this.first(`UPDATE oa_step_up_challenges SET consumed_at=? WHERE token_hash=? AND session_id=? AND operator_id=? AND operator_version=?
-      AND consumed_at IS NULL AND expires_at>? AND ${fence.sql} RETURNING return_to AS returnTo, action`,
+      AND action!='${EMAIL_CONFIRM}' AND consumed_at IS NULL AND expires_at>? AND ${fence.sql} RETURNING return_to AS returnTo, action`,
     [now, hash, actor.id, actor.operator.id, actor.operator.version, now, ...fence.args]);
   }
   // A fresh app-local email-link proof for this session: a completed step-up

@@ -145,7 +145,8 @@ export async function catalogue(db,config) {
     insist(!config.secretColumns[table]?.includes(keyColumn),'reference_column_excluded');
   }
   const identity=await schemaIdentityOf(tables,schemaObjects);
-  return {identity,tables,schemaObjects,schemaGuards,excludedTables:excluded.map(x=>x.name).sort(),triggers:objects.filter(x=>x.type==='trigger' && tables.some(t=>t.name.toLowerCase()===x.tbl_name.toLowerCase()))};
+  const keyed=new Set(kinds.filter(k=>k.wr).map(k=>k.name));
+  return {identity,tables,keyed,schemaObjects,schemaGuards,excludedTables:excluded.map(x=>x.name).sort(),triggers:objects.filter(x=>x.type==='trigger' && tables.some(t=>t.name.toLowerCase()===x.tbl_name.toLowerCase()))};
 }
 export function affinity(type) {
   const text=type.toUpperCase();

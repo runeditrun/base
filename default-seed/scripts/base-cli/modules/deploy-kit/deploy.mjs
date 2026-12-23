@@ -10,7 +10,7 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership, reapplySched
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler, handlesSchedules } from './worker.mjs';
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
+import { importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
@@ -73,6 +73,11 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   if (requirePendingUpload && !resumedUpload) throw unconfirmedImportDoor();
   if (resumeOnly && !resumedUpload) throw uncertainMail();
   if (resumedUpload) verifyWorkerBindings(existing,expected);
+  // An upload replaces every binding but the held secrets. Name what somebody set
+  // on the Worker itself before it goes; values are never printed.
+  const removed = unchanged || resumedUpload ? [] : (existing?.settings.bindings ?? []).filter(({name,type}) => type !== 'secret_text' && !pairedBindings.includes(name)
+    && !secrets.names.includes(name) && !expected.some(row => row.name === name)).map(({name}) => name);
+  if (removed.length) onProgress?.(`This upload removes ${removed.join(', ')} from the Worker, because the deploy declaration does not name ${removed.length === 1 ? 'it' : 'them'}. To have a setting back, add it to vars in the declaration and deploy again; Cloudflare shows its value in this Worker's earlier versions`);
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.
   for (const item of plan.d1) {

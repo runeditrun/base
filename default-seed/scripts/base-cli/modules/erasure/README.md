@@ -98,9 +98,10 @@ anonymous attribution', set: ({anonymousId}) => ({email: anonymousId + '@removed
 name: 'Removed operator', status: 'removed'})}}` and explicitly set any other
 non-identity columns in that schema. Only opaque IDs survive; root redaction also
 advances portability's redaction checkpoint; completion verifies the replacements
-and preserved structural IDs. Older archives are refused when the destination or
-a supplied trusted later journal knows that checkpoint, while a post-redaction
-archive can restore the anonymous row. The portability adapter must forward
+and preserved structural IDs. Older archives are refused when the destination
+knows that checkpoint, while a post-redaction archive can restore the anonymous
+row. A complete later archive (`rer import --journal LATER`) lets an older one
+restore with its anonymous rows in place of the originals. The portability adapter must forward
 `redactionStatements()` for this mode.
 `anonymousId` is independent of the audit label, so retained root values cannot
 link that label back to the opaque identity. Root setters must be deterministic
@@ -188,11 +189,12 @@ the seed retires them in its own migration.
 
 - **Portability.** This module adds no second fence. It calls the service's
   `erasureStatements` for every deleted row (children and files included, not
-  only the subject), so an older archive that contains any of those rows is
-  refused on restore. The fence's own limit stays: an old archive offered to a
+  only the subject), so a store that knows the erasure refuses an older archive.
+  The fence's own limit stays: an old archive offered to a
   brand-new store that has no journal cannot be recognised. Supply the owner's
-  later journal there (restore this installation with
-  `rer import --journal LATER_ARCHIVE`, separate from the reviewed import door).
+  later archive there (restore this installation with
+  `rer import --journal LATER_ARCHIVE`, separate from the reviewed import door):
+  the older one then restores without the people erased since.
 - **import-kit.** `nativeStatements(entity, subject)` returns the whole D1 phase
   as `{sql, params}` statements for `eraseD1ImportTarget(kind, id,
   nativeStatements, context)`. Kit custody, the product cascade and the fence

@@ -25,7 +25,7 @@ export async function createPortability({db,buckets={},policy:input,migrations,m
   const importContext={...context,inputPolicy:input};
   const {lookup,actor,...imports}=libraryImports(importContext,{
     active:actor=>activeImport(importContext,actor),
-    create:(manifest,actor,options={})=>createImport(importContext,manifest,actor,undefined,options.ledgers,options.acknowledgeUnverifiedSchemaObjects,options.id),
+    create:(manifest,actor,options={})=>createImport(importContext,manifest,actor,undefined,options.ledgers,options.acknowledgeUnverifiedSchemaObjects,options.id,options.later),
     uploadPart:(id,index,part)=>uploadPart(importContext,id,index,part),
     finalize:(id,options)=>finalizeImport(importContext,id,options),
     status:id=>importStatus(importContext,id),abort:id=>abortImport(importContext,id),

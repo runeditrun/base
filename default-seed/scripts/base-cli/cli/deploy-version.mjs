@@ -80,6 +80,10 @@ export async function versionOnlyDeploy(context) {
   if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
   if (['put-back-settings-unverified', 'put-back-version-not-recorded'].includes(error.code)) throw commandFailure(redact(error.message));
   const refused = providerFailure(error, redact);
+  if (!putBack && error.fullDeploy) {
+   const full = deployAgain({ ...options, versionOnly: false });
+   throw commandFailure(redact(`The version-only update was refused: ${error.message.replace(/[.\s]+$/, '')}. No migration was applied and the version that served before still serves. A version-only update keeps the installation's settings and databases; to apply this build with the ones it asks for, run ${full}`));
+  }
   throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
  }
 }

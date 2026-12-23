@@ -491,7 +491,8 @@ folder name (a second `cradle` becomes `cradle-2`); `http://localhost:8700`
 lists them with their state. Opening a stopped checkout's URL in a browser
 starts it (a page reloads once it is ready); images, scripts, API calls and
 WebSockets never start one. A checkout the door started stops after the idle
-time, and at the server limit the door stops its own least recently used one,
+time (its scheduled work then waits for the next visit; start it with `rer dev`
+to keep that running), and at the server limit the door stops its own least recently used one,
 never a server you started with `rer dev`; when it cannot make room, the page
 names what holds the limit. Each name is its own site, so sign-in cookies stay
 apart. A name stays with its checkout: `rer door remove NAME` stops serving

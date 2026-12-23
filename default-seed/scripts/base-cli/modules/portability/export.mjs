@@ -36,7 +36,7 @@ export async function createExport(context,actor='direct') {
   const audit=context.onExport?context.onExport({id,actor:actor==='direct'?null:actor,scope:'installation'}):[];
   prepareInventory(row);
   await archiveStep('export_snapshot',()=>editionSchemaBatch(db,cat.schemaGuards,[guard(db,'EXISTS(SELECT 1 FROM rer_portability_state WHERE id=1 AND applying=0 AND source_identity=? AND epoch=?)',s.source_identity,s.epoch),
-    ...cat.tables.flatMap(t=>createCopy(db,t,copies[t.name],true)),statement(db,'INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,?,?)',id,'export',actor,row.phase,metadataJson(row.metadata)),...inventoryStatements(db,row),db.prepare('DELETE FROM rer_portability_guard'),
+    ...cat.tables.flatMap(t=>createCopy(db,t,copies[t.name],cat.keyed)),statement(db,'INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,?,?)',id,'export',actor,row.phase,metadataJson(row.metadata)),...inventoryStatements(db,row),db.prepare('DELETE FROM rer_portability_guard'),
     ...audit.map(([sql,args])=>statement(db,sql,...args))]));
   try {
     await dropDevData(db,cat.tables,copies);

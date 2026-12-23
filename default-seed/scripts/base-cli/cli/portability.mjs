@@ -18,8 +18,14 @@ const reExport = `Re-export from the original installation with ${rerInvocation(
 
 // Seeds declare their real bindings and data policy. The shared module owns the
 // archive format and atomic restore; the shared runner owns its native children.
-export function localPortability({ database, binding = 'DB', buckets = {}, policy, policyModule, transient = [], platformMigrations, managedData = false }) {
- async function run({ root, path, journal, store, signal, operationToken, platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects }, direction) {
+// `hosted`: the seed's Worker also serves createPortabilityHandler at /api/portability
+// to its owner, so --target remote moves the same archives out of and into a deployment.
+export function localPortability({ database, binding = 'DB', buckets = {}, policy, policyModule, transient = [], platformMigrations, managedData = false, hosted = false }) {
+ async function run(context, direction) {
+  if (hosted && context.target === 'remote') return (await import('./hosted-transfer.mjs')).hostedTransfer({ ...context, transient }, direction);
+  return runLocal(context, direction);
+ }
+ async function runLocal({ root, path, journal, store, signal, operationToken, platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects }, direction) {
   if (direction === 'export') {
    if (await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw refuse('Export requires a new archive path.');
   }
@@ -87,7 +93,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
  }
  const restore = context => run(context, 'import');
  const intake = context => withManagedDataImport(context, { binding, buckets, policy, policyModule, platformMigrations, transient }, restore);
- return { legacyRecovery:true, export: context => run(context, 'export'), import: managedData ? intake : restore, ...(managedData ? { managedDataImport: intake } : {}) };
+ return { legacyRecovery:true, ...(hosted ? { remote:true } : {}), export: context => run(context, 'export'), import: managedData ? intake : restore, ...(managedData ? { managedDataImport: intake } : {}) };
 }
 
 async function nativeWorker(store,direction,input,signal) {
@@ -122,6 +128,8 @@ async function nativeWorker(store,direction,input,signal) {
    : receipt.reason === 'schema_mismatch:owner_migration_history' ? 'Restore refused (schema_mismatch:owner_migration_history): the recorded migration order or file contents differ from this checkout.'
    : receipt.reason?.startsWith('migration_ledger:') ? ledgerRefusal(receipt)
    : receipt.migration ? `Restore refused (schema_mismatch:migration_data): migration ${receipt.migration} changed data after this archive was made, so its rows would skip that change. Restore an archive made after it.`
+   : ['erasure_epoch','erased_row'].includes(receipt.reason) ? `Restore refused (${receipt.reason}): people were erased from this installation after the archive was made. Add --journal and a backup made after the last erasure: the restore then leaves those people out and says how many records that is.`
+   : receipt.reason === 'later_journal' ? 'Restore refused (later_journal): the archive given with --journal is not a later backup of the same installation as --input.'
    : receipt.occupied ? occupiedRefusal(input,receipt.reason)
    : receipt.storageTransport ? `The connection to the local Wrangler storage runtime failed (${receipt.storageTransport}) while ${receipt.step}. Keep the archive and retry the import once local Wrangler can start and respond.`
    : direction === 'import' && receipt.native?.class === 'TypeError' ? `Local restore stopped while ${receipt.step} (TypeError). Keep the archive. Report this stage and the rer version if the same command fails again.`

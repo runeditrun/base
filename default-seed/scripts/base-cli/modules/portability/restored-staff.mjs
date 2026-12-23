@@ -30,13 +30,13 @@ export async function restoredStaffHold(db, targets, copies) {
  const operators = targets.find(t => t.name === 'oa_operators');
  if (!copies.oa_operators || !['id', 'email', 'role', 'status', 'created_at'].every(name => operators.columns.some(c => c.name === name))) return { held: 0, statements: [] };
  const bootstrap = await tableExists(db, 'oa_bootstrap') ? 'oa_bootstrap' : null;
- const [{ held }] = await all(db, `SELECT COUNT(*) AS held FROM ${quote(copies.oa_operators)} WHERE ${heldWhere(copies.oa_operators, copies.oa_bootstrap ?? bootstrap)}`);
+ const [{ held, removed }] = await all(db, `SELECT COUNT(*) AS held,COUNT(CASE WHEN status='inactive' THEN 1 END) AS removed FROM ${quote(copies.oa_operators)} WHERE ${heldWhere(copies.oa_operators, copies.oa_bootstrap ?? bootstrap)}`);
  if (!held) return { held: 0, statements: [] };
  // Without the marker an admin's Reactivate would admit them: refuse rather than restore them unguarded.
  insist((await columns(db, 'oa_operators')).includes('version')
   && (await columns(db, 'oa_invitation_cancellations')).includes('operator_version'), 'restored_staff_unguarded', 409);
  const where = heldWhere('oa_operators', bootstrap);
- return { held, statements: [
+ return { held, removed, statements: [
   db.prepare(`UPDATE oa_operators SET status='inactive' WHERE status!='inactive' AND ${where}`),
   db.prepare(`INSERT INTO oa_invitation_cancellations(operator_id,operator_version)
    SELECT id,version FROM oa_operators WHERE ${where}

@@ -765,6 +765,14 @@ Copying the template alone does not enable deployment.
 Each needs a Base refresh (vendored copies) or the rer pin that contains it.
 Base's own `default-seed` shows every one in use.
 
+### Erasing a person, whatever the size of the imports
+
+`retireD1ImportCustody` without a fifth argument erases a person in one call at any
+size of import. Keep the request in a table of the seed's own, mark it finished in
+`nativeStatements`, and let a scheduled job call again for each request that is not
+finished. The recipe is in `modules/import-kit/README.md`, "Erasing a person,
+however much was imported". No migration and no staging adapter are needed.
+
 ### Erasing a person named in many imported records
 
 `retireD1ImportCustody` costs a few statements per job, not per affected row,

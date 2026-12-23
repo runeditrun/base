@@ -113,6 +113,8 @@ export async function main(argv, { helpCommand } = {}) {
    if (!options.json) out.human(doctorSummary(result));
    out.result(result.ok, result.ok ? 0 : 3, { diagnostics: result }); return result.ok ? 0 : 3;
   }
+  // A running app holds the checkout's operation lock; its log is read beside it.
+  if (options.verb === 'logs' && project.profile === 'first-party') { await (await import('./server-log.mjs')).serverLog(project, options, out); out.result(true, 0); return 0; }
   // The owner link is printed once to this terminal: never through the logged lifecycle.
   if (options.verb === 'signin') { out.result(true, 0, await (await import('./signin.mjs')).signinCommand(project, options, out)); return 0; }
  if (options.verb === 'smoke') { const { ok, result } = await (await import('./smoke.mjs')).smokeCommand(project, options, out); out.result(ok, ok ? 0 : 1, result); return ok ? 0 : 1; }

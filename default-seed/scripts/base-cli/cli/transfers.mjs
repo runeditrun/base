@@ -36,7 +36,7 @@ export async function transfer(project, options, signal, custody) {
  const legacyRecovery=legacyOutput?{output:legacyOutput.path,acknowledged:options.acknowledgeUnverifiedMetadata}:undefined;
  const sessionFile = options.sessionFile ? await contained(project.root, options.sessionFile, { privateFile: true }) : undefined;
  if(options.journal && legacyRecovery)throw refuse('--journal requires normal v2 import; legacy v1 metadata cannot authenticate a later-journal recovery.');
- if (options.journal && (direction !== 'import' || target !== 'local')) throw refuse('--journal applies to a local import only.');
+ if (options.journal && (direction !== 'import' || target !== 'local')) throw refuse(`--journal applies to a local import only.${direction === 'import' ? ` To load it into the hosted tool, import both here first (${rerInvocation()} import --input BACKUP --journal LATER_BACKUP), export this copy, then import that archive with --target remote.` : ''}`);
  // A later archive of the same installation carries its latest erasure journal.
  const journal = options.journal ? await pathArgument('--journal', () => contained(project.root, options.journal, { privateFile: true })) : undefined;
  await project.adapter.prepareData?.(project.root, custody.store, signal);
@@ -44,12 +44,13 @@ export async function transfer(project, options, signal, custody) {
  // Only now can the seed's Vite configuration load in a checkout that never built.
  await located.unserved(); await legacyOutput?.unserved();
  const operation = direction === 'import' && typeof api.managedDataImport === 'function' && await isManagedDataZip(path) ? api.managedDataImport : api[direction];
- const result=await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, sessionFile, signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
+ const result=await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, sessionFile, signin: async () => (await import('./signin.mjs')).mintSignin(project, { ...options, json: true }), signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
  // The archive's size, for the line a finished export ends with.
  if(direction==='export')return {...result,target,...(target==='remote'&&options.origin?{origin:new URL(options.origin).origin}:{}),output:result.output??relative(project.root,path),bytes:(await stat(path)).size,captureLog:relative(project.root,custody.store.logPath)};
  if(direction==='import' && target==='local' && (await localDependencyLinks(project.root)).some(link=>link.needs_relink)) {
   custody.store.report(`Imported provider links need fresh approval. Run ${rerInvocation()} setup with RER_LINK_TOKEN_FILE to re-link this installation.`);
   return {...result,needsRelink:true,nextCommand:`${rerInvocation()} setup`};
  }
+ if(direction==='import' && target==='remote') return { ...result, input: result.input ?? relative(project.root,path), captureLog: relative(project.root, custody.store.logPath), nextCommand: sessionFile ? `open ${result.origin ?? options.origin}` : `${rerInvocation()} signin` };
  return direction === 'import' ? { ...result, captureLog: relative(project.root, custody.store.logPath), nextCommand: `${rerInvocation()} setup` } : result;
 }

@@ -55,7 +55,8 @@ export function administration(context) {
       const mutation = { operatorId, expectedVersion: existing?.version ?? 1, reinviting, email, displayName: displayName(input.displayName), role, token, now };
       return { mutation, actor, ...await store.prepareInvitation(mutation, actor, audit), async afterCommit(revoke) {
         const issued = await store.first('SELECT id FROM oa_tokens WHERE id=? AND revoked_at IS NULL AND consumed_at IS NULL', [token.id]);
-        if (issued) return sendLink(email, token, revoke);
+        // Only a signed-in person's own press names them. A synchronised team or an agent acts under somebody's authority, not as them.
+        if (issued) return sendLink(email, actor.id ? { ...token, inviter: actor.operator } : token, revoke);
       } };
   }
   return {
