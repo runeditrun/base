@@ -6,10 +6,14 @@ import { firstRunTakes, heldAnswers } from './seed-defaults.mjs';
 import { contained } from './project.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { mailbox, validOwnerName } from './parse.mjs';
-import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
+import { shared } from './shared.mjs';
 import { postalAddressLine } from './setup-postal-address.mjs';
 
-export const deploymentOnlyAnswer = name => /^(?:CLOUDFLARE_|CF_|MAIL_|TEXT_RELAY_URL$)/i.test(name) || MAIL_INPUTS.includes(name);
+// The owner's own hosting account is never an answer to a tool's form, and the newsletter's
+// postal address comes only from the company's own address (company.address).
+export const withheldAnswer = name => /^(?:CLOUDFLARE_|CF_|MAIL_PHYSICAL_ADDRESS$)/i.test(name);
+// What the form asks for (rer clone prints it): every declared field except the secrets rer makes and keeps itself.
+const asked = field => field?.kind !== 'secret' || !field.generate && field.input !== 'managed';
 
 export function checkAnswerConflict(key, answer, explicit, normalize = value => value, source = 'the caller environment or --env-file') {
  if (explicit !== undefined && normalize(explicit) !== normalize(answer))
@@ -23,8 +27,13 @@ export async function readDeployAnswers(project, options, callerEnv) {
  const { takes } = await firstRunTakes(project.root);
  const { answers, company, inside, accepted, unknown } = await readSetupAnswerFile(project, seed, options.answers, { takes });
  if (unknown.length) throw invalid(`Unknown answer fields: ${unknown.join(', ')}. Use rer-setup.json field names or --env-file for deployment settings.`);
- const deploymentOnly = Object.keys(answers).filter(key => deploymentOnlyAnswer(key) || seed.model.fields[key]?.type === 'password');
- if (deploymentOnly.length) throw invalid(`Deployment settings in answers file: ${deploymentOnly.join(', ')}. Supply deployment settings through --env-file and let rer manage generated secrets.`);
+ const declared = new Map(seed.manifest.fields.map(field => [field.name, field]));
+ const refused = Object.keys(answers).filter(key => withheldAnswer(key) || !asked(declared.get(key)));
+ if (refused.length) throw invalid(`rer deploy does not take these from the answers file: ${refused.join(', ')}. Leave them out: rer makes and keeps the tool's own secrets, the newsletter's postal address is company.address, and your hosting account's settings go in --env-file.`);
+ // One file serves setup and deploy. The mail choice that keeps mail on this computer says nothing about the hosted app.
+ const { localOperatorMailProvider } = await shared('operator-settings.mjs');
+ const localMail = answers.MAIL_PROVIDER === localOperatorMailProvider;
+ if (localMail) delete answers.MAIL_PROVIDER;
  const { email, name } = setupAnswerNames(project);
  if (Object.hasOwn(answers, email)) {
   if (!mailbox(answers[email])) throw invalid('Provide a valid plain owner mailbox.');
@@ -50,10 +59,12 @@ export async function readDeployAnswers(project, options, callerEnv) {
    primaryColor: answers.PRIMARY_COLOR,
   }));
  }
- return { answers, email, name, callerEnv, inside, accepted, files, brandName, postalAddress, company: company?.given };
+ const choices = Object.keys(answers).filter(key => declared.get(key)?.kind === 'select');
+ return { answers, email, name, callerEnv, inside, accepted, files, brandName, postalAddress, company: company?.given, localMail, choices };
 }
 
+// The answers to keep out of output. A choice from the form's own list is public, as in settingKinds.
 export function answerValues(input) {
  const collect = value => value && typeof value === 'object' ? Object.values(value).flatMap(collect) : typeof value === 'string' && value ? [value] : [];
- return collect([input.answers, input.company, input.postalAddress]);
+ return collect([Object.entries(input.answers).filter(([key]) => !input.choices.includes(key)).map(([, value]) => value), input.company, input.postalAddress]);
 }

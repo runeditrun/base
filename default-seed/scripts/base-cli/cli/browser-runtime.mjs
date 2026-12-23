@@ -87,6 +87,13 @@ export async function ensureChromium(root, store, signal, { required = true, ...
  if (absent.length) throw new RerError('browser_install_incomplete', `The checkout's Playwright did not install the required browser (missing: ${absent.join(', ')}). Run ${browser.command} again; it retries the download.`, 3);
 }
 
+// The computer's own Chrome, where the checkout's Playwright looks for it. It can
+// open a page to check it; tests keep to the browser their Playwright pins.
+export async function installedChrome(root) {
+ const path = checkoutPlaywright(root, { required: false })?.registry.findExecutable('chrome')?.executablePath();
+ return path && await access(path, constants.X_OK).then(() => path, () => undefined);
+}
+
 // Whether the executables needed by this checkout's declared use are on disk.
 export async function browsersPresent(root, use) {
  const browser = await browserDoctor(root, use).catch(() => undefined);

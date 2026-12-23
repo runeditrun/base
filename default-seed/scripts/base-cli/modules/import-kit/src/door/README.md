@@ -366,8 +366,11 @@ JSON bodies are limited to 100,000 bytes; intake streams use their source and
 grant byte/record quotas instead. The 1,024-chunk bound limits one bundle to
 64 MiB even if a grant's byte quota is larger. A smaller grant quota wins.
 
-A strict-undo adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
-implement `D1TargetAdapter.listSelected` to keep plans and reports bounded.
+Without `indexedLineage` every later plan also saves one line per earlier record
+(about 550 bytes each), and its answer names every one the file leaves out. An
+adapter of either undo policy can install `importDoorRecordSchema` in a new
+migration and enable `indexedLineage`: a plan then saves its own records only and
+reports come in pages, which its clients must follow.
 The index keeps the current record per source key and the previous pointers
 needed for undo. A legacy head seeds the index from its verified snapshot on
 first use. Snapshot withdrawal removes the indexed records with the chunks.
@@ -379,16 +382,20 @@ dispositions, with `cursor` for `reconcile({planId,cursor})`. Clients concatenat
 records and add the counts across pages. All pages use the same plan ID and
 fingerprint for a reconcile, and a superseded head ends that report.
 
-Adapters using a full persisted native read still need a compact
-`matchesMany` guard. A native set beyond that operation's 2 MiB limit answers
-413 `import_door_too_large` with its affected target kinds.
+A catch-up plan reads back only the earlier records its file changes: their
+provenance, their owning plans' entries and their native rows, through
+`listSelected`, else `readMany` with a `matches` guard per row. An adapter with
+neither, a selection too large for one read, and an unpaged reconcile read the
+whole native set and need a compact `matchesMany` guard. A native set beyond that
+operation's 2 MiB limit answers 413 `import_door_too_large` with its affected
+target kinds.
 
 Every statement a door request runs, the door's own, the adapter's and each kit
 call's, counts in one 1,000-statement budget (hosted D1's per-invocation limit
 on Workers Paid). A request that would exceed it answers 413
 `import_door_too_large` instead of a provider error. Reconcile and catch-up
-planning take each target's current state from the native rows the persisted
-read fenced under its atomic guard, and read every owning plan in one query, so
+planning take each target's current state from the native rows the kit read
+fenced under its atomic guard, and read every owning plan in one query, so
 their statement count does not grow with the records imported. An adapter's
 `list` must read its native set in a fixed number of queries, not one per row.
 
@@ -466,10 +473,15 @@ applied plan, the head or one before it: a bundle identical to one already
 applied plans afresh against the head, so an unchanged source yields a catch-up
 with no changes that a standing approval can apply. Repeating it before it is
 applied reuses that catch-up plan. Use a fresh explicit namespace and review
-for a different mapping. Undo snapshots newest first, including undo from the
-seed's ordinary owner history. Undoing a snapshot while a newer one still holds
-its records answers 409 `import_superseded`; a strict undo after an owner edit
-answers 409 `native_edit_conflict`. Each has a `details.reason`.
+for a different mapping. An older file can be undone while newer ones stand, also
+from the seed's ordinary owner history, as long as no newer file changed a record
+it brought in: later reports then list its records as `explained`, and a later
+file may bring them in again. Otherwise undo answers 409 `import_superseded`,
+whose `details.undoFirst` holds the newer plans to undo first, newest first. A
+strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
+change to records of a file part-way through its undo 409 `import_undo_unfinished`.
+Each has a one-sentence `details.reason`; an agent tool that undoes imports passes
+it on as its own refusal.
 
 With an adapter declaring `preparePreservedUndo`, new jobs instead preserve
 conflicts by default: undo reverses untouched imported rows, keeps native edits

@@ -9,13 +9,14 @@ export function memberKeyLink(openUrl) {
 }
 export const MEMBER_KEY_NOTE = "This app's local sign-in predates links for one account, so this RER_OPEN link carries the checkout's dev key, which can sign in as anyone here: keep it on this computer. Refreshing the seed's operator-auth copy from Base gives a 15-minute link for that one account.";
 
-export function readySummary({ url, openUrl, signedInAs, siteUrl }) {
+export function readySummary({ url, openUrl, signedInAs, siteUrl, notes = [] }) {
  const lines = [openUrl
   ? `Your app is ready${signedInAs ? `, signed in as ${signedInAs}` : ''}: open the RER_OPEN link below on this computer.`
   : `Open your app on this computer: ${url}`];
  if (siteUrl) lines.push(`Help and public site preview (secondary): ${siteUrl}`);
  if (openUrl) lines.push(`App address (without sign-in): ${url}`, 'Keep the RER_OPEN link private: it signs in whoever opens it.');
  if (memberKeyLink(openUrl)) lines.push(MEMBER_KEY_NOTE);
+ lines.push(...notes);
  return lines;
 }
 

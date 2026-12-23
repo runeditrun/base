@@ -37,7 +37,7 @@ export async function detachedServer(project, options, argv, out) {
     if (event.event==='ready') {
      keep=true;child.unref();
      const dev = event.openUrl ? {openUrl:event.openUrl,identity:options.verb === 'dev',signedInAs:event.signedInAs,ownerLeft:options.verb === 'dev' && event.signedInAs === null} : undefined;
-     ready(out,event.url,dev,options.json,event.siteUrl,event.demo);
+     ready(out,event.url,dev,options.json,event.siteUrl,event.demo,undefined,undefined,event.notes);
      return 0;
     }
     if (event.event==='port') portMoved(out,options.json,event);

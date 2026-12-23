@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { userInfo } from 'node:os';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { browserCommand, browsersPresent, checkoutPlaywright, ensureChromium } from './browser-runtime.mjs';
+import { browserCommand, browsersPresent, checkoutPlaywright, ensureChromium, installedChrome } from './browser-runtime.mjs';
 import { invalid, missing, RerError } from './errors.mjs';
 import { allowedMinutes, loadScale, scaled, slowNote } from './load-scale.mjs';
 
@@ -31,19 +31,28 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
   throw invalid('RER_OWNER_BROWSER_HOME must be an absolute path to an existing directory.');
  }
  const log = startupLog ? `Startup log: ${store?.redact(startupLog) ?? startupLog}. ` : '';
+ // The checkout's own browser when it is there, else the computer's Chrome, and
+ // the download only without one or when that Chrome twice does not start.
+ let chrome, chromeFailures = 0;
+ const useInstalledChrome = async () => {
+  chrome = chromeFailures < 2 && !await browsersPresent(root) ? await installedChrome(root) : undefined;
+  if (chrome) store?.report(`Checking the page with the Chrome installed on this computer (${chrome}); no browser is downloaded.`);
+  return Boolean(chrome);
+ };
  // A cold download (or its queue wait) must not spend the page's render budget.
  const provisionBrowser = async limitMs => {
   if (store) {
    const setupTimeout = AbortSignal.timeout(limitMs);
    try {
     await (await import('./preview-chromium.mjs')).reusePreviewChromium(root);
+    if (await useInstalledChrome()) return;
     await ensureChromium(root, store, AbortSignal.any([signal, setupTimeout].filter(Boolean)));
    } catch (error) {
     signal?.throwIfAborted();
     if (!setupTimeout.aborted) throw error;
     throw new RerError('owner_entry_not_ready', `Headless Chromium setup did not finish within ${limitMs / 1000} seconds.${scale.busy ? ` ${slowNote(scale)}` : ''} No ready link was announced. ${log}Run the command again to resume browser setup.`, 1);
    }
-  } else if (!await browsersPresent(root)) {
+  } else if (!await browsersPresent(root) && !await useInstalledChrome()) {
    throw missing(`Owner entry verification needs the checkout’s headless browser. ${log}Run ${rerInvocation()} verify to provision it, then run the command again.`);
   }
  };
@@ -61,17 +70,19 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
  while (!signal?.aborted) {
   const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
   attempts++;
-  ({ result, browserExit } = await probe({ root, link, timeout: remaining, browserHome, pageMs }, signal));
+  ({ result, browserExit } = await probe({ root, link, timeout: remaining, browserHome, pageMs, executablePath: chrome }, signal));
   signal?.throwIfAborted();
   if (result?.ready) return;
-  // Probing again cannot supply a system library (a new server or container has none of Chromium's): say so now.
-  if (/missing browser system library/.test(browserExit ?? '')) throw new RerError('browser_libraries_missing', `The app started, but its owner entry could not be checked: this computer lacks system libraries the checkout's Chromium needs. No ready link was announced. ${log}On Debian or Ubuntu, install them from the checkout with: ${rerInvocation()} ${browserCommand(root, checkoutPlaywright(root).cli, 'install-deps chromium')} (it uses sudo unless you are root). Then run the same rer command again.`, 3);
+  // Probing again cannot supply a system library (a new server or container has none of Chromium's): say so now, unless
+  // it was the installed Chrome that lacked one and the checkout's own browser can still be tried.
+  if (!(chrome && store) && /missing browser system library/.test(browserExit ?? '')) throw new RerError('browser_libraries_missing', `The app started, but its owner entry could not be checked: this computer lacks system libraries the checkout's Chromium needs. No ready link was announced. ${log}On Debian or Ubuntu, install them from the checkout with: ${rerInvocation()} ${browserCommand(root, checkoutPlaywright(root).cli, 'install-deps chromium')} (it uses sudo unless you are root). Then run the same rer command again.`, 3);
   const left = deadline - performance.now();
   if (left <= 0) break;
   await pause(Math.min(backoff, left), undefined, { signal }).catch(() => {});
   signal?.throwIfAborted();
   backoff = Math.min(backoff * 2, 2000);
-  if (store && /browser file or executable missing/i.test(browserExit ?? '') && !await browsersPresent(root)) {
+  if (chrome && (!result || result.stopped === 'Chromium launch failed')) chromeFailures++;
+  if (store && (chrome && chromeFailures > 1 || /browser file or executable missing/i.test(browserExit ?? '')) && !await browsersPresent(root)) {
    const repairLeft = Math.floor(deadline - performance.now());
    if (repairLeft > 0) await provisionBrowser(Math.min(browserSetupTimeout, repairLeft));
   }

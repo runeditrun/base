@@ -20,6 +20,8 @@ import { oaSessions, createOaAccounts } from './accounts/oa.mjs';
 import { createAdmission, legacyAdmission } from './identity/admission.mjs';
 import { createOidcProviders } from './identity/oidc/index.mjs';
 import { businessOpen } from './accounts/business-open.mjs';
+import { personProof } from './accounts/person-proof.mjs';
+import { clearedOpenCookie } from './accounts/open-cookie.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
 import { createOwnerKeyHandler } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
@@ -82,17 +84,18 @@ export function createOperatorAuth(options) {
       stepUpChallenge: (...args) => store.stepUpChallenge(...args), steppedUp: (...args) => store.steppedUp(...args),
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),
       revokeStepUp: id => store.run('UPDATE oa_step_up_challenges SET expires_at=0 WHERE id=?', [id]),
-      async consumeLink({ digest, approval, now }) {
+      async consumeLink({ digest, approval, now, mailed }) {
         const { link } = approval;
         await requireRoute({ email: link.email, role: link.role, status: link.kind === 'invite' ? 'invited' : 'active' });
-        const session = await newSession();
+        const session = await newSession('native', mailed ? link.operatorId : undefined);
         const verifiedOwnerEmail = verifiedLinkMailbox(config, link, link.role === 'owner');
         const record = await store.consume(digest, now, session, config.allowList, approval.issuer, null, verifiedOwnerEmail);
         return completed(session, record, record?.returnTo);
       },
     } });
   const { limit, newToken, sendLink, requireFreshProof } = email;
-  const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, providers, accounts, audit: hooks.audit };
+  const provesPerson = personProof({ store, sessions, businessOpenProof: options.businessOpenProof });
+  const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
   const external = legacyAdmission({ admission, config });
   const owners = ownerSignIn({ config, store, clock, sessions, limit });
@@ -113,7 +116,8 @@ export function createOperatorAuth(options) {
     ...providerControl({ store, accounts, authenticate, config, clock }),
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
     ...owners,
-    businessOpen: businessOpen({ config, store, clock, sessions, limit }),
+    businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
+    provesPerson,
     ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),
@@ -164,7 +168,7 @@ export function createOperatorAuth(options) {
       requirePost(request, config);
       const token = readCookie(request, config);
       if (token) await store.run('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE token_hash=?', [clock(), await hash('session', token)]);
-      return { cookie: sessionCookie('', config, 0) };
+      return { cookie: sessionCookie('', config, 0), ...(config.secure ? { proofCookie: clearedOpenCookie } : {}) };
     },
     async issueReviewSession(request, { returnTo } = {}) {
       // Evaluate Host before flags so every non-loopback attempt is 403.
@@ -190,7 +194,7 @@ export function createOperatorAuth(options) {
       if (!isActiveOperator(operator, config.allowList)) deny();
       await requireRoute(operator);
       if (await store.hasBinding(operator.id)) deny('password_revoked');
-      const session = await newSession('password');
+      const session = await newSession('password', operator.id);
       const record = await store.issue({ operatorId, expectedVersion: operator.version, session, now: clock(), kind: 'password' });
       return completed(session, record, returnTo);
     },

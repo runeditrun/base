@@ -30,7 +30,10 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
  // A first setup with no port asked for takes the first free one, never a busy one.
  // It holds its claim on that port until the setup ends (`release`).
  let port = options.port ?? savedPort, taken, release;
- if (port === undefined && setup) { ({ port, release } = await claimFreePort(host)); taken = port !== defaultPort; }
+ // So does a set-up checkout whose saved port something else holds: a copy restored
+ // beside its running original has the original's port. --port N is never changed.
+ const busy = setup && options.port === undefined && savedPort !== undefined && await portInUse(host, savedPort);
+ if ((port === undefined || busy) && setup) { ({ port, release } = await claimFreePort(host)); taken = !busy && port !== defaultPort; }
  port ??= defaultPort;
  const url = origin(host, port);
  // Setup on a saved checkout moves it to another port or loopback host; its
@@ -39,9 +42,16 @@ export async function selectedOrigin(project, options, { setup = false } = {}) {
  if (setup && previous && previous.origin !== url) {
   const savedHost = previous.hostname.replace(/^\[|\]$/g, '');
   if (savedHost !== host && !listenHost(savedHost)) throw refuse(`Setup origin conflicts with the saved installation. Reuse its origin or back up data and run ${rerInvocation()} reset --yes.`);
-  moved = { from: previous.origin, to: url, fromPort: savedPort, hostMoved: savedHost !== host };
+  moved = { from: previous.origin, to: url, fromPort: savedPort, hostMoved: savedHost !== host, busy };
  }
  return { url, host, port, vars, savedOrigin: previous?.origin, moved, explicitPort: options.port !== undefined, ...(taken ? { skipped: defaultPort } : {}), ...(release ? { release } : {}) };
+}
+
+async function portInUse(host, port) {
+ const { inspectionContext } = await shared('process-diagnostics.mjs');
+ const { probePort } = await shared('port-probe.mjs');
+ const { available, code = 'EADDRINUSE' } = await probePort(host, port, { context: inspectionContext({ port, verb: 'setup' }) });
+ return !available && code === 'EADDRINUSE';
 }
 
 // The port to serve on. A port either loopback holds is busy; with `move` (no

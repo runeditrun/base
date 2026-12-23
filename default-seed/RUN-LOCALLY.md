@@ -16,6 +16,13 @@ npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev <owner/repo>
 Print it once with the first line above and write that number into every command, as rer's own
 messages do.
 
+To start several tools together this way, first let one command finish on its own
+(`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION --version`), then start as many as you like.
+Several first `npx` starts on one empty npm cache can break npm's own copy of rer before rer runs
+(`ENOTEMPTY`, or `rer: not found`), and later starts then fail with it. If that has happened, delete
+the `_npx` folder in that cache (`.rer-home/npm/_npx`, or `~/.npm/_npx` without `--cache`), let that one
+command finish, and start the tools again. An installed `rer` does not need this.
+
 For example, use `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-inkwell`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
@@ -97,9 +104,10 @@ with exit 3 and a message naming the field.
   `RER_SERVER_LIMIT=N` to change it. A fleet can instead set `RER_SERVER_LIMIT_FILE=PATH`,
   a file holding the limit, read at every start and overriding `RER_SERVER_LIMIT`
   and the limits other running servers recorded.
-- **Idle timeout.** A server stops after 12 hours (43200 seconds) without
-  activity. Set `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N` to change
-  it.
+- **How long it runs.** A seed with scheduled triggers runs until it is stopped or
+  the computer restarts. One without them also stops after 12 hours (43200
+  seconds) without activity. `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N`
+  sets that time for either.
 - **Stopping.** `rer dev --stop` stops the server, and any launch still preparing.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
@@ -125,7 +133,9 @@ rer dev
 `rer install` installs the locked dependencies only. The Playwright browser a
 seed's tests use downloads the first time a command needs it (`rer verify`, or
 `rer run` of a script that runs Playwright), so an owner who only deploys never
-fetches it. `rer setup` ends by listing what a hosted deploy will still need,
+fetches it. `rer dev` and `rer preview` open the page once in a hidden browser before
+they announce it: the checkout's own when it is there, else the Chrome installed on this
+computer, and they download one only without either. `rer setup` ends by listing what a hosted deploy will still need,
 read from the deploy declaration: the Cloudflare account ID and API token (with
 the permissions, or the project's deploy guide), each required secret not yet
 set, and production sign-in's mail inputs.
@@ -138,6 +148,9 @@ its SHA-256 against `SHASUMS256.txt`. It does not change global Node installatio
 Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
 or acquisition fails, the command reports the required runtime and repair
 action. Resolve that runtime requirement, then repeat the same `rer` verb.
+A cached copy of your own that is cut off or changed is replaced by a fresh verified
+one in the same command. One that is a link, another user's or open to other writers is
+refused; the message names what is wrong and the step that cures it.
 Help, check, describe, doctor and stop do not select or acquire Node.
 A runtime that has just verified also drops its stale `.quarantine-` copies and
 Node's unused `include/` headers, which saves about 250 MB per Node release;
@@ -161,7 +174,8 @@ this checkout's key cookie and switch people without email.
 `rer dev --as person@example.com` also selects an invited or active person, including one invited at a built-in persona's address (the persona name selects them too);
 for an email that is no one in the local database, it lists the people it takes.
 An explicit `--as` link works in a fresh browser and opens only the selected account.
-Local dev and demos silently suppress mail; there is no mail-reading step.
+Local dev and demos send no mail and have no mail-reading step. Setup, the ready
+lines, the first screen, the sign-in form and the answer to an invitation say so.
 Cancelled or expired invitations and inactive people cannot use these actions.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
@@ -174,7 +188,9 @@ ports in one browser each keep their own sign-in.
 
 A first `rer setup` without `--port` saves the first free port from 8787 and prints
 it in one line; it never saves a port another process listens on, on any
-address. To move a checkout whose saved port is held by another checkout (or
+address. When the saved port is in use, `rer setup` without `--port` takes a free one the
+same way, saves it and says which: a copy restored beside its running original starts
+with the ordinary commands. To move a checkout whose saved port is held by another checkout (or
 by nothing), run `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --port N` in it: only the saved port
 changes, its owner and data are kept, no reset is needed, and the app starts
 there. A refusal for a busy port names the process or checkout that holds it
@@ -260,9 +276,18 @@ a deploy template such as `deploy/wrangler.template.toml`). Each run prints one
 `RER_SCHEDULED TIME "CRON" ok MSms` line. If two of those files declare different
 schedules the server refuses to start and names both files; make them the same.
 
-A server stops after 12 hours (43200 seconds) without activity, so one left
-running overnight is still there in the morning. Start it with
-`--idle-timeout SECONDS` (or set `RER_SERVER_IDLE_SECONDS`) to change that.
+A server whose project declares Cron Triggers runs until someone stops it, its
+terminal closes or the computer restarts: its scheduled work is the use, even
+when nobody visits. A server without them also stops after 12 hours (43200
+seconds) without activity. Start either with `--idle-timeout SECONDS` (or set
+`RER_SERVER_IDLE_SECONDS`) to choose that time; scheduled runs do not extend a
+time you chose. Setup and the ready lines say which of these applies.
+
+Nothing starts a local copy again by itself, and its scheduled work runs only
+while it does. When a copy ended without being asked to, the next `rer` command
+for its folder says since when and why, `rer list` names it, and a page left open
+on it says that it has stopped. `rer dev` goes on with the same data. Work that
+must run every day belongs on a hosted copy: `rer deploy`.
 
 Up to 10 dev or preview servers run on one computer, so several seeds can run
 side by side. At the limit a start is refused and the message lists the running
@@ -404,7 +429,9 @@ original caller has `CI=true`. Release retains its own compatibility flags.
 
 Local durable state is `.wrangler/state`; CLI bookkeeping is `.rer/local`,
 installer state is `.seed/installer`, and the default private settings file is
-`.dev.vars` with mode 0600. Setup writes this checkout's dev key to
+`.dev.vars` with mode 0600. If a checkout that already has a local database lacks
+its session secret there, `rer setup` and `rer dev` make a new one and say so:
+everyone signs in again and links sent earlier stop working. Setup writes this checkout's dev key to
 `.rer/local/dev-key.env` (mode 0600); a repeat setup keeps it and reset removes
 it, which also ends every browser's earlier dev cookie. The key's cookie
 allows browsing and switching between personas. An explicit `--as` link

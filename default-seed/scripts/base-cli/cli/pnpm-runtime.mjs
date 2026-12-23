@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { owned, prepareCache, receiptOf, refusedCache, unpackAsThisUser } from './node-runtime-cache.mjs';
+import { cachedCopy, owned, placeCopy, prepareCache, receiptOf, unpackAsThisUser } from './node-runtime-cache.mjs';
 import { rerHome } from './rer-home.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { npmRegistry } from './npm-registry.mjs';
@@ -32,17 +32,27 @@ async function digest(path, algorithm, encoding) {
  return hash.digest(encoding);
 }
 
-/** The verified cached pnpm's PATH directory, or undefined when none is cached. */
+// The entry only starts the program: that is in dist, and one digest names all of its files there.
+async function programDigest(directory) {
+ const dist = join(directory, 'dist'), hash = createHash('sha256');
+ const files = await readdir(dist).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
+ for (const file of files.filter(name => /\.[cm]?js$/.test(name)).sort()) hash.update(`${file} ${await digest(join(dist, file), 'sha256', 'hex')}\n`);
+ return hash.digest('hex');
+}
+
+/** The verified cached pnpm's PATH directory, or undefined when none is cached or this user's own copy does not verify:
+ * downloadPnpm then replaces it. */
 export async function cachedPnpm(version, env = process.env) {
- try { await lstat(directoryOf(version, env)); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
- try {
+ return cachedCopy('pnpm', directoryOf(version, env), async () => {
   for (const path of [rerHome(env), pnpmCache(env), directoryOf(version, env), shim(version, env)]) await owned(path, true);
   for (const path of [receipt(version, env), entry(version, env), join(shim(version, env), 'pnpm')]) await owned(path, false);
   const record = await receiptOf(receipt(version, env));
   if (record.version !== version || !/^sha512-/.test(record.integrity)) throw Error(`${receipt(version, env)} is not rer's receipt for pnpm ${version}`);
   if (record.entrySha256 !== await digest(entry(version, env), 'sha256', 'hex')) throw Error(`${entry(version, env)} is not the file rer verified (its SHA-256 differs from the receipt)`);
+  // A receipt written before rer recorded the program says nothing about it.
+  if (record.programSha256 !== undefined && record.programSha256 !== await programDigest(directoryOf(version, env))) throw Error(`${join(directoryOf(version, env), 'dist')} is not the program rer verified (its SHA-256 differs from the receipt)`);
   return shim(version, env);
- } catch (error) { throw refusedCache('pnpm', error, directoryOf(version, env)); }
+ });
 }
 
 // Existing cache entries may still contain a shim with the old host Node
@@ -94,10 +104,9 @@ export async function downloadPnpm(version, cancellation, { root, env = process.
   if (JSON.parse(await readFile(join(extracted, 'package.json'), 'utf8')).version !== version) throw Error('Verified pnpm release did not name the project pin.');
   await mkdir(join(extracted, 'shim'), { mode: 0o700 });
   await writeFile(join(extracted, 'shim', 'pnpm'), pinnedShim, { mode: 0o700 });
-  await writeFile(join(extracted, '.rer-verified.json'), JSON.stringify({ version, integrity, entrySha256: await digest(join(extracted, 'bin', 'pnpm.cjs'), 'sha256', 'hex') }) + '\n', { flag: 'wx', mode: 0o600 });
+  await writeFile(join(extracted, '.rer-verified.json'), JSON.stringify({ version, integrity, entrySha256: await digest(join(extracted, 'bin', 'pnpm.cjs'), 'sha256', 'hex'), programSha256: await programDigest(extracted) }) + '\n', { flag: 'wx', mode: 0o600 });
   await chmod(extracted, 0o700);
-  try { await rename(extracted, directoryOf(version, env)); }
-  catch (error) { if (!['EEXIST', 'ENOTEMPTY'].includes(error.code) || !(await cachedPnpm(version, env))) throw error; }
+  await placeCopy(extracted, directoryOf(version, env), () => cachedPnpm(version, env));
   return shim(version, env);
  } finally { await rm(temporary, { recursive: true, force: true }); }
  });

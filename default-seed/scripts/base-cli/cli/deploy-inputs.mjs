@@ -9,7 +9,8 @@ import { localSettingKeys } from './settings.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
 import { fillOwnerAnswers, postalAddressInputs } from './deploy-owner-answers.mjs';
-import { checkAnswerConflict, deploymentOnlyAnswer } from './deploy-answers.mjs';
+import { checkAnswerConflict, withheldAnswer } from './deploy-answers.mjs';
+import { MAIL_INPUTS } from '../modules/deploy-kit/mail-inputs.mjs';
 import { postalAddressLine } from './setup-postal-address.mjs';
 import { savedSetupAnswers } from './setup-answers.mjs';
 
@@ -55,14 +56,15 @@ export async function deployEnvironment({ root, options, declaration, setupManif
   const postal = new Set(postalAddress ? postalAddressInputs(declaration, setupManifest)
    .filter(({ binding }) => !Object.hasOwn(answers, binding)).map(({ binding }) => binding) : []);
   const savedPostal = postal.size ? await savedSetupAnswers({ root }, { safeKeys: [...postal] }) : undefined;
-  for (const item of declaration.secrets ?? []) {
+  // An answered mail setting reaches the deploy as it does from --env-file, listed in the declaration or not (mail-inputs.mjs).
+  const listed = declaration.secrets ?? [], mail = MAIL_INPUTS.filter(name => Object.hasOwn(answers, name) && !listed.some(item => item?.binding === name));
+  for (const item of [...listed, ...mail.map(name => ({ binding: name, environment: name }))]) {
    if (typeof item?.environment !== 'string') continue;
    const { binding, environment } = item, fromPostal = postal.has(binding);
    if (!fromPostal && !Object.hasOwn(answers, binding)) continue;
-   // Only a manifest-declared postal address may fill the newsletter address
-   // binding. An answer cannot set mail routing or provider credentials.
-   if (deploymentOnlyAnswer(environment) && !(fromPostal && environment === 'MAIL_PHYSICAL_ADDRESS'))
-    throw invalid(`Answer field ${binding} maps to a deployment setting. Use --env-file for deployment settings.`);
+   // Only a manifest-declared postal address may fill the newsletter address binding.
+   if (withheldAnswer(environment) && !(fromPostal && environment === 'MAIL_PHYSICAL_ADDRESS'))
+    throw invalid(`Answer field ${binding} maps to ${environment}, which rer deploy takes from --env-file only.`);
    const key = fromPostal ? `company.address (${environment})` : binding;
    const value = fromPostal ? postalAddress : answers[binding];
    const normalize = fromPostal ? postalAddressLine : binding === email ? value => value.trim().toLowerCase() : undefined;

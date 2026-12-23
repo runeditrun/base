@@ -132,9 +132,19 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   onProgress?.('Checking deployment health');
   try {
     if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset});
-    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing},onHealth,asset});
+    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing,newName:!existing,onWaiting:onProgress && nameWait(onProgress)},onHealth,asset});
   } catch (error) { throw recordDeployFailure(error,{step:'health',...(error.code ? {code:error.code,output:error.message} : {})}); }
   return receipt;
+}
+
+/** Say once that a new address is awaited; the heartbeat repeats it with the last answer. */
+export function nameWait(onProgress) {
+  let last;
+  return (host, answer) => {
+    if (host === null) { last = undefined; return onProgress(`The new address answers; checking deployment health`); }
+    const first = last === undefined; last = answer;
+    if (first) onProgress(`Waiting for the new address ${host} to answer, which can take a few minutes`, true, () => `last answer: ${last}`);
+  };
 }
 
 // Response prefixes belong only in the caller's redacted diagnostic, never in

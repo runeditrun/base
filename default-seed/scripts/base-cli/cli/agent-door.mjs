@@ -8,6 +8,7 @@ import { seconds, signJws } from '../modules/agent-door/conformance/crypto.mjs';
 import { readAgentSurface } from './agent-surface.mjs';
 import { serveHosted } from './hosted-output.mjs';
 import { bootstrapOwner, hostedRequest, ownerBindings, ownerClaim, ownerKeys, ownerSession, pairedBindings, reviewerDoor } from './hosted-owner.mjs';
+import { businessOpenSession, signedOpenBinding } from './hosted-business-open.mjs';
 import { createAgentConformanceNetwork } from './agent-network.mjs';
 import { contained } from './project.mjs';
 import { RerError } from './errors.mjs';
@@ -86,7 +87,7 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   } catch {
    return finish({ ok: false, points: [...validation.points, ...reviewers.points(), { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: 'Native owner bootstrap did not complete through the hosted installation origin.' }] }, report);
   }
-  const { cookie, failure } = await ownerSession(bootstrap);
+  let { cookie, failure } = await ownerSession(bootstrap);
   if (failure) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: failure }] }, report);
   const syncRoster = async rev => {
    const iat = seconds();
@@ -102,6 +103,10 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   };
   const paired = await syncRoster(1);
   if (!paired.ack) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report);
+  // The claim shows only that somebody holds the deployment. An installation that asks for signed Opens lets its owner
+  // decide after one, so this owner opens it from the Business, as a real one does.
+  const binding = await signedOpenBinding(hosted);
+  if (binding) cookie = await businessOpenSession(hosted, { signer: { issuer, kid, installationId, privateKey: pair.privateKey }, ownerId: sub, binding });
   const sponsors = [{ email, cookie, sub, label: native.label }];
   for (const principal of principals.slice(1)) {
    const issued = seconds();

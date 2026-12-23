@@ -42,7 +42,8 @@ The shared setup lifecycle supports these hooks: `node`, `tools`, `prepare`,
 `owner`, `signIn`, `hosting`, `guard`, `failure`, `features` and
 `sessionSecretKey` (the setting that holds the application's session secret,
 default `SESSION_SECRET`; a seed whose settings call it `AUTH_SECRET` declares
-that). `prepareData` runs before `rer export` and `rer import`: declare it when those commands read
+that; setup that has to make a new one beside an existing local database says so
+and what ends with the earlier one). `prepareData` runs before `rer export` and `rer import`: declare it when those commands read
 files the seed generates (a generated Worker config, for one) so a copy that never ran
 setup or build still completes. It takes no input and must be safe to repeat. Setup also stops, before any request, when the process listening on the
 expected port is not the one it started. A hook can

@@ -32,7 +32,9 @@ export async function setupInput(project, options, vars, signal, { origin, moved
  const hasOwnerName = Object.hasOwn(seed.model.fields, names.name);
  if (!hasOwnerName && options.ownerName !== undefined) throw invalid('This installer does not declare an owner-name field; --owner-name is unsupported.');
  for (const [flag, name] of [['ownerEmail', names.email], ['ownerName', names.name]]) {
-  if (options[flag] !== undefined && answers[name] !== undefined && options[flag] !== answers[name]) throw invalid('A setup flag conflicts with the answers file. Choose one consistent answer before setup.');
+  // The flag's mailbox arrives in lower case; the file keeps what the person typed.
+  const answer = flag === 'ownerEmail' && typeof answers[name] === 'string' ? answers[name].toLowerCase() : answers[name];
+  if (options[flag] !== undefined && answer !== undefined && options[flag] !== answer) throw invalid(`--owner-${flag === 'ownerEmail' ? 'email' : 'name'} conflicts with ${name} in the answers file. Choose one consistent answer before setup.`);
   if (options[flag] !== undefined) answers[name] = options[flag];
  }
  const defaults=Object.fromEntries(seed.manifest.fields.filter(field=>field.kind!=='secret'&&field.default!==undefined).map(field=>[field.name,field.default]));

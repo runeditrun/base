@@ -14,7 +14,7 @@ export function zeroSetupOwner(checkout){
  const label=basename(checkout).toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,63)||'checkout';
  return `owner@${label}.test`;
 }
-async function databases(root){
+export async function databases(root){
  let directory=root;
  for(const part of ['.wrangler','state','v3','d1','miniflare-D1DatabaseObject']){
   directory=join(directory,part);let status;try{status=await lstat(directory);}catch(error){if(error.code==='ENOENT')return []; throw error;}

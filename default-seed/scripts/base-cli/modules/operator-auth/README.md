@@ -118,10 +118,10 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
 | `/auth/session` | GET | session and operator, or 401 |
 | `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 |
-| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
+| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. When the inviting session does not show its owner (`provesPerson`), the returned link has another token than the undelivered mail and signs in without showing its person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
-| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`) |
+| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`); 403 `owner_restores_access` when an owner or the Business removed the person and the caller is not an owner |
 | `/auth/operator/role` | POST | operatorId, role |
 | `/auth/sessions?operatorId=…` | GET | authorized session metadata, no credentials |
 | `/auth/session/revoke` | POST | sessionId; 204 |
@@ -275,6 +275,15 @@ same email/role resends it and revokes older links; an existing active or
 ordinarily inactive operator conflicts. An inactive operator with a durable
 cancellation marker can be reinvited as described below. Unknown addresses never
 become operators through sign-in.
+
+What an owner took away, only an owner gives back. Each removal, and each
+cancelled invitation, records the operator and the remover's role in
+`oa_auth_audit` in the same transaction. An admin can switch on again a person an
+admin switched off. For a person whom an owner, an owner's scheduled policy or
+the Business removed, an admin's reactivation and new invitation answer 403
+`owner_restores_access`. A removal made before this record existed has none, so
+its reactivation is the owner's too. The Business restores its own members by
+listing them again.
 
 `cancelInvitation(request, operatorId)` uses the existing `operators:deactivate`
 policy with the pending operator as target. It changes only an `invited` operator
@@ -591,6 +600,70 @@ the claimed owner, version, allow list, origins and at most
 60-second lifetime, and consumes the grant once with the native session and
 `owner:business-open` audit entry. This grants no step-up or mailbox proof.
 Email, invitation and manual sign-in links still require confirmation.
+
+### An Open that proves the owner
+
+The row above is written with the deployment's Cloudflare credentials, so alone
+it proves no more than `rer signin` does. The Business can add its signature.
+Pass `businessOpenProof` from `../owner-claim/business-open.mjs` to
+`createOperatorAuth`. While a running Business links an owner to this
+installation, the HEAD answer then also carries `RER-Business-Open-Signed: 1`,
+and the Business sends one more form field, `signed`, beside `token`: a compact
+ES256 JWS by a key of the installation's `RER_OWNER_CLAIM_PUBLIC_KEYS`, with
+header `{alg:"ES256", typ:"rer-business-open+jwt", kid}` and exactly these
+members:
+
+```
+{ v: 1, iss: <Business origin>, aud: <tool origin>, installationId,
+  sub: <the owner's Business id, as in bs_settings.owner_id>,
+  jti: <the id of the oa_business_opens row>, iat, exp /* at most 60 s later */ }
+```
+
+Both tool POSTs check it. A wrong statement refuses the Open and no session
+begins. An Open without one still signs in, and proves nothing more.
+
+The tool's database never holds the statement, not even a hash of it. It stays
+in the owner's browser, in `__Host-business-open-proof`: HttpOnly, Secure,
+SameSite=Lax, for this host only, for as long as the session cookie. A seal under
+`SESSION_SECRET` ties it to the one Open and to the session that Open began, so
+beside any other session it counts for nothing: an earlier Open, `rer signin` in
+the same browser, or a session row changed in the database. A second Open
+replaces it and sign-out clears it. `businessOpen.complete` and `signOut` return
+it as `proofCookie`; the routes here send it, and an application that answers
+these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
+characters is refused, because a browser would drop the cookie. It needs no
+migration. Keep request and response cookies out of logs, as for the session.
+
+`provesPerson(request)` answers whether the session shows that its person is
+there: an email link, an identity provider, a password, or a signed Open. The
+claim's own session, `rer signin`, the owner key and local review sessions do
+not. For an Open the statement is checked again on every call, so the answer
+ends with sign-out, a change of owner or linked owner, a stopped Business and a
+revoked key. Second factors stay the application's own check on its session.
+
+The database can end this answer and never gives it. A mailed link, an identity
+provider and a password leave their mark in the session token itself: part of
+the token is keyed with `SESSION_SECRET` for that one operator. So a session row
+that is rewritten to say it began another way still answers no, and so does a
+link `rer signin --as` writes, of any rer version. An invitation link handed to
+the inviting owner because its mail was not delivered carries the mark only when
+that owner's own session answers yes. A `deferredEmailSignIn` session has no
+mark, and neither has a session that began before this version: its person signs
+in once more.
+
+What this cannot stop:
+
+- Whoever can replace the tool's Worker, or answers at its address, can decide in
+  its name: that code sees every request, and could leave the check out. So the
+  proof is worth as much as the care for the deployment's Cloudflare account, its
+  domain and its DNS.
+- Whoever holds `SESSION_SECRET` and can write the database can make a session
+  marked for any operator. A signed Open still needs the Business's key.
+- Whoever can write the database can change what a yes is about: roles, email
+  addresses, provider bindings, the linked owner, the stored company policy that
+  says which calls wait for a yes, and the records themselves. The proof guards
+  the answer, not the database. An address changed there, or by a `rer signin`
+  session, receives that person's sign-in mail.
 
 ## Owner sign-in without mail (`rer signin`)
 

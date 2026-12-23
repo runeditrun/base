@@ -6,7 +6,7 @@ import { assert } from './validation.mjs';
 // persisted: an old receipt is not evidence of a fresh propagation window.
 export function readinessWindow({ totalMs = 90000, clock = () => performance.now(), sleep, signal, timeout = ms => AbortSignal.timeout(ms) } = {}) {
  assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= 90000, 'invalid-health-bound');
- let start;
+ let start, held;
  return {
   clock, signal, sleep:ms => pause(ms,signal,sleep), timeout:ms => combinedSignal(signal,timeout(ms)),
   // What the deploy had made ready when the wait began, and /health's last answer: a timeout names what was not.
@@ -15,7 +15,13 @@ export function readinessWindow({ totalMs = 90000, clock = () => performance.now
   start() { start ??= clock(); },
   // A separate bound on the same clock, started now: the uploaded version's readback, which comes before activation.
   begin(limitMs = totalMs) { const next = readinessWindow({totalMs:Math.min(limitMs,totalMs),clock,sleep,signal,timeout}); next.start(); return next; },
-  remaining() { return start === undefined ? totalMs : Math.max(0, totalMs - (clock() - start)); },
+  // A new public name is not the application: until it answers, its own bound applies. The first answer starts the window anew.
+  hold(limitMs) { held = {since:clock(), limitMs}; },
+  release() { if (held) { held = undefined; start = clock(); } },
+  remaining() {
+   if (held) return Math.max(0, held.limitMs - (clock() - held.since));
+   return start === undefined ? totalMs : Math.max(0, totalMs - (clock() - start));
+  },
   async pause() { const left = this.remaining(); if (left > 0) await this.sleep(Math.min(2000, left)); },
  };
 }

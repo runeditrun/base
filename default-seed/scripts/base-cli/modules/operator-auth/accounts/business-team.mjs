@@ -65,6 +65,8 @@ export function businessTeam(context) {
         }
         if (!member) {
           if (target.status !== 'inactive') target = await update(target, { ...target, status: 'inactive' }, 'operators:deactivate');
+          // Already switched off in the tool: record that the Business has now removed them too.
+          else if (prior.state !== 'inactive') audit('operators:deactivate', target.id, "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='inactive')", [target.id, target.version]);
           rows.push({ email, operatorId: target.id, invite: prior.invite, state: 'inactive' });
           continue;
         }

@@ -12,6 +12,7 @@ import { assert, hexId, uuid } from './validation.mjs';
 import { regularBytes } from './artifact.mjs';
 import { parseOwnerDeclaration } from './declaration.mjs';
 import { packageBuild } from './prepare.mjs';
+import { nameWait } from './deploy.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
@@ -323,7 +324,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const readiness = {...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}),
       ...healthOptions?.readiness,signal,single:true,totalMs:30000,
       ...(propagation ? {window:propagation.window,freshUpload:propagation.uploaded && propagation.versionId === state.receipt?.provider.versionId} : {})};
-    await ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness,defaults:propagation?.defaults}}).catch(error=>{throw api.annotateFailure(error,'health');});
+    // Another request can reach an edge that a first upload's new name has not reached yet, also after its first answer.
+    readiness.newName = Boolean(readiness.freshUpload && propagation.freshUpload);
+    await withDeployProgress(notice, onProgress => ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness:{...readiness,onWaiting:nameWait(onProgress)},defaults:propagation?.defaults}})).catch(error=>{throw api.annotateFailure(error,'health');});
     return {ok:true,worker:target.worker,origin:target.origin};
   }
   // The fingerprint names every declared secret, retired ones too: an untouched repeat after the claim is a no-op.
