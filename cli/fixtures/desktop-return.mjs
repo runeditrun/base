@@ -5,6 +5,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepSessionsAwake } from '../../global/join/awake.mjs';
 import { installService, removeService, serviceStatus } from '../business/service.mjs';
+import { rerBusiness } from './business-platform.mjs';
 
 // Claude Code reads its macOS keychain sign-in by the login name, so the check
 // and the helper's saved environment need it. A refusal never repeats the account.
@@ -42,30 +43,50 @@ async function awakeChecks(root) {
  assert.equal(await readFile(log, 'utf8'), `-i -w ${pids[1]}\n`);
 }
 
+// The owner disconnected this computer in the Business. Its helper noted its own service as left here and then ended;
+// status names only what is really left.
+async function disconnectedChecks(root) {
+ const home = join(root, 'disconnected'), stateDir = join(home, '.rer', 'business'), joinId = 'd'.repeat(24);
+ const service = { home, joinId, consent: true, run: async (_, args) => ({ code: args[0] === 'print' ? 113 : 0 }) };
+ await installService(service);
+ await writeFile(join(stateDir, 'state.json'), JSON.stringify({ version: 1, origin: 'https://business.test', businessId: 'biz_1', executorId: 'exe_1', desktopService: joinId, revoked: { leftovers: ['service'] } }), { mode: 0o600 });
+ const status = async () => (await rerBusiness(['status'], { cwd: home, env: { HOME: home, PATH: process.env.PATH } })).stdout;
+ assert.match(await status(), /revoked on the server; the background service is still installed/);
+ await removeService({ ...service, stop: false });
+ assert.match(await status(), /^Business: revoked on the server\. Finish with .*disconnect\nService: not installed\./);
+}
+
 // Exercise both unit formats without registering a job on the test host.
 export async function desktopReturnChecks(root) {
  await signInChecks(root);
  await awakeChecks(root);
+ await disconnectedChecks(root);
  for (const platform of ['darwin', 'linux']) {
   const home = join(root, platform), calls = [];
+  // launchd still knows the service for a moment after bootout has answered.
+  let known = 0;
   const service = { home, platform, joinId: 'a'.repeat(24), consent: true, harnessRevision: 'b'.repeat(40),
-   run: async (_, args) => { calls.push(args); return { code: args[0] === 'print' ? 113 : 0 }; } };
+   run: async (_, args) => {
+    calls.push(args);
+    if (args[0] === 'print') return { code: known > 0 && known-- ? 0 : 113 };
+    if (args[0] === 'bootstrap') { assert.equal(known, 0, 'started before the old one had ended'); known = 3; }
+    return { code: 0 };
+   } };
   // The owner reads the manager's own reason and code; the same command then finishes the install.
   await assert.rejects(installService({ ...service, run: async (_, args) => args[0] === 'print' ? { code: 113 } : { code: 5, stderr: 'Refused: 5: Input/output error\n' } }), /exit 5: Refused: 5: Input\/output error/);
   const { path } = await installService(service);
-  const unit = await readFile(path, 'utf8');
-  await removeService({ ...service, ...(platform === 'darwin' ? { stop: false } : { keepReceipt: true }) });
+  // An update takes the old service away and starts the new release's.
+  const update = { ...service, harnessRevision: 'c'.repeat(40) };
+  await assert.rejects(installService(update), /Remove the existing Business service/);
+  await removeService({ ...service, keepReceipt: true });
   assert.equal((await serviceStatus(service)).installed, false);
-  const restore = { ...service, restore: true };
   calls.length = 0;
-  await assert.rejects(installService({ ...restore, consent: false }), /explicit consent/);
-  await assert.rejects(installService({ ...restore, harnessRevision: 'c'.repeat(40) }), /does not match its receipt/);
+  await assert.rejects(installService({ ...update, consent: false }), /explicit consent/);
   await assert.rejects(stat(path), { code: 'ENOENT' });
   assert.equal(calls.length, 0);
-  await installService(restore);
-  assert.equal(await readFile(path, 'utf8'), unit);
+  await installService(update);
+  assert.match(await readFile(path, 'utf8'), /c{40}/);
   assert.ok(calls.some(args => args.includes(platform === 'darwin' ? 'bootstrap' : 'enable')));
   await removeService(service);
-  await assert.rejects(installService(restore), /does not match its receipt/);
  }
 }

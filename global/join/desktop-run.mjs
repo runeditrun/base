@@ -29,6 +29,7 @@ async function serve(file, revision) {
  const finish = () => stop.abort();
  process.once('SIGTERM', finish); process.once('SIGINT', finish);
  let starter, scan, ended = false, remove = false;
+ const removeFiles = () => removeService({ joinId: state.desktopService, stop: false });
  async function stopChildren() {
   const old = [starter, scan].filter(Boolean);
   starter = scan = undefined;
@@ -58,6 +59,7 @@ async function serve(file, revision) {
     await stopChildren();
     state.applied = { ...state.applied, installService: false };
     await saveState(state);
+    await removeFiles();
     remove = true;
     break;
    }
@@ -81,17 +83,16 @@ async function serve(file, revision) {
  } catch (error) {
   if (!error.deviceUnauthorized) throw error;
   await stopChildren();
-  await revokedByServer(state);
+  // The service goes first, so the record of what is left here does not name it.
+  try { await removeFiles(); } finally { await revokedByServer(state); }
   remove = true;
  } finally {
   await stopChildren();
   process.off('SIGTERM', finish); process.off('SIGINT', finish);
  }
- if (remove) {
-  const options = { joinId: state.desktopService };
-  await removeService({ ...options, stop: false });
-  await stopService(options);
- } else if (ended) throw Error('The company starter stopped. The service manager will restart the helper.');
+ // The manager ends this process with its service.
+ if (remove) await stopService({ joinId: state.desktopService });
+ else if (ended) throw Error('The company starter stopped. The service manager will restart the helper.');
 }
 
 try { await serve(process.argv[2], process.argv[3]); }

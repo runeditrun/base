@@ -32,7 +32,7 @@ async function cleanRevokedJoin(state) {
 export async function paired() {
  const state = await loadState();
  if (!state?.origin || !state.businessId || !state.executorId) throw Error(`This computer is not paired. Run ${businessCommand('connect --business ID')}; the Business Connect page names the ID.`);
- if (state.revoked) throw Error(`This computer was ${revokedText(state)}`);
+ if (state.revoked) throw Error(`This computer was ${await revokedText(state)}`);
  const store = pairingStore(state);
  const credential = await store.get(deviceCredentialHandle(state));
  if (!credential) throw Error(`This computer's Business credential is missing from ${store.location}. Run ${businessCommand('disconnect')}, then run ${businessCommand('connect --business ID')}; the Connect page at ${state.origin}/business names the ID.`);
@@ -41,8 +41,13 @@ export async function paired() {
 
 // What a revoked computer still keeps here, in the words a person reads.
 const leftoverWords = { credential: 'the local credential is still stored', vendorKeys: 'vendor keys are still stored', service: 'the background service is still installed', permissions: 'the added Claude Code rules are still in place' };
-export function revokedText(state, { cause = false } = {}) {
- const left = (state.revoked?.leftovers ?? []).filter(item => Object.hasOwn(leftoverWords, item));
+export async function revokedText(state, { cause = false } = {}) {
+ let left = (state.revoked?.leftovers ?? []).filter(item => Object.hasOwn(leftoverWords, item));
+ // The helper notes its service as left before it removes it, as its last act.
+ if (left.includes('service')) {
+  const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService }).catch(() => ({ installed: true }));
+  if (!service.installed && !service.running) left = left.filter(item => item !== 'service');
+ }
  if (!left.length) return state.joinService ? 'revoked on the server and disconnected here.' : `revoked on the server. Finish with ${businessCommand('disconnect')}`;
  return `revoked on the server; ${left.map(item => leftoverWords[item]).join(', ')}.${cause && state.revoked.cause ? `\n${state.revoked.cause}` : ''}\nRemove ${left.length === 1 ? 'it' : 'them'} with this one command, run outside the agent sandbox or in your own terminal:\n  ${businessCommand('disconnect')}`;
 }
@@ -160,7 +165,7 @@ async function disconnectState(state) {
  const leftovers = await forgetLocally(state, { stopRun: !state?.joinService });
  if (leftovers.length) {
   const saved = await loadState();
-  const message = `R${revokedText(saved, { cause: true }).slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.`;
+  const message = `R${(await revokedText(saved, { cause: true })).slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.`;
   if (state?.joinService && leftovers.includes('service')) throw Error(message);
   process.stdout.write(message + '\n');
   return;
@@ -189,7 +194,7 @@ export async function status({ json = false } = {}) {
   process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked ? { revoked: true } : {}), service: service.running ? 'running' : service.installed ? 'stopped' : 'not_installed', current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
   return;
  }
- process.stdout.write(`Business: ${state.revoked ? revokedText(state) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
+ process.stdout.write(`Business: ${state.revoked ? await revokedText(state) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
  process.stdout.write(`Task: ${supportsTaskKind(active?.kind) ? active.kind : 'none'}.\n`);
  process.stdout.write(`Checkpoint: ${active?.checkpoint ? 'saved' : 'none'}${Number.isSafeInteger(active?.uploadedBytes) ? `; ${active.uploadedBytes} bytes uploaded` : ''}.\n`);
  process.stdout.write(`Credential storage: ${kept}.\n`);

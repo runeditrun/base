@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, readdir, readlink, realpath, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { privateDirectory } from './runtime.mjs';
 
@@ -17,18 +17,21 @@ function git(cwd, ...args) {
  });
 }
 
-// Read the approved tree directly. Git status can trust index flags or miss
-// ignored additions. Both the executable bits and the bytes must match.
-export async function verifyHarness(directory, revision) {
- if (!/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid Business harness pin.');
+const gitDir = directory => `--git-dir=${join(directory, '.git')}`;
+async function headOf(directory) {
  const info = await lstat(directory);
  if (!info.isDirectory() || info.uid !== process.getuid() || !(await lstat(join(directory, '.git'))).isDirectory()) {
   throw Error('The Business harness folder is unsafe.');
  }
- const gitDir = `--git-dir=${join(directory, '.git')}`;
- const { stdout: head } = await git(directory, gitDir, 'rev-parse', '--verify', 'HEAD');
- if (head.trim() !== revision) throw Error('The Business harness commit differs from its pin.');
- const { stdout: tree } = await git(directory, gitDir, 'ls-tree', '-rz', revision);
+ return (await git(directory, gitDir(directory), 'rev-parse', '--verify', 'HEAD')).stdout.trim();
+}
+
+// Read the approved tree directly. Git status can trust index flags or miss
+// ignored additions. Both the executable bits and the bytes must match.
+export async function verifyHarness(directory, revision) {
+ if (!/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid Business harness pin.');
+ if (await headOf(directory) !== revision) throw Error('The Business harness commit differs from its pin.');
+ const { stdout: tree } = await git(directory, gitDir(directory), 'ls-tree', '-rz', revision);
  const expected = new Map();
  for (const row of tree.split('\0').filter(Boolean)) {
   const record = /^(100644|100755) blob ([a-f0-9]{40})\t(.+)$/s.exec(row);
@@ -62,34 +65,53 @@ export async function verifyPack(folder, harness) {
  let info;
  try { info = await lstat(pack); }
  catch (error) { if (error.code === 'ENOENT') return; throw error; }
- if (!info.isSymbolicLink() || await realpath(pack).catch(() => null) !== await realpath(harness)) {
+ // The harness itself is missing when an update was cut off as it was being replaced.
+ const real = path => realpath(path).catch(error => { if (error.code === 'ENOENT') return path; throw error; });
+ if (!info.isSymbolicLink() || await real(resolve(folder, await readlink(pack))) !== await real(harness)) {
   throw Error('Move the existing company pack aside so the background helper can use the approved harness.');
  }
 }
 
-export async function installHarness(folder, revision) {
- const base = join(folder, '.rer'), target = harnessPath(folder);
+// Which of these approved harnesses is installed, unchanged; undefined when none is.
+export async function installedHarness(folder, revisions) {
+ const target = harnessPath(folder);
+ try { await lstat(target); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+ const revision = await headOf(target);
+ if (!revisions.has(revision)) throw Error('The Business harness commit differs from its pin.');
+ await verifyHarness(target, revision);
+ return revision;
+}
+
+// A verified copy beside the installed harness, ready to take its place. A run
+// that was cut off left its own copy behind: the next one clears it.
+const stagingName = /^harness-[A-Za-z0-9]{6}(-old)?$/;
+export async function stageHarness(folder, revision) {
+ const base = join(folder, '.rer');
  await privateDirectory(base);
- const existing = await lstat(target).then(() => true, error => {
-  if (error.code === 'ENOENT') return false;
-  throw error;
- });
- if (existing) {
-  await verifyHarness(target, revision);
- } else {
-  const staging = await mkdtemp(join(base, 'harness-'));
-  try {
-   await git(staging, 'init', '-q');
-   await git(staging, 'fetch', '-q', '--depth=1', repository, revision);
-   await git(staging, 'checkout', '-q', '--detach', revision);
-   await verifyHarness(staging, revision);
-   await rename(staging, target);
-  } catch {
-   throw Error('Could not install the Business harness at the approved release. Check the Git connection and run join again.');
-  } finally {
-   await rm(staging, { recursive: true, force: true });
-  }
+ for (const name of await readdir(base)) if (stagingName.test(name)) await rm(join(base, name), { recursive: true, force: true });
+ const staging = await mkdtemp(join(base, 'harness-'));
+ try {
+  await git(staging, 'init', '-q');
+  await git(staging, 'fetch', '-q', '--depth=1', repository, revision);
+  await git(staging, 'checkout', '-q', '--detach', revision);
+  await verifyHarness(staging, revision);
+  return staging;
+ } catch {
+  await rm(staging, { recursive: true, force: true });
+  throw Error('Could not install the Business harness at the approved release. Check the Git connection and run the same command again.');
  }
+}
+
+export async function placeHarness(folder, staging) {
+ const target = harnessPath(folder), old = `${staging}-old`;
+ await rename(target, old).catch(error => { if (error.code !== 'ENOENT') throw error; });
+ await rename(staging, target);
+ await rm(old, { recursive: true, force: true });
+}
+
+export async function installHarness(folder, revision) {
+ const target = harnessPath(folder);
+ if (!await installedHarness(folder, new Set([revision]))) await placeHarness(folder, await stageHarness(folder, revision));
  await verifyPack(folder, target);
  return target;
 }

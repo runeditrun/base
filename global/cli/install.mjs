@@ -52,9 +52,12 @@ async function closing(paths) {
  return `Run a downloaded JavaScript tool with the installed runtime: ${launcher} run --script ./tool.mjs [ARGS...]\nNext, start an app: ${launcher} dev <owner>/<repo>\n${recovery}\n${advice ? advice + '\n' : terminal}`;
 }
 
-export async function install({ quiet = false, paths = layout() } = {}) {
- const manifest = ownManifest(), digest = await packageDigest(ownRoot);
- const name = `${manifest.version}-${digest.slice(0, 8)}`;
+const versionName = digest => `${ownManifest().version}-${digest.slice(0, 8)}`;
+export const ownVersionName = async () => versionName(await packageDigest(ownRoot));
+
+/** `inUse` names a version directory that something here still runs from. */
+export async function install({ quiet = false, paths = layout(), inUse } = {}) {
+ const manifest = ownManifest(), digest = await packageDigest(ownRoot), name = versionName(digest);
  const channel = (process.env.RER_INSTALL_CHANNEL ?? (await channelOf(paths)).channel) === 'script' ? 'script' : 'npx';
  const launcher = await launcherOwner(paths.launcher);
  if (launcher.state === 'foreign') {
@@ -77,7 +80,7 @@ export async function install({ quiet = false, paths = layout() } = {}) {
  // A running front door keeps running from its own version: never prune it.
  const door = await runningDoor().catch(() => undefined);
  const doorVersion = door?.versionDir && resolve(door.versionDir, '..') === await realpath(paths.versions).catch(() => resolve(paths.versions)) ? basename(door.versionDir) : undefined;
- const keep = new Set([name, previousName, doorVersion].filter(Boolean));
+ const keep = new Set([name, previousName, doorVersion, inUse].filter(Boolean));
  for (const entry of await readdir(paths.versions)) if (!keep.has(entry) && !entry.startsWith('.staging-')) await rm(join(paths.versions, entry), { recursive: true, force: true });
  await writeFile(paths.record, JSON.stringify({ channel, links: record?.links ?? [], previous: previousName && keep.has(previousName) ? previousName : null }, null, 2) + '\n', { mode: 0o644 });
  if (launcher.text !== script) await writeLauncher(paths);

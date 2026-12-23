@@ -834,6 +834,11 @@ such as Claude Code rules in `~/.claude` from inside an agent sandbox, is named
 with its cause and tried again at the next check-in. The first
 device-authenticated request happens after both the credential and local
 pairing state are stored, so a storage failure cannot activate the computer.
+On a computer with the desktop helper, running the Connect command again with a
+newer rer updates the helper and its manager harness and starts it again. A
+session that was running is stopped and its work goes on in a new one. The
+company's files, the manager's memory and its own skills are left alone. If the
+update cannot be fetched or checked, the running helper is left as it is.
 A service installed with `RER_BUSINESS_STATE_DIR` set keeps that folder. Background
 services use absolute Node and CLI paths. No model process is started.
 

@@ -3,7 +3,6 @@ import { basename, dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { launcherScript } from '../cli/layout.mjs';
 import { ownManifest, ownRoot, packageDigest } from '../package-info.mjs';
-import { verifyHarness, verifyPack } from './harness.mjs';
 import { starterConfig } from './verified-starter.mjs';
 
 // packageDigest of the published desktop packages, paired with the revision
@@ -52,16 +51,16 @@ export const published = new Map([
  ['0.2.276', ['ea777801e315a5ceb3d2c6b1de3e26685be98d6cf9466bd2a9bae87d96fa578f', 'db83827a6924a0c9f8e9269953b77d237b91b86c']],
  ['0.2.277', ['34d04809026400c35cc2500af1b311fd71043b49e46447b65a27c8ec00564c3b', '4d87ae8b94aeb5dd39878e4e16d5193b42ab7fff']],
  ['0.2.278', ['8012024e0e79335ad6cf81f6e5143486a71da6c6073fa58b32d00457368e3c06', '4d87ae8b94aeb5dd39878e4e16d5193b42ab7fff']],
+ ['0.2.279', ['c10af607f8f23c2ca8d5fb0b816edc23fddb6d580d15ecf71e3d5f0e8ef968a7', '24b56aa5924d8f35f5feeaa17c852f2b9b4efd99']],
 ]);
 
 const changed = () => Error('The saved desktop installation could not be verified. The helper and company folder were left unchanged.');
 
-async function installedRevision(paths, root, revision) {
+async function verifyInstalled(paths, root) {
  const version = basename(root).split('-').slice(0, -1).join('-');
- const [digest, pin] = published.get(version) ?? (version === ownManifest().version ? [await packageDigest(ownRoot), revision] : []);
+ const digest = published.get(version)?.[0] ?? (version === ownManifest().version ? await packageDigest(ownRoot) : undefined);
  if (!digest || root !== join(paths.versions, version + '-' + digest.slice(0, 8)) ||
      await realpath(root) !== root || await packageDigest(root) !== digest) throw changed();
- return pin;
 }
 
 // Another window can have another PATH, locale or certificates, find another
@@ -73,22 +72,23 @@ function lasting({ node: _node, agent: { bin: _bin, ...agent } = {}, env, ...set
  return { ...settings, agent, env: Object.fromEntries(Object.entries(env ?? {}).filter(([key]) => !perWindow.includes(key))) };
 }
 
-export async function savedDesktop(file, paths, expected, revision) {
+/** Checks that the installation here is rer's own and unchanged, so an update
+ * replaces nothing of anybody else's. Returns the settings to save for the rer
+ * that `expected` names. */
+export async function savedDesktop(file, paths, expected) {
  const saved = await starterConfig(file);
  const installed = dirname(dirname(saved.rer));
  const agent = { ...expected.agent };
  if (typeof saved.agent?.model === 'string' && saved.agent.model.trim()) agent.model = saved.agent.model;
  if (saved.agent?.home && saved.agent.home === expected.env[agent.kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']) agent.home = saved.agent.home;
- const config = { ...expected, agent, rer: join(installed, 'global', 'rer.mjs') };
- if (!isDeepStrictEqual(lasting(saved), lasting(config))) throw changed();
- const harnessRevision = await installedRevision(paths, installed, revision);
+ const config = { ...expected, agent };
+ if (!isDeepStrictEqual(lasting(saved), lasting({ ...config, rer: join(installed, 'global', 'rer.mjs') }))) throw changed();
+ if (await realpath(dirname(config.harness)) !== dirname(config.harness)) throw changed();
+ await verifyInstalled(paths, installed);
  const selected = await readlink(paths.current);
  const current = join(paths.data, selected);
  if (selected !== join('versions', basename(current)) || !(await lstat(paths.launcher)).isFile() ||
      await readFile(paths.launcher, 'utf8') !== launcherScript(paths.data)) throw changed();
- if (current !== installed) await installedRevision(paths, current, revision);
- if (await realpath(config.harness) !== config.harness) throw changed();
- await verifyHarness(config.harness, harnessRevision);
- await verifyPack(config.folder, config.harness);
- return { config, installed, harnessRevision, otherNode: saved.node !== config.node };
+ if (current !== installed) await verifyInstalled(paths, current);
+ return config;
 }
