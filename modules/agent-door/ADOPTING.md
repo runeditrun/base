@@ -839,8 +839,11 @@ the [discovery error](README.md#errors-and-capacity) before reading the list.
    transaction that sets `bs_settings.stopped`. A custom adapter must implement
    the same invalidation in its Stop transaction and provide a trusted,
    parameter-free `people.businessRunningSql` predicate on the same D1. Keep
-   `businessStopped()` for admission. Missing core withdrawal triggers close
-   Business approval admission. Missing predicate refuses a guarded batch.
+   `businessStopped()` for admission. The door runs the predicate in every
+   guard of every call, so read rows by key and never `sqlite_schema`. A
+   missing core withdrawal trigger, or a `bs_settings` table without its Stop
+   trigger, closes Business approval admission; the door asks once per held
+   call. Missing predicate refuses a guarded batch.
 3. The migration closes pending Business holds without an original binding
    as `approval_unbound`, including pre-source MCP rows with consent. A drained
    legacy execution without a result is uncertain. Inspect the native record

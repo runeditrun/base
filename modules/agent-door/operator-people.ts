@@ -10,8 +10,10 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
     const operator = await options.db.prepare('SELECT id,email,display_name AS displayName,role,status FROM oa_operators WHERE id=?').bind(id).first<Operator>()
     return operator ? person(operator) : null
   }
-  const owner = () => options.db.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id
-    WHERE o.role='owner' ORDER BY b.claim_id IS NULL,o.created_at,o.id LIMIT 1`).first<{ id: string }>()
+  // The operator who claimed the installation is found by key. Only without one does this look through the operators.
+  const owner = () => options.db.prepare(`SELECT id FROM oa_operators WHERE id=coalesce(
+    (SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id WHERE o.role='owner'),
+    (SELECT id FROM oa_operators WHERE role='owner' ORDER BY created_at,id LIMIT 1))`).first<{ id: string }>()
   const ownerId = async () => (await options.db.prepare('SELECT owner_id FROM bs_settings WHERE singleton=1').first<{ owner_id: string | null }>())?.owner_id ?? null
   const stopped = async () => await options.db.prepare(`SELECT ${runningPair} AS running`).first('running') !== 1
   return {
@@ -22,8 +24,7 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
       return version === null ? null : String(version)
     },
     businessStopped: stopped,
-    businessRunningSql: `${runningPair}
-      AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='agent_door_approval_stop')`,
+    businessRunningSql: runningPair,
     // The subject mapping outlives a stop, so signed policy naming Business people is still adopted and Pause applies.
     // The door, not this mapping, ends Business admission and Business refs (businessStopped).
     async sponsor({ sub }) {

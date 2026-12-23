@@ -210,6 +210,15 @@ export async function proveSavedAuthority() {
     })
     assert.equal((await detached.decide()).approval.code, 'sponsor_unavailable')
     assert.deepEqual(await effects('detached'), none)
+    // Without a trigger that withdraws, nothing is held and nothing that waits runs.
+    for (const name of ['agent_door_approval_withdrawn', 'agent_door_approval_stop']) {
+      const waits = await hold('before-' + name), sql = await db.prepare('SELECT sql FROM sqlite_schema WHERE name=?').bind(name).first('sql')
+      await db.prepare('DROP TRIGGER ' + name).run()
+      assert.equal((await r.tool('records.guarded', { id: name, value: 'ok', idempotency_key: name })).result._meta[error].code, 'approval_authority_lost')
+      assert.equal((await waits.decide()).approval.code, 'approval_authority_lost')
+      assert.deepEqual(await effects('before-' + name), none)
+      await db.prepare(sql).run()
+    }
     for (const table of ['agent_door_approvals', 'agent_door_calls', 'agent_door_audit', 'agent_door_events', 'test_callbacks']) {
       const data = JSON.stringify((await db.prepare('SELECT * FROM ' + table).all()).results)
       for (const held of [valid, lost, race, unknown]) {
