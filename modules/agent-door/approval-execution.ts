@@ -7,7 +7,7 @@ import type { Person, Runtime } from './types.ts'
 import { audit, newAudit, nextDay, recordDecision, outcomeRow } from './audit.ts'
 import { classify, context, livePrincipal, runTool, sameFacts, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
-import { matchesRef, matchingRefs, preparedBy } from './people.ts'
+import { matchingRefs, preparedBy } from './people.ts'
 import { acquireDecision, releaseDecision, startExecution } from './counting.ts'
 import { companyDecision, holdDecision } from './company-policy.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
@@ -19,7 +19,7 @@ import { shownChanges, sinceAsked } from './request-reads.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
 import { fixedRead, readResult } from './fixed-read.ts'
-import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, weigh, type Returned, type Yes } from './standing.ts'
+import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
 
 /** Everyone who approved, still active and still entitled to the approval they gave. */
 async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor: string) {
@@ -104,7 +104,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           classes = await classify(tool, args, ctx)
           row.classes = classes
         }
-        const { sums, policy, company, decision, spent, stands } = await weigh(rt, saved, state, principal, classes, target, ctx)
+        const weighed = await weigh(rt, saved, state, principal, classes, target, ctx), { sums, policy, company, decision, spent, stands } = weighed
         const first = saved.standing, yes = approvals.at(-1)?.yes, owner = first ? await ownerId(rt, people[0]!) : null
         const fresh = stands ? holdDecision(decision) : decision
         evidence = { ...(stands ? { firstSend: first!.surface } : {}), document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
@@ -120,10 +120,11 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) throw refused('approval_evidence_changed', shownChanges(saved, shown, classes))
         if (yes === 'standing' && (!stands || tool.standing!.once)) throw refused(EFFECT_CHANGED)
         if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision })
-        if (fresh.result === 'blocked') throw refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(spent ? { again_from: nextDay(rt) } : {}) })
+        const blocked = (again: boolean) => refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(again ? { again_from: nextDay(rt) } : {}) })
+        if (fresh.result === 'blocked') throw blocked(spent)
         if (fresh.result === 'unset') throw refused('policy_unset', { unanswered: fresh.unset, setup_url: setupUrl(rt, state) })
-        for (const ref of fresh.approvers ?? [])
-          if (!(await Promise.all(people.map(person => matchesRef(rt, person, principal!.person.id, ref)))).some(Boolean)) throw refused('approval_evidence_changed')
+        const counts = await yesCounts(rt, { ...weighed, decision: fresh }, people, principal.person.id)
+        if (counts !== 'now') throw counts === 'tomorrow' ? blocked(true) : refused('approval_evidence_changed')
         if (tool.fixedRead || saved.evidence.fixedRead) {
           evidence.fixedRead = await fixedRead(tool, args, ctx, target)
           if (evidence.fixedRead !== saved.evidence.fixedRead) throw refused('approval_evidence_changed')

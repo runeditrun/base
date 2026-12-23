@@ -185,6 +185,20 @@ export async function checkStandingYes(paired: boolean) {
   assert.equal((await decide(last, 'approve')).status, 409)
   assert.equal((await view(last)).state, 'pending')
 
+  // A limit that other work filled since then asks somebody else today. The owner's yes ends nothing, and counts tomorrow.
+  const byRole = (id: string, role: string) => ({ id, class: '*', do: 'approval', approver: ['role:' + role], wait: 'P3D' })
+  const shared = { ...autonomousPolicy(), rules: [{ ...byRole('few', 'owner'), seed: 'synthetic', max_per_day: used + 1 }, byRole('over', 'editor')] }
+  await policy(shared)
+  const filled = await held('filled', 'Known'), first = await held('first', 'Known')
+  assert.equal((await decide(first, 'approve', { yes: 'once' })).body.approval.state, 'executed')
+  const press = await decide(filled, 'approve', { yes: 'once' })
+  assert.ok(press.status === 409 && press.body.code === 'policy_blocked' && press.body.again_from, JSON.stringify(press))
+  assert.equal((await view(filled)).state, 'pending')
+  await r.setNow(Date.parse(press.body.again_from))
+  await policy(shared)
+  const tomorrow = await decide(filled, 'approve', { yes: 'once' })
+  assert.equal(tomorrow.body.approval?.state, 'executed', JSON.stringify(tomorrow))
+
   // Stop wins over a lasting yes that stands and over one being given.
   await policy(autonomousPolicy())
   const stopping = await held('stopping')

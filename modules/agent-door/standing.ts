@@ -151,15 +151,30 @@ export const NOT_USED_UP = [EFFECT_CHANGED, 'decision_busy', 'policy_unavailable
 
 /** What policy says now about a waiting request, today's use and the company's own rules included. The send, the approval page and the
  * Business's read all ask here, so that none offers a yes another refuses. `stands`: the door's own question decides, and a lasting
- * yes would count. `spent`: only a limit used up today blocks it. */
+ * yes would count. `spent`: only a limit used up today blocks it. `asked` and `unspent` hold the policy to the use counted when the
+ * request was made, where less is counted now, and to none. */
 export async function weigh(rt: Runtime, saved: SavedApproval, state: PolicyState, principal: Principal, classes: ClassAndFacts[], target: NativeTarget | null, ctx: ToolContext) {
   const call = { ...callOf(rt, principal.agent), classes }, sums = await usage(rt, state.document!, principal)
   const under = (used: Record<string, number>) => decide({ document: state.document, revision: state.revision, call, usageToday: usageToday(used) })
   const policy = under(sums), tool = rt.tools.find(tool => tool.name === saved.tool)
   const company = policy.result === 'blocked' || policy.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args!, classes, target, policy, ctx)
   const decision = restrictDecision(policy, company)
-  return { sums, policy, company, decision, spent: policy.result === 'blocked' && under({}).result !== 'blocked',
+  const then = saved.revision === state.revision ? Object.fromEntries(Object.entries(sums).map(([rule, used]) => [rule, Math.max(used, saved.evidence.usage[rule] ?? 0)])) : sums
+  return { sums, policy, company, decision, asked: restrictDecision(under(then), company), unspent: restrictDecision(under({}), company), spent: policy.result === 'blocked' && under({}).result !== 'blocked',
     stands: !!saved.standing && standingApplies(tool, saved.standing.surface, state.document, decision, call, company) }
+}
+
+/** Whether the yes of these people is the one policy asks for. The use a limit counts moves on with other work and says nothing about
+ * the request: whoever was asked when more was used may still answer, and where only a limit used up today asks somebody else
+ * (`tomorrow`), the request keeps waiting for them. */
+export async function yesCounts(rt: Runtime, { decision, asked, unspent }: Pick<Awaited<ReturnType<typeof weigh>>, 'decision' | 'asked' | 'unspent'>, people: Person[], sponsor: string): Promise<'now' | 'tomorrow' | 'no'> {
+  const from = async ({ result, approvers = [] }: Decision) => {
+    if (result === 'blocked' || result === 'unset') return false
+    for (const ref of approvers) if (!(await Promise.all(people.map(person => matchesRef(rt, person, sponsor, ref)))).some(Boolean)) return false
+    return true
+  }
+  if (await from(decision) || asked.result === 'approval' && await from(asked)) return 'now'
+  return await from(unspent) ? 'tomorrow' : 'no'
 }
 
 /** What a yes to a waiting first send would do under the policy in force. The page says it and posts it, and the send
@@ -177,7 +192,8 @@ export async function yesEffect(rt: Runtime, saved: SavedApproval, state: Policy
   if (now.spent) return { yes: 'none', over: 'limit_used_up', again_from: nextDay(rt) }
   if (decision.result === 'blocked') return { yes: 'none', over: 'policy_blocked' }
   if (decision.result === 'unset') return { yes: 'none', over: 'policy_unset' }
-  for (const ref of decision.approvers ?? []) if (!await matchesRef(rt, person, principal.person.id, ref)) return { yes: 'none', over: 'approval_evidence_changed' }
+  const counts = await yesCounts(rt, now, [person], principal.person.id)
+  if (counts !== 'now') return { yes: 'none', ...(counts === 'tomorrow' ? { over: 'limit_used_up', again_from: nextDay(rt) } : { over: 'approval_evidence_changed' }) }
   return { yes: now.stands && !tool!.standing!.once && await ownerId(rt, person) ? 'standing' : 'once' }
 }
 

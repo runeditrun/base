@@ -4,12 +4,11 @@ import { businessRunning } from './business-state.ts'
 import { describeRequest } from './business-today.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
 import { classify, context, livePrincipal, sameFacts, selfEscalation, summary } from './execution.ts'
-import { matchesRef } from './people.ts'
 import { document_sha256 } from './policy/document.ts'
 import { policyState } from './policy-store.ts'
 import { sinceAsked } from './request-reads.ts'
 import { savedTool } from './resource-tool.ts'
-import { callKind, heldDigest, kindOf, ownerId, weigh } from './standing.ts'
+import { callKind, heldDigest, kindOf, ownerId, weigh, yesCounts } from './standing.ts'
 import { nativeTarget } from './target.ts'
 import type { Person, PolicyState, Runtime } from './types.ts'
 
@@ -39,11 +38,12 @@ async function waiting(rt: Runtime, saved: SavedApproval, state: PolicyState, ow
     if (!(cause instanceof ToolRefusal) || againFrom(cause.details) === undefined) throw cause
     classes = saved.classes; target = saved.summary.nativeTarget ?? null; later = true
   }
-  const { decision: fresh, spent, stands } = await weigh(rt, saved, state, principal, classes, target, ctx)
+  const now = await weigh(rt, saved, state, principal, classes, target, ctx), { decision: fresh, spent, stands } = now
   // The same for a limit that is used up today: it lets a yes through again tomorrow.
   if (spent) return 'once'
   if (fresh.result === 'blocked' || fresh.result === 'unset') return 'ended'
-  for (const ref of fresh.approvers ?? []) if (!await matchesRef(rt, owner, principal.person.id, ref)) return 'ended'
+  const counts = await yesCounts(rt, now, [owner], principal.person.id)
+  if (counts !== 'now') return counts === 'tomorrow' ? 'once' : 'ended'
   return !later && stands && !tool.standing!.once ? 'standing' : 'once'
 }
 
