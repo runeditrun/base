@@ -64,20 +64,23 @@ async function installedRevision(paths, root, revision) {
  return pin;
 }
 
-// An npx invitation names a different cache directory for each rer version.
-function comparablePath(env) {
- const cache = join(env.npm_config_cache, '_npx') + '/';
- return env.PATH.split(':').map(path => path.startsWith(cache) && /^[a-f0-9]{16}\/node_modules\/\.bin$/.test(path.slice(cache.length)) ? cache : path);
+// Another window can have another PATH, locale or certificates, find another
+// copy of node or the agent, and earlier versions saved no login name. None of
+// that is trusted from the file: the caller saves this window's own, which it
+// has just checked. Everything else must be what this Connect would save.
+const perWindow = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS'];
+function lasting({ node: _node, agent: { bin: _bin, ...agent } = {}, env, ...settings }) {
+ return { ...settings, agent, env: Object.fromEntries(Object.entries(env ?? {}).filter(([key]) => !perWindow.includes(key))) };
 }
 
 export async function savedDesktop(file, paths, expected, revision) {
- const config = await starterConfig(file);
- const installed = dirname(dirname(config.rer));
+ const saved = await starterConfig(file);
+ const installed = dirname(dirname(saved.rer));
  const agent = { ...expected.agent };
- if (typeof config.agent?.model === 'string' && config.agent.model.trim()) agent.model = config.agent.model;
- if (config.agent?.home && config.agent.home === expected.env[agent.kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']) agent.home = config.agent.home;
- if (!isDeepStrictEqual(config, { ...expected, agent, rer: join(installed, 'global', 'rer.mjs'), env: { ...expected.env, PATH: config.env?.PATH } }) ||
-     !isDeepStrictEqual(comparablePath(config.env), comparablePath(expected.env))) throw changed();
+ if (typeof saved.agent?.model === 'string' && saved.agent.model.trim()) agent.model = saved.agent.model;
+ if (saved.agent?.home && saved.agent.home === expected.env[agent.kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']) agent.home = saved.agent.home;
+ const config = { ...expected, agent, rer: join(installed, 'global', 'rer.mjs') };
+ if (!isDeepStrictEqual(lasting(saved), lasting(config))) throw changed();
  const harnessRevision = await installedRevision(paths, installed, revision);
  const selected = await readlink(paths.current);
  const current = join(paths.data, selected);
@@ -87,5 +90,5 @@ export async function savedDesktop(file, paths, expected, revision) {
  if (await realpath(config.harness) !== config.harness) throw changed();
  await verifyHarness(config.harness, harnessRevision);
  await verifyPack(config.folder, config.harness);
- return { installed, harnessRevision };
+ return { config, installed, harnessRevision, otherNode: saved.node !== config.node };
 }

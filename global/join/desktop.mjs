@@ -2,7 +2,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRerHome } from '../../cli/rer-home.mjs';
 import { credentialDirectory } from '../../cli/business/credential-file.mjs';
-import { installService, serviceStatus } from '../../cli/business/service.mjs';
+import { installService, removeService, serviceStatus } from '../../cli/business/service.mjs';
 import { joinServiceId } from '../../cli/business/join-state.mjs';
 import { loadState, saveJson, stateDirectory, lockPairing } from '../../cli/business/state.mjs';
 import { install } from '../cli/install.mjs';
@@ -10,7 +10,8 @@ import { layout } from '../cli/layout.mjs';
 import { ownRoot } from '../package-info.mjs';
 import { savedDesktop } from './desktop-recovery.mjs';
 import { harnessPath, installHarness } from './harness.mjs';
-import { checkPython, signedInAgent } from './runtime.mjs';
+import { checkPython, loginNames, signedInAgent } from './runtime.mjs';
+import { starterConfig } from './verified-starter.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
 const revision = '24b56aa5924d8f35f5feeaa17c852f2b9b4efd99';
@@ -29,23 +30,32 @@ export async function installDesktop(state, self) {
       paired.origin !== state.origin || paired.businessId !== state.businessId || paired.executorId !== state.executorId || paired.workingFolder !== folder) {
    throw Error('The desktop pairing or approval changed. Check this computer in Business settings.');
   }
-  if ((await serviceStatus({ joinId })).running) return;
+  const file = join(stateDirectory(), 'starter.json');
+  if ((await serviceStatus({ joinId })).running) {
+   // An earlier rer saved no login name. Its running helper takes this at its next start.
+   const config = await starterConfig(file);
+   if (!config.env.USER) await saveJson('starter.json', { ...config, env: { ...loginNames(), ...config.env } });
+   return;
+  }
   const agent = await signedInAgent(kind);
   await checkPython(agent.env);
   const env = { ...agent.env, RER_HOME: home, XDG_BIN_HOME: join(home, 'bin') };
   applyRerHome(env, folder);
   const creds = credentialDirectory();
   if (creds) env.RER_BUSINESS_CREDENTIAL_DIR = creds;
-  const paths = layout(env), file = join(stateDirectory(), 'starter.json');
+  const paths = layout(env);
   const settings = { desktop: true, folder, harness: harnessPath(folder), agent: { kind, bin: agent.bin }, node: process.execPath,
    origin: state.origin, env: { ...env, PATH: paths.bin + ':' + env.PATH } };
   const service = { consent: true, joinId, startStopped: true };
   const exists = path => lstat(path).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
   const receipt = await exists(join(stateDirectory(), 'service.json'));
   if (await exists(file)) {
-   const { installed, harnessRevision } = await savedDesktop(file, paths, settings, revision);
+   const { config, installed, harnessRevision, otherNode } = await savedDesktop(file, paths, settings, revision);
+   // The service file names its node. Replace the file rer wrote; an edited one is refused.
+   if (receipt && otherNode) await removeService({ joinId });
+   await saveJson('starter.json', config);
    // A first install can stop after saving settings, before writing the receipt.
-   const restore = receipt || paired.applied?.installService !== undefined;
+   const restore = !otherNode && (receipt || paired.applied?.installService !== undefined);
    await installService({ ...service, restore, entrypoint: join(installed, 'global', 'join', 'desktop-run.mjs'), harnessRevision });
    return;
   }

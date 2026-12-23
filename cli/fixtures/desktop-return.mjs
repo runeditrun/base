@@ -1,14 +1,32 @@
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installService, removeService, serviceStatus } from '../business/service.mjs';
 
+// Claude Code reads its macOS keychain sign-in by the login name, so the check
+// and the helper's saved environment need it. A refusal never repeats the account.
+async function signInChecks(root) {
+ const bin = join(root, 'agent-bin'), runtime = new URL('../../global/join/runtime.mjs', import.meta.url).href;
+ await mkdir(bin);
+ await writeFile(join(bin, 'claude'), `#!/bin/sh\nif [ "$USER" = keychain-owner ]; then exit 0; fi\necho '{ "loggedIn": false, "email": "owner@example.test" }'\nexit 1\n`, { mode: 0o755 });
+ const script = `const { signedInAgent } = await import(${JSON.stringify(runtime)}); try { console.log((await signedInAgent('claude')).env.LOGNAME); } catch (error) { console.log(error.message); }`;
+ const check = USER => spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { HOME: root, PATH: `${bin}:/usr/bin:/bin`, USER } }).stdout;
+ assert.equal(check('keychain-owner'), 'keychain-owner\n');
+ const refused = check('someone-else');
+ assert.match(refused, /not signed in/);
+ assert.doesNotMatch(refused, /owner@example/);
+}
+
 // Exercise both unit formats without registering a job on the test host.
 export async function desktopReturnChecks(root) {
+ await signInChecks(root);
  for (const platform of ['darwin', 'linux']) {
   const home = join(root, platform), calls = [];
   const service = { home, platform, joinId: 'a'.repeat(24), consent: true, harnessRevision: 'b'.repeat(40),
    run: async (_, args) => { calls.push(args); return { code: args[0] === 'print' ? 113 : 0 }; } };
+  // The owner reads the manager's own reason and code; the same command then finishes the install.
+  await assert.rejects(installService({ ...service, run: async (_, args) => args[0] === 'print' ? { code: 113 } : { code: 5, stderr: 'Refused: 5: Input/output error\n' } }), /exit 5: Refused: 5: Input\/output error/);
   const { path } = await installService(service);
   const unit = await readFile(path, 'utf8');
   await removeService({ ...service, ...(platform === 'darwin' ? { stop: false } : { keepReceipt: true }) });

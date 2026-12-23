@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, lstat, mkdir } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { agentMarkers } from '../../cli/business/device.mjs';
@@ -23,11 +23,36 @@ export async function companyFolder(id) {
  return folder;
 }
 
+// Claude Code finds its sign-in in the macOS keychain by the login name, and
+// the saved environment is all that the helper's later sessions get.
+export function loginNames() {
+ let name = process.env.USER;
+ if (!name) try { name = userInfo().username; } catch { return {}; }
+ return { USER: name, LOGNAME: process.env.LOGNAME || name };
+}
+
+const agents = {
+ claude: { name: 'Claude Code', status: ['auth', 'status'], signIn: 'auth login', signedOut: /"loggedIn"\s*:\s*false/ },
+ codex: { name: 'Codex', status: ['login', 'status'], signIn: 'login', signedOut: /not logged in/i },
+};
+const statusSeconds = 30;
+// Each cause has its own remedy. The command's output can name the account, so
+// it is read here and never repeated.
+function statusFailure(kind, bin, error) {
+ const { name, status, signIn, signedOut } = agents[kind], command = [bin, ...status].join(' ');
+ if (typeof error.code === 'string') return { text: `${name} could not start: ${command} failed with ${error.code}. Repair or reinstall ${name}.` };
+ if (error.killed) return { text: `${name} did not answer within ${statusSeconds} seconds: ${command}. Run that command yourself until it answers.` };
+ if (signedOut.test(`${error.stdout}\n${error.stderr}`)) {
+  return { signedOut: true, text: `${name} says it is not signed in on this computer (${command}). Sign in with ${bin} ${signIn}. A key set only in this session does not reach the background helper. If you are signed in, an agent’s sandbox can hide it: use the Terminal app.` };
+ }
+ return { text: `${name} could not say whether it is signed in: ${command} ended with ${error.signal ?? `exit ${error.code}`}. Run that command yourself to see why, and mend that first.` };
+}
+
 // A login agent uses the OS user's existing auth files. Capture only the
 // executable, relevant auth directory, and non-secret launch environment.
 export async function signedInAgent(requiredKind) {
  const path = (process.env.PATH ?? '').split(':').filter(isAbsolute);
- const env = { HOME: homedir(), PATH: [dirname(process.execPath), ...path, '/usr/local/bin', '/usr/bin', '/bin'].join(':') };
+ const env = { HOME: homedir(), ...loginNames(), PATH: [dirname(process.execPath), ...path, '/usr/local/bin', '/usr/bin', '/bin'].join(':') };
  for (const key of ['LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS']) {
   if (process.env[key]) env[key] = process.env[key];
  }
@@ -37,20 +62,22 @@ export async function signedInAgent(requiredKind) {
   }
  }
  const kinds = requiredKind ? [requiredKind] : agentMarkers().join() === 'claude' ? ['claude', 'codex'] : ['codex', 'claude'];
+ const failures = [];
  for (const kind of kinds) {
   const key = kind === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR';
   const agentEnv = { ...env, ...(process.env[key] ? { [key]: resolve(process.env[key]) } : {}) };
-  for (const directory of path) {
+  for (const directory of new Set(path)) {
    const bin = join(directory, kind);
+   try { await access(bin, constants.X_OK); } catch { continue; }
    try {
-    await access(bin, constants.X_OK);
-    await exec(bin, kind === 'codex' ? ['login', 'status'] : ['auth', 'status'], { env: agentEnv, timeout: 10_000, maxBuffer: 65_536 });
+    await exec(bin, agents[kind].status, { env: agentEnv, timeout: statusSeconds * 1_000, maxBuffer: 65_536 });
     return { kind, bin, env: agentEnv };
-   } catch { /* An absent or signed-out CLI cannot run the starter. */ }
+   } catch (error) { failures.push(statusFailure(kind, bin, error)); }
   }
  }
- if (requiredKind) throw Error(`Sign in to the paired ${requiredKind} CLI on this computer, then run the same Connect command again.`);
- throw Error('Join needs Claude Code or Codex signed in as this user. Sign in to your agent, then run the same command again.');
+ const failure = failures.find(({ signedOut }) => signedOut) ?? failures[0];
+ const missing = `The background helper needs ${kinds.map(kind => agents[kind].name).join(' or ')}, and no folder on PATH has the ${kinds.join(' or ')} command. Install it or add its folder to PATH.`;
+ throw Error(`${failure?.text ?? missing} Then run the same command again.`);
 }
 
 export async function checkPython(env) {
