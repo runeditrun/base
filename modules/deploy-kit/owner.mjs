@@ -363,7 +363,7 @@ export async function workerSettings(api, worker) {
  * its secrets are now retired (a removed declared secret stays out of later plans).
  * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
  * first-claim proof moves with it. Any other change leaves the proof on its own version. */
-// A plain change (`vars`: the Business pairing's public trust, pairing-inputs.mjs) binds each name as a Worker variable with
+// A plain change (`vars`: the Business pairing's public trust and the import switch given with it, pairing-inputs.mjs) binds each name as a Worker variable with
 // its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets.
 const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
   && Object.keys(vars).length === bindings.length && bindings.every(name => typeof vars[name] === 'string' && vars[name].trim());
@@ -385,7 +385,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
     const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
-    assert(present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
+    assert(vars ? expected === vars[importDoor] : present ? expected === 'secret_text' : ['absent','on','off'].includes(expected), 'invalid-import-door-change');
     if (config) recordChangedDoor(state.receipt, current, expected);
     else verifyImportDoor(current, expected);
   }

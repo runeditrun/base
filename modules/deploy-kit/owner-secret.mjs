@@ -67,7 +67,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
     const door = changes.find(change => change.binding === importDoor);
     const currentDoor = door && readImportDoor(live.version.resources.bindings);
     const plain = changes.some(change => change.plain);
-    assert(!plain || present && !delegated && changes.every(change => change.plain && change.binding !== importDoor), 'mixed-secret-change');
+    assert(!plain || present && !delegated && changes.every(change => change.plain), 'mixed-secret-change');
     const existed = writes.some(change => names.includes(change.binding)), changed = writes.length > 0, copy = plain || writes.length > 1 || writes.some(change => change.publicDefault !== undefined) || present && ['on','off'].includes(currentDoor);
     if (copy) assert(keepsMailGrant(live.version, state.receipt), 'secret-copy-settings-changed');
     const providerChange = writes.find(change => change.binding === 'MAIL_PROVIDER' && change.value !== undefined);
@@ -80,7 +80,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, ch
     }
     state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {}),
       ...(plain ? {vars:Object.fromEntries(changes.map(change => [change.binding, change.value]))} : {})};
-    if (door) state.pendingSecret.importDoor = present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
+    if (door) state.pendingSecret.importDoor = plain ? door.value : present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
     if (renewing) state.pendingSecret.renewFirstClaim = true;
     await writeOwnerState(statePath, state);
     let failure, unchanged = false, confirming = false, uploaded = false, verified = false, copyWindow;

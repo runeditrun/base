@@ -26,7 +26,7 @@ export async function settingKinds({ declaration = {}, setupManifest, worker = f
  const privateFields = new Set([...PRIVATE_KEYS, ...fields.filter(field => field?.kind === 'secret').map(field => field.name)]);
  // Select fields describe public choices. Other transported inputs need an
  // explicit publicSettings declaration; an owner email is still private.
- const publicTransport = new Set([...names(declaration.publicSettings), ...fields.filter(field => field?.kind === 'select').map(field => field.name)]);
+ const publicTransport = new Set([importDoor, ...names(declaration.publicSettings), ...fields.filter(field => field?.kind === 'select').map(field => field.name)]);
  const publicBindings = secrets.filter(item => publicTransport.has(item?.binding) &&
   [item.binding, item.environment].every(name => name && !privateFields.has(name) && !credentialName(name)));
  const secret = new Set([...privateFields, ...pairedBindings, ...secrets.filter(item => !publicBindings.includes(item)).flatMap(item => [item?.binding, item?.environment])].filter(Boolean));

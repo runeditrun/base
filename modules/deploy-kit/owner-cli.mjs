@@ -33,7 +33,7 @@ import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { checkPairingIdentity } from './pairing-identity.mjs';
-import { pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
+import { importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
@@ -234,10 +234,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'pair') {
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
     // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door
-    // keeps what the installation holds.
+    // changes with them only when the caller names it; otherwise it keeps what the installation holds.
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
-    const changes = pairedBindings.map(binding => ({binding, value:env[binding], plain:true}));
+    const {vars, doorSource} = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
+    const changes = [...pairedBindings, ...(doorSource === 'explicit' ? [importDoor] : [])].map(binding => ({binding, value:vars[binding], plain:true}));
     const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live, target.origin);
     return {ok:true,...await ownerSecret({api,target,statePath,changes,checkPairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   }

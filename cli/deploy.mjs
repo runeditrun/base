@@ -36,7 +36,7 @@ import { deployProductDirectory, deployProductArguments } from './deploy-product
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
-import { hasPairingTrust, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
@@ -144,7 +144,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const env = Object.assign(domainMailEnvironment(sourceDeclaration, inputs), relayMail);
   declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
-  if (options.pair) pairingChangeInputs(env, again);
+  if (options.pair) pairingChangeInputs(declaration, env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
@@ -203,10 +203,11 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    }
    if (options.pair) {
     step = 'pairing';
-    await owner('pair', state ? ['--state', state] : []);
+    const { bindings } = await owner('pair', state ? ['--state', state] : []);
+    const door = bindings.includes(importDoor) ? ` with ${importDoor}=${pairingDoor(declaration, env, again)}` : '';
     await savePairing(root, environment, pairingTrust(env));
-    store.report(`Applied the Business pairing (${pairedBindings.join(', ')}) to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps these lines in ${savedSecretsFile(environment)} (private; Git ignores it). To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: pairedBindings });
-    return { paired: true, bindings: [...pairedBindings], deployed: false };
+    store.report(`Applied the Business pairing (${pairedBindings.join(', ')})${door} to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps these lines in ${savedSecretsFile(environment)} (private; Git ignores it). To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: bindings });
+    return { paired: true, bindings, deployed: false };
    }
    if (change.length) {
     step = 'secrets';
@@ -328,9 +329,21 @@ function replaceFailure(error, { sender, environment, again }) {
 }
 
 // --pair needs the whole pairing app.pair gives before any provider request: the trust is one unit.
-function pairingChangeInputs(env, again) {
+function pairingChangeInputs(declaration, env, again) {
  const absent = pairedBindings.filter(name => !env[name]?.trim());
  if (absent.length) throw missing(`--pair applies the Business pairing app.pair gives (its trust_env_file: ${pairedBindings.join(', ')}); ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} not set. Add that file's lines to the environment or an --env-file (owned, mode 0600), then run ${again} --pair again. Nothing was changed.`);
+ pairingDoor(declaration, env, again);
+}
+
+// The import switch a pairing changes on the same version, when the caller names one.
+function pairingDoor(declaration, env, again) {
+ try {
+  const { vars, doorSource } = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
+  return doorSource === 'explicit' ? vars[importDoor] : undefined;
+ } catch (error) {
+  if (error.code !== 'invalid-import-door-value') throw error;
+  throw invalid(`${error.message} Correct it, or leave it out to keep the setting the Worker holds, then run ${again} --pair again. Nothing was changed.`);
+ }
 }
 
 // Every secret named in --set-secret or --unset-secret is declared, and each one set has its
@@ -339,6 +352,7 @@ function secretChangeInputs(declaration, options, env, again) {
  const declared = Array.isArray(declaration.secrets) ? declaration.secrets : [], flag = options.setSecret ? '--set-secret' : '--unset-secret';
  const named = (options.setSecret ?? options.unsetSecret).split(',');
  const undeclared = named.filter(name => !declared.some(item => item?.binding === name));
+ if (undeclared.includes(importDoor)) throw invalid(`${importDoor} is an on/off setting that changes with the pairing, not with ${flag}. Put ${importDoor}=on (or off) beside the pairing lines app.pair gives (its trust_env_file) in the --env-file, then run ${deployAgain(options)}${options.envFile ? '' : ' --env-file FILE'} --pair. Nothing was changed.`);
  if (undeclared.length) throw invalid(`${flag} names ${undeclared.join(', ')}, which the deploy declaration does not list as ${undeclared.length > 1 ? 'secrets' : 'a secret'}${declared.length ? ` (it declares ${declared.map(item => item.binding).join(', ')})` : ''}. ${switchableDeclarationHelp()} Nothing was changed.`);
  if (!options.setSecret) return;
  const absent = named.map(name => declared.find(item => item.binding === name).environment).filter(name => !env[name]?.trim());

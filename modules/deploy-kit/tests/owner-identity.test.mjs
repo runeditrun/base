@@ -662,7 +662,12 @@ async function pairWithoutBuild(t) {
   // Only a deploy asked to unpair takes the tool off its business.
   await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs,unpair:true});
   assert.ok(!state.version.resources.bindings.some(({name}) => Object.hasOwn(pairing,name)));
+  // Pairing again changes the import switch with it only when the caller names one.
+  const servingDoor = () => state.version.resources.bindings.filter(({name}) => name === 'RER_IMPORT_DOOR').map(({type,text}) => [type,text]);
+  await pair({...pairing,RER_IMPORT_DOOR:'off'});
+  assert.deepEqual(servingDoor(),[['plain_text','off']]);
   await pair(pairing);
+  assert.deepEqual(servingDoor(),[['plain_text','off']]);
 
   // A native receipt can lack config, leaving only the serving version's public ID and custom origin.
   const saved = JSON.parse(await readFile(args.statePath));
