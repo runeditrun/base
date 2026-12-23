@@ -379,7 +379,8 @@ restore (`restored_staff_unguarded`): an archive does not prove that an
 address belongs to someone on this installation, so no restored link, session or
 provider binding admits them, and Reactivate refuses (`invitation_required`).
 The normal invite reopens the same operator id and role; accepting it is the
-proof that re-links them. The import status reports `heldStaff`, and
+proof that re-links them. The import status reports `heldStaff`,
+with `removedStaff` for those among them who were inactive before the backup, and
 `listOperators` marks such operators `needsInvite`. A seed with its own
 destination-only staff approval records can declare `restoredStaffAdmission: 'seed'`
 in its local policy to keep the archived operator rows intact. Its restore
