@@ -529,9 +529,11 @@ tool: a tool adds no code. The owner still answers and takes back here.
 
 1. The held answer carries `business_request`, also under
    `_meta["com.runeditrun/business-request"]`: `tool` names the Business tool and
-   `arguments` are ids, digests and classes, never the words. The agent passes
-   them on unchanged. The same call with the same key returns them again. The
-   field is absent when somebody other than the owner has to answer, or when no
+   `arguments` are ids, digests and classes, never the words. Each class has
+   empty `facts`, as in every held answer: what the call measured, such as how
+   many records a report holds, is not for the agent before the yes. The agent
+   passes the arguments on unchanged. The same call with the same key returns
+   them again. The field is absent when somebody other than the owner has to answer, or when no
    Business asked. It is not only for customer sends: every held call that only
    the owner can answer has it, also in a tool that declares no kinds, and a held
    `resources/read` has it in the error's `data`. `too_many_waiting` carries the
@@ -544,8 +546,8 @@ tool: a tool adds no code. The owner still answers and takes back here.
    says so and asks the agent to give the owner the link.
 2. The Business reads the request with a signed pull,
    `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
-   the answer also has `classes`, and while it waits `ask`: `title`, `subject`,
-   `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
+   the answer also has `classes` with their full facts, so the owner can see what
+   was measured, and while it waits `ask`: `title`, `subject`, `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
    `summary` and `standing.words`. Put what goes out in the summary's `text`, and
    whom it goes to in `recipients`: this is what the owner reads. Long words are
    cut and marked `more`. Name each kind `<seed>.<name>` with letters, digits,
@@ -2611,8 +2613,8 @@ The classifier must still enforce current native authority; authority-preserving
 replay for deleted targets follows.
 
 On pending or refused calls, MCP tools, resource reads and embedded invocations
-return empty class `facts` objects. The class, rule and disposition still explain
-the decision. Read the full facts in the authorized approval or audit view.
+return empty class `facts` objects, also in `business_request`. The class, rule
+and disposition still explain the decision. Read the full facts in the authorized approval or audit view.
 Approval events carry class names only, including events read from older stores.
 Port the display changes and conformance checks together in adapted doors.
 Keep report values out of refusal details, messages and policy identifiers.

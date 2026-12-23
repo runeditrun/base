@@ -19,7 +19,7 @@ import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
-import { BUSINESS_REQUEST_TOOL, businessRequest, type BusinessRequest } from './business-today.ts'
+import { BUSINESS_REQUEST_TOOL, businessRequest, carried, type BusinessRequest } from './business-today.ts'
 import { EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
 
 export interface SavedApproval {
@@ -55,7 +55,7 @@ export async function openApproval(rt: Runtime, saved: SavedApproval, state: Pol
   const approval = { id, url: `${rt.options.origin}/agents/approvals/${id}`, expires_at: saved.expires_at }
   const today = await businessRequest(rt, id, saved, state)
   if (today) saved.today = { ...today, grant_expires: binding!.exp }
-  saved.result = { ...saved.result, outcome: 'pending', approval, requestState, ...(today ? { business_request: { tool: BUSINESS_REQUEST_TOOL, arguments: today } } : {}) }
+  saved.result = { ...saved.result, outcome: 'pending', approval, requestState, ...(today ? { business_request: { tool: BUSINESS_REQUEST_TOOL, arguments: carried(today) } } : {}) }
   const stored = await retire(rt.options.db, saved)
   // Only asking needs a live bearer. From here on the request has its own deadline.
   const guard = binding ? authorityGuard(rt, saved, state.seq, saved.revision, binding.exp * 1000) : { sql: '1', bindings: [] }

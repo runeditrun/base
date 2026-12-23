@@ -34,7 +34,8 @@ export async function checkBusinessToday() {
   // The held answer says what to pass on, in ids only. The same call again answers the same, also for clients that read plain text.
   const asked = await held('first')
   assert.ok(!JSON.stringify(asked).includes('Ada') && !JSON.stringify(asked).includes('Hello'))
-  assert.deepEqual([asked.tool, asked.business, asked.owner, asked.classes], ['synthetic.letters.send', r.c.business, r.c.person.sub, [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }]])
+  // Before the yes the agent reads the class and no measured fact. The owner's Business reads the facts below.
+  assert.deepEqual([asked.tool, asked.business, asked.owner, asked.classes], ['synthetic.letters.send', r.c.business, r.c.person.sub, [{ class: 'external', facts: {} }]])
   assert.deepEqual(await held('first'), asked)
   const older = await letter('first', { version: '2025-11-25' }), said = JSON.parse(older.content[0].text)
   assert.deepEqual(said.business_request.arguments, asked)
@@ -42,7 +43,7 @@ export async function checkBusinessToday() {
 
   // The Business reads whom it is for, the exact words and what a lasting yes allows. One that does not ask for them gets the older answer.
   const open = await read(asked)
-  assert.deepEqual([open.status, open.body.state, open.body.standing, open.body.classes, open.body.act_by <= open.body.lease_expires_at], [200, 'pending', true, asked.classes, true])
+  assert.deepEqual([open.status, open.body.state, open.body.standing, open.body.classes, open.body.act_by <= open.body.lease_expires_at], [200, 'pending', true, [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }], true])
   assert.deepEqual(open.body.ask, { title: open.body.ask.title, subject: 'Ada Example', text: 'Hello from us.\n\nSecond paragraph.', allows: 'Agents may send a first letter to somebody who never wrote to us.' })
   for (const key of ['business', 'installation', 'owner', 'native_owner', 'actor', 'tool', 'rule', 'decision', 'summary_sha256', 'effect']) assert.equal(open.body[key], asked[key], key)
   const plain = (await read(asked, {})).body

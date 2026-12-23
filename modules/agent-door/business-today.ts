@@ -14,6 +14,10 @@ export interface BusinessRequest {
   policy: { catalogue: string; revision: number; sequence: number; digest: string }
   classes: ClassAndFacts[]
 }
+/** What the agent carries there. Nobody has said yes yet, so it learns the classes and not what was measured, as in every held
+ * answer. The Business reads the facts for the owner with its signed pull. */
+export type CarriedRequest = Omit<BusinessRequest, 'classes'> & { classes: Array<{ class: ClassAndFacts['class']; facts: Record<string, never> }> }
+export const carried = (request: BusinessRequest): CarriedRequest => ({ ...request, classes: request.classes.map(({ class: cls }) => ({ class: cls, facts: {} })) })
 /** The tool of the owner's Business that takes it. This app has no such tool, and an agent has it only while it is connected to that Business. */
 export const BUSINESS_REQUEST_TOOL = 'native_approval.reference'
 

@@ -198,7 +198,7 @@ export interface CallResult {
     /** A yes was given and carried nothing out, for a reason that ends by itself. The request waits for the person again. */
     returned?: Omit<import('./standing.ts').Returned, 'name' | 'untrusted'> }
   /** While it waits for the owner of the Business that asked: the Business tool that puts it on their Today, and its arguments. */
-  business_request?: { tool: string; arguments: import('./business-today.ts').BusinessRequest }
+  business_request?: { tool: string; arguments: import('./business-today.ts').CarriedRequest }
   /** The tool's own sentence on what an approved call did. */
   did?: string
   /** What an approved call left for the tool to do later. */
