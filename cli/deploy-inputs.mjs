@@ -4,7 +4,7 @@ import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFilePrivacyError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
-import { importDoor, savedPairing, withSavedImportDoor } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { savedPairing, withSavedPairing } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
@@ -147,14 +147,15 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  const { createRedaction } = await shared('redaction.mjs');
  const { declaredSettings, settingKinds, undeclaredNotice } = await import('./deploy-settings.mjs');
  const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
- let savedDoor = false;
- if (declared.declaration && project.adapter?.deploy?.managesHostedOwner &&
+ let fromSaved = [];
+ if (options.unpair) (await import('./deploy-pairing.mjs')).unpairInputs(env);
+ if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const file = savedSecretsFile(options.environment ?? 'production');
   const { fill, blank } = savedPairing(env, await savedSecrets(project.root, options.environment ?? 'production'));
-  if (blank.length) throw refuse(`${blank.join(', ')} ${blank.length > 1 ? 'are' : 'is'} empty in the environment or --env-file, and ${file} keeps this environment's Business pairing. Remove the empty ${blank.length > 1 ? 'settings' : 'setting'} to keep the pairing, or remove the pairing from ${file} to deploy without it. Nothing was built or uploaded.`);
+  if (blank.length) throw refuse(`${blank.join(', ')} ${blank.length > 1 ? 'are' : 'is'} empty in the environment or --env-file, and ${file} keeps this environment's Business pairing. Remove the empty ${blank.length > 1 ? 'settings' : 'setting'} to keep the pairing, or run ${deployAgain(options)} --unpair to take the tool off its business. Nothing was built or uploaded.`);
   Object.assign(env, fill);
-  savedDoor = Object.hasOwn(fill, importDoor);
+  fromSaved = Object.keys(fill);
  }
  await applyPublicAssignments(env, options, declared.declaration ?? {}, declared.setupManifest);
  const redaction = createRedaction();
@@ -179,7 +180,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   }
  }
  Object.assign(process.env, env);
- try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved, declared)); }
+ try { return await withSavedPairing(fromSaved, () => run(redaction, saved, declared), { unpair: options.unpair }); }
  catch (error) {
   if (typeof error?.message === 'string') error.message = redaction.redact(error.message);
   if (typeof error?.pendingReason === 'string') error.pendingReason = redaction.redact(error.pendingReason);
@@ -189,7 +190,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.unpair ? ' --unpair' : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 async function applyPublicAssignments(env, options, declaration, setupManifest) {

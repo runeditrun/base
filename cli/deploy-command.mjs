@@ -30,8 +30,9 @@ import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
 import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
-import { neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
-import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
+import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
+import { keepHookSecrets, savedSecrets, savePairing } from './deploy-secrets.mjs';
+import { keepHookPairing } from './deploy-pairing.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
@@ -248,6 +249,12 @@ async function deployScoped(context) {
  try {
   // The hook reads that record (the one it named, or rer's own): settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
   if (!options.dryRun && (hookRecord || await ownRecordExists(root, environment))) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
+  let checkPairing;
+  if (!options.dryRun && !hookPreflight && cloudflareCredentials.every(name => env[name]?.trim())) {
+   step = 'read the Business pairing the live Worker holds';
+   checkPairing = await keepHookPairing({ root, declaration, environment, state: hookRecord, env, signal: context.signal }, { again: deployAgain(options), unpair: options.unpair });
+   step = 'custom deploy';
+  }
   const result = await observeOwner({ paths: ['/auth/bootstrap', adapter.hooks?.owner?.path, setupManifest?.steps?.find(item => item.type === 'owner-claim')?.path].filter(Boolean), inspect, beforeClaim: link, addSecret, deployed: () => deployed, tokenKey: setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField, report: line => store.report(line) }, async claims => {
    observedClaims = claims;
    const saved = { ...process.env };
@@ -278,6 +285,9 @@ async function deployScoped(context) {
    let state = await inspect(origin);
    if ((state?.origin ?? origin) !== origin || claims.some(item => item.origin !== origin)) throw new Error('owner-claim-origin-mismatch');
    verifying = false;
+   step = 'check the Business pairing';
+   await checkPairing?.(hookRecord);
+   if (options.unpair) await savePairing(root, environment, {});
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
    const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
    if (unsent.length) {
@@ -323,7 +333,7 @@ async function deployScoped(context) {
   const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
-  if (step === 'check browser entry pages' && error instanceof RerError) throw error;
+  if (['check browser entry pages', 'check the Business pairing'].includes(step) && error instanceof RerError) throw error;
   if (error.hookFailure) throw commandFailure(store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message));
   if (error instanceof RerError && !deployed?.deployed && !recorded) { error.message = store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message); throw error; }
   const outcome = error.owner ?? claimed ?? observedClaims.at(-1)?.outcome;

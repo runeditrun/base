@@ -30,13 +30,13 @@ import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
-import { keptSecrets, keepSecrets, forgetSecrets, savedSecretsFile } from './deploy-secrets.mjs';
+import { keptSecrets, keepSecrets, forgetSecrets, savePairing, savedSecretsFile } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
 import { deployCrons } from './scheduled.mjs';
-import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { hasPairingTrust, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
@@ -204,7 +204,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    if (options.pair) {
     step = 'pairing';
     await owner('pair', state ? ['--state', state] : []);
-    store.report(`Applied the Business pairing (${pairedBindings.join(', ')}) to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. Keep the same settings in this environment's --env-file so later deploys keep the pairing.`, { names: pairedBindings });
+    await savePairing(root, environment, pairingTrust(env));
+    store.report(`Applied the Business pairing (${pairedBindings.join(', ')}) to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps these lines in ${savedSecretsFile(environment)} (private; Git ignores it). To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: pairedBindings });
     return { paired: true, bindings: [...pairedBindings], deployed: false };
    }
    if (change.length) {
@@ -240,6 +241,9 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
+   await savePairing(root, environment, deployed.pairing);
+   if (options.unpair) store.report("Removed the Business pairing from this environment's Worker: the tool is off its business until app.pair pairs it again. Its import setting and data were kept.");
+   else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
    const other = sent.filter(name => !keptSent.includes(name));
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
    step = 'health';

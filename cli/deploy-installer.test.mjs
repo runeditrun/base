@@ -93,4 +93,12 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   assert.notEqual(await f.run(),0);
   assert.equal(f.provider.state.writes.length,reconnected);
   assert.equal((await f.read()).installerKey.kid,kid);
+  // Unpairing asks nothing of a Business: it ends the pairing and the Business's signing key with it.
+  delete process.env.RER_BUSINESS_GRANT;
+  for (const name of Object.keys(process.env)) if (name.startsWith('RER_OWNER_CLAIM_') || name === 'RER_BUSINESS_TRUST') delete process.env[name];
+  assert.equal(await f.run('--unpair'),0);
+  assert.equal((await f.read()).installerKey,undefined);
+  assert.ok(!f.provider.state.version.resources.bindings.some(row => ['RER_AGENT_INSTALLER_KEYS','RER_OWNER_CLAIM_INSTALLATION_ID'].includes(row.name)));
+  f.update();
+  assert.equal(await f.run(),0);
 });

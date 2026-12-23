@@ -6,7 +6,7 @@ import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
 import { uuid } from '../modules/deploy-kit/validation.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { appSignInHelp } from './app-address.mjs';
-const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair']);
+const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair', '--unpair']);
 export const mailbox = value => typeof value === 'string' && value.length <= 254 && /^[a-zA-Z0-9.!+_%\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+$/.test(value);
 // Match the hosted bootstrap's display name limit before any upload.
 export const validOwnerName = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 120 && !/[\p{Cc}\p{Cf}]/u.test(value);
@@ -136,6 +136,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
   if (options.putBack && options.dryRun) throw invalid('--put-back has no dry run: it changes nothing until every check against the installation has passed.');
  }
  if (verb === 'deploy' && options.pair && (options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid('--pair applies the Business pairing to the deployed application Worker. Run it on its own, with --environment, --env-file and --json as needed.');
+ if (verb === 'deploy' && options.unpair && (options.platform === 'container' || ['pair', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'versionOnly', 'putBack'].some(key => options[key]))) throw invalid('--unpair is a full deploy that takes the application Worker off its business. Run it with --environment, --env-file, --dry-run and --json as needed, without another change.');
  if ((options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) && options.site) throw invalid('--remove, --set-secret, --unset-secret, --rotate-secret and --reopen-installation-key act on the application Worker, not the run site.');
  if (options.origin !== undefined) {
   let url; try { url = new URL(options.origin); } catch { throw invalid('Provide a valid credential-free origin.'); }

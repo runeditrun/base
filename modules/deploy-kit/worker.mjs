@@ -108,9 +108,9 @@ export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) 
   assert(typeof completion === 'string' && completion,'incomplete-asset-upload');
   return completion;
 }
-export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint}) {
+export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint,unpair}) {
   const data = new FormData();
-  const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names));
+  const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names, unpair));
   const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name))];
   // Explicit inheritance keeps unrelated secrets when a variable replaces a
   // held secret, or when a new pairing omits one of the previous trust bindings.

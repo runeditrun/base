@@ -654,11 +654,15 @@ async function pairWithoutBuild(t) {
 
   await refused(file({RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
   await refused(file({RER_OWNER_CLAIM_ISSUER:'https://another.example.test'}),/pairing-identity-mismatch/);
-  // The next ordinary deploy recognises the paired version as its own and keeps the pairing.
-  const inputs = {...pairing,PUBLIC_ORIGIN:custom};
+  // The next ordinary deploy is given no pairing: it recognises the paired version as its own and keeps the tool on its business.
+  const inputs = {PUBLIC_ORIGIN:custom};
   const next = change(args);
   await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs});
   for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
+  // Only a deploy asked to unpair takes the tool off its business.
+  await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs,unpair:true});
+  assert.ok(!state.version.resources.bindings.some(({name}) => Object.hasOwn(pairing,name)));
+  await pair(pairing);
 
   // A native receipt can lack config, leaving only the serving version's public ID and custom origin.
   const saved = JSON.parse(await readFile(args.statePath));

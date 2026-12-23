@@ -27,7 +27,8 @@ import { verifyHealth } from './health.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, validateImportDoorDefaults } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
+import { retainPairing } from './retained-pairing.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -243,7 +244,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const page = declaration.publicWorker === undefined ? undefined : publicWorkerPlan(target, declaration);
   if (page) Object.assign(vars, page.vars);
   const resources = ownerResources(target, declaration, artifact.migrations);
-  try { return Object.defineProperty(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
+  try { return Object.defineProperties(validatePlan({version:1,compatibilityDate:declaration.compatibilityDate,compatibilityFlags:declaration.compatibilityFlags ?? [],
     ...(artifact.limits === undefined ? {} : {limits:artifact.limits}),
     ...resources,
     ...(page ? {services:[...(resources.services ?? []), {binding:page.publicWorker.serviceBinding, service:page.publicWorker.worker}], publicWorker:page.publicWorker} : {}),
@@ -256,7 +257,7 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(declaration.workersDev === false ? {workersDev:false} : {})}), importDoorSource, {value:pairing.doorSource}); }
+    ...(declaration.workersDev === false ? {workersDev:false} : {})}), {[importDoorSource]:{value:pairing.doorSource}, [pairingTrustSource]:{value:pairing.trustSource}}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {
@@ -591,7 +592,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, unpair = false, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -601,17 +602,20 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
-    Object.defineProperty(effectivePlan, importDoorSource, {value:plan[importDoorSource]});
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
+    for (const source of [importDoorSource, pairingTrustSource]) Object.defineProperty(effectivePlan, source, {value:plan[source]});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, unpair, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, unpair, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   let state = await readOwnerState(statePath, target);
   const save = (next = state) => writeOwnerState(statePath, next);
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
+  if (!unpair) plan = retainPairing(plan, priorWorker, state.receipt, target.environment);
+  // As in ownerPlan: a pairing setting bound as a variable is no longer one of the declared secrets.
+  declaredSecrets = declaredSecrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(plan.vars,binding));
   let pageWorker = plan.publicWorker ? await checkPublicWorker(api, plan.publicWorker.worker, state, save) : null;
   if (state.pendingSecret) throw unsettledSecret(state);
   const newMailChoice = !automaticMail && choosesMailProvider(plan, env, providerInput);
@@ -626,11 +630,12 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
   // The first claim and installations without a Business pairing keep their ordinary lifecycle.
-  // A missing grant on an already-paired installation must hold its update.
+  // A missing grant on an already-paired installation must hold its update. An unpair ends the Business's
+  // authority with the pairing, so it asks for none and leaves out the Business's signing key.
   const priorVars = state.receipt?.config.vars;
   const pairedInstall = state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
     priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === 'RER_AGENT_INSTALLER_KEYS');
-  const managedInstaller = plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
+  const managedInstaller = !unpair && plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
   const installerKey = live => provisionInstallerKey({target, plan, live, state, statePath, save, signal:settle.signal});
   if (managedInstaller) {
     const ring = await installerKey(priorWorker);
@@ -750,7 +755,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
+    createResources:false, uploadWithoutReceipt:true, locked:true, unpair, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
     onReceipt: async candidate => {
       const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
       const offChanged = state.mailOff !== decision;
@@ -771,6 +776,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         const next = {...state, receipt:candidate};
         delete next.pendingUpload;
         delete next.pendingSecret;
+        if (unpair) delete next.installerKey;
         try { await writeOwnerState(statePath, next); }
         catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }
         state = next;
@@ -812,6 +818,8 @@ export async function ownerHealth({api: provider, target, plan, statePath, fetch
   validatePlan(plan); assertOwnerNames(target, plan);
   const state = await readOwnerState(statePath, target);
   assert(state.receipt, 'missing-owner-receipt');
+  const {vars = {}} = state.receipt.config ?? {};
+  plan = {...plan, secrets:plan.secrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(vars,binding))};
   return verifyHealth({...healthOptions, api, plan, receipt:state.receipt, fetch,
     checkResources:resources => checkOwnedDatabases(state, resources)});
 }
