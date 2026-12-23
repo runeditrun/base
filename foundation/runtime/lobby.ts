@@ -54,7 +54,7 @@ export function lobbyHtml(identity: EditionIdentity, state: SetupState, loginHin
   const claimed = state === 'claimed', product = escape(identity.product), name = escape(identity.deployment)
   const line = claimed ? signedIn ? 'You’re signed in. Continue to your workspace.' : identity.wording?.lobby ? escape(identity.wording.lobby.trim()) : 'The owner is set up. Sign in to continue.' : `${name} is waiting for its owner.`
   const action = claimed ? signedIn ? `<a class="btn" href="/app">Open app${ARROW}</a>` : `<a class="btn" href="${escape(identity.signInPath)}${loginHint ? `?login_hint=${encodeURIComponent(loginHint)}` : ''}">Sign in${ARROW}</a>` : `<a class="btn" href="/setup">Finish setup${ARROW}</a>`
-  const ownerHelp = claimed && local && !signedIn ? '<p class="credit">This app runs on your own computer. Open it from the terminal where <code>rer dev</code> is running, or run <code>rer dev --as owner</code> from the project folder.</p>' : ''
+  const ownerHelp = claimed && local && !signedIn ? '<p class="credit">This is a local copy on one computer. If you run it, open it from the terminal where <code>rer dev</code> is running, or run <code>rer dev --as owner</code> from the project folder. If someone else runs it, ask them to let you in.</p>' : ''
   const credit = claimed
     ? identity.product === identity.deployment ? '' : `<p class="credit">Powered by <a href="${escape(identity.runSite)}">${product}</a>, free and open source</p>`
     : identity.manualSetupTokenClaim ? '<p class="credit">You’ll need the setup token from your install.</p>' : ''
