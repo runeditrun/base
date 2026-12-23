@@ -1,4 +1,5 @@
 import { verifyBusinessOpen } from './business-open.mjs';
+import { verifySignedOpen } from './signed-open.mjs';
 import { verifySessionRenewal } from './session-renewal.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -78,6 +79,7 @@ test('scanner-safe email and browser-bound Business Open require distinct single
     const stored = await db.prepare('SELECT token_hash FROM oa_tokens').first();
     assert.notEqual(stored.token_hash, token); assert.match(stored.token_hash, /^[0-9a-f]{64}$/);
     await verifyBusinessOpen(r, await invite(r, c, 'member@example.com'));
+    await verifySignedOpen({ issue, invite });
   } finally { await r.close(); }
 });
 

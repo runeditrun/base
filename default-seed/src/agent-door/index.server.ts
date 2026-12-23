@@ -18,7 +18,9 @@ async function installationOwner(bindings: Bindings) {
   const owner = await bindings.DB.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{ id: string }>()
   return owner ? people(bindings).person(owner.id) : null
 }
-const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, allowList: authConfig(bindings).allowList, session: request => operatorAuth(bindings).getSession(request) })
+const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, allowList: authConfig(bindings).allowList, session: request => operatorAuth(bindings).getSession(request),
+  // A paired owner always has a way to show who they are: Open in the Business. An unpaired tool without mail has none.
+  ...(trust(bindings) ? { provesPerson: (request: Request) => operatorAuth(bindings).provesPerson!(request) } : {}) })
 
 export function baseAgentDoor(bindings: Bindings) {
   return createAgentDoor({

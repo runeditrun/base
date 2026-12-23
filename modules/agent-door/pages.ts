@@ -18,6 +18,7 @@ import { recentActivity, workStatus, type Reading, type Work } from './activity.
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
+import { asksForOpen } from './person-proof.ts'
 
 type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string }
 type Standing = Awaited<ReturnType<typeof standingView>>
@@ -130,12 +131,15 @@ function queueSection(queue: Queue, rows: string, cursors: Record<Queue, number 
   return `<section aria-labelledby="${queue}-title"><h2 id="${queue}-title">${title}</h2>${items}${links ? `<nav aria-label="Browse ${queue}">${links}</nav>` : ''}</section>`
 }
 
-function reviewFeed(rt: Runtime, items: Review[]): string {
+/** In place of the buttons, for a session that only reads. */
+const openFromBusiness = (rt: Runtime) => `<div class="notice" data-person-proof><p>You can read this here. To answer, open ${escape(rt.options.name)} from your Business. That shows it is you.</p>${rt.options.trust ? `<a class="button" href="${escape(rt.options.trust.issuer)}">Go to your Business</a>` : ''}</div>`
+
+function reviewFeed(rt: Runtime, items: Review[], proven: boolean): string {
   const visible = items.filter(item => item.state === 'open' || item.state === 'flagged')
   return visible.map(item => {
     const display = moneyDisplay(rt, item.tool)
     const facts = (item.classes ?? []).map((entry: ClassAndFacts) => factsSentence(entry, display)).join('; ')
-    return `<li data-review-id="${escape(item.id)}" data-review-state="${escape(item.state)}"><p class="row-title">${escape(actionName(rt, item.tool, uriOf(item.summary)))}${item.state === 'flagged' ? ' <span class="tag">Flagged</span>' : ''}</p><p class="meta">${escape(attribution(item))} · ${escape(facts)}</p>${actionSummary(item.summary, display)}<div class="actions">${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/reviewed`, 'Mark reviewed', 'data-review-action="reviewed"')}${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/flag`, 'Flag', 'class="secondary" data-review-action="flag"')}${item.undo.available ? action(`/agents/api/reviews/${encodeURIComponent(item.id)}/undo`, 'Undo', 'class="secondary" data-review-action="undo"') : ''}</div></li>`
+    return `<li data-review-id="${escape(item.id)}" data-review-state="${escape(item.state)}"><p class="row-title">${escape(actionName(rt, item.tool, uriOf(item.summary)))}${item.state === 'flagged' ? ' <span class="tag">Flagged</span>' : ''}</p><p class="meta">${escape(attribution(item))} · ${escape(facts)}</p>${actionSummary(item.summary, display)}${proven ? `<div class="actions">${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/reviewed`, 'Mark reviewed', 'data-review-action="reviewed"')}${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/flag`, 'Flag', 'class="secondary" data-review-action="flag"')}${item.undo.available ? action(`/agents/api/reviews/${encodeURIComponent(item.id)}/undo`, 'Undo', 'class="secondary" data-review-action="undo"') : ''}</div>` : ''}</li>`
   }).join('')
 }
 
@@ -226,8 +230,10 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (canAudit && await pendingRetirement(rt.options.db, state.document)) content += `<p data-policy-retirement>${escape(retirementNotice)} <a href="${escape(rt.options.trust ? setupUrl(rt, state) : '#policy-title')}">${rt.options.trust ? 'Manage policy in Business' : 'Edit policy'}</a></p>`
   if (!complete) content += policy
+  const proven = !reviewPage.items.length || !await asksForOpen(rt, request)
+  if (!proven) content += openFromBusiness(rt)
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
-    + queueSection('reviews', reviewFeed(rt, reviewPage.items), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+    + queueSection('reviews', reviewFeed(rt, reviewPage.items, proven), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (offersStanding(rt)) content += standingList((await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
   if (recent) content += activity(rt, recent)
   if (counts) content += countTable(counts.results, weekStart)
@@ -306,7 +312,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   const queue = deciding || approval.state === 'executed' ? (await approvalQueue(rt, person)).items : []
   if (deciding) content += newer(overtaken(queue).get(approval.id))
   content += approvalSummary(rt, approval)
-  if (deciding) {
+  if (deciding && await asksForOpen(rt, request)) content += openFromBusiness(rt)
+  else if (deciding) {
     // Offer only what this person can decide.
     const others: Approval[] = []
     for (const item of alongside(queue, approval)) if (await undecidedBy(rt, person, item)) others.push(item)

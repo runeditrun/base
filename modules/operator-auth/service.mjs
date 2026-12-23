@@ -20,6 +20,7 @@ import { oaSessions, createOaAccounts } from './accounts/oa.mjs';
 import { createAdmission, legacyAdmission } from './identity/admission.mjs';
 import { createOidcProviders } from './identity/oidc/index.mjs';
 import { businessOpen } from './accounts/business-open.mjs';
+import { personProof } from './accounts/person-proof.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
 import { createOwnerKeyHandler } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
@@ -113,7 +114,8 @@ export function createOperatorAuth(options) {
     ...providerControl({ store, accounts, authenticate, config, clock }),
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
     ...owners,
-    businessOpen: businessOpen({ config, store, clock, sessions, limit }),
+    businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
+    provesPerson: personProof({ store, authenticate, businessOpenProof: options.businessOpenProof }),
     ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),

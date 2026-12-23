@@ -4,6 +4,8 @@
 // consumes it (accounts/owner-signin.mjs). Only this digest is stored.
 export const OWNER_SIGNIN_SECONDS = 900;
 export const OWNER_SIGNIN_PATH = '/auth/owner-signin';
+/** Starts the id of a member link `rer signin --as` writes, which nobody received by mail. */
+export const MEMBER_SIGNIN_ID = 'rer-signin:';
 export async function ownerSigninDigest(token) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`owner-signin\0${token}`));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');

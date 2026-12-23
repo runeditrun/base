@@ -36,6 +36,7 @@ if (zone) {
 }
 const messages = {
   forbidden: 'You do not have permission to do this. Your role may have changed.',
+  person_proof_required: 'Nothing was changed. To answer, open this app from your Business. That shows it is you.',
   revision_conflict: 'The policy changed. Reload and review the request again.',
   approval_evidence_changed: 'The facts or policy changed. Ask the agent to prepare a new request.',
   approval_summary_mismatch: 'The request changed. Reload and review it again.',

@@ -4,7 +4,7 @@ import { isActiveOperator, type Operator as NativeOperator } from '../operator-a
 
 interface Operator { id: string; email: string; displayName: string; role: string; status: string }
 /** Business subjects bind through settings; native ids survive changes of address. */
-export function operatorAuthPeople(options: { db: D1Database; allowList?: string[]; session(request: Request): Promise<{ operator: Operator } | null> }): PeopleAdapter {
+export function operatorAuthPeople(options: { db: D1Database; allowList?: string[]; session(request: Request): Promise<{ operator: Operator } | null>; /** operator-auth's own `provesPerson`. */ provesPerson?: PeopleAdapter['provesPerson'] }): PeopleAdapter {
   const person = (operator: Operator): Person => ({ id: operator.id, email: operator.email, name: operator.displayName, role: operator.role, active: isActiveOperator(operator as NativeOperator, options.allowList) })
   const read = async (id: string) => {
     const operator = await options.db.prepare('SELECT id,email,display_name AS displayName,role,status FROM oa_operators WHERE id=?').bind(id).first<Operator>()
@@ -47,6 +47,7 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
       const current = await read(session.operator.id)
       return current?.active ? current : null
     },
+    ...(options.provesPerson ? { provesPerson: options.provesPerson } : {}),
   }
 }
 

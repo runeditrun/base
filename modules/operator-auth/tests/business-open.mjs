@@ -1,34 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { ownerSigninDigest } from '../owner-signin-grant.mjs';
-import { opaqueToken } from '../crypto.mjs';
-import { applySql } from './apply-sql.mjs';
-
-const issuer = 'https://business.test';
-const start = '/auth/business-open', finish = '/auth/owner-signin';
-const navigation = { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', 'Content-Type': 'application/x-www-form-urlencoded' };
-const cookie = response => response.headers.get('set-cookie')?.split(';')[0];
+import { businessIssuer, cookie, finish, issuer, schema, start } from './business-issuer.mjs';
 
 // Real OA store and routes. Only the issuer's write into the bound D1 is external.
 export async function verifyBusinessOpen(r, member) {
-  const db = await r.db;
-  const schema = async name => applySql(db, await readFile(new URL('../accounts/schema/' + name + '.sql', import.meta.url), 'utf8'));
-  await schema('owner-signin');
+  const { db, owner, form, mint } = await businessIssuer(r);
+  await schema(db, 'owner-signin');
   const head = () => r.call(start, { method: 'HEAD' });
   assert.equal((await head()).headers.has('rer-business-open'), false);
-  await schema('business-open');
+  await schema(db, 'business-open');
   assert.equal((await head()).status, 204);
-  const form = (path, fields, origin, cookie, extra) => r.call(path, { method: 'POST', origin, cookie,
-    body: new URLSearchParams(fields).toString(), headers: { ...navigation, ...extra } });
-  const owner = await db.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first('claim_id');
-  async function mint({ tool = r.config.origin, age = 1000, duration = 60000, version = 0, target = owner } = {}) {
-    const id = 'business_open:' + crypto.randomUUID(), token = opaqueToken(), created = Date.now() - age;
-    await db.prepare(`INSERT INTO oa_business_opens(id,token_hash,operator_id,operator_version,created_at,expires_at,issuer_origin,tool_origin)
-      SELECT ?,?,id,version+?,?,?,?,? FROM oa_operators WHERE id=?`)
-      .bind(id, await ownerSigninDigest(token), version, created, created + duration, issuer, tool, target).run();
-    return { token, id, begin: (origin = issuer, extra) => form(start, { token }, origin, undefined, extra),
-      complete: (proof, origin, extra = {}) => form(finish, { businessOpen: id, ...extra }, origin, proof) };
-  }
   const refused = async promise => {
     const response = await promise;
     assert.ok([400, 403, 404, 405].includes(response.status), String(response.status));

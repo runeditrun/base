@@ -2,6 +2,7 @@
 // the module or deployed by an application.
 import { createOperatorAuth, createAuthHandler, AuthError, defaultRolePolicy } from '../index.mjs';
 import { createMailSender } from '../../mail/index.mjs';
+import { businessOpenProof } from '../../owner-claim/business-open.mjs';
 export default {
   async fetch(envelope, env, ctx) {
     const { url, ...init } = await envelope.json();
@@ -30,6 +31,7 @@ export default {
     }
     const auth = createOperatorAuth({ db: env.DB, config, mailSender, waitUntil: promise => ctx.waitUntil(promise),
       mailProofDeployment: options.mailProofDeployment,
+      ...(options.businessOpen ? { businessOpenProof: businessOpenProof({ db: env.DB, ...options.businessOpen }) } : {}),
       mailProofSender,
       clock: options.now === undefined ? undefined : () => options.now,
       clientIp: (request) => request.headers.get('X-Test-IP'),
@@ -39,6 +41,7 @@ export default {
       const path = new URL(request.url).pathname;
       if (path === '/test/credentials') return Response.json(await auth.mintCredential(request, await request.json()), { status: 201 });
       if (path === '/test/credential-use') return new Response(null, { status: await auth.authenticateCredential(request) ? 200 : 401 });
+      if (path === '/test/proves-person') return Response.json(await auth.provesPerson(request));
       if (path === '/test/external') {
         const input = await request.json();
         const result = await auth.admitVerifiedIdentity(request, input.identity, { returnTo: input.returnTo });

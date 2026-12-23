@@ -2,9 +2,7 @@ import type { D1Sql } from '../../../../../modules/import-kit/src/d1/index.ts'
 import type { Bindings } from '../../platform/bindings.server'
 import { sessionForRequest } from '../../platform/auth/session.server'
 
-// A permanent product-owned key. A later claim installation id does not move
-// earlier settings, history or lineage into a different door.
-export const PEOPLE_DOOR_KEY = 'base:people'
+export { PEOPLE_DOOR_KEY } from './door-key'
 export const PEOPLE_PRINCIPAL = 'role:owner'
 
 /** Authentication is checked normally at admission and again inside each D1

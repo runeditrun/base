@@ -1,4 +1,6 @@
-import { authorityGuard, unbound } from './saved-authority.ts'
+import { authorityGuard, businessHold, unbound } from './saved-authority.ts'
+import { businessRunning } from './business-state.ts'
+import { unproven } from './person-proof.ts'
 import type { BusinessAuthority } from './credentials.ts'
 import { retire } from './retired-refs.ts'
 import { erasedResult } from './erasure.ts'
@@ -151,6 +153,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const refs = await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)
   if (!refs.length) return error('forbidden', 403)
   if (row.state !== 'pending') return json({ approval: approvalView(rt, row) })
+  // A call whose Business has stopped cannot run any more: any answer only closes it.
+  const unshown = businessHold(saved) && !await businessRunning(rt.options.people) ? null : await unproven(rt, request)
+  if (unshown) return unshown
   if (unbound(saved)) {
     // Also close a hold left by an old Worker after the migration ran.
     await rt.options.db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','approval_unbound')

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomUUID, webcrypto } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { HOSTED_ORIGIN, serveHosted } from '../../scripts/base-cli/cli/hosted-output.mjs';
 import { agentConformanceNetwork } from '../../scripts/base-cli/cli/agent-network.mjs';
 import { createProtocol } from '../../scripts/base-cli/modules/agent-door/conformance/protocol.mjs';
 import { accessToken, autonomousPolicy, heldPolicy } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
-import { signSettings, testDocument, testTrust } from '../../../modules/business-settings/testing/index.mjs';
+import { businessOpenSession } from '../../scripts/base-cli/cli/hosted-business-open.mjs';
+import { mapBusiness, trustBindings } from './business-link.mjs';
+import { ownerOpenProof } from './owner-open-proof.mjs';
 
 const cookieOf = response => {
  assert.equal(response.status,303);
@@ -27,29 +29,13 @@ async function approvedPersonRead(c,id) {
  const approved=await c.decideApproval(pending);assert.equal(approved.ok,true);assert.equal(approved.body.approval.state,'executed');
  return successful(await c.mcp('tools/call',{name:'base.people.read',arguments:{id},requestState:pending.result.requestState})).person;
 }
-async function trustBindings(email) {
- const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
- const issuer='https://synthetic-base-2.invalid',kid='synthetic-base-1',installationId=randomUUID();
- const publicKeys=JSON.stringify({[kid]:await webcrypto.subtle.exportKey('jwk',pair.publicKey)});
- return { signer:{issuer,kid,installationId,privateKey:pair.privateKey}, bindings:origin=>({
-  RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,
-  RER_OWNER_CLAIM_PUBLIC_KEYS:publicKeys,
-  RER_BUSINESS_TRUST:JSON.stringify(testTrust({email,issuer,subject:installationId,audience:origin})),
- }) };
-}
-async function mapBusiness(request,signer,origin,email,ownerId,team=null) {
- const response=await request('/api/rer/business-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  settings:await signSettings(testDocument({iss:signer.issuer,sub:signer.installationId,aud:origin,email,owner_id:ownerId,team,business:'synthetic-base-1'})),
- })});
- assert.equal(response.status,200,await response.text());
-}
 
 // Registered in the reference browser journey, with the production Worker and
 // real D1. The browser route supplies loopback ingress only.
 export async function agentDoorPages(root) {
  const email='synthetic-base-1@example.com',token=randomUUID(),ownerId=randomUUID();
  const trust=await trustBindings(email);
- const hosted=await serveHosted(root,{outboundService:agentConformanceNetwork,bindings:{...trust.bindings(HOSTED_ORIGIN),OWNER_EMAIL:email,SETUP_TOKEN:token}});
+ const hosted=await serveHosted(root,{fixturePreparation:true,outboundService:agentConformanceNetwork,bindings:{...trust.bindings(HOSTED_ORIGIN),OWNER_EMAIL:email,SETUP_TOKEN:token}});
  const request=(url,init={})=>hosted.fetch(new URL(url,hosted.origin).href.slice(hosted.origin.length+1),init);
  const surface=JSON.parse(await readFile(join(root,'agent-surface.json'),'utf8')),points=[];
  let browser,result;
@@ -67,6 +53,7 @@ export async function agentDoorPages(root) {
   const inviteArgs={name:'Synthetic Teammate',email:'synthetic-base-2@example.com',role:'member',idempotency_key:randomUUID()};
   const id=approvalId(await c.tool('base.access.invite',inviteArgs));
   const eraseId=approvalId(await c.tool('base.people.erase',{id:person.id,idempotency_key:randomUUID()}));
+  c.person.cookie=await businessOpenSession(hosted,{signer:trust.signer,ownerId});
   const saved=(await c.personJson(`/agents/api/approvals/${id}`)).approval;
   assert.deepEqual(saved.summary,{target:{name:inviteArgs.name,email:inviteArgs.email},recipients:[inviteArgs.email],role:inviteArgs.role});
   const before=await c.witness();
@@ -85,10 +72,14 @@ export async function agentDoorPages(root) {
    const answer=await request(req.url(),{method:req.method(),headers,...(req.postDataBuffer()?{body:req.postDataBuffer()}: {})});
    await route.fulfill({status:answer.status,headers:Object.fromEntries(answer.headers),body:Buffer.from(await answer.arrayBuffer())});
   });
-  const [name,value]=cookie.split('=');await context.addCookies([{name,value,url:hosted.origin,httpOnly:true,secure:true,sameSite:'Lax'}]);
+  const signIn=cookie=>{const [name,value]=cookie.split('=');return context.addCookies([{name,value,url:hosted.origin,httpOnly:true,secure:true,sameSite:'Lax'}]);};
   const page=await context.newPage(),directory=process.env.AGENT_DOOR_SCREENSHOTS??join(root,'.cache','agent-door-screenshots');
   await mkdir(directory,{recursive:true});const screenshots=[];
   const captureState=async label=>{ for(const width of [1440,390]) { await page.setViewportSize({width,height:1000}); assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${label} overflows at ${width}`); const file=join(directory,`${label}-${width}.png`);await page.screenshot({path:file,fullPage:true});screenshots.push(file); } };
+  // The claim's session reads what waits and is sent to the Business to answer it.
+  await signIn(cookie);await page.goto(hosted.origin+`/agents/approvals/${id}`,{waitUntil:'networkidle'});
+  assert.equal(await page.locator('[data-person-proof] a').getAttribute('href'),trust.signer.issuer);await captureState('open-from-business');
+  await signIn(c.person.cookie);
   for(const width of [1440,390]) for(const [label,path] of [['agents','/agents'],['approval',`/agents/approvals/${id}`],['erase',`/agents/approvals/${eraseId}`],['keys','/agents/keys']]) {
    await page.setViewportSize({width,height:1000});await page.goto(hosted.origin+path,{waitUntil:'networkidle'});
    if(label==='agents') {
@@ -178,7 +169,8 @@ export async function agentDoorPages(root) {
   assert.deepEqual(points.filter(point=>!point.ok),[]);
   result={pages:4,widths:[1440,390],axe:'passed',overflow:false,screenshots,summary:'passed',personUndo:'passed'};
  } finally {await browser?.close();await hosted.close();}
- return {...result,allowList:await baseAllowListProof(root)};
+ const [ownerOpen,allowList]=await Promise.all([ownerOpenProof(root),baseAllowListProof(root)]);
+ return {...result,ownerOpen,allowList};
 }
 
 // Reconfigure the real Worker's binding at the existing emitted ingress, while
