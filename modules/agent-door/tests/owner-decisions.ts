@@ -32,6 +32,11 @@ export async function checkOwnerDecisions() {
    assert.match(html.split('<summary>Details</summary>')[1]!, /Widget chat: Ada Example \(062ec1ae/, 'the ids stay in the details')
   }
 
+  // What a tool lists is shown as it is written, also where a number in brackets looks like the start of an id.
+  const numbered = await ask(5, 'Your order (20261224-07) is ready.', 'numbered', {}, 'replies.legacy')
+  assert.match((await page('/agents/approvals/' + numbered)).split('data-approval-summary>')[1]!.split('class="decide"')[0]!, /<li>Your order \(20261224-07\) is ready\.<\/li>/)
+  assert.equal((await decide(numbered, 'reject')).body.approval.state, 'rejected')
+
   // The other reply of this kind is offered with its own evidence. The one from another tool is not.
   const asked = await page('/agents/approvals/' + first), also = asked.split('data-also-waiting')[1]!.split('<summary>')[0]!
   assert.ok(also.includes(second) && also.includes('Second reply') && also.includes((await view(second)).summary_sha256))

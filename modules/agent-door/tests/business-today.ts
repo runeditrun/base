@@ -58,6 +58,10 @@ export async function checkBusinessToday() {
   const once = (await read(asked)).body
   assert.deepEqual([once.state, once.standing, once.decided_under.revision], ['pending', false, r.c.revision])
   assert.equal((await read(asked, SHOWN)).status, 404)
+  // What a tool lists is what the owner reads there, whole.
+  const listed = (await r.tool('replies.legacy', { chat: 'chat', customer: 'Ada (20261224-07)', body: 'Your order (20261224-07) is ready.', idempotency_key: 'listed' })).result._meta['com.runeditrun/business-request'].arguments
+  const { subject, lines, more } = (await read(listed)).body.ask
+  assert.deepEqual([subject, lines, more], ['Ada (20261224-07)', ['Widget chat: Ada (20261224-07) (chat)', 'Channel: website', 'Your order (20261224-07) is ready.'], undefined])
   assert.equal((await r.adopt(external({ do: 'blocked' }))).status, 200)
   assert.equal((await read(asked)).body.state, 'ended')
   // Somebody else has to answer: nothing for this owner's Today.

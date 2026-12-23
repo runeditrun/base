@@ -14,7 +14,7 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withAsks, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, shownLabel, withAsks, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, workStatus, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
@@ -64,7 +64,7 @@ function actionSummary(summary: ApprovalDisplaySummary | undefined, display?: Mo
   if (summary.amount) lines.push(`<p>Amount: ${escape(amountText(summary.amount.value, summary.amount.currency, display?.summary))}</p>`)
   if (summary.payee) lines.push(`<p>Payee: ${escape(summary.payee)}</p>`)
   if (summary.role) lines.push(`<p>Role: ${escape(summary.role)}</p>`)
-  if (labels.length) lines.push(`<ul class="items">${labels.map(item => `<li>${escape(withoutIds(item))}</li>`).join('')}</ul>`)
+  if (labels.length) lines.push(`<ul class="items">${labels.map(item => `<li>${escape(shownLabel(item, summary, texts))}</li>`).join('')}</ul>`)
   // Words tell a person which request this is. Without them its id does.
   if (target?.id && !texts.length) lines.push(`<p class="id">ID ${escape(target.id)}</p>`)
   if (summary.withheld) lines.push('<p class="muted">Contents and personal details are not kept once a request is closed.</p>')
@@ -76,7 +76,7 @@ function references(summary: ApprovalDisplaySummary | undefined): string {
   if (!summary || !('target' in summary || 'items' in summary || 'text' in summary)) return ''
   const { texts, labels } = wordsAndLabels(summary), native = summary.nativeTarget
   const ids = [...(texts.length && summary.target?.id ? [`ID ${summary.target.id}`] : []), ...(texts.length && native && native.id !== summary.target?.id ? [`${words(native.kind)} ${native.id}`] : []),
-    ...labels.filter(label => withoutIds(label) !== label)]
+    ...labels.filter(label => shownLabel(label, summary, texts) !== label)]
   return ids.length ? `<div class="id"><dt>Record IDs</dt><dd>${ids.map(escape).join('<br>')}</dd></div>` : ''
 }
 

@@ -1,4 +1,4 @@
-import { actionName, addressees, amountText, moneyDisplay, withoutIds, words, wordsAndLabels } from './page-words.ts'
+import { actionName, addressees, amountText, moneyDisplay, words, wordsAndLabels } from './page-words.ts'
 import type { SavedApproval } from './approvals.ts'
 import type { ClassAndFacts, PolicyState, Runtime } from './types.ts'
 import { matchesRef } from './people.ts'
@@ -49,7 +49,7 @@ export const kindLine = (words: string) => {
 export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const { summary } = saved, shown = 'arguments' in summary || 'uri' in summary ? {} : summary
   const { texts, labels } = wordsAndLabels(shown), { target, amount, payee, role } = shown
-  const facts = [...labels.map(withoutIds), ...(amount ? [`Amount: ${amountText(amount.value, amount.currency, moneyDisplay(rt, saved.tool)?.summary)}`] : []),
+  const facts = [...labels, ...(amount ? [`Amount: ${amountText(amount.value, amount.currency, moneyDisplay(rt, saved.tool)?.summary)}`] : []),
     ...(payee ? [`Payee: ${payee}`] : []), ...(role ? [`Role: ${role}`] : []), ...('uri' in summary ? [`Record: ${summary.uri}`] : []),
     ...('arguments' in summary ? Object.entries(summary.arguments).map(([key, value]) => `${words(key)}: ${typeof value === 'string' ? value : JSON.stringify(value)}`) : [])]
   let more = false
@@ -64,7 +64,7 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
     return kept
   }
   const text = fit([texts.join('\n\n')], 30_000, 32_000)[0], lines = fit(facts, 1000, 12_000)
-  const to = fit(addressees(summary), 320, 8_000), subject = fit([withoutIds(target?.name ?? '')], 300, 1_800)[0]
+  const to = fit(addressees(summary), 320, 8_000), subject = fit([target?.name ?? ''], 300, 1_800)[0]
   const allows = saved.standing && kindWords(rt, saved.standing.surface)
   return { title: cut(actionName(rt, saved.tool), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
     ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows: kindLine(allows) } : {}) }

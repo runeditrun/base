@@ -155,7 +155,8 @@ summary: args => ({ target: { id: args.chat, name: args.customer }, text: args.b
 - Without `text`, an item with a line break or more than 160 characters is
   shown as the words. Tools that already pass the words as an item keep working.
 - Name the record in `target.name`. The page and the activity list use it.
-  Record ids in brackets after a label move to Details.
+  A label is shown whole. Only the request's own record id (a UUID in `target.id`), in brackets
+  at the end of a label, moves to Details, and only where the words stand apart from the labels.
 - To link the result, return a resource whose `uri` is `https` or on the
   app's own origin. Other schemes are not linked.
 - Waiting requests with the same tool and agent are offered on one page. Each

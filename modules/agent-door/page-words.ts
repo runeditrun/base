@@ -207,15 +207,18 @@ export const standingOver: Record<string, string> = {
   approval_evidence_changed: 'Company policy now asks somebody else for this, so your yes cannot carry it out. You can decline it.',
 }
 
-// A whole UUID, or one a tool cut short with an ellipsis. Other numbers in brackets, such as a range of dates, are the owner's to read.
-const RECORD_ID = /\s*\([0-9a-f]{8}-(?:(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f-]*(?:…|\.\.\.))\)/gi
-/** A label without the record id a tool added in brackets. The ids stay in the request's details. */
-export const withoutIds = (label: string) => label.replace(RECORD_ID, '')
 /** The words a request sends or publishes, apart from the labels about them. A tool that does not name them as `text`
  * lists them among its items, where line breaks or length tell them from a label. */
 export function wordsAndLabels({ text, items = [] }: ApprovalSummary): { texts: string[]; labels: string[] } {
   const isText = (item: string) => text === undefined && (item.trim().includes('\n') || item.length > 160)
   return { texts: [...(text === undefined ? [] : [text]), ...items.filter(isText)], labels: items.filter(item => !isText(item)) }
+}
+const RECORD_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** A label as the page shows it: whole, except that the id of the request's own record moves to the details where the label ends with it in
+ * brackets. Any other text in brackets is the tool's. Without separate words a label can be what goes out, so then it keeps the id too. */
+export function shownLabel(label: string, { target }: ApprovalSummary, texts: readonly string[]): string {
+  const end = target?.id && RECORD_ID.test(target.id) ? ` (${target.id})` : ''
+  return end && texts.length && label.endsWith(end) ? label.slice(0, -end.length) : label
 }
 
 /** Whom a request's words go to: its recipients, or the one address the tool names. */
