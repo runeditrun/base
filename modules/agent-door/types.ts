@@ -88,7 +88,7 @@ export interface ToolDefinition {
   fixedRead?(args: Record<string, unknown>, ctx: ToolContext): Promise<FixedRead | null>
   /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
    * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned;resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   /** The records this call rests on, each under a plain name a person understands, such as "invoice 1042", and without personal

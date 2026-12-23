@@ -2,6 +2,7 @@ import { ownerClaimRequest } from './deploy-claim-request.mjs';
 import { retireOwnerClaimSession } from './deploy-claim-session.mjs';
 import { observeOwner, ownerExchangeFailure } from './deploy-observation.mjs';
 import { randomBytes } from 'node:crypto';
+import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 
 // After a healthy deploy, the hosted app's first owner is the setup owner: rer
 // claims it with the one-time setup token through the seed's standard owner step
@@ -79,9 +80,16 @@ export async function claimHostedOwner({ hook, setupManifest, declaration, deplo
  if (response.status !== 303) { try { const body = await response.json(); if (typeof body?.error === 'string' && /^[a-z_]{1,64}$/.test(body.error)) code = body.error; } catch {} }
  else { await retireOwnerClaimSession(fetch, response, deployed.origin, line => store?.report(line)); await response.body?.cancel(); }
  const outcome = response.status === 303 ? 'claimed' : response.status === 409 && code === 'already_initialized' ? 'kept' : undefined;
- const advice = code !== 'invalid_setup_token' ? '' : !secret ? `; the Worker holds another setup token: have the deploy hook return the one it deployed as setupToken, or set it as ${item.environment} with --env-file` : given ? `; the ${item.environment} you supplied is not the deployed setup token: leave it unset and rer issues a fresh one` : '';
+ const advice = code === 'invalid_host' ? ownDomainFirst(declaration, env, deployed.origin) : code !== 'invalid_setup_token' ? '' : !secret ? `; the Worker holds another setup token: have the deploy hook return the one it deployed as setupToken, or set it as ${item.environment} with --env-file` : given ? `; the ${item.environment} you supplied is not the deployed setup token: leave it unset and rer issues a fresh one` : '';
  if (!outcome) throw ownerFailure(`POST ${new URL(hook.path ?? '/auth/bootstrap',deployed.origin).pathname} returned HTTP ${response.status} (${code})${advice}`);
  return retire(outcome);
+}
+
+// A Worker can take the company's own domain only once it exists, and its owner is claimed at the address it is deployed to.
+function ownDomainFirst(declaration, env, origin) {
+ const own = publicOrigin(declaration, env), setting = declaration.publicOriginSetting;
+ if (!own || own === origin) return '';
+ return `; this version answers only at ${own}, and a first deploy claims its owner at ${origin}. Leave ${setting} out of the environment and the --env-file for the next run, which claims the owner there. Then connect ${new URL(own).host} to the Worker in Cloudflare, set ${setting} again and deploy once more`;
 }
 
 function ownerFailure(cause) {

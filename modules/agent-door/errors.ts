@@ -21,5 +21,5 @@ export function tooLateSince(details?: Record<string, unknown>): string | undefi
   const time = typeof details?.too_late_since === 'string' ? Date.parse(details.too_late_since) : NaN
   return Number.isNaN(time) ? undefined : new Date(time).toISOString()
 }
-export const json =(value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } })
+export const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } })
 export const error = (code: string, status = 400, fields: Record<string, unknown> = {}) => json({ code, ...fields }, status)

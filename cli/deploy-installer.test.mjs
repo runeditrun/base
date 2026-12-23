@@ -17,13 +17,22 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   const f = await claimedInstallerFixture(t);
   assert.equal((await f.read()).installerKey,undefined);
   // A grant the Business does not confirm for this tool is refused, and never falls back to the login it runs with.
-  f.access.business = 'another-business';
+  // The refusal names its cause and the way on.
   const before = f.provider.state.writes.length;
-  assert.notEqual(await f.run(),0);
-  f.access.business = 'biz_fixture';
-  f.access.available = false;
-  assert.notEqual(await f.run(),0);
-  f.access.available = true;
+  const refuses = async (change,wanted) => {
+    const held = {...f.access}, said = [];
+    Object.assign(f.access,change);
+    const mocks = [process.stdout,process.stderr].map(stream => t.mock.method(stream,'write',chunk => { said.push(String(chunk)); return true; }));
+    let code;
+    try { code = await f.run(); } finally { for (const mocked of mocks) mocked.mock.restore(); }
+    assert.notEqual(code,0);
+    assert.match(said.join(''),wanted);
+    Object.assign(f.access,held);
+  };
+  await refuses({business:'another-business'},/installer-other-business.*does not belong to biz_fixture.*own Business/s);
+  await refuses({available:false},/HTTP 503.*Nothing was built or uploaded/s);
+  await refuses({executor:'another-manager'},/installer-grant-other-computer.*Ask the Business for a deploy grant/s);
+  await refuses({stopped:true},/installer-business-stopped.*Ask the owner to start it again/s);
   assert.equal(f.provider.state.writes.length,before);
   assert.equal((await f.read()).installerKey,undefined);
 
