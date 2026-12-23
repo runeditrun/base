@@ -440,6 +440,13 @@ that upload as its previous version, so finish the same commit first.
 An unreadable deployment record leaves any earlier upload unknown. The CLI
 keeps the input refusal and asks for the record to be restored before the
 same command is run again.
+The first upload of a Worker creates its HTTPS workers.dev name, which can take
+from seconds to a few minutes to answer everywhere. Until it does, a request
+finds no server or a 404. rer waits up to five minutes for that first answer,
+says which address it waits for and its last answer, and repeats both every 30
+seconds. The 90-second budget starts at the first other answer, so an
+application that answers 5xx is still refused within it. The health command of
+the same first deploy waits the same way.
 An unchanged repeat uses the existing library window and does not record first-upload readiness attempts.
 The standalone CLI `health` command sends a single request; only an answer from
 another Worker version (an edge still converging after a secret change) is asked

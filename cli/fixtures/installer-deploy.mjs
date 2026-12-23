@@ -49,7 +49,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
     await createCredentialStore().set(credentialHandle(issuer,business),device);
     Object.assign(access,{business, executor});
   };
-  let claims = 0;
+  let claims = 0, asked = 0;
   const sessionSecret = randomBytes(32).toString('hex');
   const db = () => database(provider.state.databases[0].db);
   globalThis.fetch.mock.mockImplementation(async (input,init = {}) => {
@@ -60,6 +60,8 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
         SETUP_TOKEN:provider.state.secrets.find(row => row.name === 'SETUP_TOKEN')?.value}});
       return createAuthHandler(auth)(new Request(url,init));
     }
+    // The first deploy's new address answers once, then not yet from another edge.
+    if (url.origin === origin && url.pathname === '/health' && ++asked === 2) throw new TypeError('fetch failed');
     if (url.origin !== issuer) return provider.fetch(input,init);
     if (!access.available) return new Response(null,{status:503});
     if (url.pathname === '/api/business/executors/token') {

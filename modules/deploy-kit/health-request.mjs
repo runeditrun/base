@@ -89,16 +89,25 @@ export function edgeRollMs(origin) {
   return !host || local || host.endsWith('.workers.dev') ? 90000 : MAX_HEALTH_MS;
 }
 
+/** The first Worker at a workers.dev address: its name, certificate and route take from seconds to a few minutes to
+ * reach every edge. Until then a request finds no server, or Cloudflare's own 404. */
+export const NEW_NAME_MS = 300000;
+const workersDev = origin => URL.canParse(origin) && new URL(origin).protocol === 'https:' && new URL(origin).hostname.endsWith('.workers.dev');
+
 /** Retries are spaced 1 s, doubling to a 10 s cap, never closer than the 2 s poll
  * interval of the standalone readiness window: 2, 2, 4, 8, 10, 10 ... seconds. */
 const MIN_DELAY_MS = 2000, MAX_DELAY_MS = 10000;
 
 /** The total bound includes requests, body reads and backoff; no request starts at the deadline.
- * Only a transient outcome is retried. Every attempt is recorded, in order, whatever the end. */
-export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=edgeRollMs(origin),clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},single=false,freshUpload=false,window,retryIdentityMismatch=false}) {
+ * Only a transient outcome is retried. Every attempt is recorded, in order, whatever the end.
+ * `newName` (the Worker's first upload) waits for its workers.dev name first, within its own bound; the
+ * application's bound starts at the name's first answer. `onWaiting(host, last)` hears of that wait. */
+export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=edgeRollMs(origin),clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},onWaiting=()=>{},single=false,freshUpload=false,newName=false,window,retryIdentityMismatch=false}) {
   assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= MAX_HEALTH_MS && Number.isFinite(timeoutMs) && timeoutMs > 0,'invalid-health-bound');
-  const start = clock(); const attempts = []; let delay = 1000, scheduled;
-  const remainingMs = () => Math.min(totalMs - (clock()-start), window?.remaining() ?? Infinity);
+  const start = clock(); const attempts = []; let delay = 1000, scheduled, counted = start;
+  let naming = Boolean(newName && window && workersDev(origin));
+  if (naming) { window.hold(NEW_NAME_MS); single = false; }
+  const remainingMs = () => naming ? window.remaining() : Math.min(totalMs - (clock()-counted), window?.remaining() ?? Infinity);
   while (true) {
     signal?.throwIfAborted();
     const remaining = remainingMs();
@@ -107,6 +116,11 @@ export async function waitHealth({origin,receipt,versionId,expected={sourceSha:r
     attempts.push(result.attempt); await onAttempt(result.attempt,attempts);
     if (window?.conditions) window.conditions.health = result.attempt.status === null ? 'no answer' : `HTTP ${result.attempt.status}${result.attempt.status === 200 && result.attempt.errorClass ? `, ${result.attempt.errorClass}` : ''}`;
     signal?.throwIfAborted();
+    if (naming) {
+      naming = result.attempt.status === null || result.attempt.status === 404;
+      if (naming) await onWaiting(new URL(origin).hostname, window.conditions.health);
+      else { window.release(); counted = clock(); if (attempts.length > 1) await onWaiting(null); }
+    }
     // Body delivery and the observation callback can beat a delayed abort
     // timer. Neither a fresh wait nor an upload window can accept a late 200.
     if (!result.attempt.errorClass) {
@@ -115,7 +129,7 @@ export async function waitHealth({origin,receipt,versionId,expected={sourceSha:r
     }
     // A newly uploaded workers.dev route can briefly disappear even after its
     // first healthy answer. Only the observed edge 1042 response gets this exception.
-    const routePropagation = freshUpload && new URL(origin).protocol === 'https:' && new URL(origin).hostname.endsWith('.workers.dev') && result.routePropagation;
+    const routePropagation = freshUpload && workersDev(origin) && result.routePropagation;
     if (!result.transient || single && result.attempt.errorClass !== 'health-identity-mismatch' && !routePropagation) break;
     const rest = remainingMs();
     if (rest <= 0 || window?.active && rest <= MIN_DELAY_MS) break;
@@ -123,7 +137,7 @@ export async function waitHealth({origin,receipt,versionId,expected={sourceSha:r
     // giving up the ordinary late poll if the edge is still propagating.
     // The extra request and its body consume the same activation window.
     let backoff = Math.max(delay, MIN_DELAY_MS);
-    if (window?.active && !single) {
+    if (window?.active && !single && !naming) {
       if (scheduled !== undefined) {
         backoff = Math.max(MIN_DELAY_MS, scheduled - clock());
         scheduled = undefined;
