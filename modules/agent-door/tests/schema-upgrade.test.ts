@@ -8,6 +8,7 @@ import { checkReviewPages } from './review-pages.ts'
 import { checkQueuePages } from './queue-pages.ts'
 import { reviewProof } from './review-version.ts'
 import { reviewedSnapshot, reviewGuard } from '../index.ts'
+import { renewalEnvelope } from '../conformance/crypto.mjs'
 import { createProtocol } from '../conformance/protocol.mjs'
 import { relayPhase } from '../conformance/relay.mjs'
 import { expireReplayCalls, REPLAY_WINDOW_MS } from '../erasure.ts'
@@ -143,7 +144,7 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
  await apply(r.db, relaySql)
  // A legacy installation may already have a head. It cannot acknowledge a
  // replacement until its saved-work triggers are installed.
- await r.db.prepare('INSERT INTO agent_door_state(id,envelope) VALUES(1,?)').bind(JSON.stringify(installed.payload)).run()
+ await r.db.prepare('INSERT INTO agent_door_state(id,envelope) VALUES(1,?)').bind(JSON.stringify({ ...installed.payload, adopted_at: installed.payload.iat })).run()
  assert.equal((await r.adopt()).status, 503)
  await assert.rejects(() => expireReplayCalls({ options: { db: r.db }, now: () => r.c.now }), /no such column: expires_at/)
  const failed = await r.post('/mcp', { jsonrpc: '2.0', id: 'synthetic-upgrade', method: 'tools/call', params: { name: 'synthetic.records.list', arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }, {
@@ -164,6 +165,10 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
  await apply(r.db, reviewSql)
  await apply(r.db, authoritySql)
  await apply(r.db, await read('../schema/business-stop.sql'))
+ // An older door wrote the time it took a policy in beside the claims. The Business renews that same policy every few minutes.
+ await r.setNow(r.c.now + 60_000)
+ const renewed = await renewalEnvelope(r.c, installed.payload)
+ assert.equal((await r.post('/api/rer/agent-policy', { policy: renewed.policy })).status, 200)
  const written = await r.tool('records.write', { id: 'synthetic-upgrade', value: 'synthetic-value', idempotency_key: 'synthetic-upgrade' })
  assert.equal(written.status, 200)
  assert.equal(written.result.isError, false)

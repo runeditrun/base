@@ -8,8 +8,10 @@ export type PolicyHead = Pick<PolicyState, 'document' | 'paused' | 'revision'> &
   v: number; iss: string; aud: string; sub: string; business: string; catalogue: string
   seq: number; iat: number; exp: number; revoked?: PolicyState['revoked']; revision_signature: string | null
 }
-// Receiver metadata is never accepted on the wire. Legacy rows have only claims.
-type Stored = PolicyHead & { receipt_sha256?: string }
+// Receiver metadata is never accepted on the wire. Legacy rows have only claims, and some the time their door took them in.
+type Stored = PolicyHead & { receipt_sha256?: string; adopted_at?: number }
+/** What the Business signed, without what a receiver wrote beside it. */
+const signed = ({ receipt_sha256, adopted_at, ...claims }: Stored): PolicyHead => claims
 
 async function sha256(text: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -19,7 +21,7 @@ const binding = (h: PolicyHead) => [h.iss, h.aud, h.sub, h.business]
 // A tool can move to its own domain. adoptPolicy() has matched the incoming
 // audience to this tool's address, so order and identity decide here.
 const installation = (h: PolicyHead) => canonical([h.iss, h.sub, h.business])
-const authority = ({ iat, exp, aud, receipt_sha256, ...claims }: Stored) => canonical(claims)
+const authority = (h: Stored) => { const { iat, exp, aud, ...claims } = signed(h); return canonical(claims) }
 function follows(previous: Stored, next: PolicyHead) {
   if (next.seq < previous.seq || installation(previous) !== installation(next)) return false
   if (next.seq === previous.seq) return next.iat > previous.iat && authority(previous) === authority(next)
@@ -82,12 +84,12 @@ export async function ownerHead(rt: Runtime, request: Request) {
     (request.headers.has('origin') && request.headers.get('origin') !== rt.options.origin)) return error('origin_refused', 403)
   const raw = await read(rt.options.db)
   if (raw === null) return json({ head: null })
-  const { receipt_sha256, ...h }: Stored = JSON.parse(raw)
+  const stored: Stored = JSON.parse(raw), h = signed(stored)
   const fingerprints = (kind: 'agents' | 'consents') =>
     Promise.all((h.revoked?.[kind] ?? []).map(id => sha256(canonical([...binding(h), kind, id]))))
   return json({ head: {
     v: h.v, seq: h.seq, revision: h.revision, paused: h.paused, catalogue: h.catalogue, iat: h.iat, exp: h.exp,
-    policy_sha256: receipt_sha256 ?? null, claims_sha256: await sha256(canonical(h)),
+    policy_sha256: stored.receipt_sha256 ?? null, claims_sha256: await sha256(canonical(h)),
     binding_sha256: await sha256(canonical(binding(h))),
     document_sha256: h.document && await document_sha256(h.document),
     revision_signature_sha256: h.revision_signature && await sha256(h.revision_signature),
