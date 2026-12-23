@@ -25,7 +25,8 @@ import { nativeProof } from './native-proof.ts'
 import { hasToolScope, narrowPrincipal } from './principal.ts'
 import { continuationItem, operationKey, resumeOperation, UnfinishedOperation } from './operation.ts'
 import { auditUnfinishedContinuation } from './continuation-audit.ts'
-import { fixedRead, namedAnswer, paidRead, verifiedPage } from './fixed-read.ts'
+import { fixedRead, paidRead, verifiedPage } from './fixed-read.ts'
+import { namedAnswer } from './approved-records.ts'
 import { activeStanding, asGuard, callKind, heldDigest, kindOf, standingApplies, standingGuard, standingOwner, STANDING_WITHDRAWN, type StandingKind, type StandingRow } from './standing.ts'
 
 export interface PipelineAnswer { result: CallResult; status?: number; scope?: string }

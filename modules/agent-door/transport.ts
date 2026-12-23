@@ -96,7 +96,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     if (answer.result.outcome === 'pending') return rpcError(rpc.id, -32000, { ...words!, approval: answer.result.approval, requestState: answer.result.requestState,
       ...(business_request ? { business_request } : {}), _meta: { ...resourceMeta, ...(business_request ? { 'com.runeditrun/business-request': business_request } : {}) } }, 200)
     if (answer.result.outcome !== 'done') return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields, ...(notice ? { notice } : {}), _meta: resourceMeta }, answer.status ?? 200)
-    return rpcResult(rpc, { ...cache, ...answer.result.result as object, _meta: { ...resourceMeta, ...(answer.result.review ? { 'com.runeditrun/review': answer.result.review } : {}) } })
+    return rpcResult(rpc, { ...cache, ...answer.result.result as object, _meta: { ...resourceMeta, ...(answer.result.notice ? { 'com.runeditrun/notice': answer.result.notice } : {}), ...(answer.result.review ? { 'com.runeditrun/review': answer.result.review } : {}) } })
   }
   const optional = rpc.method === 'prompts/get' ? 'prompts' : rpc.method === 'subscriptions/listen' ? 'subscriptions' : null
   if (optional && !offers(rt.options.capabilities, optional)) return rpcError(rpc.id, -32000, said(rt, 'capability_not_declared', { capability: optional }), 200)

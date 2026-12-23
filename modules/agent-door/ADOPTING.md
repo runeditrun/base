@@ -2618,15 +2618,38 @@ the saved scopes and ends with its original approval deadline or withdrawal. Tar
 classification checks alone cannot establish aggregate row visibility. The
 response carries only the current native payload, or the native refusal without
 saved content; unchanged visible data returns the same result and approval
-receipt. A record that was not in the approved answer is left out and the
-notice says how many were and why, so give each record in a list a stable `id`,
-`uri` or `email`. Rows of figures without one keep coming back while each row has
-words of its own that stay the same, such as the name of its channel or month. Do
-not name such a row by words that another record can take over later: with the
-same words in its place, the door shows that one's figures. The original approval
-outcome remains recorded, and pending approvals remain pending. Keep native read
-implementations free of mutations: once-only effect replay applies to mutating
-tools, while read visibility is always current.
+receipt. The original approval outcome remains recorded, and pending approvals
+remain pending. Keep native read implementations free of mutations: once-only
+effect replay applies to mutating tools, while read visibility is always current.
+
+A new record of its own is left out of that answer and the notice says how many
+were and why. One that names somebody or something in the answer ends the approval, because it can
+be a withdrawal or a stop. So does a structured field or a list item added to a
+record. This needs nothing from a tool that
+
+- gives each record in a list a stable `id`, `uri` or `email`
+- says whom a consent, a stop or a message is about in a field that is or ends in
+  `id`, `uri`, `email`, `phone`, `name`, `person`, `customer`, `client`,
+  `contact`, `member`, `subscriber`, `recipient`, `subject` or `user`, such as
+  `person_id`. Under another name the door sees it only when the value is the id
+  or address of a record in the answer.
+
+Rows of figures without an `id`, `uri` or `email` keep coming back with their present
+figures while each has words of its own that stay the same, such as the name of its
+channel or month. Do not name such a row by words that another record can take over
+later: with the same words in its place, the door shows that one's figures. A new row
+that shares a word with its neighbours ends the approval.
+
+Where later records never change what an earlier one means, such as orders of the
+same customer or the figures of a table, one line on the read keeps its approval.
+Those records are then left out and counted like any other:
+
+```ts
+laterRecords: 'separate',
+```
+
+Leave it off a tool that shows consents, stops or messages. A field added to a
+record ends the approval with it too. To undo, remove the line.
 
 ### Collecting a fixed approved report
 

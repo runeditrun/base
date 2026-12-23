@@ -80,6 +80,13 @@ export async function proveReadAuthority() {
     assert.match(again.result._meta['com.runeditrun/notice'].message, /leaves out 1 record added after the approval/)
     assert.equal((await read('asked-anew')).result._meta['com.runeditrun/approval'].id === receipt.approval_id, false)
     await db.prepare("DELETE FROM test_records WHERE id='two'").run()
+    // One that names a record of the answer can take back what it says, so the old answer is not given again.
+    await db.prepare("INSERT INTO test_records VALUES('stop','one',1,'internal')").run()
+    const taken = (await allowed.poll('fresh')).result
+    assert.equal(taken._meta['com.runeditrun/error'].code, 'approval_evidence_changed')
+    assert.match(taken.content[0].text, /same call again without requestState/)
+    assert.ok(!taken.structuredContent && !JSON.stringify(taken).includes('private-record'))
+    await db.prepare("DELETE FROM test_records WHERE id='stop'").run()
     await withheld(() => retire('original'), () => allowed.poll('fresh'), 'approval_authority_lost')
     assert.equal((await allowed.poll('fresh')).result.isError, true)
 

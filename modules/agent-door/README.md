@@ -148,18 +148,30 @@ expire without cancelling the original approval.
 
 An approval of a read names the records of the answer it was given for. Asking
 again with the same `requestState` reads them anew: a removed record stays away
-and a field of a named record shows its present value. A record that was added
-later is left out, and the notice says how many were and why; the agent sees it by
-making the call without `requestState`, which asks again under the current
-policy. Records are told apart by `id`, `uri` or `email`. A row that has none of
-them, such as a line of figures, is told apart by its words: its texts, and a
-number under a name such as `order_id`, `number` or `year`. While those words
-are the same and no other row has them, then or now, the row comes back with its
-present figures. A changed row that shares its words, has none or has new ones
-cannot be told from a new row, so it is left out and counted. If the answer
-cannot be held to those records, it is refused with
-`approval_evidence_changed`. A `fixedRead` tool keeps its own exact comparison,
-so the pages of one approved report do not ask again.
+and a field of a named record shows its present value, also a plain field that
+is new. A later record of its own, such as a new customer in a list, is left
+out, and the notice says how many were and why (for a resource in
+`_meta["com.runeditrun/notice"]`).
+
+What was added later and can change what the answer means ends the approval, so
+that an agent never acts on a consent that was taken back. That is anything else
+added inside a named record, a new field beside the records, and a later record
+that names somebody or something the answer names. The call is refused with
+`approval_evidence_changed`, without any of the old answer, and tells the agent
+to make it again without `requestState`. That asks again under the current
+policy. A one-word field beside the records that the output schema names, such as
+the cursor of a next page, is shown instead.
+
+Records are told apart by `id`, `uri` or `email`. A row that has none of them,
+such as a line of figures, is told apart by its words: its texts, and a number
+under a name such as `order_id`, `number` or `year`. While those words are the
+same and no other row has them, then or now, the row comes back with its present
+figures. Any other changed row could be a new one. It ends the approval when it
+shares a word with the rows beside it, and is left out and counted when it shares
+none. A later record names somebody when it holds an id, address or name from the
+answer. An answer that cannot be held to its records ends the approval too. A
+`fixedRead` tool keeps its own exact comparison, so the pages of one approved
+report do not ask again.
 
 Only `pending` accepts a decision. During `executing`, a retry reports
 `approval_executing` without another prompt. An unconfirmed execution reports
