@@ -7,11 +7,10 @@ import { stable, validatePlan } from './validation.mjs';
  * would take the tool off its business without a word: refuse it before anything is sent. New keys or a new address for the
  * same pairing pass. `address`: the one this deploy gives the app, when that is known. */
 export function refuseOtherPairing(held, given, environment, address) {
-  const [mine, theirs] = [held, given].map(pairing => pairing.RER_OWNER_CLAIM_APP_ORIGIN);
   const other = ['RER_OWNER_CLAIM_ISSUER','RER_OWNER_CLAIM_INSTALLATION_ID'].filter(name => held[name] && given[name] && held[name] !== given[name]);
   const absent = Object.keys(held).filter(name => !given[name]);
-  const former = !other.length && !absent.length && address && mine === address && theirs !== address;
-  if (former) throw refuse(`The pairing lines in the environment or --env-file are for ${theirs}, an address this tool has left: its Worker holds the pairing for ${address}, where this deploy serves it. Nothing was uploaded. Take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again: it keeps the pairing.`);
+  const former = !other.length && !absent.length && address && held.RER_OWNER_CLAIM_APP_ORIGIN === address && given.RER_OWNER_CLAIM_APP_ORIGIN !== address;
+  if (former) throw refuse(`The pairing lines in the environment or --env-file are for an address this tool has left: its Worker holds the pairing for ${address}, where this deploy serves it. Nothing was uploaded. Take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again: it keeps the pairing.`);
   if (!other.length && !absent.length) return;
   throw refuse(`${other.length ? `The pairing lines in the environment or --env-file are for another pairing than the one this environment's Worker holds (${other.join(', ')} ${other.length > 1 ? 'differ' : 'differs'})`
     : `The pairing lines in the environment or --env-file leave out ${absent.join(', ')}, which this environment's Worker holds`}. Nothing was uploaded. To keep the tool on the business it has, take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again. To pair it with another, first run rer deploy --environment ${environment} --unpair without them, then rer deploy --environment ${environment} --env-file FILE --pair, where FILE is the trust_env_file app.pair gives.`);
