@@ -24,7 +24,9 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 
 ## What holds
 
-- A stop is only ever added. The same or an older one changes nothing.
+- A stop is only ever added. The same or an older one changes nothing (`already`).
+- A later stop is kept and passed on, by `read` and to the relay, also where one
+  already holds: another tool that had a yes in between then stops writing too.
 - A stop holds unless the tool itself has a later yes on record. That yes stays
   in the tool's own records and is never passed on: `read` still lists the stop.
   The relay does not lift a stop, so a letter through it stays held.
@@ -41,9 +43,12 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 - The mark is a plain SHA-256 of the address, without a secret, because it has to
   match again after a restore under new secrets. Somebody who holds the database
   and guesses an address can check that guess.
-- A person who repeats a stop where it already holds is `already`; the second time
-  is not kept. If they said yes to another tool in between, take the new stop there
-  too. Without the relay, the door's instructions ask the agent for that.
+- A day alone that is today counts up to now, because nobody says a stop in the
+  future. Giving the same one again on that day is therefore a later stop. What
+  `read` returns has its time, so handing that on changes nothing.
+- A later stop for an erased person is kept as their mark alone until the tool knows
+  them again (`known`). `read` counts it in `address_unknown`; whoever gave it still
+  has the address.
 - The relay lifts nothing. A person who wants letters again after a stop needs the
   company to change that at the relay.
 - Between the check and the send a stop can still arrive at another tool. The relay,

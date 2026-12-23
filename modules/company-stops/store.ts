@@ -19,6 +19,7 @@ export interface StoreOptions {
 }
 interface Row extends Omit<Stop, 'email'> { place: number; mark: string; email: string | null }
 
+const ERASED = 'Kept after the person was erased'
 const addressMark = (address: string) => sha256(`rer-stop\n${address}`)
 // The place alone would match again after a restore of an older copy; the row's own mark and time tell the two apart.
 const feedMark = (row: Pick<Row, 'place' | 'mark' | 'at'>) => `${row.place}.${row.mark.slice(0, 12)}.${Date.parse(row.at).toString(36)}`
@@ -28,7 +29,7 @@ const byMark = async (addresses: Iterable<string>) => new Map(await Promise.all(
 export async function eraseStops(db: D1Database, emails: readonly unknown[]): Promise<D1PreparedStatement[]> {
   const marks = await byMark(emails.flatMap(value => stopAddress(value) ?? []))
   return marks.size ? [db.prepare('UPDATE rer_stops SET email=NULL,said_to=? WHERE mark IN (SELECT value FROM json_each(?))')
-    .bind('Kept after the person was erased', JSON.stringify([...marks.keys()]))] : []
+    .bind(ERASED, JSON.stringify([...marks.keys()]))] : []
 }
 
 export function stopStore({ db, yes, known, now = Date.now }: StoreOptions) {
@@ -53,18 +54,35 @@ export function stopStore({ db, yes, known, now = Date.now }: StoreOptions) {
     return answer
   }
 
+  /** Of these marks, those whose person was erased and is not back: a later stop must not write their address down again. */
+  async function erasedMarks(marks: readonly string[]) {
+    if (!marks.length) return new Set<string>()
+    // SQLite reads `email` from the row that has the latest time.
+    const { results } = await db.prepare('SELECT mark,email,max(at) FROM rer_stops WHERE mark IN (SELECT value FROM json_each(?)) GROUP BY mark')
+      .bind(JSON.stringify(marks)).all<Pick<Row, 'mark' | 'email'>>()
+    const erased = new Set(results.flatMap(({ mark, email }) => email === null ? [mark] : []))
+    if (erased.size && known) for (const mark of (await byMark((await known()).flatMap(value => stopAddress(value) ?? []))).keys()) erased.delete(mark)
+    return erased
+  }
+
   /** Take stops from anywhere. `told` names the relay that already knows them. */
   async function take(rows: readonly unknown[], told: string | null = null): Promise<Taken & { given: Stop[] }> {
     const { stops, unreadable } = readStops(rows, now()), before = await standing(stops.map(stop => stop.email))
-    const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Stop & { mark: string })[] = []
+    const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Omit<Stop, 'email'> & { mark: string; email: string | null })[] = [], again: string[] = []
     for (const stop of stops) {
       const { stop: held, yes: yesAt, stopped } = before.get(stop.email)!
-      if (stopped) { answer.already++; continue }
+      // A later stop is kept and passed on although one already holds here: another tool may have had a yes in between.
+      if (stopped && held!.at >= stop.at) { answer.already++; continue }
       if (yesAt && yesAt > stop.at) answer.newer_yes.push({ email: stop.email, yes_at: yesAt })
       else answer.taken++
+      if (held && held.at >= stop.at) continue
       // Kept also under a later yes, so the other tools and the relay hear of it from here.
-      if (!held || held.at < stop.at) add.push({ ...stop, mark: await addressMark(stop.email) })
+      const mark = await addressMark(stop.email)
+      add.push({ ...stop, mark })
+      if (stopped) again.push(mark)
     }
+    const erased = await erasedMarks(again)
+    for (const row of add) if (erased.has(row.mark)) Object.assign(row, { email: null, said_to: ERASED })
     if (add.length) await db.prepare(`INSERT INTO rer_stops(mark,email,at,said_to,told)
       SELECT value->>'$.mark',value->>'$.email',value->>'$.at',value->>'$.said_to',?2 FROM json_each(?1)
       WHERE NOT EXISTS(SELECT 1 FROM rer_stops held WHERE held.mark=value->>'$.mark' AND held.at>=value->>'$.at') ORDER BY key`)

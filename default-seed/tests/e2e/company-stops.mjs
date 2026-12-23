@@ -121,6 +121,28 @@ async function laterYes(shop, news) {
   assert.equal((await shop.mail(ana, 'letter')).status, 409)
 }
 
+/** A stop everywhere, a yes to one tool, and a second stop told to the other: the tool with the yes hears that one too. */
+async function saidAgain(shop, news) {
+  const email = 'tom@example.test', at = new Date().toISOString(), [tom, newsTom] = [await shop.person('Tom Berg', email), await news.person('Tom Berg', email)]
+  assert.equal((await shop.says(tom, 'stop', { at: day(-3) })).body.taken, 1)
+  const first = await shop.read()
+  await news.take(first.stops)
+  assert.equal((await news.says(newsTom, 'yes')).status, 201)
+  assert.equal((await news.mail(newsTom, 'letter')).status, 202)
+  await new Promise(done => setTimeout(done, 5))
+  const again = (await shop.says(tom, 'stop', { said_to: 'Phone' })).body
+  assert.deepEqual([again.taken, again.already], [1, 0], 'a later stop is kept where one already holds')
+  const second = await shop.read(first.mark)
+  assert.deepEqual([without(second), second.stops[0].at > at], [[[email, 'Phone']], true])
+  assert.equal((await news.take(second.stops)).taken, 1)
+  assert.equal((await news.mail(newsTom, 'letter')).status, 409)
+  const rows = await shop.rows()
+  for (const stops of [second.stops, first.stops.filter(stop => stop.email === email)]) {
+    const same = await shop.take(stops)
+    assert.deepEqual([same.taken, same.already, await shop.rows()], [0, 1, rows], 'the same or an older stop changes nothing')
+  }
+}
+
 /** An erased person stays unwritten to, here and in an installation restored from the backup. */
 async function erasedAndRestored(shop, pat, first) {
   const erased = await shop.erase(pat)
@@ -134,9 +156,13 @@ async function erasedAndRestored(shop, pat, first) {
   assert.deepEqual(await shop.read('9999.0123456789ab.abc'), read, 'a mark from before a restore starts over')
   const archive = await shop.backup(), rows = await shop.rows()
   assert.equal((await shop.take(first.stops)).already, 1)
+  assert.equal((await shop.take([{ ...first.stops[0], at: new Date().toISOString() }])).taken, 1)
+  assert.doesNotMatch(JSON.stringify(await shop.rows()), /o'brien/i, 'a later stop does not bring an erased address back')
   const returned = await shop.person('Pat', "pat.o'brien@example.test")
   assert.equal((await shop.mail(returned, 'letter')).status, 409, 'a returning person is still not written to')
   assert.equal((await shop.read()).address_unknown, 0, 'and their stop is named again')
+  assert.equal((await shop.says(returned, 'stop')).body.taken, 1)
+  assert.equal((await shop.rows()).at(-1).email, "pat.o'brien@example.test", 'what they say once they are back is kept as said')
 
   const target = await emittedRuntime({ files: true })
   try {
@@ -174,6 +200,9 @@ async function throughTheRelay(relay, shop) {
   relay.down = null
   await shop.schedule()
   assert.deepEqual([[...relay.stops.keys()], (await shop.rows())[0].told !== null], [['lee@example.test'], true])
+  const heard = relay.stops.get('lee@example.test')
+  assert.equal((await shop.says(lee, 'stop')).body.taken, 1)
+  assert.ok(relay.stops.get('lee@example.test') > heard, 'the relay hears a later stop too')
   assert.equal((await shop.mail(mia, 'letter')).status, 202)
   // Mia tells another tool, which tells the relay. Her earlier yes here does not outlast it; a later one stays, and the relay still refuses.
   assert.equal((await shop.says(mia, 'yes')).status, 201)
@@ -196,6 +225,7 @@ export async function companyStops() {
     await Promise.all([throughTheRelay(relay, relayed), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
+      await saidAgain(shop, news)
       await erasedAndRestored(shop, pat, first)
     })()])
     return true

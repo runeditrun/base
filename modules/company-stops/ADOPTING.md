@@ -10,11 +10,13 @@ in `base-copies.json` like the other Base copies. Add the body of
 `schema/0001_company_stops.sql` under the tool's next unused migration number. It
 adds one table and one index, reads and changes no existing row, and can run again
 (reference: `default-seed/migrations/core/0054_company_stops.sql`).
+A tool that goes back to its earlier code keeps this file and the table: a deploy
+refuses a database that holds a migration the checkout lacks.
 
 A tool that already keeps stops in a table of its own copies them once, in a later
 data migration or the first schedule, by giving its rows to `take`: `email`, the
-time they said it, and where. `take` again changes nothing, so a copy that broke off
-is simply repeated. A row that holds only the tool's own digest of an address cannot
+time they said it, and where. The same rows again change nothing, so a copy that broke
+off is simply repeated; a later time for the same address is a new stop and is kept. A row that holds only the tool's own digest of an address cannot
 be copied that way: keep the old table and the tool's old check beside `check` for
 those rows. The marks agents hold from the old table start over once; nothing is
 lost or counted twice.
@@ -45,7 +47,7 @@ once that person is back.
 | --- | --- |
 | Agent door | `tools: [...own, ...stops.tools({ clauses, allow: ctx => requireStaff(ctx.person) })]`, `instructions: stops.round`, and the two tools with a journey step each in `agent-surface.json` |
 | Every place a mail leaves | `const held = await companyStops(env).check(mail)`; send only when it is empty, otherwise show `held[0].message`. Check again right before a queued or approved mail leaves. |
-| Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])` |
+| Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])`, also when one already holds: the later time reaches the other tools |
 | Schedule | `await companyStops(env).tell()` |
 | Erasure, before anything is recorded | `const wait = await companyStops(env).toldBeforeErasure([email])`; when it is a sentence, answer 409 with it |
 | Erasure declaration | `retain: [{ table: 'rer_stops', reason }]`, and in `statements`: `...await eraseStops(db, [email])` |
