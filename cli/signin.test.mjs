@@ -20,7 +20,7 @@ import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from '../modules/operator-auth/m
 // rer signin against the fake Cloudflare account (the only fake, at the network
 // edge) whose D1 query API reads and writes the hosted Worker's real D1 in workerd.
 
-async function hosted(t, { claimed = true, mailProof = false, relay = false } = {}) {
+async function hosted(t, { claimed = true, mailProof = false, relay = false, allowList } = {}) {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-signin-'))); t.after(() => rm(root, { recursive: true, force: true }));
  for (const path of ['dist/server', 'dist/client', 'migrations/core']) await mkdir(join(root, path), { recursive: true });
  await writeFile(join(root, 'dist/server/wrangler.json'), JSON.stringify({ main: 'index.js', no_bundle: true, rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }] }));
@@ -41,7 +41,7 @@ async function hosted(t, { claimed = true, mailProof = false, relay = false } = 
  await keep(SECRET);
  // The hosted Worker: Base operator-auth over its own D1, with the owner claimed.
  const { receipt } = JSON.parse(await readFile(join(root, '.rer/deploy/production.json'), 'utf8'));
- const app = await runtime(mailProof ? { origin: receipt.origin, externalIssuers: ['https://idp.example.com'] } : {}, mailProof ? { mailProofDeployment: {
+ const app = await runtime(allowList ? { allowList } : mailProof ? { origin: receipt.origin, externalIssuers: ['https://idp.example.com'] } : {}, mailProof ? { mailProofDeployment: {
   MAIL_PROVIDER: relay ? 'rer' : 'cloudflare',
   ...(relay ? { MAIL_RELAY_URL: 'https://relay.example.test/api/managed-mail/send' } : {}),
   RER_DEPLOY_FINGERPRINT: receipt.fingerprint, RER_VERSION: { id: receipt.provider.versionId },
@@ -302,6 +302,9 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  // The next one reuses that account; --as EMAIL takes an active member; never an owner or an unknown address.
  assert.equal((await h.signin(h.credentials, { as: 'operator' })).member, 'operator@rer.invalid');
  assert.equal((await h.db.prepare("SELECT count(*) AS n FROM oa_operators WHERE email='operator@rer.invalid'").first()).n, 1);
+ // An owner who makes it an Admin keeps the door open for it.
+ await h.db.prepare("UPDATE oa_operators SET role='admin',version=version+1 WHERE email='operator@rer.invalid'").run();
+ assert.equal((await h.signin(h.credentials, { as: 'operator' })).role, 'admin');
  assert.equal((await h.signin(h.credentials, { as: 'Member@Example.com' })).member, 'member@example.com');
  const live = async () => (await h.db.prepare('SELECT count(*) AS n FROM oa_tokens WHERE revoked_at IS NULL AND consumed_at IS NULL').first()).n;
  const issued = await live();
@@ -310,8 +313,12 @@ test('an owner link is refused when expired, minted for a non-owner, or without 
  await assert.rejects(h.signin(h.credentials, { as: 'operator', mail: true }), error => /--as and --mail do not combine/.test(error.message));
  // A kept secret the live Worker no longer uses: its own page refuses the link, and rer withdraws it.
  await h.keep('a-different-session-secret-than-the-worker-holds');
- await assert.rejects(h.signin(h.credentials, { as: 'operator' }), error => error.exitCode !== 0 && /confirmation page refused/.test(error.message));
+ await assert.rejects(h.signin(h.credentials, { as: 'operator' }), error => error.exitCode !== 0 && /confirmation page refused[^]*because \S+ no longer holds the session secret/.test(error.message));
  assert.equal(await live(), issued);
+ // The right secret, but the app leaves the address out: that is the reason given, and nothing stays behind.
+ const listed = await hosted(t, { allowList: ['owner@example.com', 'member@example.com'] });
+ await assert.rejects(listed.signin(listed.credentials, { as: 'operator' }), error => /leave operator@rer\.invalid out/.test(error.message) && !/no longer holds/.test(error.message));
+ assert.deepEqual({ ...await listed.db.prepare('SELECT (SELECT count(*) FROM oa_operators) AS people,(SELECT count(*) FROM oa_step_up_challenges) AS proofs').first() }, { people: 2, proofs: 0 });
  // Before the owner's claim --as writes nothing, so the claim still succeeds.
  const unclaimed = await hosted(t, { claimed: false });
  await assert.rejects(unclaimed.signin(unclaimed.credentials, { as: 'operator' }), error => /No owner has claimed/.test(error.message));

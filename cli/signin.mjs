@@ -97,7 +97,14 @@ function failure(error, { environment, deploy, again, adapter, redact, smoke = f
   ? `${error.email} has not accepted their invitation to the ${environment} deployment, so rer issues no link for them. Nothing was written.`
   : `${error.email} is ${error.status} on the ${environment} deployment, so rer issues no link for them; only an owner can reactivate them. Nothing was written.`));
  if (code === 'member-link-refused' && error.door) return refuse(redact(`The ${environment} deployment's own member sign-in door refused the grant rer wrote (${error.status}). rer withdrew it; nothing else changed.`));
- if (code === 'member-link-refused') return refuse(redact(`The ${environment} deployment's own confirmation page refused the member link rer wrote (${error.status}), most likely because ${savedSecretsFile(environment)} no longer holds the session secret the live Worker uses. rer withdrew the link; nothing else changed.`));
+ if (code === 'member-link-refused') {
+  const kept = `${savedSecretsFile(environment)} no longer holds the session secret the live Worker uses`, page = `The ${environment} deployment's own confirmation page`;
+  const rules = `the app's own sign-in rules, such as an allow list of addresses (AUTH_ALLOW_LIST), leave ${error.email} out`;
+  return refuse(redact(`${error.reason === 'unanswered' ? `${page} did not answer for the member link rer wrote (${error.status}), so rer cannot say that the link works. Check that the app is up, then run ${again} again.`
+   : error.reason === 'person' ? `${page} refused the member link rer wrote because ${rules}. The role (${error.role}) is not the reason, and the session secret is right. Let the address in there, or name a member the app lets in.`
+   : error.reason === 'secret' ? `${page} refused the member link rer wrote (${error.status}) because ${kept}.`
+   : `${page} refused the member link rer wrote (${error.status}): either ${kept}, or ${rules}.`} rer withdrew the link; nothing else changed.`));
+ }
  if (code === 'owner-not-claimed') return refuse(`No owner has claimed the ${environment} deployment yet. Run ${rerInvocation()} deploy --environment ${environment}: it claims the owner. Nothing was written.`);
  const shown = /^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed';
  const cause = providerFailure(error, redact) ?? localFailure(error, redact, shown);

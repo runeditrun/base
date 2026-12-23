@@ -51,7 +51,7 @@ export function localSmokeSignin({ rows, origin, sessionSecret, fetch, clock = D
 }
 
 async function operatorLink({ rows, origin, as, sessionSecret, fetch, clock }) {
-  const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules')")).map(row => [row.name, String(row.sql ?? '')]));
+  const tables = Object.fromEntries((await rows("SELECT name,sql FROM sqlite_master WHERE type='table' AND name IN ('oa_tokens','oa_auth_audit','oa_domain_rules','oa_step_up_challenges')")).map(row => [row.name, String(row.sql ?? '')]));
   if (!tables.oa_tokens?.includes("'magic'")) throw fail('member-signin-unsupported', { origin });
   if (!(await rows(`SELECT 1 AS owned WHERE ${OWNED}`)).length) throw fail('owner-not-claimed');
   const smoke = as === SMOKE_AS, keeper = as === OPERATOR_AS, email = smoke ? SMOKE_EMAIL : keeper ? OPERATOR_EMAIL : as.trim().toLowerCase();
@@ -92,6 +92,25 @@ async function operatorLink({ rows, origin, as, sessionSecret, fetch, clock }) {
     }
     throw error;
   }
+  // Why the Worker's page did not take the link. It answers 400 to a link it does not know, whether
+  // rer keyed it with another secret or the app's own sign-in rules leave the person out. A step-up
+  // proof is keyed the same way and asks nothing of those rules, so its page tells the two apart. The
+  // one written here names a session that does not exist, so it can confirm nothing, and is removed at once.
+  async function refusal(status) {
+    if (status !== 400) return 'unanswered';
+    const current = await find();
+    if (current?.id !== person.id || Number(current.version) !== Number(person.version) || current.status !== 'active') return 'changed';
+    if (tables.oa_step_up_challenges === undefined) return undefined;
+    const token = randomBytes(32).toString('base64url'), id = randomUUID(), now = clock();
+    const link = new URL('/auth/confirm', origin);
+    link.searchParams.set('token', token);
+    try {
+      await rows(`INSERT INTO oa_step_up_challenges(id,token_hash,session_id,operator_id,operator_version,action,return_to,created_at,expires_at)
+        VALUES(${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},${literal(`rer-signin:${id}`)},${literal(person.id)},${Number(person.version)},'rer:signin-check','/app',${now},${now + 60000})`);
+      const known = await confirmationStatus(fetch, link);
+      return known === 200 ? 'person' : known === 400 ? 'secret' : undefined;
+    } finally { await rows(`DELETE FROM oa_step_up_challenges WHERE id=${literal(id)}`); }
+  }
   async function issue() {
   await rows(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at)
     SELECT ${literal(id)},${literal(await hashToken(sessionSecret, 'link', token))},'magic',o.id,o.version,'/app',${now},${expiresAt}
@@ -103,8 +122,10 @@ async function operatorLink({ rows, origin, as, sessionSecret, fetch, clock }) {
   // for example with the secret rer kept.
   const status = await confirmationStatus(fetch, link);
   if (status !== 200) {
+    const reason = await refusal(status).catch(() => undefined);
     await withdraw();
-    throw fail('member-link-refused', { origin, status: String(status).slice(0, 40), withdrawn: true });
+    if (reason === 'changed') throw fail('member-changed', { email, withdrawn: true });
+    throw fail('member-link-refused', { origin, email, role: person.role, reason, status: String(status).slice(0, 40), withdrawn: true });
   }
   return { link: link.href, email: person.email, role: person.role, expiresAt, created: Boolean(created || opened?.created), ...(opened ? { reopened: opened.reopened, wasActive: opened.wasActive } : {}) };
   }
