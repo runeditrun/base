@@ -5,22 +5,23 @@ import { selectLocalState, LocalStateSafetyError } from './local/state.mjs';
 import {operatorPrerequisites} from './operator-prerequisites.mjs';
 import { localOperatorMailProvider, localOperatorSettings, prepareOperatorMail, repairOperatorMail } from './operator-settings.mjs';
 import { migrateOperator } from './operator-migrations.mjs';
-import { inspectLocalData, refuseLostData } from './local-data.mjs';
+import { inspectLocalData, refuseLostData, refuseLostKey, sealedWithout } from './local-data.mjs';
 import { installOperator } from './operator-install.mjs';
 import { keepBranding } from './branding-file.mjs';
 import { join, delimiter } from 'node:path';
 
 export function operatorInstaller({ database, features, prepare, prepareData }) {
+ const secrets = {
+  keepExisting: true, originKey: 'AUTH_ORIGIN', afterWrite: repairOperatorMail,
+  values: ({ origin }) => ({ AUTH_LOCAL: 'true', AUTH_ORIGIN: origin, MAIL_PROVIDER: localOperatorMailProvider, MAIL_FROM: 'auth@localhost.test' }),
+ };
  const lifecycle=localInstaller({
   features, node: '22.20.0',
   failure: (error,{store})=>error instanceof LocalStateSafetyError ? store.redact(error.message) : undefined,
-  async prepare(context) { await prepareOperatorMail(context); context.localState = await selectLocalState(context.root); await refuseLostData(context.root, database); await privateDirectory(context.root, ['.wrangler', 'state']); await keepBranding(context.root, () => prepare?.(context)); },
+  async prepare(context) { await prepareOperatorMail(context); context.localState = await selectLocalState(context.root); await refuseLostData(context.root, database); await refuseLostKey(context, database, secrets); await privateDirectory(context.root, ['.wrangler', 'state']); await keepBranding(context.root, () => prepare?.(context)); },
   prepareData,
   guard: async ({ root }) => { await selectLocalState(root); },
-  secrets: {
-   keepExisting: true, originKey: 'AUTH_ORIGIN', afterWrite: repairOperatorMail,
-   values: ({ origin }) => ({ AUTH_LOCAL: 'true', AUTH_ORIGIN: origin, MAIL_PROVIDER: localOperatorMailProvider, MAIL_FROM: 'auth@localhost.test' }),
-  },
+  secrets,
   build: ['pnpm', ['run', '--silent', 'build:app']],
   migrate: context => migrateOperator(context, database),
   // Setup uses the local entry for owner-side dependency approval without mail.
@@ -30,7 +31,7 @@ export function operatorInstaller({ database, features, prepare, prepareData }) 
  });
   // A demo migrates and claims the owner in its own state, so it never opens the
  // checkout's database: even read-only, SQLite rewrites its -shm index.
- return {...lifecycle,localData:root=>inspectLocalData(root,database),localPrerequisites:async({root,vars,demo})=>localOperatorSettings(vars) ?? (demo ? true : await operatorPrerequisites(root)),install:(root,input,store,onApp,signal)=>installOperator(root,input,store,onApp,signal,lifecycle.hooks)};
+ return {...lifecycle,localData:async(root,vars)=>({...await inspectLocalData(root,database),sealed:await sealedWithout(root,database,vars)}),localPrerequisites:async({root,vars,demo})=>localOperatorSettings(vars) ?? (demo ? true : await operatorPrerequisites(root)),install:(root,input,store,onApp,signal)=>installOperator(root,input,store,onApp,signal,lifecycle.hooks)};
 }
 
 // Setup and dev give the real Vite listener one finite fifteen-minute startup

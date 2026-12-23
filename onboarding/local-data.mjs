@@ -1,10 +1,14 @@
 import { rerInvocation } from './rer-invocation.mjs';
 import { createHash, createHmac } from 'node:crypto';
 import { lstat, readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { readSettings } from './adapter-settings.mjs';
 import { commandFailure } from './failures.mjs';
 import { privateDirectory, writePrivateFile } from './private-files.mjs';
+
+const portable = basename(dirname(fileURLToPath(import.meta.url))) === 'base-onboarding';
 
 const receiptFile = 'database.json';
 const databases = 'v3/d1/miniflare-D1DatabaseObject';
@@ -89,7 +93,50 @@ export async function inspectLocalData(root, database) {
  return { lost, pending, notes, found };
 }
 
-export const wayBack = () => `To bring the data back from a backup, keep what is left and load the backup beside it: mv .wrangler/state .wrangler/state-kept (when it exists), ${rerInvocation()} import --input BACKUP, then ${rerInvocation()} setup. That keeps .dev.vars and its keys. To start again with an empty tool instead: ${rerInvocation()} reset --yes, then ${rerInvocation()} setup.`;
+// Data in this store sealed with another installation key than the given ones,
+// by place. Only key ids are read. A new key could never open it.
+export async function sealedWithout(root, database, { INSTALLATION_KEY: key, INSTALLATION_KEY_PREVIOUS: previous } = {}) {
+ const directory = join(root, '.wrangler/state', databases), { files } = await targets(root, directory, database);
+ const { installationKeyId } = await import(new URL(portable ? '../base-cli/modules/dependencies/sealing.mjs' : '../modules/dependencies/sealing.mjs', import.meta.url));
+ const held = (await Promise.all([key, previous].map(value => installationKeyId(value).catch(() => undefined)))).filter(Boolean);
+ const declared = await readFile(join(root, 'deploy.json'), 'utf8').then(JSON.parse).catch(() => ({}));
+ const places = [];
+ for (const file of files) {
+  let db;
+  try {
+   db = new DatabaseSync(join(directory, file), { readOnly: true });
+   const column = (table, name) => db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name=?').get(table, name);
+   if (column('rer_dependency_keys', 'private_key')) for (const row of db.prepare(`SELECT interface,json_extract(private_key,'$.kid') AS kid FROM rer_dependency_keys WHERE json_valid(private_key) AND json_type(private_key,'$.ciphertext')='text'`).all())
+    if (!held.includes(row.kid)) places.push(`the connection ${row.interface}`);
+   const registered = column('rer_installation_sealed_columns', 'cipher_column') ? db.prepare('SELECT table_name AS "table",cipher_column AS "column" FROM rer_installation_sealed_columns').all() : [];
+   const seals = new Map([...registered, ...declared.installationSeals ?? []].map(item => [`${item.table}.${item.column}`, item]));
+   for (const [name, seal] of seals) if (column(seal.table, seal.column)) {
+    const value = quote(seal.column), rows = db.prepare(`SELECT substr(${value},-43) AS kid,count(*) AS n FROM ${quote(seal.table)} WHERE typeof(${value})='text' AND substr(${value},-44,1)='.' GROUP BY 1`).all();
+    const n = rows.filter(row => !held.includes(row.kid)).reduce((sum, row) => sum + Number(row.n), 0);
+    if (n) places.push(`${n} ${n === 1 ? 'value' : 'values'} in ${name}`);
+   }
+  } catch (error) { if (error?.code !== 'ERR_SQLITE_ERROR') throw error; }
+  finally { db?.close(); }
+ }
+ return places;
+}
+
+export const keyWayBack = () => `Put the INSTALLATION_KEY line this tool had back into .dev.vars from a copy of that file, then run ${rerInvocation()} setup. If there is no copy, that data can never be read again. To go on without it: ${rerInvocation()} export --output exports/without-key.rer, mv .wrangler/state .wrangler/state-kept, give INSTALLATION_KEY a new value in .dev.vars (openssl rand -hex 32 prints one), ${rerInvocation()} import --input exports/without-key.rer, then ${rerInvocation()} setup. Everything else is kept; connect those tools and enter those values again.`;
+
+// Setup writes a new secret for each one .dev.vars lacks. It says which, and
+// stops where data sealed with the old installation key would be left unreadable.
+export async function refuseLostKey({ root, store, manifest }, database, settings) {
+ const { found } = await inspectLocalData(root, database);
+ if (!found) return;
+ const { values } = await readSettings(root, settings), generated = (manifest?.fields ?? []).filter(field => field.kind === 'secret' && field.input === 'managed' && field.generate && !Object.hasOwn(values, field.name)).map(field => field.name);
+ if (generated.includes('INSTALLATION_KEY')) {
+  const places = await sealedWithout(root, database, values);
+  if (places.length) throw commandFailure(`INSTALLATION_KEY is missing from .dev.vars, and this tool holds data sealed with the one it had: ${places.join(', ')}. A new key could not open it.\nNothing was changed or created.\n${keyWayBack()}`, {});
+ }
+ if (generated.length) store.report(`.dev.vars lacks ${generated.join(', ')} though this tool has data. Setup writes ${generated.length === 1 ? 'a new one' : 'new ones'}.${generated.includes('INSTALLATION_KEY') ? ' No data here is sealed with the old installation key.' : ''}${generated.includes('SESSION_SECRET') ? ' Everyone signs in again.' : ''}`);
+}
+
+export const wayBack =() => `To bring the data back from a backup, keep what is left and load the backup beside it: mv .wrangler/state .wrangler/state-kept (when it exists), ${rerInvocation()} import --input BACKUP, then ${rerInvocation()} setup. That keeps .dev.vars and its keys. To start again with an empty tool instead: ${rerInvocation()} reset --yes, then ${rerInvocation()} setup.`;
 
 // Setup and dev would only build an empty table or tool over the loss.
 export async function refuseLostData(root, database) {

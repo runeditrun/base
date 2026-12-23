@@ -356,6 +356,14 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  await rename(statePath,keptPath);
  await lostData(/local database of this tool is gone/);
  await rm(statePath,{recursive:true,force:true});await rename(keptPath,statePath);
+ // A new installation key is never written over data only the old one opens.
+ await f.sql(`INSERT INTO rer_dependency_keys(interface,private_key) VALUES('oidc-provider@1','{"version":1,"kid":"earlier-key","iv":"a","ciphertext":"b"}')`);
+ const withoutKey=settings.toString().replace(/^INSTALLATION_KEY=.*\n/m,'');
+ await writeFile(settingsPath,withoutKey,{mode:0o600});
+ const keyRefusal=events(await f.run(['setup','--non-interactive','--json'],1)).find(event=>event.event==='error')?.message;
+ assert.match(keyRefusal,/INSTALLATION_KEY is missing from \.dev\.vars[^]*the connection oidc-provider@1[^]*Nothing was changed or created[^]*from a copy of that file/);
+ assert.equal(await readFile(settingsPath,'utf8'),withoutKey);
+ await f.sql('DELETE FROM rer_dependency_keys');await writeFile(settingsPath,settings,{mode:0o600});
 
  await writeFile(join(f.root, 'migrations/core/9999_broken_upgrade.sql'), 'INSERT INTO missing_upgrade_table VALUES (1);\n');
  const failed = events(await f.run(['dev', '--foreground', '--json'], 1));

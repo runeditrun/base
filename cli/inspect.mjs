@@ -292,7 +292,7 @@ export async function doctor(project, store, signal) {
   const variables = await deployVariableClause(project.root, project.adapter);
   if (!variables.ok) warnings.push(`Deployment declaration: ${variables.message}`);
  }
- const dataIssues = stateValid && !setupNeeded && project.adapter?.localData ? await localDataIssues(project, warnings) : [];
+ const dataIssues = stateValid && project.adapter?.localData ? await localDataIssues(project, values, warnings, setupNeeded) : [];
  return { dependencies, warnings, browser, operations: diagnostic, data: { issues: dataIssues }, ok: browser?.ok !== false && !aiIssues.length && !dataIssues.length && dependencies.every(d=>d.ok) && diagnostic.ok && stateValid && !inputs.length && (project.profile !== 'first-party' || (Boolean(expectedPnpm) && process.versions.node === expectedNode && pnpm === expectedPnpm)),
   node: { actual: process.versions.node, expected: expectedNode },
   pnpm: project.profile === 'first-party' ? { actual: pnpm, expected: expectedPnpm ?? null, ...(pnpmIssues.length ? { issue: [...new Set(pnpmIssues)].join('\n') } : {}) } : undefined,
@@ -303,9 +303,12 @@ export async function doctor(project, store, signal) {
 
 // What the local store should hold and does not, and whether its scheduled work
 // has a trigger. Read-only: setup and dev refuse the same losses.
-async function localDataIssues(project, warnings) {
- const { lost, pending, notes, found } = await project.adapter.localData(project.root), issues = [...lost];
- if (lost.length) issues.push((await shared('local-data.mjs')).wayBack());
+async function localDataIssues(project, values, warnings, setupNeeded) {
+ const { lost, pending, notes, found, sealed } = await project.adapter.localData(project.root, values), issues = [...lost];
+ const { wayBack, keyWayBack } = await shared('local-data.mjs');
+ if (sealed.length) issues.push(`${values.INSTALLATION_KEY ? 'The INSTALLATION_KEY in .dev.vars cannot open' : 'INSTALLATION_KEY is missing from .dev.vars, and only that key opens'} what this tool holds sealed: ${sealed.join(', ')}.`, keyWayBack());
+ if (lost.length) issues.push(wayBack());
+ else if (setupNeeded) return issues;
  else if (!found) issues.push(`This checkout has no local database yet. Run ${rerInvocation()} setup.`);
  else if (pending.length) issues.push(`${pending.length === 1 ? 'Migration' : `${pending.length} migrations:`} ${pending.join(', ')} not applied to the local database. ${rerInvocation()} setup or ${rerInvocation()} dev applies ${pending.length === 1 ? 'it' : 'them'}.`);
  warnings.push(...notes);
