@@ -107,8 +107,8 @@ async function usesLauncherInstall(target, args) {
  return compareVersions(pin.installed, '0.2.163') < 0;
 }
 
-// The first rer whose --remove takes every Worker an installation recorded and empties a bucket under a managed grant.
-const REMOVE_ALL_SINCE = '0.2.228';
+// The first rer whose --remove says what it would delete (--dry-run) and saves each database first.
+const REMOVE_SAVES_SINCE = '0.2.283';
 
 // A normal hosted deploy can use a newer controller from the launcher with
 // the seed's pinned adapter and build dependencies.
@@ -132,9 +132,11 @@ async function usesLauncherDeploy(target, args) {
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   // The launcher checks the deployment identity when applying trust. Older pins also need pairing help.
   if (options.pair) return !options.help || launcherProvidesPair(target);
+  // A pin that keeps no pairing has no --unpair to refuse or apply.
+  if (options.unpair && !options.help && compareVersions(pin.installed, version) < 0) return true;
   if (options.help || options.site || options.demo || options.platform === 'container') return false;
   // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.
-  if (options.remove) return compareVersions(pin.installed.split('-')[0], REMOVE_ALL_SINCE) < 0;
+  if (options.remove) return compareVersions(pin.installed.split('-')[0], REMOVE_SAVES_SINCE) < 0;
   const changing = options.setSecret ?? options.unsetSecret ?? options.rotateSecret ?? options.reopenInstallationKey;
   const legacyRelay = changing && compareVersions(pin.installed, '0.2.153') < 0;
   if (legacyRelay) {
