@@ -23,6 +23,12 @@ export class InventorySnapshot {
     }
     return [...new Set(values)].flatMap(value => index!.get(value) ?? []);
   }
+  /** Every job a row of this snapshot belongs to. */
+  jobs(): Set<string> {
+    const jobs = new Set<string>();
+    for (const [table, rows] of this.tables) for (const row of rows) jobs.add(table === 'ik_jobs' ? row.id : row.job_id);
+    return jobs;
+  }
 }
 export async function readInventorySnapshot(ids: string[], db: D1Database, codec?: D1PlanCodec, revisions=false,fence?:D1Sql): Promise<InventorySnapshot> {
   const snapshot = new InventorySnapshot(), owners = new Set(ids);

@@ -4,6 +4,7 @@ import { packGuards, remaining, D1RequestLimitError } from './budget.ts';
 import { authority, finalAuthority, guard, readonlyChecks, prepare, sql } from './database.ts';
 import type { SourceRecord } from '../types.ts';
 import { targetErasure } from './erasure.ts';
+import { clearErasureStages } from './staging-erasure.ts';
 import { exactRows } from './sets.ts';
 import { batchRows } from './read-results.ts';
 import { batchBytes } from './transport.ts';
@@ -119,7 +120,7 @@ async function redactionStep(fields: readonly D1FieldRedaction[], context: D1Imp
     const stores = await tallyStores(db);
     const prefix = packGuards([authority(context, 'erase'), ...tallyBefore(stores, receiptId, touched), ...tallyWithdraw(stores, touched), ...erasure.before,
       ...exactRows('ik_d1_custody_states', ['job_id', 'revision'], free.map(job => ({ job_id: job.id, revision: job.revision }))), ...sever?.fence.map(guard) ?? []]);
-    const suffix = [...packGuards([...erasure.after, ...tallyJournal(stores, receiptId, touched, { recordedAt, recordsErased: erasure.decisions.length, jobsRetired: 0, streamsRetired: 0 }, true),
+    const suffix = [...packGuards([...erasure.after, ...clearErasureStages(destination), ...tallyJournal(stores, receiptId, touched, { recordedAt, recordsErased: erasure.decisions.length, jobsRetired: 0, streamsRetired: 0 }, true),
       authority(context, 'erase'), sql('DELETE FROM ik_d1_assertions')]), ...readonlyChecks(erasure.final), revisionsAfter(touched.jobs), finalAuthority(context, 'erase')];
     const needed = prefix.length + fence.length + suffix.length, batch = [...prefix, ...fence, ...suffix];
     if (needed > remaining(context)) throw overflow(needed);

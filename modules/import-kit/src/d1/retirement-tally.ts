@@ -1,6 +1,7 @@
 import type { D1Database, D1Sql } from './types.ts';
 import { guard, sql } from './database.ts';
 import { doorRetirementStore } from './retirement-door.ts';
+import { notErasureStage } from './staging-erasure.ts';
 
 // Bookkeeping that every custody change bumps, plus the erasure's own records.
 const SKIPPED = new Set(['ik_d1_assertions', 'ik_d1_custody_states', 'ik_d1_custody_revisions', 'ik_d1_publication_fences',
@@ -41,8 +42,9 @@ export async function tallyStores(db: D1Database): Promise<Store[]> {
     if (name === 'ik_d1_stream_revisions') return { name, image, where: 'stream_id IN (SELECT value FROM json_each(?))', params: streams };
     if (names.includes('stage_id')) {
       const parent = name.startsWith('ik_d1_native_staging') ? 'ik_d1_native_staging' : 'ik_d1_staging';
-      return { name, image, where: `stage_id IN (SELECT id FROM ${parent} WHERE destination=?)`, params: destination };
+      return { name, image, where: `stage_id IN (SELECT id FROM ${parent} WHERE destination=?${parent === 'ik_d1_staging' ? ` AND ${notErasureStage}` : ''})`, params: destination };
     }
+    if (name === 'ik_d1_staging') return { name, image, where: `destination=? AND ${notErasureStage}`, params: destination };
     if (names.includes('job_id')) return { name, image, where: 'job_id IN (SELECT value FROM json_each(?))', params: jobs };
     if (names.includes('destination')) return { name, image, where: 'destination=?', params: destination };
     throw new Error(`IMPORT_RETIREMENT_UNSCOPED_STORE:${name}`);
