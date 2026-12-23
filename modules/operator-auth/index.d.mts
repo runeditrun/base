@@ -16,7 +16,7 @@ export interface AuthPresentation { readonly productName: string; readonly accen
 export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'owner'; expiresInMinutes: number }
 /** A step-up confirmation proves the session's operator again; it issues no new session. */
 export interface StepUpConfirmed { stepUp: StepUpAction; returnTo: string; cookie?: undefined }
-export type StepUpAction = 'providers:unlink' | 'providers:relink' | 'domains:change' | 'owner:transfer' | 'export' | 'delete' | 'credentials:mint' | 'email:change' | 'business:stop';
+export type StepUpAction = 'providers:unlink' | 'providers:relink' | 'domains:change' | 'owner:transfer' | 'export' | 'delete' | 'credentials:mint' | 'email:change' | 'business:stop' | 'owner-key:replace';
 export const STEP_UP_ACTIONS: readonly StepUpAction[];
 export type ProviderPreset = 'auth' | 'google' | 'microsoft' | 'okta' | 'legacy-rs256';
 /** One identity provider. Secrets and the private key are server bindings, never source text. */
@@ -321,12 +321,23 @@ export function createOwnerKeyHandler(options: {
   config: { origin: string; local?: boolean; branding: { productName: string; accentColor: string; signInPath: string } & Record<string, unknown> };
   /** The signed-in active owner's operator id, or null. */
   owner(request: Request): Promise<string | null>;
+  /** Whether this session holds a fresh proof of the owner. Omitted: a first key can be made, and a live one is never replaced. */
+  freshProof?(request: Request): Promise<boolean>;
+  /** The owner can ask for a confirmation link by mail (POST /auth/step-up, action `owner-key:replace`). */
+  mailedProof?: boolean;
+  /** A D1 statement that audits the key, run in the transaction that stores it. */
+  record?(entry: { id: string; action: 'owner:key-made' | 'owner:key-replaced'; now: number }): Statement;
+  /** Tells the owner once the key is stored; a failure never undoes the key. */
+  made?(entry: { operatorId: string; id: string; replaced: boolean; at: number }): Promise<unknown>;
   /** Completes a minted one-time grant through the seed's own owner sign-in; omitted, the owner presses Confirm. */
   signIn?(request: Request, token: string): Promise<Response>;
   clock?: () => number;
 }): (request: Request) => Promise<Response | null>;
 /** A POST to /auth/owner-signin carrying `token`, with the browser's own headers. */
 export function ownerSigninRequest(request: Request, token: string): Request;
+/** False for a grant minted by an owner key that was itself made without a fresh proof: the seed's own /auth/owner-signin
+ * signs the owner in and records no fresh proof for that session. */
+export function grantProvesOwner(grantId: string): boolean;
 export const OWNER_KEY_PATH: '/auth/owner-key';
 export const OWNER_KEY_SIGNIN_PATH: '/auth/owner-key/signin';
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;

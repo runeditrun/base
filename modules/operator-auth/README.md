@@ -135,7 +135,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/business-open` | HEAD | No-store capability probe for a mounted, migrated OA installation |
 | `/auth/business-open` | POST | Business form navigation, returns a browser proof and the tool’s own auto-submitting form |
 | `/auth/owner-signin` | POST | Business grant ID with its browser proof, or a manual owner link token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
-| `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes a new owner key (shown once, 201) and ends the earlier one; signed out, 303 to sign-in; see "The owner key" |
+| `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes an owner key (shown once, 201); replacing a live one needs a fresh step-up proof and ends it; signed out, 303 to sign-in; see "The owner key" |
 | `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
 | `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 409 `email_in_use` |
 | `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
@@ -710,12 +710,27 @@ expired session: the signed-in owner opens `/auth/owner-key` and presses "Make a
 owner key". The page shows a 160-bit key once (eight groups of four Crockford
 base32 characters) to keep in a password manager. Later, the sign-in page's
 "Sign in with your owner key" (`/auth/owner-key/signin`) takes it; case, spaces
-and dashes do not matter. Making a new key ends the earlier one.
+and dashes do not matter.
+
+A key is worth what it was made with:
+
+- **The first key** needs only the owner's session, so an owner without mail is
+  never locked out. It signs the owner in, and that sign-in is not a fresh proof.
+- **Replacing a live key** needs a fresh proof (`step_up_required`, 403): a mailed
+  confirmation link (action `owner-key:replace`), a `rer signin` link, or a
+  sign-in with a key that was itself made with a proof. The old key stops working.
+- **A key made with a fresh proof** counts as one when it is used. Keys made
+  before this rule sign in and do not.
+
+Making or replacing a key writes `owner:key-made` or `owner:key-replaced` to
+`oa_auth_audit` in the same transaction and, where mail works, mails the owner a
+notice. A notice that cannot be sent never undoes the key. Signing out or ending
+sessions does not end the key, because it may be the owner's only way in; the
+page says so, and that a new key ends the old one.
 
 The key never opens a session itself. It mints the one-time grant `rer signin`
-writes and completes it through `/auth/owner-signin`, so the session, its audit
-record (`owner:signin-link`) and its fresh step-up proof are exactly those of a
-`rer signin` link. Only the key's SHA-256 is stored, as a row of
+writes and completes it through `/auth/owner-signin`, so the session and its audit
+record (`owner:signin-link`) are those of a `rer signin` link. Only the key's SHA-256 is stored, as a row of
 `oa_owner_signins` whose id starts with `owner-key:` and whose expiry is ten years
 away: every owner-signin consumer accepts only grants within 15 minutes and hashes
 under its own domain, so a key row is never usable as a link, and no seed needs a
@@ -728,8 +743,12 @@ seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn}
 ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
 id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
 seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
-confirmation page). The seed links its sign-in page to `/auth/owner-key/signin`
-and its settings to `/auth/owner-key`.
+confirmation page). It also passes `freshProof(request)` (its own
+`requireStepUp(request, 'owner-key:replace')` as true or false), `mailedProof`,
+`record` (the audit statement) and `made` (the notice); without `freshProof` a live
+key is never replaced. Its own `/auth/owner-signin` records a fresh proof only when
+`grantProvesOwner(grant.id)`. The seed links its sign-in page to
+`/auth/owner-key/signin` and its settings to `/auth/owner-key`.
 
 ## Local dev identity and the key gate
 

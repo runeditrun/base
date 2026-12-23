@@ -7,6 +7,7 @@ import { fencedCredentials } from './accounts/credentials.mjs';
 import { providerControl } from './accounts/provider-control.mjs';
 import { linkedProviders } from '../dependencies/auth.mjs';
 import { createEmailLinkLifecycle } from './identity/email-link/index.mjs';
+import { ownerKeyNotice } from './identity/email-link/message.mjs';
 import { createNativeAuth } from './accounts/native.mjs';
 import { AuthError, deny } from './errors.mjs';
 import { configure } from './config.mjs';
@@ -93,7 +94,7 @@ export function createOperatorAuth(options) {
         return completed(session, record, record?.returnTo);
       },
     } });
-  const { limit, newToken, sendLink, requireFreshProof } = email;
+  const { limit, newToken, sendLink, notify, requireFreshProof } = email;
   const provesPerson = personProof({ store, sessions, businessOpenProof: options.businessOpenProof });
   const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
@@ -102,6 +103,19 @@ export function createOperatorAuth(options) {
   // The owner key mints the same one-time grant and completes it here in one step.
   const ownerKey = createOwnerKeyHandler({ db, config, clock,
     async owner(request) { const actor = await authenticate(request); return actor?.operator.role === 'owner' && actor.operator.status === 'active' ? actor.operator.id : null; },
+    async freshProof(request) {
+      const actor = await authenticate(request);
+      if (!actor) return false;
+      try { await requireFreshProof(actor); return true; }
+      catch (error) { if (error instanceof AuthError && error.code === 'step_up_required') return false; throw error; }
+    },
+    mailedProof: Boolean(mailSender && config.MAIL_FROM),
+    record: ({ id, action, now }) => store.statement('INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) SELECT ?,operator_id,?,id,? FROM oa_owner_signins WHERE id=?', [crypto.randomUUID(), action, now, id]),
+    async made({ operatorId, id, replaced, at }) {
+      const operator = await store.operator(operatorId);
+      const sent = operator && notify(operator.email, id, ownerKeyNotice(config, { replaced, at }));
+      if (sent && waitUntil) waitUntil(sent); else await sent;
+    },
     async signIn(request, token) {
       const value = await owners.confirmOwnerSignIn(request, { token });
       return new Response(null, { status: 303, headers: { ...securityHeaders(), 'Set-Cookie': value.cookie, Location: value.returnTo } });

@@ -204,8 +204,22 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  const owned = cookie.split(';')[0];
  assert.equal((await h.app.call('/auth/owner-key')).status, 303, 'signed out, the key page sends you to sign in');
  assert.equal((await h.app.call('/auth/owner-key', { method: 'POST', input: {} })).status, 403);
- const made = await h.app.call('/auth/owner-key', { method: 'POST', input: {}, cookie: owned });
+ const makeKey = cookie => h.app.call('/auth/owner-key', { method: 'POST', input: {}, cookie });
+ const enter = async value => (await h.app.call('/auth/owner-key/signin', { method: 'POST', input: { key: value } })).headers.get('set-cookie').split(';')[0];
+ // An open session without a fresh proof makes a first key, once. That key signs in, proves nothing more, and is told to the owner.
+ const pressed = await Promise.all([makeKey(h.ownerCookie), makeKey(h.ownerCookie)]);
+ assert.deepEqual(pressed.map(answer => answer.status).sort(), [201, 403], 'two presses at once make one key');
+ const first = await (await pressed.find(answer => answer.status === 201)).json();
+ const plain = await enter(first.key);
+ assert.deepEqual(await (await makeKey(plain)).json(), { error: 'step_up_required' }, 'a live key is not replaced without a fresh proof');
+ assert.equal((await h.app.call('/auth/email', { method: 'POST', input: { email: 'else@example.com' }, cookie: plain })).status, 403);
+ const notices = async () => (await h.app.mails()).filter(message => /owner key/i.test(message.subject)).map(message => [message.to[0], message.subject]);
+ assert.deepEqual(await notices(), [['owner-real@example.com', 'Owner key made for your workspace']]);
+ const made = await makeKey(owned);
  assert.equal(made.status, 201);
+ assert.equal((await h.app.call('/auth/owner-key/signin', { method: 'POST', input: { key: first.key } })).status, 400, 'a new key ends the old one');
+ assert.deepEqual((await h.db.prepare("SELECT action FROM oa_auth_audit WHERE action LIKE 'owner:key-%' ORDER BY rowid").all()).results.map(row => row.action), ['owner:key-made', 'owner:key-replaced']);
+ assert.equal((await notices()).length, 2);
  const { key } = await made.json();
  assert.match(key, /^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
  const stored = await h.db.prepare('SELECT * FROM oa_owner_signins').all();
@@ -217,8 +231,8 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  assert.equal(keyedSession.operator.email, 'owner-real@example.com');
  assert.equal((await withKey(key)).status, 303, 'the key works again: it is not used up');
  assert.equal((await withKey('0000-0000-0000-0000-0000-0000-0000-0000')).status, 400);
- const remade = await h.app.call('/auth/owner-key', { method: 'POST', input: {}, cookie: owned });
- assert.equal((await withKey(key)).status, 400, 'a new key ends the old one');
+ const remade = await makeKey(keyed.headers.get('set-cookie').split(';')[0]);
+ assert.equal((await withKey(key)).status, 400, 'a key made with a fresh proof is one, and can be replaced after signing in with it');
  assert.equal((await withKey((await remade.json()).key)).status, 303);
 
  // --mail asks the deployed tool itself, at its recorded address and through its own door, for OWNER_EMAIL's sign-in

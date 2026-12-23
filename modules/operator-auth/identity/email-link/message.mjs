@@ -9,6 +9,24 @@ export function linkUrl(origin, token) {
   return url.href;
 }
 
+/** A notice of something that has happened to the reader's own sign-in, in the frame of the link mail. */
+function noticeMessage(config, heading, lines) {
+  const closing = config.branding.wording?.mail;
+  const all = [...lines, ...(closing ? [closing] : [])];
+  return {
+    subject: heading, text: all.join('\n\n'),
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(heading)}</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#fff;color:#172033"><main style="max-width:480px;margin:0 auto;padding:32px 24px"><h1>${escapeHtml(heading)}</h1>${all.map(line => `<p>${escapeHtml(line)}</p>`).join('')}</main></body></html>`,
+  };
+}
+export function ownerKeyNotice(config, { replaced, at }) {
+  const { productName } = config.branding;
+  const when = `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return noticeMessage(config, `${replaced ? 'New owner key' : 'Owner key made'} for ${productName}`, [
+    `${replaced ? 'A new owner key replaced the earlier one' : 'An owner key was made'} on ${when}. It signs in as the owner of ${productName} without email.`,
+    `If this was you, there is nothing to do. If not, sign in, make a new key at ${config.origin}/auth/owner-key, which ends this one, and then end the sessions you do not know.`,
+  ]);
+}
+
 export function linkMessage(config, token, url) {
   const { productName, accentColor } = config.branding;
   // The installation's own closing line (branding.wording.mail), after the link in both parts.

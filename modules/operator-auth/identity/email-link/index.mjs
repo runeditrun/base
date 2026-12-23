@@ -8,7 +8,7 @@ import { isLocalCli } from '../../local-cli.mjs';
 import { linkMessage, linkUrl } from './message.mjs';
 import { completionHook } from '../after-confirm.mjs';
 import { demoEffectsEnabled } from '../../../demo/effects.mjs';
-export const STEP_UP_ACTIONS = Object.freeze(['providers:unlink', 'providers:relink', 'domains:change', 'owner:transfer', 'export', 'delete', 'credentials:mint', 'email:change', 'business:stop']);
+export const STEP_UP_ACTIONS = Object.freeze(['providers:unlink', 'providers:relink', 'domains:change', 'owner:transfer', 'export', 'delete', 'credentials:mint', 'email:change', 'business:stop', 'owner-key:replace']);
 export const STEP_UP_SECONDS = 600;
 
 // Persistence owns the atomic authority check, proof consumption and session
@@ -88,6 +88,17 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     return result.status;
   }
 
+  // Tells a person about a change to their own sign-in. It carries no link that acts, and what it reports has already
+  // happened, so a mail that cannot go is logged and never fails or delays the change.
+  async function notify(email, id, content) {
+    if (!mailSender || !config.MAIL_FROM) return;
+    try {
+      const result = await sendAsked({ deliveryId: id.replace(/[^\w-]/g, '-'), from: config.MAIL_FROM, to: [email], ...content, headers: { 'Auto-Submitted': 'auto-generated' } });
+      if (!['accepted', 'development', 'uncertain'].includes(result?.status)) unsent({ reason: 'not_accepted', notice: true, status: typeof result?.status === 'string' ? result.status : null }, id);
+    } catch (error) { unsent({ reason: 'send_threw', notice: true, error: error instanceof Error ? error.name : typeof error }, id); }
+  }
+
+  /** The one check behind every action that needs a fresh proof of the person: join it here, never beside it. */
   async function requireFreshProof(actor) {
     // Authentication already required the local key gate for this session.
     // Dev confirms actions directly rather than sending an unusable mail link.
@@ -144,7 +155,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (await persist.call(store, { ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
   }
   return {
-    limit, newToken, sendLink, requireFreshProof,
+    limit, newToken, sendLink, notify, requireFreshProof,
     requestMagicLink: (request, input) => issueMagicLink(request, input, false),
     requestOwnerMagicLink: (request, input) => issueMagicLink(request, input, true),
     async previewLink(request, token) {
