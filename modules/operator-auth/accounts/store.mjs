@@ -93,12 +93,12 @@ export class AuthStore {
   }
   invitationStatements({ operatorId, expectedVersion, reinviting = false, email, displayName, role, token, now }, actor, audit) {
     const fence = this.actorFence(actor, now);
-    // Only a witnessed cancellation may reopen an inactive identity. Keep its
-    // durable admission guard until confirmation, including through pruning.
+    // An invitation reopens an inactive identity with the role it names. The new
+    // version ends every earlier session, link and key. A cancellation marker
+    // stays until confirmation, including through pruning.
     const prepare = reinviting
-      ? [`UPDATE oa_operators SET status='invited',display_name=? WHERE id=? AND email=? AND role=? AND status='inactive' AND version=?
-          AND EXISTS(SELECT 1 FROM oa_invitation_cancellations WHERE operator_id=?) AND ${fence.sql}`,
-        [displayName, operatorId, email, role, expectedVersion, operatorId, ...fence.args]]
+      ? [`UPDATE oa_operators SET status='invited',role=?,display_name=? WHERE id=? AND email=? AND status='inactive' AND version=? AND ${fence.sql}`,
+        [role, displayName, operatorId, email, expectedVersion, ...fence.args]]
       : [`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
           SELECT ?,?,?,?,'invited',? WHERE ${fence.sql} ON CONFLICT(email) DO NOTHING`, [operatorId, email, displayName, role, now, ...fence.args]];
     return [
@@ -111,6 +111,9 @@ export class AuthStore {
       // reissue cannot invalidate the winner's link or send another credential.
       [`UPDATE oa_tokens SET revoked_at=? WHERE operator_id=? AND id!=? AND consumed_at IS NULL
         AND EXISTS(SELECT 1 FROM oa_tokens WHERE id=?)`, [now, operatorId, token.id, token.id]],
+      // The invitation goes to the address alone: a provider account linked
+      // before the removal is linked again only by proving that address.
+      ...(reinviting ? [[`DELETE FROM oa_external_identities WHERE operator_id=? AND EXISTS(SELECT 1 FROM oa_tokens WHERE id=?)`, [operatorId, token.id]]] : []),
       // A link minted while using a dev session stays a dev credential.
       ...(actor.kind === 'dev' ? [[`INSERT INTO oa_dev_credentials(credential,id,created_at)
         SELECT 'oa_tokens',id,? FROM oa_tokens WHERE id=?`, [now, token.id]]] : []),
@@ -186,7 +189,8 @@ export class AuthStore {
     [session.id, session.hash, kind, now, session.expiresAt, operatorId, expectedVersion]);
     return this.session(session.hash, now);
   }
-  // The account bound to a provider principal. Bindings are never rebound.
+  // The account bound to a provider principal. Bindings are never rebound; a
+  // new invitation after a removal ends them (invitationStatements).
   async binding(issuer, subject) {
     return this.first(`SELECT o.id, o.email, o.display_name AS displayName, o.role, o.status, o.version, o.created_at AS createdAt
       FROM oa_external_identities e JOIN oa_operators o ON o.id=e.operator_id

@@ -272,10 +272,20 @@ sessions after status/role changes, including after reactivation. Mutation SQL
 rechecks the actor's active session and authority snapshot. Last active owner
 removal/demotion is rejected by SQL triggers, including competing mutations.
 Reactivate never bypasses invitation acceptance. Retrying an invitation with the
-same email/role resends it and revokes older links; an existing active or
-ordinarily inactive operator conflicts. An inactive operator with a durable
-cancellation marker can be reinvited as described below. Unknown addresses never
-become operators through sign-in.
+same email/role resends it and revokes older links. An active operator, or a
+pending invitation for another role, answers 409 `invitation_conflict`. Unknown
+addresses never become operators through sign-in.
+
+Somebody without access, removed or with a cancelled invitation, is brought back
+by inviting the same email. They keep their operator ID and history and get only
+what the new invitation gives: its role and its name. Earlier sessions, links,
+credentials and agent keys stay ended, and earlier provider bindings are deleted,
+so a provider account is bound again only by proving the invited address. Inviting
+them in another role than the one on record also needs what `setRole` needs: the
+`operators:role` policy, and the fresh proof when they were an owner. An agent
+cannot bring back a former owner (403 `delegated_owner_change`). The Business
+still decides about the people on its roster: its next document switches off
+again somebody it has removed.
 
 What an owner took away, only an owner gives back. Each removal, and each
 cancelled invitation, records the operator and the remover's role in
@@ -283,8 +293,8 @@ cancelled invitation, records the operator and the remover's role in
 admin switched off. For a person whom an owner, an owner's scheduled policy or
 the Business removed, an admin's reactivation and new invitation answer 403
 `owner_restores_access`. A removal made before this record existed has none, so
-its reactivation is the owner's too. The Business restores its own members by
-listing them again.
+bringing that person back is the owner's too. The Business restores its own
+members by listing them again.
 
 `cancelInvitation(request, operatorId)` uses the existing `operators:deactivate`
 policy with the pending operator as target. It changes only an `invited` operator
@@ -293,15 +303,15 @@ write fences the actor's session and authority version and the target's status
 and version. Its existing version trigger invalidates every outstanding link;
 GET/HEAD preview and POST confirmation then fail. A durable cancellation ledger
 and SQL trigger reject ordinary activation with `invitation_required`, even after
-credentials are pruned. A cancelled identity can receive a fresh invitation only
-when the requested role matches its recorded role. Reissue changes that same row
-back to `invited`, updates its display name, and leaves its ID and creation/history
-intact. Its status trigger advances the version; the fenced D1 batch inserts a new
-link and revokes older unconsumed links. The cancellation ledger remains present
+credentials are pruned. A cancelled or removed identity can receive a fresh
+invitation. Reissue changes that same row back to `invited`, sets its role and
+display name, and leaves its ID and creation/history intact. Its status trigger
+advances the version; the fenced D1 batch inserts a new link and revokes older
+unconsumed links. The cancellation ledger remains present
 while the replacement is pending. Cancelling that pending invitation again is
 allowed and refreshes the durable marker, so repeated cancel/reissue cycles retain
-the same guard. Existing active and ordinarily deactivated operators still conflict,
-as do role mismatches; a same-role pending invitation can still be resent with
+the same guard. Active operators still conflict, as do pending invitations for
+another role; a same-role pending invitation can still be resent with
 status 202. A completed invitation cannot be cancelled.
 
 The cancellation ledger is removed only inside the successful token-consume batch,
@@ -975,18 +985,15 @@ inactive rows, or apply both schema files to a fresh store. The complete fresh
 schema already includes the ledger. This update adds no schema objects beyond
 that existing cancellation-capable schema.
 
-The updated invite behavior permits same-role reissue of an inactive identity only
-when it carries the durable cancellation marker. Same-role invitations that remain
+An invitation reissues any inactive identity. Same-role invitations that remain
 pending, including expired pending invitations, retain the existing resend path.
-Cancelled reissue preserves the identity row and history, creates a fresh invitation
-link, invalidates older links and retains the marker until a successful confirmation
-creates a session. Repeated cancellation/reissue is supported. Existing active or
-ordinarily inactive identities and role mismatches still conflict; an ordinary
+Reissue preserves the identity row and history, creates a fresh invitation
+link, invalidates older links and retains a cancellation marker until a successful
+confirmation creates a session. Repeated cancellation/reissue is supported. Active
+identities and pending invitations for another role still conflict; an ordinary
 status change cannot accept a pending invitation.
-Pre-ledger cancelled identities have no cancellation record and remain refused
-for reinvitation until the owner deliberately removes the identity and reinvites
-the same email; the current status API cannot distinguish them from ordinary
-inactive identities.
+Pre-ledger cancelled identities have no cancellation record, so they count as
+removed by the owner: an owner invites them again. This update adds no migration.
 
 **Dev sessions.** The fresh schema admits session kind `dev` and includes
 `oa_dev_credentials`. An existing store needs `accounts/schema/dev-sessions.sql` as a

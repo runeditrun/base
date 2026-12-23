@@ -32,7 +32,10 @@ export function delegatedAdministration(context, { personId, auditLabel, agentId
     async invite(input) {
       if (input.role === 'owner') deny('delegated_owner_change', 403);
       const admin = await commands();
-      const plan = await admin.prepareInvitation(request, input, { operator: await store.byEmail(normalizeEmail(input.email)) });
+      const operator = await store.byEmail(normalizeEmail(input.email));
+      // Bringing back a former owner is an owner's own act, as in setRole.
+      if (operator?.status === 'inactive' && operator.role === 'owner') deny('delegated_owner_change', 403);
+      const plan = await admin.prepareInvitation(request, input, { operator });
       if (!await store.invite(plan.mutation, plan.actor, plan)) deny('invitation_conflict', 409);
       await plan.afterCommit();
       return { status: 'accepted' };

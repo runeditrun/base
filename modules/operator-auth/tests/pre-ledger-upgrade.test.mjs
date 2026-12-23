@@ -39,11 +39,17 @@ test('static populated pre-ledger store upgrades without rewriting any old table
     const authBefore = await authoritySnapshot(r);
     await error(await r.call('/auth/bootstrap', post({ token: SETUP, displayName: 'Replacement owner' })), 409, 'already_initialized');
     assert.deepEqual(await authoritySnapshot(r), authBefore);
-    for (const name of ['active', 'inactive', 'cancelled']) {
-      await conflict(r, name);
-      await deniedLink(r, credentials[`${name}Link`]);
-    }
+    await conflict(r, 'active');
+    for (const name of ['active', 'inactive', 'cancelled']) await deniedLink(r, credentials[`${name}Link`]);
     const accepted = [];
+    // Somebody without access is invited again by the owner, whether they were removed or their invitation was cancelled.
+    for (const name of ['inactive', 'cancelled']) {
+      const old = await operator(r, name), returnTo = `/again/${name}`;
+      assert.equal((await invite(r, name, 'member', returnTo)).status, 202);
+      assert.deepEqual(await operator(r, name), { ...old, status: 'invited', display_name: `Reissued ${name}`, version: old.version + 1 });
+      await deniedLink(r, credentials[`${name}Link`]);
+      accepted.push([name, await accept(r, await r.latestLink(), name, old.version + 2, returnTo), old.version + 2]);
+    }
     for (const name of ['pending', 'expired']) {
       const old = await operator(r, name);
       const returnTo = before.oa_tokens.find(row => row.operator_id === name).return_to;
@@ -55,11 +61,11 @@ test('static populated pre-ledger store upgrades without rewriting any old table
       assert.deepEqual(reissued, old, 'Pending resend retains the complete identity including id and created_at');
       await deniedLink(r, credentials[`${name}Link`]);
       const token = await r.latestLink();
-      accepted.push([name, await accept(r, token, name, 2, returnTo)]);
+      accepted.push([name, await accept(r, token, name, 2, returnTo), 2]);
     }
     await r.restart();
-    for (const [name, cookie] of accepted) {
-      await session(r, cookie, name, 2);
+    for (const [name, cookie, version] of accepted) {
+      await session(r, cookie, name, version);
       await deniedLink(r, credentials[`${name}Link`]);
     }
     await session(r, owner, 'owner', 1);

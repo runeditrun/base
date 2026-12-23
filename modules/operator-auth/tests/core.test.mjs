@@ -167,7 +167,18 @@ test('invitation acceptance, default role policy, deactivate/reactivate, session
     assert.equal((await r.call('/auth/session', { cookie: memberCookie })).status, 401);
     assert.equal((await r.call('/auth/confirm', post({ token: outstanding }))).status, 400);
     const fresh = await issue(r, 'member@example.com');
-    assert.equal((await r.call('/auth/confirm', post({ token: fresh }))).status, 303);
+    const returned = await r.call('/auth/confirm', post({ token: fresh }));
+    assert.equal(returned.status, 303);
+    // Whom the owner removed, the owner invites again: the same person, with the role of the new invitation and nothing from before.
+    const unused = await issue(r, 'member@example.com');
+    assert.equal(await status('inactive', ownerCookie), 200);
+    const byAdmin = await r.call('/auth/invite', post({ email: 'member@example.com', displayName: 'Member' }, adminCookie));
+    assert.deepEqual([byAdmin.status, (await byAdmin.json()).error], [403, 'owner_restores_access']);
+    const back = await invite(r, ownerCookie, 'member@example.com', 'admin'), { operator } = await session(r, back);
+    assert.deepEqual([operator.id, operator.role, operator.status], [member.operator.id, 'admin', 'active']);
+    for (const old of [memberCookie, cookie(returned)]) assert.equal((await r.call('/auth/session', { cookie: old })).status, 401);
+    for (const token of [outstanding, unused]) assert.equal((await r.call('/auth/confirm', post({ token }))).status, 400);
+    assert.equal((await r.call('/auth/invite', post({ email: 'member@example.com', displayName: 'Member' }, ownerCookie))).status, 409, 'an active person is not invited');
     const lastOwner = await r.call('/auth/operator/status', post({ operatorId: owner.operator.id, status: 'inactive' }, ownerCookie));
     assert.equal(lastOwner.status, 403); assert.equal((await lastOwner.json()).error, 'step_up_required');
     assert.equal((await r.call('/auth/operator/role', post({ operatorId: owner.operator.id, role: 'member' }, ownerCookie))).status, 403, 'unmaking an owner needs a fresh step-up proof');
@@ -263,6 +274,13 @@ test('trusted external and password seams share native policy and subject bindin
     await r.call('/auth/operator/status', post({ operatorId: member.operator.id, status: 'inactive' }, ownerCookie));
     assert.equal((await r.call('/test/password', post({ operatorId: member.operator.id }))).status, 403);
     assert.equal((await r.call('/test/external', post({ identity }))).status, 403);
+    assert.equal((await r.call('/auth/session', { cookie: cookie(external) })).status, 401);
+    // Invited again, the person signs in with the provider account that proves the invited address. The link from before is gone.
+    assert.equal((await r.call('/auth/invite', post({ email: 'member@example.com', displayName: 'Member' }, ownerCookie))).status, 202);
+    assert.equal((await r.call('/test/external', post({ identity: { ...identity, email: 'moved@example.com' } }))).status, 403);
+    const anew = await r.call('/test/external', post({ identity: { ...identity, subject: 'subject-two' } }));
+    assert.equal(anew.status, 200);
+    assert.equal((await session(r, cookie(anew))).operator.id, member.operator.id);
     assert.equal((await r.call('/auth/session', { cookie: cookie(external) })).status, 401);
   } finally { await r.close(); }
   const variation = await runtime({}, { denyInvites: true });

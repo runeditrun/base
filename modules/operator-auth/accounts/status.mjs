@@ -7,10 +7,16 @@ export const auditInsert = (audit, now) => [`INSERT INTO oa_auth_audit(id,actor_
       SELECT ?,?,?,?,? WHERE changes()>0`, [crypto.randomUUID(), audit.actor, audit.action, JSON.stringify(audit.value), now]];
 /** The role that last took this person's access away. The Business and an owner's scheduled policy act with the
  * owner's authority. Undefined when nothing was recorded, as for people removed before removals were. */
-export async function removedBy(store, operatorId) {
+async function removedBy(store, operatorId) {
   return (await store.first(`SELECT COALESCE(json_extract(value,'$.by'),'owner') AS role FROM oa_auth_audit
     WHERE action='operators:deactivate' AND CASE WHEN json_valid(value) THEN json_extract(value,'$.operatorId') END=?
     ORDER BY created_at DESC,rowid DESC LIMIT 1`, [operatorId]))?.role;
+}
+/** Whether only an owner or the Business may switch this inactive person on or invite them again. A removal without a
+ * record counts as the owner's, except for an account that waits for its invitation. */
+export async function ownerRestores(store, operatorId) {
+  const by = await removedBy(store, operatorId);
+  return by === 'owner' || by === undefined && !await store.cancellation(operatorId);
 }
 // One persistence door for session and policy actors. The caller authorizes the
 // action; the actor fence repeats live authority in this atomic write/audit.

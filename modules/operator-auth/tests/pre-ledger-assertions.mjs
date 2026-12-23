@@ -66,7 +66,8 @@ export async function accept(r, token, id, version, returnTo) {
   await session(r, cookie, id, version);
   assert.equal(await marker(r, id), null);
   const db = await r.db;
-  const sessions = (await db.prepare('SELECT * FROM oa_sessions WHERE operator_id=?').bind(id).all()).results;
+  const earlier = new Set(before.oa_sessions.map(row => row.id));
+  const sessions = (await db.prepare('SELECT * FROM oa_sessions WHERE operator_id=?').bind(id).all()).results.filter(row => !earlier.has(row.id));
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].operator_version, version);
   const consumed = await db.prepare('SELECT * FROM oa_tokens WHERE id=?').bind(sessions[0].source_token_id).first();
