@@ -30,7 +30,7 @@ export async function waitingLimit(rt: Store, principal: { agent: { id: string }
     ...(waits ? { ends_first: waits.approval } : {}), ...(waits?.business_request ? { business_request: waits.business_request } : {}) } }
 }
 
-const EMAIL =/[^\s@<>"']+@[^\s@<>"']+/, PHONE = /\d(?:[\s().-]*\d){8,}/
+const EMAIL = /[^\s@<>"']+@[^\s@<>"']+/, PHONE = /\d(?:[\s().-]*\d){8,}/
 // Dates, UUIDs and hashes hold long runs of digits too.
 const NUMBERED = /\d{4}-\d{2}-\d{2}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{32,}\b/gi
 // Long text is content, not a label.

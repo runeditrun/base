@@ -87,7 +87,9 @@ export async function proveHeldPayload() {
     assert.match(lapsed.message, /lapsed.*Nothing ran/)
     assert.ok(lapsed.url.endsWith(link) && lapsed.next.includes('new idempotency_key'))
     await closed(late, 'pending')
-    assert.equal((await row(await hold('late-again'))).state, 'pending', 'a new key asks anew')
+    const anew = await hold('late-again')
+    assert.equal((await row(anew)).state, 'pending', 'a new key asks anew')
+    await decide(anew, 'reject')
 
     // An agent that fills its owner's queue is refused before it asks. What waits stays, is found again and makes room once it is answered.
     const mine = await hold('mine'), waits = () => r.db.prepare("SELECT count(*) n FROM agent_door_approvals WHERE state='pending'").first('n'), old = await waits()

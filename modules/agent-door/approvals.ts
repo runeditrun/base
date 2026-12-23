@@ -85,7 +85,7 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
     ...(saved.declined?.reason ? { fields: { reason: saved.declined.reason } } : {}) }
   if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
     await dropFinishedPayloads(rt)
-    return { ...result, outcome: 'refused', code: 'approval_expired', ...lapsed(rt, saved, result.approval.url) }
+    return { ...result, outcome: 'refused', code: 'approval_expired', ...outOfTime(rt, saved, result.approval.url) }
   }
   const lapsed = await closeLapsed(rt, row)
   if (lapsed) return lapsed
@@ -95,7 +95,7 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
 }
 /** Why a request that ran out of time did nothing, where a person can see it and how to ask anew. A request closed
  * before its deadline ended for another reason, and a seed's own words for the code stand. */
-function lapsed(rt: Runtime, saved: SavedApproval, url: string): Pick<CallResult, 'message' | 'fields'> {
+function outOfTime(rt: Runtime, saved: SavedApproval, url: string): Pick<CallResult, 'message' | 'fields'> {
   if (rt.now() < Date.parse(saved.expires_at)) return {}
   const fields = { url, expires_at: saved.expires_at }
   if (rt.options.answers && Object.hasOwn(rt.options.answers, 'approval_expired')) return { fields }
