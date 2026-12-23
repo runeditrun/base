@@ -552,7 +552,9 @@ tool: a tool adds no code. The owner still answers and takes back here.
    was measured, and while it waits `ask`: `title`, `subject`, `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
    `summary` and `standing.words`. Put what goes out in the summary's `text`, and
    whom it goes to in `recipients`: this is what the owner reads. Long words are
-   cut and marked `more`. Name each kind `<seed>.<name>` with letters, digits,
+   cut and marked `more`. As on the approval page, a character that shows nothing
+   or changes the reading direction is written out where it stands, such as
+   `⟨U+202E⟩`; Arabic, Hebrew and other scripts stay as written. Name each kind `<seed>.<name>` with letters, digits,
    `-`, `_` and dots only, or the Business cannot list this copy's lasting yeses.
 3. `state` is `pending` until it is decided, then how it ended. `standing` says
    whether a lasting yes is on offer under the policy in force. `ended` means a yes

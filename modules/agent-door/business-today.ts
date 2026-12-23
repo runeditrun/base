@@ -5,6 +5,7 @@ import { matchesRef } from './people.ts'
 import { document_sha256 } from './policy/document.ts'
 import { CATALOGUE } from './policy/catalogue.ts'
 import { kindWords, ownerId } from './standing.ts'
+import { visible } from './visible-text.ts'
 
 /** What the owner's Business needs to put a waiting request on their Today. It tells whom the request belongs to and what it was
  * opened under, and holds no words of the request. CONTRACT: ADOPTING.md, "Show waiting requests in the Business". */
@@ -49,7 +50,8 @@ export const kindLine = (words: string) => {
   return kept === words ? words : kept + '…'
 }
 
-/** The request in the tool's own words, as its approval page shows it: the act, whom it is for and exactly what goes out. */
+/** The request in the tool's own words, as its approval page shows it: the act, whom it is for and exactly what goes out. Characters
+ * that show nothing or change the reading direction are written out here too (visible-text.ts): the owner may say yes to these words. */
 export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const { summary } = saved, shown = 'arguments' in summary || 'uri' in summary ? {} : summary
   const { texts, labels } = wordsAndLabels(shown), { target, amount, payee, role } = shown
@@ -59,7 +61,7 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
   let more = false
   const fit = (list: string[], chars: number, room: number) => {
     const kept: string[] = []
-    for (const item of list.filter(item => item.trim())) {
+    for (const item of list.filter(item => item.trim()).map(visible)) {
       const line = cut(item, chars, room)
       if (line !== item) more = true
       if (kept.length === 50 || !line.trim()) { more = true; break }

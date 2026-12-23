@@ -12,9 +12,9 @@ export async function checkBusinessToday() {
  try {
   const allow = autonomousPolicy(), external = (rule: object) => ({ ...allow, rules: [...allow.rules, { id: 'letters', class: 'external', ...rule }] })
   assert.equal((await r.adopt(allow, { seq: 0 })).status, 200)
-  const letter = async (id: string, options = {}) => (await r.tool('letters.send', { id, to: 'Ada Example', body: 'Hello from us.\n\nSecond paragraph.', idempotency_key: id }, options)).result
-  const held = async (id: string) => {
-   const request = (await letter(id))._meta['com.runeditrun/business-request']
+  const letter = async (id: string, options = {}, says = {}) => (await r.tool('letters.send', { id, to: 'Ada Example', body: 'Hello from us.\n\nSecond paragraph.', ...says, idempotency_key: id }, options)).result
+  const held = async (id: string, says = {}) => {
+   const request = (await letter(id, {}, says))._meta['com.runeditrun/business-request']
    assert.equal(request?.tool, 'native_approval.reference')
    return request.arguments
   }
@@ -45,6 +45,9 @@ export async function checkBusinessToday() {
   const open = await read(asked)
   assert.deepEqual([open.status, open.body.state, open.body.standing, open.body.classes, open.body.act_by <= open.body.lease_expires_at], [200, 'pending', true, [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }], true])
   assert.deepEqual(open.body.ask, { title: open.body.ask.title, subject: 'Ada Example', text: 'Hello from us.\n\nSecond paragraph.', allows: 'Agents may send a first letter to somebody who never wrote to us.' })
+  // A character that changes the reading direction is written out where it stands, as on the approval page. Arabic, Hebrew and Persian stay as written.
+  const turned = await held('turned', { to: 'Ada \u202Egnp.exe', body: 'Pay \u2066100\u2069 to Bo.\n\nمرحبا بك، שלום עולם، می\u200Cخواهم' }), { ask } = (await read(turned)).body
+  assert.deepEqual([ask.subject, ask.text], ['Ada ⟨U+202E⟩gnp.exe', 'Pay ⟨U+2066⟩100⟨U+2069⟩ to Bo.\n\nمرحبا بك، שלום עולם، می\u200Cخواهم'])
   for (const key of ['business', 'installation', 'owner', 'native_owner', 'actor', 'tool', 'rule', 'decision', 'summary_sha256', 'effect']) assert.equal(open.body[key], asked[key], key)
   const plain = (await read(asked, {})).body
   assert.ok(plain.state === 'pending' && !('ask' in plain) && !('classes' in plain) && !('owner_authority' in plain) && !('decided_under' in plain))
