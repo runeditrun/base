@@ -103,6 +103,10 @@ export interface ToolDefinition {
   widens?: false; narrowing?: { effect: 'revoke' | 'narrow'; target: string | string[] }
   /** Its answers, refusals included, can hold words from outside the company: a customer's note, a sender's name, a file. */
   untrusted?: boolean
+  /** This call brings in records from files or another service. In a paired app it is refused while the owner has imports
+   * off, agents are paused or the Business link ended. A function answers for a call that only sometimes does. Leave it off
+   * a call that undoes an import or reads its progress. */
+  imports?: true | ((args: Record<string, unknown>) => boolean)
   /** The new ways this tool writes to a company's customers. Without it the tool behaves as it always did. */
   standing?: StandingKinds
 }
@@ -154,6 +158,8 @@ export interface AgentDoorOptions {
   notTools?: Array<{ clauses: string[]; reason: 'device' | 'screen' | 'connector' | 'import-door' | 'installation' }>
   people: PeopleAdapter
   installer?: InstallerGrantOptions
+  /** `setting` is RER_IMPORT_DOOR as deployed: `off` closes imports whatever the owner chose. */
+  imports?: { setting?: string }
   localCredentials?(request: Request): Promise<{ sponsor: { id: string }; agent: Agent; scopes: string[]; clientId?: string } | null>
   nativeProof?: {
     handoff(input: { kind: string; tool: string; principal: Principal }): string | Promise<string>

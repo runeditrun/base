@@ -125,11 +125,18 @@ namespace while it reads; a retry then erases it too.
 Later imports start a new namespace, or a new baseline after `undo`.
 Enablement, key revocations and grant replay protection survive.
 
-The grant door returns 404 until the installation enables it. A seed may pass
-a server-owned SQL predicate as `defaultEnabledWhen`. Base checks its designated
-owner and completed first run in the installation database at admission and at
-each write. Signed grants still bind the issuer, installation, mailbox and
-action. Set `RER_IMPORT_DOOR=off` to close the reference grant mount.
+With a signed Business link in force the grant door is open until the owner turns
+imports off, agents are paused or the link ends. A valid grant then answers 403
+`imports_closed`, with `message` and `next` in `details`; any other request
+answers 404. `status`, `reconcile`, `undo` and `cancel` stay open after the owner's
+“off” and in a pause. See “Imports in an app linked to a Business” in
+`modules/agent-door/ADOPTING.md`.
+
+Without a link the grant door returns 404 until the installation enables it. A
+seed may pass a server-owned SQL predicate as `defaultEnabledWhen`. Base checks
+its designated owner and completed first run in the installation database at
+admission and at each write. Signed grants still bind the issuer, installation,
+mailbox and action. Pass `RER_IMPORT_DOOR` as `setting`: `off` closes the mount.
 
 An owner session or an authorized provisioning path can save a company choice
 with `writeImportDoorSettings(database, installationId, settings, ownerPredicate)`.

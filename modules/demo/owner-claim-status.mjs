@@ -2,6 +2,7 @@
 // door the moment it takes Base, with no seed code. It is the optional stronger binding of one installation to one
 // Business: it answers only Run Edit Run's signed grant, writes nothing, and is open only when the deploy set
 // RER_OWNER_CLAIM_*.
+import { importSwitch } from '../owner-claim/import-switch.mjs';
 import { OwnerClaimError, verifyRerGrant } from '../owner-claim/verify.mjs';
 
 /** The one path Run Edit Run's signed owner-claim-status grant is answered on. */
@@ -40,9 +41,13 @@ async function importDoorTables(db) {
  * Refusals carry `{error}` only: 405 not POST, 404 unpaired, 401 unsigned, 403 any other grant or a key the owner
  * revoked, 400 a body other than `{}`, 409 no native owner yet, 503 a malformed trust or an unavailable store.
  *
+ * `importDoor.enabled` is the shared import switch (../owner-claim/import-switch.mjs): open while the signed Business
+ * link is in force, until the owner turns imports off, agents are paused or RER_IMPORT_DOOR is `off`.
+ *
  * `importDoor(env)` names the seed's Business import door: `key`, its import-kit installation key, and `enabled`, the
- * SQL for its switch. Without it every revoked key counts, and the switch reads open only where a door row is enabled
- * and RER_IMPORT_DOOR is not `off`. A database with no import-kit tables has nothing revoked and the door closed.
+ * SQL for its switch while no Business link is in place. Without it every revoked key counts, and an app without a link
+ * reads open only where a door row is enabled and RER_IMPORT_DOOR is not `off`. A database with no import-kit tables has
+ * nothing revoked, and without a link its door is closed.
  */
 export async function ownerClaimStatusResponse(request, env, { binding = 'DB', importDoor } = {}) {
   if (request.method !== 'POST') return answer({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
@@ -60,9 +65,10 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
     const revoked = !tables.has('ik_door_revoked_keys') ? { sql: '0' } : door.key === undefined
       ? { sql: 'EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE kid=?)', params: [kid] }
       : { sql: 'EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)', params: [door.key, kid] };
-    const enabled = door.enabled ?? (env.RER_IMPORT_DOOR === 'off' || !tables.has('ik_door_settings') ? { sql: '0' }
+    const unpaired = door.enabled ?? (!tables.has('ik_door_settings') ? { sql: '0' }
       : door.key === undefined ? { sql: 'EXISTS(SELECT 1 FROM ik_door_settings WHERE enabled=1)' }
         : { sql: 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0)', params: [door.key] });
+    const { open: enabled } = await importSwitch(db, { key: door.key, setting: env.RER_IMPORT_DOOR, unpaired });
     // One snapshot: an active owner operator with the configured mailbox, on an installation whose owner is admitted.
     const state = await db.prepare(`SELECT (${revoked.sql}) AS revoked,
       (SELECT o.id FROM oa_operators o WHERE o.role='owner' AND o.status='active' AND o.email=? COLLATE NOCASE

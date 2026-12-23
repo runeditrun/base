@@ -3,23 +3,35 @@ import { runtimeOptions } from './handler.ts';
 import { DoorError, verifyImportGrant, type DoorAction } from './grants.ts';
 import { doorFence, erasures, sql, transact } from './store.ts';
 import { importDoorSchemaCheck } from './schema.ts';
+import { importsClosed, importSwitch } from '../../../owner-claim/import-switch.mjs';
 
 /** The storage key; grants are still verified against `claim.installationId`. */
 export const doorKey = (options: ImportDoorOptions): string => options.installationId ?? options.claim.installationId;
-/** Opt-in and schema state in one read. A door whose seed has not applied the
- * door migrations must refuse loudly rather than misbehave. */
-function enabledSetting(options: ImportDoorOptions) {
+/** What reads, ends or takes back an import already made. The owner's "off" and a pause leave these open. */
+const AFTER_IMPORT: readonly DoorAction[] = ['status', 'reconcile', 'undo', 'cancel'];
+/** The switch, for this action. With a signed Business link the shared rule answers
+ * (owner-claim/import-switch.mjs). Without one the door is opt-in, as before. */
+async function enabledSetting(options: ImportDoorOptions, action: DoorAction) {
   const initial = options.defaultEnabledWhen ?? sql('0');
   const allowed = options.grantAllowedWhen ?? sql('1');
-  return sql(`CASE WHEN (${allowed.sql}) THEN
-    COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) ELSE 0 END`,
-    ...allowed.params ?? [], doorKey(options), ...initial.params ?? []);
+  const unpaired = sql(`COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql}))`, doorKey(options), ...initial.params ?? []);
+  const rule = await importSwitch(options.database, {key: doorKey(options), setting: options.setting, unpaired});
+  const now = AFTER_IMPORT.includes(action) ? rule.undo : rule.open;
+  return sql(`CASE WHEN (${allowed.sql}) THEN (${now.sql}) ELSE 0 END`, ...allowed.params ?? [], ...now.params ?? []);
 }
-export async function enabled(options: ImportDoorOptions): Promise<boolean> {
-  const setting = enabledSetting(options);
+/** The switch and the schema state in one read. A door whose seed has not applied the
+ * door migrations must refuse loudly rather than misbehave. A closed door is not found,
+ * except to a valid grant of the linked Business: it learns who can open the door and where. */
+export async function enabled(options: ImportDoorOptions, request: Request, action: DoorAction): Promise<boolean> {
+  const setting = await enabledSetting(options, action);
   const row = await options.database.prepare(`SELECT ${setting.sql} AS enabled,(${importDoorSchemaCheck}) AS current`)
     .bind(...setting.params ?? []).first();
-  if (row?.enabled !== 1) return false;
+  if (row?.enabled !== 1) {
+    const closed = await importsClosed(options.database, {key: doorKey(options), setting: options.setting, origin: options.claim.appOrigin});
+    const grant = closed && await verifyImportGrant(request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '', options.claim).catch(() => null);
+    if (closed && grant) throw new DoorError(closed.code, 403, {message: closed.message, next: closed.next});
+    return false;
+  }
   if (row.current !== 1) throw new DoorError('import_door_schema_outdated', 503);
   return true;
 }
@@ -41,7 +53,7 @@ export async function admit(options: ImportDoorOptions, request: Request, action
   const runtime = await source(options, grant.namespace);
   const key = doorKey(options), epoch = await erasures(options.database, options.destination);
   const fence = doorFence(key, grant.namespace, options.destination, epoch);
-  const setting = enabledSetting(options);
+  const setting = await enabledSetting(options, action);
   const basic = sql(`(${fence.sql}) AND ${setting.sql}=1
     AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)
     AND unixepoch() < ?`, ...fence.params ?? [], ...setting.params ?? [], key, kid, grant.exp);

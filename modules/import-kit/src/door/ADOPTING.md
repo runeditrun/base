@@ -163,9 +163,11 @@ Owner history and undo must include jobs from either authority.
      return createImportOperatorHandler({...runtime(env), ...source, namespace: name})(request);
    }
    ```
-4. **Settings and grants.** A seed with a trusted Business claim can use
-   `defaultEnabledWhen` to admit signed grants after the designated owner
-   completes setup. Base checks this server-owned SQL predicate in each
+4. **Settings and grants.** A signed Business link opens the grant mount by
+   itself; pass `setting: env.RER_IMPORT_DOOR`, and see “Imports in an app linked
+   to a Business” in `modules/agent-door/ADOPTING.md`. For an app without that
+   link, a seed with a trusted Business claim can use `defaultEnabledWhen` to
+   admit signed grants after the designated owner completes setup. Base checks this server-owned SQL predicate in each
    transaction. A stored owner choice takes precedence. A seed can instead
    persist its initial choice with `enableDoorAtFirstClaim` or require explicit
    opt-in. The owner's settings action uses `writeImportDoorSettings`.

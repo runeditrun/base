@@ -4,6 +4,7 @@ import { explain } from './explain.ts'
 import { capabilitySet, offers } from './capabilities.mjs'
 import { registry } from './registry.ts'
 import { eventsTool, appendEvents } from './events.ts'
+import { guardImports } from './import-switch.ts'
 import { personDoor } from './person-doors.ts'
 import { agentPage } from './pages.ts'
 import { agentDecision } from './wire.ts'
@@ -66,7 +67,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
   const limits = { requestsPerMinute: 600, maxBodyBytes: 8 * 1048576, ...options.limits }
   if (Object.values(limits).some(value => !Number.isSafeInteger(value) || value < 1)) throw new TypeError('Invalid capacity limits')
   const rt: Runtime = { options: withOwnKeys({ ...options, limits }), tools: registry(options), now: options.now ?? Date.now }
-  rt.tools = [...rt.tools, ...(offers(options.capabilities, 'events') ? [eventsTool(rt)] : [])].sort((a, b) => a.name.localeCompare(b.name))
+  rt.tools = [...rt.tools.map(tool => guardImports(rt, tool)), ...(offers(options.capabilities, 'events') ? [eventsTool(rt)] : [])].sort((a, b) => a.name.localeCompare(b.name))
   validateOwnKeys(rt)
   return {
     async handle(request) {

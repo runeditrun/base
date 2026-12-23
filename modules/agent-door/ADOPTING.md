@@ -369,6 +369,68 @@ answers `approval_evidence_changed`; new sends run as policy says, with no first
 ask; lasting yes rows stay, unseen, and count again after the next update; and
 the audit counts the calls that were held as differing from policy.
 
+## Imports in an app linked to a Business
+
+The signed Business link opens imports. The owner does nothing more, and nobody
+sets a variable or deploys again. The owner can turn imports off, and on again,
+under “Records coming in” on Agents. `modules/owner-claim/import-switch.mjs`
+holds the one rule. The status answer, the signed import door and the agent door
+all read it. An app without a link keeps what it does today.
+
+| While | Import work | Undo of an import |
+| --- | --- | --- |
+| The link is in force | Open | Open |
+| The owner turned imports off | Refused | Open |
+| Agents are paused, here or by the Business | Refused | Open to the signed import door and the owner |
+| The link ended | Refused. The owner can turn it on for the app's own agents. | The owner only |
+| `RER_IMPORT_DOOR=off` | Refused, whatever the owner chose | The owner only |
+
+A refusal is `imports_closed`, with `message` and `next` saying who can open
+imports and where. Company policy still decides each import that is let in.
+
+An app without import-kit, where records come in through ordinary calls, passes
+the setting and marks each call that brings records in:
+
+```ts
+createAgentDoor({ /* … */ imports: { setting: env.RER_IMPORT_DOOR } })
+
+defineTool({ name: 'shop.orders.import', imports: true, /* … */ })
+// A call that only sometimes imports answers for its own arguments:
+defineTool({ name: 'shop.orders.create', imports: args => args.source !== undefined, /* … */ })
+```
+
+The door refuses a marked call before anybody is asked and again when an approved
+one is about to run. A finished call still answers its retry. Mark every step
+that brings records in. Do not mark a call that undoes an import or reads its
+progress. An app's own import route asks the same rule:
+
+```ts
+const closed = await importsClosed(env.DB, { setting: env.RER_IMPORT_DOOR, app: 'Shop', origin: env.AUTH_ORIGIN })
+if (closed) return Response.json(closed, { status: 403 })
+```
+
+An app with import-kit passes the same `imports` option, and the setting to its
+grant mount. A mount that answered 404 for `RER_IMPORT_DOOR=off` itself drops
+that check. An unlinked app still answers 404 there:
+
+```ts
+createImportDoorHandler({ /* … */ setting: env.RER_IMPORT_DOOR })
+```
+
+`withDemo` needs no change. An `importDoor.enabled` it is given now answers only
+while there is no link. An app with its own status door
+(`foundation/runtime/owner-claim-status.ts`) passes
+`importDoor: (await importSwitch(env.DB, { key: DOOR_KEY, setting: env.RER_IMPORT_DOOR, unpaired })).open`,
+where `unpaired` is the SQL it passed before.
+
+The owner's “off” is an active row of `agent_door_standing_approvals`, so apply
+migration `0053` first. A saved `enabled=0` in `ik_door_settings` counts as well:
+only the owner's settings action writes a 0. A saved 1 can be a default and is
+not read as a choice. A later link, a new policy or an update changes neither.
+
+To undo, restore the earlier files. The rows stay without effect, except that an
+“on” saved on Agents has set `ik_door_settings` to 1.
+
 ## Show waiting requests in the Business
 
 A copy paired with a Business can put a request that waits for the owner on

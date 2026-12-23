@@ -32,6 +32,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
     if (tool.authority === 'none' && !recordOnlyAuthority(tool)) throw new TypeError(`Invalid no-subject authority: ${tool.name}`)
     if (tool.classes.some(cls => cls === 'access' || cls === 'security') && tool.authority !== 'none' && typeof tool.authority !== 'function') throw new TypeError(`Missing authority: ${tool.name}`)
     if ((tool.widens !== undefined || tool.narrowing !== undefined) && (!tool.classes.some(cls => cls === 'access' || cls === 'security') || tool.readOnly || !narrowingContract(tool))) throw new TypeError(`Invalid narrowing-only contract: ${tool.name}`)
+    if (tool.imports !== undefined && (tool.readOnly || tool.imports !== true && typeof tool.imports !== 'function')) throw new TypeError(`Invalid imports mark: ${tool.name}`)
     if (tool.standing !== undefined) {
       const kinds = Object.entries(tool.standing?.words ?? {})
       if (tool.readOnly || typeof tool.standing?.kind !== 'function' || !kinds.length || kinds.some(([kind, words]) =>
