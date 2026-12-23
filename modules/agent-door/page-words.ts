@@ -214,7 +214,7 @@ export function activityOutcome(decision: string, outcome: string, code: string 
 export const approvalScope = {
   before: 'Approve covers only this request. The agent gets no lasting permission: the policy decides every later request again.',
   beforeTicked: 'Approve covers this request and any you tick below. The agent gets no lasting permission: the policy decides every later request again.',
-  after: 'No lasting permission. This approval covered one request and is used up. The policy decides every later request again.',
+  after: 'This approval is saved. It covered this one request and lets nothing else run, so there is nothing to take back. The policy decides every later request again.',
 }
 /** The two answers to a first send, what each covers and how it ends. */
 export const standingScope = {
@@ -223,9 +223,9 @@ export const standingScope = {
   ticked: 'A yes to one you tick below covers only that one.',
   policy: 'Company policy decides each later one, so a yes here covers only this one.',
   each: 'Every one of this kind asks you, so a yes covers only this one.',
-  afterOnce: 'No lasting permission. Your yes covered this one only and is used up. The next one of this kind asks again.',
+  afterOnce: 'Your yes covered this one only, and it is saved. It lets no later one of this kind run.',
   afterStanding: 'Later ones of this kind go out without asking.',
-  afterTakenBack: 'No lasting permission. The lasting yes was taken back. The next one of this kind asks again.',
+  afterTakenBack: 'Your yes covered this one. The lasting yes given with it was taken back, so it lets no later one of this kind run.',
 }
 export const standingOver: Record<string, string> = {
   policy_blocked: 'Company policy now blocks this action, so it cannot be approved. You can decline it.',
