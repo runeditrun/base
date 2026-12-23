@@ -431,7 +431,9 @@ To take this into an existing copy, refresh the whole `agent-door` module and
 apply [`schema/standing-approvals.sql`](schema/standing-approvals.sql) (reference
 migration `0053_agent_standing_approvals.sql`) in a new numbered migration
 **before** the new files run. It only adds one table, one index and one trigger,
-and can run again. A copy that already has this table keeps its rows. Add
+and can run again. A copy that already has this table keeps its rows. If your own
+backup pages every table by `rowid`, end the `CREATE TABLE` in that new migration
+with `);` instead of `) WITHOUT ROWID;`: the door works the same with either. Add
 `agent_door_standing_approvals` to the erasure map as in
 `default-seed/src/agent-door/erasure.ts`. Where the map retires operator
 references, erasing the owner deletes the rows they gave.
