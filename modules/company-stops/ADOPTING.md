@@ -1,0 +1,58 @@
+# Adopt company stops in a tool
+
+Only a tool that writes letters to people needs this. A tool that sends none takes
+nothing and loses nothing.
+
+## 1. Copy the module and add the migration
+
+Copy `modules/company-stops/` beside the tool's `modules/agent-door/` and record it
+in `base-copies.json` like the other Base copies. Add the body of
+`schema/0001_company_stops.sql` under the tool's next unused migration number. It
+adds one table and one index, reads and changes no existing row, and can run again
+(reference: `default-seed/migrations/core/0054_company_stops.sql`).
+
+A tool that already keeps stops in a table of its own copies them once, in a later
+data migration or the first schedule, by giving its rows to `take`: `email`, the
+time they said it, and where. `take` again changes nothing, so a copy that broke off
+is simply repeated. A row that holds only the tool's own digest of an address cannot
+be copied that way: keep the old table and the tool's old check beside `check` for
+those rows. The marks agents hold from the old table start over once; nothing is
+lost or counted twice.
+
+## 2. Say what is the tool's own
+
+```ts
+import { createCompanyStops } from '../modules/company-stops/index.ts'
+
+export const companyStops = (env: Env) => createCompanyStops<Mail>({
+  db: env.DB, tool: 'desk', name: 'Desk',
+  // Who gets a letter with this mail. Nobody for a bill, receipt, code, order, appointment or team mail.
+  letter: mail => mail.kind === 'transactional' ? [] : mail.to,
+  // The latest yes this tool has on record for each address it is asked about.
+  yes: emails => latestYes(env.DB, emails),
+  // Leave this out where mail is not really sent (demo, local copy).
+  relay: env,
+})
+```
+
+`yes` returns a time with its zone for each address that has one. `known`, optional,
+lists every address the tool has: a stop kept as a one-way mark is then named again
+once that person is back.
+
+## 3. Wire it
+
+| Where | Line |
+| --- | --- |
+| Agent door | `tools: [...own, ...stops.tools({ clauses, allow: ctx => requireStaff(ctx.person) })]`, `instructions: stops.round`, and the two tools with a journey step each in `agent-surface.json` |
+| Every place a mail leaves | `const held = await companyStops(env).check(mail)`; send only when it is empty, otherwise show `held[0].message`. Check again right before a queued or approved mail leaves. |
+| Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])` |
+| Schedule | `await companyStops(env).tell()` |
+| Erasure, before anything is recorded | `const wait = await companyStops(env).toldBeforeErasure([email])`; when it is a sentence, answer 409 with it |
+| Erasure declaration | `retain: [{ table: 'rer_stops', reason }]`, and in `statements`: `...await eraseStops(db, [email])` |
+
+A tool whose own mail transport shows the relay's answer finds the codes in
+`RELAY_STOPS`: after one of them, call `check(mail)` again and it says who and when.
+
+`<tool>.stops.read` is a `sensitive` read, and so is `take` when it gets `since`,
+because both answers list people. A company policy that asks for a yes to personal
+reads asks for these too.

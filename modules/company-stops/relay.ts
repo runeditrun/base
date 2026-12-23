@@ -1,0 +1,68 @@
+import { sha256 } from './digest.ts'
+import { stopAddress } from './shape.ts'
+
+// The company's shared mail relay keeps the stops of all its tools. A tool tells it every stop it hears and asks it before
+// each letter. No answer is an answer of its own here, `problem`, so nobody can mistake it for "nobody stopped".
+
+/** What the relay answers a letter to somebody who said stop. A bill, code or order sent with its kind still goes, except after `did_not_ask`. */
+export const RELAY_STOPS: readonly string[] = ['business_mail_recipient_opted_out', 'business_mail_recipient_did_not_ask']
+/** `key`: it refuses this tool's key. `absent`: it does not offer these calls, or its address is unusable. `unreachable`: no answer. `wait`: asked too often. */
+export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait'; seconds?: number }
+export interface RelayStops {
+  /** Tell it stops this tool heard. The same stop with the same time changes nothing there, so a repeat after a lost answer is safe. */
+  tell(stops: readonly { email: string; at: string }[]): Promise<{ invalid: string[] } | RelayProblem>
+  /** Who of these said stop to any tool, and when. The time is null where the relay names none. It lists nobody it was not asked about. */
+  ask(emails: readonly string[]): Promise<{ stopped: Map<string, string | null> } | RelayProblem>
+  /** Names this relay and account one way: a stop told to another one is told again. */
+  id(): Promise<string>
+}
+export interface RelaySettings { MAIL_PROVIDER?: string; MAIL_RELAY_URL?: string; MAIL_API_KEY?: string; RER_DEMO?: string }
+export const relayFailed = (value: object): value is RelayProblem => 'problem' in value
+
+function relayBase(value: string | undefined) {
+  try {
+    const url = new URL(value ?? '')
+    return url.protocol === 'https:' ? url : null
+  } catch { return null }
+}
+
+/** Undefined unless this installation sends through the company's relay. With settings that cannot reach it, every call answers `absent`. */
+export function relayStops(env: RelaySettings): RelayStops | undefined {
+  if (env.MAIL_PROVIDER !== 'rer' || env.RER_DEMO === '1') return undefined
+  const base = relayBase(env.MAIL_RELAY_URL), key = env.MAIL_API_KEY
+  async function post(path: string, body: unknown): Promise<Record<string, unknown> | RelayProblem> {
+    if (!base || !key) return { problem: 'absent' }
+    let response: Response
+    try {
+      response = await fetch(new URL(path, base), { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15_000),
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    } catch { return { problem: 'unreachable' } }
+    if (response.status === 200) {
+      const value: unknown = await response.json().catch(() => null)
+      return value && typeof value === 'object' && !Array.isArray(value) && !('problem' in value) ? value as Record<string, unknown> : { problem: 'absent' }
+    }
+    await response.body?.cancel()
+    const wait = Number(response.headers.get('Retry-After'))
+    return response.status === 401 ? { problem: 'key' } : response.status === 429 ? { problem: 'wait', seconds: wait > 0 ? Math.min(Math.ceil(wait), 172_800) : 60 }
+      : response.status >= 500 || response.status === 408 ? { problem: 'unreachable' } : { problem: 'absent' }
+  }
+  const names = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')
+  return {
+    async tell(stops) {
+      const answer = await post('outside/opt-outs', { opt_outs: stops.map(({ email, at }) => ({ email, at })) })
+      return relayFailed(answer) ? answer : names(answer.invalid) ? { invalid: answer.invalid } : { problem: 'absent' }
+    },
+    async ask(emails) {
+      const answer = await post('outside/status', { emails })
+      if (relayFailed(answer)) return answer
+      if (!names(answer.opted_out)) return { problem: 'absent' }
+      const times = new Map<string, string>()
+      if (Array.isArray(answer.opt_outs)) for (const item of answer.opt_outs as (Record<string, unknown> | null)[]) {
+        const email = stopAddress(item?.email), at = item?.at
+        if (email && typeof at === 'string' && !Number.isNaN(Date.parse(at))) times.set(email, new Date(at).toISOString())
+      }
+      return { stopped: new Map(answer.opted_out.flatMap(value => { const email = stopAddress(value); return email ? [[email, times.get(email) ?? null] as const] : [] })) }
+    },
+    id: () => sha256(`${env.MAIL_RELAY_URL ?? ''}\n${key ?? ''}`).then(value => value.slice(0, 16)),
+  }
+}

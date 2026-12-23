@@ -74,6 +74,7 @@ implementations and tests, then be verified in other editions that adopt them.
 - [Source boundary checker](modules/boundary-checker/README.md)
 
 - [Portable installation data](modules/portability/README.md)
+- [No letters to a person who told any of the company's tools to stop](modules/company-stops/README.md)
 - [Local browser review harness](modules/review-harness/README.md)
 - [Reusable import validation and runtime](modules/import-kit/README.md)
 - [One page before a company switches sending on](modules/switch-on-page/README.md)
