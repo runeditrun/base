@@ -16,6 +16,7 @@ import { localAiDiagnostics } from './ai-local.mjs';
 import { authCopyClauses } from './auth-copy.mjs';
 import { cacheWarnings } from './cache-doctor.mjs';
 import { deployedMain } from './deploy-config.mjs';
+import { declaredCrons } from './scheduled.mjs';
 import { commandArgv, commandLine, declaredPackage, exactVersion, lockedPackage, packageName, vendoredPaths } from './package-mode.mjs';
 import { vendoredCalls } from './package-calls.mjs';
 import { doorProtocol } from './door.mjs';
@@ -291,12 +292,29 @@ export async function doctor(project, store, signal) {
   const variables = await deployVariableClause(project.root, project.adapter);
   if (!variables.ok) warnings.push(`Deployment declaration: ${variables.message}`);
  }
- return { dependencies, warnings, browser, operations: diagnostic, ok: browser?.ok !== false && !aiIssues.length && dependencies.every(d=>d.ok) && diagnostic.ok && stateValid && !inputs.length && (project.profile !== 'first-party' || (Boolean(expectedPnpm) && process.versions.node === expectedNode && pnpm === expectedPnpm)),
+ const dataIssues = stateValid && !setupNeeded && project.adapter?.localData ? await localDataIssues(project, warnings) : [];
+ return { dependencies, warnings, browser, operations: diagnostic, data: { issues: dataIssues }, ok: browser?.ok !== false && !aiIssues.length && !dataIssues.length && dependencies.every(d=>d.ok) && diagnostic.ok && stateValid && !inputs.length && (project.profile !== 'first-party' || (Boolean(expectedPnpm) && process.versions.node === expectedNode && pnpm === expectedPnpm)),
   node: { actual: process.versions.node, expected: expectedNode },
   pnpm: project.profile === 'first-party' ? { actual: pnpm, expected: expectedPnpm ?? null, ...(pnpmIssues.length ? { issue: [...new Set(pnpmIssues)].join('\n') } : {}) } : undefined,
   ai: { issues: aiIssues },
   missingInputs: [...new Set([...diagnostic.missingEnvironment, ...inputs])], deploymentInputs: [...new Set([...deploymentInputs, ...loopDeploymentInputs])], workflowInputs, setupNeeded: setupNeeded || (!firstParty && diagnostic.missingEnvironment.length > 0),
   sources: project.descriptor.environmentSources ?? {}, state: { path: project.adapter?.state, safe: stateValid, ...(stateIssue ? { issue: stateIssue } : {}) }, scope: 'local-inputs-only' };
+}
+
+// What the local store should hold and does not, and whether its scheduled work
+// has a trigger. Read-only: setup and dev refuse the same losses.
+async function localDataIssues(project, warnings) {
+ const { lost, pending, notes, found } = await project.adapter.localData(project.root), issues = [...lost];
+ if (lost.length) issues.push((await shared('local-data.mjs')).wayBack());
+ else if (!found) issues.push(`This checkout has no local database yet. Run ${rerInvocation()} setup.`);
+ else if (pending.length) issues.push(`${pending.length === 1 ? 'Migration' : `${pending.length} migrations:`} ${pending.join(', ')} not applied to the local database. ${rerInvocation()} setup or ${rerInvocation()} dev applies ${pending.length === 1 ? 'it' : 'them'}.`);
+ warnings.push(...notes);
+ if (project.adapter.scheduled !== false) {
+  try {
+   if (!(await declaredCrons(project.root, project.adapter)).length) issues.push('No scheduled trigger is declared, so scheduled work never runs. Declare triggers.crons in wrangler.jsonc, or scheduled: false in the command adapter when the tool has no scheduled work.');
+  } catch (error) { issues.push(`Scheduled work cannot run: ${error.message}`); }
+ }
+ return issues;
 }
 
 export function doctorSummary(result) {
@@ -316,6 +334,7 @@ export function doctorSummary(result) {
  if (result.operations.configuration === 'invalid') lines.push('Local configuration is invalid. Check the declared configuration module; private validator details are suppressed.');
  for (const loop of result.operations.loops ?? []) if (!['ready', 'optional-disabled'].includes(loop.status) && !loop.deploymentOnly) lines.push(`Loop ${loop.id}: ${loop.status}${loop.missingEnvironment?.length ? `; missing ${loop.missingEnvironment.join(', ')}` : ''}.`);
  if (!result.state.safe) lines.push(`Local state: ${result.state.issue}`);
+ lines.push(...result.data.issues);
  if (result.browser?.issue) lines.push(`Browser dependencies: ${result.browser.issue}`);
  else if (result.browser?.note) lines.push(result.browser.note);
  for (const issue of result.ai.issues) lines.push(`AI ${issue.feature}: ${issue.code}: ${issue.message}`);

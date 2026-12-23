@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -336,6 +336,26 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   assert.ok(!diagnostic.includes(/^SESSION_SECRET=(.*)$/m.exec(settings.toString())[1]),'secret value stays private');
  }
  await writeFile(settingsPath,settings,{mode:0o600});
+
+ // A store that lost a table or its whole database is named by doctor and stops
+ // setup and dev, which would otherwise go on with an empty one.
+ const lostData=async(expected,commands=['setup','dev'])=>{
+  const checked=events(await f.run(['doctor','--json'],3)).at(-1);
+  assert.match(JSON.stringify(checked),expected);
+  for(const command of commands){
+   const refused=events(await f.run([command,...(command==='dev'?['--foreground']:[]),'--non-interactive','--json'],1)).find(event=>event.event==='error')?.message;
+   assert.match(refused,expected);
+   assert.match(refused,/Nothing was changed or created[^]*state-kept[^]*import --input BACKUP/);
+  }
+ };
+ await f.sql('DROP TABLE history_0');
+ await lostData(/has lost the table history_0/);
+ assert.deepEqual((await f.sql("SELECT count(*) AS n FROM sqlite_master WHERE name='history_0'"))[0].results,[{n:0}],'the loss is not covered by an empty table');
+ await f.sql('CREATE TABLE history_0(value TEXT)');
+ const statePath=join(f.root,'.wrangler/state'),keptPath=join(f.root,'.wrangler/state-kept');
+ await rename(statePath,keptPath);
+ await lostData(/local database of this tool is gone/);
+ await rm(statePath,{recursive:true,force:true});await rename(keptPath,statePath);
 
  await writeFile(join(f.root, 'migrations/core/9999_broken_upgrade.sql'), 'INSERT INTO missing_upgrade_table VALUES (1);\n');
  const failed = events(await f.run(['dev', '--foreground', '--json'], 1));

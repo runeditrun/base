@@ -361,6 +361,19 @@ CLI and installer bookkeeping, and generated private settings. It
 keeps source, dependencies, exports and deployment receipts. It refuses active
 operations and ambiguous or linked state.
 
+When the local database, or a table in it, is gone, `rer setup` and `rer dev` stop
+and say what is missing, and `rer doctor` names it without changing anything. To
+bring the data back from a backup, keep what is left and load the backup beside it:
+
+```sh
+mv .wrangler/state .wrangler/state-kept
+rer import --input BACKUP
+rer setup
+```
+
+`.dev.vars` and its keys stay. `rer reset --yes` and `rer setup` start with an empty
+tool instead.
+
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Export, reset and import print only their own steps: Node's
 "SQLite is an experimental feature" notice and wrangler's local-only hints
