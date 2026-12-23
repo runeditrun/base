@@ -14,6 +14,7 @@ import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
+import { closeLapsed, closeReplaced } from './lapsed-requests.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
@@ -45,6 +46,7 @@ export async function openApproval(rt: Runtime, saved: SavedApproval, state: Pol
   const binding = saved.businessAuthority
   const erased = await rt.options.db.prepare("SELECT json_extract(row,'$.tombstone') AS tombstone FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ tombstone: string | null }>()
   if (erased?.tombstone) return erasedResult(JSON.parse(erased.tombstone))
+  await closeReplaced(rt, saved)
   await dropFinishedPayloads(rt)
   const id = crypto.randomUUID(), requestState = crypto.randomUUID()
   const approval = { id, url: `${rt.options.origin}/agents/approvals/${id}`, expires_at: saved.expires_at }
@@ -85,6 +87,8 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
     await dropFinishedPayloads(rt)
     return { ...result, outcome: 'refused', code: 'approval_expired', ...lapsed(rt, saved, result.approval.url) }
   }
+  const lapsed = await closeLapsed(rt, row)
+  if (lapsed) return lapsed
   if (!saved.returned) return result
   const { name: _name, ...returned } = saved.returned
   return { ...result, approval: { ...result.approval, returned } }

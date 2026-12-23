@@ -62,6 +62,14 @@ export async function checkOwnerDecisions() {
   assert.ok((await page('/agents/approvals/' + answered)).includes('Refused. Changed after this was asked: the chat'))
   assert.match(JSON.parse((await reply(6)).content[0].text).message, /the chat\. Nothing ran/)
   assert.ok(!(await sent()).includes(chat(6)))
+  // Asked again in one call: what has lapsed closes with its reason, and only the new request waits.
+  const lapsed = await ask(6, 'Reply', 'desk-6b')
+  await write(6, 'And again')
+  const again = await ask(6, 'A better reply', 'desk-6c')
+  assert.deepEqual([await view(lapsed), await view(again)].map(item => [item.state, item.changed]), [['refused', ['the chat']], ['pending', undefined]])
+  await write(6, 'Once more')
+  assert.equal(JSON.parse((await send(6, 'A better reply', 'desk-6c')).content[0].text).code, 'revision_conflict', 'the agent reads it before anybody pressed')
+  assert.equal((await view(again)).state, 'refused')
 
   // An older client learns that it waits. A second request about the same chat marks the first.
   const legacy = (await send(4, 'Third reply', 'reply-4', { version: '2025-11-25' })), waiting = JSON.parse(legacy.content[0].text)

@@ -203,10 +203,17 @@ reads: async (args, ctx) => ({
   [stages](#queue-claim-and-settle-in-one-saved-execution) `version` is the
   revision in force when the yes was carried out.
 
+A request that can no longer be carried out closes as soon as its agent repeats
+the call, or asks again for the same call or the same record with a new key. The
+owner's page and the agent read the same reason, `approval.decided` goes out with
+`state: "refused"`, and only the new request waits. An earlier request that a yes
+can still carry out stays: the person decides which of the two they want.
+
 To take this into an existing copy, refresh the whole `agent-door` module and add
 `reads` to the tools that share a revision. There is no migration. Requests that
-already wait keep the old rule. To undo, remove `reads` or restore the previous
-files: waiting requests then follow the whole revision again.
+already wait keep the old rule. To undo, restore the previous files: waiting
+requests then follow the whole revision again. If you only remove `reads` from a
+tool, the requests asked with it close and the agent asks again.
 
 ## Say when a refusal ends by itself
 
