@@ -341,6 +341,9 @@ call from a changed one, and a repeat returns its saved answer. A call that
 expires undecided drops its arguments when the next call is held, decided or
 polled, or in the scheduled `expireReplayCalls`. `heldCallErasure` removes one
 person from held calls and saved answers; see ADOPTING.md.
+The review of a read never keeps what was looked for: it says who read, when,
+with which tool and on which native record, and `summary.withheld` names the
+arguments, text and contact details left out.
 Undo is a reviewer act with `UndoContext.agent: null` and a person actor.
 
 Mutating tools require `idempotency_key`; `expected_revision` is optional for

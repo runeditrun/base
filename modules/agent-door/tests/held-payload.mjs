@@ -61,6 +61,19 @@ export async function proveHeldPayload() {
     for (const id of ['waiting', 'ran']) assert.equal(answer((await send(id)).result).code, 'subject_erased')
     assert.equal((await decide(other)).approval.state, 'executed')
 
+    // An agent looks for the erased person. A reviewer sees the search, and no table keeps the words again.
+    assert.equal((await r.adopt(heldPolicy())).status, 200)
+    const search = (await r.tool('pages.find', { q: ada })).result
+    assert.deepEqual(search.structuredContent, { pages: [] })
+    const { reviews } = (await r.person('/agents/api/reviews')).body
+    const review = reviews.find(item => item.id === search._meta['com.runeditrun/review'].id)
+    assert.equal(review.tool, 'synthetic.pages.find')
+    assert.deepEqual(review.summary, { withheld: ['arguments'] })
+    for (const table of ['reviews', 'approvals', 'calls', 'audit', 'events']) {
+      assert.ok(!JSON.stringify((await r.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results).includes(ada), table)
+    }
+    assert.equal((await r.adopt(policy)).status, 200)
+
     // A call that expires undecided lets go of its file too.
     const late = await hold('late'), link = '/agents/approvals/' + late
     // Signed out, the link says what it is for and leads back to the request.
