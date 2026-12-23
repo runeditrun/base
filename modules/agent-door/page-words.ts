@@ -167,6 +167,15 @@ export function approvalStatus(state: string, code: string | null, waiting: bool
   return moved ? `Refused. ${moved}` : code ? `Refused: ${reason(code)}` : 'Refused'
 }
 
+/** Why nobody was asked: the owner's lasting yes to a kind of send, in the tool's words, or the rule of the policy that let it go. A rule
+ * named after its class is the policy's plain answer for it. */
+export function ranUnasked({ standing_approval, rules }: { standing_approval?: string; rules: Array<{ class: string; rule: string | null }> }, kind?: string | null): string {
+  if (standing_approval) return `Ran without asking, on the owner’s lasting yes${kind ? `: ${kind.replace(/\.$/, '')}` : ''}`
+  const named = [...new Set(rules.flatMap(({ class: cls, rule }) => rule && rule !== cls ? [rule] : []))]
+  return `${unasked}${named.length ? ` (${named.length === 1 ? 'rule' : 'rules'} ${named.join(', ')})` : ''}`
+}
+const unasked = 'Ran without asking, as the policy allows'
+
 /** One quiet line for an audit row: decision and outcome, with the refusal reason. */
 export function activityOutcome(decision: string, outcome: string, code: string | null): string {
   if (code === 'approval_executing') return running
@@ -183,7 +192,7 @@ export function activityOutcome(decision: string, outcome: string, code: string 
   // A repeat can still be pending. The audit records no delivery acknowledgment.
   if (outcome === 'replayed') return 'Repeated request'
   if (outcome === 'pending') return 'Waiting for approval'
-  if (outcome === 'done') return decision === 'owner' ? decisions.owner : decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : 'Ran without asking, as the policy allows'
+  if (outcome === 'done') return decision === 'owner' ? decisions.owner : decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : unasked
   return words(outcome)
 }
 

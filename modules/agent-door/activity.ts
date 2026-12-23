@@ -1,6 +1,7 @@
 import { approvalState } from './approvals.ts'
 import type { AuditRow } from './audit.ts'
-import { activityOutcome, approvalStatus, approvedDid } from './page-words.ts'
+import { activityOutcome, approvalStatus, approvedDid, ranUnasked } from './page-words.ts'
+import { kindWords } from './standing.ts'
 import type { Runtime } from './types.ts'
 
 /** The newest calls the page looks through, so that one page view never scans the whole audit. */
@@ -9,13 +10,16 @@ const recent = 'SELECT * FROM agent_door_audit ORDER BY sequence DESC LIMIT 2000
 const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(a.row,'$.tool') IN (SELECT value FROM json_each(?1)))
   AND json_extract(a.row,'$.approval') IS NULL`
 
-export interface Work { row: string; state: string | null; expires: string; code: string | null; did: string | null; item: string | null }
+export interface Work { row: string; state: string | null; expires: string; code: string | null; did: string | null; item: string | null; /** The kind of send a lasting yes let go. */ surface: string | null }
 export interface Reading { row: string; count: number }
+
+/** The kind of send whose lasting yes the audit row `from` names. */
+export const lastingKind = (from: string) => `(SELECT s.surface FROM agent_door_standing_approvals s WHERE s.id=json_extract(${from}.row,'$.standing_approval')) AS surface`
 
 /** What became of a call. The admission audit stays as history; a request that waited shows its current state. */
 export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
   if (record.state && (row.outcome === 'pending' || row.outcome === 'running')) return approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false, { did: record.did })
-  if (row.standing_approval && row.outcome === 'done') return 'Ran on the owner’s lasting yes'
+  if (row.outcome === 'done' && (row.standing_approval || row.decision === 'autonomous')) return ranUnasked(row, record.surface && kindWords(rt, record.surface))
   return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row.decision, row.outcome, row.code)
 }
 
@@ -26,7 +30,7 @@ export async function recentActivity(rt: Runtime): Promise<{ work: Work[]; readi
     // The audit keeps no names. They come from the records that erasure clears, and go with them.
     db.prepare(`SELECT a.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,
         coalesce(json_extract(v.saved,'$.summary.target.name'),json_extract(p.saved,'$.summary.target.name'),
-          json_extract(p.result,'$.resources[0].name'),json_extract(c.outcome,'$.resources[0].name')) AS item
+          json_extract(p.result,'$.resources[0].name'),json_extract(c.outcome,'$.resources[0].name')) AS item,${lastingKind('a')}
       FROM (${recent}) a LEFT JOIN agent_door_approvals p ON p.id=json_extract(a.row,'$.approval.id')
         LEFT JOIN agent_door_reviews v ON v.id=json_extract(a.row,'$.review.id')
         LEFT JOIN agent_door_calls c ON c.agent=a.agent AND c.key=json_extract(a.row,'$.idempotency_key')

@@ -75,6 +75,9 @@ export async function checkStandingYes(paired: boolean) {
   const unasked = await letter('unasked', 'Cy Example')
   assert.ok(!unasked.isError && unasked._meta['com.runeditrun/receipt'].yes === 'standing' && unasked._meta['com.runeditrun/receipt'].standing_approval === row.id)
   await r.db.batch([['Di Example', 'wrote-first'], ['Ed Example', 'agreed']].map(([id, value]) => r.db.prepare('INSERT INTO test_records(id,value,version) VALUES(?,?,1)').bind(id, value)))
+  // The owner reads which lasting yes let it go, and that nobody asked.
+  const activity = async () => (await page('/agents')).split('id="activity-title"')[1]!
+  assert.match(await activity(), /Ran without asking, on the owner’s lasting yes: Agents may send a first letter to somebody who never wrote to us ·/)
   const reply = await held('reply', 'Di Example')
   assert.equal((await view(reply)).standing.surface, REPLY)
   assert.ok(!(await letter('agreed', 'Ed Example')).isError)
@@ -112,6 +115,7 @@ export async function checkStandingYes(paired: boolean) {
   const named = await letter('named')
   assert.ok(!named.isError && !named._meta['com.runeditrun/receipt'], JSON.stringify(named))
   assert.equal((await standing()).length, rows)
+  assert.match(await activity(), /Ran without asking, as the policy allows \(rule letters\) ·/)
   for (const scope of [{ seed: 'another-tool' }, { agent: 'another-agent' }, { specialist: 'another-specialist' }]) {
    await policy(ruled({ ...scope, do: 'autonomous' }))
    assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
