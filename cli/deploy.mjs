@@ -245,6 +245,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    await savePairing(root, environment, deployed.pairing);
    if (options.unpair) store.report("Removed the Business pairing from this environment's Worker: the tool is off its business until app.pair pairs it again. Its import setting and data were kept.");
    else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
+   else if (!hasPairingTrust(deployed.pairing) && hasPairingTrust(env)) store.report(`This environment's Worker holds no Business pairing, so the older one kept in ${savedSecretsFile(environment)} was not applied and is removed from there: the tool is off its business. To pair it, run ${again} --pair with the trust_env_file app.pair gives as its --env-file.`);
    const other = sent.filter(name => !keptSent.includes(name));
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
    step = 'health';
