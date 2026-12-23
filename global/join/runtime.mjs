@@ -32,8 +32,10 @@ export function loginNames() {
 }
 
 const agents = {
- claude: { name: 'Claude Code', status: ['auth', 'status'], signIn: 'auth login', signedOut: /"loggedIn"\s*:\s*false/ },
- codex: { name: 'Codex', status: ['login', 'status'], signIn: 'login', signedOut: /not logged in/i },
+ claude: { name: 'Claude Code', status: ['auth', 'status'], signIn: 'auth login', signedOut: /"loggedIn"\s*:\s*false/,
+  apiKey: /"authMethod"\s*:\s*"api_key/, plan: 'Claude plan', removeKey: env => `take the key (ANTHROPIC_API_KEY or apiKeyHelper) out of ${join(env.CLAUDE_CONFIG_DIR ?? join(env.HOME, '.claude'), 'settings.json')}, then ` },
+ codex: { name: 'Codex', status: ['login', 'status'], signIn: 'login', signedOut: /not logged in/i,
+  apiKey: /\bAPI key\b/i, plan: 'ChatGPT plan', removeKey: () => '' },
 };
 const statusSeconds = 30;
 // Each cause has its own remedy. The command's output can name the account, so
@@ -46,6 +48,14 @@ function statusFailure(kind, bin, error) {
   return { signedOut: true, text: `${name} says it is not signed in on this computer (${command}). Sign in with ${bin} ${signIn}. A key set only in this session does not reach the background helper. If you are signed in, an agent’s sandbox can hide it: use the Terminal app.` };
  }
  return { text: `${name} could not say whether it is signed in: ${command} ended with ${error.signal ?? `exit ${error.code}`}. Run that command yourself to see why, and mend that first.` };
+}
+
+// An API key is billed apart from the owner's plan, so say who pays. The status
+// output can hold part of the key and is never repeated.
+function sayWhoPays(kind, bin, env, { stdout, stderr }) {
+ const { name, signIn, apiKey, plan, removeKey } = agents[kind];
+ if (!apiKey.test(`${stdout}\n${stderr}`)) return;
+ process.stdout.write(`${name} uses an API key on this computer, so every session of the background helper is billed to that key and not to your ${plan}. To use your plan, ${removeKey(env)}run ${bin} ${signIn}; the next session uses it.\n`);
 }
 
 // A login agent uses the OS user's existing auth files. Capture only the
@@ -70,7 +80,8 @@ export async function signedInAgent(requiredKind) {
    const bin = join(directory, kind);
    try { await access(bin, constants.X_OK); } catch { continue; }
    try {
-    await exec(bin, agents[kind].status, { env: agentEnv, timeout: statusSeconds * 1_000, maxBuffer: 65_536 });
+    const status = await exec(bin, agents[kind].status, { env: agentEnv, timeout: statusSeconds * 1_000, maxBuffer: 65_536 });
+    sayWhoPays(kind, bin, agentEnv, status);
     return { kind, bin, env: agentEnv };
    } catch (error) { failures.push(statusFailure(kind, bin, error)); }
   }

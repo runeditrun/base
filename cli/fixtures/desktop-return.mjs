@@ -9,13 +9,17 @@ import { installService, removeService, serviceStatus } from '../business/servic
 async function signInChecks(root) {
  const bin = join(root, 'agent-bin'), runtime = new URL('../../global/join/runtime.mjs', import.meta.url).href;
  await mkdir(bin);
- await writeFile(join(bin, 'claude'), `#!/bin/sh\nif [ "$USER" = keychain-owner ]; then exit 0; fi\necho '{ "loggedIn": false, "email": "owner@example.test" }'\nexit 1\n`, { mode: 0o755 });
+ await writeFile(join(bin, 'claude'), `#!/bin/sh\nif [ "$USER" = key-payer ]; then echo '{ "loggedIn": true, "authMethod": "api_key", "key": "sk-part" }'; exit 0; fi\nif [ "$USER" = keychain-owner ]; then echo '{ "authMethod": "claude.ai" }'; exit 0; fi\necho '{ "loggedIn": false, "email": "owner@example.test" }'\nexit 1\n`, { mode: 0o755 });
  const script = `const { signedInAgent } = await import(${JSON.stringify(runtime)}); try { console.log((await signedInAgent('claude')).env.LOGNAME); } catch (error) { console.log(error.message); }`;
  const check = USER => spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { HOME: root, PATH: `${bin}:/usr/bin:/bin`, USER } }).stdout;
  assert.equal(check('keychain-owner'), 'keychain-owner\n');
  const refused = check('someone-else');
  assert.match(refused, /not signed in/);
  assert.doesNotMatch(refused, /owner@example/);
+ // A key pays for every session of the helper: the owner reads it once, without the key, and goes on.
+ const paying = check('key-payer');
+ assert.match(paying, /billed to that key[^\n]*\nkey-payer\n$/);
+ assert.doesNotMatch(paying, /sk-part/);
 }
 
 // Exercise both unit formats without registering a job on the test host.
