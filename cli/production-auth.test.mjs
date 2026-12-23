@@ -142,7 +142,7 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  const invalid=await run();
  assert.equal(invalid.code,4,'a supplied invalid sender still refuses over a held one');
  // Three different faults, three different words, each naming the next command; a value that is no address is never echoed.
- const said=result=>result.events.find(event=>event.event==='error').message;
+ const said=result=>result.events.find(event=>event.event==='error')?.message;
  assert.ok(said(invalid).includes('is not an address') && said(invalid).includes('--env-file deploy.env') && !said(invalid).includes('invalid-sender'),said(invalid));
  await writeFile(join(f.root,'deploy.env'),'PRODUCT_MAIL_FROM=you@example.com\n');
  assert.ok(said(await run()).includes('example.com, which is reserved'),'a fixture domain is named as one');
@@ -161,7 +161,14 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal((await run()).code,4,'a Worker without MAIL_FROM still refuses');
  f.provider.state.secrets=bound.filter(secret=>secret.name!=='SENDGRID_API_KEY');
  assert.equal((await run()).code,4,'a Worker without the provider key still refuses');
+ // A default of the seed's own names no provider: the one the Worker holds is kept, and without one the deploy still refuses.
+ await writeFile(declarationPath,JSON.stringify({...declaration,vars:{MAIL_PROVIDER:'direct'},secrets:[...declaration.secrets,{binding:'MAIL_PROVIDER',environment:'PRODUCT_MAIL_PROVIDER',optional:true}]}));
  f.provider.state.secrets=bound;
+ assert.match(said(await run()),/missing or invalid: MAIL_PROVIDER/,'a Worker without a provider still refuses');
+ f.provider.state.secrets=[...bound,{name:'MAIL_PROVIDER',type:'secret_text'}];
+ assert.ok(!said(await run())?.includes('sign-in is not configured'),'the provider the Worker holds is mail');
+ f.provider.state.secrets=bound;
+ await writeFile(declarationPath,JSON.stringify(declaration));
  declaration.secrets=declaration.secrets.filter(secret=>secret.binding!=='MAIL_FROM');
  await writeFile(declarationPath,JSON.stringify(declaration));
  assert.equal((await run()).code,4,'an undeclared live sender cannot satisfy the deployment contract');

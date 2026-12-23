@@ -151,12 +151,16 @@ export async function productionMail(root, declaration, env, declarationPath = '
   const value = bound ? bound.text : declaration.vars?.MAIL_PROVIDER;
   return bound?.type !== 'inherit' && typeof value === 'string' && !value.trim();
  };
- const deferred = !provider || provider === 'later';
- const choices = new Set(declaredProviders);
+ // A default of the seed's own that names no provider ('direct') says nothing about what the Worker holds. Where the
+ // setting is a secret and was not given, the deploy keeps the held one, so mail counts as configured when it is held.
+ const heldProvider = Boolean(providerSecret) && !present(env[providerSecret.environment]) && present(provider) && !['later', 'none', ...providers].includes(provider);
+ const deferred = !provider || provider === 'later' || heldProvider;
+ // Which provider a held setting names cannot be read back: any the seed lists, or any at all where it lists none.
+ const choices = new Set(heldProvider && !declaredProviders.size ? providers : declaredProviders);
  if (deferred) for (const [name, key] of Object.entries(nativeCredential)) if (secrets.has(key)) choices.add(name);
  const selected = deferred ? [...choices] : providers.includes(provider) ? [provider] : [];
  const routes = selected.map(provider => {
-  const credentialKeys = deferred && nativeCredential[provider] && !declaredProviders.has(provider) ? [nativeCredential[provider]]
+  const credentialKeys = deferred && !heldProvider && nativeCredential[provider] && !declaredProviders.has(provider) ? [nativeCredential[provider]]
    : ['MAIL_API_KEY', ...(nativeCredential[provider] ? [nativeCredential[provider]] : [])];
   // A seed's direct-provider adapter can declare the contract's shared provider
   // binding. Its explicit environment mapping (or live declared secret) still wins.
@@ -191,9 +195,9 @@ export async function productionMail(root, declaration, env, declarationPath = '
   declared: 'MAIL_PROVIDER' in bindings || publicInputs.has('MAIL_PROVIDER') || secrets.has('MAIL_API_KEY') || selected.length > 0,
   senderIssue,
   fixtureSender: fixtureSender(bindings.MAIL_FROM),
-  configured: (live = []) => routes.some(missing => missing(live).length === 0),
+  configured: (live = []) => (!heldProvider || live.includes('MAIL_PROVIDER')) && routes.some(missing => missing(live).length === 0),
   canInspect: (sender(bindings.MAIL_FROM) || senderBoundLive) && !senderIssue && routes.length > 0,
-  missing: routes.length ? routes.map(missing => missing([]).join(', ')).join(' or ') : [
+  missing: routes.length && !heldProvider ? routes.map(missing => missing([]).join(', ')).join(' or ') : [
    `MAIL_PROVIDER (${providerChoices()})`,
    ...(!sender(bindings.MAIL_FROM) || senderIssue ? [senderIssue ?? SENDER] : []),
    'MAIL_API_KEY',
