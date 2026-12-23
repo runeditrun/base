@@ -7,6 +7,7 @@ import { matchesRef } from './people.ts'
 import type { Decision } from './policy/decide.ts'
 import { canonical, type PolicyDocument } from './policy/document.ts'
 import { validateSchema } from './json-schema.ts'
+import { count } from './schema-words.ts'
 import type { CallNotice, CallResult, ClassAndFacts, NativeTarget, Runtime, ToolContext, ToolDefinition } from './types.ts'
 
 const changed = () => refused('approval_evidence_changed')
@@ -83,11 +84,45 @@ export async function paidRead(rt: Runtime, tool: ToolDefinition, args: Record<s
   }
 }
 
-const LATER = 'This answer leaves out what was added after the approval it was given under. To see it, make the call again without requestState.'
 type Fields = Record<string, unknown>
 const object = (value: unknown): value is Fields => value !== null && typeof value === 'object' && !Array.isArray(value)
 const structured = (value: unknown) => value !== null && typeof value === 'object'
-const identity = (value: unknown) => object(value) ? canonical(['id', 'uri', 'email'].map(key => value[key]).find(key => typeof key === 'string' || typeof key === 'number') ?? value) : canonical(value)
+const nameOf = (value: unknown) => object(value) ? ['id', 'uri', 'email'].map(key => value[key]).find(key => typeof key === 'string' || typeof key === 'number') : undefined
+const identity = (value: unknown) => canonical(nameOf(value) ?? value)
+/** A number under such a name says which row it is. Any other number is a figure of the row. */
+const NUMBERS_A_ROW = /(^|[_\s.-])(id|key|uri|url|number|no|nr|code|ref|year|quarter|month|week|day|date|time|at)$/i
+/** What a row without a name of its own says besides its figures: its texts, and the numbers that say which row it is. */
+function wordsOf(row: unknown): string | undefined {
+  if (!object(row) || nameOf(row) !== undefined) return
+  const words = (value: Fields): Fields => Object.fromEntries(Object.entries(value).flatMap<[string, unknown]>(([key, field]) => {
+    if (object(field)) { const inner = words(field); return Object.keys(inner).length ? [[key, inner]] : [] }
+    return typeof field === 'string' || typeof field === 'number' && NUMBERS_A_ROW.test(key.replace(/([a-z])([A-Z])/g, '$1_$2')) ? [[key, field]] : []
+  }))
+  const said = words(row)
+  return Object.keys(said).length ? canonical(said) : undefined
+}
+/** The rows whose words no other row of the same list has. */
+function singled(rows: unknown[]) {
+  const found = new Map<string, unknown>()
+  for (const row of rows) {
+    const words = wordsOf(row)
+    if (words !== undefined) found.set(words, found.has(words) ? undefined : row)
+  }
+  return (words: string | undefined) => words === undefined ? undefined : found.get(words)
+}
+
+interface Left { records: number; rows: number; fields: number; links: number }
+/** How much an answer leaves out, and why. */
+function leftOut({ records, rows, fields, links }: Left): CallNotice | undefined {
+  const parts = [
+    ...(records ? [`${count(records, 'record')} added after the approval it was given under`] : []),
+    ...(rows ? [`${count(rows, 'row')} new or changed since the approval`] : []),
+    ...(fields ? [`${count(fields, 'field')} that the approved answer did not have`] : []),
+    ...(links ? [`${count(links, 'link')} that the approved answer did not have`] : []),
+  ]
+  if (parts.length) return { message: `This answer leaves out ${parts.join(', and ')}. ${rows
+    ? 'A row that has no id, uri or email can be told from a new one only while it is unchanged, or while no other row has the same words. ' : ''}To see everything, make the call again without requestState.`, arguments: [] }
+}
 /** The structure a resource serves as JSON text. */
 const embedded = (value: unknown) => {
   if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return
@@ -96,19 +131,26 @@ const embedded = (value: unknown) => {
 
 /** The approval named the records of the answer it was given for. An unfixed read is still made anew, so a record
  * that is gone stays gone and a field shows its present value, but a record that was not in that answer needs
- * its own approval. `known` is true inside a record that was there: its own words may have changed since.
+ * its own approval. A row without an id, uri or email is the approved one while it is unchanged, or while its words
+ * are those of one approved row and of no other row then or now: its figures may have changed since. Any other row could
+ * be a new one and is left out. `known` is true inside a record that was there: its own words may have changed since.
  * Changed prose outside a record cannot be told apart from a new record, so it ends the approval. */
 export function namedAnswer(tool: ToolDefinition, fresh: CallResult, original: CallResult): { result: CallResult; notice?: CallNotice } {
-  let later = false
+  const left: Left = { records: 0, rows: 0, fields: 0, links: 0 }
   const hold = (now: unknown, then: unknown, known: boolean): unknown => {
     if (Array.isArray(now)) {
-      const before = new Map((Array.isArray(then) ? then : []).map(item => [identity(item), item]))
-      const kept = now.filter(item => before.has(identity(item)))
-      if (kept.length < now.length) later = true
-      return kept.map(item => hold(item, before.get(identity(item)), known))
+      const approved: unknown[] = Array.isArray(then) ? then : []
+      const before = new Map(approved.map(item => [identity(item), item])), rowThen = singled(approved), rowNow = singled(now)
+      return now.flatMap(item => {
+        if (before.has(identity(item))) return [hold(item, before.get(identity(item)), known)]
+        const words = wordsOf(item), row = rowNow(words) && rowThen(words)
+        if (row) return [hold(item, row, true)]
+        left[nameOf(item) === undefined ? 'rows' : 'records']++
+        return []
+      })
     }
     if (object(now)) {
-      if (!object(then)) { later = true; return then ?? null }
+      if (!object(then)) { left.fields++; return then ?? null }
       const named = (value: Fields) => value.id ?? value.email
       if (named(now) !== undefined || named(then) !== undefined) {
         if (identity(now) !== identity(then)) throw changed()
@@ -116,7 +158,7 @@ export function namedAnswer(tool: ToolDefinition, fresh: CallResult, original: C
       }
       return Object.fromEntries(Object.entries(now).flatMap(([key, value]) => {
         if (Object.hasOwn(then, key) || known && !structured(value)) return [[key, hold(value, then[key], known)]]
-        later = true
+        left.fields++
         return []
       }))
     }
@@ -133,8 +175,8 @@ export function namedAnswer(tool: ToolDefinition, fresh: CallResult, original: C
   const result = same(page, before) ? page : hold(page, before, false)
   if (!validateSchema(tool.outputSchema, result)) throw changed()
   const links = new Set(original.resources?.map(item => item.uri)), resources = fresh.resources?.filter(item => links.has(item.uri))
-  if (resources && resources.length < fresh.resources!.length) later = true
-  return { result: { ...original, ...fresh, result, resources }, ...(later ? { notice: { message: LATER, arguments: [] } } : {}) }
+  if (resources) left.links = fresh.resources!.length - resources.length
+  return { result: { ...original, ...fresh, result, resources }, notice: leftOut(left) }
 }
 
 /** Compare exactly what will go on the wire, independently of the stored

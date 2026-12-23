@@ -142,6 +142,10 @@ export default {
     if (config.nativeTargets) for (const tool of tools.filter(tool => tool.name.startsWith('synthetic.records.') && tool.name !== 'synthetic.records.list')) {
       tool.target = async args => ({ kind: 'record', id: config.nativeTargets === 'invalid' ? '' : config.nativeTargets === 'mutable' ? (await read(String(args.id)))?.value ?? String(args.id) : `redacted:${String(args.id)}` })
     }
+    // Figures by name, as a spreadsheet or a bank hands them over: no row has an id.
+    if (config.readEdge) tools.push(defineTool({ name: 'synthetic.figures.read', title: 'Read figures', description: 'Read the figures of each channel.', scope: 'records:read', readOnly: true,
+      inputSchema: object({}), outputSchema: object({ rows: { type: 'array', items: { type: 'object' } } }), classes: ['standard'], clauses: ['BASE-AGENT-012'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      run: async () => ({ result: { rows: JSON.parse((await env.DB.prepare("SELECT token FROM test_revisions WHERE id='figures'").first<string>('token'))!) } }) }))
     if (config.aggregateRead === 'report') tools.push(report(config.readEdge))
     if (config.aggregateRead) tools.push(defineTool({
       name: 'synthetic.context.read', title: 'Read client context', description: 'Read the aggregate visible through the native client grant.',

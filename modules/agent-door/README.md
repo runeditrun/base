@@ -149,10 +149,15 @@ expire without cancelling the original approval.
 An approval of a read names the records of the answer it was given for. Asking
 again with the same `requestState` reads them anew: a removed record stays away
 and a field of a named record shows its present value. A record that was added
-later is left out, and the answer says so in its notice; the agent sees it by
+later is left out, and the notice says how many were and why; the agent sees it by
 making the call without `requestState`, which asks again under the current
-policy. Records are told apart by `id`, `uri` or `email`, else by their whole
-value. If the answer cannot be held to those records, it is refused with
+policy. Records are told apart by `id`, `uri` or `email`. A row that has none of
+them, such as a line of figures, is told apart by its words: its texts, and a
+number under a name such as `order_id`, `number` or `year`. While those words
+are the same and no other row has them, then or now, the row comes back with its
+present figures. A changed row that shares its words, has none or has new ones
+cannot be told from a new row, so it is left out and counted. If the answer
+cannot be held to those records, it is refused with
 `approval_evidence_changed`. A `fixedRead` tool keeps its own exact comparison,
 so the pages of one approved report do not ask again.
 

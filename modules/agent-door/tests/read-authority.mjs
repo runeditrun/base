@@ -77,11 +77,34 @@ export async function proveReadAuthority() {
     const again = await allowed.poll('fresh')
     visible(again)
     assert.ok(!JSON.stringify(again).includes('written-later'))
-    assert.match(again.result._meta['com.runeditrun/notice'].message, /added after the approval/)
+    assert.match(again.result._meta['com.runeditrun/notice'].message, /leaves out 1 record added after the approval/)
     assert.equal((await read('asked-anew')).result._meta['com.runeditrun/approval'].id === receipt.approval_id, false)
     await db.prepare("DELETE FROM test_records WHERE id='two'").run()
     await withheld(() => retire('original'), () => allowed.poll('fresh'), 'approval_authority_lost')
     assert.equal((await allowed.poll('fresh')).result.isError, true)
+
+    // Rows of figures have no id. A row whose words name it comes back with its present figures. One that could be a row
+    // nobody approved stays out, and the answer says how many and why.
+    const figures = rows => db.prepare("INSERT INTO test_revisions VALUES('figures',?) ON CONFLICT(id) DO UPDATE SET token=excluded.token").bind(JSON.stringify(rows)).run()
+    const web = { channel: 'web', orders: 5, sum: { net: 50 } }, shop = { channel: 'shop', orders: 7 }, paid = { state: 'paid', amount: 10 }, more = { state: 'paid', amount: 20 }
+    const year = { label: 'All', year: 2025, orders: 90 }, bare = { net: 1 }
+    await figures([web, shop, paid, more, year, bare])
+    const table = async requestState => (await r.mcp('tools/call', { name: 'synthetic.figures.read', arguments: {}, requestState }, { token: await r.token({ jti: 'figures', exp }) })).result
+    const asked = await table(), wait = '/agents/api/approvals/' + asked._meta['com.runeditrun/approval'].id
+    const shown = (await r.person(wait)).body.approval
+    assert.equal((await r.person(wait + '/approve', { revision: shown.revision, summary_sha256: shown.summary_sha256 })).body.approval.state, 'executed')
+    const told = async () => { const { structuredContent, _meta } = await table(asked.requestState); return [structuredContent.rows, _meta['com.runeditrun/notice']?.message] }
+    assert.deepEqual(await told(), [[web, shop, paid, more, year, bare], undefined])
+    const now = { channel: 'web', orders: 6, sum: { net: 64 }, returns: 1 }
+    await figures([now, shop, paid, more, year, bare])
+    assert.deepEqual(await told(), [[now, shop, paid, more, year, bare], undefined])
+    await figures([now, { channel: 'market', orders: 3 }, paid, { state: 'paid', amount: 30 }, { ...year, year: 2026 }, { net: 2 }])
+    const [rows, notice] = await told()
+    assert.deepEqual(rows, [now, paid])
+    assert.match(notice, /leaves out 4 rows new or changed since the approval.*no id, uri or email/)
+    // Two rows with the same words: neither can be told from the other, so only an unchanged one stays.
+    await figures([web, { ...web, orders: 9 }])
+    assert.deepEqual((await told())[0], [web])
 
     assert.equal((await r.adopt()).status, 200)
     await withheld(() => db.prepare("INSERT INTO test_grants VALUES(?,'[]')").bind(c.agentId).run(),
