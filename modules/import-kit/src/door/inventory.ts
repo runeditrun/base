@@ -6,21 +6,23 @@ import { readD1PersistedImport, readD1SelectedImport } from '../d1/index.ts';
 
 export { recordKey } from './record-writes.ts';
 export interface ImportedTarget { provenance: ProvenanceRow; matches: boolean }
+type Owner = Pick<DoorPlanRow,'id'|'job_id'>;
 /** Each distinct owning plan's job, in one read. */
-async function ownerPlans(request: DoorRequest, ids: string[]): Promise<Map<string, Pick<DoorPlanRow,'id'|'job_id'>>> {
-  const {results} = await request.options.database.prepare('SELECT id,job_id FROM ik_door_plans WHERE id IN (SELECT value FROM json_each(?)) AND installation_id=? AND namespace=? AND complete=1')
-    .bind(JSON.stringify(ids), request.access.installationId, request.access.namespace).all<Pick<DoorPlanRow,'id'|'job_id'>>();
+async function ownerPlans(request: DoorRequest, ids: string[]): Promise<Map<string, Owner>> {
+  const {results} = await request.options.database.prepare('SELECT p.id,p.job_id FROM ik_door_plans p WHERE p.id IN (SELECT value FROM json_each(?)) AND p.installation_id=? AND p.namespace=? AND p.complete=1')
+    .bind(JSON.stringify(ids), request.access.installationId, request.access.namespace).all<Owner>();
   return new Map(results.map(row => [row.id, row]));
 }
 /** Product lineage only locates evidence. The kit's immutable plan/provenance
  * owns the revision and full native snapshot; a current native revision is never
  * promoted to permission to overwrite an edit. Every target's current state comes
- * from the native rows the persisted read fenced under its atomic guard, so the
- * statements stay fixed however many records the import holds. */
+ * from the native rows the kit read fenced under its atomic guard, so the
+ * statements stay fixed however many records the import holds. A plan asks only
+ * for the earlier targets its file changes, whatever else the workspace holds. */
 export async function importedTargets(request: DoorRequest, targets: DoorTarget[]): Promise<ImportedTarget[]> {
-  return (await readImportedTargets(request,targets)).found;
+  return (await readImportedTargets(request,targets,true)).found;
 }
-async function readImportedTargets(request: DoorRequest, targets: DoorTarget[]): Promise<{found: ImportedTarget[]; rows: TargetRow[]}> {
+async function readImportedTargets(request: DoorRequest, targets: DoorTarget[], selected: boolean): Promise<{found: ImportedTarget[]; rows: TargetRow[]}> {
   if (!targets.length) return {found:[],rows:[]};
   const owners = await ownerPlans(request, [...new Set(targets.map(t => t.ownerPlanId))]);
   for (const target of targets) {
@@ -32,10 +34,7 @@ async function readImportedTargets(request: DoorRequest, targets: DoorTarget[]):
   const context = {destination,namespace:request.access.namespace,mappingVersion:request.options.mapping.version,
     storage:{database:request.options.database,targets:request.options.targets},
     authorization:{principalId:request.options.ownerPrincipalId,predicate:(action: string)=>action==='read'?request.authority:{sql:'0'}}};
-  const selected = request.options.indexedLineage && request.options.targets.listSelected
-    && (request.options.reversalPolicy==='strict' || !request.options.targets.preparePreservedUndo);
-  const persisted = selected
-    ? await readD1SelectedImport(context, {targets}) : await readD1PersistedImport(context);
+  const persisted = selected ? await readD1SelectedImport(context, {targets}) : await readD1PersistedImport(context);
   const live = new Map<string, ProvenanceRow>();
   for (const p of persisted.provenance) {
     const key = canonicalJson([p.jobId,p.sourceIdentity,p.targetKind,p.targetId]);
@@ -57,8 +56,10 @@ async function readImportedTargets(request: DoorRequest, targets: DoorTarget[]):
   });
   return {found,rows:persisted.rows};
 }
-export async function inspectRecords(request: DoorRequest, records: DoorRecord[]) {
-  const result = [], {found,rows} = await readImportedTargets(request,records.flatMap(record => record.targets));
+/** `page` reports one page of records, so it reads those records alone; a whole
+ * report reads the destination's native set once. */
+export async function inspectRecords(request: DoorRequest, records: DoorRecord[], page: boolean) {
+  const result = [], {found,rows} = await readImportedTargets(request,records.flatMap(record => record.targets),page);
   request.options.observeReportRows?.(rows);
   let present = 0, explained = 0, targets = 0, next = 0;
   const counts: Record<string, number> = Object.create(null);

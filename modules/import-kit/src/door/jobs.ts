@@ -113,7 +113,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   const {records,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,next:undefined};
   const recordTotal=paged && snapshot ? snapshot.indexed?.records ?? snapshot.records.length : undefined;
   if (recordTotal!==undefined && !next && recordTotal!==records.length) throw new DoorError('import_lineage_incomplete',409);
-  const report = await inspectRecords(request,records);
+  const report = await inspectRecords(request,records,!!paged);
   await authorized(request);
   return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:row.bundle_sha256,...report,...next?{cursor:next,...recordTotal!==undefined?{recordTotal}:{}}:{}};
 }
