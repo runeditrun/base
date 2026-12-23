@@ -57,7 +57,7 @@ export function laterAnswers(table,names,older,later) {
 export const answersElsewhere=(table,names,later)=>names.some(name=>{const field=fieldOf(table,name);return !table.columns.some(entry=>entry.name===field.column) && !same(answer(later,field),null);});
 export const contactStopRules=config=>({...own,...config.contactStops});
 
-const word='(?:stop(?:s|ped)?|opt_?(?:ed_?)?(?:in|out)s?|(?:un)?subscri(?:be|bed|ber|bers|ption|ptions)|suppress(?:ed|ion|ions)?|consent(?:s|ed)?|permissions?|withdraw(?:n|al|als)?|revo(?:ked?|cation|cations)|declined?|refus(?:ed|al|als)|objections?|do_not_\\w+|dnc|no_contact|contactab(?:le|ility)|marketing|complain(?:ts?|ed)|bounce(?:s|d)?)';
+const word='(?:stop(?:s|ped)?|opt_?(?:ed_?)?(?:in|out)s?|(?:un)?subscri(?:be|bed|ber|bers|ption|ptions)|suppress(?:ed|ion|ions)?|consent(?:s|ed)?|permissions?|withdraw(?:n|al|als)?|revo(?:ked?|cation|cations)|declined?|refus(?:ed|al|als)|objections?|do_not_\\w+|dnc|no_contact|contactab(?:le|ility)|marketing|complain(?:ts?|ed)|bounce(?:s|d)?|grants?|blocked|(?:private|shared?|magic|access|portal|client|customer|review)_links?)';
 const about=new RegExp(`(?:^|_)${word}(?:_|$)`),erasure=/(?:^|_)eras(?:ed|ures?)(?:_|$)/;
 const no=/^(?:no|stopped|withdrawn|revoked|declined|refused|rejected|unsubscribed|suppressed|erased|opted[_ -]?out|do[_ -]not[_ -]\w+)$/i;
 const snake=name=>name.replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase();
