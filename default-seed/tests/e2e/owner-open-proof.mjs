@@ -119,6 +119,16 @@ export async function ownerOpenProof(root) {
   await update('UPDATE oa_sessions SET token_hash=? WHERE id=?', target.token_hash, row.id);
   await readsOnly(terminal, moved, 'rer signin given the row of an Open');
 
+  // Without mail the owner is handed an invitation to pass on. Only an owner who shows they are there vouches for who joins by it.
+  const joins = async inviter => {
+   const { delivery, inviteUrl } = await (await as(inviter, '/auth/invite', { email: `synthetic-${randomUUID()}@example.com`, displayName: 'Synthetic Admin', role: 'admin' })).json();
+   assert.equal(delivery, 'failed');
+   const joined = cookiesOf(await as(null, '/auth/confirm', { token: new URL(inviteUrl).searchParams.get('token') }));
+   assert.equal((await as(joined, '/auth/session')).status, 200);
+   return (await as(joined, `/agents/api/reviews/${randomUUID()}/reviewed`, {})).status;
+  };
+  assert.deepEqual([await joins(await terminalSession(tool)), await joins(owner)], [403, 404], 'who joins by a link handed over');
+
   // The proof ends with the linked owner, the signing key, the session and the Business. Settings never move the link
   // to another person, so a tool linked anew is written as it is stored.
   const next = await hold();

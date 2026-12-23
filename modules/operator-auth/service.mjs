@@ -94,7 +94,8 @@ export function createOperatorAuth(options) {
       },
     } });
   const { limit, newToken, sendLink, requireFreshProof } = email;
-  const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, providers, accounts, audit: hooks.audit };
+  const provesPerson = personProof({ store, sessions, businessOpenProof: options.businessOpenProof });
+  const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
   const external = legacyAdmission({ admission, config });
   const owners = ownerSignIn({ config, store, clock, sessions, limit });
@@ -116,7 +117,7 @@ export function createOperatorAuth(options) {
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
     ...owners,
     businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
-    provesPerson: personProof({ store, sessions, businessOpenProof: options.businessOpenProof }),
+    provesPerson,
     ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),

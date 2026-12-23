@@ -10,7 +10,7 @@ import { DEFAULT_ROLES, emailAllowed } from './roles.mjs';
 import { linkUrl } from '../identity/email-link/message.mjs';
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 export function administration(context) {
-  const { config, store, clock, authorize, authenticate, newToken, sendLink, limit, requireFreshProof, providers, audit } = context;
+  const { config, store, clock, authorize, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, audit } = context;
   async function actorFor(request, action, target, role, mutation = true) {
     if (mutation) requirePost(request, config);
     const actor = await authenticate(request);
@@ -72,7 +72,13 @@ export function administration(context) {
       try { delivered = await plan.afterCommit(owner ? async () => {} : undefined); }
       catch (error) {
         if (!owner || !(error instanceof AuthError) || error.code !== 'mail_unavailable') throw error;
-        const { token } = plan.mutation;
+        let { token } = plan.mutation;
+        // An owner who shows they are there vouches for who gets the link. From any other owner session it signs the
+        // person in and shows nothing more, so its token is changed for one that makes no such claim.
+        if (!await provesPerson(request)) {
+          token = { ...await newToken('invite', token.returnTo), id: token.id, expiresAt: token.expiresAt };
+          await store.run('UPDATE oa_tokens SET token_hash=? WHERE id=? AND consumed_at IS NULL AND revoked_at IS NULL', [token.hash, token.id]);
+        }
         return { status: 'accepted', delivery: 'failed', inviteUrl: linkUrl(config.origin, token), expiresAt: token.expiresAt };
       }
       if (delivered === 'accepted' || delivered === 'uncertain') return { status: 'accepted' };
