@@ -2,7 +2,7 @@ import { editionSchemaGuards } from './edition-schema.mjs';
 import { editionSchemaMismatch } from './edition-schema-error.mjs';
 import { prepareInventory, metadataJson, inventoryStatements } from './object-inventory.mjs';
 import { libraryMigrations } from './library-history.mjs';
-import { all, statement, state, guard, job, save, partQueries, parts, readPart, dropCopyStatements, cleanCopyStatements, quote, stream, insist, run, editionSchemaBatch, portabilityErrorCode } from './storage.mjs';
+import { all, statement, state, guard, job, save, partQueries, parts, readPart, spentImportStatements, cleanCopyStatements, quote, stream, insist, run, editionSchemaBatch, portabilityErrorCode } from './storage.mjs';
 import { stagePart } from './import-staging.mjs';
 import { normalizeStaged } from './import-safety.mjs';
 import { ensureImportLeases, createImportLease, importLeaseStatus, importRunning, withImportLease } from './import-lease.mjs';
@@ -237,6 +237,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     if(cached?.index!==index)cached=await readPart(db,id,index);
     return cached;
   };
+  const applying=structuredClone(row.metadata);
   try {
     for(const object of manifest.objects) {
       await run(db,'INSERT OR IGNORE INTO rer_portability_owned VALUES(?,?,?)',id,object.bucket,object.key);
@@ -252,6 +253,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     const staff=config.restoredStaffAdmission==='seed'?null:await restoredStaffHold(db,row.metadata.targets,row.metadata.copies);
     row.phase='complete';row.metadata.contentHash=digest;if(staff?.held)row.metadata.heldStaff=staff.held;
     if(row.metadata.schemaUnverified)row.metadata.schemaUnverified.archiveHash=archiveHash;
+    const spent=spentImportStatements(db,row);
     await editionSchemaBatch(db,schemaGuards,[db.prepare('PRAGMA defer_foreign_keys=ON'),...empty.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(t.name)})`)),...seeded.map(t=>guard(db,...(t.firstRun?firstRunCondition(t):seededCondition(t)))),...dependentGuards,...legacyEmptyGuards(db,row),
       guard(db,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',manifest.sourceIdentity,checked.epoch,manifest.sourceIdentity,checked.epoch),
       ...row.metadata.targets.map(t=>guard(db,`NOT EXISTS(SELECT 1 FROM ${quote(sidecar(row.metadata.copies[t.name]))} s JOIN rer_portability_journal j ON j.source=? AND j.tombstone=s.rer_portability_tombstone)`,manifest.sourceIdentity)),
@@ -260,14 +262,16 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
       ...replaced.map(t=>db.prepare(`DELETE FROM ${quote(t)}`)),...restoredFirstRun(db,row.metadata.targets.map(t=>t.name),firstRun),
       ...row.metadata.targets.flatMap(t=>restoreCopy(db,t,row.metadata.copies[t.name])),...unverifySealedColumns(db,sealStatus.installationKeyReopen),save(db,row),...replayStatements(db,row),
       ...withTriggers(db,row.metadata.triggers,staff?.statements??[]),...derived,...mergeJournal(db,manifest,checked),...legacyAuditStatements(db,row),
-      // Publication and removal of this import's scratch commit together. A lost
-      // acknowledgement still finds a complete job with no staging left behind.
-      ...dropCopyStatements(db,row),
+      // Publication and removal of this import's scratch and archive copy commit
+      // together. A lost acknowledgement still finds a complete job with neither
+      // left behind; the part checksums stay for a retried upload.
+      ...spent,
       db.prepare('UPDATE rer_portability_state SET import_job=NULL,applying=0 WHERE id=1'),db.prepare('DELETE FROM rer_portability_guard')]);
   }catch(e){
     // D1 may have committed even when its acknowledgement failed.
     if((await job(db,id)).phase==='complete')return importStatus(context,id);
     if(!await context.importLease.owned())throw new (await import('./storage.mjs')).PortabilityError('import_lease_expired',409);
+    row.metadata=applying;
     await removeOwned(context,id);row.phase='staging';await db.batch([save(db,row),statement(db,'UPDATE rer_portability_state SET applying=? WHERE id=1',row.metadata.schemaUnverified?1:0)]);
     // An owner write between the read and the commit rolls back the batch.
     // Recheck to report the same named refusal as the ordinary empty check.

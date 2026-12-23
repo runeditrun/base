@@ -487,6 +487,16 @@ Import uploads enforce the policy's part limit before any staging write.
 A part has at most 1,000 rows;
 R2 and payload parts contain base64 byte chunks.
 
+An import keeps the uploaded archive only while it can still be resumed. The
+batch that publishes it deletes the staged rows, the stored parts and the file
+list, and leaves the receipt and part checksums. The local CLI does the same
+when an import is refused or fails, and the hosted CLI when finalize refuses the
+archive; a dropped connection or an expired session keeps the job for
+`--resume`. Afterwards the local CLI rewrites the D1 file, because SQLite keeps
+deleted rows readable in its free pages. A hosted D1 has no such rewrite: its
+provider reuses the pages and keeps its own point-in-time copies for as long as
+the plan says.
+
 The manifest includes product, export time, persistent random installation
 identity, schema identity, table SQL/columns/counts/FK dependencies, object and
 payload sizes/hashes/metadata, exclusions, required configuration, part count and

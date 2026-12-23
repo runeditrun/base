@@ -72,9 +72,15 @@ export function dropCopyStatements(db,row) {
   // Exact names recorded when this job created its copies, never a prefix sweep.
   return transferTables(row).map(name=>db.prepare(`DROP TABLE IF EXISTS ${quote(name)}`));
 }
+/** A finished transfer keeps its receipt, not the archive: staged rows, stored parts and file names go. */
+export function spentImportStatements(db,row) {
+  const statements=[...dropCopyStatements(db,row),...clearInventory(db,row),statement(db,'DELETE FROM rer_portability_segments WHERE job=?',row.id)];
+  for(const manifest of [row.metadata.manifest,row.metadata.restoreManifest])if(manifest)manifest.objects=[];
+  delete row.metadata.leftOutObjects;
+  return statements;
+}
 export function cleanCopyStatements(db,row) {
-  return [...dropCopyStatements(db,row),...clearInventory(db,row),statement(db,'DELETE FROM rer_portability_parts WHERE job=?',row.id),
-    statement(db,'DELETE FROM rer_portability_segments WHERE job=?',row.id)];
+  return [...spentImportStatements(db,row),statement(db,'DELETE FROM rer_portability_parts WHERE job=?',row.id)];
 }
 export async function cleanCopies(db,row) {
   await db.batch(cleanCopyStatements(db,row));

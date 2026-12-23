@@ -45,7 +45,13 @@ export async function main(args) {
       }else if(record.kind==='part')await get('imports/'+id+'/parts/'+record.index,'PUT',record);
       else closing=record;
     }
-    const result=await get('imports/'+id+'/finalize','POST',{contentHash:closing.contentHash,archiveHash:closing.archiveHash});
+    let result;
+    try{result=await get('imports/'+id+'/finalize','POST',{contentHash:closing.contentHash,archiveHash:closing.archiveHash});}
+    catch(error){
+      // A refused archive leaves nothing staged behind. An interrupted request keeps its job for resume.
+      if(client.refused(error)){await get('imports/'+id+'/abort','POST',{}).catch(()=>{});process.stderr.write('The import was refused and its uploaded data removed.\n');}
+      throw error;
+    }
     if(result.skippedTables?.length)process.stdout.write(skippedTablesLine(result.skippedTables)+'\n');
     const notice=sealedRowsLine(result.installationKeyReopen, 'rer', result.installationKeyInventoryUnknown);
     process.stdout.write((notice ? 'Archive rows restored.\n'+notice : 'Import '+result.phase+'.')+'\nRequired configuration: '+result.requiredConfiguration.join(', ')+'\n');return;
