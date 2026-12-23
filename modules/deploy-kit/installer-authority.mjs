@@ -12,7 +12,8 @@ export function installationBinding(live, name) {
   return settings[0].text;
 }
 
-// Select the Business from the already-serving pairing. Nothing in the incoming
+// A deploy under a Business grant (RER_BUSINESS_GRANT, set by rer business run) acts for that Business, so the Business
+// confirms it. Select it from the already-serving pairing. Nothing in the incoming
 // seed can choose the server that receives the manager's Business credential.
 export async function installerAuthority({target, plan, live, state, signal}) {
   const retained = name => {
@@ -22,10 +23,9 @@ export async function installerAuthority({target, plan, live, state, signal}) {
   };
   const issuer = retained('RER_OWNER_CLAIM_ISSUER');
   const installationId = retained('RER_OWNER_CLAIM_INSTALLATION_ID');
-  const origin = retained('RER_OWNER_CLAIM_APP_ORIGIN');
-  assert(origin === target.origin && origin === state.receipt.origin, 'installer-claim-unconfirmed');
+  // The address the Business knows the tool by: its own domain, or workers.dev.
+  const origin = plan.vars.RER_OWNER_CLAIM_APP_ORIGIN;
   try {
-    assert(process.env.RER_BUSINESS_GRANT, 'installer-deploy-grant-required');
     const {state:manager, api} = await paired();
     assert(manager.origin === issuer && api.origin === issuer, 'installer-issuer-mismatch');
     const door = await mcpClient(api, manager, {signal});
@@ -39,7 +39,8 @@ export async function installerAuthority({target, plan, live, state, signal}) {
       && grant.permissions.includes('workers:write')), 'installer-manager-unavailable');
     // The authority names the Business, not the computer: the executor is checked above (it must hold this
     // Business's approved grant) but a re-Connect or a new computer for the same Business keeps the same key.
-    return {issuer, business:manager.businessId, installationId, origin,
+    // `origin` is the Worker's own workers.dev address, so a tool that moves to its own domain keeps its key too.
+    return {issuer, business:manager.businessId, installationId, origin:target.origin,
       account:target.accountId, project:target.project, worker:target.worker, environment:target.environment, job:plan.installerJob};
   } catch {
     throw new Error('installer-manager-authority-unavailable');

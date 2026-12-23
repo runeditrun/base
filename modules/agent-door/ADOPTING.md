@@ -3123,16 +3123,18 @@ installation can set. The Worker binding `RER_AGENT_INSTALLER_KEYS` contains pub
 Without a ring the route answers an empty 404.
 
 For a Business-managed installation, set the top-level `installerJob` in `deploy.json` to the door's
-declared job ID. Leave the key binding to the deployer. On a claimed installation the ordinary
-Business-granted deploy checks the pairing, active installation and manager's account grant, then
-publishes the public ring. The manager reads `installerKey.{job,kid,keyFile}` from the private
+declared job ID. Leave the key binding to the deployer. The first update of a claimed, paired installation
+makes the key and publishes the public ring; later updates keep both. A deploy on the company's own
+Cloudflare login needs nothing more. One under a Business grant (`rer business run --grant`) first
+checks the pairing, active installation and manager's account grant. A tool on its own domain is no
+different. The manager reads `installerKey.{job,kid,keyFile}` from the private
 `.rer/deploy/<environment>.json` in its deployment control directory. Resolve the filename beside
 that state file and pass the absolute path to `rer agent-grant issue --key`. The live version and
-`receipt.config.vars.RER_AGENT_INSTALLER_KEYS` identify the public key. The key belongs to the
-Business (`installerKey.business`), not to the computer or executor that deployed it: updates from
-that control directory reuse the same private file under whichever executor of the same Business
-now holds its approved grant, including after a re-Connect. A missing or changed key, a key the
-Worker does not serve, or another Business's authority holds the update.
+`receipt.config.vars.RER_AGENT_INSTALLER_KEYS` identify the public key. The first update under a
+grant records the key as the Business's (`installerKey.business`), not as the computer's or executor's:
+updates from that control directory reuse the same private file under whichever executor of the same
+Business now holds its approved grant, including after a re-Connect. A missing or changed key, a key
+the Worker does not serve, or a grant of another Business holds the update.
 
 Wire it by passing `installer` to `createAgentDoor`:
 

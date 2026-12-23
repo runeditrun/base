@@ -12,12 +12,10 @@ import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
 import { cloudflareDoor } from './fixtures/deploy-provider.mjs';
 import { claimedInstallerFixture } from './fixtures/installer-deploy.mjs';
 
-test('a claimed release provisions the Business’s signing key and keeps it across that Business’s re-Connect', async t => {
+test('a paired tool updates on the company’s own Cloudflare login, and its Business takes over the same signing key and keeps it across a re-Connect', async t => {
   const f = await claimedInstallerFixture(t);
   assert.equal((await f.read()).installerKey,undefined);
-  delete process.env.RER_BUSINESS_GRANT;
-  assert.notEqual(await f.run(),0);
-  process.env.RER_BUSINESS_GRANT = 'fixture-deploy';
+  // A grant the Business does not confirm for this tool is refused, and never falls back to the login it runs with.
   f.access.business = 'another-business';
   const before = f.provider.state.writes.length;
   assert.notEqual(await f.run(),0);
@@ -28,9 +26,11 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   assert.equal(f.provider.state.writes.length,before);
   assert.equal((await f.read()).installerKey,undefined);
 
+  // The company's own Cloudflare login needs no grant.
+  delete process.env.RER_BUSINESS_GRANT;
   f.provider.fail('PUT',/^\/workers\/scripts\/fixture-production$/,{afterApply:true,status:503,unreadable:true});
   assert.notEqual(await f.run(),0);
-  const file = await f.keyFile();
+  let file = await f.keyFile();
   const proveKey = async () => {
     const {kid,jwk} = JSON.parse(await readFile(file,'utf8'));
     const publicJwk = f.publicRing()[kid];
@@ -43,7 +43,17 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   await proveKey();
   const kid = (await f.read()).installerKey.kid;
   assert.equal(await f.run(),0);
+  f.update();
   assert.equal(await f.run(),0);
+  assert.equal(await f.keyFile(),file);
+  await proveKey();
+
+  // Under its grant the same Business takes that key over.
+  process.env.RER_BUSINESS_GRANT = 'fixture-deploy';
+  assert.equal(await f.run(),0);
+  file = await f.keyFile();
+  assert.equal((await f.read()).installerKey.kid,kid);
+  await proveKey();
   const scope = 'happytohelp.drafts.prepare', grantFile = join(f.root,'.rer','deploy','grant.json');
   const options = () => {
     const db = f.db(), people = operatorAuthPeople({db});

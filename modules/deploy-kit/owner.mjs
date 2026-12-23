@@ -636,8 +636,8 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
   // The first claim and installations without a Business pairing keep their ordinary lifecycle.
-  // A missing grant on an already-paired installation must hold its update. An unpair ends the Business's
-  // authority with the pairing, so it asks for none and leaves out the Business's signing key.
+  // An update of a paired one carries its installer key (provisionInstallerKey). An unpair ends the key with the
+  // pairing, so it asks for none and leaves the ring out.
   const priorVars = state.receipt?.config.vars;
   const pairedInstall = state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
     priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === 'RER_AGENT_INSTALLER_KEYS');
