@@ -1586,7 +1586,7 @@ trusted worker's saved `operationId`; an ordinary MCP call cannot execute them.
 After current scope and revocation checks, an unset, removed or unavailable policy
 or Business Pause refuses before continuation input validation or native item
 resolution, including calls without an operation. Refusal-path target and
-classification remain best-effort as for other tools; a native `ToolRefusal` is
+classification remain best-effort as for other tools, and do not run under Pause; a native `ToolRefusal` is
 recorded as `classification_refusal` without replacing the policy refusal.
 
 Each native item has its own once-only claim under the original operation, tool
@@ -2717,10 +2717,11 @@ the proposed arguments; a wrong pair must fail conformance.
 
 ## Keep refusal attribution and classification
 
-For schema-valid, resolvable calls, policy-unset, unavailable and paused refusals
+For schema-valid, resolvable calls, policy-unset and unavailable refusals
 retain the native target and computed classes/facts. Their rules use a null rule
-id and the stopping disposition (`unset`, `unavailable` or `paused`): no policy
-rule authorized an effect. Classification and target hooks are read-only and
+id and the stopping disposition (`unset` or `unavailable`): no policy
+rule authorized an effect. Under Pause no classification or target hook runs:
+the audit keeps the tool, agent, person and `paused`, without classes or a target. Classification and target hooks are read-only and
 must work without an adopted policy. If native authorization or missing state
 causes a `ToolRefusal`, the audit retains `classification_refusal` with that
 code, without inventing facts or bypassing the policy refusal. Invalid arguments

@@ -101,7 +101,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const ctx = context(rt, principal, door, [], approvers)
       const disposition = { agents_paused: 'paused', policy_unset: 'unset', policy_unavailable: 'unavailable' }[refusal.code] ?? 'none'
       let classes: Awaited<ReturnType<typeof classify>> = []
-      if (validInput) try {
+      // Under Pause no tool code runs. The record names the tool, its agent and person, and no computed facts.
+      if (validInput && refusal.code !== 'agents_paused') try {
         const target = await nativeTarget(tool, args, ctx)
         if (name !== 'resources/read') row.resource = target
         classes = await classify(tool, args, ctx)
