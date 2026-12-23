@@ -44,13 +44,15 @@ function warning(origin, error, checkout, report = true) {
  return text;
 }
 
-export async function carryCheckIn(state, self, { summarize = false } = {}) {
+// `desktop`: the owner runs that Connect by hand, so a tool that is only not set
+// up on this computer yet is counted, never written out as work for them.
+export async function carryCheckIn(state, self, { summarize = false, desktop = false } = {}) {
  try {
   if (!state?.origin || !state.businessId || !state.executorId || state.revoked) return;
   const carry = buildCarry(state, self);
   const checkouts = [], unchanged = [], skipped = [];
-  let failed = 0;
-  const refused = (error, checkout) => { failed++; skipped.push({ checkout, warning: warning(state.origin, error, checkout, false) }); };
+  let failed = 0, unopened = 0;
+  const refused = (error, checkout) => { if (desktop && error.unopened) { unopened++; return; } failed++; skipped.push({ checkout, warning: warning(state.origin, error, checkout, false) }); };
   for (const { checkout, live } of await carryCheckouts(refused, state)) {
    try {
     if (!carry) {
@@ -68,7 +70,7 @@ export async function carryCheckIn(state, self, { summarize = false } = {}) {
   const summaryChanged = !summarize || summaries.get(key) !== signature;
   if (summarize) summaries.set(key, signature);
   if (summaryChanged) for (const item of skipped) process.stderr.write(item.warning);
-  return { name: carry?.name ?? state.businessId, checkouts, unchanged, failed, summaryChanged };
+  return { name: carry?.name ?? state.businessId, checkouts, unchanged, failed, unopened, summaryChanged };
  } catch (error) { warning(state.origin, error); }
 }
 
