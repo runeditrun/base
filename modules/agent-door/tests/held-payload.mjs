@@ -69,8 +69,12 @@ export async function proveHeldPayload() {
     assert.ok(signedOut.includes(`/signin?returnTo=${encodeURIComponent(link)}"`))
     await r.setNow(Date.parse((await row(late)).saved.expires_at))
     assert.equal((await r.adopt(policy)).status, 200)
-    assert.equal(answer((await send('late')).result).code, 'approval_expired')
+    const lapsed = answer((await send('late')).result)
+    assert.equal(lapsed.code, 'approval_expired')
+    assert.match(lapsed.message, /lapsed.*Nothing ran/)
+    assert.ok(lapsed.url.endsWith(link) && lapsed.next.includes('new idempotency_key'))
     await closed(late, 'pending')
+    assert.equal((await row(await hold('late-again'))).state, 'pending', 'a new key asks anew')
 
     // Too large to wait for a person: nothing is asked or run. Without a person it goes through.
     const large = 'email\n' + 'person@example.com\n'.repeat(150_000)

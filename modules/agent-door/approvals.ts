@@ -83,11 +83,20 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
     ...(saved.declined?.reason ? { fields: { reason: saved.declined.reason } } : {}) }
   if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
     await dropFinishedPayloads(rt)
-    return { ...result, outcome: 'refused', code: 'approval_expired' }
+    return { ...result, outcome: 'refused', code: 'approval_expired', ...lapsed(rt, saved, result.approval.url) }
   }
   if (!saved.returned) return result
   const { name: _name, ...returned } = saved.returned
   return { ...result, approval: { ...result.approval, returned } }
+}
+/** Why a request that ran out of time did nothing, where a person can see it and how to ask anew. A request closed
+ * before its deadline ended for another reason, and a seed's own words for the code stand. */
+function lapsed(rt: Runtime, saved: SavedApproval, url: string): Pick<CallResult, 'message' | 'fields'> {
+  if (rt.now() < Date.parse(saved.expires_at)) return {}
+  const fields = { url, expires_at: saved.expires_at }
+  if (rt.options.answers && Object.hasOwn(rt.options.answers, 'approval_expired')) return { fields }
+  return { message: `This request lapsed: the approval it needed did not come by ${saved.expires_at}. Nothing ran.`,
+    fields: { ...fields, next: `If it is still wanted, ${saved.key === null ? 'make the same call without requestState' : 'read the current record and make the same call with a new idempotency_key'}: that asks for approval again. Tell the person you work for that the earlier request at ${url} lapsed.` } }
 }
 /** Results the tool named by a web address a person can open. Record URIs are for agents. */
 function resultLinks(rt: Runtime, result: string | null): Array<{ url: string; name: string }> {
