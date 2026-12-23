@@ -11,7 +11,7 @@ import { custodyCheckpoint, peopleErasure } from './erasure'
 import { journalRoutes } from './journal-routes'
 import { retireD1ImportCustody } from '../../../../../modules/import-kit/src/d1/index.ts'
 import type { D1CustodyRetirement, D1ImportContext } from '../../../../../modules/import-kit/src/d1/index.ts'
-import { peopleImportContext, PERSON, personSet } from './imports.server'
+import { peopleImportContext, PERSON, personReferences, personSet } from './imports.server'
 import { PERSON as PERSON_FIELDS, peopleFields } from './fields.server'
 import { personRedaction } from './person-redaction.server'
 import { CommandKeyError, commandKey, runOnce } from '../../../../../foundation/runtime/command-receipts'
@@ -107,11 +107,8 @@ async function eraseStep(bindings: Bindings, operator: ErasureOperator, id: stri
   // Retiring import custody committed the request audit: only the native erasure remains.
   if (!await custodyRetired(db, id)) {
     const person = (await db.prepare('SELECT email,details FROM people WHERE id=?').bind(id).first<{ email: string; details: string }>())!
-    const sourceUserId = JSON.parse(person.details).sourceUserId
-    const references = [...new Set([id, ...(typeof sourceUserId === 'string' && sourceUserId.length ? [sourceUserId] : [])])]
     const imports = retiringPeopleContext(peopleImportContext(db, operator), id)
-    // Optional: a person need not appear in anyone's reactions.
-    const fields = references.map(value => ({ path: ['details', 'reactions', '*', 'users', '*'], value, optional: true }))
+    const fields = personReferences(id, JSON.parse(person.details))
     // Native-created people can also be named in imported peers. Retirement,
     // reference redaction, custody and the restore checkpoint commit together.
     const result = await retireD1ImportCustody({ target: { kind: PERSON, id }, values: [person.email], related: { fields } },

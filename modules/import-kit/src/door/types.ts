@@ -1,6 +1,6 @@
 import type { D1Database, D1Sql, D1TargetAdapter } from '../d1/types.ts';
 import type { D1ReversalPolicy } from '../d1/undo-types.ts';
-import type { ImportMapping, ImportPlan, TargetRow, ParsedRecord, ReaderLimits } from '../types.ts';
+import type { ImportMapping, ImportPlan, Json, SourceRecord, TargetRow, ParsedRecord, ReaderLimits } from '../types.ts';
 import type { DoorGrant } from './protocol.ts';
 import type { ImportDoorIntake } from './intake/types.ts';
 export type { ImportDoorIntake, IntakeFormat } from './intake/types.ts';
@@ -18,6 +18,13 @@ export interface ImportDoorSource {
   /** The adopter has installed the indexed lineage migration and can consume
    * paged lineage answers. Snapshots from earlier releases stay readable. */
   indexedLineage?: boolean;
+  /** Called while planning a file that holds records of somebody erased here,
+   * once per other record: `null` leaves it out with them (their conversation,
+   * booking or invoice), a payload keeps it (somebody else's, unchanged or
+   * without its mentions of them). Pure; `erased` must never be stored or
+   * logged. Without it a file whose other kinds of record point at an erased
+   * one is refused. */
+  withoutErased?(record: SourceRecord, erased: readonly SourceRecord[]): Json | null;
 
   parse: import('../types.ts').FileSourceInput['parse'];
   ownerPrincipalId?: string;
@@ -120,6 +127,8 @@ export interface DoorSnapshot {
   plan: ImportPlan; differences: DoorDifferences;
   /** Indexed snapshots keep only this part's records and count prior absences. */
   indexed?: { records: number; gone: number };
+  /** Records of this file left out because their person was erased here. */
+  leftOut?: number;
   standingApproval: { id: string; at: string } | null;
 }
 export interface DoorPlanRow {

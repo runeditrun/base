@@ -39,7 +39,7 @@ function showPlan(next) {
   leftOut = (next.diagnostics ?? []).filter(item => item.code === 'CREDENTIAL_RECORD_LEFT_OUT').map(item => ({ who: sourceLabels.get(item.sourceId) || item.sourceId || `row ${item.location?.row ?? 'unknown'}`, why: item.message }))
   const rejections = [...(next.rejected ?? []).map(summarize), ...leftOut.map(item => `${item.who}: ${item.why}`)]
   items('rejections', rejections.length ? rejections : ['No rejected records.'])
-  notice('Review the counts, differences and rejections before approving. Nothing has been imported yet.')
+  notice([next.leftOut?.reason, 'Review the counts, differences and rejections before approving. Nothing has been imported yet.'].filter(Boolean).join(' '))
 }
 async function history() {
   const data = await request('import-history')
@@ -88,7 +88,7 @@ async function run(action) {
   for (const button of buttons) button.disabled = true
   try { await action() }
   catch (error) {
-    notice(`Could not finish: ${failureMessage(error.message)}`)
+    notice(`Could not finish: ${error.data?.details?.reason || failureMessage(error.message)}`)
     if (plan) { try { await status() } catch { /* Keep the original failure visible. */ } }
   } finally { for (const button of buttons) button.disabled = false }
 }
@@ -120,8 +120,8 @@ element('approve').onsubmit = event => { event.preventDefault(); void run(apply)
 element('resume').onclick = () => { void run(apply) }
 async function reconcile() {
   const data = await door('reconcile', { planId: plan.planId })
-  const missing = leftOut.length ? ` Left out because each holds a password, key or token: ${leftOut.map(item => item.who).join(', ')}. Remove it at the source and import again.` : ''
-  notice((data.ok ? `Reconciled: ${data.counts.present} present, ${data.counts.explained} explained, ${data.counts.sourceRecords} source records.` : 'Reconciliation found differences. Inspect native records before continuing.') + missing)
+  const missing = leftOut.length ? `Left out because each holds a password, key or token: ${leftOut.map(item => item.who).join(', ')}. Remove it at the source and import again.` : ''
+  notice([data.ok ? `Reconciled: ${data.counts.present} present, ${data.counts.explained} explained, ${data.counts.sourceRecords} source records.` : 'Reconciliation found differences. Inspect native records before continuing.', missing, plan.leftOut?.reason].filter(Boolean).join(' '))
 }
 element('reconcile').onclick = () => { void run(reconcile) }
 element('undo').onclick = () => { void run(async () => {

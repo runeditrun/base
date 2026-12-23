@@ -35,8 +35,9 @@ Construct the handler with these seed-owned options:
 | `ownerPrincipalId` | Actual owner principal used by the seed's ordinary import history and undo context. |
 | `destination`, `mapping` | Product destination and reviewed `ImportMapping`. |
 | `format`, `parse` | `'json'` or `'ndjson'`, and the product's parser of source records. With declared intake, sanitized custody is always read as NDJSON. |
+| `withoutErased` | Optional rule for a file that still holds somebody erased here: which other records are theirs too. See [Somebody erased is still in a later file](#somebody-erased-is-still-in-a-later-file). |
 | `intake` | Optional server-owned `{formats, allow}` declaration for dropping non-allowlisted fields before custody. See below; no callback is accepted. |
-| `source` | Instead of `parse`/`mapping`, for several sources: `source(namespace)` returns that namespace's `{parse, mapping, ownerPrincipalId?, intake?}` from the seed's server-owned allow-list, or `null`. It runs after grant verification and before any write; `null` is refused with 403 `unknown_import_source`. |
+| `source` | Instead of `parse`/`mapping`, for several sources: `source(namespace)` returns that namespace's `{parse, mapping, ownerPrincipalId?, intake?, withoutErased?}` from the seed's server-owned allow-list, or `null`. It runs after grant verification and before any write; `null` is refused with 403 `unknown_import_source`. |
 | `limits` | Optional reader limits; grant quotas still apply. |
 | `reversalPolicy` | Optional override for new jobs. Without it, declaring `targets.preparePreservedUndo` selects `'preserve-conflicts'`; adapters without that method stay `'strict'`. Preserve keeps native edits on undo and requires that method. Existing jobs keep their creation policy. See ADOPTING.md. |
 
@@ -88,8 +89,12 @@ checkpoint (`IMPORT_RETIREMENT_CHECKPOINT_REQUIRED` without one). Plans,
 approvals, namespace heads, namespace bindings, apply-failure facts (a plan
 id and an allowlisted reason code) and archive headers hold no record content and stay, so the seed's history still lists a surviving import "via Business",
 and `status` and `undo` keep working through its kit job. Where a withdrawn
-snapshot is needed (`reconcile`, catch-up `plan`, an `apply` that has not
-completed) the door answers 410 `snapshot_withdrawn` with `details.planId`.
+snapshot is needed (`reconcile`, an `apply` that has not completed) the door
+answers 410 `snapshot_withdrawn` with `details.planId` and a `details.reason`
+to upload the file and plan again. A plan nobody applied then lets go of its
+namespace by itself; one with a kit job is undone first. The private stage of a
+job that was only part created is a copy of its plan's snapshot, and goes in the
+same batch.
 Door work already in flight is fenced against the erasure: every snapshot
 batch and the batch completing a plan require the source upload, a catch-up's
 previous snapshot and the chunks before it, and every kit batch an `apply`
@@ -100,10 +105,9 @@ batch a door request runs, also asserts that the destination's erasure journal
 count is unchanged since the request was admitted, so any other request an
 erasure overtakes (an upload chunk, say) answers 410 `erased_during_request`
 and leaves nothing behind. Owner-session requests run under the same fence
-and answer the same 410s. `plan` refuses a bundle holding an erased record
-with 409 `source_erased` and deletes that upload, whatever else would refuse
-that plan first: a withdrawn snapshot, a pending import, interrupted staging,
-the catch-up shape or a bound. Any other bundle keeps that refusal and stays.
+and answer the same 410s. A later file that still holds an erased record is
+planned without it; see
+[below](#somebody-erased-is-still-in-a-later-file).
 A catch-up keeps each unchanged record as a zero-effect entry in its own kit
 job. Erasing a target a door import wrote severs the same source record in every
 kit job of that door namespace, and withdraws the originals that hold it. A
@@ -122,8 +126,53 @@ one together with the native statements; otherwise the erasure answers
 import's door namespace, or superseded under a `preserve-conflicts` job, wait
 for the final step. A step or an erasure fails closed if a catch-up joins that
 namespace while it reads; a retry then erases it too.
-Later imports start a new namespace, or a new baseline after `undo`.
+Later files go on as catch-ups of the live import.
 Enablement, key revocations and grant replay protection survive.
+
+### Somebody erased is still in a later file
+
+The old service keeps what a company erased here, so its next export holds them
+again. `plan` leaves those records out and plans everybody else's. It leaves out
+each record that would write an erased native target, and each that an earlier
+file of the same source brought in and an erasure took out. The answer's
+`summary.leftOut` counts them, and `leftOut: {records, reason}` says so in a
+sentence, for the person and for an agent. Neither, nor anything the plan keeps,
+names whose they were; both are absent when nothing was left out. The count is
+part of the reviewed fingerprint.
+
+Nothing of the file outlives that plan: its chunks go once the plan is saved or
+refused, the plan's original is withheld (`ORIGINAL_UNAVAILABLE`), and the file's
+name goes with them. The same file uploaded again answers the same plan.
+
+A person's conversations, bookings and invoices are theirs too, and only the
+tool knows which. Declare it beside the parser, on both mounts:
+
+```ts
+/** null: this is one of theirs. A payload: somebody else's, kept as returned. */
+withoutErased: (record, erased) =>
+  erased.some(e => e.kind === 'person' && e.sourceId === record.payload.personId
+    || e.kind === 'conversation' && e.sourceId === record.payload.conversationId) ? null : record.payload,
+```
+
+It is called for each remaining record with the records just left out, and again
+with what that left out, until nothing more goes. Return the payload without
+the erased person's ids where another record only mentions them (Base's default
+seed takes them out of reactions, as its erasure does). Free text stays as it
+came: the door does not search it. Keep the rule pure, and never store or log
+what it is given.
+
+Without the rule the door does not guess. If a remaining record of another kind
+holds a left-out record's source id as a whole value, `plan` answers 409
+`erased_links_unknown` with a `details.reason`, imports nothing and deletes the
+upload. A file with no such record needs no rule.
+
+A file holding nothing else answers 409 `source_erased` with
+`details.leftOut` and a `details.reason`; the upload goes and nothing changes.
+An `archive` keeps exact bytes, so it cannot leave anybody out: it answers the
+same 409, and the file can still be uploaded and planned.
+
+A person who comes back is the tool's own new record. The door writes only the
+ids a source gives, and an erased one never again.
 
 With a signed Business link in force the grant door is open until the owner turns
 imports off, agents are paused or the link ends. A valid grant then answers 403
@@ -215,7 +264,7 @@ are admission limits, not a hosted capacity promise.
 | `uploads` (no intake declaration) | `{ uploadId?, name, bundleSha256, totalBytes, totalChunks, index, chunkSha256, base64 }`; decoded chunks are exactly 64 KiB except the final chunk. `totalChunks` must equal `ceil(totalBytes / 65536)`. Omit `uploadId` on the first chunk to receive a server-generated UUID. Reuse it and the same bundle metadata for subsequent chunks. Both chunk and complete bundle SHA-256 are checked before reporting completion. |
 | `uploads` (declared intake) | Full raw stream with `Content-Type: application/octet-stream`, `X-Import-Format: csv\|ndjson\|json` and `X-Import-Name: <safe file name>`. Returns custody hashes and intake metadata; see below. |
 | `uploads` | `{ uploadId }` returns received-chunk inventory/progress. Without intake, an identical duplicate chunk is idempotent with a fresh grant. |
-| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `diagnostics` and differences including gone source ids. Planning makes no native target writes. |
+| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `diagnostics`, differences including gone source ids, and `leftOut` when erased records were left out. Planning makes no native target writes. |
 | `apply` | `{ planId, reviewedFingerprint }` creates or resumes the real kit job in bounded batches. Repeat with a fresh valid grant to continue. A large source (a stored plan over 4 MiB, such as a multi-megabyte Notion export) is created in bounded staged steps within one request, and the answer may be the still `queued` job; an interrupted creation is never a job and the next `apply` resumes it from what was staged. |
 | `status` | `{ planId }` reads current job progress. |
 | `reconcile` | `{ planId }` derives source-id disposition/presence and native/provenance revision, value, attachment and count checks on the server. |
@@ -453,7 +502,7 @@ from which the reader had to remove a live credential value answers 422
 the values they strip (`[removed]` in a field, `removed@` in a URL, `=removed`
 for a query or fragment parameter) hold no credential, so such a bundle
 archives, although a plan of it still withholds the original; a bundle holding an erased record answers 409 `source_erased`
-and the upload goes, as `plan` does; a reader refusal answers its named 4xx. An
+and the upload goes, while `plan` leaves that record out; a reader refusal answers its named 4xx. An
 upload whose bytes already went (planned with credentials removed, or refused)
 answers 410 `upload_bytes_withheld`: upload it again and archive before
 planning.
@@ -471,8 +520,8 @@ of the door's held content, and its journal counts them under
 `ik_door_archive_chunks`. The archive header (id, tool, time, file name, hash,
 size and kind counts) stays, so `restore-check` then answers 410
 `archive_withdrawn` with `details.archiveId` and `details.reason`. The upload
-went with it; the tool's export, uploaded again, is refused while it still
-holds the erased person (`source_erased`).
+went with it; the tool's export, uploaded again, is not archived while it still
+holds the erased person (`source_erased`), and is planned without them.
 
 Both are grant actions with the grant rules above: no fingerprint, approval or
 `catchup`, a fresh single-use grant per call, bound to its action, namespace and
@@ -529,14 +578,16 @@ Earlier admitted batches remain available to Undo. A preparation may cover sever
 within one request; every exact prospective effect must match that admission
 before its own batch publishes. Admission never carries across requests. See [ADOPTING.md](ADOPTING.md).
 
-When an erasure withdrew the live import's snapshot, nothing can be compared
-with it: an owner-session `plan` retires it as the baseline and plans a new
-one, while a Business catch-up still answers 410 `snapshot_withdrawn`. While an
+When an erasure withdrew the live import's snapshot, a catch-up on either mount
+reads that import's records back from its kit jobs, which keep everybody else's,
+and compares with those. It answers 410 `snapshot_withdrawn` only when the
+erasure retired the live import's job itself. An owner-session `plan` that is
+not a catch-up retires the import as the baseline and plans a new one. While an
 earlier import of the source still holds a record the new plan writes, the kit
 would refuse its apply, so `plan` answers 409 `earlier_import_holds_records`
-instead, with `details.planIds` and a `details.reason` to undo the earlier
-import first; nothing is retired. After that undo the same upload plans and
-applies.
+instead, with `details.planIds` and a `details.reason` to plan the file as a
+catch-up or undo the earlier import first; nothing is retired. After that undo
+the same upload plans and applies.
 
 An interrupted private plan preparation reports
 `plan_staging_interrupted_cancel_and_replan` with `details.planId`. Call `undo` with that `planId`

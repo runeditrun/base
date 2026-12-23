@@ -78,6 +78,13 @@ Owner history and undo must include jobs from either authority.
    already-imported target for catch-up, `list` must read the native set in a
    fixed number of queries, and large imports need a compact `matchesMany`
    (see Pitfalls).
+   **Erased people.** A later file can still hold somebody erased here. If the
+   source has records that belong to a person or name one (conversations,
+   bookings, reactions), declare `withoutErased` beside `parse` and `mapping`,
+   for both mounts; without it such a file is refused. See
+   [README.md](README.md#somebody-erased-is-still-in-a-later-file). Show
+   `leftOut.reason` in review.
+
    **Undo policy.** An adapter declaring `preparePreservedUndo` automatically
    selects `preserve-conflicts` for each new door job, on both operator and
    grant mounts. An adapter without that method keeps the kit's `strict`
@@ -138,7 +145,7 @@ Owner history and undo must include jobs from either authority.
 
    **Several import sources.** One namespace per source (for example one per
    vendor). Keep **one** server-owned allow-list, `importSource(name)`, that
-   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?}` for a listed
+   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?, withoutErased?}` for a listed
    name and `null` otherwise; step 4 passes the same function to the grant mount. Build
    the owner handler per request from it and refuse anything else before the
    door runs. An entry may supply a mapping that needs that request's whole

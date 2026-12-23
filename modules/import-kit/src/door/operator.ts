@@ -1,7 +1,7 @@
 import type { DoorRequest, ImportOperatorOptions, ImportRawOperatorOptions } from './types.ts';
 import { DoorError } from './protocol.ts';
 import { createDoorHandler, runtimeOptions } from './handler.ts';
-import { authorized, doorFence, erasures, schemaCurrent, sql } from './store.ts';
+import { authorized, doorFence, erasedDuringRequest, erasures, schemaCurrent, sql } from './store.ts';
 export { importDoorSchema, importDoorApplyFailureMigration, importDoorScopesMigration, importDoorArchiveMigration, importDoorIntakeMigration } from './schema.ts';
 export { writeImportDoorSettings, readImportDoorHistory } from './authority.ts';
 export type { ImportOperatorOptions, ImportRawOperatorOptions } from './types.ts';
@@ -23,7 +23,7 @@ export function createImportOperatorHandler(options: ImportOperatorOptions | Imp
       maxBytes:Math.min(options.limits?.maxBytes ?? 67_108_864,67_108_864),
       maxChunks:1024,maxRecords:Math.min(options.limits?.maxRecords ?? 1_000_000,1_000_000)}};
     try { await authorized(admitted); }
-    catch (error) { if (await erasures(database, options.destination) !== epoch) throw new DoorError('erased_during_request', 410); throw error; }
+    catch (error) { if (await erasures(database, options.destination) !== epoch) throw erasedDuringRequest(); throw error; }
     return admitted;
   }, async (request,input) => {
     if (request.access.action !== 'apply') return request;

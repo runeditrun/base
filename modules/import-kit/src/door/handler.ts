@@ -1,7 +1,7 @@
 import type { D1Database } from '../d1/types.ts';
 import type { DoorRequest, ImportDoorRuntime, ImportDoorRawSource } from './types.ts';
 import { DoorError, GRANT_ONLY_ACTIONS, type DoorAction } from './protocol.ts';
-import { authorized, erasedSince } from './store.ts';
+import { authorized, erasedDuringRequest, erasedSince } from './store.ts';
 import { sizeLimitError } from './limits.ts';
 import { requestDatabase } from '../d1/budget.ts';
 import { uploads } from './uploads.ts';
@@ -44,7 +44,7 @@ export function mountValid(options: RuntimeConfiguration): boolean {
 }
 /** Refuses a mount, or a resolved source, missing what the pipeline needs. */
 export function runtimeOptions<T extends RuntimeConfiguration>(options: T): T & ImportDoorRuntime {
-  if (!options.mapping?.version || !mountValid(options)
+  if (!options.mapping?.version || !mountValid(options) || (options.withoutErased !== undefined && typeof options.withoutErased !== 'function')
     || (options.format === 'raw' ? typeof options.readRaw !== 'function' || options.intake !== undefined
       : typeof options.parse !== 'function')) throw new DoorError('invalid_configuration',503);
   if (options.intake !== undefined) intakeIdentity(options.intake);
@@ -100,7 +100,7 @@ export function createDoorHandler(prefix: string, database: D1Database,
       const overtaken = admitted && (!(caught instanceof DoorError) || ['grant_revoked_or_expired','owner_required'].includes(caught.code))
         && await erasedSince(admitted).catch(() => false);
       // A kit size or request limit is a named 413.
-      const error = overtaken ? new DoorError('erased_during_request', 410) : sizeLimitError(caught) ?? caught;
+      const error = overtaken ? erasedDuringRequest() : sizeLimitError(caught) ?? caught;
       const known = error instanceof DoorError;
       // Never reflect a parser/native adapter error containing customer records.
       return Response.json({error:known?error.code:'import_door_conflict',...(known && error.details?{details:error.details}:{})},{status:known?error.status:409,headers});

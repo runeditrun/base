@@ -4,7 +4,7 @@ import type { D1Database as KitDatabase } from '../../../../../modules/import-ki
 import type { Bindings } from '../../platform/bindings.server'
 import { sessionForRequest } from '../../platform/auth/session.server'
 import { businessTrust } from '../../platform/business-trust.server'
-import { peopleMapping, parsePeople, personTargets } from './imports.server'
+import { peopleMapping, parsePeople, personTargets, withoutErasedPeople } from './imports.server'
 import { importOwnerPredicate, PEOPLE_DOOR_KEY, PEOPLE_PRINCIPAL } from './import-owner.server'
 import { businessImportAllowed, defaultImportPermission, importOwnerResponse } from './import-settings.server'
 
@@ -12,7 +12,7 @@ const refused = (error: string, status: number) => Response.json({ error }, { st
 
 /** The same allow-list serves the owner's screen and signed Business grants. */
 export function importSource(name: string) {
-  return name === 'people' ? { parse: parsePeople, mapping: peopleMapping } : null
+  return name === 'people' ? { parse: parsePeople, mapping: peopleMapping, withoutErased: withoutErasedPeople } : null
 }
 
 /** Runs before dispatch's host and body-size boundaries. The kit owns admission

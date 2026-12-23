@@ -3,7 +3,8 @@ import { canonicalJson } from '../../../../../modules/import-kit/src/d1/index.ts
 import { d1NativeLimits } from '../../../../../modules/d1-transport/limits.mjs'
 import { personRedaction } from './person-redaction.server.ts'
 import type { D1Database as KitDatabase, D1ImportContext, D1Sql, D1TargetAdapter, ImportMapping, Json, TargetRow } from '../../../../../modules/import-kit/src/d1/index.ts'
-import type { ParsedRecord } from '../../../../../modules/import-kit/src/types.ts'
+import { redactFields } from '../../../../../modules/import-kit/src/d1/field-redaction.ts'
+import type { ParsedRecord, SourceRecord } from '../../../../../modules/import-kit/src/types.ts'
 
 /** People arrive through Base import-kit: each source row becomes one `people`
  * row, `import_revision` marks it as imported, and undo removes it again. */
@@ -100,6 +101,19 @@ export const peopleMapping: ImportMapping = {
     ? { effects: [{ targetKind: PERSON, targetId: record.sourceId, value: record.payload }] }
     : { effects: [], rejection: 'Unsupported record: expected ref, name, email and optional details. Only inert people records are supported.' },
 }
+
+/** How one person is named in another's record: their ids, in reactions. An
+ * erasure takes them out of what is kept, and a plan out of a later file. */
+export const personReferences = (id: string, details: Record<string, unknown>) =>
+  [...new Set([id, ...(typeof details.sourceUserId === 'string' && details.sourceUserId.length ? [details.sourceUserId] : [])])]
+    // Optional: a person need not appear in anyone's reactions.
+    .map(value => ({ path: ['details', 'reactions', '*', 'users', '*'], value, optional: true }))
+/** Every record is one whole person, so nobody else's is left out with them. */
+export const withoutErasedPeople = (record: SourceRecord, erased: readonly SourceRecord[]): Json =>
+  redactFields(record.payload, erased.flatMap(({ sourceId, payload }) => {
+    const details = (payload as Partial<Value> | null)?.details
+    return personReferences(sourceId, details && typeof details === 'object' ? details : {})
+  }))
 
 /** Imports belong to an operator role, not to an operator row: an archive carries the jobs
  * but never the people who signed in, so a restored installation's owner is a new row with

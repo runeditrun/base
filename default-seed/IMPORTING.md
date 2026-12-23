@@ -23,13 +23,15 @@ To update a completed import from the same source, export it again and select
 **Update an earlier import from the same source** before reviewing a new plan.
 A failed apply is terminal for that approval: the screen names the failure,
 keeps status and Undo available, and asks for a new upload, plan and review.
-An erasure may withdraw the retained snapshot; the door refuses further use of
-that snapshot rather than restoring the erased content. For a first pending
-import, roll it back with Undo, then review a clean export containing only the
-remaining people. If an earlier completed lineage also lost its snapshots, new
-plans for that source remain blocked by the shared door. Preserve the unrelated
-native people; do not undo a completed lineage merely to clear that refusal.
-This recovery limit is tracked upstream.
+A file may still hold somebody who was erased here. They are left out, and out
+of other people's reactions; everybody else comes in. The review says how many
+records were left out, never whose, and the uploaded file is not kept. A file
+holding only erased people is refused and changes nothing. Somebody who comes
+back can be added in the app as a new person.
+An erasure withdraws a plan that was reviewed but not finished: upload the file
+and review it again, after Undo if part of it was already applied. To bring a
+later file after an erasure, select **Update an earlier import from the same
+source** as usual.
 
 This export contains only references, names, emails and JSON details:
 

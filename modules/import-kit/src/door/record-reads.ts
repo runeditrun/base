@@ -1,6 +1,6 @@
 import { jsonChunks } from '../d1/sets.ts';
 import { DoorError } from './protocol.ts';
-import { loadSnapshot, snapshotHeld } from './store.ts';
+import { loadSnapshot, snapshotHeld, snapshotWithdrawn } from './store.ts';
 import { recordScope, seedLegacyRecords } from './record-writes.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest } from './types.ts';
 
@@ -30,7 +30,7 @@ export async function ensureRecordHead(request: DoorRequest, row: DoorPlanRow) {
     // An erasure withdrew the head's snapshot and its records: nothing can be
     // compared with it, exactly as when its full snapshot could not be loaded.
     const held=snapshotHeld(row.id);
-    if (!(await request.options.database.prepare(`SELECT 1 WHERE ${held.sql}`).bind(...held.params!).first())) throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+    if (!(await request.options.database.prepare(`SELECT 1 WHERE ${held.sql}`).bind(...held.params!).first())) throw snapshotWithdrawn(row.id);
     return;
   }
   if (row.record_delta) throw new DoorError('import_lineage_incomplete',409);

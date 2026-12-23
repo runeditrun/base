@@ -7,7 +7,7 @@ import { kitContext, reserveApply } from './authority.ts';
 import { reportPage } from './record-reads.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
+import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, snapshotWithdrawn, sql, transact } from './store.ts';
 import { text } from './uploads.ts';
 import { approvalCaption, failedPlan, recordApplyFailure, requireNewPlan } from './failures.ts';
 import { sizeLimitError } from './limits.ts';
@@ -62,7 +62,13 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     // another policy, continues with the job's durable one.
     const policy = row.job_id ? undefined : request.options.reversalPolicy
       ?? (typeof request.options.targets.preparePreservedUndo === 'function' ? 'preserve-conflicts' : 'strict');
-    const job = await createD1ImportJob(snapshot.plan,policy ? {...context,reversalPolicy:policy} : context);
+    const job = await createD1ImportJob(snapshot.plan,policy ? {...context,reversalPolicy:policy} : context).catch(async error=>{
+      // Erased after the plan by a seed that left the snapshot to the door: it goes now, as with any erasure.
+      if (row.job_id || !(error instanceof Error) || error.message !== 'IMPORT_SOURCE_ERASED') throw error;
+      await transact(request.options.database,request.authority,[sql('DELETE FROM ik_door_plan_chunks WHERE plan_id=?',row.id),
+        sql('DELETE FROM ik_d1_staging WHERE destination=? AND principal_id=? AND operation_key=?',context.destination,context.authorization.principalId,'door:'+row.id)]);
+      throw snapshotWithdrawn(row.id);
+    });
     await transact(request.options.database,request.authority,[
       sql('UPDATE ik_door_plans SET job_id=? WHERE id=? AND (job_id IS NULL OR job_id=?)',job.id,row.id,job.id),
       assertion(sql('EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND job_id=?)',row.id,job.id)),
@@ -106,7 +112,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
     const job=await request.options.database.prepare('SELECT state FROM ik_jobs WHERE id=?').bind(row.job_id).first();
     if (job?.state!=='completed') throw new DoorError('import_not_completed',409);
     if (!(await request.options.database.prepare('SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=? LIMIT 1').bind(row.id).first())) {
-      throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+      throw snapshotWithdrawn(row.id);
     }
   }
   const current = await lineage(request);

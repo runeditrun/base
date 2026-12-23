@@ -625,7 +625,8 @@ Public peer jobs remain usable; cancelled preparations must be reviewed again
 from sanitized input. Preserve the journal and portability checkpoint in exports:
 a pre-erasure archive is refused when the current or supplied later journal
 fences it. This does not authorize importing new unsanitized source exports;
-the product must filter erased identities when accepting new input.
+the product must filter erased identities when accepting new input, as the
+import door does for a [later file](src/door/README.md#somebody-erased-is-still-in-a-later-file).
 
 A selector with `optional: true` is an alternate identifier the person may not
 have: a path whose selectors are all optional may match nothing. Pass optional

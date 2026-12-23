@@ -1,7 +1,7 @@
 import type { ImportDoorOptions, ImportDoorRuntime, DoorRequest } from './types.ts';
 import { runtimeOptions } from './handler.ts';
 import { DoorError, verifyImportGrant, type DoorAction } from './grants.ts';
-import { doorFence, erasures, sql, transact } from './store.ts';
+import { doorFence, erasedDuringRequest, erasures, sql, transact } from './store.ts';
 import { importDoorSchemaCheck } from './schema.ts';
 import { importsClosed, importSwitch } from '../../../owner-claim/import-switch.mjs';
 
@@ -41,7 +41,7 @@ async function source(options: ImportDoorOptions, namespace: string): Promise<Im
   if (!options.source) return runtimeOptions(options);
   const listed = await options.source(namespace);
   if (!listed) throw new DoorError('unknown_import_source');
-  return runtimeOptions({...options, parse: listed.parse, mapping: listed.mapping, intake: listed.intake,
+  return runtimeOptions({...options, parse: listed.parse, mapping: listed.mapping, intake: listed.intake, withoutErased: listed.withoutErased,
     format: listed.format ?? options.format, readRaw: 'readRaw' in listed ? listed.readRaw : undefined,
     ownerPrincipalId: listed.ownerPrincipalId ?? options.ownerPrincipalId});
 }
@@ -60,7 +60,7 @@ export async function admit(options: ImportDoorOptions, request: Request, action
   try {
     await transact(options.database, basic, [sql('INSERT INTO ik_door_grants(installation_id,jti,action,namespace,kid,expires) VALUES(?,?,?,?,?,?)', key, grant.jti, action, grant.namespace, kid, grant.exp)]);
   } catch {
-    if (await erasures(options.database, options.destination) !== epoch) throw new DoorError('erased_during_request', 410);
+    if (await erasures(options.database, options.destination) !== epoch) throw erasedDuringRequest();
     throw new DoorError('grant_replayed_revoked_or_expired');
   }
   const authority = sql(`(${basic.sql}) AND EXISTS(SELECT 1 FROM ik_door_grants WHERE installation_id=? AND jti=? AND action=? AND namespace=? AND kid=? AND expires=?)`, ...basic.params ?? [], key, grant.jti, action, grant.namespace, kid, grant.exp);

@@ -1,7 +1,7 @@
 import { loopbackFetch as fetch } from '../../scripts/base-onboarding/loopback-fetch.mjs'
 import assert from 'node:assert/strict'
 import { checkDoor } from './import-door-conformance.mjs'
-import { door, finishDoor, planPeople } from '../local-journey/import-door.mjs'
+import { door, finishDoor, planPeople, uploadPeople } from '../local-journey/import-door.mjs'
 
 // Exercise the default and an explicit disable using the same signed-grant entry as Business.
 export async function businessImportSigner() {
@@ -110,6 +110,37 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await finishDoor(owner, 'apply', mixed)
   assert.deepEqual(sorted(await nativeSnapshot()), [person('linked', 'https://shop.example.test/'), plain])
   await finishDoor(owner, 'undo', mixed)
+  // Somebody asks to be erased, and the next export of the old service still
+  // holds them: they stay out, everybody else comes in, and the answer counts
+  // them without naming them.
+  const erased = { ref: 'door-rosa', name: 'Rosa Quill', email: 'rosa.quill@example.test', details: { sourceUserId: 'U-ROSA' } }
+  const reacted = users => ({ ...records[0], details: { ...records[0].details, reactions: [{ name: 'wave', users }] } })
+  const holding = [reacted(['U-ROSA', 'U-SAM']), records[1], erased]
+  const held = await planPeople(owner, 'held.json', holding)
+  await finishDoor(owner, 'apply', held)
+  const erasing = await call('/api/people/door-rosa/erasure', { confirmation: 'erase door-rosa' })
+  assert.ok([200, 202].includes(erasing.status), await erasing.text())
+  const [remaining, newcomer] = [[reacted(['U-SAM']), records[1]], { ref: 'door-noor', name: 'Noor Haddad', email: 'noor.haddad@example.test', details: {} }]
+  let people
+  for (let attempt = 0; attempt < 100; attempt++) {
+    people = sorted(await nativeSnapshot())
+    if (people.length === 2) break
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.deepEqual(people, remaining)
+  const next = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'next.json', [...holding, newcomer]), catchup: true })
+  assert.equal(next.status, 200, JSON.stringify(next.json))
+  assert.deepEqual(next.json.summary, { sourceRecords: 3, created: 1, updated: 0, unchanged: 2, gone: 0, leftOut: 1 })
+  assert.deepEqual(next.json.leftOut, { records: 1, reason: '1 record in this file belongs to somebody whose data was erased here. It was left out, and the uploaded file was not kept.' })
+  assert.doesNotMatch(JSON.stringify(next.json), /door-rosa|rosa\.quill|Rosa Quill|U-ROSA/)
+  await finishDoor(owner, 'apply', next.json)
+  assert.deepEqual(sorted(await nativeSnapshot()), sorted([...remaining, newcomer]))
+  await finishDoor(owner, 'undo', next.json)
+  const only = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'only.json', [erased]), catchup: true })
+  assert.deepEqual([only.status, only.json.error, only.json.details.leftOut], [409, 'source_erased', 1])
+  assert.deepEqual(sorted(await nativeSnapshot()), remaining, 'a file of only erased people changes nothing')
+  await finishDoor(owner, 'undo', held)
+  assert.deepEqual(await nativeSnapshot(), before)
   const settings = await (await call('/api/operator/import-settings')).json()
   assert.equal(settings.enabled, false, 'owner flow works while Business grants are disabled')
   const revoked = await call('/api/operator/import-settings', { enabled: true, revokedKids: ['retired-test-key'] })
@@ -120,7 +151,7 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await call('/api/operator/import-settings', { enabled: false })
   assert.equal((await call('/api/rer/import/plan', {})).status, 404)
   const history = await (await call('/api/operator/import-history')).json()
-  assert.equal(history.history.length, 4)
+  assert.equal(history.history.length, 6)
   for (const job of history.history) {
     assert.equal(job.state, 'undone')
     assert.match(job.caption, /approved by/)
