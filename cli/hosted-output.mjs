@@ -198,7 +198,7 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
   if (!(config.d1_databases ?? []).some(item => item.binding === binding)) throw new RerError('hosted_database_invalid', new FixtureDatabaseError().message, 1);
   return preparationDatabase(await mf.getD1Database(binding, 'app'), { diagnose: fixtureDiagnostics });
  };
- const hosted = { client, identity, origin: HOSTED_ORIGIN, origins,
+ const hosted = { client, identity, origin: HOSTED_ORIGIN, origins, databases: (config.d1_databases ?? []).map(item => item.binding),
   worker: async entrypoint => {
    if (!Object.hasOwn(nativeWorkers, entrypoint)) throw new RerError('agent_invoke_invalid', 'Verification can invoke only its declared native Worker entrypoint.', 1);
    return (await mf.getBindings('ingress'))[nativeWorkers[entrypoint]];

@@ -36,8 +36,14 @@ export async function businessOpenSession(hosted, options) {
  return cookiesOf(done);
 }
 
-/** Whether the installation asks the Business to sign its Opens. */
-export async function asksForSignedOpen(hosted) {
+/** The database binding a signed Open is written to, or null for an installation that asks for none. */
+export async function signedOpenBinding(hosted) {
  const response = await hosted.fetch(OPEN, { method: 'HEAD' });
- return response.status === 204 && response.headers.get('rer-business-open-signed') === '1';
+ await response.body?.cancel();
+ if (response.status !== 204 || response.headers.get('rer-business-open-signed') !== '1') return null;
+ for (const binding of hosted.databases) {
+  const { n } = await (await hosted.database(binding)).prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('oa_business_opens','oa_operators','oa_bootstrap')").first();
+  if (n === 3) return binding;
+ }
+ return null;
 }
