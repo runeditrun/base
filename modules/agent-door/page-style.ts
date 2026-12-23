@@ -80,20 +80,25 @@ document.addEventListener('change', event => {
 // Each ticked request is its own decision on the evidence shown beside it. The outcome is shown after the reload.
 const NOTE = 'agent-approvals-note';
 const went = approval => ['executed', 'executing', 'pending'].includes(approval && approval.state);
+// A yes and what came of it are two things: each one that is not done is named, with where it stands.
+const stands = {refused: 'did not run', pending: 'waits for another approver', executing: 'still running', uncertain: 'its outcome is not known', rejected: 'was declined', expired: 'had expired'};
 async function approveAlso(first) {
   const chosen = Array.from(document.querySelectorAll('[data-also]:checked'));
   if (!chosen.length) return '';
-  const failed = [];
-  let done = 0;
+  const open = [];
+  let approved = 0, done = 0;
   for (const box of went(first) ? chosen : []) {
     try {
       const response = await fetch(box.dataset.also, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: JSON.stringify({revision: JSON.parse(box.dataset.revision), summary_sha256: box.dataset.summary})});
       const answer = await response.json();
-      if (response.ok && went(answer.approval)) done++; else failed.push(box.dataset.name);
-    } catch { failed.push(box.dataset.name); }
+      const approval = response.ok && answer.approval, said = approval && approval.approvals.length > 0;
+      if (said) approved++;
+      if (approval && approval.state === 'executed') done++;
+      else open.push(box.dataset.name + ' (' + (!approval ? 'again_from' in answer ? 'nothing ran, it waits again' : 'not approved' : approval.state === 'refused' && !said ? 'had already ended' : stands[approval.state] || approval.state) + ')');
+    } catch { open.push(box.dataset.name + ' (no answer came back)'); }
   }
   return !went(first) ? 'This request did not run, so the others you ticked were not approved. They are still waiting.'
-    : 'Also approved: ' + done + ' of ' + chosen.length + '.' + (failed.length ? ' Open these to see why they did not run: ' + failed.join('; ') + '.' : '');
+    : 'Also approved: ' + approved + ' of ' + chosen.length + '. Done: ' + done + '.' + (open.length ? ' Not done: ' + open.join('; ') + '. Open ' + (open.length === 1 ? 'it' : 'them') + ' to see why.' : '');
 }
 // The record keeps no address once a request is closed, so only the person who said yes reads here whom it was for.
 const ranFor = approval => approval && approval.to ? (approval.did || 'The action ran.') + ' To: ' + approval.to.join(', ') + '.' + (approval.did ? '' : ' Whether it arrived is not known here.') : '';
