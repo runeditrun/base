@@ -315,7 +315,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   if (approval.returned) content += returnedYes(rt, approval.returned)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? '<p class="meta">This request is closed. If you still want it, ask the agent to make a new one.</p>' : ''}`
   if (approval.classes_now) content += factsMoved(rt, approval, approval.classes_now)
-  if (marks.length) content += `<p class="meta">Approved by${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
+  if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
   const { declined, links } = approval
   if (declined) content += `<p class="meta">Declined by ${escape(declined.name)}, ${time(declined.at)}</p>${declined.reason ? `<p>Reason, which the agent can read:</p><div class="words" data-decline-reason>${escape(declined.reason)}</div>` : ''}`
   if (links?.length) content += `<p>Result: ${links.map(link => `<a href="${escape(link.url)}" rel="noreferrer" data-approval-result>${escape(link.name)}</a>`).join(', ')}</p>`

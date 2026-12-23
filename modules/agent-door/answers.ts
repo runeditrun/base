@@ -31,7 +31,7 @@ const since = (f: Record<string, unknown>) => Array.isArray(f.changed) ? ` Chang
 /** A request that waited for a person while what it rests on changed. It ended before anything ran, so asking again is safe. */
 const lapsed = (f: Record<string, unknown>): DoorAnswer => ({
   message: `${Array.isArray(f.changed) ? since(f).trimStart()
-    :`After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
+    : `After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
   next: `Read it again. If the work is still wanted, make the call once more as it should be now, with a new idempotency_key${f.current_revision === undefined ? '' : ' and the revision you read as expected_revision'}: a person is asked again.`,
 })
 

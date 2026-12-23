@@ -3,7 +3,7 @@ import { canonical, monetary } from './policy/document.ts'
 import { digest } from './execution.ts'
 import type { SavedApproval } from './approvals.ts'
 import { heldDigest, type StandingKind } from './standing.ts'
-import type {ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
+import type { ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
 
 type Args = Record<string, unknown>
 /** At most this many records can hold up one request. */
