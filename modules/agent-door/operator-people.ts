@@ -40,7 +40,8 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
       const id = await ownerId()
       if (id && (await owner())?.id === person.id) return { id, role: 'owner' }
       const row = await options.db.prepare("SELECT business_id,business_role FROM bs_team WHERE operator_id=? AND state NOT IN ('conflict','inactive') AND business_id IS NOT NULL").bind(person.id).first<{ business_id: string; business_role: string }>()
-      return row ? { id: row.business_id, role: row.business_role === 'admin' ? 'editor' : null } : null
+      // The smaller role counts: a Business admin who is a member in the tool does not approve as an editor.
+      return row ? { id: row.business_id, role: row.business_role === 'admin' && person.role !== 'member' ? 'editor' : null } : null
     },
     async session(request) {
       const session = await options.session(request)

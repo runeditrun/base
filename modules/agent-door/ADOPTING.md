@@ -1121,7 +1121,9 @@ email never selects a local account. Implement `people.person(id)` to re-read
 native ids for approval execution, Undo, embedded agents and subscriptions.
 Expose `businessMember(person)` from the same mapping for paired policy refs:
 Business owner is owner, Business team admin is editor, member has no policy
-role. A member the Business removed has none, also after the tool switches the
+role. The native role may differ, and the smaller of the two counts: a Business
+admin who is a member in the tool is no editor, and a native admin who is a
+Business member gains nothing. A member the Business removed has none, also after the tool switches the
 account on again. A custom adapter must expose `businessStopped()` according to the
 [Business stop contract](README.md#wire-and-authority): the shared runtime uses that one
 positive-false rule for token admission, Business references, held calls and relay pulls.
