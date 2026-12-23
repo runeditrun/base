@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {git, inspectSource} from './source.mjs';
 
 const core = '(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)';
-const identifier = '(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)';
+const identifier = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
 const version = new RegExp(`^${core}(?:-${identifier}(?:\\.${identifier})*)?$`);
 const candidate = new RegExp(`^v${core}-${identifier}(?:\\.${identifier})*$`);
 const files = ['seed.json', 'package.json', 'RELEASE.json'];

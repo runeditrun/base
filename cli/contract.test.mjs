@@ -213,7 +213,7 @@ test("check does not require a managed copy to carry the publisher's .github aut
  await rm(join(root, '.github/workflows/journeys.yml'));
 
  // A record that is not exactly the platform's, or not a regular file, does not mark a managed copy.
- for (const bad of ['{}', upstream.replace('"schema":1', '"schema":2'), upstream.replace('v1.2.3', 'latest'), upstream.replace('v1.2.3', 'v1.2.3-01'), upstream.replace('v1.2.3', 'v1.2.3-rc..1'), JSON.stringify({ ...JSON.parse(upstream), extra: 1 }), 'not json']) {
+ for (const bad of ['{}', upstream.replace('"schema":1', '"schema":2'), upstream.replace('v1.2.3', 'latest'), upstream.replace('v1.2.3', 'v1.2.3-01'), upstream.replace('v1.2.3', 'v1.2.3-rc..1'), upstream.replace('v1.2.3', `v1.2.3-${'rc-.'.repeat(500)}!`), JSON.stringify({ ...JSON.parse(upstream), extra: 1 }), 'not json']) {
   await writeFile(join(root, 'rer-upstream.json'), bad);
   assert.equal(check().status, 1, `${bad.slice(0, 30)} must not mark a managed copy`);
  }
