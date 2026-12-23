@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { ownerEntryReady } from '../owner-entry-ready.mjs';
 import { localResolverRule, loopbackEntry, routeLoopback } from '../owner-loopback.mjs';
 
 export async function checkOwnerLoopback(chromium) {
@@ -30,7 +32,7 @@ export async function checkOwnerLoopback(chromium) {
    res.writeHead(302, { Location: '/owner' });
   } else if (req.url === '/owner' && req.headers.cookie === 'owner=local') {
    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' });
-   res.write(gzipSync('<main>Local owner</main>'));
+   res.write(gzipSync('<main>Local owner<div role="progressbar" aria-label="Setup" aria-valuenow="3" aria-valuemax="5" style="width:100px;height:8px"></div></main>'));
   } else res.statusCode = 401;
   res.end();
  });
@@ -52,6 +54,8 @@ export async function checkOwnerLoopback(chromium) {
    await assert.rejects(page.goto(origin + '/outside'), /net::ERR_FAILED/);
    assert.deepEqual(visits, ['GET /entry', 'POST /entry', 'GET /next', 'GET /owner', 'GET /outside']);
   } finally { await browser.close(); }
+  // The start's own check: a finished page that shows how far something has come is ready.
+  await ownerEntryReady(fileURLToPath(new URL('../../default-seed', import.meta.url)), origin + '/entry#fixture', AbortSignal.timeout(60000));
   const { constants, events } = JSON.parse(await readFile(log, 'utf8'));
   const types = constants.logEventTypes;
   assert.ok(events.length && Number.isInteger(types.UDP_CONNECT));

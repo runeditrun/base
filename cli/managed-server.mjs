@@ -68,6 +68,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
   if(options.json)out.event('startup',startup);
   else out.progress(`Dev startup (${phase}): ${message}\n`);
  };
+ const sayWait=message=>options.json?out.event('startup',{phase:'ready probe',message}):out.progress(`${message}\n`);
  const scheduling=new AbortController();
  let activityWrites=Promise.resolve(),pendingActivity,activityWriting=false,infrastructureFailure;
  function recordActivity(fields){
@@ -132,8 +133,8 @@ export async function managedServer(project,options,out,{clock={}}={}){
    if(devIdentity)devKey=await requireDevKey(project.root);
    // A key is sent (or printed) for a door origin only once the door proves it is ours.
    if(devIdentity)await verifyDoorFor(running.url);
-   const ownerOpenUrl=await checkedNativeEntry(project.root,()=>registry.ownerEntry(running).then(value=>value.ownerOpenUrl),controller.signal,undefined,running.startupLog);
-   const dev=devIdentity&&options.verb==='dev'&&await devReady(project.root,running.url,devKey,options,controller.signal,undefined,running.startupLog);
+   const ownerOpenUrl=await namingWait(sayWait,()=>checkedNativeEntry(project.root,()=>registry.ownerEntry(running).then(value=>value.ownerOpenUrl),controller.signal,undefined,running.startupLog));
+   const dev=devIdentity&&options.verb==='dev'&&await namingWait(sayWait,()=>devReady(project.root,running.url,devKey,options,controller.signal,undefined,running.startupLog));
    await emitReady(out,options,project.root,running.url,dev,running.siteUrl,running.demo,ownerOpenUrl);return {reused:true};
   }
   await registry.serve(async action=>{
@@ -247,9 +248,9 @@ export async function managedServer(project,options,out,{clock={}}={}){
   if(demo)await demoGuarded(selected.url,demo.state,controller.signal);
   // Demo's dev-key exchange is authorized only after a native entry exists.
   // Verify that entry first, then leave a fresh single-use link for the owner.
-  const ownerOpenUrl=await checkedNativeEntry(project.root,()=>ownerEntry?.issue(),controller.signal,store);
+  const ownerOpenUrl=await namingWait(sayWait,()=>checkedNativeEntry(project.root,()=>ownerEntry?.issue(),controller.signal,store));
   if(devIdentity&&options.verb==='dev')onStartupPhase('ready probe',`Checking the owner entry at ${new URL('/__dev/key',selected.url)}.`);
-  const dev=devIdentity&&options.verb==='dev'&&await devReady(project.root,selected.url,devKey,options,controller.signal,store);
+  const dev=devIdentity&&options.verb==='dev'&&await namingWait(sayWait,()=>devReady(project.root,selected.url,devKey,options,controller.signal,store));
   startup=undefined;
   if(options.verb==='dev'&&project.adapter.site){
    const {devSite}=await import('./site.mjs');
@@ -318,6 +319,17 @@ async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl){
   await writePrivateFile(join(await privateDirectory(root,['.rer','local']),'open-url'),dev.openUrl+'\n');
  }
  await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl);
+}
+// The owner-entry check answers once, at its end, and a busy computer may need
+// its whole allowance of minutes. Name what it waits for after half a minute,
+// and every minute after that.
+export async function namingWait(say,check,{first=30000,every=60000}={}){
+ const began=performance.now(),heard=new BroadcastChannel('rer-owner-entry');
+ let waiting='the headless browser that opens it',timer;
+ heard.onmessage=({data})=>{waiting=data;};
+ const tell=()=>{say(`Still checking the owner entry after ${Math.round((performance.now()-began)/1000)} seconds. It waits for ${waiting}.`);timer=setTimeout(tell,every);};
+ timer=setTimeout(tell,first);
+ try{return await check();}finally{clearTimeout(timer);heard.close();}
 }
 export async function devReady(root,url,key,options,signal,store,startupLog){
  const as=options.as??'owner',persona=await resolvePersona(url,key,as,signal);
