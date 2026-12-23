@@ -185,6 +185,15 @@ export async function checkStandingYes(paired: boolean) {
    assert.ok(!JSON.stringify(told).includes('synthetic internals'))
   }
 
+  // A letter that leaves later: the page says when and where to stop it, and once the time is over that it does not know what came of it.
+  const leaves = new Date(r.c.now + 60_000).toISOString(), planned = await held('planned', 'Ada Example', `For ${leaves}`)
+  assert.equal((await decide(planned, 'approve')).body.approval.planned.at, leaves)
+  const before9 = await page('/agents/approvals/' + planned)
+  assert.ok(before9.includes('Approved, for a later time') && before9.includes(`Planned for <time datetime="${leaves}"`) && before9.includes(`href="${r.c.origin}/letters/planned"`))
+  assert.match((await letter('planned', 'Ada Example', `For ${leaves}`)).content.at(-2).text, /planned for/)
+  await r.setNow(Date.parse(leaves))
+  assert.match(await page('/agents/approvals/' + planned), /does not know whether it happened/)
+
   // A daily limit used up: the page offers no yes that would be refused, and none that would end the request.
   const last = await held('last'), used = (await r.db.prepare('SELECT count(*) AS n FROM agent_door_usage').first<{ n: number }>())!.n
   const daily = (over: object) => ({ ...autonomousPolicy(), rules: [{ id: 'few', class: '*', seed: 'synthetic', do: 'autonomous', max_per_day: used }, { id: 'over', class: '*', ...over }] })

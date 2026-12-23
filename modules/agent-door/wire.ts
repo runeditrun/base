@@ -65,6 +65,7 @@ export function toolResult(result: CallResult, answer: Said | null, version: str
   return { resultType: 'complete', ...(result.outcome === 'pending' ? { requestState: result.requestState } : {}), content: [{ type: 'text', text: JSON.stringify(code ? { ...answer, ...result.fields, ...held(result), ...(notice ? { notice } : {}) } : value ?? null) },
     ...(!code && text ? [{ type: 'text', text }] : []),
     ...(!code && result.did ? [{ type: 'text', text: result.did }] : []),
+    ...(!code && result.planned ? [{ type: 'text', text: `This was planned for ${result.planned.at}. The app does it then by itself, unless it is stopped before.` }] : []),
     ...(!code && isYes(result.receipt?.yes) ? [{ type: 'text', text: yesText[result.receipt.yes] }] : []),
     ...(!code ? (result.resources ?? []).map(resource => ({ type: 'resource_link', ...resource })) : [])],
     ...(!code ? { structuredContent: value } : {}), isError: !!code, _meta: meta }

@@ -299,8 +299,8 @@ update, erasing a person the reason names removes it.
 
 ## Say what an approved call did
 
-After a yes the page says "Approved. The action ran", because only the tool knows
-what its result means. The tool can say it in one sentence, returned by `run`
+After a yes the page says "Approved. The app carried out the request", because only
+the tool knows what its result means. The tool can say it in one sentence, returned by `run`
 beside `result`:
 
 ```ts
@@ -316,7 +316,32 @@ return { result: { id }, did: 'Sent to the client at 14:02.' }
   an approval ignores it.
 - It is kept with the call's result, so erasing the person takes it away too.
 
-No migration. Without `did`, and on the previous files, the words are as before.
+No migration. Without `did` the words are the ones above.
+
+## Say that an approved act comes later
+
+A yes makes the door call the tool at once. A tool that then holds the act until a
+time, such as a letter that leaves tomorrow, is the only one that knows it. It
+says so with `planned`, returned by `run` beside `result`:
+
+```ts
+return { result: { id }, planned: { at: '2026-12-24T08:00:00Z', stop: `${ctx.origin}/letters/${id}` } }
+```
+
+- `at` is the time, in ISO form with its zone. `stop` is the page where a person
+  can stop it before then, in this app or at an `https` address. Leave `stop` out
+  where there is none: the page then points at the app itself.
+- Until that time the approval page says when it is planned for and where to stop
+  it. After it, the page says that it does not know whether it happened, because
+  the door hears nothing more. The agent reads the time after the result.
+- The door plans, sends and stops nothing. The tool still checks at that time that
+  the act was not stopped and may still go.
+- Without `planned`, the page of an approved write says that it does not know
+  whether something is still planned, and points at the app. `at` that is no time
+  counts as left out.
+
+There is no migration. Requests approved before keep the words of a tool that
+says nothing. To undo, leave `planned` out or restore the previous files.
 
 ## Ask before the first customer send
 
@@ -529,8 +554,9 @@ deadline and are answered on `/agents`.
 
 ## Read approval and activity outcomes
 
-“Approved. The action ran” means the decision passed and the call
-returned a result. That result can still report unknown delivery. A failed
+“Approved. The app carried out the request” means the decision passed and the
+call returned a result. That result can still report unknown delivery, or an act
+that the app planned for later. A failed
 call can also leave a change at the destination, for example when a write
 succeeds but the reply fails validation. Neither status establishes delivery
 or gives permission to retry.

@@ -287,6 +287,16 @@ async function standsNow(rt: Runtime, request: Request, person: Person, approval
   return `<p data-approval-standing>${escape(standingWords(standing))}</p><p>${standing.in_force ? escape(standingScope.afterStanding) : resting} <a href="/agents/standing/${segment(standing.id)}" data-standing-link>${standing.given_by.id === person.id ? 'Take it back' : 'Open it'}</a></p>`
 }
 
+/** What the app still has to do after a yes. The door hands the request over and hears nothing after that, so it says when, as the tool
+ * told it, and where a person stops it. Where the tool names no time, it says that it does not know. */
+function comesLater(rt: Runtime, { tool, planned }: Approval): string {
+  const app = `<a href="/app">${escape(rt.options.name)}</a>`
+  if (!planned) return rt.tools.find(item => item.name === tool)?.readOnly === false ? `<p class="meta" data-approval-later="unknown">This page does not know whether the app still has something planned for this request. See it or stop it in ${app}.</p>` : ''
+  const place = planned.stop ? `<a href="${escape(planned.stop)}" rel="noreferrer" data-approval-stop>its page</a>` : app
+  return Date.parse(planned.at) > rt.now() ? `<p data-approval-later="planned"><strong>Planned for ${time(planned.at)}.</strong> The app does it then by itself. To stop it before then, open ${place}.</p>`
+    : `<p data-approval-later="passed">This was planned for ${time(planned.at)}. This page does not know whether it happened. See ${place}.</p>`
+}
+
 /** Why the last yes carried nothing out, and from when another can. */
 function returnedYes(rt: Runtime, { name, at, message, again_from }: NonNullable<Approval['returned']>): string {
   const next = !again_from ? 'This ends by itself, but the app does not say when.' : rt.now() < Date.parse(again_from) ? `A yes can work from ${time(again_from)}.` : 'A yes can work again now.'
@@ -342,7 +352,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     content += `<div class="decide"><form id="approve-form" action="${url}/approve" method="post" data-json-action data-approve-also>${evidence}${answer}</form><form action="${url}/reject" method="post" data-json-action>${evidence}<label for="decline-reason">If you decline, why? (optional)</label><p id="decline-help" class="meta">The agent reads this with your answer.</p><textarea id="decline-reason" name="reason" rows="2" maxlength="${DECLINE_REASON_LENGTH}" aria-describedby="decline-help"></textarea><p><button type="submit" class="secondary" data-approval-action="reject">Decline</button></p></form>${approval.yes === 'none' ? '' : alsoWaiting(rt, others, 'approve-form', lasting)}</div>`
   } else if (approval.state === 'executed') {
     const others = alongside(queue, approval)
-    content += `<div data-approval-stands><h2>What stands now</h2>${await standsNow(rt, request, person, approval)}${others.length ? `<p>Still waiting from the same agent:</p><ul class="items">${others.slice(0, ALSO_SHOWN).map(item => `<li><a href="/agents/approvals/${segment(item.id)}">${escape(itemName(rt, item))}</a></li>`).join('')}</ul>` : ''}</div>`
+    content += `<div data-approval-stands><h2>What stands now</h2>${comesLater(rt, approval)}${await standsNow(rt, request, person, approval)}${others.length ? `<p>Still waiting from the same agent:</p><ul class="items">${others.slice(0, ALSO_SHOWN).map(item => `<li><a href="/agents/approvals/${segment(item.id)}">${escape(itemName(rt, item))}</a></li>`).join('')}</ul>` : ''}</div>`
   }
   content += `<details><summary>Details</summary><dl class="fields"><div><dt>Policy</dt><dd>${rules.length ? escape(rules.join('; ')) : 'No rule was recorded.'}</dd></div><div><dt>Who decides</dt><dd>${escape(await approverNames(rt, approval.approvers))}</dd></div><div><dt>Policy version</dt><dd>${escape(approval.revision ?? 'Not set')}</dd></div><div class="id"><dt>Action</dt><dd>${escape(approval.tool)}</dd></div>${references(approval.summary)}</dl></details></section>`
   return shell(rt, name, content + zone)

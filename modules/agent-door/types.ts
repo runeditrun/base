@@ -51,6 +51,8 @@ export interface ToolContext {
 }
 export interface StandingGuard { sql: string; values: ReadonlyArray<string>; /** The lasting yes this call runs on. */ standing: string }
 export interface NativeTarget { kind: string; id: string }
+/** What the tool does by itself at a later time: when, in ISO form, and the address of the page where a person can stop it before then. */
+export interface Planned { at: string; stop?: string }
 /** SHA-256 of the entire visible report snapshot, including detail outside this page. */
 export interface FixedRead { revision: string | number; snapshot: string }
 export interface InvocationIdentity {
@@ -84,8 +86,9 @@ export interface ToolDefinition {
   /** Resolve current native evidence. Only unrelated arguments return null. Repeat
    * the evidence from the actual projection in run, alongside the result. */
   fixedRead?(args: Record<string, unknown>, ctx: ToolContext): Promise<FixedRead | null>
-  /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it. */
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
+   * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned;resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   /** The records this call rests on, each under a plain name a person understands, such as "invoice 1042", and without personal
@@ -194,6 +197,8 @@ export interface CallResult {
   business_request?: { tool: string; arguments: import('./business-today.ts').BusinessRequest }
   /** The tool's own sentence on what an approved call did. */
   did?: string
+  /** What an approved call left for the tool to do later. */
+  planned?: Planned
   receipt?: Record<string, unknown>; requestState?: string; untrusted?: boolean; execution_id?: string
 }
 export interface AgentDoor {

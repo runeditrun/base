@@ -105,10 +105,12 @@ function outOfTime(rt: Runtime, saved: SavedApproval, url: string): Pick<CallRes
   return { message: `This request lapsed: the approval it needed did not come by ${saved.expires_at}. Nothing ran.`,
     fields: { ...fields, next: `If it is still wanted, ${saved.key === null ? 'make the same call without requestState' : 'read the current record and make the same call with a new idempotency_key'}: that asks for approval again. Tell the person you work for that the earlier request at ${url} lapsed.` } }
 }
-/** Results the tool named by a web address a person can open. Record URIs are for agents. */
+/** A web address a person can open. Record URIs are for agents. */
+const opens = (rt: Runtime, uri: string) => /^https:\/\//i.test(uri) || uri.startsWith(rt.options.origin + '/')
+/** Results the tool named by such an address. */
 function resultLinks(rt: Runtime, result: string | null): Array<{ url: string; name: string }> {
   const resources = result ? (JSON.parse(result) as CallResult).resources ?? [] : []
-  return resources.filter(({ uri }) => /^https:\/\//i.test(uri) || uri.startsWith(rt.options.origin + '/')).map(({ uri, name }) => ({ url: uri, name }))
+  return resources.filter(({ uri }) => opens(rt, uri)).map(({ uri, name }) => ({ url: uri, name }))
 }
 /** The facts a finished request was decided on, where they are not those it was asked on. */
 function factsNow(saved: SavedApproval, result: CallResult | null): { classes_now?: ClassAndFacts[] } {
@@ -126,6 +128,7 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     code: legacy ? 'approval_unbound' : result?.code ?? null, summary: saved.summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
+    ...(row.state === 'executed' && result?.planned ? { planned: { at: result.planned.at, ...(result.planned.stop && opens(rt, result.planned.stop) ? { stop: result.planned.stop } : {}) } } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
     ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}), ...factsNow(saved, result),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),

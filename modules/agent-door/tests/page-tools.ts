@@ -67,12 +67,13 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
         return known === 'agreed' ? null : known === 'wrote-first' ? 'synthetic.letters.reply' : 'synthetic.letters.first'
       },
     },
-    async run({ id, to }, ctx) {
+    async run({ id, to, body }, ctx) {
       await fault(db, 'run')
+      const at = /^For (\S+Z)/.exec(String(body))?.[1]
       const { sql, values } = ctx.standing ?? { sql: '1', values: [] }
       const written = await db.prepare(`INSERT INTO test_sent(id) SELECT ? WHERE ${sql}`).bind(id, ...values).run()
       if (!written.meta.changes) throw new ToolRefusal('conflict', 'Synthetic refusal: not sent.')
-      return { result: { id }, ...(String(to).includes('@') ? { did: `Posted to ${to}\n at nine.` } : {}) }
+      return { result: { id }, ...(String(to).includes('@') ? { did: `Posted to ${to}\n at nine.` } : {}), ...(at ? { planned: { at, stop: `${ctx.origin}/letters/${id}` } } : {}) }
     } }),
   defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, file: { type: 'string', minLength: 1, maxLength: 20_000_000 } }), outputSchema: object({ id: text, lines: { type: 'integer' }, first: { type: 'string' } }),

@@ -3,7 +3,7 @@ import { businessHold, checkApproval, checkRead, type ApprovalExecution } from '
 import { businessRunning } from './business-state.ts'
 import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS, captureFence } from './erasure.ts'
-import type { ClassAndFacts, CallResult, FixedRead, NativeTarget, Principal, Runtime, StandingGuard, ToolContext, ToolDefinition, UndoContext, ApprovalDisplaySummary } from './types.ts'
+import type { ClassAndFacts, CallResult, FixedRead, NativeTarget, Planned, Principal, Runtime, StandingGuard, ToolContext, ToolDefinition, UndoContext, ApprovalDisplaySummary } from './types.ts'
 import { validateSchema } from './json-schema.ts'
 import { ToolRefusal } from './errors.ts'
 import { refused } from './answers.ts'
@@ -63,6 +63,11 @@ const oneSentence = (said: unknown) => {
   const line = typeof said === 'string' ? said.replace(/\s+/g, ' ').trim() : ''
   return line.length > 300 ? [...line].slice(0, 299).join('') + '…' : line
 }
+/** The later time a tool named. It is left out, and never refused, where it is no time. */
+const plannedFor = (said: Planned | undefined): Planned | undefined => {
+  const at = Date.parse(said?.at ?? '')
+  return Number.isNaN(at) ? undefined : { at: new Date(at).toISOString(), ...(typeof said!.stop === 'string' ? { stop: said!.stop } : {}) }
+}
 export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void> }> {
   const effects: Effect[] = []
   try {
@@ -95,8 +100,8 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
       : await run(fixed ? Object.freeze({ ...ctx, approvedReadId }) : ctx).finally(confirmRead)
     if (fixed && await readBinding(tool, ctx, fixed.saved.summary.nativeTarget, value.fixedRead) !== fixed.saved.evidence.fixedRead) throw refused('approval_evidence_changed')
     if (!validateSchema(tool.outputSchema, value.result)) return { result: { ...result, outcome: 'refused', code: 'output_invalid' }, effects, undo: value.undo }
-    const did = execution && oneSentence(value.did)
-    return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}) }, effects, undo: value.undo, confirmRead }
+    const did = execution && oneSentence(value.did), planned = execution && plannedFor(value.planned)
+    return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}), ...(planned ? { planned } : {}) }, effects, undo: value.undo, confirmRead }
   } catch (cause) {
     if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [] } }
     throw cause

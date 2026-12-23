@@ -141,21 +141,23 @@ export const withAsks = (answer: string, asks: { first: boolean; each: boolean }
 
 // A completed call can return an unresolved outcome. Only the tool knows
 // what its result means for a payment, delivery or other external effect.
-// So these say that the action ran, never that something was sent or paid.
-const approved = 'Approved. The action ran'
+// So these say that the app carried out the request, which can also mean that it planned
+// the act for later, never that something was sent or paid.
+const approved = 'Approved. The app carried out the request'
 /** Where the tool does say it, in its own sentence. */
 export const approvedDid = (did: string) => `Approved. ${did}`
+const planned = 'Approved, for a later time'
 const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
 const neverStarted = 'The app failed before this started. Nothing ran.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed }: { started?: boolean; did?: string | null; changed?: string[] } = {}): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed, planned: later }: { started?: boolean; did?: string | null; changed?: string[]; planned?: object } = {}): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
   if (state === 'uncertain') return uncertain
-  if (state === 'executed') return did ? approvedDid(did) : approved
+  if (state === 'executed') return did ? approvedDid(did) : later ? planned : approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
   if (state !== 'refused') return words(state)
@@ -200,7 +202,7 @@ export function activityOutcome(decision: string, outcome: string, code: string 
 export const approvalScope = {
   before: 'Approve covers only this request. The agent gets no lasting permission: the policy decides every later request again.',
   beforeTicked: 'Approve covers this request and any you tick below. The agent gets no lasting permission: the policy decides every later request again.',
-  after: 'Nothing. This approval covered one request and is used up, so there is nothing to take back. The policy decides every later request again.',
+  after: 'No lasting permission. This approval covered one request and is used up. The policy decides every later request again.',
 }
 /** The two answers to a first send, what each covers and how it ends. */
 export const standingScope = {
@@ -209,9 +211,9 @@ export const standingScope = {
   ticked: 'A yes to one you tick below covers only that one.',
   policy: 'Company policy decides each later one, so a yes here covers only this one.',
   each: 'Every one of this kind asks you, so a yes covers only this one.',
-  afterOnce: 'Nothing. Your yes covered this one only and is used up. The next one of this kind asks again.',
+  afterOnce: 'No lasting permission. Your yes covered this one only and is used up. The next one of this kind asks again.',
   afterStanding: 'Later ones of this kind go out without asking.',
-  afterTakenBack: 'Nothing. The lasting yes was taken back. The next one of this kind asks again.',
+  afterTakenBack: 'No lasting permission. The lasting yes was taken back. The next one of this kind asks again.',
 }
 export const standingOver: Record<string, string> = {
   policy_blocked: 'Company policy now blocks this action, so it cannot be approved. You can decline it.',
