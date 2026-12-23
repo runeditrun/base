@@ -29,6 +29,7 @@ export async function refuseHostedExport(project, options) {
   `This exports the local copy. rer cannot export the hosted install${origin ? ` at ${origin}` : ''} yet, so nothing was exported. Keep the hosted install until you have saved its data.`,
   `To export the hosted install's database, run this from this checkout with the Cloudflare credentials that deployed it (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment, or add --env-file FILE):`,
   ...exports,
+  'While Cloudflare copies a database, the tool answers no visits. Cloudflare does not export a database that has full-text search tables.',
   ...(databases.length ? [] : ['  (npx wrangler d1 list names the hosted databases.)']),
   ...(buckets.length ? [`Files the hosted install keeps in R2 (${buckets.join(', ')}) are not in that export.`] : []),
   `To export the local copy, run: ${rerInvocation()} export --output exports/local.rer`,

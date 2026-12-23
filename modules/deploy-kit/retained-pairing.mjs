@@ -1,13 +1,17 @@
 import { refuse } from '../../cli/errors.mjs';
 import { sameDeployment } from './owner.mjs';
-import { hasPairingTrust, importDoorSource, pairedBindings, pairingTrust, pairingTrustSource } from './pairing-inputs.mjs';
+import { hasPairingTrust, importDoorSource, pairedBindings, pairingAddress, pairingTrust, pairingTrustSource } from './pairing-inputs.mjs';
 import { stable, validatePlan } from './validation.mjs';
 
-/** A given pairing for another Business, or one that leaves out lines the Worker holds, would take the tool off its
- * business without a word: refuse it before anything is sent. New keys or a new address for the same pairing pass. */
-export function refuseOtherPairing(held, given, environment) {
+/** A given pairing for another Business, one for an address the tool left, or one that leaves out lines the Worker holds,
+ * would take the tool off its business without a word: refuse it before anything is sent. New keys or a new address for the
+ * same pairing pass. `address`: the one this deploy gives the app, when that is known. */
+export function refuseOtherPairing(held, given, environment, address) {
+  const [mine, theirs] = [held, given].map(pairing => pairing.RER_OWNER_CLAIM_APP_ORIGIN);
   const other = ['RER_OWNER_CLAIM_ISSUER','RER_OWNER_CLAIM_INSTALLATION_ID'].filter(name => held[name] && given[name] && held[name] !== given[name]);
   const absent = Object.keys(held).filter(name => !given[name]);
+  const former = !other.length && !absent.length && address && mine === address && theirs !== address;
+  if (former) throw refuse(`The pairing lines in the environment or --env-file are for ${theirs}, an address this tool has left: its Worker holds the pairing for ${address}, where this deploy serves it. Nothing was uploaded. Take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again: it keeps the pairing.`);
   if (!other.length && !absent.length) return;
   throw refuse(`${other.length ? `The pairing lines in the environment or --env-file are for another pairing than the one this environment's Worker holds (${other.join(', ')} ${other.length > 1 ? 'differ' : 'differs'})`
     : `The pairing lines in the environment or --env-file leave out ${absent.join(', ')}, which this environment's Worker holds`}. Nothing was uploaded. To keep the tool on the business it has, take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again. To pair it with another, first run rer deploy --environment ${environment} --unpair without them, then rer deploy --environment ${environment} --env-file FILE --pair, where FILE is the trust_env_file app.pair gives.`);
@@ -20,7 +24,7 @@ export function refuseOtherPairing(held, given, environment) {
 export function retainPairing(plan, existing, receipt, environment) {
   const serving = [...existing?.settings.bindings ?? [], ...existing?.version?.resources?.bindings ?? []].filter(row => pairedBindings.includes(row.name));
   if (hasPairingTrust(plan.vars) && plan[pairingTrustSource] !== 'saved') {
-    refuseOtherPairing(pairingTrust(Object.fromEntries(serving.filter(row => row.type === 'plain_text').map(row => [row.name,row.text]))), pairingTrust(plan.vars), environment);
+    refuseOtherPairing(pairingTrust(Object.fromEntries(serving.filter(row => row.type === 'plain_text').map(row => [row.name,row.text]))), pairingTrust(plan.vars), environment, plan[pairingAddress]);
     return plan;
   }
   const recorded = existing && receipt?.provider && sameDeployment(existing, receipt.provider) ? pairingTrust(receipt.config?.vars) : {};

@@ -28,7 +28,7 @@ import { newAddress } from './health-request.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
+import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
 import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
@@ -258,7 +258,8 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
     vars,
     ...(declaration.send_email === undefined ? {} : {send_email:declaration.send_email}),
     // Only declarations using these add the keys, so earlier plans and fingerprints are unchanged.
-    ...(declaration.workersDev === false ? {workersDev:false} : {})}), {[importDoorSource]:{value:pairing.doorSource}, [pairingTrustSource]:{value:pairing.trustSource}}); }
+    ...(declaration.workersDev === false ? {workersDev:false} : {})}), {[importDoorSource]:{value:pairing.doorSource}, [pairingTrustSource]:{value:pairing.trustSource},
+    [pairingAddress]:{value:declaration.originVar && vars[declaration.originVar]}}); }
   catch (error) { throw declaredAt(error, declaration, {path:declarationPath, listed:listedSecrets}); }
 }
 function assertOwnerNames(target, plan) {
@@ -605,7 +606,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const {limits, ...basePlan} = plan;
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
-    for (const source of [importDoorSource, pairingTrustSource]) Object.defineProperty(effectivePlan, source, {value:plan[source]});
+    for (const source of [importDoorSource, pairingTrustSource, pairingAddress]) Object.defineProperty(effectivePlan, source, {value:plan[source]});
     return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, unpair, onProgress});
   });
 }

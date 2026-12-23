@@ -697,6 +697,9 @@ async function pairWithoutBuild(t) {
     await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
     await pair(moved);
     held = moved;
+    // The file of the address the tool left would cut it off.
+    const later = change(args), left = {...pairing,...origin === custom ? file({RER_OWNER_CLAIM_APP_ORIGIN:args.target.origin}) : {},...origin === custom && {PUBLIC_ORIGIN:custom}};
+    await assert.rejects(ownerDeploy({...later,plan:ownerPlan(args.target,declared,later.artifact,{env:left}),env:left}),/an address this tool has left/);
     for (const [name,text] of Object.entries(moved)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
   }
   const {receipt} = JSON.parse(await readFile(args.statePath,'utf8'));

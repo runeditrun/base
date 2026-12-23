@@ -142,8 +142,9 @@ export async function saveBeforeRemoval({ root, plan, api, env, declaration, ada
   lost.push(`Bucket ${item.name}: ${fileCount(item)}. The copy of a database holds no files.`);
   save.push(`npx wrangler r2 object get ${item.name}/KEY --remote --file exports/FILE (one file; the Cloudflare dashboard lists the keys, and an S3 client such as rclone copies a whole bucket)`);
  }
- // A seed's own hosted export reads the production installation.
+ // The app's own hosted export reads the production installation. It needs no export by Cloudflare, which refuses some databases.
  if (lost.length && plan.environment === 'production' && adapter.portability?.hostedExport) save.unshift(`${rerInvocation()} export --target remote (this app's own export of its hosted data)`);
+ else if (lost.length && plan.environment === 'production' && adapter.portability?.remote === true) save.unshift(`${rerInvocation()} export --target remote --output exports/hosted.rer (the app's own archive of its records and files, without its sign-ins)`);
  if (lost.length && !yes) throw refuse(['Nothing was deleted. --remove would lose what no copy holds:', ...lost.map(line => `  - ${line}`),
   'To save it, with the Cloudflare credentials of this deployment in the environment:', ...save.map(line => `  ${line}`),
   ...(copies.length ? [`Saved already: ${copies.map(copy => copy.file).join(', ')}`] : []),

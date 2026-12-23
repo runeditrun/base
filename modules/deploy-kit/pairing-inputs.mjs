@@ -19,6 +19,8 @@ export const importDoorSource = Symbol.for('runeditrun.deploy.import-door-source
 const trustContext = Symbol.for('runeditrun.deploy.pairing-trust-context');
 const trustScope = globalThis[trustContext] ??= new AsyncLocalStorage();
 export const pairingTrustSource = Symbol.for('runeditrun.deploy.pairing-trust-source');
+// The address this deploy gives the app, where the declaration has a variable for it.
+export const pairingAddress = Symbol.for('runeditrun.deploy.pairing-address');
 /** `names`: the pairing settings filled in from the environment's saved file, not given by the caller. */
 export const withSavedPairing = (names, run, {unpair = false} = {}) => savedImportDoor.run(names.includes(importDoor),
   () => trustScope.run(unpair ? 'unpair' : names.some(name => pairedBindings.includes(name)) ? 'saved' : undefined, run));

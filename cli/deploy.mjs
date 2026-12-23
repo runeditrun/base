@@ -38,6 +38,7 @@ import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy
 import { removalPlanLines, saveBeforeRemoval } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
@@ -260,6 +261,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    else if (deployed.newlyPaired) store.report(`Paired this environment's Worker with the business in the pairing lines this deploy was given. If the tool was taken off its business on purpose, take those lines out of the environment or --env-file and run ${rerInvocation()} deploy --environment ${environment} --unpair.`);
    else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
    else if (!hasPairingTrust(deployed.pairing) && hasPairingTrust(env)) store.report(`This environment's Worker holds no Business pairing, so the older one kept in ${savedSecretsFile(environment)} was not applied and is removed from there: the tool is off its business. To pair it, run ${again} --pair with the trust_env_file app.pair gives as its --env-file.`);
+   const pairedFor = deployed.pairing.RER_OWNER_CLAIM_APP_ORIGIN, address = declaration.originVar && (publicOrigin(declaration, env) ?? deployed.origin);
+   if (pairedFor && address && pairedFor !== address) store.report(`This tool now answers as ${address}, but its Business pairing is for ${pairedFor}: its business and its agents do not reach it at the new address yet. Give the Business the new address, call app.pair, then run ${again} --pair with the trust_env_file it gives as an --env-file.`);
    const other = sent.filter(name => !keptSent.includes(name));
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
    step = 'health';
