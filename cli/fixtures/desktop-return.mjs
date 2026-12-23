@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { keepSessionsAwake } from '../../global/join/awake.mjs';
 import { installService, removeService, serviceStatus } from '../business/service.mjs';
 
 // Claude Code reads its macOS keychain sign-in by the login name, so the check
@@ -22,9 +24,28 @@ async function signInChecks(root) {
  assert.doesNotMatch(paying, /sk-part/);
 }
 
+// The awake choice follows each agent session's own process, as chosen when that session starts.
+async function awakeChecks(root) {
+ const folder = join(root, 'awake'), log = join(folder, 'log'), caffeinate = join(folder, 'caffeinate'), session = join(folder, 'run-pass.sh');
+ await mkdir(folder);
+ await writeFile(caffeinate, `#!/bin/sh\necho "$@" >> '${log}'\n`, { mode: 0o755 });
+ // The session lasts until caffeinate has started, or for the given tenths of a second.
+ await writeFile(session, `i=0; while [ $i -lt $1 ] && [ ! -s '${log}' ]; do sleep 0.1; i=$((i+1)); done\n`);
+ keepSessionsAwake(join(folder, 'starter.json'), caffeinate);
+ const pids = [];
+ for (const [awakeConsent, tenths] of [[false, '10'], [true, '300']]) {
+  await writeFile(join(folder, 'state.json'), JSON.stringify({ awakeConsent }));
+  const child = spawn('/bin/sh', [session, tenths]);
+  pids.push(child.pid);
+  await once(child, 'exit');
+ }
+ assert.equal(await readFile(log, 'utf8'), `-i -w ${pids[1]}\n`);
+}
+
 // Exercise both unit formats without registering a job on the test host.
 export async function desktopReturnChecks(root) {
  await signInChecks(root);
+ await awakeChecks(root);
  for (const platform of ['darwin', 'linux']) {
   const home = join(root, platform), calls = [];
   const service = { home, platform, joinId: 'a'.repeat(24), consent: true, harnessRevision: 'b'.repeat(40),

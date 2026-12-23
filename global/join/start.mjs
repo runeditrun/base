@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { keepSessionsAwake } from './awake.mjs';
 import { verifiedStarter } from './verified-starter.mjs';
 
 // A desktop helper may disappear without receiving a shutdown signal. Its IPC
@@ -11,6 +12,7 @@ if (process.send) {
 
 try {
  const { starter } = await verifiedStarter(process.argv[2], process.argv[3]);
+ if (process.platform === 'darwin') keepSessionsAwake(process.argv[2]);
  await import(pathToFileURL(starter));
 }
 catch {

@@ -817,8 +817,11 @@ setting, calls still share the private disk cache.
 
 The owner chooses three things on the computer's row in the browser: "Add rules
 so Claude Code never reads your secret files" (Claude Code user Read deny
-rules), "Keep this computer awake while it works" (recorded; nothing keeps the computer awake now that rer runs no exports) and "Install the background service" (a launchd or systemd user
-service). Connect, run and next read them as `optIns` from device-authenticated
+rules), "Keep this computer awake while it works" (on a Mac, `caffeinate`
+follows each session the background helper starts, so the Mac does not
+idle-sleep until that session ends; a closed lid or an empty battery still puts
+it to sleep, and on Linux rer says it does not do this yet) and "Install the
+background service" (a launchd or systemd user service). Connect, run and next read them as `optIns` from device-authenticated
 `GET /api/business/executors/self`, with keys `installPermissions`,
 `awakeConsent` and `installService`; the CLI prints only the sentences. Only
 `true` enables an option. Undecided (`null`) options are listed with a browser

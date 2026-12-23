@@ -28,7 +28,13 @@ const effects = {
 };
 const said = {
  installPermissions: { true: 'allowed; the rules are in Claude Code settings', false: 'not allowed; no rules added' },
- awakeConsent: { true: 'allowed', false: 'not allowed' },
+ // The helper's starter does this (global/join/awake.mjs).
+ awakeConsent: {
+  true: process.platform === 'darwin'
+   ? 'allowed; while the background helper runs a session of your agent, this Mac does not go to sleep by itself. It still sleeps when you close the lid or the battery runs out'
+   : 'allowed, but rer cannot do this on Linux yet. Turn off automatic suspend in this computer’s own power settings',
+  false: 'not allowed; it sleeps as usual',
+ },
  installService: { true: 'allowed; the service is installed and works tasks after this chat ends', false: 'not allowed; no service installed' },
 };
 
