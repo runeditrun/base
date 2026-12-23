@@ -1,6 +1,7 @@
 import {splitSqlStatements} from './sql-statements.mjs';
 
-const sqlSpace = '(?:\\s|--[^\\n]*(?:\\n|$)|/\\*[\\s\\S]*?\\*/)*';
+// Each pattern can match a text in one way only, so its time grows with the text's length and no faster.
+const sqlSpace = '(?:\\s|--[^\\n]*(?:\\n|$)|/\\*(?:[^*]|\\*(?!/))*\\*/)*';
 const createVirtualTable = new RegExp(`^${sqlSpace}CREATE\\b${sqlSpace}VIRTUAL\\b${sqlSpace}TABLE\\b`, 'i');
 const exportPath = /^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$/;
 
