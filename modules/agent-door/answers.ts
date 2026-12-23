@@ -35,6 +35,9 @@ const lapsed = (f: Record<string, unknown>): DoorAnswer => ({
   next: `Read it again. If the work is still wanted, make the call once more as it should be now, with a new idempotency_key${f.current_revision === undefined ? '' : ' and the revision you read as expected_revision'}: a person is asked again.`,
 })
 
+/** The Business that admitted the agent has this tool. This app cannot see whether the agent is connected to that Business too. */
+const toldByBusiness = (tool: unknown, request = 'this request') => `If you are connected to the company's Business and it lists ${tool}, put ${request} on the owner's Today once: pass that tool the arguments of business_request in this answer, unchanged, then pass the need it returns to session.report there. It is a tool of the Business, not of this app.`
+
 const parts = 'Send a file in parts that fit, each as its own call with its own idempotency_key. Split a table by rows and repeat its heading line in every part.'
 
 /**
@@ -46,7 +49,7 @@ export const doorAnswers = {
   // Approval and review
   approval_required: f => f.url ? {
     message: `${f.approvers} must approve ${f.action} at ${f.url} before ${f.expires_at}. This request is pending.${f.returned ? ` ${returnedYes(f.returned as Returned)}` : ''}${f.first ? ' The door asks because the owner has not given a lasting yes to this way of writing to customers. Their answer covers either this one only, or this one and later ones of its kind; the receipt says which.' : ''}`,
-    next: `${f.business_tool ? `Once, so that the owner is told, put it on their Today: pass the arguments of business_request in this answer, unchanged, to ${f.business_tool} at the Business, then the need it returns to session.report. ` : ''}${f.returned ? 'Tell the person you work for why, and when a yes can work. ' : ''}Wait for the decision. Approval can start the action immediately. To check this request afterward, keep the same arguments. Use the original idempotency_key for a change${f.requestState ? `, or requestState "${f.requestState}" for a read` : ''}. Current policy still applies. Do not start another action.`,
+    next: `${f.business_tool ? `${toldByBusiness(f.business_tool)} Without that tool, give the owner the link in this answer. ` : 'Give them the link. '}${f.returned ? 'Tell the person you work for why, and when a yes can work. ' : ''}Wait for the decision. Approval can start the action immediately. To check this request afterward, keep the same arguments. Use the original idempotency_key for a change${f.requestState ? `, or requestState "${f.requestState}" for a read` : ''}. Current policy still applies. Do not start another action.`,
   } : f.method ? {
     message: `Company policy asks a person to approve everyday work, and ${f.method} cannot open an approval request.`,
     next: 'Use a tool call for this work instead: a tool call opens an approval request and answers with its link.',
@@ -57,7 +60,7 @@ export const doorAnswers = {
   held_call_too_large: f => ({ message: `A person must approve this call, and a waiting call can carry at most ${f.max_bytes} bytes of arguments. These are ${f.sent_bytes} bytes. Nothing ran and nobody was asked.`,
     next: `${parts} Each part asks for its own approval.` }),
   too_many_waiting: f => ({ message: `A person must approve this call, and ${f.waiting} calls from this agent already wait for one, with ${f.waiting_bytes} bytes of arguments. At most ${f.max_waiting} calls and ${f.max_bytes} bytes can wait. This call has ${f.sent_bytes} bytes. It did not run and nobody was asked. Every request that waits still waits.`,
-    next: `Send no more calls that need approval until some of these are answered or end. Ask the person you work for to answer them, and to decline those that are no longer needed, at ${agentsPage(f.origin)}. ${f.business_request ? `If the owner was not told yet, pass the arguments of business_request in this answer, unchanged, to ${(f.business_request as { tool: string }).tool} at the Business, then the need it returns to session.report: it is for the request that ends first. ` : ''}Then make this call again with the same arguments and idempotency_key. A call that already waits is still found by its own idempotency_key, or its requestState for a read.` }),
+    next: `Send no more calls that need approval until some of these are answered or end. Ask the person you work for to answer them, and to decline those that are no longer needed, at ${agentsPage(f.origin)}. ${f.business_request ? `${toldByBusiness((f.business_request as { tool: string }).tool, 'the request that ends first')} Without that tool, the page above shows it. ` : ''}Then make this call again with the same arguments and idempotency_key. A call that already waits is still found by its own idempotency_key, or its requestState for a read.` }),
   approval_unbound: { message: 'This older request lacks the original Business authorization. It cannot run.',
     next: `Leave this request closed. ${reconcile}` },
   approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',

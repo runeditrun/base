@@ -14,7 +14,7 @@ export interface BusinessRequest {
   policy: { catalogue: string; revision: number; sequence: number; digest: string }
   classes: ClassAndFacts[]
 }
-/** The Business tool that takes it. */
+/** The tool of the owner's Business that takes it. This app has no such tool, and an agent has it only while it is connected to that Business. */
 export const BUSINESS_REQUEST_TOOL = 'native_approval.reference'
 
 const RULE = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}$/

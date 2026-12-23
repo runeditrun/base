@@ -38,7 +38,7 @@ export async function checkBusinessToday() {
   assert.deepEqual(await held('first'), asked)
   const older = await letter('first', { version: '2025-11-25' }), said = JSON.parse(older.content[0].text)
   assert.deepEqual(said.business_request.arguments, asked)
-  assert.match(said.next, /native_approval\.reference/)
+  assert.match(said.next, /connected to the company's Business and it lists native_approval\.reference.*Without that tool, give the owner the link/)
 
   // The Business reads whom it is for, the exact words and what a lasting yes allows. One that does not ask for them gets the older answer.
   const open = await read(asked)

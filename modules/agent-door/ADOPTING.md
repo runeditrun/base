@@ -535,7 +535,9 @@ tool: a tool adds no code. The owner still answers and takes back here.
    such as `policy_unset` or `agents_paused`, has none: it links the page where a
    person settles it. A Business
    that does not know these arguments refuses them; the request waits here as
-   before and nothing is lost.
+   before and nothing is lost. `tool` belongs to the Business and this app has no
+   such tool. An agent that is not connected to the Business cannot call it: `next`
+   says so and asks the agent to give the owner the link.
 2. The Business reads the request with a signed pull,
    `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
    the answer also has `classes`, and while it waits `ask`: `title`, `subject`,
