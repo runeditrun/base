@@ -56,6 +56,10 @@ export async function ownKeyFlow(r: Door) {
   const policy = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
     rules: classes.map(cls => ({ id: cls, class: cls, do: 'approval', approver: ['role:owner'], wait: 'P30D' })), reviewers: ['role:owner'], spend: { none: true } } }) })
   assert.equal(policy.status, 200, await policy.text())
+  // The form that can say this policy is still there after the save, with what was saved.
+  const agents = async () => await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
+  const form = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await agents())?.[0] ?? ''
+  assert.deepEqual([...form.matchAll(/data-policy-class="(\w+)"[\s\S]*?value="(\w+)" selected/g)].map(match => match.slice(1)).sort(), classes.map(cls => [cls, 'approval']).sort())
   const ask = { id: 'own-2', value: 'asked', idempotency_key: 'work-1' }
   const held = await r.tool('records.write', ask, { token: work.token }) as any
   assert.equal(held.result.resultType, 'input_required', JSON.stringify(held))

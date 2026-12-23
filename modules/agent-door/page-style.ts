@@ -1,3 +1,5 @@
+import { formPolicy } from './policy-form.ts'
+
 /** Uses the maintained seed's declared tokens, with the same values when copied alone. */
 export const pageStyle = `
 :root{color-scheme:light;--rer-font-body:Outfit,Arial,sans-serif;--rer-font-heading:Outfit,Arial,sans-serif;--rer-page:#f3f5f8;--rer-surface:#fff;--rer-text:#172033;--rer-muted:#475569;--rer-border:#64748b;--rer-focus:#172033;--rer-accent:#334155;--rer-accent-text:#fff;--rer-link:#1d4ed8;--rer-danger:#b42318;--rer-radius:16px}
@@ -123,8 +125,8 @@ document.addEventListener('submit', async event => {
     if (event.submitter && event.submitter.name === 'yes') body.yes = event.submitter.value;
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
-      const rules = Array.from(form.querySelectorAll('[data-policy-class]')).map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? {approver:['role:owner'], wait:'P30D'} : {})}));
-      body.document = {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, reviewers:['role:owner'], spend:{none:true}};
+      const rules = Array.from(form.querySelectorAll('[data-policy-class]')).map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})}));
+      body.document = {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, ...${JSON.stringify(formPolicy.rest)}};
     }
     const editor = form.elements.namedItem('document');
     if (editor) {
@@ -158,10 +160,9 @@ document.addEventListener('submit', async event => {
       if (result.problems) message += ' ' + result.problems.map(item => item.kind + (item.class ? ': ' + item.class : '') + (item.rule ? ' (rule ' + item.rule + ')' : '')).join('; ') + '.';
       throw new Error(message);
     }
-    if (form.hasAttribute('data-approve-also')) {
-      const note = [ranFor(result.approval), await approveAlso(returned ? null : result.approval)].filter(Boolean).join(' ');
-      if (note) try { sessionStorage.setItem(NOTE, note); } catch {}
-    }
+    const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval)].filter(Boolean).join(' ')
+      : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.' : '';
+    if (note) try { sessionStorage.setItem(NOTE, note); } catch {}
     location.reload();
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Could not save. Reload to check the current state.';

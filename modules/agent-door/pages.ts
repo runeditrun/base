@@ -4,6 +4,7 @@ import type { AuditRow } from './audit.ts'
 import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
+import { formShows } from './policy-form.ts'
 import { CATALOGUE, type ClassId } from './policy/catalogue.ts'
 import { SCHEMA } from './policy/document.ts'
 import { queueCursor, type Queue } from './queue.ts'
@@ -80,7 +81,8 @@ function references(summary: ApprovalDisplaySummary | undefined): string {
   return ids.length ? `<div class="id"><dt>Record IDs</dt><dd>${ids.map(escape).join('<br>')}</dd></div>` : ''
 }
 
-const choice = (cls: ClassId, current: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}"${value === current ? ' selected' : ''}>${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
+/** `now` is said where the saved policy does more than the answer alone tells. */
+const choice = (cls: ClassId, current: string, now?: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p>${now ? `<p class="meta" data-policy-now>Now: ${escape(now)}</p>` : ''}<select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}"${value === current ? ' selected' : ''}>${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
 /** What the policy lets agents do in each class, with the cases it answers otherwise and where the door still asks. */
@@ -98,18 +100,19 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
 
 function setup(rt: Runtime, state: PolicyState, owner: boolean, lines: ReadonlyMap<ClassId, string>): string {
   const missing = unanswered(rt, state), current = publicState(rt, state), classes = declaredClasses(rt)
-  const quick = owner && !rt.options.trust && state.revision === 0
+  const defaults = state.revision === 0, quick = owner && !rt.options.trust && !!state.document && (defaults || formShows(state.document, classes))
   let content = '<h2 id="policy-title">Agent policy</h2>'
-  if (quick) content += '<p>Your agent uses these defaults. Change any action your company wants to review.</p>'
-  else {
-    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(lines.get(cls) ?? 'Not answered')}</dd></div>`).join('')}</dl>`
-    if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
-  }
+  if (quick) content += `<p>${defaults ? 'Your agent uses these defaults. Change any action your company wants to review.' : 'These are your company’s answers. Change any of them and save.'}</p>`
+  else content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(lines.get(cls) ?? 'Not answered')}</dd></div>`).join('')}</dl>`
+  if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
   if (rt.options.trust) content += `<p>Managed in Business.${state.expires !== null ? ` Valid until ${time(state.expires)}.` : ''}</p><a href="${escape(setupUrl(rt, state))}">Manage policy in Business</a>`
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
-    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(cls => choice(cls, state.document?.rules.find(rule => rule.class === cls)?.do ?? 'autonomous')).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
+    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(cls => {
+      const answer = draft.rules.find(rule => rule.class === cls)?.do ?? (defaults ? 'autonomous' : undefined), line = lines.get(cls)
+      return choice(cls, answer ?? '', answer && line !== answers[answer] ? line : undefined)
+    }).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
     content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P30D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },
       { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
