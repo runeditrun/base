@@ -334,9 +334,25 @@ invitations, even after restoration; an authorized operator must issue a fresh
 link. Signing out or revoking just the issuing browser session does not invalidate
 an invitation whose issuer still has authority.
 
-Durable fixed-window limits pair the client-IP resolver with a normalized email;
-defaults are 30 per IP and 5 per email per 15 minutes. `limitWindowSeconds`,
-`ipLimit` and `emailLimit` configure those defaults. Bootstrap, magic link,
+Durable fixed-window limits count a source and a normalized email; defaults are
+30 per source and 5 per email per 15 minutes. A source is one IPv4 address or one
+IPv6 /64 network. `limitWindowSeconds`, `ipLimit` and `emailLimit` configure those
+defaults.
+
+Anybody can type an address on the sign-in page, so a sign-in link's email limit
+counts one source and one address together: 5 per 15 minutes and 30 a day
+(`emailLimit` × 6). Its holder is never locked out by what somebody else asked
+for. One mailbox takes 20 sign-in mails a day (`emailLimit` × 4), whoever asks;
+after that one goes out every half link lifetime (7½ minutes), so the mailbox
+always holds a link that still works. The sign-in page tells people to open the
+latest one.
+
+`/auth/magic-link` answers 202 for every address before it looks the address up.
+Pass `waitUntil`: without it the answer waits for the mail, and its timing tells
+who has an account. A mail that could not go is one line in the Worker log
+(`Sign-in mail not sent`), and only a tool with no mail set up answers 503.
+
+Bootstrap, magic link,
 invitation, confirmation and review use separate scopes. Bootstrap uses only
 the client-IP budget: its configured owner email is shared by every caller,
 so wrong setup tokens from one client cannot exhaust another client's budget.

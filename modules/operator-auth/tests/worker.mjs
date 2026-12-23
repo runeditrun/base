@@ -29,7 +29,10 @@ export default {
         return meta.last_row_id === 1 ? Response.json({ messageId: '<fixture-relay@relay.example.test>' }, { status: 202 }) : new Response(null, { status: 403 });
       } });
     }
-    const auth = createOperatorAuth({ db: env.DB, config, mailSender, waitUntil: promise => ctx.waitUntil(promise),
+    // A sign-in mail goes out after the answer. These tests read the mailbox next, so the fixture lets it arrive first.
+    const sending = [];
+    const waitUntil = promise => { sending.push(promise); ctx.waitUntil(promise); };
+    const auth = createOperatorAuth({ db: env.DB, config, mailSender, waitUntil,
       mailProofDeployment: options.mailProofDeployment,
       ...(options.businessOpen ? { businessOpenProof: businessOpenProof({ db: env.DB, ...options.businessOpen }) } : {}),
       mailProofSender,
@@ -57,7 +60,9 @@ export default {
         if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401 });
         return path === '/private/known' ? Response.json({ private: true }) : new Response('Not found', { status: 404 });
       }
-      return await createAuthHandler(auth)(request) ?? new Response('Not found', { status: 404 });
+      const response = await createAuthHandler(auth)(request) ?? new Response('Not found', { status: 404 });
+      if (path === '/auth/magic-link') await Promise.all(sending);
+      return response;
     } catch (error) {
       if (error instanceof AuthError) return Response.json({ error: error.code }, { status: error.status });
       throw error;

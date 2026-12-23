@@ -69,6 +69,13 @@ export async function emittedRuntime({ migrateThrough, prior = false, noMail = f
         // explicit Host so origin-admission tests still exercise hostile hosts.
         const headers = new Headers(request.headers);
         if (!headers.has('host')) headers.set('host', new URL(request.url).host);
+        // A sign-in mail goes out after the answer. Tests read the mailbox next, so it arrives first here.
+        if (new URL(request.url).pathname === '/auth/magic-link') {
+          const sending = [];
+          const response = await worker.fetch(new Request(request, { headers }), env, { waitUntil: promise => { sending.push(promise); execution.waitUntil(promise); }, passThroughOnException: () => execution.passThroughOnException() });
+          await Promise.allSettled(sending);
+          return response;
+        }
         return worker.fetch(new Request(request, { headers }), env, execution);
       } };` })
   const legacyOptions = {

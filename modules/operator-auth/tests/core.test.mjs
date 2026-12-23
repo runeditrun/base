@@ -104,19 +104,26 @@ test('expiry, duplicate cookies, missing cookie and revocation deny both known a
   await verifySessionRenewal();
 });
 
-test('durable IP and normalized email limits are independent, atomic, and persist on restart', async () => {
+test('durable source and normalized email limits are atomic, persist on restart and never lock out the address itself', async () => {
   const r = await runtime({ ipLimit: 3, emailLimit: 2 });
   try {
     await r.bootstrap();
-    const requests = await Promise.all(['A@EXAMPLE.COM', 'a@example.com', ' a@example.com '].map((email, index) => r.call('/auth/magic-link', post({ email }, undefined, { ip: `192.0.2.${index + 10}` }))));
+    // One IPv6 network is one source, whichever of its addresses asks.
+    const requests = await Promise.all(['A@EXAMPLE.COM', 'a@example.com', ' a@example.com '].map((email, index) => r.call('/auth/magic-link', post({ email }, undefined, { ip: `2001:db8:0:7::${index + 10}` }))));
     assert.equal(requests.filter((v) => v.status === 202).length, 2);
     assert.equal(requests.filter((v) => v.status === 429).length, 1);
     const ips = await Promise.all(Array.from({ length: 4 }, (_, i) => r.call('/auth/magic-link', post({ email: `person${i}@example.com` }, undefined, { ip: '192.0.2.99' }))));
     assert.equal(ips.filter((v) => v.status === 202).length, 3);
     assert.equal(ips.filter((v) => v.status === 429).length, 1);
     await r.restart();
-    assert.equal((await r.call('/auth/magic-link', post({ email: 'a@example.com' }, undefined, { ip: '192.0.2.200' }))).status, 429);
+    assert.equal((await r.call('/auth/magic-link', post({ email: 'a@example.com' }, undefined, { ip: '2001:db8:0:7:ffff::1' }))).status, 429);
     assert.deepEqual(await r.mails(), []);
+    // Many sources asking for one address: its holder is still answered, and the mailbox takes a bounded number.
+    const crowd = await Promise.all(Array.from({ length: 24 }, (_, i) => r.call('/auth/magic-link', post({ email: 'owner@example.com' }, undefined, { ip: `198.51.100.${i + 1}` }))));
+    assert.deepEqual([...new Set(crowd.map(v => v.status))], [202]);
+    const sent = (await r.mails()).length;
+    assert.ok(sent >= 9 && sent <= 10, `${sent} mails`);
+    assert.equal((await r.call('/auth/confirm', post({ token: (await r.link()).searchParams.get('token') }, undefined, { ip: '203.0.113.9' }))).status, 303);
     const rows = await (await r.db).prepare('SELECT key FROM oa_limits').all();
     assert.ok(rows.results.every((v) => /^[0-9a-f]{64}$/.test(v.key)));
   } finally { await r.close(); }
@@ -205,7 +212,8 @@ test('mail failures revoke outstanding credentials; unavailable mail is never si
     const r = await runtime({}, options);
     try {
       await r.bootstrap();
-      assert.equal((await r.call('/auth/magic-link', post({ email: 'owner@example.com' }))).status, 503);
+      assert.equal((await r.call('/auth/magic-link', post({ email: 'owner@example.com' }))).status, options.noMail ? 503 : 202);
+      assert.equal((await r.call('/auth/magic-link', post({ email: 'nobody@example.com' }))).status, options.noMail ? 503 : 202, 'the answer does not tell a known address from another');
       const rows = await (await r.db).prepare('SELECT revoked_at FROM oa_tokens').all();
       assert.ok(rows.results.every((v) => v.revoked_at !== null));
     } finally { await r.close(); }

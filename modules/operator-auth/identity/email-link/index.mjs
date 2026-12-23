@@ -3,6 +3,7 @@ import { AuthError, deny } from '../../errors.mjs';
 import { markedFor, markedToken, opaqueToken, validToken } from '../../crypto.mjs';
 import { safeReturnTo, normalizeEmail } from '../../policy.mjs';
 import { requirePost, requireOrigin } from '../../http.mjs';
+import { sourceNetwork } from '../../source-network.mjs';
 import { emailAllowed, isActiveOperator } from '../../accounts/roles.mjs';
 import { isLocalCli } from '../../local-cli.mjs';
 import { linkMessage, linkUrl } from './message.mjs';
@@ -10,6 +11,7 @@ import { completionHook } from '../after-confirm.mjs';
 import { demoEffectsEnabled } from '../../../demo/effects.mjs';
 export const STEP_UP_ACTIONS = Object.freeze(['providers:unlink', 'providers:relink', 'domains:change', 'owner:transfer', 'export', 'delete', 'credentials:mint', 'email:change', 'business:stop', 'owner-key:replace']);
 export const STEP_UP_SECONDS = 600;
+const DAY_SECONDS = 86400;
 
 // Persistence owns the atomic authority check, proof consumption and session
 // issuance. It never receives a raw email token; only its keyed digest.
@@ -25,17 +27,37 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if ((scope === 'magic' || scope === 'bootstrap') && await isLocalCli(request, config)) return;
     const ip = await clientIp(request);
     if (typeof ip !== 'string' || !ip || ip.length > 128) deny('client_ip_unavailable', 503);
+    const source = sourceNetwork(ip);
+    const within = async (subject, max, seconds) => { if (await count(subject, seconds) > max) deny('rate_limited', 429); };
     // The source budget is charged and checked first: a refused source never
     // allocates a counter for the subject (an email or token) it submitted.
-    const count = async (subject, max) => {
-      const counts = await store.limits([await hash('rate', subject)], clock(), config.limitWindowSeconds * 1000);
-      if (!Array.isArray(counts) || counts.length !== 1 || !Number.isSafeInteger(counts[0]) || counts[0] < 0) deny('invalid_proof_persistence', 503);
-      if (counts[0] > max) deny('rate_limited', 429);
-    };
-    await count(`${scope}:ip:${ip}`, config.ipLimit);
+    await within(`${scope}:ip:${source}`, config.ipLimit);
     // Bootstrap's email is the configured owner, shared by every caller. An
     // unauthenticated caller must not spend another client's setup budget.
-    if (scope !== 'bootstrap') await count(`${scope}:email:${email}`, config.emailLimit);
+    if (scope === 'bootstrap') return;
+    // Anybody can type an address to sign in with, so only the source that typed it runs out:
+    // its holder still gets a link from where they are. mayMail() bounds what reaches the mailbox.
+    if (scope === 'magic') {
+      await within(`magic:email:${source}:${email}`, config.emailLimit);
+      if (!config.local) await within(`magic:day:${source}:${email}`, config.emailLimit * 6, DAY_SECONDS);
+    } else await within(`${scope}:email:${email}`, config.emailLimit);
+  }
+  // One counter over whole periods of `seconds`. It is stored in the ordinary limit window the period ends in, so the
+  // same scheduled clean-up removes it, and never before its period is over.
+  async function count(subject, seconds = config.limitWindowSeconds) {
+    const window = config.limitWindowSeconds * 1000, length = seconds * 1000, now = clock(), period = Math.floor(now / length);
+    const [key, at] = length === window ? [subject, now] : [`${subject}:${seconds}:${period}`, (period + 1) * length - 1];
+    const counts = await store.limits([await hash('rate', key)], at, window);
+    if (!Array.isArray(counts) || counts.length !== 1 || !Number.isSafeInteger(counts[0]) || counts[0] < 0) deny('invalid_proof_persistence', 503);
+    return counts[0];
+  }
+  // How many sign-in mails one mailbox takes, whoever asks and from however many places: a day's ordinary number at once,
+  // then one for every half life of a link. So while somebody keeps asking, the mailbox always holds a link that works.
+  async function mayMail(email) {
+    if (config.local || await count(`magic:mail:${email}`, DAY_SECONDS) <= config.emailLimit * 4) return true;
+    if (await count(`magic:spaced:${email}`, Math.ceil(config.linkSeconds / 2)) === 1) return true;
+    console.warn('Sign-in mail held back: this address was sent many links today. The latest one is recent; the next goes out within half a link lifetime.');
+    return false;
   }
   // `person` is the id of the operator this link is mailed to. The token says so itself, so a link written into the
   // store by anyone else signs in and shows nothing more.
@@ -123,32 +145,39 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     // Configuration failure is uniform for all addresses; unknown addresses
     // otherwise have the same successful public response as admitted ones.
     if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
+    // The answer is the same for every address, and so is the time it takes: whether an account exists, and whether its
+    // mail went, is found out after it was given. A mail that cannot go is in the Worker log. A Worker that passes no
+    // waitUntil answers the same words but only after the send.
+    const afterwards = async work => {
+      const done = work().catch(error => { if (!(error instanceof AuthError)) unsent({ reason: 'delivery_failed', error: error instanceof Error ? error.name : typeof error }); });
+      if (waitUntil) waitUntil(done); else await done;
+    };
     if (ownerOnly) {
       if (!waitUntil || !store.ownerToken) deny('mail_unavailable', 503);
-      waitUntil((async () => {
+      await afterwards(async () => {
         const operator = await store.owner?.();
         if (operator?.email === email && (operator.owner || operator.role === 'owner')) await issueForOperator(request, operator, email, returnTo, undefined, true);
-      })().catch(() => unsent({ reason: 'owner_delivery_failed' })));
+      });
       return { status: 'accepted' };
     }
     // A domain rule is said for the whole domain, whoever asks.
     const required = await store.requiredProvider(email);
-    const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
-    const operator = await store.byEmail(email);
-    if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
+    await afterwards(async () => {
+      const operator = await store.byEmail(email);
+      if (operator || !deferred || required || !emailAllowed(email, config.allowList)) return issueForOperator(request, operator, email, returnTo, required, false);
+      if (!await mayMail(email)) return;
       const token = await newToken('magic', safeReturnTo(returnTo));
       if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
         await sendLink(email, token, () => deferred.revoke(token.hash));
       }
-      return accepted;
-    }
-    await issueForOperator(request, operator, email, returnTo, required, false);
-    return accepted;
+    });
+    return { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
   }
   async function issueForOperator(request, operator, email, returnTo, required, ownerOnly) {
     if (!isActiveOperator(operator, config.allowList)) return;
     if (required && !operator.owner && operator.role !== 'owner') return;
     if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return;
+    if (!await mayMail(operator.email)) return;
     const token = await newToken('magic', safeReturnTo(returnTo), operator.id);
     const { token: _secret, ...record } = token;
     const persist = ownerOnly ? store.ownerToken : store.token;

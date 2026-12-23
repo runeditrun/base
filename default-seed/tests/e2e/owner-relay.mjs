@@ -81,7 +81,9 @@ export async function ownerRelaySignIn() {
     ]) {
       reply = response
       const failed = await signIn(owner)
-      assert.equal(failed.status, 503)
+      // The answer is the one every address gets; the failure is in the Worker log and the link is revoked.
+      assert.equal(failed.status, 202)
+      assert.ok((await runtime.db.prepare('SELECT revoked_at FROM oa_tokens ORDER BY created_at DESC,rowid DESC LIMIT 1').first()).revoked_at)
       assert.ok(!(await failed.text()).includes(key))
     }
     assert.equal(submissions.length, 4)
