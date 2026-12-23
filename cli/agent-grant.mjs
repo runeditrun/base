@@ -47,7 +47,11 @@ export async function agentGrantCommand(argv, { fetch = globalThis.fetch, log = 
   const out = await open(values.out, 'wx', 0o600);
   let kept = false;
   try {
-    const response = await fetch(`${origin}/api/rer/agent-grants`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request }) });
+    const response = await fetch(`${origin}/api/rer/agent-grants`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request }) }).catch(() => null);
+    if (!response) {
+      process.stderr.write(`No answer from the app at ${origin}, so no grant was made. Start it (rer dev or rer preview), or check --origin, then run the same command again.\n`);
+      return 1;
+    }
     const body = await response.json().catch(() => null);
     if (response.status !== 201 || !body?.grant?.token) {
       process.stderr.write(`Grant refused: HTTP ${response.status} ${body?.code ?? ''}\n`);
