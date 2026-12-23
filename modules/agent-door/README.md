@@ -349,7 +349,9 @@ A waiting call keeps its arguments, because it runs from them. Once it has run,
 been refused, been rejected or expired, the record drops them. It keeps the
 tool, agent, sponsor, approvers and their marks, times, the argument digest, the
 summary hash, the outcome and a summary without personal details;
-`summary.withheld` names what was removed. The digest still tells a repeated
+`summary.withheld` names what was removed, and the page says it in words. `links`
+holds where the result can be read, when the tool returned `resources` that open
+for a person; without them the page says that it does not know. The digest still tells a repeated
 call from a changed one, and a repeat returns its saved answer. A call that
 expires undecided drops its arguments when the next call is held, decided or
 polled, or in the scheduled `expireReplayCalls`. `heldCallErasure` removes one

@@ -32,6 +32,13 @@ const measures: Record<string, [string, string]> = {
 }
 const counterparties: Record<string, string> = { internal: 'inside the company', known: 'a known counterparty', new: 'a new counterparty', public: 'the public' }
 
+/** The names in `summary.withheld` as a person says them. held-payload.ts leaves these parts out. */
+const parts: Record<string, string> = {
+  text: 'the words', recipients: 'whom it was for', arguments: 'what the agent sent with it', items: 'each detail that was long or held an email address or phone number',
+  'target.name': 'the name', 'target.email': 'the email address', 'target.id': 'the ID of the record', payee: 'the payee', role: 'the role', uri: 'the address of the record',
+}
+export const notKept = (withheld: readonly string[]) => `These parts are not kept once a request is closed: ${withheld.map(part => parts[part] ?? words(part).toLowerCase()).join(', ')}.`
+
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 /** "idempotency_key" -> "Idempotency key"; "recordId" -> "Record ID". */
 export const words = (key: string) => sentence(key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').trim().toLowerCase()).replace(/\b(id|url|uri|api|ai)\b/gi, match => match.toUpperCase())

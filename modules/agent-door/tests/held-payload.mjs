@@ -37,7 +37,9 @@ export async function proveHeldPayload() {
     assert.equal((await decide(ran)).approval.state, 'executed')
     await closed(ran, 'executed')
     assert.equal(JSON.parse((await row(ran)).approvals).length, 1)
-    assert.match(await (await r.fetch('/agents/approvals/' + ran, { headers: { cookie: r.c.person.cookie } })).text(), /not kept once a request is closed/)
+    const page = await (await r.fetch('/agents/approvals/' + ran, { headers: { cookie: r.c.person.cookie } })).text()
+    assert.match(page, /not kept once a request is closed: [^<]*each detail that was long or held an email address/)
+    assert.match(page, /does not know where the result can be read/)
     const first = (await send('ran')).result
     assert.equal(answer(first).lines, 3)
     assert.deepEqual((await send('ran')).result.structuredContent, first.structuredContent)

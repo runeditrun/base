@@ -15,7 +15,7 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, shownLabel, withAsks, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, notKept, policyAnswer, standingOver, standingScope, shownLabel, withAsks, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, workStatus, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
@@ -68,7 +68,7 @@ function actionSummary(summary: ApprovalDisplaySummary | undefined, display?: Mo
   if (labels.length) lines.push(`<ul class="items">${labels.map(item => `<li>${escape(shownLabel(item, summary, texts))}</li>`).join('')}</ul>`)
   // Words tell a person which request this is. Without them its id does.
   if (target?.id && !texts.length) lines.push(`<p class="id">ID ${escape(target.id)}</p>`)
-  if (summary.withheld) lines.push('<p class="muted">Contents and personal details are not kept once a request is closed.</p>')
+  if (summary.withheld) lines.push(`<p class="muted" data-approval-withheld>${escape(notKept(summary.withheld))}</p>`)
   return `<div data-approval-summary>${lines.join('')}${texts.length ? '' : record(target?.id)}</div>`
 }
 
@@ -344,6 +344,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   const queue = deciding || approval.state === 'executed' ? (await approvalQueue(rt, person)).items : []
   if (deciding) content += newer(overtaken(queue).get(approval.id))
   content += approvalSummary(rt, approval)
+  if (approval.state === 'executed' && approval.summary.withheld && !links?.length && !approval.planned && rt.tools.find(item => item.name === approval.tool)?.readOnly === false) content += '<p class="meta" data-approval-result="unknown">This page does not know where the result can be read.</p>'
   if (deciding && await asksForOpen(rt, request)) content += openFromBusiness(rt)
   else if (deciding) {
     // Offer only what this person can decide.
