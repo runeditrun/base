@@ -1,6 +1,7 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { request as httpRequest } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { dirname, join, resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -248,6 +249,21 @@ export async function serveHosted(root, { declaration: declarationPath = 'deploy
    if (!origins.includes(origin)) throw new RerError('agent_door_origin', 'Agent conformance request must use a declared hosted installation origin.', 1);
    return mf.dispatchFetch(`http://127.0.0.1/${path}`, { headers: { ...headers, upgrade: 'websocket', 'x-rer-original-url': `${origin}/${path}` } });
   },
+  // A form a browser posts by navigating. Node's fetch writes its own Sec-Fetch-Mode over the one a browser sends.
+  navigate: (path, { headers, body = '' } = {}) => new Promise((resolve, reject) => {
+   const sent = httpRequest(loopback, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document',
+    'Content-Length': Buffer.byteLength(body), Connection: 'close', 'x-rer-original-url': `${HOSTED_ORIGIN}/${path}` } }, async answer => {
+    try {
+     const chunks = [];
+     for await (const chunk of answer) chunks.push(chunk);
+     const received = new Headers();
+     for (let i = 0; i < answer.rawHeaders.length; i += 2) received.append(answer.rawHeaders[i], answer.rawHeaders[i + 1]);
+     resolve(new Response([204, 304].includes(answer.statusCode) ? null : Buffer.concat(chunks), { status: answer.statusCode, headers: received }));
+    } catch (error) { reject(error); }
+   });
+   sent.once('error', reject);
+   sent.end(body);
+  }),
   close: () => { closing = true; release(); return mf.dispose(); },
   fetch: (path, { headers, origin = HOSTED_ORIGIN, ...init } = {}) => {
    if (!origins.includes(origin)) throw new RerError('agent_door_origin', 'Agent conformance request must use a declared hosted installation origin.', 1);
