@@ -40,6 +40,8 @@ export const sizeVerb = Object.freeze({ bootstrap: 'before', flags: [...commonFl
 // Playwright browsers into PLAYWRIGHT_BROWSERS_PATH (or Playwright's default
 // shared cache) with PLAYWRIGHT_SKIP_BROWSER_GC=1, without requiring node_modules.
 export const browserInstallVerb = Object.freeze({ bootstrap: 'never', flags: [...commonFlags], effects: 'Install Playwright chromium and chromium-headless-shell for the Playwright version pinned in the checkout (package-lock.json, pnpm-lock.yaml or package.json). Honours PLAYWRIGHT_BROWSERS_PATH and sets PLAYWRIGHT_SKIP_BROWSER_GC=1 so other seeds\' builds in a shared path survive. Already installed browsers are a fast no-op. --json prints {version, browsersPath, installed, skipped}.' });
+// `rer logs` is rer's own too: it reads what the checkout's running server prints.
+export const logsVerb = Object.freeze({ bootstrap: 'never', flags: [...commonFlags, '--lines'], effects: 'Read-only: print the end of the log of the app that rer dev, demo or preview runs from this checkout, while it runs. --lines N sets how many lines (default 200). --json prints {mode, url, path, text}. Exit 4 when no app runs from this checkout.' });
 // Source-authoring commands belong to rer, not the seed adapter/OPERATIONS.
 // Their project-package bootstrap uses the same contract as every checkout verb.
 export const authoringVerbs = Object.freeze({
@@ -56,7 +58,7 @@ export const releaseVerb = Object.freeze({
 // All checkout commands, including those supplied by rer rather than declared
 // as seed operations. Bootstrap belongs to the selected command: before
 // dispatch, during launch, or never. A subcommand inherits its verb's policy.
-export const checkoutVerbs = Object.freeze({ ...verbs, ...authoringVerbs, demo: demoVerb, signin: signinVerb, smoke: smokeVerb, size: sizeVerb, 'browser-install': browserInstallVerb, release: releaseVerb });
+export const checkoutVerbs = Object.freeze({ ...verbs, ...authoringVerbs, demo: demoVerb, signin: signinVerb, smoke: smokeVerb, size: sizeVerb, 'browser-install': browserInstallVerb, logs: logsVerb, release: releaseVerb });
 export function checkoutBootstrap([verb, ...args]) {
  if (args.includes('--help')) return 'never';
  const command = checkoutVerbs[verb];

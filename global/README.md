@@ -366,7 +366,7 @@ runs project build or verification scripts.
 A checkout pinned to an older rer would refuse a verb or flag added after its
 pin (`Unsupported flag`), such as `rer signin --as` (0.2.173) or `signin --mail`
 (0.2.155). For rer's own verbs that never run the seed's build, deploy or data
-controller (`signin`, `size`, `refresh-base`, `browser-install`), when the launcher is newer than
+controller (`signin`, `size`, `refresh-base`, `browser-install`, `logs`), when the launcher is newer than
 the pin and the pin's command contract lacks the verb or a flag given, the
 launcher runs that invocation with its own dispatcher. Install, setup, deploy,
 dev and every other invocation stay the pin's (`ownEntry` in `checkout.mjs`);
@@ -651,6 +651,12 @@ files and packages it checked. It honours `PLAYWRIGHT_BROWSERS_PATH` (or
 Playwright's default shared cache) and always sets `PLAYWRIGHT_SKIP_BROWSER_GC=1`
 so other seeds' builds in the same shared path survive. Already-installed builds
 are a fast no-op; `--json` prints `{version, browsersPath, installed, skipped}`.
+
+`rer logs [--cwd DIR] [--lines N] [--json]` prints the end of the log of the app
+that `rer dev`, `demo` or `preview` runs from a first-party checkout, while it
+runs: 200 lines unless `--lines` says otherwise. It only reads. With no app
+running it exits 4 and says how to start one. An independent project's own
+`logs` command stays its own.
 
 Anywhere: `rer browser-install`, `rer clone SEED [DIR]`, `rer list [DIR]`, `rer cli status|install|uninstall`, `rer update`,
 `rer queue NAME -- COMMAND`, `rer --version` and `rer --help`.

@@ -240,6 +240,10 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.ok(ready);
  assert.match(ready.notes.join(' '), /runs until someone stops it[^]*Its scheduled work runs only while it does[^]*sends no email/, 'the start says how long the copy runs and that no mail goes out');
  assert.equal((await fetch(ready.url + '/health')).status, 200);
+ // rer logs shows the running app's own log, and the app runs on.
+ const shown = events(await f.run(['logs', '--json'])).find(event => event.event === 'log');
+ assert.equal(shown.url, ready.url);
+ assert.match(shown.text, /Your application is running locally/);
  assert.deepEqual((await f.sql('SELECT value FROM local_upgrade'))[0].results, [{ value: 'applied' }]);
  assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
  assert.deepEqual((await f.sql("SELECT name FROM d1_migrations WHERE name='9998_local_upgrade.sql'"))[0].results, [{ name: '9998_local_upgrade.sql' }]);

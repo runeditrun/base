@@ -42,7 +42,7 @@ const events = result => result.stdout.trim().split('\n').map(line => JSON.parse
 
 test('outside a checkout every command help is effect-free, and rer clone takes a seed\'s catalogue release at its tag', async t => {
  const root = await mkdtemp(join(tmpdir(), 'rer-help-')); t.after(() => rm(root, { recursive: true, force: true }));
- for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) {
+ for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install', 'logs']) {
   const result = run(root, [verb, '--help']);
   assert.equal(result.status, 0, `${verb}: ${result.stderr}`); assert.match(result.stdout, /Usage:/);
   const json = run(root, [verb, '--help', '--json']); assert.equal(json.status, 0); assert.equal(events(json).at(-1).event, 'result');
@@ -281,7 +281,7 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
 });
 
 test('parsing rejects every unsupported flag, missing value, invalid host/port and duplicate before effects', () => {
- for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install']) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
+ for (const verb of [...Object.keys({...verbs, ...authoringVerbs}), 'browser-install', 'logs']) assert.throws(() => parse([verb, '--unknown']), error => error.exitCode === 2);
  assert.equal(browserInstallVerb.bootstrap, 'never');
  for (const mode of ['recorder', 'none']) assert.equal(parse(['smoke', '--local', mode]).local, mode);
  for (const args of [['--local', 'rer'], ['--local', 'none', '--environment', 'production']]) assert.throws(() => parse(['smoke', ...args]));
