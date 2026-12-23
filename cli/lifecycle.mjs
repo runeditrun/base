@@ -331,7 +331,7 @@ async function replaceOwner(project, options, out) {
 function announcePort(out, options, selected) {
  if (selected.door) { if (options.json) out.event('origin', { url: selected.url, door: true }); else out.human(`Using ${selected.url} for this checkout, served through the front door.`); return; }
  const { moved, skipped } = selected;
- const line = moved ? (moved.hostMoved ? `Moving this checkout from ${moved.from} to ${moved.to}. Its data is kept.` : `Moving this checkout from port ${moved.fromPort} to port ${selected.port}. Its data is kept.`)
+ const line = moved ? (moved.busy ? `Port ${moved.fromPort} is in use, so this checkout moves to a free one: port ${selected.port}, at ${moved.to}. Its data is kept.` : moved.hostMoved ? `Moving this checkout from ${moved.from} to ${moved.to}. Its data is kept.` : `Moving this checkout from port ${moved.fromPort} to port ${selected.port}. Its data is kept.`)
   : !selected.savedOrigin ? `Using port ${selected.port} for this checkout${skipped ? ` (${skipped} is in use)` : ''}.` : undefined;
  if (!line) return;
  if (options.json) out.event('port', { port: selected.port, ...(moved ? { movedFrom: moved.fromPort, origin: moved.to, movedFromOrigin: moved.from } : {}) });

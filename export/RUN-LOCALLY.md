@@ -186,7 +186,9 @@ ports in one browser each keep their own sign-in.
 
 A first `rer setup` without `--port` saves the first free port from 8787 and prints
 it in one line; it never saves a port another process listens on, on any
-address. To move a checkout whose saved port is held by another checkout (or
+address. When the saved port is in use, `rer setup` without `--port` takes a free one the
+same way, saves it and says which: a copy restored beside its running original starts
+with the ordinary commands. To move a checkout whose saved port is held by another checkout (or
 by nothing), run `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev --port N` in it: only the saved port
 changes, its owner and data are kept, no reset is needed, and the app starts
 there. A refusal for a busy port names the process or checkout that holds it
