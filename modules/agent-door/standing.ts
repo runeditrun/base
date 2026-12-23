@@ -149,8 +149,8 @@ export async function giveBack(rt: Runtime, id: string, approvals: ApprovalMark[
     .bind(marks.value, ...(why ? [why.value] : []), id), ...(granted ? [dropGrant(rt, id)] : [])])
   return changed!.meta.changes > 0
 }
-/** Why the last yes carried nothing out, and the time from which another can, where that is known. */
-export interface Returned { code: string; message: string; fields?: Record<string, unknown>; again_from: string | null; at: string; name: string }
+/** Why the last yes carried nothing out, and the time from which another can, where that is known. `untrusted`: the words can come from outside. */
+export interface Returned { code: string; message: string; fields?: Record<string, unknown>; untrusted?: boolean; again_from: string | null; at: string; name: string }
 export const NOT_USED_UP = [EFFECT_CHANGED, 'decision_busy', 'policy_unavailable', 'company_policy_unavailable']
 
 /** What policy says now about a waiting request, today's use and the company's own rules included. The send, the approval page and the

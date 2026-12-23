@@ -7,9 +7,9 @@ const object = (properties: Record<string, unknown>, required = Object.keys(prop
 async function fault(db: D1Database, step: string) {
   const saved = (await db.prepare('SELECT value FROM test_records WHERE id=?').bind('fault:' + step).first<{ value: string }>())?.value
   if (!saved) return
-  const { code, message, erase, ...details } = JSON.parse(saved)
+  const { code, message, erase, untrusted, ...details } = JSON.parse(saved)
   if (erase) await db.batch(heldCallErasure(db, [erase]))
-  throw code ? new ToolRefusal(code, message, details) : new Error(message)
+  throw code ? new ToolRefusal(code, message, details, { untrusted }) : new Error(message)
 }
 const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.split(',')[0] ?? ''
 

@@ -165,7 +165,9 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     // Until the call starts a refusal is the whole story, the tool's own included: nothing ran.
     const own = cause instanceof ToolRefusal && (!started || kept.includes(cause.code) || rt.options.companyPolicy && ['company_policy_invalid', 'company_policy_unavailable'].includes(cause.code))
     if (cause instanceof ToolRefusal && !started) result.fields = cause.details
-    result = { ...result, outcome: 'refused', code: own ? cause.code : cause instanceof Error && kept.includes(cause.message) ? cause.message : 'execution_failed', message: own ? cause.message : undefined }
+    result = { ...result, outcome: 'refused', code: own ? cause.code : cause instanceof Error && kept.includes(cause.message) ? cause.message : 'execution_failed', message: own ? cause.message : undefined,
+      // As in runTool: a refusal in the tool's own words keeps the tool's mark on them.
+      ...(own && (cause.untrusted ?? savedTool(rt, saved.tool, args)?.untrusted) ? { untrusted: true } : {}) }
     // The words of any other error stay in the app. That nothing had started is safe to say.
     if (!started && result.code === 'execution_failed') result.fields = { started }
   } finally { if (locked) await releaseDecision(rt, row.id) }
@@ -173,7 +175,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   const again = result.outcome === 'refused' && !execution?.committed ? againFrom(result.fields) : undefined
   const { again_from: _again, ...fields } = result.fields ?? {}
   const returned: Returned | undefined = again === undefined ? undefined
-    : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
+    : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), ...(result.untrusted ? { untrusted: true } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
   if (returned || saved.standing && !started && NOT_USED_UP.includes(result.code!)) {
     if (await giveBack(rt, id, before, returned, given?.yes === 'standing')) {
       if (returned) {

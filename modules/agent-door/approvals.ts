@@ -93,8 +93,8 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
   const lapsed = await closeLapsed(rt, row)
   if (lapsed) return lapsed
   if (!saved.returned) return result
-  const { name: _name, ...returned } = saved.returned
-  return { ...result, approval: { ...result.approval, returned } }
+  const { name: _name, untrusted, ...returned } = saved.returned
+  return { ...result, ...(untrusted ? { untrusted } : {}), approval: { ...result.approval, returned } }
 }
 /** Why a request that ran out of time did nothing, where a person can see it and how to ask anew. A request closed
  * before its deadline ended for another reason, and a seed's own words for the code stand. */
