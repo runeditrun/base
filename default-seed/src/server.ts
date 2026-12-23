@@ -29,6 +29,10 @@ const api = createApi()
 const queueMessage = z.union([z.object({ id: z.string().length(26) }).strict(), z.object({ erasure: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ redact: z.string().min(1).max(200), chain: z.string().length(26) }).strict()])
 
+/** Pages answer only under the app's own name. */
+const foreignHost = (request: Request, { AUTH_ORIGIN: own }: Bindings) => !!own && (new URL(request.url).origin !== own
+  || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== new URL(own).host.toLowerCase()))
+
 export default withDemo({
   async fetch(request, bindings: Bindings, execution): Promise<Response> {
     const asset = await staticAssetResponse(request, bindings)
@@ -63,6 +67,7 @@ export default withDemo({
     const lobby = await lobbyResponse(request, bindings, identity, undefined, request => operatorAuth(bindings).getSession(request))
     if (lobby) return lobby
     if (path === '/signin') {
+      if (foreignHost(request, bindings)) return new Response('Not found', { status: 404 })
       const page = await signInResponse(request, bindings, waitUntil)
       if (page) return page
     }
@@ -83,8 +88,7 @@ export default withDemo({
       if (people) return people
     }
     return dispatch(request, () => api.fetch(request, requireBindings(bindings), execution), async () => {
-      const url = new URL(request.url)
-      if (bindings.AUTH_ORIGIN && (url.origin !== bindings.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== new URL(bindings.AUTH_ORIGIN).host.toLowerCase()))) return new Response('Not found', { status: 404 })
+      if (foreignHost(request, bindings)) return new Response('Not found', { status: 404 })
       // Initialize the document renderer only after HTTP routing and origin admission.
       const { default: start } = await import('@tanstack/react-start/server-entry')
       return uncachedStartResponse(await start.fetch(request))
