@@ -15,7 +15,7 @@ import { checkPython, signedInAgent } from './runtime.mjs';
 import { starterConfig } from './verified-starter.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
-const revision = '4aad13e7bb6893b229cd2d35d7ee7231db0fcaa6';
+const revision = 'f3158b0e20b83dba8df462fc583cc7054abb87dc';
 
 // The helper runs from the rer and the harness it was started with. Connect
 // brings both to this release, but never takes a newer one back.
