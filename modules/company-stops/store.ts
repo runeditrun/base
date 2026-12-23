@@ -7,8 +7,18 @@ import { sha256 } from './digest.ts'
 
 export interface Heard { stops: Stop[]; mark: string; more: boolean; address_unknown: number }
 export interface Taken { taken: number; already: number; newer_yes: { email: string; yes_at: string }[]; unreadable: Unreadable[] }
-/** Where one address stands: its latest stop, the tool's own later or earlier yes, and whether the stop holds. */
-export interface Standing { stop?: { at: string; said_to: string }; yes?: string; stopped: boolean }
+/** Where one address stands: its latest stop, the tool's own later or earlier yes, and whether the stop holds.
+ * `kept`: the latest time in `rer_stops`. `erased`: the tool's own records say this person was erased. */
+export interface Standing { stop?: OwnStop; yes?: string; stopped: boolean; kept?: string; erased?: boolean }
+/** A stop from the tool's own records. Without `at` nobody knows when it was said: then no yes outlasts it. */
+export interface OwnStop { at?: string; said_to: string }
+/** What only the tool can recognise, such as salted digests of addresses in a table of its own. */
+export interface OwnRecords {
+  /** Of these addresses, those the tool knows a stop of, and those whose person it erased. Leave out the others. */
+  find(emails: readonly string[]): Promise<ReadonlyMap<string, { stop?: OwnStop; erased?: boolean }>>
+  /** How many stops it holds whose address it cannot tell. `read` adds them to `address_unknown` when it reads from the start. */
+  unknown?(): Promise<number>
+}
 /** People whose stop the relay does not know. `waiting`: it has not taken them yet, and they are told again by themselves. `refused`: it cannot use the
  * address (up to 1,000 of them), so other tools hear of the stop only from a person. `erased`: their address is no longer here to tell. */
 export interface NotTold { waiting: number; refused: Stop[]; erased: number }
@@ -20,6 +30,8 @@ export interface StoreOptions<Mail> {
   yes?(emails: readonly string[], mail?: Mail): Promise<ReadonlyMap<string, string>>
   /** Every address this tool knows today. With it, a stop kept as a one-way mark is named again once the person is back. */
   known?(): Promise<readonly string[]>
+  /** Stops and erased people the tool keeps in records of its own that `take` cannot copy. */
+  own?: OwnRecords
   now?(): number
 }
 interface Row extends Omit<Stop, 'email'> { place: number; mark: string; email: string | null }
@@ -30,6 +42,13 @@ const addressMark =(address: string) => sha256(`rer-stop\n${address}`)
 // The place alone would match again after a restore of an older copy; the row's own mark and time tell the two apart.
 const feedMark = (row: Pick<Row, 'place' | 'mark' | 'at'>) => `${row.place}.${row.mark.slice(0, 12)}.${Date.parse(row.at).toString(36)}`
 const byMark = async (addresses: Iterable<string>) => new Map(await Promise.all([...addresses].map(async address => [await addressMark(address), address] as const)))
+
+/** An address and a time the tool hands in from its own records. */
+function ownTime(written: string, value?: string) {
+  const email = stopAddress(written), time = value === undefined ? 0 : Date.parse(value)
+  if (!email || Number.isNaN(time)) throw new TypeError('The tool’s own yes or stop needs an address and a time')
+  return { email, at: new Date(time).toISOString() }
+}
 
 /** For the batch that erases a person, also one who never said stop: the address and their words go, a stop stays and still
  * holds, and a mark without a time, which is no stop, keeps a later stop from bringing the address back. */
@@ -42,7 +61,7 @@ export async function eraseStops(db: D1Database, emails: readonly unknown[]): Pr
   ]
 }
 
-export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions<Mail>) {
+export function stopStore<Mail>({ db, yes, known, own, now = Date.now }: StoreOptions<Mail>) {
   /** Where these addresses stand for one mail, or for any letter. */
   async function standing(addresses: readonly string[], mail?: Mail): Promise<Map<string, Standing>> {
     const marks = await byMark(new Set(addresses)), answer = new Map<string, Standing>()
@@ -53,26 +72,33 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
     const stops = new Map(results.map(({ mark, at, said_to }) => [marks.get(mark)!, { at, said_to }]))
     const later = new Map<string, string>()
     for (const [written, value] of await yes?.([...marks.values()], mail) ?? []) {
-      const email = stopAddress(written), time = Date.parse(value)
-      if (!email || Number.isNaN(time)) throw new TypeError('The tool’s own yes needs an address and a time')
-      const at = new Date(time).toISOString()
+      const { email, at } = ownTime(written, value)
       if ((later.get(email) ?? '') < at) later.set(email, at)
     }
+    const owned = new Map<string, { stop?: OwnStop; erased?: boolean }>()
+    for (const [written, { stop, erased }] of await own?.find([...marks.values()]) ?? []) {
+      owned.set(ownTime(written).email, { erased, ...(stop ? { stop: { said_to: stop.said_to, ...(stop.at === undefined ? {} : { at: ownTime(written, stop.at).at }) } } : {}) })
+    }
     for (const address of marks.values()) {
-      const stop = stops.get(address), yesAt = later.get(address)
-      answer.set(address, { ...(stop ? { stop } : {}), ...(yesAt ? { yes: yesAt } : {}), stopped: !!stop && (!yesAt || stop.at >= yesAt) })
+      const kept = stops.get(address), { stop: mine, erased } = owned.get(address) ?? {}, yesAt = later.get(address)
+      const stop = kept && !(mine?.at && mine.at > kept.at) ? kept : mine
+      answer.set(address, { ...(stop ? { stop } : {}), ...(yesAt ? { yes: yesAt } : {}), ...(kept ? { kept: kept.at } : {}), ...(erased ? { erased } : {}),
+        stopped: !!stop && (!yesAt || !stop.at || stop.at >= yesAt || !!mine && !mine.at) })
     }
     return answer
   }
 
-  /** Of these marks, those whose person was erased, and whether they are back: until then a later stop must not write their address down again. */
-  async function erasedMarks(marks: readonly string[]) {
-    if (!marks.length) return new Map<string, boolean>()
+  /** Of these marks, those whose person was erased, here or by the tool's own records, and whether they are back: until then a later stop
+   * must not write their address down again. */
+  async function erasedMarks(rows: readonly { mark: string; own?: boolean }[]) {
+    if (!rows.length) return new Map<string, boolean>()
     // An erasure empties every row of the mark, so an address on one of them was written after it, once the person was back.
-    const { results } = await db.prepare('SELECT mark FROM rer_stops WHERE mark IN (SELECT value FROM json_each(?)) GROUP BY mark HAVING count(email)=0')
-      .bind(JSON.stringify(marks)).all<Pick<Row, 'mark'>>()
-    const back = results.length && known ? await byMark((await known()).flatMap(value => stopAddress(value) ?? [])) : new Map<string, string>()
-    return new Map(results.map(({ mark }) => [mark, back.has(mark)]))
+    const { results } = await db.prepare('SELECT mark,count(email) AS named FROM rer_stops WHERE mark IN (SELECT value FROM json_each(?)) GROUP BY mark')
+      .bind(JSON.stringify(rows.map(({ mark }) => mark))).all<{ mark: string; named: number }>()
+    const named = new Map(results.map(row => [row.mark, row.named > 0]))
+    const erased = rows.filter(({ mark, own }) => named.has(mark) ? !named.get(mark) : own)
+    const back = erased.length && known ? await byMark((await known()).flatMap(value => stopAddress(value) ?? [])) : new Map<string, string>()
+    return new Map(erased.map(({ mark }) => [mark, back.has(mark)]))
   }
 
   /** Take stops from anywhere. `told` names the relay that already knows them. */
@@ -80,16 +106,17 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
     const { stops, unreadable } = readStops(rows, now()), before = await standing(stops.map(stop => stop.email))
     const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Stop & { mark: string; erased?: boolean })[] = []
     for (const stop of stops) {
-      const { stop: held, yes: yesAt, stopped } = before.get(stop.email)!
+      const { stop: held, yes: yesAt, stopped, kept } = before.get(stop.email)!
       // A later stop is kept and passed on although one already holds here: another tool may have had a yes in between.
-      if (stopped && held!.at >= stop.at) { answer.already++; continue }
-      if (yesAt && yesAt > stop.at) answer.newer_yes.push({ email: stop.email, yes_at: yesAt })
+      if (stopped && held!.at && held!.at >= stop.at) answer.already++
+      else if (yesAt && yesAt > stop.at) answer.newer_yes.push({ email: stop.email, yes_at: yesAt })
       else answer.taken++
-      if (held && held.at >= stop.at) continue
+      // One the tool held only in its own records is kept too: with its address the other tools and the relay can hear of it.
+      if (kept && kept >= stop.at) continue
       // Kept also under a later yes, so the other tools and the relay hear of it from here.
       add.push({ ...stop, mark: await addressMark(stop.email) })
     }
-    const erased = await erasedMarks(add.map(row => row.mark))
+    const erased = await erasedMarks(add.map(({ mark, email }) => ({ mark, own: before.get(email)!.erased })))
     // Whoever has a yes on record here is back too.
     for (const row of add) if (erased.has(row.mark)) row.erased = !erased.get(row.mark) && !before.get(row.email)!.yes
     // An erasure that commits right before this insert counts as well: the insert looks once more.
@@ -121,7 +148,8 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
       const address = email ?? names.get(mark)
       return address ? [{ email: address, at, said_to }] : []
     })
-    return { stops, mark: last ? feedMark(last) : from ? since : '0', more: results.length > page.length, address_unknown: heard.length - stops.length }
+    const unknown = from ? 0 : await own?.unknown?.() ?? 0
+    return { stops, mark: last ? feedMark(last) : from ? since : '0', more: results.length > page.length, address_unknown: heard.length - stops.length + unknown }
   }
   /** How many stops one read since this mark goes through. */
   async function waiting(since = '') {

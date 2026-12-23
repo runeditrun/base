@@ -324,7 +324,30 @@ async function otherTools({ runtime: { db } }, relay) {
   try {
     await newsletter(relay, options => make({ ...relayed, ...options }))
     await wroteAgain(relay, make, relayed)
+    await ownRecords(db, relay, make, relayed)
   } finally { globalThis.fetch = fetched }
+}
+
+/** A tool that keeps salted digests of its own: they hold a letter, count as unknown, and an address erased there does not come back. */
+async function ownRecords(db, relay, make, relayed) {
+  const undated = 'una@example.test', dated = 'dan@example.test', erased = 'era.gone@example.test', own = {
+    find: async emails => new Map(emails.flatMap(email => email === undated ? [[email, { stop: { said_to: 'Old list' } }]]
+      : email === dated ? [[email, { stop: { at: day(-5).slice(0, 10) + 'T12:00:00Z', said_to: 'Old form' } }]] : email === erased ? [[email, { erased: true }]] : [])),
+    unknown: async () => 2,
+  }
+  const plain = make({}), stops = make({ own, yes: async emails => new Map(emails.filter(email => email !== erased).map(email => [email, day(-2)])), ...relayed })
+  const start = await plain.read(), counted = await stops.read()
+  assert.deepEqual({ ...counted, address_unknown: counted.address_unknown - 2 }, start)
+  assert.equal((await stops.read(start.mark)).address_unknown, 0, 'counted once, from the start')
+  const [held] = await stops.check({ to: [undated, dated] }, { relay: false })
+  assert.deepEqual([held.email, held.at, held.message], [undated, undefined, `${undated} asked not to be emailed (Old list). The letter was not sent.`], 'no yes outlasts a stop without a day; one with a day it does')
+  const given = [undated, dated, erased].map(email => ({ email, at: day(-6), said_to: 'Fair' })), all = make({ own, ...relayed })
+  assert.deepEqual([(await all.check({ to: [undated, dated, erased] }, { relay: false })).map(({ email }) => email), await all.take(given)],
+    [[undated, dated], { taken: 2, already: 1, newer_yes: [], unreadable: [] }])
+  const heard = await plain.read(start.mark)
+  assert.deepEqual([heard.stops.map(({ email }) => email), heard.address_unknown, given.every(({ email }) => relay.stops.has(email))], [[undated, dated], 1, true], 'the other tools and the relay hear of them')
+  assert.doesNotMatch(JSON.stringify((await db.prepare('SELECT * FROM rer_stops').all()).results), /era\.gone/)
+  assert.equal((await plain.check({ to: [erased] })).length, 1)
 }
 
 /** Somebody said stop and wrote to the company after it: the answer to them may go, and a stop after their message holds it. */

@@ -18,8 +18,9 @@ data migration or the first schedule, by giving its rows to `take`: `email`, the
 time they said it, and where. The same rows again change nothing, so a copy that broke
 off is simply repeated; a later time for the same address is a new stop and is kept.
 A row that holds only the tool's own digest of an address cannot be copied that way:
-keep the old table and the tool's old check beside `check` for those rows. The marks
-agents hold from the old table start over once; nothing is lost or counted twice.
+keep the old table and give the module a look into it with
+[`own`](#records-only-the-tool-can-read). The marks agents hold from the old table
+start over once; nothing is lost or counted twice.
 
 ## 2. Say what is the tool's own
 
@@ -51,6 +52,28 @@ holds the answer. A relay lifts no stop, so behind one the letter stays held, an
 `held[0].at` gives the day of the latest stop. When the person wrote after that day,
 the tool may send the answer as their own mail (`transactional`). Without `at` nobody
 knows the day, and it does not go.
+
+### Records only the tool can read
+
+Leave `own` out unless the tool holds stops or erased people under salted digests, or
+in another form `take` cannot copy.
+
+```ts
+own: {
+  // Addresses come as `stopAddress` writes them. Answer for those the tool knows, leave out the others.
+  // `{ stop: { at, said_to } }`: they said stop. Without `at` no yes outlasts it. `{ erased: true }`: their record was erased.
+  find: emails => findByDigest(env, emails),
+  // How many of these stops have no address to tell.
+  unknown: () => countDigests(env.DB),
+}
+```
+
+`check` holds a letter for such a stop as for any other. When the same stop is given
+with its address, `take` stores it, so the relay and the other tools hear of it. For
+somebody the tool erased it stores the mark alone. `read` from the start adds `unknown`
+to `address_unknown`. A stop given again without its address being kept is counted there
+twice, by the tool and by the module. The relay and the other tools do not hear of a
+stop that only `own` knows.
 
 ## 3. Wire it
 

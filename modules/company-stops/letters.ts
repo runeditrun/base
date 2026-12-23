@@ -1,6 +1,6 @@
 import { stopAddress, STOPS_AT_ONCE, type Stop } from './shape.ts'
 import { relayFailed, type RelayProblem, type RelayStops, type RelayWord } from './relay.ts'
-import type { NotTold, Standing, StopStore } from './store.ts'
+import type { NotTold, OwnStop, StopStore } from './store.ts'
 
 // The check before a letter leaves, and what the company's mail relay is told. What a letter is, the tool says.
 
@@ -25,7 +25,7 @@ const problems: Record<RelayProblem['problem'], string> = {
 }
 const unsure = (email: string, reason: string): Held => ({ email, why: 'address',
   message: `${email} ${reason}, so nobody can tell whether they asked not to be emailed. The letter was not sent.` })
-const said = (stop: Pick<Stop, 'at' | 'said_to'>) => `on ${stop.at.slice(0, 10)} (${stop.said_to})`
+const said = ({ at, said_to }: OwnStop) => `${at ? `on ${at.slice(0, 10)} ` : ''}(${said_to})`
 
 /** What the relay said about each address of a list, until when that counts, and whether a letter was checked with it. */
 interface Known { until: number; used: boolean; stop?: string | null; invalid?: boolean }
@@ -87,7 +87,7 @@ export function letterCheck<Mail>({ name, store, relay, letter, now = Date.now }
    * that answer for `maxAge` milliseconds, 15 minutes when left out, and asks again after it. A stop said here counts at once.
    * Null when it answered or there is none. Otherwise why not: then every letter to them is held, so the list can wait. */
   const ahead = async (emails: readonly string[], { maxAge = 15 * 60_000 }: { maxAge?: number } = {}): Promise<RelayProblem | null> => asked ? asked.ahead(emails, maxAge) : null
-  const local = (email: string, stop: NonNullable<Standing['stop']>): Held =>
+  const local = (email: string, stop: OwnStop): Held =>
     ({ email, why: 'stopped', ...stop, message: `${email} asked not to be emailed ${said(stop)}. The letter was not sent.` })
 
   /** Tell the relay what it does not know yet. A stop counts as told only after the relay took it: one whose address it cannot use
