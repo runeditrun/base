@@ -216,6 +216,27 @@ the previous files: requests given back keep waiting, without the reason. If the
 older files then close one, its reason stays in the saved record. After the next
 update, erasing a person the reason names removes it.
 
+## Say what an approved call did
+
+After a yes the page says "Approved. The action ran", because only the tool knows
+what its result means. The tool can say it in one sentence, returned by `run`
+beside `result`:
+
+```ts
+return { result: { id }, did: 'Sent to the client at 14:02.' }
+```
+
+- The person reads "Approved. Sent to the client at 14:02." on the approval page
+  and in the activity list. The agent reads the sentence after the result, also
+  when it repeats the call.
+- Say only what the tool knows at that moment. "Leaves tomorrow at 9:00" or
+  "Handed to the mail provider" is right where delivery is not known yet.
+- One line, at most 300 characters. A longer one is cut. A call that ran without
+  an approval ignores it.
+- It is kept with the call's result, so erasing the person takes it away too.
+
+No migration. Without `did`, and on the previous files, the words are as before.
+
 ## Ask before the first customer send
 
 A tool can declare that some of its calls write to a company's customers in a
@@ -334,7 +355,7 @@ tool: a tool adds no code. The owner still answers and takes back here.
    where the send would accept a lasting yes: with a daily limit used up, or a
    company rule holding the act, the yes is for this one only. The approval page
    here makes the same test. A request given back stays `pending`, also while the
-   tool still refuses; `standing` is false until it stops.
+   tool still refuses. While it refuses before `run`, `standing` is false.
 4. `POST /api/rer/standing-approvals-read` lists the lasting yeses in force, with
    `words` and `classes` under the same header. It lists none where a policy rule
    names `external` and lets it go, because that rule is the owner's yes. It
@@ -955,8 +976,9 @@ ids, email addresses and phone numbers as stored, each at least five characters.
 A waiting call that names one is closed and never runs; a finished one keeps its
 tool, people, times and outcome only. Repeats answer `subject_erased`. Matching
 is by text: it cannot see inside an encoded file, and a waiting call that also
-carries other people is closed for all of them. A call running at that moment is
-skipped, so run the erase again if one was.
+carries other people is closed for all of them. A call running at that moment
+does not go back to waiting and commits nothing more through `approvalBatch`,
+but its answer can still name the person: run the erase again if one was.
 
 Apply the native erasure fence inside the primary write as well.
 

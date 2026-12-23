@@ -140,17 +140,19 @@ export const asksFirst = { first: 'The first of each kind of message to a custom
 // what its result means for a payment, delivery or other external effect.
 // So these say that the action ran, never that something was sent or paid.
 const approved = 'Approved. The action ran'
+/** Where the tool does say it, in its own sentence. */
+export const approvedDid = (did: string) => `Approved. ${did}`
 const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
 const neverStarted = 'The app failed before this started. Nothing ran.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, started = true): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did }: { started?: boolean; did?: string | null } = {}): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
   if (state === 'uncertain') return uncertain
-  if (state === 'executed') return approved
+  if (state === 'executed') return did ? approvedDid(did) : approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
   if (state === 'refused') return !started ? neverStarted : code === 'execution_failed' || code === 'output_invalid' ? failed : code ? `Refused: ${reason(code)}` : 'Refused'

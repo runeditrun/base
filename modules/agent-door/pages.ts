@@ -11,7 +11,7 @@ import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
 import { pageScript, pageStyle } from './page-style.ts'
 import { installerGrants } from './installer-grants.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, asksFirst, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, asksFirst, approvalStatus, approvedDid, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
@@ -208,8 +208,8 @@ function activity(rt: Runtime, { work, reading }: { work: Work[]; reading: Readi
     const name = escape(actionName(rt, row.tool, row.resource) + (record.item && !row.tombstone ? `: ${record.item}` : ''))
     // Preserve the admission audit as history while showing current status on its link.
     const status = record.state && (row.outcome === 'pending' || row.outcome === 'running')
-      ? approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false)
-      : row.standing_approval && row.outcome === 'done' ? 'Ran on the owner’s lasting yes' : activityOutcome(row.decision, row.outcome, row.code)
+      ? approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false, { did: record.did })
+      : row.standing_approval && row.outcome === 'done' ? 'Ran on the owner’s lasting yes' : row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row.decision, row.outcome, row.code)
     return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(status)} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty(reading.length ? 'Agents have only read so far.' : 'No agent activity yet.')}${readingList(rt, reading)}</section>`
 }
@@ -314,7 +314,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}${rule.rule && rule.rule !== rule.class ? `, rule ${rule.rule}` : ''}`
   })
-  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval.started))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
+  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? '<p class="meta">This request is closed. If you still want it, ask the agent to make a new one.</p>' : ''}`
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`

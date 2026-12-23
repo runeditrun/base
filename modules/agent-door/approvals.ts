@@ -101,6 +101,7 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
   return { id: row.id, decision_id: saved.decision_id, revision: saved.revision, state: legacy ? 'refused' : approvalState(row.state, saved.expires_at, rt.now()),
     code: legacy ? 'approval_unbound' : result?.code ?? null, summary: saved.summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
+    ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),
     ...(saved.declined ? { declined: saved.declined } : {}), ...(row.state === 'executed' ? { links: resultLinks(rt, row.result) } : {}),

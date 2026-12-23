@@ -149,8 +149,19 @@ export async function checkStandingYes(paired: boolean) {
    assert.equal((await letter(id, 'ada@example.com'))._meta['com.runeditrun/approval'].returned.again_from, opens)
    const done = (await Promise.all([decide(early, 'approve', { yes: 'standing' }), decide(early, 'approve', { yes: 'standing' })])).find(press => press.status === 200)!
    assert.deepEqual([await sent(), (await active()).length, done.body.approval.to], [[...was, id], 1, ['ada@example.com']])
+   // The tool says in one sentence what it did: on the page, in the activity list and to the agent.
+   const did = 'Posted to ada@example.com at nine.'
+   for (const path of ['/agents/approvals/' + early, '/agents']) assert.ok((await page(path)).includes('Approved. ' + did), path)
+   assert.ok((await letter(id, 'ada@example.com')).content.some((item: { text?: string }) => item.text === did))
    await r.person(`/agents/api/standing/${(await active())[0].id}/take-back`, {})
   }
+  // A person erased while a yes to write to them is being refused: the request does not wait again, and names them no more.
+  const erased = await held('erased', 'eve@example.com')
+  await fault('run', { ...closed, message: 'It is late for eve@example.com.', erase: 'eve@example.com' })
+  assert.equal((await decide(erased, 'approve')).status, 200)
+  await mended()
+  assert.equal((await letter('erased', 'eve@example.com'))._meta['com.runeditrun/error'].code, 'subject_erased')
+  assert.doesNotMatch(JSON.stringify(await r.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(erased).first()), /eve@/)
   // A refusal about the letter itself ends the request in the tool's words. A crash ends it without them.
   for (const [value, code] of [[{ code: 'recipient_refused', message: 'Ada asked for no letters.' }, 'recipient_refused'], [{ message: 'synthetic internals' }, 'execution_failed']] as const) {
    const ends = await held('ends-' + code)

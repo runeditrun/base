@@ -95,7 +95,7 @@ async function approveAlso(first) {
     : 'Also approved: ' + done + ' of ' + chosen.length + '.' + (failed.length ? ' Open these to see why they did not run: ' + failed.join('; ') + '.' : '');
 }
 // The record keeps no address once a request is closed, so only the person who said yes reads here whom it was for.
-const ranFor = approval => approval && approval.to ? 'The action ran. To: ' + approval.to.join(', ') + '. Whether it arrived is not known here.' : '';
+const ranFor = approval => approval && approval.to ? (approval.did || 'The action ran.') + ' To: ' + approval.to.join(', ') + '.' + (approval.did ? '' : ' Whether it arrived is not known here.') : '';
 try { const note = sessionStorage.getItem(NOTE); if (note) { sessionStorage.removeItem(NOTE); status.textContent = note; } } catch {}
 document.addEventListener('submit', async event => {
   const form = event.target;

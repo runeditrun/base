@@ -1,13 +1,14 @@
-import { defineTool, ToolRefusal, type ToolDefinition } from '../index.ts'
+import { defineTool, heldCallErasure, ToolRefusal, type ToolDefinition } from '../index.ts'
 
 const text = { type: 'string', minLength: 1 }
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
 
-/** What this tool meets at one step of a letter: a refusal of its own, or a crash. */
+/** What this tool meets at one step of a letter: a refusal of its own, or a crash. The person can be erased just then. */
 async function fault(db: D1Database, step: string) {
   const saved = (await db.prepare('SELECT value FROM test_records WHERE id=?').bind('fault:' + step).first<{ value: string }>())?.value
   if (!saved) return
-  const { code, message, ...details } = JSON.parse(saved)
+  const { code, message, erase, ...details } = JSON.parse(saved)
+  if (erase) await db.batch(heldCallErasure(db, [erase]))
   throw code ? new ToolRefusal(code, message, details) : new Error(message)
 }
 const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.split(',')[0] ?? ''
@@ -59,12 +60,12 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
         return known === 'agreed' ? null : known === 'wrote-first' ? 'synthetic.letters.reply' : 'synthetic.letters.first'
       },
     },
-    async run({ id }, ctx) {
+    async run({ id, to }, ctx) {
       await fault(db, 'run')
       const { sql, values } = ctx.standing ?? { sql: '1', values: [] }
       const written = await db.prepare(`INSERT INTO test_sent(id) SELECT ? WHERE ${sql}`).bind(id, ...values).run()
       if (!written.meta.changes) throw new ToolRefusal('conflict', 'Synthetic refusal: not sent.')
-      return { result: { id } }
+      return { result: { id }, ...(String(to).includes('@') ? { did: `Posted to ${to}\n at nine.` } : {}) }
     } }),
   defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, file: { type: 'string', minLength: 1, maxLength: 20_000_000 } }), outputSchema: object({ id: text, lines: { type: 'integer' }, first: { type: 'string' } }),
