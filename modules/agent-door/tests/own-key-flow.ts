@@ -78,7 +78,8 @@ export async function ownKeyFlow(r: Door) {
   // Stop ends the key at once, and what it asked for cannot run afterwards. The other key goes on.
   const late = await r.tool('records.write', { id: 'own-3', value: 'late', idempotency_key: 'work-2' }, { token: work.token }) as any
   assert.equal((await stop(work.agent)).status, 200)
-  assert.equal((await list(work.token)).status, 401)
+  const { status, error: refusal } = await list(work.token)
+  assert.deepEqual([status, refusal.data.code, refusal.data.next.includes(`${r.c.origin}/agents/keys`), /oauth/.test(refusal.data.next)], [401, 'unauthenticated', true, false])
   const ended = late.result._meta['com.runeditrun/approval'].id
   const requestPage = async () => (await (await r.fetch(`/agents/approvals/${ended}`, { headers: { cookie: r.c.person.cookie } })).text()).replace(/ nonce="[^"]*"/g, '')
   const closed = await requestPage()

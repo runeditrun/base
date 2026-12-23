@@ -112,7 +112,8 @@ export const doorAnswers = {
     next: `Report company_policy_invalid with the tool name. ${reconcile}` },
 
   // Who the agent acts for
-  unauthenticated: f => ({ message: 'This agent\'s credential is missing, expired or revoked.',
+  unauthenticated: f => f.own_key ? { message: 'This key does not work: it was stopped, it ended, or it is not a key of this app.',
+    next: `Ask the owner of this app for a new key, which they make at ${agentsPage(f.origin)}/keys, and connect again with it. No sign-in or authorization server gives you one. Carry on with work in other apps meanwhile.` } : ({ message: 'This agent\'s credential is missing, expired or revoked.',
     next: `Get a fresh access token from the authorization server named at ${f.origin ?? ''}/.well-known/oauth-protected-resource/mcp for authorized work. If a fresh token is refused too, the agent was revoked: ${repaired(f.origin)}` }),
   token_in_query: { message: 'Access tokens in the URL are refused.',
     next: 'Send the token in the Authorization header as "Bearer <token>" and remove access_token from the URL.' },

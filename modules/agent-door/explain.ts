@@ -11,6 +11,12 @@ export function said(rt: Runtime, code: DoorCode, fields: Record<string, unknown
   return { code, ...answerFor(code, { ...fields, origin: rt.options.origin }, rt.options.answers), ...fields }
 }
 
+/** A refused credential. Only the owner replaces a key they made here, and an authorization server knows nothing of it. */
+export function refusedCredential(rt: Runtime, request: Request): Said {
+  const own_key = rt.options.ownKeys !== undefined && /^Bearer[ \t]+rerk_/i.test(request.headers.get('authorization') ?? '')
+  return { code: 'unauthenticated', ...answerFor('unauthenticated', { origin: rt.options.origin, own_key }, rt.options.answers) }
+}
+
 /** What a refused or held call result tells the agent, from the seed's table, then the door's. */
 export async function explain(rt: Runtime, result: CallResult): Promise<Said | null> {
   if (result.outcome === 'done') return null

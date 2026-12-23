@@ -393,7 +393,7 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 | 200 JSON-RPC error `-32000` on `tools/list`, `data.code = policy_unavailable` | Expired Business policy hides otherwise visible tools. Retry after signed renewal if the grant remains valid. A filtered empty list still succeeds. |
 | 400 `HeaderMismatch` (`-32020`) | Required transport header is missing or disagrees with the body. |
 | 400 `UnsupportedProtocolVersion` (`-32022`) | Error data lists `supported` and `requested` versions. |
-| 401 with Bearer `resource_metadata` challenge | Missing, invalid, expired or revoked agent authority. |
+| 401 with Bearer `resource_metadata` challenge | Missing, invalid, expired or revoked agent authority. For an owner's own key, `next` asks the owner for a new key on `/agents/keys`. |
 | 403 `insufficient_scope` | Challenge identifies the needed scope. |
 | 403 for foreign Origin | Request cannot cross the application's Origin boundary. |
 | 413 | MCP body exceeds the configured byte capacity. `body_too_large` carries `max_bytes` and, when the request declared its length, `sent_bytes`. The credential is checked before the body is read. |
