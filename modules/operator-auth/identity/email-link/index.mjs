@@ -168,7 +168,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       const deferredLink = await deferredProof(digest);
       if (deferredLink) return { kind: 'magic', expiresInMinutes: Math.max(1, Math.ceil((deferredLink.expiresAt - clock()) / 60000)) };
       const challenge = await store.stepUpPreview(digest, clock());
-      return challenge ? { kind: 'step_up', expiresInMinutes: Math.max(1, Math.ceil((challenge.expiresAt - clock()) / 60000)) } : null;
+      return challenge ? { kind: challenge.action === 'email:confirm' ? 'email' : 'step_up', expiresInMinutes: Math.max(1, Math.ceil((challenge.expiresAt - clock()) / 60000)) } : null;
     },
     async confirmLink(request, { token }) {
       requirePost(request, config);
@@ -180,6 +180,9 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       if (!approval && !pending) {
         // A step-up link completes only in the session that asked for it.
         const actor = await authenticate(request);
+        // So does the link that confirms a new sign-in address, where the accounts have one.
+        const confirmed = actor && await store.confirmEmail?.(digest, actor);
+        if (confirmed) return confirmed;
         const proof = actor && await store.consumeStepUp(digest, actor, clock());
         if (!proof) deny('invalid_or_expired', 400);
         return { stepUp: proof.action, returnTo: safeReturnTo(proof.returnTo) };

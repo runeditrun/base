@@ -8,7 +8,7 @@ const words: Record<string, string> = {
 }
 type SessionRow = { id: string; kind: string; createdAt: number; expiresAt: number; active: boolean }
 type OperatorRow = OperatorListing & { signInUrl?: string }
-export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { timezone?: string; ownerOnlyMail?: boolean }) {
+export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false, teamMail = true }: { timezone?: string; ownerOnlyMail?: boolean; teamMail?: boolean }) {
   const [session, setSession] = useState<Session>()
   const [operators, setOperators] = useState<OperatorRow[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
@@ -69,12 +69,20 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
   }
   // A wrong sign-in email is corrected here: after a fresh proof (rer signin, a
   // recent email-link sign-in, or the step-up link sent to the current address).
-  async function changeEmail(event: FormEvent<HTMLFormElement>) {
+  // The new address counts once the link sent to it is opened; without mail to
+  // the team, the owner sets a teammate's address in the list below.
+  async function changeEmail(event: FormEvent<HTMLFormElement>, operatorId?: string) {
     event.preventDefault()
     const email = new FormData(event.currentTarget).get('email')
-    try { await request('email', { email }); setMessage('Saved.'); await refresh(selected) }
+    try {
+      const result = await request(operatorId ? 'operator/email' : 'email', { email, ...(operatorId ? { operatorId } : {}) }) as { status?: string }
+      setMessage(result.status === 'confirm_sent' ? `Open the link just sent to ${email} in this browser. Until then you sign in with your current email.` : 'Saved.')
+      await refresh(selected)
+    }
     catch (error) {
-      if ((error as Error).message !== 'step_up_required') { setMessage((error as Error).message); return }
+      const code = (error as Error).message
+      if (code === 'owner_decides_email') { setMessage('No email from this tool reaches that address, so it cannot be confirmed. Ask the owner to change your sign-in email.'); return }
+      if (code !== 'step_up_required') { setMessage(code); return }
       try {
         await request('step-up', { action: 'email:change', returnTo: '/app' })
         setMessage('To confirm it is you, open the link just sent to your current email, then save again.')
@@ -122,6 +130,10 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
         <button onClick={() => { setSelected(operator.id); void refresh(operator.id).catch((error: Error) => setMessage(error.message)) }}>Show sessions</button>{' '}
         {operator.status !== 'invited' && !operator.needsInvite ? <button onClick={() => void mutate('operator/status', { operatorId: operator.id, status: operator.status === 'active' ? 'inactive' : 'active' })}>{operator.status === 'active' ? 'Deactivate' : 'Reactivate'}</button> : null}
         {session.operator.role === 'owner' ? <label> Role <select aria-label={`Role for ${operator.email}`} value={operator.role} onChange={(event) => void mutate('operator/role', { operatorId: operator.id, role: event.target.value })}><option value="member">Member</option><option value="admin">Admin</option><option value="owner">Owner</option></select></label> : null}
+        {!teamMail && session.operator.role === 'owner' && operator.role !== 'owner' && operator.status === 'active' ? <form key={operator.email} onSubmit={(event) => void changeEmail(event, operator.id)}>
+          <label>Sign-in email <input name="email" type="email" required defaultValue={operator.email} aria-label={`Sign-in email for ${operator.displayName}`} /></label>
+          <button type="submit">Save email</button>
+        </form> : null}
       </li>)}</ul>
     </> : null}
     <h3>Sessions</h3>

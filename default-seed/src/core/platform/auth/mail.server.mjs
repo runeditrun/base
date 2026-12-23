@@ -32,7 +32,12 @@ export function relayOwnerEmail(env) {
 // send, so the public response does not reveal who is a teammate.
 export function operatorMailHooks(env) {
   if (!ownerOnlyMail(env)) return {}
-  return { beforeMagicLink: ({ email }) => email === relayOwnerEmail(env) }
+  return { beforeMagicLink: ({ email }) => email === relayOwnerEmail(env), mailReaches: ({ email }) => email === relayOwnerEmail(env) }
+}
+
+// Whether mail from this tool reaches people other than the owner. Where it does not, the owner sets their sign-in address.
+export function teamMail(env) {
+  return Boolean(operatorMail(env) && env.MAIL_FROM) && env.RER_DEMO !== '1' && !localDevelopmentEnabled(env) && !ownerOnlyMail(env)
 }
 
 // A demo and a local copy use the development sender: it accepts a message and sends nothing.

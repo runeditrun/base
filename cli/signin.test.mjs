@@ -193,10 +193,18 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  const stale = await h.app.call('/auth/email', { method: 'POST', input: { email: 'owner-real@example.com' }, cookie: h.ownerCookie });
  assert.equal(stale.status, 403);
  assert.deepEqual(await stale.json(), { error: 'step_up_required' });
- const changed = await h.app.call('/auth/email', { method: 'POST', input: { email: 'owner-real@example.com' }, cookie: cookie.split(';')[0] });
- assert.equal(changed.status, 200);
- assert.equal((await changed.json()).email, 'owner-real@example.com');
- assert.equal((await h.app.call('/auth/email', { method: 'POST', input: { email: 'member@example.com' }, cookie: cookie.split(';')[0] })).status, 409, 'an address another operator holds is refused');
+ // It counts once the link sent to the new address is confirmed in this session; an address in use answers the same until then.
+ const correct = email => h.app.call('/auth/email', { method: 'POST', input: { email }, cookie: cookie.split(';')[0] });
+ const confirm = async cookie => h.app.call('/auth/confirm', { method: 'POST', input: { token: (await h.app.link()).searchParams.get('token') }, cookie });
+ const changed = await correct('owner-real@example.com');
+ assert.deepEqual([changed.status, await changed.json()], [202, { status: 'confirm_sent' }]);
+ assert.deepEqual((await h.app.mails()).at(-1).to, ['owner-real@example.com']);
+ assert.equal((await h.signin()).owner, 'owner@example.com', 'nothing changes before the link is opened');
+ assert.equal((await confirm()).status, 400, 'nor when it is opened somewhere else');
+ assert.equal((await confirm(cookie.split(';')[0])).status, 303);
+ const taken = await correct('member@example.com');
+ assert.deepEqual([taken.status, await taken.json()], [202, { status: 'confirm_sent' }]);
+ assert.equal((await confirm(cookie.split(';')[0])).status, 409, 'an address another operator holds is refused to whoever reads its mail');
  // The next link names the corrected owner.
  assert.equal((await h.signin()).owner, 'owner-real@example.com');
 

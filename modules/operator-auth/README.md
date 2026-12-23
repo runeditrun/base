@@ -137,7 +137,8 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/owner-signin` | POST | Business grant ID with its browser proof, or a manual owner link token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
 | `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes an owner key (shown once, 201); replacing a live one needs a fresh step-up proof and ends it; signed out, 303 to sign-in; see "The owner key" |
 | `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
-| `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 409 `email_in_use` |
+| `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 202 `confirm_sent` once a link went to the new address, 403 `owner_decides_email` where no mail reaches it |
+| `/auth/operator/email` | POST | operatorId, email; owner only, fresh step-up proof, only where no mail reaches the address (409 `confirm_by_mail` otherwise) |
 | `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
 
 Unknown `/auth/*` paths return 404. Unsupported methods return 405. Except for invalid/expired confirmation GET/HEAD documents, known public
@@ -462,8 +463,10 @@ posts to it comes back to this page with a notice and the email link instead of
 being redirected away. Its `form-action` allows exactly this origin plus each
 visible provider's authorization origin, since the start route redirects there.
 
-Two hooks on `createOperatorAuth({hooks})` keep a seed's own sign-in work in place:
+Three hooks on `createOperatorAuth({hooks})` keep a seed's own sign-in work in place:
 
+- `mailReaches({email})` says whether the seed's sender can reach an address;
+  absent, a configured sender reaches everyone.
 - `beforeMagicLink({request, email, operator})` runs before an email link is sent
   to an active operator; returning `false` sends nothing (the public answer is
   unchanged).
@@ -695,9 +698,22 @@ is unchanged. Native accounts (`createNativeAuth`) do not mount this route.
 A wrong sign-in email is corrected in the app: `POST /auth/email {email}`
 changes the signed-in operator's own address after a fresh proof (a step-up
 link to the current address, a recent email-link sign-in, or a `rer signin`
-link). It revokes unused links sent to the old address and keeps sessions and
-provider bindings. An address another operator holds is refused with
-`email_in_use`. `STEP_UP_ACTIONS` gains `email:change`.
+link) and a proof of the new address: a link goes there (202 `confirm_sent`) and
+the address counts once that link is confirmed in the session that asked. Until
+then nothing changes, the address stays free for its real holder, and the answer
+does not say whether another operator has it; the confirmation then refuses with
+`email_in_use`. The change revokes unused links sent to the old address, keeps
+sessions and provider bindings, writes `operators:email-confirmed` to
+`oa_auth_audit` and tells the old address.
+
+Where no mail reaches the new address, an owner decides it. Their own changes at
+once after the fresh proof, also when the sender refuses the mail, so a wrong
+`OWNER_EMAIL` is still correctable. Anyone else gets `owner_decides_email`, and
+the owner sets it with `POST /auth/operator/email {operatorId, email}` for an
+active operator who is not an owner; both write `operators:email-decided`. A
+seed whose sender reaches only some addresses says so with the hook
+`mailReaches({email})` (Base's Business relay reaches the owner only). Local
+development and demo mail reaches no one. `STEP_UP_ACTIONS` has `email:change`.
 
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field

@@ -20,7 +20,7 @@ function OperatorApp() {
       <p><a href="/app/fields">Your own fields on people</a></p>
       <p><a href="/app/import">Move your people in</a></p>
       <p><a href="/app/policies">Scheduled policy approvals</a></p>
-      <OperatorAccess timezone={business.timezone} ownerOnlyMail={dashboard.ownerOnlyMail} />
+      <OperatorAccess timezone={business.timezone} ownerOnlyMail={dashboard.ownerOnlyMail} teamMail={dashboard.teamMail} />
     </section>
   )
 }

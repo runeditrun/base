@@ -33,13 +33,14 @@ import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
 import { ownerMailProof } from './mail-proof.mjs';
 import { verifiedLinkMailbox } from './accounts/owner-mailbox.mjs';
+import { demoEffectsEnabled } from '../demo/effects.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
   const { db, config: input, mailSender, clientIp, rolePolicy = defaultRolePolicy, clock = Date.now, hooks = {}, fetch, waitUntil, accounts: nativeAccounts, proofs, deferredEmailSignIn } = options;
   const config = configure(input);
   if (typeof clientIp !== 'function') throw new AuthError('client_ip_required', 503);
-  if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
+  if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit', 'mailReaches'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
   if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
   const store = new AuthStore(db, config.ownerMailRestoreGenerationSql);
   const sessions = oaSessions({ config, store, clock, recordUse: options.scheduledPolicies !== undefined });
@@ -82,6 +83,7 @@ export function createOperatorAuth(options) {
       authenticate, requiredProvider: value => accounts.requiredProvider(value),
       limits: (...args) => store.limits(...args), owner: () => accounts.owner(), byEmail: value => store.byEmail(value), token: value => store.token(value), ownerToken: value => store.token(value, undefined, true),
       authorizedLink, stepUpPreview: (...args) => store.stepUpPreview(...args), consumeStepUp: (...args) => store.consumeStepUp(...args),
+      confirmEmail: (...args) => addresses.confirmEmail(...args),
       stepUpChallenge: (...args) => store.stepUpChallenge(...args), steppedUp: (...args) => store.steppedUp(...args),
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),
       revokeStepUp: id => store.run('UPDATE oa_step_up_challenges SET expires_at=0 WHERE id=?', [id]),
@@ -95,6 +97,10 @@ export function createOperatorAuth(options) {
       },
     } });
   const { limit, newToken, sendLink, notify, requireFreshProof } = email;
+  // Development mail is recorded and reaches no one; a seed says through its hook where its own mail stops.
+  const mailReaches = async address => Boolean(mailSender && config.MAIL_FROM) && !config.local && !demoEffectsEnabled()
+    && await hooks.mailReaches?.({ email: address }) !== false;
+  const addresses = emailChange({ config, store, clock, authenticate, requireFreshProof, limit, newToken, sendLink, notify, waitUntil, mailReaches });
   const provesPerson = personProof({ store, sessions, businessOpenProof: options.businessOpenProof });
   const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
@@ -133,7 +139,7 @@ export function createOperatorAuth(options) {
     businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
     provesPerson,
     ownerKey,
-    ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
+    changeEmail: addresses.changeEmail, decideEmail: addresses.decideEmail,
     ...displayNameChange({ config, store, clock, authenticate }),
     presentation: config.branding,
     oneClick: oneClickAccounts({ config, store, clock, sessions, authorizedLink, requireRoute, afterConfirm: admission.afterConfirm }),

@@ -13,7 +13,7 @@ export interface MailSender { send(message: MailMessage): Promise<{ status: 'acc
 export interface BrandWording { signIn?: string; mail?: string; lobby?: string }
 export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Public HTTPS logo shown in place of the seed mark. */ logoUrl?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string; /** The installation's customer-facing wording from its branding source (src/branding.json `wording`); other keys are ignored. */ wording?: BrandWording }
 export interface AuthPresentation { readonly productName: string; readonly accentColor: string; /** True when the seed supplied accentColor: it then wins over a theme's --rer-accent. */ readonly accentChosen?: true; readonly signInPath: string; readonly mark?: string; readonly theme?: string; readonly wording?: Readonly<Pick<BrandWording, 'signIn' | 'mail'>> }
-export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'owner'; expiresInMinutes: number }
+export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'email' | 'owner'; expiresInMinutes: number }
 /** A step-up confirmation proves the session's operator again; it issues no new session. */
 export interface StepUpConfirmed { stepUp: StepUpAction; returnTo: string; cookie?: undefined }
 export type StepUpAction = 'providers:unlink' | 'providers:relink' | 'domains:change' | 'owner:transfer' | 'export' | 'delete' | 'credentials:mint' | 'email:change' | 'business:stop' | 'owner-key:replace';
@@ -113,6 +113,8 @@ export type AuthAuditStatement = [sql: string, args: unknown[]];
 export interface AuthHooks<R extends string = Role> {
   /** Before an email link is sent to an active operator. Return false to send nothing; the public answer is unchanged. */
   beforeMagicLink?(input: { request: Request; email: string; operator: Operator<R> }): boolean | void | Promise<boolean | void>;
+  /** Whether the app's sender can reach an address (true when absent). Return false where a relay refuses it: a new sign-in address there is an owner's decision. */
+  mailReaches?(input: { email: string }): boolean | Promise<boolean>;
   /** After an email-link or provider sign-in completes. Return a returnTo to redirect; throw to refuse (the new session is revoked). */
   afterConfirm?(input: { request: Request; operator: Operator<R>; session: CompletedSession<R>['session']; method: 'email' | 'oidc'; returnTo: string }): void | { returnTo?: string } | Promise<void | { returnTo?: string }>;
   /** OA administration only: pure SQL generation for the same mutation batch. Failure refuses the action; no external writes. */
@@ -128,6 +130,7 @@ export interface BusinessSettingsIntegration {
 export interface BusinessTeamRow { email: string; operatorId: string | null; invite: number; state: 'invited' | 'active' | 'inactive' | 'conflict' }
 export interface BusinessTeamAdapter {
   ownerEmail(): Promise<string | null>;
+  ownerEmails(): Promise<string[]>;
   prepare(input: {
     members: Array<{ email: string; name: string; role: 'admin' | 'member'; invite: number }>;
     managed: BusinessTeamRow[]; ownerEmail: string; roles: { admin: string; member: string };
@@ -292,8 +295,12 @@ export interface OperatorAuth<R extends string = Role> {
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */
   confirmOwnerSignIn?(request: Request, input: { token: string }): Promise<CompletedSession<R>>;
-  /** The signed-in operator's own sign-in email; needs a fresh step-up proof. */
-  changeEmail?(request: Request, input: { email: string }): Promise<Operator<R>>;
+  /** The signed-in operator's own sign-in email; needs a fresh step-up proof. `confirm_sent`: nothing has changed yet, a
+   * link went to the new address and counts once confirmed in this session. An owner's own address that no mail reaches
+   * changes at once; for anyone else that is `owner_decides_email`. */
+  changeEmail?(request: Request, input: { email: string }): Promise<Operator<R> | { status: 'confirm_sent' }>;
+  /** Where no mail reaches the address: an owner with a fresh proof sets another active, non-owner operator's sign-in email. */
+  decideEmail?(request: Request, input: { operatorId: string; email: string }): Promise<Operator<R>>;
   /** The signed-in operator's own display name (1-120 characters, trimmed). Absent with native accounts. */
   changeDisplayName?(request: Request, input: { displayName: string }): Promise<Operator<R>>;
   listDomainRules(request: Request): Promise<DomainRule[]>;
