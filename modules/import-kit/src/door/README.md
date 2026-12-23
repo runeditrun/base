@@ -115,14 +115,14 @@ resumable erasure severs those copies in the bounded steps that read their jobs.
 The same steps erase each earlier import of the target that a later catch-up
 superseded or that was undone, oldest first, bound to the erased target like the
 copies. Every step, and the final step, fits one request in statements (1,000,
-or the caller's lower limit) and in bytes (one 32 MiB D1 call); one that would
-not writes nothing and is retried with fewer jobs, then with pages of one job's
-entries. The final step reads the target's live import and the jobs no step has
+or the caller's lower limit); one that would not, or that takes several jobs and
+is larger than one 32 MiB D1 call, writes nothing and is retried with fewer jobs,
+then with pages of one job's entries. One job's rewritten plan above that size is
+stored privately first, a few MiB at a time. The final step reads the target's live import and the jobs no step has
 read since they last changed, and runs the native statements. So a lineage of
-any length, however often the person changed, erases as long as each job (a step
-rewrites its plan whole) fits one such request, and the live import's job fits
-one together with the native statements; otherwise the erasure answers
-`IMPORT_D1_REQUEST_LIMIT` and writes nothing. Earlier imports outside the live
+any length, however often the person changed, erases whatever its plans weigh, as
+long as the native statements and the native rows the final step fences fit one
+call; otherwise the erasure answers `IMPORT_D1_REQUEST_LIMIT` and writes nothing. Earlier imports outside the live
 import's door namespace, or superseded under a `preserve-conflicts` job, wait
 for the final step. A step or an erasure fails closed if a catch-up joins that
 namespace while it reads; a retry then erases it too.
