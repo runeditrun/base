@@ -62,7 +62,7 @@ async function tool(relay) {
     take: (stops, since) => done('base.stops.take', { stops, ...(since === undefined ? {} : { since }), idempotency_key: randomUUID() }),
     person: async (name, email) => (await post('/api/people', { name, email }, cookie)).body.id,
     says: (id, answer, more = {}) => post(`/api/people/${id}/letters`, { answer, said_to: 'Shop counter', ...more }, cookie),
-    mail: (id, kind) => post(`/api/people/${id}/messages`, { kind, subject: kind === 'bill' ? 'Bill 1042' : 'Spring news', text: 'Hello.' }, cookie),
+    mail: (id, kind, about) => post(`/api/people/${id}/messages`, { kind, about, subject: kind === 'bill' ? 'Bill 1042' : 'Spring news', text: 'Hello.' }, cookie),
     erase: id => post(`/api/people/${id}/erasure`, { confirmation: `erase ${id}` }, cookie),
     async backup() {
       const { body: { id } } = await post('/api/portability/exports', {}, cookie)
@@ -112,6 +112,10 @@ async function laterYes(shop, news) {
   const older = (await shop.read()).stops.find(stop => stop.email === 'ana@example.test')
   assert.equal((await shop.says(ana, 'yes')).status, 201)
   assert.equal((await shop.mail(ana, 'letter')).status, 202, 'the later yes stays')
+  const offer = await shop.mail(ana, 'letter', 'offers')
+  assert.deepEqual([offer.status, offer.body.held?.[0].why], [409, 'stopped'], 'a yes to the news opens no other letter')
+  assert.equal((await shop.says(ana, 'yes', { about: 'Offers' })).status, 201)
+  assert.equal((await shop.mail(ana, 'letter', 'offers')).status, 202)
   const late = await shop.take([older])
   assert.deepEqual([late.taken, late.already, late.newer_yes.map(row => row.email)], [0, 0, ['ana@example.test']])
   assert.equal((await shop.mail(ana, 'letter')).status, 202, 'an older stop does not undo it')

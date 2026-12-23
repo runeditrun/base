@@ -30,14 +30,16 @@ export const companyStops = (env: Env) => createCompanyStops<Mail>({
   db: env.DB, tool: 'desk', name: 'Desk',
   // Who gets a letter with this mail. Nobody for a bill, receipt, code, order, appointment or team mail.
   letter: mail => mail.kind === 'transactional' ? [] : mail.to,
-  // The latest yes this tool has on record for each address it is asked about.
-  yes: emails => latestYes(env.DB, emails),
+  // The latest yes this tool has on record for each address: to letters like this mail, or to any letter when no mail is given.
+  yes: (emails, mail) => latestYes(env.DB, emails, mail?.list),
   // Leave this out where mail is not really sent (demo, local copy).
   relay: env,
 })
 ```
 
-`yes` returns a time with its zone for each address that has one. `known`, optional,
+`yes` returns a time with its zone for each address that has one. A yes opens only the
+letters it was given for: somebody who stopped and then signed up to one newsletter gets
+that newsletter and nothing else, so look at `mail`. `known`, optional,
 lists every address the tool has: a stop kept as a one-way mark is then named again
 once that person is back.
 

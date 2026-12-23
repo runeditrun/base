@@ -9,10 +9,11 @@ export interface Heard { stops: Stop[]; mark: string; more: boolean; address_unk
 export interface Taken { taken: number; already: number; newer_yes: { email: string; yes_at: string }[]; unreadable: Unreadable[] }
 /** Where one address stands: its latest stop, the tool's own later or earlier yes, and whether the stop holds. */
 export interface Standing { stop?: { at: string; said_to: string }; yes?: string; stopped: boolean }
-export interface StoreOptions {
+export interface StoreOptions<Mail> {
   db: D1Database
-  /** The latest yes this tool itself has on record for each of these addresses, as a time with its zone. Leave out those without one. */
-  yes(emails: readonly string[]): Promise<ReadonlyMap<string, string>>
+  /** The latest yes this tool itself has on record for each of these addresses, as a time with its zone. Leave out those without one.
+   * With `mail`, only a yes that was given for letters like this one. Without it, the latest yes to any letter. */
+  yes(emails: readonly string[], mail?: Mail): Promise<ReadonlyMap<string, string>>
   /** Every address this tool knows today. With it, a stop kept as a one-way mark is named again once the person is back. */
   known?(): Promise<readonly string[]>
   now?(): number
@@ -32,15 +33,16 @@ export async function eraseStops(db: D1Database, emails: readonly unknown[]): Pr
     .bind(ERASED, JSON.stringify([...marks.keys()]))] : []
 }
 
-export function stopStore({ db, yes, known, now = Date.now }: StoreOptions) {
-  async function standing(addresses: readonly string[]): Promise<Map<string, Standing>> {
+export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions<Mail>) {
+  /** Where these addresses stand for one mail, or for any letter. */
+  async function standing(addresses: readonly string[], mail?: Mail): Promise<Map<string, Standing>> {
     const marks = await byMark(new Set(addresses)), answer = new Map<string, Standing>()
     if (!marks.size) return answer
     const { results } = await db.prepare('SELECT s.mark,s.at,s.said_to FROM json_each(?) given JOIN rer_stops s ON s.mark=given.value ORDER BY s.at,s.place DESC')
       .bind(JSON.stringify([...marks.keys()])).all<Pick<Row, 'mark' | 'at' | 'said_to'>>()
     // In the order of their time, so the last one read is the latest.
     const stops = new Map(results.map(({ mark, at, said_to }) => [marks.get(mark)!, { at, said_to }]))
-    const given = await yes([...marks.values()]), later = new Map<string, string>()
+    const given = await yes([...marks.values()], mail), later = new Map<string, string>()
     for (const [written, value] of given) {
       const email = stopAddress(written), time = Date.parse(value)
       if (!email || Number.isNaN(time)) throw new TypeError('The tool’s own yes needs an address and a time')
@@ -130,4 +132,4 @@ export function stopStore({ db, yes, known, now = Date.now }: StoreOptions) {
   }
   return { standing, take, read, waiting, untold, markTold }
 }
-export type StopStore = ReturnType<typeof stopStore>
+export type StopStore<Mail> = ReturnType<typeof stopStore<Mail>>

@@ -72,9 +72,9 @@ export async function exportPerson(db: D1Database, bucket: R2Bucket, id: string)
   return { person: { ...person, details: JSON.parse(person.details), fields: await peopleFields(db).subjectValues(PERSON, id) }, notes, files }
 }
 
-/** The person agreed to letters from this app. It outlasts a stop from before it, here and nowhere else. */
-export async function recordLettersYes(db: D1Database, actor: string, id: string, saidTo: string) {
-  await auditStatement(db, actor, 'person.letters_yes', 'person', id, { said_to: saidTo }).run()
+/** The person agreed to letters from this app about one thing. It outlasts a stop from before it, for those letters, here and nowhere else. */
+export async function recordLettersYes(db: D1Database, actor: string, id: string, yes: { about: string; said_to: string }) {
+  await auditStatement(db, actor, 'person.letters_yes', 'person', id, yes).run()
 }
 
 export function erasureRequestedStatement(db: D1Database, actor: string, id: string) {

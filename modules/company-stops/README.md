@@ -27,7 +27,8 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 - A stop is only ever added. The same or an older one changes nothing (`already`).
 - A later stop is kept and passed on, by `read` and to the relay, also where one
   already holds: another tool that had a yes in between then stops writing too.
-- A stop holds unless the tool itself has a later yes on record. That yes stays
+- A stop holds unless the tool itself has a later yes on record for letters like the
+  one that is leaving. That yes stays
   in the tool's own records and is never passed on: `read` still lists the stop.
   The relay does not lift a stop, so a letter through it stays held.
 - A day alone counts to its end, so a yes from the same day does not outlast it.

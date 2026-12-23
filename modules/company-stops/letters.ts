@@ -12,7 +12,7 @@ export interface Held {
   at?: string; said_to?: string; message: string
 }
 export interface LetterOptions<Mail> {
-  name: string; store: StopStore; relay: RelayStops | undefined
+  name: string; store: StopStore<Mail>; relay: RelayStops | undefined
   letter(mail: Mail): readonly string[]
 }
 /** What a stop says when the relay is where this tool heard of it. */
@@ -52,18 +52,18 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
       if (email) addresses.add(email)
       else held.push({ email: written, why: 'address', message: `${written} cannot be read as one address, so nobody can tell whether they asked not to be emailed. The letter was not sent.` })
     }
-    const standing = await store.standing([...addresses]), open: string[] = []
+    const standing = await store.standing([...addresses], mail), open: string[] = []
     for (const [email, { stop, stopped }] of standing) if (stop && stopped) held.push(local(email, stop)); else open.push(email)
     if (!relay || !open.length) return held
     const answer = await relay.ask(open)
     if (relayFailed(answer)) return [...held, ...open.map((email): Held => ({ email, why: 'relay',
       message: `Whether ${email} asked not to be emailed is not known: ${problems[answer.problem]}. The letter was not sent and can be tried again.` }))]
-    const learned: Stop[] = []
+    const learned: Stop[] = [], any = await store.standing(open.filter(email => answer.stopped.get(email) === null))
     for (const email of open) {
       if (!answer.stopped.has(email)) continue
       const day = answer.stopped.get(email) ?? null, yes = standing.get(email)!.yes
-      // Without a day a yes on record here cannot be older or later: the yes stays as it is, and nothing is recorded.
-      const at = day ?? (yes ? undefined : new Date().toISOString())
+      // Without a day a yes on record here, to any letter, cannot be older or later: the yes stays as it is, and nothing is recorded.
+      const at = day ?? (any.get(email)!.yes ? undefined : new Date().toISOString())
       if (at) learned.push({ email, at, said_to: FROM_RELAY })
       held.push({ email, why: 'stopped', ...(at ? { at } : {}), said_to: FROM_RELAY,
         message: `${email} asked another tool of this company not to be emailed${day ? `, on ${day.slice(0, 10)}` : ''} (${FROM_RELAY}).${

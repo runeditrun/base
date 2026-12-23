@@ -9,7 +9,7 @@ export { RELAY_STOPS, relayStops, type RelayProblem, type RelaySettings, type Re
 export type { Held } from './letters.ts'
 export { eraseStops, type Heard, type Standing, type Taken } from './store.ts'
 
-export interface CompanyStopsOptions<Mail> extends StoreOptions {
+export interface CompanyStopsOptions<Mail> extends StoreOptions<Mail> {
   /** The tool's id in its agent door, such as `base`. */
   tool: string
   /** The tool's name as people read it. */
