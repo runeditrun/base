@@ -36,8 +36,9 @@ const lostScopes = (saved: SavedApproval, tool: { scope: string }, held: readonl
 const named = (people: Person[]) => people.map(({ id, name }) => ({ id, name }))
 
 /** This person request executes once and has an audit separate from the held call. A yes that carried nothing out, for a reason that says
- * nothing about the request, is given back: the request waits again, with the marks it had `before`. */
-export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[]): Promise<{ state: string; code?: string; returned?: Returned }> {
+ * nothing about the request, is given back: the request waits again, with the marks it had `before`. `closing` is an answer that can only
+ * close the request. */
+export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false): Promise<{ state: string; code?: string; returned?: Returned }> {
   const row = newAudit(rt, saved.principal, saved.tool, saved.door, null)
   const args = saved.args!
   row.decision_id = saved.decision_id
@@ -55,7 +56,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (tool?.authority === 'none') row.authority = 'none'
     const refusal = policyRefusal(rt, state, tool?.classes)
     if (saved.principal.consent && state.revoked.consents.includes(saved.principal.consent)) result = { ...result, outcome: 'refused', code: 'consent_revoked' }
-    else if (!principal || !tool) result = { ...result, outcome: 'refused', code: 'sponsor_unavailable' }
+    else if (closing || !principal || !tool) result = { ...result, outcome: 'refused', code: 'sponsor_unavailable' }
     else if (lostScopes(saved, tool, scopes)) result = { ...result, outcome: 'refused', code: 'insufficient_scope', fields: { scope: lostScopes(saved, tool, scopes) } }
     else if (refusal) result = { ...result, outcome: 'refused', ...refusal }
     // A fixed read is paid once and collected under the policy it was asked under.

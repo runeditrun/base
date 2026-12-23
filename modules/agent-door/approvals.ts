@@ -153,9 +153,10 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const refs = await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)
   if (!refs.length) return error('forbidden', 403)
   if (row.state !== 'pending') return json({ approval: approvalView(rt, row) })
-  // A call whose Business has stopped cannot run any more: any answer only closes it.
-  const unshown = businessHold(saved) && !await businessRunning(rt.options.people) ? null : await unproven(rt, request)
-  if (unshown) return unshown
+  // A call whose Business has stopped cannot run any more: any answer closes it. One from a session that only reads
+  // never does more than that, even if the Business is running again a moment later.
+  const unshown = await unproven(rt, request)
+  if (unshown && !(businessHold(saved) && !await businessRunning(rt.options.people))) return unshown
   if (unbound(saved)) {
     // Also close a hold left by an old Worker after the migration ran.
     await rt.options.db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','approval_unbound')
@@ -178,7 +179,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
     .bind(nextState, stored.value, ...closed.values, id, row.version, 'pending').run()
   if (!changed.meta.changes) return error('approval_conflict', 409)
-  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before) : { state: nextState }
+  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before, !!unshown) : { state: nextState }
   const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
   if (complete && final.state === 'pending' && !final.returned) return error(final.code!, 409, { approval: approvalView(rt, current) })
   await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(saved.standing && action === 'approve' ? { yes } : {}), ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)
