@@ -330,7 +330,7 @@ async function hasDevStartReceipt(root,devIdentity){
 // which reset removes with the rest of .rer/local, for a person or agent that
 // did not keep the terminal output.
 async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl,lifetime){
- if(options.verb==='dev'&&options.as===undefined&&dev?.openUrl){
+ if(options.verb==='dev'&&!demo&&options.as===undefined&&dev?.openUrl){
   const {privateDirectory,writePrivateFile}=await shared('private-files.mjs');
   await writePrivateFile(join(await privateDirectory(root,['.rer','local']),'open-url'),dev.openUrl+'\n');
  }
