@@ -21,8 +21,9 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
  * claim on bytes a reviewed rewrite replaced.
- * `unpair`: this upload removes the Business pairing, however the Worker holds it. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,unpair=false,onProgress}) {
+ * `unpair`: this upload removes the Business pairing, however the Worker holds it.
+ * `newAddress`: the Worker exists, but its address is still new (health-request.mjs newAddress). */
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,newAddress=false,unpair=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateDatabaseMigrations(item);
@@ -137,8 +138,9 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const asset = publicAssetPaths(artifact.assets.map(x => x.path))[0];
   onProgress?.('Checking deployment health');
   try {
-    if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset});
-    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing,newName:!existing,onWaiting:onProgress && nameWait(onProgress)},onHealth,asset});
+    const name = {newName:newAddress || !existing,onWaiting:onProgress && nameWait(onProgress)};
+    if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset,...name});
+    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing,...name},onHealth,asset});
   } catch (error) { throw recordDeployFailure(error,{step:'health',...(error.code ? {code:error.code,output:error.message} : {})}); }
   return receipt;
 }

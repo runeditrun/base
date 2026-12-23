@@ -418,6 +418,45 @@ test('an interrupted deploy reads back its route and preserves the pending uploa
     assert.ok(readsAfterWrite > 1);
   }
 
+  // The first deploy ends before its new address answers. Every later run still gives that address its five minutes,
+  // up to five minutes after its first answer; an address that was live before, and a broken app, are told as soon as ever.
+  for (const rebuild of [false, true]) {
+    const {args:first,state:account} = await setup(t);
+    const uploads = () => account.writes.filter(row => row.method === 'PUT' && row.path.endsWith('/workers/scripts/penny-production')).length;
+    const answers = status => () => new Response('not here',{status});
+    // Runs one deploy whose address gives `other` for its first `seconds`; returns how long the run waited.
+    const deployed = async (args, seconds, other = answers(404)) => {
+      const start = args.healthOptions.now();
+      account.healthOverride = () => {
+        if (args.healthOptions.now() - start < seconds * 1000) return other();
+        account.healthOverride = null;
+        return args.fetch('https://penny-production.fixture-account.workers.dev/health');
+      };
+      const error = await ownerDeploy(args).then(() => null, error => error);
+      account.healthOverride = null;
+      return {error,waited:(args.healthOptions.now() - start) / 1000};
+    };
+    const never = await deployed(first,Infinity);
+    assert.match(never.error.message,/health-http-failed-last-status-404/);
+    assert.ok(never.waited >= 300 && never.waited < 420,`${never.waited}`);
+    const again = rebuild ? change(first) : first;
+    const broken = await deployed(again,Infinity,answers(500));
+    assert.match(broken.error.message,/health-http-failed/);
+    assert.ok(broken.waited <= 100,`${broken.waited}`);
+    const late = await deployed(again,200);
+    assert.equal(late.error,null);
+    assert.ok(late.waited >= 200);
+    const elsewhere = await deployed(again,60);
+    assert.equal(elsewhere.error,null);
+    assert.equal(uploads(),rebuild ? 2 : 1);
+    const record = JSON.parse(await readFile(first.statePath));
+    record.addressAnsweredAt = new Date(Date.parse(record.addressAnsweredAt) - 86_400_000).toISOString();
+    await writeFile(first.statePath,JSON.stringify(record));
+    const down = await deployed(again,Infinity);
+    assert.match(down.error.message,/health-http-failed/);
+    assert.ok(down.waited <= 32,`${down.waited}`);
+  }
+
   const {args,state,fail} = await setup(t);
   fail('PUT',/^\/workers\/scripts\/penny-production\/schedules$/);
   await assert.rejects(ownerDeploy(args),/provider-http-500/);

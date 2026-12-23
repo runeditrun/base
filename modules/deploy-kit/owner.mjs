@@ -24,6 +24,7 @@ import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
+import { newAddress } from './health-request.mjs';
 import { validSecretNames, secretNames, pendingSecretNames } from './owner-secret-names.mjs';
 import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameScript, settingsDrift } from './owner-secret-copy.mjs';
 import { publicOrigin } from './public-origin.mjs';
@@ -293,6 +294,8 @@ export async function readOwnerState(path, target) {
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name)))
     && (pending.vars === undefined || pending.present === true && pending.copy !== undefined && plainChange(pending.vars, pending.bindings)), 'invalid-owner-state');
   assert(state.mailOff === undefined || typeof state.mailOff === 'boolean', 'invalid-owner-state');
+  // When a health check first passed at this installation's address.
+  assert(state.addressAnsweredAt === undefined || Number.isFinite(Date.parse(state.addressAnsweredAt)), 'invalid-owner-state');
   assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
@@ -626,7 +629,9 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     return checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin:state.receipt?.origin ?? target.origin, fetch});
   };
   const firstClaim = await checkMail(priorWorker);
-  const exists = priorWorker !== null;
+  const exists = priorWorker !== null, fresh = !exists || newAddress(state);
+  // Only a new address gets the time: an older record's address was live before.
+  const answered = () => { if (fresh && !state.addressAnsweredAt) state.addressAnsweredAt = new Date().toISOString(); };
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
   // The first claim and installations without a Business pairing keep their ordinary lifecycle.
@@ -755,7 +760,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, unpair, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
+    createResources:false, uploadWithoutReceipt:true, locked:true, newAddress:fresh, unpair, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
     onReceipt: async candidate => {
       const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
       const offChanged = state.mailOff !== decision;
@@ -783,7 +788,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       } else if (offChanged) await save();
     },
     // Keep each first-health attempt beside the identity it belongs to.
-    onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; await save(); } }}).catch(error => {
+    onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; if (candidate.health.ok) answered(); await save(); } }}).catch(error => {
       if (error instanceof Error && scheduleUpdate) error.scheduleUpdate = scheduleUpdate;
       if (error instanceof Error && (bootstrapped || state.owned.publicWorker?.pending)) error.unverifiedPublicWorker = true;
       // The PUT can take effect even if its response is lost. A refusal of a
@@ -795,6 +800,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       }
       throw error;
     });
+  if (fresh && !state.addressAnsweredAt) { answered(); await save(); }
   let publicWorker;
   if (plan.publicWorker) {
     try {
@@ -809,7 +815,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     }
   }
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
-  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed, schedulesWritten:scheduleUpdate !== undefined};
+  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed, newAddress:fresh, schedulesWritten:scheduleUpdate !== undefined};
 }
 
 /** Independent read-only health of the last owner deployment recorded in the state file. */
