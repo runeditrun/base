@@ -182,7 +182,8 @@ function itemName(rt: Runtime, item: Approval): string {
   return actionName(rt, item.tool, uriOf(item.summary)) + (about ? `: ${about}` : '')
 }
 
-const caller = (row: AuditRow) => row.tombstone ? 'Erased record' : `${row.agent.name} for ${row.sponsor.name}`
+/** Pause and Resume are the owner's alone, for every agent. */
+const caller = (row: AuditRow) => row.tombstone ? 'Erased record' : row.agent.id ? `${row.agent.name} for ${row.sponsor.name}` : row.sponsor.name
 /** The agents' own reading, folded: it repeats every few minutes and nobody has to act on it. */
 function readingList(rt: Runtime, reading: Reading[]): string {
   if (!reading.length) return ''

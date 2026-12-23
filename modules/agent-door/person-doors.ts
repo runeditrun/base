@@ -14,6 +14,7 @@ import { installerGrants, revokeInstallerGrants } from './installer-grants.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 import { endStopped } from './lapsed-requests.ts'
 import { isOwnKeyAgent, OWN_KEYS_API, ownKeyDoor } from './own-keys.ts'
+import { pauseRecord, stopRecord } from './owner-record.ts'
 import { unproven } from './person-proof.ts'
 
 export async function personDoor(rt: Runtime, request: Request): Promise<Response> {
@@ -38,7 +39,10 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     // Pausing only takes away. Letting agents go on is a decision.
     const refused = body.paused ? null : await unproven(rt, request)
     if (refused) return refused
-    await rt.options.db.prepare('INSERT INTO agent_door_state(id,local_paused) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET local_paused=excluded.local_paused').bind(body.paused ? 1 : 0).run()
+    await rt.options.db.batch([
+      await pauseRecord(rt, person, body.paused),
+      rt.options.db.prepare('INSERT INTO agent_door_state(id,local_paused) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET local_paused=excluded.local_paused').bind(body.paused ? 1 : 0),
+    ])
     const state = await policyState(rt)
     return json({ paused: { business: state.paused, local: state.localPaused } })
   }
@@ -56,13 +60,14 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
   if (revoke) {
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
-    const id = decodeURIComponent(revoke[1]!), grants = !!(rt.options.installer || rt.options.ownKeys)
+    const id = decodeURIComponent(revoke[1]!), granted = !!(rt.options.installer || rt.options.ownKeys)
     // Revoking again ends nothing, so archives made since stay good.
-    const ends = rt.options.checkpoint && await rt.options.db.prepare(`SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=0${grants ? ' UNION ALL SELECT 1 FROM agent_door_installer_grants WHERE agent=?1 AND revoked_at IS NULL' : ''}`).bind(id).first()
+    const ends = rt.options.checkpoint && await rt.options.db.prepare(`SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=0${granted ? ' UNION ALL SELECT 1 FROM agent_door_installer_grants WHERE agent=?1 AND revoked_at IS NULL' : ''}`).bind(id).first()
     // One batch: an agent that holds a grant or an own key but never called gets a revoked row, so no mint can slip between.
     const results = await rt.options.db.batch([
+      await stopRecord(rt, person, id, granted),
       rt.options.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(id),
-      ...(grants ? [
+      ...(granted ? [
         rt.options.db.prepare("INSERT INTO agent_door_agents(id,name,specialist,sponsor,sponsor_name,revoked) SELECT agent,agent_name,NULL,sponsor,'',1 FROM agent_door_installer_grants WHERE agent=? ORDER BY issued_at DESC,rowid DESC LIMIT 1 ON CONFLICT(id) DO NOTHING").bind(id),
         revokeInstallerGrants(rt, id, person),
       ] : []),

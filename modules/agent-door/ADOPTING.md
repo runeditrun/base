@@ -3265,7 +3265,11 @@ the access they had when they made it. An owner who loses access and gets it bac
 reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`. `POST /agents/api/agents/:id/revoke` stops one.
 That also closes every request the agent left waiting, for any agent: it ends `refused` with the code `agent_revoked`,
 its page says that the key or access was stopped, and it offers no answer. A request that an earlier door left waiting
-for a stopped agent closes the same way when it is next opened. Making a key writes an `agent-door.agent-key.made` audit row.
+for a stopped agent closes the same way when it is next opened. Making a key writes an
+`agent-door.agent-key.made` audit row, and stopping it `agent-door.agent-key.stopped`. Stopping any other agent writes
+`agent-door.agent.stopped`, and the owner's Pause and Resume write `agent-door.agents.paused` and
+`agent-door.agents.resumed`, with an empty agent. Each names the owner who did it, carries no key, and is written once:
+a press that changes nothing leaves no row.
 
 Signing out does not end a key. Last use is kept to the minute. To take the feature back, remove the option: every key is refused at
 once, and an earlier door refuses them too. The rows can stay.

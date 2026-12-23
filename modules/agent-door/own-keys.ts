@@ -29,6 +29,8 @@ export const OWN_KEYS_API = '/agents/api/keys'
 export const KEY_DAYS = [7, 30, 90] as const
 export const KEY_NAME_LENGTH = 60
 const MAX_DAYS = 90, DAY = 86400000, TOKEN = /^rerk_[0-9a-f]{64}$/, MADE = 'agent-door.agent-key.made'
+/** The owner's own rows about a key. They are no action of the agent that has it. */
+export const KEY_STOPPED = 'agent-door.agent-key.stopped'
 // Own keys share agent_door_installer_grants. Each is an agent of its own, `own:<id>`, where an installer's is `installer:<id>`;
 // `job` holds the choice and `kid` the maker's access version. A door that predates own keys finds no such kid and admits none.
 const OWN = "g.agent GLOB 'own:*'"
@@ -96,10 +98,10 @@ export async function ownKeys(rt: Runtime) {
   const { results } = await rt.options.db.prepare(`SELECT g.*,COALESCE(a.revoked,0) AS agent_revoked,CASE WHEN a.requests>0 THEN a.window*60000 END AS used,
       l.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,NULL AS item,${lastingKind('l')}
     FROM agent_door_installer_grants g LEFT JOIN agent_door_agents a ON a.id=g.agent
-      LEFT JOIN agent_door_audit l ON l.sequence=(SELECT sequence FROM agent_door_audit WHERE agent=g.agent AND json_extract(row,'$.tool')<>? ORDER BY sequence DESC LIMIT 1)
+      LEFT JOIN agent_door_audit l ON l.sequence=(SELECT sequence FROM agent_door_audit WHERE agent=g.agent AND json_extract(row,'$.tool') NOT IN (?,?) ORDER BY sequence DESC LIMIT 1)
       LEFT JOIN agent_door_approvals p ON p.id=json_extract(l.row,'$.approval.id')
     WHERE ${OWN} ORDER BY g.revoked_at IS NULL AND g.expires_at>? DESC,g.issued_at DESC,g.rowid DESC LIMIT 200`)
-    .bind(MADE, now).all<KeyRow & Omit<Work, 'row'> & { used: number | null; row: string | null }>()
+    .bind(MADE, KEY_STOPPED, now).all<KeyRow & Omit<Work, 'row'> & { used: number | null; row: string | null }>()
   const makers = new Map(await Promise.all([...new Set(results.map(row => row.sponsor))].map(async id => [id, await ownerAccess(rt.options, id)] as const)))
   const iso = (value: number | null) => value === null ? null : new Date(value).toISOString()
   return results.map(row => ({

@@ -106,6 +106,18 @@ export async function ownKeyFlow(r: Door) {
   assert.equal((await list(unused.token)).status, 401)
   assert.equal((await list(`rerk_${'0'.repeat(64)}`)).status, 401)
 
+  // The history says who made and stopped a key, paused and resumed, once for each change and never with the key.
+  for (const paused of [true, true, false]) assert.equal((await r.person('/agents/api/pause', { paused })).status, 200)
+  assert.equal((await stop(unused.agent)).status, 200)
+  const { results: history } = await r.db.prepare(`SELECT agent,json_extract(row,'$.tool') AS tool,json_extract(row,'$.sponsor.name') AS person,row FROM agent_door_audit
+    WHERE json_extract(row,'$.decision')='owner' ORDER BY sequence`).all<{ agent: string; tool: string; person: string; row: string }>()
+  assert.deepEqual(history.map(row => [row.tool.replace('agent-door.', ''), row.agent]), [['agent-key.made', look.agent], ['agent-key.made', work.agent], ['agent-key.stopped', work.agent],
+    ['agent-key.made', unused.agent], ['agent-key.stopped', unused.agent], ['agents.paused', ''], ['agents.resumed', '']])
+  assert.ok(history.every(row => row.person === history[0]!.person) && !history.some(row => row.row.includes('rerk_')))
+  const recent = await agents()
+  for (const text of ['Agent key made', 'Agent key stopped', 'Agents paused', 'Agents resumed', `>${history[0]!.person} · Done by the owner`]) assert.ok(recent.includes(text), text)
+  assert.equal((await stateOf(work.id)).last_action.tool, 'synthetic.records.write')
+
   // A key ends with its maker's access, and access given back does not bring it back. Only an owner makes one.
   await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('own-key-owner',?,'Second Owner','owner','active',1,1)").bind(OWNER_2).run()
   const cookie = await r.signIn(OWNER_2), second = await key('Theirs', 'look', cookie)
