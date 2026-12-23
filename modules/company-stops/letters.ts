@@ -84,11 +84,14 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
     return held
   }
 
-  /** Before a person is erased: their stop reaches the relay while the address can still be read. A sentence when it could not, and then the erasure waits. */
-  async function toldBeforeErasure(emails: readonly string[]): Promise<string | null> {
+  /** Before a person is erased: their stop reaches the relay while the address can still be read. Null when it knows it, or there is none.
+   * With `wait` the erasure waits. Without, waiting would not help, so it goes on and `message` belongs in its answer. */
+  async function toldBeforeErasure(emails: readonly string[]): Promise<{ wait: boolean; message: string } | null> {
     const answer = await tell(emails)
-    return relayFailed(answer) && ['unreachable', 'wait'].includes(answer.problem)
-      ? 'This person asked not to be emailed, and the company’s mail relay could not be told just now. They can be erased once it answers. Try again in a few minutes.' : null
+    if (relayFailed(answer) && ['unreachable', 'wait'].includes(answer.problem)) return { wait: true,
+      message: 'This person asked not to be emailed, and the company’s mail relay could not be told just now. They can be erased once it answers. Try again in a few minutes.' }
+    const why = relayFailed(answer) ? problems[answer.problem] : answer.invalid.length ? 'the company’s mail relay cannot use their address' : null
+    return why ? { wait: false, message: `This person asked not to be emailed, and ${why}, so the company’s other tools do not know it. ${name} still sends them no letters. Tell the other tools yourself.` } : null
   }
   return { check, tell, notTold, toldBeforeErasure }
 }

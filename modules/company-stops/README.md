@@ -60,5 +60,6 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 - Between the check and the send a stop can still arrive at another tool. The relay,
   where there is one, refuses that letter itself.
 - An erasure waits while the relay is unreachable or asks to wait. It does not wait
-  for a refused key or unusable settings: those need a person, and the stop still
-  holds here. A relay connected later never hears the stops of erased people.
+  for a refused key, unusable settings, an answer that cannot be read or an address the
+  relay cannot use: those need a person, and the stop still holds here. Then
+  `toldBeforeErasure` says so, and `notTold` keeps counting that stop. A relay connected later never hears the stops of erased people.

@@ -52,7 +52,7 @@ once that person is back.
 | Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])`, also when one already holds: the later time reaches the other tools |
 | Schedule | `await companyStops(env).tell()` |
 | A page the owner reads | `await companyStops(env).notTold()`: how many stops wait for the relay, which addresses it cannot use, and how many belong to erased people. The other tools do not know these stops (reference: `stopsNotTold` on `/app/people`) |
-| Erasure, before anything is recorded | `const wait = await companyStops(env).toldBeforeErasure([email])`; when it is a sentence, answer 409 with it |
+| Erasure, before anything is recorded | `const untold = await companyStops(env).toldBeforeErasure([email])`; with `untold.wait` answer 409 with `untold.message`. Without it, erase and put `untold.message` in the erasure's answer: the relay does not know that stop, and waiting would not change it |
 | Erasure declaration | `retain: [{ table: 'rer_stops', reason }]`, and in `statements`: `...await eraseStops(db, [email])`, for everybody who is erased, also without a stop |
 
 A tool whose own mail transport shows the relay's answer finds the codes in

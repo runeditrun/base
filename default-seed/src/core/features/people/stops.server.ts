@@ -44,8 +44,10 @@ export async function stopsNotTold(bindings: Bindings): Promise<string[]> {
 
 /** The person's stop could not reach the company's mail relay, so nothing of them was erased. */
 export class StopNotTold extends Error {}
-export async function tellStopsBeforeErasure(bindings: Bindings, id: string) {
+/** A sentence for the erasure's answer when it goes on although the relay does not know the stop. `stopsNotTold` keeps counting it. */
+export async function tellStopsBeforeErasure(bindings: Bindings, id: string): Promise<string | null> {
   const person = await bindings.DB.prepare('SELECT email FROM people WHERE id=?').bind(id).first<{ email: string }>()
   const problem = person && await companyStops(bindings).toldBeforeErasure([person.email])
-  if (problem) throw new StopNotTold(problem)
+  if (problem?.wait) throw new StopNotTold(problem.message)
+  return problem?.message ?? null
 }

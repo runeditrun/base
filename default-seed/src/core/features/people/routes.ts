@@ -96,12 +96,12 @@ function retiringPeopleContext(context: D1ImportContext, subject: string): D1Imp
 type ErasureOperator = { id: string; role: string; auditActor?: string }
 export async function erasePerson(bindings: Bindings, operator: ErasureOperator, id: string) {
   // Refused here before anything is recorded, so the person who asked can simply ask again.
-  await tellStopsBeforeErasure(bindings, id)
+  const untold = await tellStopsBeforeErasure(bindings, id)
   const chain = newUlid()
   // Repeating the request takes the erasure over from where it stands.
   const pending = (await bindings.DB.prepare('INSERT INTO person_erasure_redactions(person_id,operator_id,chain,updated_at,audit_actor) VALUES(?,?,?,?,?) ON CONFLICT(person_id) DO UPDATE SET operator_id=excluded.operator_id,chain=excluded.chain,updated_at=excluded.updated_at,audit_actor=excluded.audit_actor RETURNING continuation')
     .bind(id, operator.id, chain, new Date().toISOString(), operator.auditActor ?? null).first<{ continuation: string | null }>())!
-  return eraseStep(bindings, operator, id, chain, pending.continuation)
+  return { ...await eraseStep(bindings, operator, id, chain, pending.continuation), ...untold ? { stop_not_told: untold } : {} }
 }
 
 /** One step of the erasure under the chain that owns it. */

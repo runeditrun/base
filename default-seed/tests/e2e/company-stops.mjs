@@ -263,8 +263,22 @@ async function throughTheRelay(relay, shop) {
   assert.equal(later.status, 409)
   assert.match(later.body.held[0].message, /Their yes to Base on .* stays, but the relay does not lift a stop/)
   assert.deepEqual([(await shop.mail(mia, 'bill')).status, relay.sent.filter(mail => mail.to === 'mia@example.test').map(mail => mail.subject)], [202, ['Bill 1042', 'Spring news', 'Bill 1042']])
-  assert.equal((await shop.erase(lee)).status, 200)
-  assert.equal(relay.stops.has('lee@example.test'), true)
+  const gone = await shop.erase(lee)
+  assert.deepEqual([gone.status, gone.body.stop_not_told, known('lee@example.test')], [200, undefined, true])
+  // A refused key, or an address the relay cannot use, gets no better by waiting: the erasure goes on and says so.
+  for (const [email, fail, why] of [['uma@example.test', () => { relay.down = 401 }, /refused this tool’s key/], ['ole@odd.example.test', () => relay.refuses.add('ole@odd.example.test'), /cannot use their address/]]) {
+    const id = await shop.person('Uma Ole', email), stop = { email, at: day(-1), said_to: 'Fair' }
+    fail()
+    assert.equal((await shop.take([stop])).taken, 1)
+    const erased = await shop.erase(id)
+    assert.deepEqual([erased.status, erased.body.receipt.phase, known(email)], [200, 'complete', false])
+    assert.match(erased.body.stop_not_told, why)
+    assert.match(await shop.page(), /does not know the stop of 1 person whose record was erased/)
+    relay.down = null; relay.refuses.clear()
+    assert.equal((await shop.take([stop])).already, 1)
+    assert.equal(known(email), true, 'the relay hears it when somebody gives it again')
+    assert.doesNotMatch(await shop.page(), /mail relay/)
+  }
 }
 
 export async function companyStops() {
