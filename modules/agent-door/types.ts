@@ -148,6 +148,9 @@ export interface InstallerGrantOptions {
 }
 export interface AgentDoorOptions {
   erasure?: import("./erasure.ts").AgentErasureOptions
+  /** The app's archive checkpoint, written together with the end of an agent's access or of a lasting yes: no archive made before it is
+   * restored here, so neither comes back with one. With modules/portability: `redactionStatements()`. */
+  checkpoint?(): Promise<D1PreparedStatement[]>
   seed: string; name: string; specialist: string; version?: string; db: D1Database; origin: string; trust: Trust | null
   /** The seed's own words for `initialize`: what the tool is for, the routine work an agent does through this door, where that
    * work waits for people, and the guide's address. Without them the door names only its specialist. */

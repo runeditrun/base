@@ -190,6 +190,7 @@ export default {
       erasure: config.erasure ? { secret: config.SESSION_SECRET, async fenced(_name, args) {
         return typeof args.id === 'string' && !!await env.DB.prepare("SELECT 1 FROM rer_erasure_operations WHERE entity='record' AND phase='deleting' AND json_extract(subject,'$.id')=?").bind(args.id).first()
       } } : undefined,
+      checkpoint: async () => [env.DB.prepare("INSERT INTO test_contexts(kind) VALUES('checkpoint')")],
       currentScopes: async principal => { const grant = await env.DB.prepare('SELECT scopes FROM test_grants WHERE agent=?').bind(principal.agent.id).first<{ scopes: string }>(); return grant ? JSON.parse(grant.scopes) : principal.scopes },
       tools: config.nativePeople ? tools.filter(tool => tool.name === 'base.people.create') : config.toolNames ? config.toolNames.map(
         (tool: string | Pick<ToolDefinition, 'name' | 'scope' | 'exposure'>) => ({ ...tools[0], ...(typeof tool === 'string' ? { name: tool } : tool) }),

@@ -54,14 +54,17 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
   if (revoke) {
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
-    const id = decodeURIComponent(revoke[1]!)
+    const id = decodeURIComponent(revoke[1]!), grants = !!(rt.options.installer || rt.options.ownKeys)
+    // Revoking again ends nothing, so archives made since stay good.
+    const ends = rt.options.checkpoint && await rt.options.db.prepare(`SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=0${grants ? ' UNION ALL SELECT 1 FROM agent_door_installer_grants WHERE agent=?1 AND revoked_at IS NULL' : ''}`).bind(id).first()
     // One batch: an agent that holds a grant or an own key but never called gets a revoked row, so no mint can slip between.
     const results = await rt.options.db.batch([
       rt.options.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(id),
-      ...(rt.options.installer || rt.options.ownKeys ? [
+      ...(grants ? [
         rt.options.db.prepare("INSERT INTO agent_door_agents(id,name,specialist,sponsor,sponsor_name,revoked) SELECT agent,agent_name,NULL,sponsor,'',1 FROM agent_door_installer_grants WHERE agent=? ORDER BY issued_at DESC,rowid DESC LIMIT 1 ON CONFLICT(id) DO NOTHING").bind(id),
         revokeInstallerGrants(rt, id, person),
       ] : []),
+      ...(ends ? await rt.options.checkpoint!() : []),
     ])
     return results.some(result => result.meta.changes) ? json({ revoked: true }) : error('not_found', 404)
   }

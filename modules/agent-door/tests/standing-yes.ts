@@ -81,6 +81,7 @@ export async function checkStandingYes(paired: boolean) {
 
   // Taken back, the next one waits again. Repeating the take-back changes nothing.
   for (let i = 0; i < 2; i++) assert.equal((await r.person(`/agents/api/standing/${row.id}/take-back`, {})).body.standing.in_force, false)
+  assert.equal(await r.db.prepare("SELECT count(*) AS n FROM test_contexts WHERE kind='checkpoint'").first('n'), 1, 'an older archive cannot bring it back')
   const again = await held('again')
   assert.match(await page('/agents/standing/' + row.id), /data-standing-state="taken-back"/)
   assert.deepEqual(await sent(), ['today', 'only', 'lasting', 'unasked', 'agreed'])

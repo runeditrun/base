@@ -352,8 +352,9 @@ and can run again. A copy that already has this table keeps its rows. Add
 `agent_door_standing_approvals` to the erasure map as in
 `default-seed/src/agent-door/erasure.ts`. Where the map retires operator
 references, erasing the owner deletes the rows they gave.
-Archives carry the rows, so restoring an older one brings back the yeses it
-held. Look at `/agents` after a restore. Then declare `standing`.
+Archives carry the rows, and [the archive checkpoint](#keep-ended-access-out-of-restores)
+refuses one from before a take-back. Without that option, look at `/agents`
+after a restore. Then declare `standing`.
 
 Without the table, a tool that declares `standing` sends nothing: those sends
 fail, and so do `tools/list` and `/agents`.
@@ -3147,6 +3148,34 @@ The list reports each grant's state in the same terms: `active`, `revoked`, `sup
 `key_withdrawn`, `job_withdrawn` or `sponsor_changed`. Issuance writes an `agent-door.grants.issue`
 audit row. The owner sees every grant (never its token) in `GET /agents/api/agents` (`grants`, owner only) and on the
 Agents page. `POST /agents/api/agents/:id/revoke` ends the agent's grants at once and refuses new ones.
+
+## Keep ended access out of restores
+
+Archives carry the door's agents and lasting yeses as they stood. Give the door the app's archive
+checkpoint, and it is written in the same transaction as the end of an agent's access
+(`POST /agents/api/agents/:id/revoke`) and of a lasting yes (`take-back`):
+
+```ts
+checkpoint: () => archiveCheckpoint(bindings.DB),
+```
+
+```ts
+export async function archiveCheckpoint(db: D1Database) {
+  const portability = await createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
+  return await portability.redactionStatements()
+}
+```
+
+It is the checkpoint an erasure already uses, so it has the same effect: this installation refuses
+every archive made before it (`erasure_epoch`). **Make a new archive after a revocation or a
+take-back.** Doing either again writes nothing. When the checkpoint cannot be written, the revocation
+or take-back is not made either and the owner sees an error. Without the option the door writes no
+checkpoint: look at `/agents` after a restore.
+
+The checkpoint is a write to the `rer_portability_*` tables. The conformance point
+`BASE-AGENT-004.6.seed-unchanged` compares the app's native witness from before a revocation with the
+one after it, so an app whose witness reads those tables does not pass it with this option on. The
+reference app's witness reads them, and it leaves the option out.
 
 ## Let the owner's own agent in
 

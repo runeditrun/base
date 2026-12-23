@@ -241,8 +241,8 @@ const notices = {
 }
 
 export async function takeBack(rt: Runtime, id: string, person: Person): Promise<boolean> {
-  const changed = await rt.options.db.prepare('UPDATE agent_door_standing_approvals SET revoked_at=?,revoked_by=? WHERE id=? AND native_owner=? AND revoked_at IS NULL')
-    .bind(new Date(rt.now()).toISOString(), person.id, id, person.id).run()
-  return changed.meta.changes > 0
+  const [changed] = await rt.options.db.batch([rt.options.db.prepare('UPDATE agent_door_standing_approvals SET revoked_at=?,revoked_by=? WHERE id=? AND native_owner=? AND revoked_at IS NULL')
+    .bind(new Date(rt.now()).toISOString(), person.id, id, person.id), ...await rt.options.checkpoint?.() ?? []])
+  return changed!.meta.changes > 0
 }
 export const asGuard = (guard: StandingGuard): SqlGuard => ({ sql: guard.sql, bindings: [...guard.values] })

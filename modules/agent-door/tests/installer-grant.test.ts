@@ -86,6 +86,9 @@ test('the installing agent grants itself a declared job under install authority;
   // An agent that never called is still revocable before its first call.
   assert.equal((await r.person('/agents/api/agents/installer%3Acompany-reader/revoke', {})).status, 200)
   assert.equal((await call(reader.token, 'records.list', {})).status, 401)
+  // Each ends with an archive checkpoint. Revoking again ends nothing more.
+  assert.equal((await r.person('/agents/api/agents/installer%3Acompany-reader/revoke', {})).status, 200)
+  assert.equal(await r.db.prepare("SELECT count(*) AS n FROM test_contexts WHERE kind='checkpoint'").first('n'), 2)
 
   // A sponsor change ends the grant; the same agent id cannot be re-sponsored.
   const owned = (await mint(await request(claims({ agent: { id: 'company-owned', name: 'Owned' } })))).body.grant
