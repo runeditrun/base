@@ -118,7 +118,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
 | `/auth/session` | GET | session and operator, or 401 |
 | `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 |
-| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
+| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. When the inviting session does not show its owner (`provesPerson`), the returned link has another token than the undelivered mail and signs in without showing its person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
 | `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`) |
@@ -630,13 +630,31 @@ there: an email link, an identity provider, a password, or a signed Open. The
 claim's own session, `rer signin`, the owner key and local review sessions do
 not. For an Open the statement is checked again on every call, so the answer
 ends with sign-out, a change of owner or linked owner, a stopped Business and a
-revoked key. A `deferredEmailSignIn` session carries no mark of its email link and
-answers no. Second factors stay the application's own check on its session.
+revoked key. Second factors stay the application's own check on its session.
 
-This cannot stop whoever runs the tool itself. Whoever can replace the tool's
-Worker, or answers at its address, can decide in its name: that code sees every
-request, and could leave the check out. So the proof is worth as much as the
-care for the deployment's Cloudflare account, its domain and its DNS.
+The database can end this answer and never gives it. A mailed link, an identity
+provider and a password leave their mark in the session token itself: part of
+the token is keyed with `SESSION_SECRET` for that one operator. So a session row
+that is rewritten to say it began another way still answers no, and so does a
+link `rer signin --as` writes, of any rer version. An invitation link handed to
+the inviting owner because its mail was not delivered carries the mark only when
+that owner's own session answers yes. A `deferredEmailSignIn` session has no
+mark, and neither has a session that began before this version: its person signs
+in once more.
+
+What this cannot stop:
+
+- Whoever can replace the tool's Worker, or answers at its address, can decide in
+  its name: that code sees every request, and could leave the check out. So the
+  proof is worth as much as the care for the deployment's Cloudflare account, its
+  domain and its DNS.
+- Whoever holds `SESSION_SECRET` and can write the database can make a session
+  marked for any operator. A signed Open still needs the Business's key.
+- Whoever can write the database can change what a yes is about: roles, email
+  addresses, provider bindings, the linked owner, the stored company policy that
+  says which calls wait for a yes, and the records themselves. The proof guards
+  the answer, not the database. An address changed there, or by a `rer signin`
+  session, receives that person's sign-in mail.
 
 ## Owner sign-in without mail (`rer signin`)
 
