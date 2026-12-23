@@ -3169,13 +3169,9 @@ export async function archiveCheckpoint(db: D1Database) {
 It is the checkpoint an erasure already uses, so it has the same effect: this installation refuses
 every archive made before it (`erasure_epoch`). **Make a new archive after a revocation or a
 take-back.** Doing either again writes nothing. When the checkpoint cannot be written, the revocation
-or take-back is not made either and the owner sees an error. Without the option the door writes no
-checkpoint: look at `/agents` after a restore.
-
-The checkpoint is a write to the `rer_portability_*` tables. The conformance point
-`BASE-AGENT-004.6.seed-unchanged` compares the app's native witness from before a revocation with the
-one after it, so an app whose witness reads those tables does not pass it with this option on. The
-reference app's witness reads them, and it leaves the option out.
+or take-back is not made either and the owner sees an error. The reference app has it on. Without the
+option the door writes no checkpoint: look at `/agents` after a restore. Look there too after
+`rer import --journal`: it loads an older archive as it stood and leaves out only erased people.
 
 ## Let the owner's own agent in
 

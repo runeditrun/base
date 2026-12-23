@@ -5,6 +5,7 @@ import { operatorAuth } from '../core/platform/auth/session.server'
 import { accessTools, operatorResource } from './access-tools'
 import { peopleTools, personResource } from './people-tools'
 import { baseAnswers } from './answers'
+import { archiveCheckpoint } from './erasure'
 
 function trust(bindings: Bindings): Trust | null {
   const issuer = bindings.RER_OWNER_CLAIM_ISSUER, installationId = bindings.RER_OWNER_CLAIM_INSTALLATION_ID
@@ -33,6 +34,7 @@ export function baseAgentDoor(bindings: Bindings) {
       }
       return false
     } },
+    checkpoint: () => archiveCheckpoint(bindings.DB),
     // The shared adapter proves relay availability from durable bs_settings.stopped.
     people: people(bindings),
     tools: [...peopleTools(bindings), ...accessTools(bindings)], resources: [personResource, operatorResource(bindings)], answers: baseAnswers,

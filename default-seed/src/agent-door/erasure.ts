@@ -73,6 +73,12 @@ export const personAgentArtifacts: AgentArtifactMap = { decisions: { sql: relate
   { table: 'agent_door_standing_approvals', columns: ['id','business','installation','owner','native_owner','surface','rule','classes','granted_at','granted_by_approval','revoked_at','revoked_by'], unrelated: 'The owner’s lasting yes to a kind of customer send, and its take-back. It names no customer. It travels in archives and exports.' },
 ] }
 
+/** No archive made before this is restored here (modules/agent-door/ADOPTING.md, "Keep ended access out of restores"). */
+export async function archiveCheckpoint(db: D1Database) {
+  const portability = await createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
+  return await portability.redactionStatements()
+}
+
 export async function erasePersonAgentArtifacts(db: D1Database, secret: string, subject: { id: string }, tombstone: { erasure_id: string; at: string }) {
   const person = await db.prepare('SELECT id,name,email,details FROM people WHERE id=?').bind(subject.id).first<{ id: string; name: string; email: string; details: string }>()
   if (!person) return []
@@ -80,7 +86,6 @@ export async function erasePersonAgentArtifacts(db: D1Database, secret: string, 
   // identifiers so a short name cannot select a peer by a substring or number.
   const sourceUserId = JSON.parse(person.details).sourceUserId
   const values = [person.id, person.email, ...(person.name.length ? [{ name: person.name }] : []), ...(typeof sourceUserId === 'string' && sourceUserId.length ? [{ sourceUserId }] : [])]
-  const portability = await createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
   return agentErasureStatements({ db, secret, map: personAgentArtifacts, subject: { values: JSON.stringify(values) }, tombstone,
-    checkpoint: async () => await portability.redactionStatements() })
+    checkpoint: () => archiveCheckpoint(db) })
 }
