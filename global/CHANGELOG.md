@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.280
+
+- Your yes is no longer lost when a tool cannot act yet, for example outside sending hours. The request goes back to waiting, and its page and Today in your Business say why and, where the tool knows it, when a yes can work. Nothing goes out by itself: you say yes again, and it runs once. A Stop, a revoked agent, changed facts, the deadline or an erasure in between ends it.
+- When a tool refuses for good after your yes, you and the agent read the tool's own reason. Before, it could read "effect unknown".
+- A lasting yes is offered only where the send would take it. With today's limit used up the page says from when a yes works.
+- A tool can say in one sentence what an approved call did, for example that a message leaves tomorrow at 08:00. You read it after your yes and in the activity list, and the agent reads it too.
+- The Agents page names what differs from the general rule and for whom, instead of "with exceptions". After a yes it shows whom the request named and when it ran.
+- To take these, refresh the whole `modules/agent-door`. There is no new migration. Add `again_from` to a refusal that ends by itself, and return `did` from `run` for the sentence (`modules/agent-door/ADOPTING.md`). A tool that adds neither still gets its own reasons shown.
+- `rer deploy` leaves a tool's schedules alone when Cloudflare already lists the declared ones. Writing them again could stop scheduled runs for up to 15 minutes. This holds where the schedule was left in place: if something took it away before the update, it is written again and the wait can come back. For a schedule that is listed but does not fire, run `RER_REAPPLY_SCHEDULES=1 rer deploy` and wait 15 minutes. A tool that deploys with its own `wrangler deploy` is not changed.
+- Run Connect again on a computer that is already set up, and the background helper and its manager harness are updated to this version. Before, a running helper stayed on the version it was first set up with. Your files, the manager's memory and its own skills stay as they are. A session that is running is stopped, and a new one goes on with the same work. If the update cannot be fetched or checked, the running helper is left alone and rer says why.
+- "Keep this computer awake while it works" now works on a Mac while the background helper runs a session. A closed lid or an empty battery still puts it to sleep. On Linux rer says that it does not do this yet.
+- Connect says when an API key, and not your subscription, pays for the helper's sessions.
+- After you disconnect a computer in your Business, `rer business status` there no longer says that the background service is still installed when it is gone.
+- When rer runs as root, for example in a container, it no longer refuses the Node and pnpm it fetched itself. If a cached copy is refused, rer names the path and a step that cures it. A Linux computer without Chromium's system libraries is told so at once, with the command that installs them.
+- Updating rer alone changes no Worker and no helper. To undo this release, use rer 0.2.279; it cannot run Connect again on a desktop that this version set up or updated, but the helper there keeps running. In a tool, put the earlier `modules/agent-door` back: a request that waits again stays and is answered as before.
+
 ## 0.2.279
 
 - Connect and `rer join` now work on a Mac where Claude Code is signed in with your subscription. macOS keeps that sign-in under your login name, which rer left out when it checked, so it said you were signed out. The background helper's sessions get the name too.
