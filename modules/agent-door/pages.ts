@@ -234,7 +234,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   if (!proven) content += openFromBusiness(rt)
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
     + queueSection('reviews', reviewFeed(rt, reviewPage.items, proven), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
-  if (offersStanding(rt)) content += standingList((await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
+  if (offersStanding(rt)) content += standingList(person, (await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
   if (role === 'owner') content += await importSection(rt)
   if (recent) content += activity(rt, recent)
   if (counts) content += countTable(counts.results, weekStart)
@@ -246,20 +246,23 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
 
 const takeBack = (id: string) => action(`/agents/api/standing/${segment(id)}/take-back`, 'Take back', 'class="secondary" data-standing-action="take-back"')
 const standingWords = (item: Standing) => item.words ?? 'This app no longer sends this kind.'
-const resting = 'Not in use now: agents are paused, or company policy decides these itself.'
-/** What the owner's lasting yeses let agents do, each with its take-back. */
-function standingList(items: Standing[]): string {
-  const active = items.filter(item => !item.revoked_at)
+const resting = 'Not in use now: agents are paused, company policy decides these itself, or the access of the person who gave it has changed since.'
+const giver = (item: Standing) => escape(item.given_by.name ?? 'Another person')
+/** What the owners' lasting yeses let agents do, each with its take-back for the person who gave it. */
+function standingList(person: Person, items: Standing[]): string {
+  const active = items.filter(item => !item.revoked_at), own = (item: Standing) => item.given_by.id === person.id
   if (!active.length) return ''
-  return `<section aria-labelledby="standing-title"><h2 id="standing-title">Goes out without asking you</h2><p class="meta">You gave a lasting yes to these. Take one back and the next one asks you again.</p><ul class="stack">${active.map(item => `<li data-standing-id="${escape(item.id)}"><a class="row-title" href="/agents/standing/${segment(item.id)}">${escape(standingWords(item))}</a><p class="meta">Since ${time(item.granted_at)}${item.in_force ? '' : ` · ${resting}`}</p><div class="actions">${takeBack(item.id)}</div></li>`).join('')}</ul></section>`
+  const lead = active.every(own) ? 'You gave a lasting yes to these. Take one back and the next one asks you again.' : 'Owners gave a lasting yes to these. Whoever gave one can take it back, and then the next one asks again.'
+  return `<section aria-labelledby="standing-title"><h2 id="standing-title">Goes out without asking you</h2><p class="meta">${lead}</p><ul class="stack">${active.map(item => `<li data-standing-id="${escape(item.id)}"><a class="row-title" href="/agents/standing/${segment(item.id)}">${escape(standingWords(item))}</a><p class="meta">${own(item) ? '' : `${giver(item)} said yes · `}Since ${time(item.granted_at)}${item.in_force ? '' : ` · ${resting}`}</p>${own(item) ? `<div class="actions">${takeBack(item.id)}</div>` : ''}</li>`).join('')}</ul></section>`
 }
 async function standingPage(rt: Runtime, request: Request, person: Person, id: string): Promise<Response> {
   const response = await standingDoor(rt, request, person, id)
   if (!response.ok) return shell(rt, 'Lasting yes', '<h1>Not found</h1><p>It does not exist, or it is not yours to see.</p><a href="/agents">Open Agents</a>', response.status)
   const { standing } = await response.json() as { standing: Standing }
+  const own = standing.given_by.id === person.id
   const state = standing.revoked_at ? 'taken-back' : standing.in_force ? 'in-force' : 'not-in-use'
   const status = standing.revoked_at ? `Taken back ${time(standing.revoked_at)}. The next one of this kind asks you again.` : standing.in_force ? 'Agents do this without asking you.' : resting
-  return shell(rt, 'Lasting yes', `<h1>Your lasting yes</h1><section aria-label="Lasting yes"><p class="state" data-standing-state="${state}"><strong>${status}</strong></p><p>${escape(standingWords(standing))}</p><p class="meta">You said yes ${time(standing.granted_at)} on <a href="/agents/approvals/${segment(standing.granted_by_approval)}">the first request</a>.</p>${standing.revoked_at ? '' : takeBack(id)}</section><p><a href="/agents">Open Agents</a></p>${zone}`)
+  return shell(rt, 'Lasting yes', `<h1>${own ? 'Your lasting yes' : 'Lasting yes'}</h1><section aria-label="Lasting yes"><p class="state" data-standing-state="${state}"><strong>${status}</strong></p><p>${escape(standingWords(standing))}</p><p class="meta">${own ? 'You' : giver(standing)} said yes ${time(standing.granted_at)} on <a href="/agents/approvals/${segment(standing.granted_by_approval)}">the first request</a>.${own || standing.revoked_at ? '' : ' Only they can take it back.'}</p>${standing.revoked_at || !own ? '' : takeBack(id)}</section><p><a href="/agents">Open Agents</a></p>${zone}`)
 }
 
 interface Mark { ref: string; name?: string; person: string; at: string }
@@ -277,7 +280,7 @@ async function standsNow(rt: Runtime, request: Request, person: Person, approval
   if (!response.ok) return `<p>${escape(approval.standing.words)}</p><p class="meta">The owner gave a lasting yes and can take it back.</p>`
   const { standing } = await response.json() as { standing: Standing }
   if (standing.revoked_at) return `<p>${escape(standingScope.afterTakenBack)}</p>`
-  return `<p data-approval-standing>${escape(standingWords(standing))}</p><p>${standing.in_force ? escape(standingScope.afterStanding) : resting} <a href="/agents/standing/${segment(standing.id)}" data-standing-link>Take it back</a></p>`
+  return `<p data-approval-standing>${escape(standingWords(standing))}</p><p>${standing.in_force ? escape(standingScope.afterStanding) : resting} <a href="/agents/standing/${segment(standing.id)}" data-standing-link>${standing.given_by.id === person.id ? 'Take it back' : 'Open it'}</a></p>`
 }
 
 /** Why the last yes carried nothing out, and from when another can. */

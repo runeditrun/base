@@ -16,7 +16,9 @@ export async function checkStandingYes(paired: boolean) {
    const saved = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, Origin: r.c.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ document, revision: (await r.person('/agents/api/policy')).body.policy?.revision ?? 0 }) })
    assert.equal(saved.status, 200, await saved.clone().text())
   }
-  const token = paired ? undefined : r.localToken
+  let token = paired ? undefined : r.localToken
+  // An agent keeps the person it first acted for, so whoever is the Business owner next connects one of their own.
+  const connects = async (id: string, email: string) => { if (paired) token = await r.token({ email, act: { sub: id, name: id, specialist: 'operations' } }) }
   await policy(autonomousPolicy())
   const letter = async (id: string, to = 'Ada Example', body = 'Hello from us.') => (await r.tool('letters.send', { id, to, body, idempotency_key: id }, { token })).result
   const held = async (...input: Parameters<typeof letter>) => {
@@ -210,5 +212,41 @@ export async function checkStandingYes(paired: boolean) {
   assert.equal((await decide(stopping, 'approve', { yes: 'standing' })).body.approval.state, 'refused')
   assert.deepEqual(await sent(), before)
   assert.ok((await standing()).every((item: { in_force: boolean }) => !item.in_force))
+
+  // Another owner sees what goes out unasked and who said yes to it. Only the person who did takes it back.
+  assert.equal((await r.person('/agents/api/pause', { paused: false })).status, 200)
+  const [stands] = await active(), path = '/agents/standing/' + stands.id, email = 'synthetic-base-2@example.com'
+  await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('second',?,'Second Owner','owner','active',1,?)").bind(email, r.c.now + 1).run()
+  const second = { cookie: await r.signIn(email) }, seen = async (at: string, headers = second) => (await r.fetch(at, { headers })).text()
+  const [theirs] = (await r.person('/agents/api/standing', undefined, second)).body.standing
+  assert.deepEqual([theirs.id, theirs.in_force, theirs.given_by.name], [stands.id, true, 'Synthetic Person'])
+  for (const at of ['/agents', path]) assert.ok((await seen(at)).includes('Synthetic Person said yes') && !(await seen(at)).includes('take-back'), at)
+  assert.equal((await r.person(`/agents/api/standing/${stands.id}/take-back`, {}, second)).status, 403)
+  assert.ok((await seen(path, { cookie: r.c.person.cookie })).includes('take-back'))
+
+  // It ends with its giver's ownership, also when that is given back. So does what they read of a request that others decide.
+  const asking = await held('asking', 'Di Example'), giver = stands.given_by.id
+  const change = (set: string) => r.db.prepare(`UPDATE oa_operators SET ${set} WHERE id=?`).bind(giver).run()
+  await change("role='admin'")
+  const lesser = { cookie: await r.signIn(r.c.person.email) }
+  assert.equal((await r.person('/agents/api/approvals/' + asking, undefined, lesser)).status, 403)
+  await connects('agent-of-second', email)
+  await held('stepped-down')
+  await change("role='owner'")
+  await connects('agent-of-first', r.c.person.email)
+  const back = { cookie: await r.signIn(r.c.person.email) }
+  assert.equal((await r.person('/agents/api/approvals/' + asking, undefined, back)).body.approval.state, 'pending')
+  await held('back-again')
+  assert.match(await seen(path, back), /data-standing-state="not-in-use"/)
+
+  // The Business owner is the first owner who is active here. With that one switched off, the next one answers.
+  if (!paired) return
+  await change("status='inactive'")
+  await connects('agent-of-second', email)
+  const at = '/agents/api/approvals/' + await held('switched-off'), { approval } = (await r.person(at, undefined, second)).body
+  assert.equal(approval.prepared_by.for.id, 'second')
+  const { revision, summary_sha256 } = approval
+  assert.equal((await r.person(at + '/approve', { revision, summary_sha256, yes: 'standing' }, second)).body.approval.state, 'executed')
+  assert.ok(!(await letter('unasked-again')).isError)
  } finally { await r.close() }
 }

@@ -332,9 +332,14 @@ standing: {
   `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that
   lands first then stops that write. The door checks once itself, as the call starts.
 
-The owner sees what stands on `/agents` and takes it back there. The row counts
-for one Business and installation, while the person who gave it is the owner.
-Under a new owner it no longer counts and the next one asks them.
+The owner sees what stands on `/agents` and takes it back there. Every other
+owner sees it too, with who gave it; only its giver takes it back. The row counts
+for one Business and installation, while the person who gave it stays the owner.
+Under a new owner it no longer counts and the next one asks them. It does not
+count again when its giver becomes the owner once more: the door compares
+`people.accessVersion(id)` with the one kept at the yes. `operatorAuthPeople`
+supplies it. With an adapter of your own that has none, and for a yes given
+before the door kept it, a returning owner's yes counts again.
 Agents read `_meta["com.runeditrun/standing"]` in `tools/list` before they call:
 `needed`, `standing`, `not_needed` (policy names it), `each_time` or `policy` per
 kind. Afterwards the receipt's `yes` is `once` or `standing`.

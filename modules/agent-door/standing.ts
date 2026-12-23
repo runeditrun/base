@@ -95,15 +95,19 @@ const unrevoked = (rt: Runtime, state: Pick<PolicyState, 'business'>, surface: s
   return rt.options.db.prepare('SELECT * FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at IS NULL')
     .bind(business, installation, surface).first<StandingRow>()
 }
-/** The active row of a kind, while the person who said yes is still the owner. */
+/** The active row of a kind, while the person who said yes has been the owner ever since. */
 export async function activeStanding(rt: Runtime, state: Pick<PolicyState, 'business'>, surface: string): Promise<StandingRow | null> {
   const row = await unrevoked(rt, state, surface)
   return row && await rowStands(rt, row, state) ? row : null
 }
 async function rowStands(rt: Runtime, row: StandingRow, state: Pick<PolicyState, 'business'>) {
-  const { business, installation } = place(rt, state)
-  return row.business === business && row.installation === installation && (!rt.options.trust || await businessRunning(rt.options.people))
-    && await ownerId(rt, await rt.options.people.person(row.native_owner)) === row.owner
+  const { business, installation } = place(rt, state), { people, trust, db } = rt.options
+  if (row.business !== business || row.installation !== installation || trust && !await businessRunning(people)) return false
+  // Access given back is new access. A yes from before the door kept the version, or from an app without one, has none to compare.
+  const given = people.accessVersion && await db.prepare(`SELECT json_extract(mark.value,'$.access') AS access FROM agent_door_approvals a,json_each(a.approvals) mark
+    WHERE a.id=? AND json_extract(mark.value,'$.person')=? AND json_extract(mark.value,'$.access') IS NOT NULL LIMIT 1`).bind(row.granted_by_approval, row.native_owner).first<string>('access')
+  if (given && await people.accessVersion!(row.native_owner) !== given) return false
+  return await ownerId(rt, await people.person(row.native_owner)) === row.owner
 }
 
 /** Asserted when the send starts, and offered to the tool's own write: a take-back or a Stop that lands first refuses it. */

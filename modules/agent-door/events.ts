@@ -45,7 +45,7 @@ export async function eventVisible(rt: Runtime, principal: Principal, event: Age
     return (await matchingRefs(rt, person, saved.principal.person.id, saved.reviewers)).length > 0
   }
   if (event.uri.startsWith(`${rt.options.origin}/agents/standing/`))
-    return !!await rt.options.db.prepare('SELECT 1 FROM agent_door_standing_approvals WHERE id=? AND native_owner=?').bind(event.uri.split('/').pop(), person.id).first()
+    return !!await rt.options.db.prepare('SELECT 1 FROM agent_door_standing_approvals WHERE id=? AND (native_owner=? OR ?)').bind(event.uri.split('/').pop(), person.id, businessRole(rt.options.people, person) === 'owner' ? 1 : 0).first()
   if (event.uri.startsWith(`${rt.options.origin}/agents/policy/`)) return !!businessRole(rt.options.people, person)
   return false
 }

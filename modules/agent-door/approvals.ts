@@ -40,8 +40,9 @@ export interface SavedApproval {
 export interface Declined { person: string; name: string; at: string; reason?: string }
 export const DECLINE_REASON_LENGTH = 1000
 interface ApprovalRecord { id: string; state: string; saved: string; approvals: string; result: string | null; version: number }
-/** `yes` is kept for a first send: whether it was for that one only, or lasting. */
-export interface ApprovalMark { ref: string; person: string; name: string; at: string; yes?: Yes }
+/** `yes` is kept for a first send: whether it was for that one only, or lasting. A lasting one also keeps the version of the giver's
+ * access: it stands while that is unchanged. */
+export interface ApprovalMark { ref: string; person: string; name: string; at: string; yes?: Yes; access?: string }
 export async function openApproval(rt: Runtime, saved: SavedApproval, state: PolicyState): Promise<CallResult> {
   const binding = saved.businessAuthority
   const erased = await rt.options.db.prepare("SELECT json_extract(row,'$.tombstone') AS tombstone FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ tombstone: string | null }>()
@@ -195,7 +196,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
     if (yes === 'standing' && !saved.standing) return error(EFFECT_CHANGED, 409, { approval: approvalView(rt, row) })
   }
   const before = [...approvals]
-  if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(saved.standing ? { yes } : {}) })))
+  // Read before the send checks this person again: a change in between ends the lasting yes, never extends it.
+  const access = yes === 'standing' ? await rt.options.people.accessVersion?.(person.id) : null
+  if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(saved.standing ? { yes } : {}), ...(access ? { access } : {}) })))
   const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
   // One yes of several closes nothing, so from a session that only reads it is not kept.
   if (unshown && action === 'approve' && !complete) return unshown
