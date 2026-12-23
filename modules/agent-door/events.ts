@@ -2,6 +2,7 @@ import { retire } from './retired-refs.ts'
 import type { AgentEvent, EventActor, Principal, Runtime, ToolDefinition } from './types.ts'
 import { templateMatches } from './registry.ts'
 import { businessRole, matchingRefs } from './people.ts'
+import { canReadApproval } from './approvals.ts'
 
 // Project at delivery so retained approval events have the same visibility.
 function agentEvent(event: AgentEvent): AgentEvent {
@@ -35,8 +36,7 @@ export async function eventVisible(rt: Runtime, principal: Principal, event: Age
   if (event.uri.startsWith(`${rt.options.origin}/agents/approvals/`)) {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(event.uri.split('/').pop()).first<{ saved: string }>()
     if (!row) return false
-    const saved = JSON.parse(row.saved)
-    return person.id === saved.principal.person.id || (await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)).length > 0
+    return canReadApproval(rt, person, JSON.parse(row.saved))
   }
   if (event.uri.startsWith(`${rt.options.origin}/agents/reviews/`)) {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_reviews WHERE id=?').bind(event.uri.split('/').pop()).first<{ saved: string }>()

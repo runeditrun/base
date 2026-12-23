@@ -19,7 +19,7 @@ import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
 import { BUSINESS_REQUEST_TOOL, businessRequest, type BusinessRequest } from './business-today.ts'
-import { EFFECT_CHANGED, isYes, kindWords, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
+import { EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
 
 export interface SavedApproval {
   businessAuthority?: BusinessAuthority
@@ -125,7 +125,15 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     ...(saved.standing ? { standing: { surface: saved.standing.surface, words: kindWords(rt, saved.standing.surface) } } : {}), ...(stands ? { standing_approval: stands } : {}),
     prepared_by: preparedBy(saved.principal), rules: saved.result.decision?.classes.map(({ class: cls, rule, do: action }) => ({ class: cls, rule, do: action })) }
 }
-export const canReadApproval = async (rt: Runtime, person: Person, saved: SavedApproval) => (saved as any).tombstone ? !!businessRole(rt.options.people, person) : person.id === saved.principal.person.id || (await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)).length > 0
+const rank = (rt: Runtime, person: Person) => ({ owner: 2, editor: 1 })[businessRole(rt.options.people, person) as string] ?? 0
+/** Who may answer a request reads it: a first send is the owner's to answer, so the person it names must still be one. The person a request
+ * was made for reads it too, while their role here is no smaller than it was then. */
+export async function canReadApproval(rt: Runtime, person: Person, saved: SavedApproval): Promise<boolean> {
+  if ((saved as any).tombstone) return !!businessRole(rt.options.people, person)
+  const sponsor = saved.principal.person
+  if (person.id === sponsor.id && rank(rt, person) >= rank(rt, sponsor)) return true
+  return (!saved.standing || !!await ownerId(rt, person)) && (await matchingRefs(rt, person, sponsor.id, saved.approvers)).length > 0
+}
 export function approvalQueue(rt: Runtime, person: Person, after?: number) {
   return queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
     await canReadApproval(viewer, person, JSON.parse(row.saved)) ? approvalView(rt, row) : null)
