@@ -6,6 +6,7 @@ import { CommandKeyError, commandKey, commandKeyInput, readReceipt, runOnce, see
 import { businessTimeZone as timeZone } from '../../app/identity'
 import { personRecordEvent } from '../../../agent-door/person-events.server'
 import { createPerson } from './repository.server'
+import { stopsNotTold } from './stops.server'
 import { PERSON, peopleFields } from './fields.server'
 import { findPeople, listQuery, peopleDownload, type ListQuery } from './list.server'
 import { personPageResponse } from './edit-page.server'
@@ -28,8 +29,8 @@ async function page(bindings: Bindings, fields: CustomFields, query: ListQuery, 
     const summary = await fields.rowSummary(PERSON, values.get(person.id))
     return `<li><a href="${PATH}/${escape(person.id)}">${escape(person.name)}</a> (${escape(person.email)}) · added ${escape(readableTime(person.created_at, timeZone))}${summary ? ` · ${summary}` : ''}</li>`
   }))
-  const filtering = query.text || query.filters.size
-  const body = `<h1>People</h1><p><a href="/app/import">Move your people in or export people</a> · <a href="/app/fields">Your fields</a></p>${notice}
+  const filtering = query.text || query.filters.size, untold = await stopsNotTold(bindings)
+  const body = `<h1>People</h1><p><a href="/app/import">Move your people in or export people</a> · <a href="/app/fields">Your fields</a></p>${notice}${untold.map(line => `<p>${escape(line)}</p>`).join('')}
 <form method="post" action="${PATH}">${commandKeyInput()}<label>Name<input name="name" required maxlength="200" autocomplete="off"></label><label>Email<input name="email" type="email" required maxlength="320" autocomplete="off"></label>${await fields.formInputs(PERSON, posted?.form, posted?.errors)}<button>Add person</button></form>
 <h2>Everyone</h2><form method="get" action="${PATH}" role="search"><label>Search names, emails and fields<input name="q" type="search" maxlength="200" value="${escape(query.text)}"></label>${await fields.filterInputs(PERSON, query.filters)}<button>Search</button></form>
 <p>Download ${filtering ? 'these matches' : 'everyone'}: <a href="${PATH}.csv${downloads}">CSV</a> · <a href="${PATH}.json${downloads}">JSON</a></p>

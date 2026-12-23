@@ -1,6 +1,6 @@
 import { stopAddress, type Stop } from './shape.ts'
 import { relayFailed, type RelayProblem, type RelayStops } from './relay.ts'
-import type { Standing, StopStore } from './store.ts'
+import type { NotTold, Standing, StopStore } from './store.ts'
 
 // The check before a letter leaves, and what the company's mail relay is told. What a letter is, the tool says.
 
@@ -30,22 +30,27 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
   const local = (email: string, stop: NonNullable<Standing['stop']>): Held =>
     ({ email, why: 'stopped', ...stop, message: `${email} asked not to be emailed ${said(stop)}. The letter was not sent.` })
 
-  /** Tell the relay what it does not know yet. A stop counts as told only after the relay answered, so none is lost. */
+  /** Tell the relay what it does not know yet. A stop counts as told only after the relay took it: one whose address it cannot use
+   * is in `invalid`, stays in `notTold`, and is tried again next time. */
   async function tell(emails?: readonly string[]): Promise<{ told: number; invalid: string[] } | RelayProblem> {
     const answer = { told: 0, invalid: [] as string[] }
     if (!relay) return answer
     const id = await relay.id()
-    for (;;) {
-      const rows = await store.untold(id, emails)
+    for (let after = 0; ;) {
+      const rows = await store.untold(id, after, emails)
       if (!rows.length) return answer
+      after = rows.at(-1)!.place
       const latest = new Map<string, string>()
       for (const { email, at } of rows) if ((latest.get(email) ?? '') < at) latest.set(email, at)
       const reply = await relay.tell([...latest].map(([email, at]) => ({ email, at })))
       if (relayFailed(reply)) return reply
-      await store.markTold(id, rows.map(row => row.place))
-      answer.told += latest.size; answer.invalid.push(...reply.invalid)
+      const refused = new Set(reply.invalid)
+      await store.markTold(id, rows.map(row => row.place), rows.flatMap(({ email, place }) => refused.has(email) ? place : []))
+      answer.told += latest.size - refused.size; answer.invalid.push(...refused)
     }
   }
+  /** The stops the relay does not know, for a page the owner reads. Nothing is asked for it. */
+  const notTold = async (): Promise<NotTold> => relay ? store.notTold(await relay.id()) : { waiting: 0, refused: [], erased: 0 }
 
   /** Call before each mail leaves, and again when one waited. An empty answer: it goes. Otherwise it stays, for each address named. */
   async function check(mail: Mail): Promise<Held[]> {
@@ -85,5 +90,5 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
     return relayFailed(answer) && ['unreachable', 'wait'].includes(answer.problem)
       ? 'This person asked not to be emailed, and the company’s mail relay could not be told just now. They can be erased once it answers. Try again in a few minutes.' : null
   }
-  return { check, tell, toldBeforeErasure }
+  return { check, tell, notTold, toldBeforeErasure }
 }

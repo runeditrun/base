@@ -9,6 +9,9 @@ export interface Heard { stops: Stop[]; mark: string; more: boolean; address_unk
 export interface Taken { taken: number; already: number; newer_yes: { email: string; yes_at: string }[]; unreadable: Unreadable[] }
 /** Where one address stands: its latest stop, the tool's own later or earlier yes, and whether the stop holds. */
 export interface Standing { stop?: { at: string; said_to: string }; yes?: string; stopped: boolean }
+/** People whose stop the relay does not know. `waiting`: it has not taken them yet, and they are told again by themselves. `refused`: it cannot use the
+ * address (up to 1,000 of them), so other tools hear of the stop only from a person. `erased`: their address is no longer here to tell. */
+export interface NotTold { waiting: number; refused: Stop[]; erased: number }
 export interface StoreOptions<Mail> {
   db: D1Database
   /** The latest yes this tool itself has on record for each of these addresses, as a time with its zone. Leave out those without one.
@@ -21,7 +24,8 @@ export interface StoreOptions<Mail> {
 interface Row extends Omit<Stop, 'email'> { place: number; mark: string; email: string | null }
 
 const ERASED = 'Kept after the person was erased'
-const addressMark = (address: string) => sha256(`rer-stop\n${address}`)
+const refusedBy = (relay: string) => `refused:${relay}`
+const addressMark =(address: string) => sha256(`rer-stop\n${address}`)
 // The place alone would match again after a restore of an older copy; the row's own mark and time tell the two apart.
 const feedMark = (row: Pick<Row, 'place' | 'mark' | 'at'>) => `${row.place}.${row.mark.slice(0, 12)}.${Date.parse(row.at).toString(36)}`
 const byMark = async (addresses: Iterable<string>) => new Map(await Promise.all([...addresses].map(async address => [await addressMark(address), address] as const)))
@@ -124,16 +128,26 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
     return row!.n
   }
 
-  /** Stops the relay does not know yet: all whose address is kept here, or those of these addresses, also of a person who was erased. */
-  async function untold(relay: string, addresses?: readonly string[]) {
+  /** Stops after this place that the relay does not know: all whose address is kept here, or those of these addresses, also of a person who was erased. */
+  async function untold(relay: string, after: number, addresses?: readonly string[]) {
     const marks = addresses && await byMark(addresses)
-    const { results } = await db.prepare(`SELECT place,mark,email,at FROM rer_stops WHERE at IS NOT NULL AND told IS NOT ?1 AND ${marks ? 'mark IN (SELECT value FROM json_each(?3))' : 'email IS NOT NULL'} ORDER BY place LIMIT ?2`)
-      .bind(relay, STOPS_AT_ONCE, ...(marks ? [JSON.stringify([...marks.keys()])] : [])).all<Row>()
+    const { results } = await db.prepare(`SELECT place,mark,email,at FROM rer_stops WHERE place>?2 AND at IS NOT NULL AND told IS NOT ?1 AND ${marks ? 'mark IN (SELECT value FROM json_each(?4))' : 'email IS NOT NULL'} ORDER BY place LIMIT ?3`)
+      .bind(relay, after, STOPS_AT_ONCE, ...(marks ? [JSON.stringify([...marks.keys()])] : [])).all<Row>()
     return results.map(({ place, mark, email, at }) => ({ place, at, email: email ?? marks!.get(mark)! }))
   }
-  const markTold = async (relay: string, places: readonly number[]) => {
-    await db.prepare('UPDATE rer_stops SET told=? WHERE place IN (SELECT value FROM json_each(?))').bind(relay, JSON.stringify(places)).run()
+  const markTold = async (relay: string, places: readonly number[], refused: readonly number[]) => {
+    await db.prepare('UPDATE rer_stops SET told=iif(place IN (SELECT value FROM json_each(?3)),?4,?1) WHERE place IN (SELECT value FROM json_each(?2))')
+      .bind(relay, JSON.stringify(places), JSON.stringify(refused), refusedBy(relay)).run()
   }
-  return { standing, take, read, waiting, untold, markTold }
+  /** What this relay does not know, for the owner to see. */
+  async function notTold(relay: string): Promise<NotTold> {
+    const [refused, rest] = await db.batch<{ email: string; at: string; said_to: string } & Omit<NotTold, 'refused'>>([
+      db.prepare('SELECT email,max(at) AS at,said_to FROM rer_stops WHERE told=? AND at IS NOT NULL AND email IS NOT NULL GROUP BY mark ORDER BY place LIMIT ?').bind(refusedBy(relay), STOPS_AT_ONCE),
+      db.prepare(`SELECT count(DISTINCT iif(email IS NOT NULL AND told IS NOT ?2,mark,NULL)) AS waiting,count(DISTINCT iif(email IS NULL,mark,NULL)) AS erased
+        FROM rer_stops WHERE at IS NOT NULL AND told IS NOT ?1`).bind(relay, refusedBy(relay)),
+    ])
+    return { ...rest!.results[0]!, refused: refused!.results }
+  }
+  return { standing, take, read, waiting, untold, markTold, notTold }
 }
 export type StopStore<Mail> = ReturnType<typeof stopStore<Mail>>

@@ -21,7 +21,8 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
   and asks it before each letter. No answer, a refused key, unusable settings or an
   answer with one name in it that cannot be read or was not asked about never mean
   "allowed": the letter is held and can be tried again. A stop counts as told only
-  after the relay answered, so the schedule repeats it until then.
+  after the relay took it, so the schedule repeats it until then. An address the relay
+  cannot use holds up nobody else's stop and stays in `notTold`, for the owner to see.
 
 ## What holds
 

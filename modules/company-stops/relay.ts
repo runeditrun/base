@@ -10,7 +10,8 @@ export const RELAY_STOPS: readonly string[] = ['business_mail_recipient_opted_ou
  * `wait`: asked too often. `unreadable`: it answered, and what it says about these people cannot be read. */
 export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait' | 'unreadable'; seconds?: number }
 export interface RelayStops {
-  /** Tell it stops this tool heard. The same stop with the same time changes nothing there, so a repeat after a lost answer is safe. */
+  /** Tell it stops this tool heard. The same stop with the same time changes nothing there, so a repeat after a lost answer is safe.
+   * `invalid` are the addresses it cannot use, whose stops it did not take. A name there that cannot be read or was not sent: `unreadable`, and nothing counts as told. */
   tell(stops: readonly { email: string; at: string }[]): Promise<{ invalid: string[] } | RelayProblem>
   /** Who of these said stop to any tool, and when. The time is null where the relay names none. `invalid` are those it cannot look up.
    * One name in the answer that cannot be read, or that was not asked about, and it says nothing sure about anybody: `unreadable`. */
@@ -48,20 +49,22 @@ export function relayStops(env: RelaySettings): RelayStops | undefined {
     return response.status === 401 ? { problem: 'key' } : response.status === 429 ? { problem: 'wait', seconds: wait > 0 ? Math.min(Math.ceil(wait), 172_800) : 60 }
       : response.status >= 500 || response.status === 408 ? { problem: 'unreachable' } : { problem: 'absent' }
   }
-  const names = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')
+  /** The addresses it names, each one of those it was given. Null when one cannot be read or was not among them. */
+  const meant = (value: unknown, given: readonly string[]) => {
+    const sent = new Set(given), read = Array.isArray(value) ? value.map(stopAddress) : [null]
+    return read.every(email => email !== null && sent.has(email)) ? read as string[] : null
+  }
   return {
     async tell(stops) {
       const answer = await post('outside/opt-outs', { opt_outs: stops.map(({ email, at }) => ({ email, at })) })
-      return relayFailed(answer) ? answer : names(answer.invalid) ? { invalid: answer.invalid } : { problem: 'unreadable' }
+      if (relayFailed(answer)) return answer
+      const invalid = meant(answer.invalid, stops.map(({ email }) => email))
+      return invalid ? { invalid } : { problem: 'unreadable' }
     },
     async ask(emails) {
       const answer = await post('outside/status', { emails })
       if (relayFailed(answer)) return answer
-      const asked = new Set(emails), meant = (value: unknown) => {
-        const read = names(value) ? value.map(stopAddress) : [null]
-        return read.every(email => email !== null && asked.has(email)) ? read as string[] : null
-      }
-      const opted = meant(answer.opted_out), invalid = meant(answer.invalid ?? [])
+      const opted = meant(answer.opted_out, emails), invalid = meant(answer.invalid ?? [], emails)
       if (!opted || !invalid) return { problem: 'unreadable' }
       const times = new Map<string, string>()
       if (Array.isArray(answer.opt_outs)) for (const item of answer.opt_outs as (Record<string, unknown> | null)[]) {

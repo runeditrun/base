@@ -7,9 +7,9 @@ const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString()
 
 /** The company's mail relay at the network edge: it keeps the stops of every tool and refuses a letter to them. */
 function playedRelay() {
-  const stops = new Map(), sent = [], asked = []
+  const stops = new Map(), sent = [], asked = [], refuses = new Set()
   let down = null, garbled = null
-  return { stops, sent, asked, set down(status) { down = status }, set garbled(answer) { garbled = answer },
+  return { stops, sent, asked, refuses, set down(status) { down = status }, set garbled(answer) { garbled = answer },
     async answer(request) {
       const body = await request.json()
       if (request.url === relayUrl) {
@@ -20,8 +20,8 @@ function playedRelay() {
       if (down) return new Response(null, { status: down })
       if (garbled !== null) return Response.json(garbled)
       if (request.url.endsWith('/outside/opt-outs')) {
-        for (const { email, at } of body.opt_outs) if (!(stops.get(email) >= at)) stops.set(email, at)
-        return Response.json({ invalid: [] })
+        for (const { email, at } of body.opt_outs) if (!refuses.has(email) && !(stops.get(email) >= at)) stops.set(email, at)
+        return Response.json({ invalid: body.opt_outs.map(({ email }) => email).filter(email => refuses.has(email)) })
       }
       assert.ok(request.url.endsWith('/outside/status'), request.url)
       asked.push(...body.emails)
@@ -64,6 +64,7 @@ async function tool(relay) {
     person: async (name, email) => (await post('/api/people', { name, email }, cookie)).body.id,
     says: (id, answer, more = {}) => post(`/api/people/${id}/letters`, { answer, said_to: 'Shop counter', ...more }, cookie),
     mail: (id, kind, about) => post(`/api/people/${id}/messages`, { kind, about, subject: kind === 'bill' ? 'Bill 1042' : 'Spring news', text: 'Hello.' }, cookie),
+    page: async () => (await runtime.call('/app/people', { cookie })).text(),
     erase: id => post(`/api/people/${id}/erasure`, { confirmation: `erase ${id}` }, cookie),
     async backup() {
       const { body: { id } } = await post('/api/portability/exports', {}, cookie)
@@ -219,10 +220,27 @@ async function throughTheRelay(relay, shop) {
   assert.deepEqual([waits.status, waits.body.error], [409, 'stop_not_told'])
   await shop.schedule()
   assert.equal((await shop.rows())[0].told, null)
+  assert.match(await shop.page(), /has not taken the stop of 1 person yet/)
 
   relay.down = null
   await shop.schedule()
   assert.deepEqual([[...relay.stops.keys()], (await shop.rows())[0].told !== null], [['lee@example.test'], true])
+  assert.doesNotMatch(await shop.page(), /mail relay/)
+  // One address the relay cannot use: the owner sees it, the others get through, and it is tried again.
+  const odd = 'ida@odd.example.test', known = email => relay.stops.has(email)
+  relay.refuses.add(odd)
+  await shop.take([{ email: odd, at: day(-1), said_to: 'Fair' }, { email: 'jon@example.test', at: day(-1), said_to: 'Fair' }])
+  assert.deepEqual([known(odd), known('jon@example.test')], [false, true])
+  assert.match(await shop.page(), /cannot use these addresses.*ida@odd\.example\.test/s)
+  assert.doesNotMatch(await shop.page(), /has not taken|jon@example\.test/)
+  relay.refuses.clear()
+  relay.garbled = { invalid: ['someone@example.test'] }
+  await shop.schedule()
+  assert.match(await shop.page(), /cannot use these addresses.*ida@odd\.example\.test/s, 'an answer about somebody else tells nothing')
+  relay.garbled = null
+  await shop.schedule()
+  assert.equal(known(odd), true)
+  assert.doesNotMatch(await shop.page(), /mail relay/)
   const heard = relay.stops.get('lee@example.test')
   assert.equal((await shop.says(lee, 'stop')).body.taken, 1)
   assert.ok(relay.stops.get('lee@example.test') > heard, 'the relay hears a later stop too')

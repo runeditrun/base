@@ -30,6 +30,18 @@ export async function tellStops(bindings: Bindings) {
   if ('problem' in answer) console.warn('The mail relay has not heard the latest stops', answer.problem)
 }
 
+const SHOWN = 50, people = (count: number) => count === 1 ? '1 person' : `${count} people`
+/** What the company's other tools cannot know yet, in sentences for the owner. Empty when the relay knows every stop. */
+export async function stopsNotTold(bindings: Bindings): Promise<string[]> {
+  const { waiting, refused, erased } = await companyStops(bindings).notTold(), more = refused.length - SHOWN
+  return [
+    ...waiting ? [`The company’s mail relay has not taken the stop of ${people(waiting)} yet, so your other tools may still write to them. It is told again by itself.`] : [],
+    ...refused.length ? [`The mail relay cannot use these addresses, so your other tools do not know that these people said stop. Tell those tools yourself: ${
+      refused.slice(0, SHOWN).map(({ email, at, said_to }) => `${email} (${at.slice(0, 10)}, ${said_to})`).join('; ')}${more > 0 ? `; and more, ${people(refused.length)} in all` : ''}.`] : [],
+    ...erased ? [`The mail relay does not know the stop of ${people(erased)} whose record was erased, and the address is no longer here to tell it. This app still writes them no letters. The relay hears it when somebody records that stop here again.`] : [],
+  ]
+}
+
 /** The person's stop could not reach the company's mail relay, so nothing of them was erased. */
 export class StopNotTold extends Error {}
 export async function tellStopsBeforeErasure(bindings: Bindings, id: string) {

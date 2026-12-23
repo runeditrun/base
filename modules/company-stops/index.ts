@@ -7,7 +7,7 @@ import { stopTools, type StopToolOptions } from './tools.ts'
 export { STOP_CALLS, STOP_ROUND, STOP_SCOPES, STOPS_AT_ONCE, readStops, stopAddress, stopTime, type Stop, type Unreadable } from './shape.ts'
 export { RELAY_STOPS, relayStops, type RelayProblem, type RelaySettings, type RelayStops } from './relay.ts'
 export type { Held } from './letters.ts'
-export { eraseStops, type Heard, type Standing, type Taken } from './store.ts'
+export { eraseStops, type Heard, type NotTold,type Standing, type Taken } from './store.ts'
 
 export interface CompanyStopsOptions<Mail> extends StoreOptions<Mail> {
   /** The tool's id in its agent door, such as `base`. */
@@ -23,7 +23,7 @@ export interface CompanyStopsOptions<Mail> extends StoreOptions<Mail> {
 /** Who asked this company not to write to them: construct per request. README.md says what each part does. */
 export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
   const store = stopStore(options), relay = options.relay && relayStops(options.relay)
-  const { check, tell, toldBeforeErasure } = letterCheck({ name: options.name, store, relay, letter: options.letter })
+  const { check, tell, notTold, toldBeforeErasure } = letterCheck({ name: options.name, store, relay, letter: options.letter })
   const read = (since?: string) => store.read(since)
   /** Take stops, from a person's click or another tool, and tell the relay. A relay that is down hears them from the schedule. */
   async function take(stops: readonly unknown[], since?: string): Promise<Taken & Partial<Heard>> {
@@ -33,7 +33,7 @@ export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
     return since === undefined ? answer : { ...answer, ...await store.read(since, given) }
   }
   return {
-    read, take, check, tell, toldBeforeErasure,
+    read, take, check, tell, notTold, toldBeforeErasure,
     tools: (tools: StopToolOptions) => stopTools({ tool: options.tool, waiting: store.waiting, read, take }, tools),
     /** One paragraph for the door's `instructions`. */
     round: STOP_ROUND(options.tool, !!relay),
