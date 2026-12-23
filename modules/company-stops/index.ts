@@ -20,10 +20,10 @@ export interface CompanyStopsOptions<Mail> extends StoreOptions<Mail> {
   relay?: RelaySettings
 }
 
-/** Who asked this company not to write to them: construct per request. README.md says what each part does. */
+/** Who asked this company not to write to them: construct per request, or once for a list of letters that asks `ahead`. README.md says what each part does. */
 export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
   const store = stopStore(options), relay = options.relay && relayStops(options.relay)
-  const { check, tell, notTold, toldBeforeErasure } = letterCheck({ name: options.name, store, relay, letter: options.letter })
+  const { check, ahead, tell, notTold, toldBeforeErasure } = letterCheck({ name: options.name, store, relay, letter: options.letter, now: options.now })
   const read = (since?: string) => store.read(since)
   /** Take stops, from a person's click or another tool, and tell the relay. A relay that is down hears them from the schedule. */
   async function take(stops: readonly unknown[], since?: string): Promise<Taken & Partial<Heard>> {
@@ -33,7 +33,7 @@ export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
     return since === undefined ? answer : { ...answer, ...await store.read(since, given) }
   }
   return {
-    read, take, check, tell, notTold, toldBeforeErasure,
+    read, take, check, ahead, tell, notTold, toldBeforeErasure,
     tools: (tools: StopToolOptions) => stopTools({ tool: options.tool, waiting: store.waiting, read, take }, tools),
     /** Whether the company's mail relay brings stops to and from this tool. False without it, and with settings it can never be reached with:
      * then an agent carries them. It says nothing about a relay that is down or refuses the key: for that, `check` holds the letter. */

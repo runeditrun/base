@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { createCompanyStops } from '../../../modules/company-stops/index.ts'
 import { emittedRuntime, owner, setupToken } from '../operator-auth/emitted-runtime.mjs'
 
 const relayUrl = 'https://relay.example.test/api/managed-mail/send'
@@ -7,9 +8,9 @@ const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString()
 
 /** The company's mail relay at the network edge: it keeps the stops of every tool and refuses a letter to them. */
 function playedRelay() {
-  const stops = new Map(), sent = [], asked = [], refuses = new Set()
+  const stops = new Map(), sent = [], asked = [], asks = [], refuses = new Set()
   let down = null, garbled = null
-  return { stops, sent, asked, refuses, set down(status) { down = status }, set garbled(answer) { garbled = answer },
+  return { stops, sent, asked, asks, refuses, set down(status) { down = status }, set garbled(answer) { garbled = answer },
     async answer(request) {
       const body = await request.json()
       if (request.url === relayUrl) {
@@ -17,6 +18,7 @@ function playedRelay() {
         sent.push(body)
         return Response.json({ messageId: `<${sent.length}@relay.example.test>` }, { status: 202 })
       }
+      if (body.emails) asks.push(body.emails.length)
       if (down) return new Response(null, { status: down })
       if (garbled !== null) return Response.json(garbled)
       if (request.url.endsWith('/outside/opt-outs')) {
@@ -291,11 +293,43 @@ async function neverCarried(tool, relay) {
   assert.deepEqual([(await tool.rows()).at(-1).told, relay.stops.has('eve@example.test')], [null, false])
 }
 
-export async function companyStops() {
-  const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay)])
+/** A newsletter to 2,500 people, one letter each, over the app's own database: the relay is asked for the list and not for each letter. */
+async function newsletter(db) {
+  const relay = playedRelay(), fetched = globalThis.fetch, minute = 60_000
+  let passed = 0
+  globalThis.fetch = (url, init) => new URL(url).host === new URL(relayUrl).host ? relay.answer(new Request(url, init)) : fetched(url, init)
   try {
-    const [shop, news, relayed] = tools
-    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), (async () => {
+    const stops = createCompanyStops({ db, tool: 'base', name: 'Base', relay: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: 'test-only-company-relay' },
+      letter: mail => mail.to, yes: async () => new Map(), now: () => Date.now() + passed })
+    const list = Array.from({ length: 2500 }, (_, index) => `reader-${index}@example.test`), asks = () => relay.asks.splice(0)
+    const letters = async people => {
+      const held = []
+      for (let from = 0; from < people.length; from += 50) held.push(...(await Promise.all(people.slice(from, from + 50).map(email => stops.check({ to: [email] })))).flat())
+      return held.map(({ email, why }) => `${email} ${why}`)
+    }
+    relay.stops.set(list[7], day(-2)); relay.stops.set(list[2400], day(-2))
+    assert.equal(await stops.ahead(list), null)
+    assert.deepEqual([await letters(list.slice(0, 1200)), asks()], [[`${list[7]} stopped`], [1000, 1000, 500]], 'three calls for 2,500 people')
+    // Said here in between: it counts at once. Said elsewhere: when the answer is 15 minutes old, the rest of the list is asked again.
+    await stops.take([{ email: list[1300], at: new Date().toISOString(), said_to: 'Phone' }])
+    relay.stops.set(list[2000], day(0))
+    passed = 16 * minute
+    assert.deepEqual([await letters(list.slice(1200)), asks()], [[1300, 2000, 2400].map(index => `${list[index]} stopped`), [1000, 300]])
+    // Down: one call tells so, and every letter waits. Back: they go.
+    relay.down = 503
+    assert.deepEqual([await stops.ahead(list), asks()], [{ problem: 'unreachable' }, [1000]])
+    assert.deepEqual([(await letters(list.slice(0, 200))).filter(row => row.endsWith(' relay')).length, asks()], [199, []])
+    relay.down = null
+    passed += 2 * minute
+    assert.deepEqual([await letters(list.slice(0, 200)), asks()], [[`${list[7]} stopped`], [1000]])
+  } finally { globalThis.fetch = fetched }
+}
+
+export async function companyStops() {
+  const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay), tool()])
+  try {
+    const [shop, news, relayed, large] = tools
+    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), newsletter(large.runtime.db), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
       await saidAgain(shop, news)

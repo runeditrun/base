@@ -49,6 +49,7 @@ once that person is back.
 | --- | --- |
 | Agent door | `tools: [...own, ...stops.tools({ clauses, allow: ctx => requireStaff(ctx.person) })]`, `instructions: stops.round` (with words of its own, a tool reads `stops.carried`), and the two tools with a journey step each in `agent-surface.json` |
 | Every place a mail leaves | `const held = await companyStops(env).check(mail)`; send only when it is empty, otherwise show `held[0].message`. Check again right before a queued or approved mail leaves. |
+| A newsletter or another list | Keep one `const stops = companyStops(env)` for the list and call `await stops.ahead(addresses, { maxAge })` once, then `stops.check(mail)` for each letter. An answer other than null says why the relay could not be asked: send the list later |
 | Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])`, also when one already holds: the later time reaches the other tools |
 | Schedule | `await companyStops(env).tell()` |
 | A page the owner reads | `await companyStops(env).notTold()`: how many stops wait for the relay, which addresses it cannot use, and how many belong to erased people. The other tools do not know these stops (reference: `stopsNotTold` on `/app/people`) |

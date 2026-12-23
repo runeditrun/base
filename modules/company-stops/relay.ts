@@ -1,5 +1,5 @@
 import { sha256 } from './digest.ts'
-import { stopAddress } from './shape.ts'
+import { stopAddress, STOPS_AT_ONCE } from './shape.ts'
 
 // The company's shared mail relay keeps the stops of all its tools. A tool tells it every stop it hears and asks it before
 // each letter. No answer is an answer of its own here, `problem`, so nobody can mistake it for "nobody stopped".
@@ -9,6 +9,7 @@ export const RELAY_STOPS: readonly string[] = ['business_mail_recipient_opted_ou
 /** `key`: it refuses this tool's key. `absent`: it does not offer these calls, or its address is unusable. `unreachable`: no answer.
  * `wait`: asked too often. `unreadable`: it answered, and what it says about these people cannot be read. */
 export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait' | 'unreadable'; seconds?: number }
+export interface RelayWord { stopped: Map<string, string | null>; invalid: string[] }
 export interface RelayStops {
   /** False with settings no call can ever go out with. Letters stay held then as well, and stops travel without the relay. */
   carries: boolean
@@ -16,8 +17,9 @@ export interface RelayStops {
    * `invalid` are the addresses it cannot use, whose stops it did not take. A name there that cannot be read or was not sent: `unreadable`, and nothing counts as told. */
   tell(stops: readonly { email: string; at: string }[]): Promise<{ invalid: string[] } | RelayProblem>
   /** Who of these said stop to any tool, and when. The time is null where the relay names none. `invalid` are those it cannot look up.
-   * One name in the answer that cannot be read, or that was not asked about, and it says nothing sure about anybody: `unreadable`. */
-  ask(emails: readonly string[]): Promise<{ stopped: Map<string, string | null>; invalid: string[] } | RelayProblem>
+   * One name in the answer that cannot be read, or that was not asked about, and it says nothing sure about anybody: `unreadable`.
+   * Up to 1,000 addresses go in one call, and a longer list in several. */
+  ask(emails: readonly string[]): Promise<RelayWord | RelayProblem>
   /** Names this relay and account one way: a stop told to another one is told again. */
   id(): Promise<string>
 }
@@ -65,16 +67,21 @@ export function relayStops(env: RelaySettings): RelayStops | undefined {
       return invalid ? { invalid } : { problem: 'unreadable' }
     },
     async ask(emails) {
-      const answer = await post('outside/status', { emails })
-      if (relayFailed(answer)) return answer
-      const opted = meant(answer.opted_out, emails), invalid = meant(answer.invalid ?? [], emails)
-      if (!opted || !invalid) return { problem: 'unreadable' }
-      const times = new Map<string, string>()
-      if (Array.isArray(answer.opt_outs)) for (const item of answer.opt_outs as (Record<string, unknown> | null)[]) {
-        const email = stopAddress(item?.email), at = item?.at
-        if (email && typeof at === 'string' && !Number.isNaN(Date.parse(at))) times.set(email, new Date(at).toISOString())
+      const stopped = new Map<string, string | null>(), invalid: string[] = []
+      for (let from = 0; from < emails.length; from += STOPS_AT_ONCE) {
+        const part = emails.slice(from, from + STOPS_AT_ONCE), answer = await post('outside/status', { emails: part })
+        if (relayFailed(answer)) return answer
+        const opted = meant(answer.opted_out, part), unknown = meant(answer.invalid ?? [], part)
+        if (!opted || !unknown) return { problem: 'unreadable' }
+        const times = new Map<string, string>()
+        if (Array.isArray(answer.opt_outs)) for (const item of answer.opt_outs as (Record<string, unknown> | null)[]) {
+          const email = stopAddress(item?.email), at = item?.at
+          if (email && typeof at === 'string' && !Number.isNaN(Date.parse(at))) times.set(email, new Date(at).toISOString())
+        }
+        for (const email of opted) stopped.set(email, times.get(email) ?? null)
+        invalid.push(...unknown)
       }
-      return { stopped: new Map(opted.map(email => [email, times.get(email) ?? null])), invalid }
+      return { stopped, invalid }
     },
     id: () => sha256(`${env.MAIL_RELAY_URL ?? ''}\n${key ?? ''}`).then(value => value.slice(0, 16)),
   }

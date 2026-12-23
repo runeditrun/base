@@ -1,5 +1,5 @@
-import { stopAddress, type Stop } from './shape.ts'
-import { relayFailed, type RelayProblem, type RelayStops } from './relay.ts'
+import { stopAddress, STOPS_AT_ONCE, type Stop } from './shape.ts'
+import { relayFailed, type RelayProblem, type RelayStops, type RelayWord } from './relay.ts'
 import type { NotTold, Standing, StopStore } from './store.ts'
 
 // The check before a letter leaves, and what the company's mail relay is told. What a letter is, the tool says.
@@ -14,6 +14,7 @@ export interface Held {
 export interface LetterOptions<Mail> {
   name: string; store: StopStore<Mail>; relay: RelayStops | undefined
   letter(mail: Mail): readonly string[]
+  now?(): number
 }
 /** What a stop says when the relay is where this tool heard of it. */
 const FROM_RELAY = 'The company’s mail relay'
@@ -26,7 +27,66 @@ const unsure = (email: string, reason: string): Held => ({ email, why: 'address'
   message: `${email} ${reason}, so nobody can tell whether they asked not to be emailed. The letter was not sent.` })
 const said = (stop: Pick<Stop, 'at' | 'said_to'>) => `on ${stop.at.slice(0, 10)} (${stop.said_to})`
 
-export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<Mail>) {
+/** What the relay said about each address of a list, until when that counts, and whether a letter was checked with it. */
+interface Known { until: number; used: boolean; stop?: string | null; invalid?: boolean }
+
+/** The relay's word on a list of addresses, asked before the letters leave and kept in memory for as long as `maxAge` says. */
+function relayAhead(relay: RelayStops, now: () => number) {
+  const list = new Map<string, Known>()
+  let age = 0, pause: { until: number; problem: RelayProblem } | undefined, asking: Promise<unknown> = Promise.resolve()
+  async function learn(emails: readonly string[]): Promise<RelayProblem | null> {
+    const answer = await relay.ask(emails)
+    if (relayFailed(answer)) {
+      // Not every letter of the list tries a relay that just failed: the rest is held for a minute, or as long as it asks to wait.
+      pause = { problem: answer, until: now() + (answer.seconds ?? 60) * 1000 }
+      return answer
+    }
+    const until = now() + age, invalid = new Set(answer.invalid)
+    for (const email of emails) list.set(email, { until, used: false, invalid: invalid.has(email), ...(answer.stopped.has(email) ? { stop: answer.stopped.get(email) } : {}) })
+    return null
+  }
+  /** One question at a time, so letters that are checked side by side share one answer. */
+  function inTurn(ask: () => Promise<RelayProblem | null>) {
+    const turn = asking.then(ask)
+    asking = turn.catch(() => {})
+    return turn
+  }
+  return {
+    ahead(emails: readonly string[], maxAge: number) {
+      const addresses = [...new Set(emails.flatMap(email => stopAddress(email) ?? []))]
+      age = maxAge; pause = undefined
+      for (const email of addresses) list.set(email, { ...list.get(email), until: 0, used: false })
+      return inTurn(() => learn(addresses))
+    },
+    /** As `relay.ask`. Addresses of the list are answered from memory. What is too old is asked again, together with the next ones that are. */
+    async ask(emails: readonly string[]): Promise<RelayWord | RelayProblem> {
+      if (!emails.some(email => list.has(email))) return relay.ask(emails)
+      const problem = await inTurn(async () => {
+        const old = emails.filter(email => !((list.get(email)?.until ?? 0) > now()))
+        if (!old.length) return null
+        if (pause && pause.until > now()) return pause.problem
+        const next = [...list].flatMap(([email, known]) => known.used || known.until > now() ? [] : email)
+        return learn([...new Set([...old, ...next])].slice(0, Math.max(old.length, STOPS_AT_ONCE)))
+      })
+      if (problem) return problem
+      const word: RelayWord = { stopped: new Map(), invalid: [] }
+      for (const email of emails) {
+        const known = list.get(email)!
+        known.used = true
+        if (known.stop !== undefined) word.stopped.set(email, known.stop)
+        if (known.invalid) word.invalid.push(email)
+      }
+      return word
+    },
+  }
+}
+
+export function letterCheck<Mail>({ name, store, relay, letter, now = Date.now }: LetterOptions<Mail>) {
+  const asked = relay && relayAhead(relay, now)
+  /** Before a list of letters: ask the relay about everybody on it at once, up to 1,000 in a call. Each `check` of this instance then uses
+   * that answer for `maxAge` milliseconds, 15 minutes when left out, and asks again after it. A stop said here counts at once.
+   * Null when it answered or there is none. Otherwise why not: then every letter to them is held, so the list can wait. */
+  const ahead = async (emails: readonly string[], { maxAge = 15 * 60_000 }: { maxAge?: number } = {}): Promise<RelayProblem | null> => asked ? asked.ahead(emails, maxAge) : null
   const local = (email: string, stop: NonNullable<Standing['stop']>): Held =>
     ({ email, why: 'stopped', ...stop, message: `${email} asked not to be emailed ${said(stop)}. The letter was not sent.` })
 
@@ -62,8 +122,8 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
     }
     const standing = await store.standing([...addresses], mail), open: string[] = []
     for (const [email, { stop, stopped }] of standing) if (stop && stopped) held.push(local(email, stop)); else open.push(email)
-    if (!relay || !open.length) return held
-    const answer = await relay.ask(open)
+    if (!relay || !asked || !open.length) return held
+    const answer = await asked.ask(open)
     if (relayFailed(answer)) return [...held, ...open.map((email): Held => ({ email, why: 'relay',
       message: `Whether ${email} asked not to be emailed is not known: ${problems[answer.problem]}. The letter was not sent and can be tried again.` }))]
     const learned: Stop[] = [], any = await store.standing(open.filter(email => answer.stopped.get(email) === null))
@@ -93,5 +153,5 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
     const why = relayFailed(answer) ? problems[answer.problem] : answer.invalid.length ? 'the company’s mail relay cannot use their address' : null
     return why ? { wait: false, message: `This person asked not to be emailed, and ${why}, so the company’s other tools do not know it. ${name} still sends them no letters. Tell the other tools yourself.` } : null
   }
-  return { check, tell, notTold, toldBeforeErasure }
+  return { check, ahead, tell, notTold, toldBeforeErasure }
 }

@@ -23,6 +23,10 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
   "allowed": the letter is held and can be tried again. A stop counts as told only
   after the relay took it, so the schedule repeats it until then. An address the relay
   cannot use holds up nobody else's stop and stays in `notTold`, for the owner to see.
+- **A list of letters** asks the relay ahead, up to 1,000 people in a call: 3 calls for
+  2,500 people instead of 2,500. `check` still runs before each letter and uses that
+  answer for 15 minutes, or what `maxAge` says. After that it asks again, for the next
+  1,000 at once. When the relay fails, the rest of the list is held for a minute without a call.
 - **With relay settings that can never work** (no key, no https address) letters are
   held, and `carried` is false: the agent is told to carry the stops, as without a relay.
 
@@ -59,8 +63,10 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
   does not answer just then, it hears that stop only when somebody gives it again.
 - The relay lifts nothing. A person who wants letters again after a stop needs the
   company to change that at the relay.
-- Between the check and the send a stop can still arrive at another tool. The relay,
-  where there is one, refuses that letter itself.
+- Between the check and the send a stop can still arrive at another tool, for a list as
+  long as `maxAge`. The relay, where there is one, refuses that letter itself. A stop
+  this tool hears counts at once.
+- What `ahead` learned lives in memory. A new request or queue message asks for itself.
 - An erasure waits while the relay is unreachable or asks to wait. It does not wait
   for a refused key, unusable settings, an answer that cannot be read or an address the
   relay cannot use: those need a person, and the stop still holds here. Then
