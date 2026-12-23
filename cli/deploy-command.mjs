@@ -5,7 +5,9 @@ import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { declarationFor } from './deploy-declaration.mjs';
 export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
+import { brandingFile } from './deploy-brand.mjs';
 import { deployHookError, invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy, unverifiedHookFailure } from './deploy.mjs';
@@ -99,6 +101,12 @@ export function deployCommand(context) {
  return withOwnerDeploySignal(context.signal, () => deployScoped(context));
 }
 
+/** What does the work of --answers in an app whose own deploy hook does not take it. */
+async function answersRefusal(root) {
+ const branding = await access(join(root, brandingFile)).then(() => true, () => false);
+ return `This deploy hook does not accept --answers. ${branding ? `Set the company name and the app's other public settings in ${brandingFile} and commit it; put` : 'Put'} the owner's email, hosting settings and secrets in an owned 0600 file and pass it with --env-file FILE. Nothing was built or uploaded.`;
+}
+
 async function deployScoped(context) {
  const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [], answerInput } = context;
  validateDeployOptions(options);
@@ -110,7 +118,7 @@ async function deployScoped(context) {
  if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  if (answerInput && !routed && !adapter.deploy.acceptsDeployAnswers)
-  throw refuse('This deploy hook does not accept --answers. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
+  throw refuse(await answersRefusal(root));
  const existingOnly = options.versionOnly ? '--version-only' : options.putBack ? '--put-back' : undefined;
  const kitPutBack = options.putBack && (routed || adapter.deploy.usesOwnerDeployKit === true);
  if (options.putBack && !kitPutBack && !adapter.deploy.acceptsPutBackVersion)

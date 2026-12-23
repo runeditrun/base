@@ -686,6 +686,11 @@ export const commandAdapter = {...seed, deploy: context => seed.deploy(context)}
  await writeFile(declarationPath, JSON.stringify(declaration));
  assert.match(await error('PRODUCT_MAIL_TOKEN=test-only-provider-credential\n'), /not committed/);
  assert.match(await error('SENDGRID_API_KEY=test-only-provider-credential\n'), /SENDGRID_API_KEY/, 'native key cannot bypass the declared environment mapping');
+ // The wrapper takes no --answers: the refusal names what does the same work here.
+ await writeFile(join(seed.root, 'answers.json'), JSON.stringify({ OWNER_EMAIL: 'owner@fernwharf.example' }), { mode: 0o600 });
+ const answered = (await seed.run(['deploy', '--dry-run', '--answers', 'answers.json'], 4)).find(event => event.event === 'error').message;
+ assert.match(answered, /does not accept --answers\..*src\/branding\.json.*--env-file FILE.*Nothing was built/);
+ await rm(join(seed.root, 'answers.json'));
  await assert.rejects(access(join(seed.root, 'dist')), { code: 'ENOENT' });
  await checkHookPreflight(seed, seedAdapter);
 });
