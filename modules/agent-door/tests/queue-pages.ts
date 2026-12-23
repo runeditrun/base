@@ -44,7 +44,7 @@ export async function checkQueuePages() {
    const refs = queue === 'approvals' ? 'approvers' : 'reviewers'
    await r.db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<400)
     INSERT INTO agent_door_${queue}(id,state,saved)
-    SELECT 'private-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.summary.target.id','private-record')
+    SELECT 'private-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.summary.target.id','private-record','$.principal.agent.id','agent-'||n)
     FROM agent_door_${queue},seq WHERE id=?`).bind(older[queue]).run()
   }
   const dashboard = async (path: string) => {

@@ -455,6 +455,15 @@ the tool runs. A tool that parses its file into many objects needs its own lower
 refused with `held_call_too_large` and nobody is asked. A file larger than either limit
 goes in parts, each its own call with its own key.
 
+One agent can leave at most **200 calls** waiting, with **36,000,000 bytes** of
+arguments together. The next one is refused with `too_many_waiting`: it did not run,
+nobody was asked, and its key works later. The answer carries `waiting`, `max_waiting`,
+`waiting_bytes`, `max_bytes`, `sent_bytes` and `ends_first`, the link of the request that
+ends first, with its `business_request` where it has one. There is room again when a
+person answers or declines a request, or one ends. What already waits is never dropped,
+and the same call again still finds its own request. An agent cannot take a request
+back; the person declines it on the Agents page.
+
 Subscriptions poll
 retained events every **one second** and close after at most **120 seconds**;
 reopen the subscription and use the cursor-based events tool for replay. The

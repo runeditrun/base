@@ -1,6 +1,6 @@
 import { REPLAY_WINDOW_MS } from './erasure.ts'
 import { retire } from './retired-refs.ts'
-import type { ApprovalDisplaySummary } from './types.ts'
+import type { ApprovalDisplaySummary, CallResult } from './types.ts'
 
 /** What a held call was asked to do is private and can be a whole customer file. The record keeps it only while
  * the call can still run. After that it keeps who, when, which tool, the hashes, the outcome and a summary
@@ -11,7 +11,26 @@ type Store = { options: { db: D1Database }; now(): number }
 export const HELD_ARGUMENT_BYTES = 1_800_000
 export const argumentBytes = (args: unknown) => new TextEncoder().encode(JSON.stringify(args)).byteLength
 
-const EMAIL = /[^\s@<>"']+@[^\s@<>"']+/, PHONE = /\d(?:[\s().-]*\d){8,}/
+/** What one agent can leave waiting for a person: a full page of the queue, and twenty calls of the largest size. */
+export const WAITING_CALLS = 200, WAITING_ARGUMENT_BYTES = 20 * HELD_ARGUMENT_BYTES
+
+/** What this agent has waiting, counted as the next call is about to be held, and null while there is room for it.
+ * At the limit it also names the waiting request that ends first, or the one that already asks for this same `digest`. */
+export async function waitingLimit(rt: Store, principal: { agent: { id: string }; person: { id: string } }, bound: boolean, digest: string, sent: number) {
+  const mine = `state='pending'${bound ? " AND json_extract(saved,'$.businessAuthority') IS NOT NULL" : ''}
+    AND json_extract(saved,'$.principal.agent.id')=? AND json_extract(saved,'$.principal.person.id')=? AND json_extract(saved,'$.expires_at')>?`
+  const values = [principal.agent.id, principal.person.id, new Date(rt.now()).toISOString()]
+  const now = (await rt.options.db.prepare(`SELECT count(*) AS calls,coalesce(sum(length(CAST(json_extract(saved,'$.args') AS BLOB))),0) AS bytes
+    FROM agent_door_approvals WHERE ${mine}`).bind(...values).first<{ calls: number; bytes: number }>())!
+  if (now.calls < WAITING_CALLS && now.bytes + sent <= WAITING_ARGUMENT_BYTES) return null
+  const row = await rt.options.db.prepare(`SELECT json_extract(saved,'$.digest')=? AS same,json_extract(saved,'$.result') AS result
+    FROM agent_door_approvals WHERE ${mine} ORDER BY same DESC,json_extract(saved,'$.expires_at'),id LIMIT 1`).bind(digest, ...values).first<{ same: number; result: string }>()
+  const waits: CallResult | null = row && JSON.parse(row.result)
+  return { same: !!row?.same, waits, fields: { waiting: now.calls, max_waiting: WAITING_CALLS, waiting_bytes: now.bytes, max_bytes: WAITING_ARGUMENT_BYTES, sent_bytes: sent,
+    ...(waits ? { ends_first: waits.approval } : {}), ...(waits?.business_request ? { business_request: waits.business_request } : {}) } }
+}
+
+const EMAIL =/[^\s@<>"']+@[^\s@<>"']+/, PHONE = /\d(?:[\s().-]*\d){8,}/
 // Dates, UUIDs and hashes hold long runs of digits too.
 const NUMBERED = /\d{4}-\d{2}-\d{2}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{32,}\b/gi
 // Long text is content, not a label.

@@ -54,6 +54,8 @@ export const doorAnswers = {
   },
   held_call_too_large: f => ({ message: `A person must approve this call, and a waiting call can carry at most ${f.max_bytes} bytes of arguments. These are ${f.sent_bytes} bytes. Nothing ran and nobody was asked.`,
     next: `${parts} Each part asks for its own approval.` }),
+  too_many_waiting: f => ({ message: `A person must approve this call, and ${f.waiting} calls from this agent already wait for one, with ${f.waiting_bytes} bytes of arguments. At most ${f.max_waiting} calls and ${f.max_bytes} bytes can wait. This call has ${f.sent_bytes} bytes. It did not run and nobody was asked. Every request that waits still waits.`,
+    next: `Send no more calls that need approval until some of these are answered or end. Ask the person you work for to answer them, and to decline those that are no longer needed, at ${agentsPage(f.origin)}. ${f.business_request ? `If the owner was not told yet, pass the arguments of business_request in this answer, unchanged, to ${(f.business_request as { tool: string }).tool} at the Business, then the need it returns to session.report: it is for the request that ends first. ` : ''}Then make this call again with the same arguments and idempotency_key. A call that already waits is still found by its own idempotency_key, or its requestState for a read.` }),
   approval_unbound: { message: 'This older request lacks the original Business authorization. It cannot run.',
     next: `Leave this request closed. ${reconcile}` },
   approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',

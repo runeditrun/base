@@ -89,6 +89,20 @@ export async function proveHeldPayload() {
     await closed(late, 'pending')
     assert.equal((await row(await hold('late-again'))).state, 'pending', 'a new key asks anew')
 
+    // An agent that fills its owner's queue is refused before it asks. What waits stays, is found again and makes room once it is answered.
+    const mine = await hold('mine'), waits = () => r.db.prepare("SELECT count(*) n FROM agent_door_approvals WHERE state='pending'").first('n'), old = await waits()
+    await r.db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<199)
+      INSERT INTO agent_door_approvals(id,state,saved) SELECT 'waits-'||n,state,json_set(saved,'$.expires_at','9999-01-01T00:00:00.000Z') FROM agent_door_approvals,seq WHERE id=?`).bind(mine).run()
+    const full = (await send('one-more')).result, told = answer(full)
+    assert.deepEqual([told.code, told.waiting, told.max_waiting, told.ends_first.id, told.business_request?.arguments.id], ['too_many_waiting', 200, 200, mine, mine])
+    assert.ok(told.message.includes('Every request that waits still waits.') && told.next.includes(r.c.origin + '/agents'))
+    assert.equal(await waits(), old + 199)
+    assert.equal(await hold('mine'), mine)
+    await decide(mine, 'reject')
+    assert.ok(await hold('one-more'))
+    assert.equal(answer((await send('and-another')).result).code, 'too_many_waiting')
+    await r.db.prepare("DELETE FROM agent_door_approvals WHERE id LIKE 'waits-%'").run()
+
     // Too large to wait for a person: nothing is asked or run. Without a person it goes through.
     const large = 'email\n' + 'person@example.com\n'.repeat(150_000)
     const asked = () => r.db.prepare('SELECT count(*) n FROM agent_door_approvals').first('n'), before = await asked()

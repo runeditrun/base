@@ -13,7 +13,7 @@ import { ignoredArguments, invalidArguments, undeclaredArguments } from './argum
 import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
-import { argumentBytes, HELD_ARGUMENT_BYTES } from './held-payload.ts'
+import { argumentBytes, HELD_ARGUMENT_BYTES, waitingLimit } from './held-payload.ts'
 import { requestReads } from './request-reads.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
@@ -332,6 +332,10 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (rt.admission?.businessAuthority && rt.admission.seq !== state.seq) return refuse('approval_evidence_changed')
       const carried = argumentBytes(args)
       if (carried > HELD_ARGUMENT_BYTES) return refuse('held_call_too_large', { max_bytes: HELD_ARGUMENT_BYTES, sent_bytes: carried })
+      const full = await waitingLimit(rt, principal, !!rt.admission?.businessAuthority, requestDigest, carried)
+      // A read has no key of its own: at the limit it still finds the request that waits for these arguments.
+      if (full?.same && key === null) { row.outcome = 'replayed'; result = { ...full.waits!, decision: { ...meta, id: row.id } }; return { result } }
+      if (full) return refuse('too_many_waiting', full.fields)
       if (tool.fixedRead) evidence.fixedRead = await fixedRead(tool, args, ctx, target)
       const reads = await requestReads(tool, args, ctx)
       if (reads && tool.revision && expected !== undefined) {
