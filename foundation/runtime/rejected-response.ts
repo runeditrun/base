@@ -43,6 +43,13 @@ export async function rejectedResponse(request: Request, response: Response): Pr
   }
 }
 
+const notFoundText = 'There is no page at this address.'
+const notFoundPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found</title></head><body><main><p>${notFoundText} <a href="/">Go to the start page</a></p></main></body></html>`
+
+/** The answer for an address that nothing serves: a page for a browser, the same sentence as text for anything else. */
 export function notFoundResponse(request: Request): Promise<Response> {
-  return rejectedResponse(request, new Response('404 Not Found', { status: 404 }))
+  const html = request.headers.get('accept')?.includes('text/html')
+  return rejectedResponse(request, new Response(html ? notFoundPage : notFoundText, { status: 404, headers: {
+    'content-type': `text/${html ? 'html' : 'plain'}; charset=utf-8`, vary: 'accept', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  } }))
 }

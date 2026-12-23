@@ -329,7 +329,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const facts = approval.classes?.find(entry => entry.class === rule.class)
     const answer = rule.do in answers ? answers[rule.do as keyof typeof answers] : words(rule.do)
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
-    return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}${rule.rule && rule.rule !== rule.class ? `, rule ${rule.rule}` : ''}`
+    return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}`
   })
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
