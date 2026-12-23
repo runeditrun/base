@@ -174,6 +174,8 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const before = [...approvals]
   if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(saved.standing ? { yes } : {}) })))
   const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
+  // One yes of several closes nothing, so from a session that only reads it is not kept.
+  if (unshown && action === 'approve' && !complete) return unshown
   const nextState = action === 'reject' ? 'rejected' : complete ? 'executing' : 'pending'
   const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, body.reason as string | undefined) : { sql: 'saved', values: [] }
   const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
