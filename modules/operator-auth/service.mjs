@@ -21,6 +21,7 @@ import { createAdmission, legacyAdmission } from './identity/admission.mjs';
 import { createOidcProviders } from './identity/oidc/index.mjs';
 import { businessOpen } from './accounts/business-open.mjs';
 import { personProof } from './accounts/person-proof.mjs';
+import { clearedOpenCookie } from './accounts/open-cookie.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
 import { createOwnerKeyHandler } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
@@ -115,7 +116,7 @@ export function createOperatorAuth(options) {
     ...fencedCredentials({store,authenticate,requireFreshProof,config,clock,hash}),
     ...owners,
     businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
-    provesPerson: personProof({ store, authenticate, businessOpenProof: options.businessOpenProof }),
+    provesPerson: personProof({ store, sessions, businessOpenProof: options.businessOpenProof }),
     ownerKey,
     ...emailChange({ config, store, clock, authenticate, requireFreshProof }),
     ...displayNameChange({ config, store, clock, authenticate }),
@@ -166,7 +167,7 @@ export function createOperatorAuth(options) {
       requirePost(request, config);
       const token = readCookie(request, config);
       if (token) await store.run('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE token_hash=?', [clock(), await hash('session', token)]);
-      return { cookie: sessionCookie('', config, 0) };
+      return { cookie: sessionCookie('', config, 0), ...(config.secure ? { proofCookie: clearedOpenCookie } : {}) };
     },
     async issueReviewSession(request, { returnTo } = {}) {
       // Evaluate Host before flags so every non-loopback attempt is 403.

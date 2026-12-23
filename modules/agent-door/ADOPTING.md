@@ -1410,13 +1410,16 @@ factor in `session(request)`: `provesPerson` never replaces it.
 
 A seed with its own sign-in calls `businessOpenProof` directly. At its own
 one-time Open it answers HEAD with `RER-Business-Open-Signed: 1` while
-`available()` is true, calls `verify(signed, { openId, at })`, and stores
-`signed`, `openId` and `at` on the server with the session it begins, in the
-same write that uses the Open up. Its `provesPerson` reads those three for the
-session of this request and calls `verify` again, and also checks that the
-session's person is still the claimed owner. Its other ways in answer for
-themselves: true only where the person showed a password, a mailbox or a factor.
-Never take any of it from the request.
+`available()` is true and calls `verify(signed, { openId, at })`. It keeps
+`signed` and `openId` only in the owner's browser, in a `__Host-` cookie that is
+HttpOnly and Secure, sealed with a server secret together with the session this
+Open begins (`modules/operator-auth/accounts/open-cookie.mjs` is one way). The
+database never holds the statement, because whoever can write there could move
+it to another session. Its `provesPerson` checks the seal against the session of
+this request, calls `verify` again with that session's start as `at`, and also
+checks that the session's person is still the claimed owner. Sign-out clears the
+cookie. Its other ways in answer for themselves: true only where the person
+showed a password, a mailbox or a factor.
 
 `rer verify` signs its owner in by a signed Open when the tool asks for one, so
 refresh the rer CLI in the same change. The Business must send `signed` before

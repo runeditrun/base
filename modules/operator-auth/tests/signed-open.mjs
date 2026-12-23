@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ownerSigninDigest, MEMBER_SIGNIN_ID } from '../owner-signin-grant.mjs';
-import { opaqueToken } from '../crypto.mjs';
+import { hashToken, opaqueToken } from '../crypto.mjs';
 import { signJws } from '../../agent-door/conformance/crypto.mjs';
 import { businessOpenProof } from '../../owner-claim/business-open.mjs';
 import { importDoorSchema } from '../../import-kit/src/door/schema.ts';
 import { applySql } from './apply-sql.mjs';
 import { businessIssuer, cookie, issuer, schema, start } from './business-issuer.mjs';
-import { runtime } from './runtime.mjs';
+import { runtime, SECRET } from './runtime.mjs';
 
 const kid = 'business-1', installationId = 'installation-1', ownerId = 'business-owner-1', doorKey = 'app:door';
 const keyPair = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -40,7 +40,8 @@ export async function verifySignedOpen({ issue, invite }) {
       assert.equal(page.status, 200);
       const done = await g.complete(cookie(page), undefined, signed);
       assert.equal(done.status, 303);
-      return { g, signed, page: await page.text(), proof: cookie(page), session: cookie(done) };
+      const [own, kept] = done.headers.getSetCookie();
+      return { g, signed, page: await page.text(), proof: cookie(page), session: [own, kept].filter(Boolean).map(value => value.split(';')[0]).join('; '), own: cookie(done), kept };
     };
 
     const opened = await open();
@@ -59,10 +60,32 @@ export async function verifySignedOpen({ issue, invite }) {
       assert.equal((await r.call('/auth/session', { cookie: session })).status, 200);
       assert.equal(await proves(session), false);
     }
-    // Moving the statement onto such a session does not help: it belongs to one Open at one time.
-    const target = await db.prepare("SELECT id FROM oa_sessions WHERE id=(SELECT session_id FROM oa_step_up_challenges WHERE action='owner:signin-link')").first('id');
-    await assert.rejects(db.prepare(`INSERT INTO oa_step_up_challenges SELECT id,'business-open:'||?,?,operator_id,operator_version,action,return_to,created_at,expires_at,consumed_at
-      FROM oa_step_up_challenges WHERE action='owner:business-open'`).bind(target, target).run(), /UNIQUE/);
+    // Only the owner's browser holds the statement, and only for the session its Open began.
+    assert.match(opened.kept, /^__Host-business-open-proof=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/);
+    for (const { name } of (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'oa%'").all()).results)
+      assert.ok(!JSON.stringify((await db.prepare(`SELECT * FROM ${name}`).all()).results).includes(opened.signed.signed.split('.')[1]), `${name} keeps no statement`);
+    const kept = opened.kept.split(';')[0], digest = value => hashToken(SECRET, 'session', value.split('=')[1]);
+    const [mine, theirs] = await Promise.all([opened.own, terminal].map(digest));
+    const update = (sql, ...values) => db.prepare(sql).bind(...values).run();
+    const target = await db.prepare('SELECT id,created_at FROM oa_sessions WHERE token_hash=?').bind(theirs).first();
+    await update('UPDATE oa_sessions SET created_at=(SELECT created_at FROM oa_sessions WHERE token_hash=?) WHERE id=?', mine, target.id);
+    await update("UPDATE oa_step_up_challenges SET token_hash='business-open:'||session_id,action='owner:business-open',return_to=? WHERE session_id=?", opened.signed.signed, target.id);
+    for (const session of [terminal, `${terminal}; ${kept}`, `${unsigned}; ${kept}`, opened.own, `${opened.session}; ${kept}`, opened.session.replace(/.$/, last => last === '0' ? '1' : '0')])
+      assert.equal(await proves(session), false, 'a statement beside a session its Open did not begin');
+    // The row of the owner's session, answering to the other session's cookie.
+    const swap = async (from, to) => { await update("UPDATE oa_sessions SET token_hash='none' WHERE token_hash=?", to); await update('UPDATE oa_sessions SET token_hash=? WHERE token_hash=?', to, from); };
+    await swap(mine, theirs);
+    for (const session of [terminal, `${terminal}; ${kept}`]) assert.equal(await proves(session), false, 'another cookie for the row of the Open');
+    await swap(theirs, mine);
+    assert.equal(await proves(opened.session), true);
+    // Another Open in the same browser replaces both cookies. The older session elsewhere keeps its own.
+    const again = await open();
+    assert.equal(await proves(again.session), true);
+    assert.equal(await proves(`${again.own}; ${kept}`), false);
+    assert.equal(await proves(opened.session), true);
+    // A statement no browser would keep.
+    const long = await mint();
+    await refused(long.begin(issuer, undefined, { signed: await signJws(pair.privateKey, 'x'.repeat(4000), 'rer-business-open+jwt', {}) }));
     const token = await issue(r), mailed = cookie(await r.call('/auth/confirm', { method: 'POST', input: { token } }));
     assert.equal(await proves(mailed), true);
     const member = await invite(r, mailed, 'admin@example.com', 'admin');
@@ -110,7 +133,10 @@ export async function verifySignedOpen({ issue, invite }) {
     assert.equal(await proves(opened.session), false, 'the app has another claimed owner');
     await db.prepare('UPDATE oa_bootstrap SET claim_id=?').bind(owner).run();
     const second = (await open()).session;
-    assert.equal((await r.call('/auth/signout', { method: 'POST', cookie: second, input: {} })).status < 400, true);
+    const left = await r.call('/auth/signout', { method: 'POST', cookie: second, input: {} });
+    assert.equal(left.status, 204);
+    assert.deepEqual(left.headers.getSetCookie().map(value => [value.split('=')[0], /=; .*Max-Age=0/.test(value)]),
+      [['__Host-operator_session', true], ['__Host-business-open-proof', true]], 'the browser drops the session and the statement');
     assert.equal(await proves(second), false);
     await db.prepare('UPDATE oa_operators SET version=version+1 WHERE id=?').bind(owner).run();
     assert.equal(await proves(opened.session), false);

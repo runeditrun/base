@@ -7,7 +7,7 @@ import { readCookie, requireOrigin, requirePost, securityHeaders } from '../http
 import { readInput } from '../input.mjs';
 import { ownerSigninDigest, OWNER_SIGNIN_PATH } from '../owner-signin-grant.mjs';
 import { sha256 } from '../csp.mjs';
-import { OPEN_ACTION, openHash } from './person-proof.mjs';
+import { MAX_STATEMENT, openCookie } from './open-cookie.mjs';
 
 const grantId = /^business_open:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const cookieName = id => '__Host-business-open-' + id.slice('business_open:'.length);
@@ -43,6 +43,7 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
   // An Open without a signed statement signs in and proves nothing more. One that carries a wrong statement is refused.
   async function requireSigned(signed, grant, now) {
     if (signed === undefined) return;
+    if (signed.length > MAX_STATEMENT) invalid();
     const open = await businessOpenProof?.verify(signed, { openId: grant.id, at: Math.floor(now / 1000) });
     if (!open || open.iss !== grant.issuer_origin || open.aud !== config.origin) invalid();
   }
@@ -108,12 +109,10 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
       ['UPDATE oa_business_opens SET consumed_at=? WHERE id=? AND consumed_at IS NULL AND EXISTS(SELECT 1 FROM oa_sessions WHERE id=?)', [now, id, session.id]],
       [`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at)
         SELECT ?,operator_id,'owner:business-open',?,? FROM oa_sessions WHERE id=?`, [crypto.randomUUID(), id, now, session.id]],
-      // Kept beside the session, under the Open's own id, for provesPerson to
-      // check again. Never consumed, so it is no step-up.
-      ...(signed === undefined ? [] : [[`INSERT INTO oa_step_up_challenges(id,token_hash,session_id,operator_id,operator_version,action,return_to,created_at,expires_at)
-        SELECT ?,?,id,operator_id,operator_version,?,?,created_at,created_at FROM oa_sessions WHERE id=?`, [id, openHash(session.id), OPEN_ACTION, signed, session.id]]]),
     ]);
-    return sessions.completed(session, await store.session(session.hash, now), undefined);
+    const completed = sessions.completed(session, await store.session(session.hash, now), undefined);
+    // Only this browser keeps the statement, for provesPerson to check again at every decision.
+    return signed === undefined ? completed : { ...completed, proofCookie: await openCookie({ config, hash: sessions.hash }, session, id, signed) };
   }
   return { begin, complete };
 }

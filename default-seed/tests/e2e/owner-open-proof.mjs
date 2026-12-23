@@ -4,14 +4,13 @@ import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { HOSTED_ORIGIN, serveHosted } from '../../scripts/base-cli/cli/hosted-output.mjs';
 import { agentConformanceNetwork } from '../../scripts/base-cli/cli/agent-network.mjs';
-import { businessOpenSession, prepareBusinessOpen } from '../../scripts/base-cli/cli/hosted-business-open.mjs';
+import { businessOpenSession, cookiesOf,prepareBusinessOpen } from '../../scripts/base-cli/cli/hosted-business-open.mjs';
 import { createProtocol } from '../../scripts/base-cli/modules/agent-door/conformance/protocol.mjs';
 import { heldPolicy } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
 import { ownerSigninDigest } from '../../scripts/base-cli/modules/operator-auth/owner-signin-grant.mjs';
 import { mapBusiness, trustBindings } from './business-link.mjs';
 
 const email = 'synthetic-owner@example.com', APPROVAL = 'com.runeditrun/approval';
-const cookieIn = response => response.headers.getSetCookie()[0].split(';')[0];
 
 /** The built tool with mail off, claimed by whoever deployed it and linked to an invented Business. */
 async function installation(root) {
@@ -22,7 +21,7 @@ async function installation(root) {
   const request = (url, init = {}) => hosted.fetch(new URL(url, hosted.origin).href.slice(hosted.origin.length + 1), init);
   const as = (cookie, path, body) => request(path, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
    headers: { Origin: hosted.origin, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) } });
-  const claimed = cookieIn(await as(null, '/auth/bootstrap', { token: setup, displayName: 'Synthetic Owner' }));
+  const claimed = cookiesOf(await as(null, '/auth/bootstrap', { token: setup, displayName: 'Synthetic Owner' }));
   let rev = 0;
   const business = change => mapBusiness(request, trust.signer, hosted.origin, email, ownerId, null, { rev: ++rev, ...change });
   await business();
@@ -41,7 +40,7 @@ async function terminalSession({ as, db }) {
   SELECT ?,?,id,version,?,? FROM oa_operators WHERE role='owner'`).bind(randomUUID(), await ownerSigninDigest(token), now, now + 60_000).run();
  const response = await as(null, '/auth/owner-signin', { token });
  assert.ok(response.status < 400, `rer signin still signs in, got ${response.status}`);
- return cookieIn(response);
+ return cookiesOf(response);
 }
 
 /** The owner who opens the tool from the Business gives a first yes at once, without mail. Whoever only holds the
@@ -91,18 +90,34 @@ export async function ownerOpenProof(root) {
    assert.equal(answer.status, 400, why);
    assert.deepEqual(answer.headers.getSetCookie(), [], why);
   }
-  const once = await prepareBusinessOpen(hosted, { signer, ownerId }), browser = cookieIn(await once.begin());
+  const once = await prepareBusinessOpen(hosted, { signer, ownerId }), browser = cookiesOf(await once.begin());
   const opened = await once.complete(browser);
   assert.equal(opened.status, 303);
   for (const replay of [() => once.begin(), () => once.complete(browser)]) assert.equal((await replay()).status, 400, 'replayed');
 
   // The owner's first yes, pressed twice, and it runs once.
-  const owner = cookieIn(opened);
+  const owner = cookiesOf(opened);
   assert.match(await (await as(owner, `/agents/approvals/${held.id}`)).text(), /data-approval-action="approve"/);
   await Promise.all([1, 2].map(async () => (await as(owner, `${held.path}/approve`, held.evidence)).json()));
   assert.equal((await (await as(owner, held.path)).json()).approval.state, 'executed');
   assert.equal((await c.tool('base.people.create', held.args)).result.isError, false);
   assert.equal(await runs(held), 1, 'the approved call ran once');
+
+  // The proof is in this browser and for this session. What the store holds, however it is rewritten, moves it nowhere.
+  const [own, proof] = owner.split('; '), statement = proof.split('.')[2];
+  const newest = () => db.prepare('SELECT id,token_hash,created_at,(SELECT count(*) FROM oa_step_up_challenges WHERE instr(return_to,?)>0) AS kept FROM oa_sessions ORDER BY rowid DESC LIMIT 1').bind(statement);
+  const update = (sql, ...values) => db.prepare(sql).bind(...values).run();
+  await open(); const row = await newest().first(), terminal = await terminalSession(tool), target = await newest().first();
+  assert.equal(target.kept, 0, 'the store keeps no statement');
+  await update('UPDATE oa_sessions SET created_at=? WHERE id=?', row.created_at, target.id);
+  await update("UPDATE oa_step_up_challenges SET token_hash=?,action='owner:business-open' WHERE session_id=?", `business-open:${target.id}`, target.id);
+  const moved = await hold();
+  await readsOnly(terminal, moved, 'rer signin given the time of an Open');
+  await readsOnly(`${terminal}; ${proof}`, moved, 'rer signin in the browser of an earlier Open');
+  await readsOnly(own, moved, "the owner's session without the statement");
+  await update("UPDATE oa_sessions SET token_hash='none' WHERE id=?", target.id);
+  await update('UPDATE oa_sessions SET token_hash=? WHERE id=?', target.token_hash, row.id);
+  await readsOnly(terminal, moved, 'rer signin given the row of an Open');
 
   // The proof ends with the linked owner, the signing key, the session and the Business. Settings never move the link
   // to another person, so a tool linked anew is written as it is stored.

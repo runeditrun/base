@@ -72,7 +72,7 @@ export async function agentDoorPages(root) {
    const answer=await request(req.url(),{method:req.method(),headers,...(req.postDataBuffer()?{body:req.postDataBuffer()}: {})});
    await route.fulfill({status:answer.status,headers:Object.fromEntries(answer.headers),body:Buffer.from(await answer.arrayBuffer())});
   });
-  const signIn=cookie=>{const [name,value]=cookie.split('=');return context.addCookies([{name,value,url:hosted.origin,httpOnly:true,secure:true,sameSite:'Lax'}]);};
+  const signIn=cookies=>context.addCookies(cookies.split('; ').map(cookie=>{const [name,value]=cookie.split('=');return {name,value,url:hosted.origin,httpOnly:true,secure:true,sameSite:'Lax'};}));
   const page=await context.newPage(),directory=process.env.AGENT_DOOR_SCREENSHOTS??join(root,'.cache','agent-door-screenshots');
   await mkdir(directory,{recursive:true});const screenshots=[];
   const captureState=async label=>{ for(const width of [1440,390]) { await page.setViewportSize({width,height:1000}); assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${label} overflows at ${width}`); const file=join(directory,`${label}-${width}.png`);await page.screenshot({path:file,fullPage:true});screenshots.push(file); } };

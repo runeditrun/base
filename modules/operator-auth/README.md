@@ -611,9 +611,19 @@ members:
 ```
 
 Both tool POSTs check it. A wrong statement refuses the Open and no session
-begins. An Open without one still signs in, and proves nothing more. The
-statement is kept beside the session in `oa_step_up_challenges`, never as a
-step-up, and needs no migration.
+begins. An Open without one still signs in, and proves nothing more.
+
+The tool's database never holds the statement, not even a hash of it. It stays
+in the owner's browser, in `__Host-business-open-proof`: HttpOnly, Secure,
+SameSite=Lax, for this host only, for as long as the session cookie. A seal under
+`SESSION_SECRET` ties it to the one Open and to the session that Open began, so
+beside any other session it counts for nothing: an earlier Open, `rer signin` in
+the same browser, or a session row changed in the database. A second Open
+replaces it and sign-out clears it. `businessOpen.complete` and `signOut` return
+it as `proofCookie`; the routes here send it, and an application that answers
+these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
+characters is refused, because a browser would drop the cookie. It needs no
+migration. Keep request and response cookies out of logs, as for the session.
 
 `provesPerson(request)` answers whether the session shows that its person is
 there: an email link, an identity provider, a password, or a signed Open. The
@@ -622,6 +632,11 @@ not. For an Open the statement is checked again on every call, so the answer
 ends with sign-out, a change of owner or linked owner, a stopped Business and a
 revoked key. A `deferredEmailSignIn` session carries no mark of its email link and
 answers no. Second factors stay the application's own check on its session.
+
+This cannot stop whoever runs the tool itself. Whoever can replace the tool's
+Worker, or answers at its address, can decide in its name: that code sees every
+request, and could leave the check out. So the proof is worth as much as the
+care for the deployment's Cloudflare account, its domain and its DNS.
 
 ## Owner sign-in without mail (`rer signin`)
 

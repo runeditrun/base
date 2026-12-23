@@ -15,7 +15,13 @@ import { MAIL_PROOF_PATH } from './mail-proof.mjs';
 import { mailProofRoute } from './mail-proof-route.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
 function json(value, status = 200) { return Response.json(value, { status, headers: securityHeaders() }); }
-function seeOther(location, cookie) { return new Response(null, { status: 303, headers: { ...securityHeaders(), ...(cookie ? { 'Set-Cookie': cookie } : {}), Location: location } }); }
+// Each cookie goes in a header of its own.
+function withCookies(status, headers, ...cookies) {
+  const response = new Response(null, { status, headers: { ...securityHeaders(), ...headers } });
+  for (const cookie of cookies) if (cookie) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+const seeOther = (location, ...cookies) => withCookies(303, { Location: location }, ...cookies);
 // A native HTML form (the sign-in page before any script) gets a page back; an
 // API caller gets JSON.
 const formPost = request => (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() === 'application/x-www-form-urlencoded';
@@ -128,7 +134,7 @@ export function createAuthHandler(auth) {
           opening = !!auth.businessOpen && Object.hasOwn(input, 'businessOpen');
           const value = opening
             ? await auth.businessOpen.complete(request, input) : await auth.confirmOwnerSignIn(request, input);
-          return seeOther(value.returnTo, value.cookie);
+          return seeOther(value.returnTo, value.cookie, value.proofCookie);
         }
         case '/auth/email': return json(await auth.changeEmail(request, input));
         case '/auth/display-name': return json(await auth.changeDisplayName(request, input));
@@ -141,7 +147,7 @@ export function createAuthHandler(auth) {
         case '/auth/invite/cancel': return json(await auth.cancelInvitation(request, input.operatorId));
         case '/auth/signout': {
           const result = await auth.signOut(request);
-          return new Response(null, { status: 204, headers: { ...securityHeaders(), 'Set-Cookie': result.cookie } });
+          return withCookies(204, {}, result.cookie, result.proofCookie);
         }
         case '/auth/operator/status': return json(await auth.setOperatorStatus(request, input.operatorId, input.status));
         case '/auth/operator/role': return json(await auth.setRole(request, input.operatorId, input.role));
