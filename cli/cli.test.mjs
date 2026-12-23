@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,6 +18,7 @@ import { readPlaywrightPin, parseDryRunLocations } from './browser-install.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
 import { checkExportedReviewPages } from './fixtures/review-pages.mjs';
 import { checkNativeOpen } from './fixtures/native-open.mjs';
+import { downloadPnpm } from './pnpm-runtime.mjs';
 import { applyRerHome } from './rer-home.mjs';
 import { createCommands } from '../onboarding/commands.mjs';
 import { checkOwnerLoopback } from './fixtures/owner-loopback.mjs';
@@ -455,17 +457,36 @@ test('independent commands preserve child failures and diagnose slow or killed q
  assert.match(killedEvents[0].message, /Supervisor interrupted during startup/);
  assert.equal(killedEvents[1].ok, false);
  assert.doesNotMatch(killed.stderr, /ran after startup/);
- // rer pnpm: the checkout's pinned pnpm (a fake verified copy in rer's home; no registry) links from the store
+ // rer pnpm: the checkout's pinned pnpm (a fake one, fetched from a registry on this computer) links from the store
  // node_modules already uses, over any other the caller names, and a pnpm killed by SIGKILL is named with its Node and next step.
  const home = join(p.root, 'home'), cached = join(home, 'pnpm', 'pnpm-10.12.4'), entry = join(cached, 'bin', 'pnpm.cjs'), linked = join(p.root, 'agent-store', 'v10');
  const fake = "const [a] = process.argv.slice(2); if (a === 'config') console.log(process.env.npm_config_store_dir); else process.kill(process.pid, 'SIGKILL');\n";
  applyRerHome({ RER_HOME: home }, p.root);
- for (const folder of [join(cached, 'bin'), join(cached, 'shim'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true, mode: 0o700 });
- await writeFile(entry, fake); await writeFile(join(cached, 'shim', 'pnpm'), '', { mode: 0o700 });
- await writeFile(join(cached, '.rer-verified.json'), JSON.stringify({ version: '10.12.4', integrity: 'sha512-test', entrySha256: createHash('sha256').update(fake).digest('hex') }));
+ const release = join(p.root, 'release');
+ for (const folder of [join(release, 'package', 'bin'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true });
+ await writeFile(join(release, 'package', 'bin', 'pnpm.cjs'), fake);
+ await writeFile(join(release, 'package', 'package.json'), JSON.stringify({ version: '10.12.4' }));
+ // Like the official Node archive, it names an owner that is nobody here: root's tar would hand the files to that user.
+ const packed = spawnSync('tar', ['-czf', 'pnpm.tgz', ...(process.platform === 'darwin' ? ['--uid', '4242', '--gid', '4242'] : ['--owner=4242', '--group=4242']), 'package'], { cwd: release, encoding: 'utf8' });
+ assert.equal(packed.status, 0, packed.stderr);
+ const tarball = await readFile(join(release, 'pnpm.tgz')), registry = createHttpServer((request, response) => response.end(request.url === '/pnpm.tgz' ? tarball
+  : JSON.stringify({ version: '10.12.4', dist: { integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`, tarball: `http://${request.headers.host}/pnpm.tgz` } })));
+ t.after(() => registry.close()); await once(registry.listen(0, '127.0.0.1'), 'listening');
+ const acquire = () => downloadPnpm('10.12.4', undefined, { root: p.root, env: { ...environment(), RER_HOME: home, npm_config_registry: `http://127.0.0.1:${registry.address().port}/` } });
+ assert.equal(await acquire(), join(cached, 'shim'));
  await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4' }));
  await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
  const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
+ // A cache that fails a check says which one, and the step it gives works: for the copy, and for the folder above it.
+ const refused = check => {
+  const result = run(p.root, ['pnpm', 'config', 'get', 'store-dir'], global, env);
+  assert.equal(result.status, 3, result.stderr); assert.ok(result.stderr.includes(check), result.stderr);
+  const step = /(?:with|Run): ((?:mv|chmod) .*?'(?: '.*?')?)\. Then run/.exec(result.stderr)?.[1];
+  assert.equal(spawnSync('sh', ['-c', step ?? 'exit 1']).status, 0, result.stderr);
+ };
+ await writeFile(entry, 'changed'); refused(`${entry} is not the file rer verified`); await acquire();
+ await chmod(entry, 0o666); refused(`${entry} can be written by other users (mode 666)`); await acquire();
+ await chmod(join(home, 'pnpm'), 0o777); refused(`${join(home, 'pnpm')} can be written by other users (mode 777)`);
  // From the folder above, as an agent addresses sibling checkouts: pnpm's own --dir names the checkout.
  const store = run(join(p.root, '..'), ['pnpm', '--dir', p.root, 'config', 'get', 'store-dir'], global, env);
  assert.equal(store.status, 0, store.stderr); assert.equal(store.stdout.trim(), linked);

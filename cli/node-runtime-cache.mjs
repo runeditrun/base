@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { missing } from './errors.mjs';
 import { rerHome } from './rer-home.mjs';
 
@@ -20,25 +20,45 @@ export async function binaryDigest(path) {
  for await (const chunk of createReadStream(path)) hash.update(chunk);
  return hash.digest('hex');
 }
+/** Throws unless PATH is this user's own real folder (or file) that nobody else can write; the error names the check that
+ * failed and what cures that place where it is. */
 export async function owned(path, directory) {
- const stat = await lstat(path);
- if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) || (process.getuid && stat.uid !== process.getuid()) || (stat.mode & 0o022)) throw Error('Unsafe runtime cache placement.');
+ const stat = await lstat(path).catch(error => { throw error.code === 'ENOENT' ? Error(`${path} is missing`) : error; });
+ const uid = process.getuid?.() ?? stat.uid;
+ const newHome = 'set RER_HOME to a new, empty folder of your own';
+ const [reason, cure] = stat.isSymbolicLink() ? ['is a link', `Move the link aside, or ${newHome}`]
+  : !(directory ? stat.isDirectory() : stat.isFile()) ? [`is not a ${directory ? 'folder' : 'regular file'}`, `Move it aside, or ${newHome}`]
+  : stat.uid !== uid ? [`belongs to user ${stat.uid}, and this is user ${uid}`, stat.uid ? `Run rer as user ${stat.uid}, or ${newHome}` : `Take it back with: sudo chown -R ${uid} ${shellQuote(path)}`]
+  : stat.mode & 0o022 ? [`can be written by other users (mode ${(stat.mode & 0o777).toString(8)})`, `Run: chmod go-w ${shellQuote(path)}`] : [];
+ if (reason) throw Object.assign(Error(`${path} ${reason}`), { path, cure });
 }
-export async function prepareNodeCache() {
- const cache = nodeCache();
- for (const path of [rerHome(), cache]) {
+/** HOME's folder NAME for fetched runtimes, made when absent. */
+export async function prepareCache(home, name) {
+ const cache = join(home, name);
+ for (const path of [home, cache]) {
   await mkdir(path, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  try { await owned(path, true); } catch { throw missing(`Node cache directory must be an owned, non-linked directory without group/other write access: ${path}. Correct its placement and permissions before retrying.`); }
+  try { await owned(path, true); } catch (error) { throw refusedCache(name, error); }
  }
  return cache;
+}
+export const prepareNodeCache = () => prepareCache(rerHome(), 'node');
+/** rer's refusal of its cached NAME, with the check ERROR names and a step that works. A COPY at fault is moved aside and
+ * fetched again; a folder above it would fail the next copy too, so that folder's own cure is given. */
+export function refusedCache(name, error, copy) {
+ const tool = name === 'node' ? 'Node' : name;
+ if (!copy || (error.path && copy.startsWith(error.path + sep))) return missing(`rer cannot use its ${tool} cache: ${error.message}. ${error.cure ?? 'Correct that folder'}. Then run the same rer command again.`);
+ return missing(`rer refused its cached ${tool}: ${error.message}. Move that copy aside with: mv ${shellQuote(copy)} ${shellQuote(`${copy}.quarantine-${Date.now()}`)}. Then run the same rer command again: it fetches and verifies a new one.`);
 }
 export async function cachedRuntime(version) {
  const directory = join(nodeCache(), runtimeName(version));
  try { await lstat(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
  try { return await verifiedRuntime(rerHome(), version); }
- catch {
-  throw missing(`The cached Node runtime is unsafe or incomplete. Preserve it for inspection with: mv ${shellQuote(directory)} ${shellQuote(directory + '.quarantine-' + Date.now())}. Then rerun the original rer command to acquire a verified release.`);
- }
+ catch (error) { throw refusedCache('node', error, directory); }
+}
+/** The receipt rer wrote beside a verified copy; empty when it is not readable JSON, so every check on it fails. */
+export async function receiptOf(path) {
+ const text = await readFile(path, 'utf8');
+ try { return JSON.parse(text) ?? {}; } catch { return {}; }
 }
 /** The binary of the Node release rer verified into HOME's cache (this user's own, with a receipt that still matches
  * the binary); throws when anything about it does not hold. Another rer home's copy is reused only on these terms. */
@@ -48,8 +68,9 @@ export async function verifiedRuntime(home, version) {
  const binary = runtimeBinary(directory), receipt = join(directory, '.rer-verified.json');
  if (process.platform !== 'win32') await owned(join(directory, 'bin'), true);
  await owned(binary, false); await owned(receipt, false);
- const record = JSON.parse(await readFile(receipt, 'utf8'));
- if (record.version !== version || !/^[a-f0-9]{64}$/.test(record.releaseSha256) || record.binarySha256 !== await binaryDigest(binary)) throw Error('Node cache integrity mismatch.');
+ const record = await receiptOf(receipt);
+ if (record.version !== version || !/^[a-f0-9]{64}$/.test(record.releaseSha256)) throw Error(`${receipt} is not rer's receipt for Node ${version}`);
+ if (record.binarySha256 !== await binaryDigest(binary)) throw Error(`${binary} is not the file rer verified (its SHA-256 differs from the receipt)`);
  return binary;
 }
 export async function recordRuntime(directory, version, releaseSha256) {
