@@ -76,6 +76,8 @@ export async function agentDoorPages(root) {
   }
   assert.deepEqual(await c.witness(),before,'a stale summary cannot decide or execute an invitation');
   assert.equal((await c.personJson(`/agents/api/approvals/${id}`)).approval.state,'pending');
+  const ownKey=await c.personRequest('/agents/api/keys',{method:'POST',body:JSON.stringify({name:'Synthetic own agent',access:'work',days:30})});
+  assert.equal(ownKey.status,201);const ownToken=(await ownKey.json()).key.token;
   browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']});
   const context=await browser.newContext();
   await context.route(`${hosted.origin}/**`,async route=>{
@@ -87,13 +89,16 @@ export async function agentDoorPages(root) {
   const page=await context.newPage(),directory=process.env.AGENT_DOOR_SCREENSHOTS??join(root,'.cache','agent-door-screenshots');
   await mkdir(directory,{recursive:true});const screenshots=[];
   const captureState=async label=>{ for(const width of [1440,390]) { await page.setViewportSize({width,height:1000}); assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${label} overflows at ${width}`); const file=join(directory,`${label}-${width}.png`);await page.screenshot({path:file,fullPage:true});screenshots.push(file); } };
-  for(const width of [1440,390]) for(const [label,path] of [['agents','/agents'],['approval',`/agents/approvals/${id}`],['erase',`/agents/approvals/${eraseId}`]]) {
+  for(const width of [1440,390]) for(const [label,path] of [['agents','/agents'],['approval',`/agents/approvals/${id}`],['erase',`/agents/approvals/${eraseId}`],['keys','/agents/keys']]) {
    await page.setViewportSize({width,height:1000});await page.goto(hosted.origin+path,{waitUntil:'networkidle'});
    if(label==='agents') {
     assert.match(await page.locator('[data-review-id="'+reviewId+'"] [data-approval-summary]').innerText(),/Synthetic Customer/);
     assert.match(await page.locator('[data-spend-caps="not-enforced"]').innerText(),/not enforced/);
     const card=page.locator('li').filter({has:page.locator(`[data-approval-id="${id}"]`)});
     assert.match(await card.locator('[data-approval-summary]').innerText(),/synthetic-base-2@example.com/);
+   } else if(label==='keys') {
+    assert.match(await page.locator('[data-own-key-state="active"]').innerText(),/Synthetic own agent[\s\S]*Look and work[\s\S]*Not used yet/);
+    assert.equal((await page.content()).includes(ownToken),false,'a key is shown only once');
    } else {
     const summary=await page.locator('[data-approval-summary]').innerText();
     if(label==='approval') {assert.match(summary,/synthetic-base-2@example.com/);assert.match(summary,/member/);}
@@ -171,7 +176,7 @@ export async function agentDoorPages(root) {
   await context.clearCookies();await page.goto(hosted.origin+'/agents');
   assert.equal(await page.locator('[data-review-id],[data-approval-id],[data-agents-count]').count(),0);await captureState('signed-out');
   assert.deepEqual(points.filter(point=>!point.ok),[]);
-  result={pages:3,widths:[1440,390],axe:'passed',overflow:false,screenshots,summary:'passed',personUndo:'passed'};
+  result={pages:4,widths:[1440,390],axe:'passed',overflow:false,screenshots,summary:'passed',personUndo:'passed'};
  } finally {await browser?.close();await hosted.close();}
  return {...result,allowList:await baseAllowListProof(root)};
 }

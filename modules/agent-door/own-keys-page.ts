@@ -24,9 +24,12 @@ async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promis
   const tools = rt.tools.filter(tool => tool.exposure !== 'invoke' && scopes.includes(tool.scope))
   // A key is a new agent, so a rule for one agent says nothing about it.
   const document = state.document && { ...state.document, rules: state.document.rules.filter(rule => rule.agent === undefined) }
-  const answer = async (tool: ToolDefinition) => withAsks([...new Set(tool.classes.map(cls => document ? policyAnswer(document, cls, rt.options.seed, new Map()) : 'Not answered'))].join(' or '), await stillAsks(rt, state, [tool]))
-  const items = await Promise.all(tools.map(async tool => `<li>${escape(tool.title)}${tool.readOnly ? '' : `: ${escape(await answer(tool))}`}</li>`))
-  return `<details><summary>What this opens</summary><ul class="items">${items.join('')}</ul></details>`
+  const said = (tool: ToolDefinition) => [...new Set(tool.classes.map(cls => document ? policyAnswer(document, cls, rt.options.seed, new Map()) : 'Not answered'))]
+  const lines = await Promise.all(tools.map(async tool => tool.readOnly ? { title: tool.title }
+    : { title: tool.title, texts: said(tool), asks: await stillAsks(rt, state, [tool]) }))
+  const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.every(text => text.startsWith('Allow')) ? []
+    : title + (texts.some(text => text.endsWith('.')) ? ' (not in every case)' : ''))
+  return `${unasked.length ? `<p class="meta" data-own-key-unasked>Your policy now allows these without asking you: ${escape(unasked.join(', '))}.</p>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(texts.join(' or '), asks))}` : ''}</li>`).join('')}</ul></details>`
 }
 
 async function makeForm(rt: Runtime, state: PolicyState): Promise<string> {
@@ -45,7 +48,7 @@ function handOver(rt: Runtime): string {
   return `<section aria-labelledby="made-title" data-own-key-made hidden><h2 id="made-title" tabindex="-1">Your key is ready</h2>
 <p><strong>This key is shown only this once.</strong> Give it to your agent now. Whoever holds it can do what it opens, so keep it out of chats and shared files.</p><p data-key-ends></p>
 ${onlyThisComputer(rt.options.origin) ? '<p class="notice" data-this-computer>This address works only on this computer, while the app is running. Your agent must run here too.</p>' : ''}
-${part('key-address', 'Address')}${part('key-token', 'Key', 'The agent sends it as a bearer token.')}${part('key-claude-code', 'Claude Code', 'Run this in a terminal.')}${part('key-codex', 'Codex', 'Add this to ~/.codex/config.toml.')}
+${part('key-address', 'Address')}${part('key-token', 'Key', 'The agent sends it as a bearer token.')}${part('key-claude-code', 'Claude Code', `Run this in a terminal. If ${escape(rt.options.seed)} already exists there, first run: claude mcp remove --scope user ${escape(rt.options.seed)}`)}${part('key-codex', 'Codex', `Add this to ~/.codex/config.toml, in place of any earlier [mcp_servers.${escape(rt.options.seed)}].`)}
 <p class="field"><button type="button" data-own-key-done>I have saved it</button></p></section>`
 }
 

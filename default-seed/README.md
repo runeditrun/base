@@ -221,6 +221,9 @@ the app past the owner's first run, leaves /setup untouched and sends no mail.
 That session ends like a person's. An agent's regular work goes through `/mcp`
 with its own grant from `rer agent-grant issue` (30 days by default, at most
 90), which needs nobody's sign-in and which its key can issue again.
+The owner's own agent, such as Claude Code or Codex, needs no Business account
+and works against a local run too: open `/agents/keys`, or "Let your own agent
+in" in Operator access, make a key and give the agent the lines shown there.
 `--as EMAIL` takes an existing active member. A failure names the Cloudflare
 call, HTTP status and error, or the local error when no Cloudflare answer came.
 

@@ -2924,6 +2924,52 @@ The list reports each grant's state in the same terms: `active`, `revoked`, `sup
 audit row. The owner sees every grant (never its token) in `GET /agents/api/agents` (`grants`, owner only) and on the
 Agents page. `POST /agents/api/agents/:id/revoke` ends the agent's grants at once and refuses new ones.
 
+## Let the owner's own agent in
+
+An owner without a Business account makes a key on `/agents/keys`, gives it to an agent they run and stops it
+there. A seed takes it with one option on `createAgentDoor`:
+
+```ts
+ownKeys: { look: ['people:read', 'events:read'], work: ['people:write'] },
+```
+
+`look` lists the scopes of "Look only". `work` lists what "Look and work" adds; leave it out to offer only looking.
+`createAgentDoor` refuses a scope that opens nothing, and a `look` scope that opens a tool which writes.
+**Name in `work` only what the owner may leave to an agent without a yes.** The default local policy asks only for
+payments and personal provider steps, so leave out scopes that change access or erase, unless a tool behind them
+always asks. The page tells the owner which actions the policy allows without asking.
+
+Link to the page where the owner looks for it, for example in the settings, for owners only:
+
+```tsx
+{role === 'owner' ? <p><a href="/agents/keys">Let your own agent in</a></p> : null}
+```
+
+`isAgentDoorPath` already covers the page and its API. An edition with its own path list adds `/agents/keys` and
+`/agents/api/keys`. The seed also needs these two:
+
+- **The table `agent_door_installer_grants`.** A seed that has it migrates nothing. A seed without it copies
+  `default-seed/migrations/core/0048_agent_installer_grants.sql` into its next numbered migration and classifies the
+  table as `unrelated` in its artifact map, as for [installer-issued grants](#installer-issued-agent-grants). It does
+  not need the `installer` option or a key ring. Refresh `modules/portability` with the door, which keeps the table out of
+  archives and exports: a restored copy has no keys, and the owner makes new ones.
+- **`people.accessVersion(id)`.** `operatorAuthPeople` supplies it. An edition with its own people adapter returns a
+  value that changes with every change of that person's role or status, or `null` for nobody. Without it
+  `createAgentDoor` refuses `ownKeys`.
+
+A seed that already issues its own keys can run both. A bearer that starts with `rerk_` is only ever looked up here;
+every other one still goes to the seed's `localCredentials`. Its old keys do not move.
+
+Each key is an agent of its own, `own:<id>`, acting for the owner who made it, with `source:'local'` and
+`clientId:'own-key:<id>'`. Its scopes are narrowed at every call to what `ownKeys` still offers and to the seed's
+`currentScopes`. It is admitted while it is not stopped, its end date is ahead and its maker is an active owner with
+the access they had when they made it. An owner who loses access and gets it back makes a new key. `GET /agents/api/keys`
+reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`. `POST /agents/api/agents/:id/revoke` stops one,
+and a request it left waiting can no longer run. Making a key writes an `agent-door.agent-key.made` audit row.
+
+Signing out does not end a key. Last use is kept to the minute. To take the feature back, remove the option: every key is refused at
+once, and an earlier door refuses them too. The rows can stay.
+
 ## Native subject erasure custody
 
 Verified native erasure wins over personal payload retention. Reuse the seed's

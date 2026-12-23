@@ -11,7 +11,7 @@ export interface OwnKeyOptions { look: string[]; work?: string[] }
 // Keep these with the door. The CLI also consumes types.ts on its own.
 declare module './types.ts' {
   interface AgentDoorOptions {
-    /** Lets the signed-in owner make keys for agents he runs himself, on /agents/keys. */
+    /** Lets the signed-in owner make keys for agents they run themselves, on /agents/keys. */
     ownKeys?: OwnKeyOptions
   }
   interface PeopleAdapter {

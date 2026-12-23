@@ -16,6 +16,8 @@ A fresh or reset installation has no policy row before one of these operations.
 
 An approved local agent can use its granted tool scopes immediately. The default local policy requires owner approval for payments and personal provider steps. A company can configure approval, review or denial for its other tools through the local policy endpoint. A paired installation uses the Business’s signed policy and honors its revocation, pause and expiry.
 
+With `ownKeys`, the owner of a tool lets their own agent in without a Business. On `/agents/keys` they make a key with a name, "Look only" or "Look and work", and an end date at most 90 days ahead, and get the address, the key and the lines that add it to Claude Code and Codex. The key is shown once and kept as a digest. Its calls take the same path as any other agent's: policy, approvals, Pause and audit. It carries no owner's right, so it cannot approve a request or make another key. The owner sees when each key was last used and what it did last, and stops it at once. A key also ends when its maker's role or status changes. [How a seed takes it](ADOPTING.md#let-the-owners-own-agent-in).
+
 ## Routes
 
 | Route | Purpose |
@@ -27,6 +29,7 @@ An approved local agent can use its granted tool scopes immediately. The default
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
 | `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
+| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner. |
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
 | `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. |
 | `GET` / `PUT /agents/api/policy` | Standalone owner policy read and complete-document confirmation; PUT body `{"document":{...}}`. Paired policy is managed by Business. |
@@ -160,9 +163,10 @@ mapping and re-reads each native operator with the same admission predicate as
 native sessions, including `AUTH_ALLOW_LIST`. Later reads use `people.person(id)`;
 changes of email cannot transfer an agent or pending approval. Local credentials require an explicit edition adapter; a rejected
 recognizable Business credential cannot fall through to it. Local credential
-issuance remains adopter work, except the installer-issued agent grant: with an `installer` option the
+issuance remains adopter work, with two exceptions. With an `installer` option the
 door mints the installing agent its own scoped, audited, owner-revocable grant for a declared job
-([ADOPTING.md](ADOPTING.md#installer-issued-agent-grants)). When Business is stopped (a signed `detached:true` document or the owner's stop)
+([ADOPTING.md](ADOPTING.md#installer-issued-agent-grants)). With `ownKeys` a signed-in owner makes
+[keys for their own agents](ADOPTING.md#let-the-owners-own-agent-in). When Business is stopped (a signed `detached:true` document or the owner's stop)
 the door ends everything it derived from Business: no Business token is admitted for any subject (every method
 answers 401 with its resource-metadata challenge and open subscriptions close on their next tick), a call admitted
 with a Business token (`Principal.source: 'business'`) that was held for approval or waiting for admission is refused
@@ -435,7 +439,7 @@ browser and native journey are separate evidence.
 
 Remaining work includes full clause and tier and role and UI parity, Business delivery of grant narrowing,
 Business revocation delivery, provider-spend caps and byte budgets, long jobs,
-outside-mail attribution, standalone credential issuance beyond installer grants,
+outside-mail attribution, standalone credential issuance beyond installer grants and owners' own keys,
 self-host delivery, stranger-specialist completion, generated agent docs, and
 adoption of this shared policy source by the platform. Editions must report
 these gaps rather than infer them from passing module checks.
