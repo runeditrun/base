@@ -112,25 +112,27 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await finishDoor(owner, 'undo', mixed)
   // Somebody asks to be erased, and the next export of the old service still
   // holds them: they stay out, everybody else comes in, and the answer counts
-  // them without naming them.
+  // them without naming them. The file is large enough that its saved plan does
+  // not fit one database call: the erasure finishes all the same.
+  const long = Array.from({ length: 10 }, (_, i) => ({ ref: `long-${i}`, name: `Long ${i}`, email: `long${i}@example.test`, details: { notes: `${i} regional notice `.repeat(46_000) } }))
   const erased = { ref: 'door-rosa', name: 'Rosa Quill', email: 'rosa.quill@example.test', details: { sourceUserId: 'U-ROSA' } }
   const reacted = users => ({ ...records[0], details: { ...records[0].details, reactions: [{ name: 'wave', users }] } })
-  const holding = [reacted(['U-ROSA', 'U-SAM']), records[1], erased]
+  const holding = [reacted(['U-ROSA', 'U-SAM']), records[1], erased, ...long]
   const held = await planPeople(owner, 'held.json', holding)
   await finishDoor(owner, 'apply', held)
   const erasing = await call('/api/people/door-rosa/erasure', { confirmation: 'erase door-rosa' })
   assert.ok([200, 202].includes(erasing.status), await erasing.text())
-  const [remaining, newcomer] = [[reacted(['U-SAM']), records[1]], { ref: 'door-noor', name: 'Noor Haddad', email: 'noor.haddad@example.test', details: {} }]
+  const [remaining, newcomer] = [[reacted(['U-SAM']), records[1], ...long], { ref: 'door-noor', name: 'Noor Haddad', email: 'noor.haddad@example.test', details: {} }]
   let people
   for (let attempt = 0; attempt < 100; attempt++) {
     people = sorted(await nativeSnapshot())
-    if (people.length === 2) break
+    if (people.length === remaining.length) break
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.deepEqual(people, remaining)
   const next = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'next.json', [...holding, newcomer]), catchup: true })
   assert.equal(next.status, 200, JSON.stringify(next.json))
-  assert.deepEqual(next.json.summary, { sourceRecords: 3, created: 1, updated: 0, unchanged: 2, gone: 0, leftOut: 1 })
+  assert.deepEqual(next.json.summary, { sourceRecords: remaining.length + 1, created: 1, updated: 0, unchanged: remaining.length, gone: 0, leftOut: 1 })
   assert.deepEqual(next.json.leftOut, { records: 1, reason: '1 record in this file belongs to somebody whose data was erased here. It was left out, and the uploaded file was not kept.' })
   assert.doesNotMatch(JSON.stringify(next.json), /door-rosa|rosa\.quill|Rosa Quill|U-ROSA/)
   await finishDoor(owner, 'apply', next.json)
