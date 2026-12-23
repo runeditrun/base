@@ -13,7 +13,7 @@ import { bringBackDoor, doorPlan } from './door.mjs';
 import { LaunchFailure } from './failure.mjs';
 import { describeCheckout, freePort, needsInstall, portTaken, setupNeeded } from './facts.mjs';
 import { moveFirstStart } from './saved-port.mjs';
-import { zeroSetupOwner } from '../../onboarding/local/owner.mjs';
+import { localOwners, zeroSetupOwner } from '../../onboarding/local/owner.mjs';
 import { installState, savedPorts, setupState } from './state.mjs';
 import { claimPort } from '../../cli/port-claim.mjs';
 import { runVerb } from './steps.mjs';
@@ -62,8 +62,10 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  const extraSetup = setupArgs.filter((arg, i) => !['--json', '--non-interactive', '--port', '--host', '--door', '--owner-email'].includes(arg) && !['--port', '--host', '--owner-email'].includes(setupArgs[i - 1]));
  const ownerArgs = flagValue(setupArgs, '--owner-email') ? ['--owner-email', flagValue(setupArgs, '--owner-email')] : [];
  // An answers file can name the owner itself. Setup reads it there, else takes the same local owner, so none is added beside it.
- const owner = flagValue(setupArgs, '--owner-email') ?? (setupArgs.includes('--answers') ? undefined : zeroSetupOwner(checkout));
- const freshOwner = owner ? ['--owner-email', owner] : [], who = owner ? `a local owner (${owner})` : 'the owner its answers name';
+ // Data restored before the first setup can hold its own one owner, who stays the owner; a new one beside them is refused.
+ const restored = await localOwners(checkout).catch(() => []); // setup reports a database it cannot read
+ const owner = flagValue(setupArgs, '--owner-email') ?? (setupArgs.includes('--answers') ? undefined : restored.length === 1 ? restored[0] : zeroSetupOwner(checkout));
+ const freshOwner = owner ? ['--owner-email', owner] : [], who = !owner ? 'the owner its answers name' : restored.includes(owner) ? `the owner in its data (${owner})` : `a local owner (${owner})`;
  const unprepared = what => new LaunchFailure(3, `${checkout} is not ${what}, and the front door starts only prepared checkouts. Run ${rerInvocation()} dev in it once.`);
  if (!installed && await needsInstall(root, await installState.read(directory))) {
   if (doorStart) throw unprepared('installed');
