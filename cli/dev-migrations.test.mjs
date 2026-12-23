@@ -335,10 +335,6 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   assert.ok(diagnostic.includes(field)&&diagnostic.includes(expected),diagnostic);
   assert.ok(!diagnostic.includes(/^SESSION_SECRET=(.*)$/m.exec(settings.toString())[1]),'secret value stays private');
  }
- await writeFile(settingsPath,settings.toString().replace(/^SESSION_SECRET=.*\n/m,''),{mode:0o600});
- const replaced=events(await f.run(['setup','--non-interactive','--json'])).find(event=>event.code==='new_session_secret');
- assert.match(replaced?.message,/SESSION_SECRET is missing from \.dev\.vars, so setup makes a new one\. Everyone signs in again/);
- assert.match(await readFile(settingsPath,'utf8'),/^SESSION_SECRET=.+$/m);
  await writeFile(settingsPath,settings,{mode:0o600});
 
  await writeFile(join(f.root, 'migrations/core/9999_broken_upgrade.sql'), 'INSERT INTO missing_upgrade_table VALUES (1);\n');

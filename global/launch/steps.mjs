@@ -20,7 +20,6 @@ export function waitingNote(event) {
  if (event.event === 'waiting') return event.phase ? event.message : waitingLine(event);
  if (event.event === 'node-selection') return event.message;
  if (event.event === 'port') return `using port ${event.port}`;
- if (event.event === 'warning' && event.code === 'new_session_secret') return event.message;
  return undefined;
 }
 
