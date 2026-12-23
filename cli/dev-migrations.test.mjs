@@ -332,6 +332,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  await f.sql("DROP TRIGGER oa_preserve_last_owner_update; UPDATE oa_operators SET status='inactive' WHERE role='owner'");
  const missingOwner=events(await f.run(['dev','--foreground','--json'],3)).find(event=>event.event==='error')?.message;
  assert.match(missingOwner,/oa_operators active owner[^]*0[^]*at least one[^]*rer\.mjs['"]? setup\b/);
+ assert.match(JSON.stringify(events(await f.run(['doctor','--json'],3)).at(-1)),/no active owner, although setup claimed one[^]*import --input BACKUP/);
  await f.sql("UPDATE oa_operators SET status='active' WHERE role='owner'");
  for(const [field,value,expected] of [['AUTH_LOCAL','false','true'],['SESSION_SECRET','','set']]){
   await writeFile(settingsPath,settings.toString().replace(new RegExp(`^${field}=.*$`,'m'),`${field}=${value}`),{mode:0o600});
@@ -359,6 +360,10 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const statePath=join(f.root,'.wrangler/state'),keptPath=join(f.root,'.wrangler/state-kept');
  await rename(statePath,keptPath);
  await lostData(/local database of this tool is gone/);
+ const databases='v3/d1/miniflare-D1DatabaseObject';
+ await mkdir(join(statePath,databases),{recursive:true});
+ for(const name of await readdir(join(keptPath,databases)))await writeFile(join(statePath,databases,name),'');
+ await lostData(/has lost all its tables/,['dev']);
  await rm(statePath,{recursive:true,force:true});await rename(keptPath,statePath);
  // A new installation key is never written over data only the old one opens.
  await f.sql(`INSERT INTO rer_dependency_keys(interface,private_key) VALUES('oidc-provider@1','{"version":1,"kid":"earlier-key","iv":"a","ciphertext":"b"}')`);

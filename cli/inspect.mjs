@@ -305,12 +305,14 @@ export async function doctor(project, store, signal) {
 // What the local store should hold and does not, and whether its scheduled work
 // has a trigger. Read-only: setup and dev refuse the same losses.
 async function localDataIssues(project, values, warnings, setupNeeded) {
- const { lost, pending, notes, found, sealed } = await project.adapter.localData(project.root, values), issues = [...lost];
+ const { lost, pending, notes, found, sealed, missingOwner } = await project.adapter.localData(project.root, values), issues = [...lost];
  const { wayBack, keyWayBack } = await shared('local-data.mjs');
  if (sealed.length) issues.push(`${values.INSTALLATION_KEY ? 'The INSTALLATION_KEY in .dev.vars cannot open' : 'INSTALLATION_KEY is missing from .dev.vars, and only that key opens'} what this tool holds sealed: ${sealed.join(', ')}.`, keyWayBack());
- if (lost.length) issues.push(wayBack());
+ if (!lost.length && missingOwner === 'gone') issues.push('The local database has no active owner, although setup claimed one. Setup does not make another.');
+ if (lost.length || missingOwner === 'gone') issues.push(wayBack());
  else if (setupNeeded) return issues;
  else if (!found) issues.push(`This checkout has no local database yet. Run ${rerInvocation()} setup.`);
+ else if (missingOwner) issues.push(`This tool has no owner yet, so its setup is not finished. Run ${rerInvocation()} setup.`);
  else if (pending.length) issues.push(`${pending.length === 1 ? 'Migration' : `${pending.length} migrations:`} ${pending.join(', ')} not applied to the local database. ${rerInvocation()} setup or ${rerInvocation()} dev applies ${pending.length === 1 ? 'it' : 'them'}.`);
  warnings.push(...notes);
  if (project.adapter.scheduled !== false) {

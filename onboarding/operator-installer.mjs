@@ -5,7 +5,7 @@ import { selectLocalState, LocalStateSafetyError } from './local/state.mjs';
 import {operatorPrerequisites} from './operator-prerequisites.mjs';
 import { localOperatorMailProvider, localOperatorSettings, prepareOperatorMail, repairOperatorMail } from './operator-settings.mjs';
 import { migrateOperator } from './operator-migrations.mjs';
-import { inspectLocalData, refuseLostData, refuseLostKey, sealedWithout } from './local-data.mjs';
+import { inspectLocalData, missingOwner, refuseLostData, refuseLostKey, sealedWithout } from './local-data.mjs';
 import { installOperator } from './operator-install.mjs';
 import { keepBranding } from './branding-file.mjs';
 import { join, delimiter } from 'node:path';
@@ -31,7 +31,7 @@ export function operatorInstaller({ database, features, prepare, prepareData }) 
  });
   // A demo migrates and claims the owner in its own state, so it never opens the
  // checkout's database: even read-only, SQLite rewrites its -shm index.
- return {...lifecycle,localData:async(root,vars)=>({...await inspectLocalData(root,database),sealed:await sealedWithout(root,database,vars)}),localPrerequisites:async({root,vars,demo})=>localOperatorSettings(vars) ?? (demo ? true : await operatorPrerequisites(root)),install:(root,input,store,onApp,signal)=>installOperator(root,input,store,onApp,signal,lifecycle.hooks)};
+ return {...lifecycle,localData:async(root,vars)=>({...await inspectLocalData(root,database),sealed:await sealedWithout(root,database,vars),missingOwner:await missingOwner(root,database)}),localPrerequisites:async({root,vars,demo})=>localOperatorSettings(vars) ?? (demo ? true : await operatorPrerequisites(root)),install:(root,input,store,onApp,signal)=>installOperator(root,input,store,onApp,signal,lifecycle.hooks)};
 }
 
 // Setup and dev give the real Vite listener one finite fifteen-minute startup
