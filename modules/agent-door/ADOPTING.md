@@ -3315,16 +3315,21 @@ checkpoint: () => archiveCheckpoint(bindings.DB),
 ```ts
 export async function archiveCheckpoint(db: D1Database) {
   const portability = await createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
-  return await portability.redactionStatements()
+  return await portability.checkpointStatements()
 }
 ```
 
-It is the checkpoint an erasure already uses, so it has the same effect: this installation refuses
-every archive made before it (`erasure_epoch`). **Make a new archive after a revocation or a
-take-back.** Doing either again writes nothing. When the checkpoint cannot be written, the revocation
-or take-back is not made either and the owner sees an error. The reference app has it on. Without the
-option the door writes no checkpoint: look at `/agents` after a restore. Look there too after
-`rer import --journal`: it loads an older archive as it stood and leaves out only erased people.
+This installation then refuses every archive made before it when it is restored by itself
+(`erasure_epoch`). With a later archive beside it (`rer import --journal LATER`) an older one loads
+whole: only the agents, the lasting yeses, the pause and the local policy come back as the later one
+has them. `redactionStatements()`, which an app may have here from before, also works, but says that
+somebody was erased: such a restore then leaves out ordinary deletions as well. The `checkpoint` of `agentErasureStatements`
+is another one: an erasure keeps `redactionStatements()`, so do not share one function between the two.
+
+**Make a new archive after a revocation or a take-back.** Doing either again writes nothing. When the
+checkpoint cannot be written, the revocation or take-back is not made either and the owner sees an
+error. The reference app has it on. Without the option the door writes no checkpoint: look at
+`/agents` after a restore.
 
 ## Let the owner's own agent in
 

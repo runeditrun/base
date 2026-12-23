@@ -80,7 +80,10 @@ export interface Portability {
   /** Read once and passed to every `erasureStatements` of one batch. */
   sourceIdentity():Promise<string>;
   erasureStatements(table:string,primaryKey:Record<string,Cell>,source?:string):Promise<D1PreparedStatement[]>;
+  /** For a batch that blanks or deletes personal data without naming each row in `erasureStatements`. */
   redactionStatements():Promise<D1PreparedStatement[]>;
+  /** For a batch that ends access or a permission and erases nobody: no archive made before it is restored by itself. */
+  checkpointStatements():Promise<D1PreparedStatement[]>;
   invalidateTransfersStatements():Promise<D1PreparedStatement[]>;
 }
 export function createPortability(options:PortabilityOptions):Promise<Portability>;

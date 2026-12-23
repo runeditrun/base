@@ -8,8 +8,8 @@ import { canonicalJson } from './hash.mjs';
 //   'allowed'  a row says "may write": the table comes back as the later archive has it;
 //   [columns]  the answer is in these columns of a row both archives have. 'data.optOut'
 //              is the field optOut of the JSON object in the column data.
-/** Base's own: the owner's lasting yes and its end, the agents' pause and rules, the Business link and the import door. */
-const own={agent_door_standing_approvals:'allowed',agent_door_state:'allowed',bs_settings:'allowed',ik_door_settings:'allowed',ik_door_revoked_keys:'stopped'};
+/** Base's own: the owner's lasting yes and its end, the agents and whether their access was ended, their pause and rules, the Business link and the import door. */
+const own={agent_door_standing_approvals:'allowed',agent_door_state:'allowed',agent_door_agents:'stopped',bs_settings:'allowed',ik_door_settings:'allowed',ik_door_revoked_keys:'stopped'};
 const names=value=>Array.isArray(value) && value.length>0 && value.every(name=>typeof name==='string' && name) && new Set(value).size===value.length;
 
 export function contactStopPolicy(input) {

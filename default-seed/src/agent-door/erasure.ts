@@ -74,11 +74,9 @@ export const personAgentArtifacts: AgentArtifactMap = { decisions: { sql: relate
   { table: 'agent_door_standing_approvals', columns: ['id','business','installation','owner','native_owner','surface','rule','classes','granted_at','granted_by_approval','revoked_at','revoked_by'], unrelated: 'The owner’s lasting yes to a kind of customer send, and its take-back. It names no customer. It travels in archives and exports.' },
 ] }
 
-/** No archive made before this is restored here (modules/agent-door/ADOPTING.md, "Keep ended access out of restores"). */
-export async function archiveCheckpoint(db: D1Database) {
-  const portability = await createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
-  return await portability.redactionStatements()
-}
+const archives = (db: D1Database) => createPortability({ db, buckets: {}, policy: { ...portabilityPolicy, buckets: {} } })
+/** No archive made before this is restored here by itself (modules/agent-door/ADOPTING.md, "Keep ended access out of restores"). */
+export const archiveCheckpoint = async (db: D1Database) => await (await archives(db)).checkpointStatements()
 
 export async function erasePersonAgentArtifacts(db: D1Database, secret: string, subject: { id: string }, tombstone: { erasure_id: string; at: string }) {
   const person = await db.prepare('SELECT id,name,email,details FROM people WHERE id=?').bind(subject.id).first<{ id: string; name: string; email: string; details: string }>()
@@ -90,5 +88,5 @@ export async function erasePersonAgentArtifacts(db: D1Database, secret: string, 
   const address = stopAddress(person.email)
   const values = [person.id, person.email, ...(address && address !== person.email ? [address] : []), ...(person.name.length ? [{ name: person.name }] : []), ...(typeof sourceUserId === 'string' && sourceUserId.length ? [{ sourceUserId }] : [])]
   return agentErasureStatements({ db, secret, map: personAgentArtifacts, subject: { values: JSON.stringify(values) }, tombstone,
-    checkpoint: () => archiveCheckpoint(db) })
+    checkpoint: async () => await (await archives(db)).redactionStatements() })
 }

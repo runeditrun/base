@@ -1246,6 +1246,11 @@ older archive; a post-redaction archive remains restorable with anonymous rows.
 This stricter checkpoint is necessary when preserved identities still appear in
 new archives. It does not change offline transfer's need for a trusted later journal.
 
+Where a batch ends access or a permission and erases nobody, include
+`await service.checkpointStatements()`. An archive made before it is refused by
+itself in the same way, and restored with a later one it loads whole, with the
+stops and permissions below as the later one has them.
+
 A complete later archive does more than its journal. `rer import --input OLDER
 --journal LATER` restores the older archive without the people erased since
 (`erased-rows.mjs`; a direct caller passes `laterJournal.records`):
@@ -1304,7 +1309,9 @@ Tables and columns must exist, travel in the archive and not be keys or secret
 columns. Base's own are built in: `agent_door_standing_approvals`,
 `agent_door_state`, `bs_settings` and `ik_door_settings` come back as the later
 archive has them, so a lasting yes taken back, a pause, an ended Business link
-and closed imports stay so; `ik_door_revoked_keys` only grows.
+and closed imports stay so; `rer_stops`, `agent_door_agents` and
+`ik_door_revoked_keys` keep every row and take the later form, so a stop heard
+and an agent stopped since stay so.
 
 `laterStops.carried` counts what came over by table. `laterStops.notCarried`
 counts records that differ and did not: a declared stop whose record this archive

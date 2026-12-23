@@ -18,6 +18,24 @@ export async function erasureStatements(db,table,primaryKey,source) {
 export async function redactionStatements(db) {
   return erasureStatements(db,'rer_portability_state',{id:1});
 }
+/** Keeps every archive made before this from being restored by itself, without
+ * saying that somebody was erased: an agent's access or a lasting yes ended. Each
+ * one is journaled under the epoch it starts, so a later restore can tell it from
+ * a redaction, after which ordinary deletions stay out as well. */
+const checkpointKey=epoch=>({id:'checkpoint',epoch});
+export async function checkpointStatements(db) {
+  const {source_identity:source,epoch}=await state(db);
+  return erasureStatements(db,'rer_portability_state',checkpointKey(epoch+1),source);
+}
+/** The checkpoints of that kind the later archive recorded after this one was made. */
+async function checkpointsSince(manifest,later) {
+  const recorded=new Set(later.journal),found=new Set();
+  if(recorded.size)for(let epoch=manifest.epoch+1;epoch<=later.epoch;epoch++) {
+    const hash=await tombstone(manifest.sourceIdentity,'rer_portability_state',checkpointKey(epoch));
+    if(recorded.has(hash))found.add(hash);
+  }
+  return found;
+}
 export async function invalidateTransfersStatements(db) {
   const tables=await all(db,"SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'rer_portability_snap_*' OR name GLOB 'rer_portability_stage_*')");
   return [...tables.map(x=>db.prepare(`DROP TABLE ${quote(x.name)}`)),db.prepare('DELETE FROM rer_portability_segments'),db.prepare('DELETE FROM rer_portability_parts'),
@@ -47,14 +65,16 @@ export async function fence(context,row,manifest,later) {
     return leaveOutErased(context,row,{hashes,later,erased,redacted,tombstoneOf:(table,item)=>{const pk=names(table);return tombstone(manifest.sourceIdentity,table.name,pk.length?Object.fromEntries(pk.map(c=>[c,item.row[c]])):{rowid:item.rowid});}});
   };
   const rows=typeof later?.records==='function';
-  if(rows && later.epoch>manifest.epoch) {
+  // Where only access or a permission ended in between, nobody is left out.
+  const ended=later?(await checkpointsSince(manifest,later)).size:0;
+  if(rows && later.epoch-manifest.epoch>ended) {
     await compare(true,redactedBetween(manifest,later,checkpoint));
     return {hashes:[...hashes],epoch:later.epoch};
   }
   // A later journal without rows cannot tell a redacted row from an older one, so
   // its redaction checkpoint refuses the entire older archive; an archive made
   // after redaction still carries its anonymous attribution rows.
-  if(later && hashes.has(checkpoint)) insist(manifest.epoch>=later.epoch,'erasure_epoch');
+  if(later && !rows && (hashes.has(checkpoint) || ended)) insist(manifest.epoch>=later.epoch,'erasure_epoch');
   for(const table of manifest.tables) {
     for(let offset=0;offset<table.count;offset+=500) {
       const rows=await all(db,`SELECT rer_portability_tombstone FROM ${quote(sidecar(copies[table.name]))} ORDER BY rer_portability_row_order LIMIT 500 OFFSET ?`,offset);

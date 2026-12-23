@@ -93,6 +93,24 @@ async function verifyRedactionsAndStopsSinceABackup(t) {
   assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Wren Halloway','lead','{}'],['p-3','Tamsin Okonedo','won','{}'],['p-4','Rosa Field','lead','{}']]);
   assert.deepEqual([done.leftOut,stops,done.laterStops.notCarried],[undefined,[['rosa@example.test']],[{name:'withdrawals',records:1}]]);
 }
+// An agent's access ended twice in between and records were deleted, but nobody was erased: they all come back, and the agent stays stopped.
+async function verifyDeletionsReturnAfterAccessEnded(t) {
+  const ddl=['CREATE TABLE people(id TEXT PRIMARY KEY,name TEXT)','CREATE TABLE agent_door_agents(id TEXT PRIMARY KEY,revoked INTEGER NOT NULL)'],policy={product:'fixture'};
+  const source=await database(t,ddl,policy),{db,service}=source;
+  await db.batch(["INSERT INTO people VALUES('p-1','Asa Alder'),('p-2','Tamsin Okonedo')","INSERT INTO agent_door_agents VALUES('a-1',0),('a-2',0)"].map(sql=>db.prepare(sql)));
+  const older=await bundle(service);
+  await db.batch([db.prepare("DELETE FROM people WHERE id='p-2'"),db.prepare("UPDATE people SET name='Overwritten' WHERE id='p-1'")]);
+  for(const agent of ['a-1','a-2'])await db.batch([db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(agent),...await service.checkpointStatements()]);
+  const later=await bundle(service),target=await database(t,ddl,policy),given={archiveHash:older.closing.archiveHash,laterJournal:laterFrom(later)};
+  const done=await target.service.imports.finalize(await stage(target.service,older),given),read=sql=>target.db.prepare(sql).raw();
+  assert.deepEqual([done.leftOut,await read('SELECT name FROM people ORDER BY id'),await read('SELECT id,revoked FROM agent_door_agents ORDER BY id')],
+    [undefined,[['Asa Alder'],['Tamsin Okonedo']],[['a-1',1],['a-2',1]]]);
+  // The restored store knows the checkpoint, so the older archive by itself is refused, as it is with a later journal alone.
+  await target.db.batch(['people','agent_door_agents'].map(name=>target.db.prepare(`DELETE FROM ${name}`)));
+  await assert.rejects(stage(target.service,older),/erasure_epoch/);
+  const empty=await database(t,ddl,policy),{records:_rows,...journal}=given.laterJournal;
+  await assert.rejects(empty.service.imports.finalize(await stage(empty.service,older),{...given,laterJournal:journal}),/erasure_epoch/);
+}
 
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
@@ -152,6 +170,7 @@ test('restore replaces installer rows while protecting owner changes, and a larg
   assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
   await verifyBackupFromBeforeAnErasure(t);
   await verifyRedactionsAndStopsSinceABackup(t);
+  await verifyDeletionsReturnAfterAccessEnded(t);
   await verifyFirstRunStarter(t);
   await verifyMailRestore(t);
   await verifyErasureWithinHostedLimit();
