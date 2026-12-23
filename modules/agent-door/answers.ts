@@ -151,7 +151,7 @@ export const doorAnswers = {
   execution_failed: f => f.started === false ? { message: `The app failed before this approved action started${f.decision_id ? ` (decision ${f.decision_id})` : ''}. Nothing ran, and the request is closed.`,
     next: 'Report execution_failed with the tool name. If the work is still wanted, call again with a new idempotency_key: a person is asked again.' } : ({ message: `The tool stopped after it started. Its effect is unknown${f.decision_id ? ` (decision ${f.decision_id})` : ''}.`,
     next: 'Check the native record with an authorized read or ask the operator to verify it. Do not repeat the action.' }),
-  subject_erasure_in_progress: { message: 'A person this call concerns is being erased from this app right now, so the call did not run.',
+  subject_erasure_in_progress: { message: 'A person this call concerns has been erased from this app, or their erasure is still running, so the call did not run.',
     next: 'Leave that person\'s records alone and carry on with other work.' },
   subject_erased: { message: 'The person this call concerns was erased from this app; only a tombstone of the call remains.',
     next: 'Do not resend or recreate their data. If the call was also about other people, send it without this person as new work.' },
