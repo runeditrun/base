@@ -18,7 +18,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
   const installationId = 'fixture-installation';
   const manager = {origin:issuer, businessId:'biz_fixture', executorId:'exe_fixture', credentialVersion:2};
   const binding = 'RER_AGENT_INSTALLER_KEYS';
-  const declaration = {vars:{MAIL_PROVIDER:'none'}, r2:[], d1:[{binding:'DB'}], secrets:['OWNER_EMAIL','SETUP_TOKEN'].map(name => ({binding:name, environment:name}))};
+  const declaration = {vars:{MAIL_PROVIDER:'none'}, r2:[{binding:'FILES'}], d1:[{binding:'DB'}], secrets:['OWNER_EMAIL','SETUP_TOKEN'].map(name => ({binding:name, environment:name}))};
   const f = await deployProviderFixture(t, declaration);
   const {root, provider} = f;
   const statePath = join(root,'.rer','deploy','production.json');

@@ -2,6 +2,7 @@ import { assert } from './validation.mjs';
 
 export const ledger = 'd1_migrations';
 const legacy = '_rer_deploy_migrations';
+export const ledgerTables = [ledger, legacy];
 export const literal = value => `'${value.replaceAll("'","''")}'`;
 export const createLedger = `CREATE TABLE ${ledger} (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, sha256 TEXT, state TEXT CHECK(state IN ('applying','applied')))`;
 

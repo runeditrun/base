@@ -552,14 +552,34 @@ Worker and its databases and files. Add `--dry-run` to see them first: it lists
 the Worker, its address, each database with its size, each bucket with how many
 files it holds and the queues, and deletes nothing. It reads the deployment
 record, and Cloudflare when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
-are set; without them it says that Cloudflare was not asked. Save the hosted data first with
-`rer export --target remote`: a plain `rer export` saves only the local copy on
-this computer. In a seed without that road, export refuses `--origin` and
-`--target remote` (exit 2), saving nothing, and names the command that
-exports each hosted database, with the Cloudflare credentials that deployed it:
+are set; without them it says that Cloudflare was not asked.
+
+Before it deletes anything, `--remove` saves a copy of each database that holds
+rows as `exports/DATABASE-TIME.sql`, readable only by your user account and
+ignored by Git. It uses Wrangler's own export, loads the file into an empty
+database in memory, compares the rows of every table with the live database, and
+prints where the copy is and the command that loads it into a fresh local store.
+The live database does not answer the app while Cloudflare exports it, and rows
+the app writes after the copy are not in it. Values the app sealed with its
+`INSTALLATION_KEY` stay sealed in it, and removal deletes that key from
+`.rer/deploy/NAME.secrets.env`: keep the key first if you need those values.
+
+It stops (exit 4) and deletes nothing when something would be lost that no copy
+holds: a database that could not be copied, or a bucket with files in it. It then
+names each one and the command that saves it. `--yes` deletes them all the same;
+it still copies every database it can. Values in KV, messages in queues and the
+data of Durable Objects are in no copy either; removal names KV and Durable
+Objects and goes on.
+
+The copy reads back into a local store. For an archive that moves into another
+hosted installation use `rer export --target remote`: a plain `rer export` saves
+only the local copy on this computer. In a seed without that road, export refuses
+`--origin` and `--target remote` (exit 2), saving nothing, and names the command
+that exports each hosted database, with the Cloudflare credentials that deployed it:
 `npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.
-Files the hosted install keeps in R2 are not in that export. Removal
-detaches the environment's queue
+Files the hosted install keeps in R2 are not in that export.
+
+Removal detaches the environment's queue
 consumers before deleting its queues, then confirms their absence in Cloudflare.
 It waits up to a minute for a deleted queue to disappear from the account list.
 If the provider still lists it, the error names the queue and the call; keep the

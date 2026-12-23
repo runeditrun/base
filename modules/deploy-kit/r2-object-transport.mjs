@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 
 // The API base the run's other Cloudflare requests reach: CLOUDFLARE_API_BASE_URL, or on managed hosting (a bz_cf_
 // lease) the platform's proxy, else Cloudflare's own.
-function apiBase(env) {
+export function apiBase(env) {
   if (env.CLOUDFLARE_API_BASE_URL) return new URL(env.CLOUDFLARE_API_BASE_URL);
   if (env.RER_MANAGED_CLOUDFLARE_ORIGIN && /^bz_cf_/.test(env.CLOUDFLARE_API_TOKEN ?? '')) return new URL('/api/business/managed-cloudflare', env.RER_MANAGED_CLOUDFLARE_ORIGIN);
   return new URL('https://api.cloudflare.com/client/v4');

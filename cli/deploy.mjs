@@ -35,7 +35,7 @@ import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
-import { removalPlanLines } from './deploy-remove.mjs';
+import { removalPlanLines, saveBeforeRemoval } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
@@ -65,7 +65,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const later = options.unpair ? deployAgain({ ...options, unpair: false }) : again;
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
-  const retry = options.remove ? `${again} --remove` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
+  const retry = options.remove ? `${again} --remove${options.yes ? ' --yes' : ''}` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
   if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
@@ -183,13 +183,17 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // A custom hook's own state file, when its deploy named one.
    const state = change.length ? recordedState : await hookState(root, environment);
    if (options.remove) {
-    step = 'remove';
-    const result = await owner('remove', state ? ['--state', state] : []);
+    step = 'plan removal';
+    let copies = [];
+    const result = await owner('remove', state ? ['--state', state] : [], env, { async beforeRemove({ plan, api }) {
+     copies = await saveBeforeRemoval({ root, plan, api, env, declaration, adapter, store, signal, again, yes: options.yes });
+     step = 'remove';
+    } });
     await forgetHookState(root, environment);
     await forgetMailBusiness(root, environment);
     await forgetSecrets(root, environment);
     store.report(`Removed ${result.removed.join(', ') || 'nothing (already gone)'}; read back: none of them remains.`);
-    return { removed: result.removed, deployed: false };
+    return { removed: result.removed, copies, deployed: false };
    }
    if (options.reopenInstallationKey) {
     step = 'secrets';

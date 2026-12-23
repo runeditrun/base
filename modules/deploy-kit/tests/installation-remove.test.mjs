@@ -71,9 +71,9 @@ test('rer deploy --remove lists what it would delete with --dry-run, takes a pag
   const records = () => Promise.all(['production.json','production.page.json'].map(name => readFile(record(name),'utf8')));
   const recorded = await records(), writes = state.writes.length, calls = state.calls.length;
   const names = {workers:[{name:page},{name:'lamp-production'}],d1:[],kv:[],queues:[{name:'lamp-production-jobs'}]};
-  assert.deepEqual((await remove({},'--dry-run')).plan, {environment:'production',providerChecked:false,origin:target.origin,...names,r2:[{name:'lamp-production-files'}]});
+  assert.deepEqual((await remove({},'--dry-run')).plan, {environment:'production',worker:'lamp-production',providerChecked:false,origin:target.origin,...names,r2:[{name:'lamp-production-files'}]});
   assert.equal(state.calls.length,calls);
-  assert.deepEqual((await remove(credentials,'--dry-run')).plan, {environment:'production',providerChecked:true,origin:target.origin,...names,r2:[{name:'lamp-production-files',files:2}]});
+  assert.deepEqual((await remove(credentials,'--dry-run')).plan, {environment:'production',worker:'lamp-production',providerChecked:true,origin:target.origin,...names,r2:[{name:'lamp-production-files',files:2}]});
   assert.deepEqual([await records(),state.writes.length],[recorded,writes]);
   await assert.rejects(remove(), error => error.remaining.includes(`worker:${page}`) && error.remaining.includes('queues:lamp-production-jobs'));
   assert.ok(state.settings, 'a page Worker that stays keeps the app and its data');

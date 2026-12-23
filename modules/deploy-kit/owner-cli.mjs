@@ -81,7 +81,7 @@ async function ownerArtifact(root, product, signal, declaration) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, beforeRemove, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -232,7 +232,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     return {deployed:true, origin:receipt.origin ?? target.origin, versionId:receipt.provider.versionId,
       deploymentId:receipt.provider.deploymentId, unchanged};
   }
-  if (values['dry-run']) return {ok:true,dryRun:true,deployed:false,plan:await removalPlan({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
+  const planned = () => removalPlan({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); });
+  if (values['dry-run']) return {ok:true,dryRun:true,deployed:false,plan:await planned()};
+  // The caller saves what the plan names; a throw here deletes nothing.
+  if (command === 'remove' && beforeRemove) await beforeRemove({plan:await planned(),api});
   if (command === 'remove') return {ok:true,...await removeInstallation({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')

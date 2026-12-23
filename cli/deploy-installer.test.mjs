@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto';
-import { readFile, rename, stat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readFile, readdir, rename, stat, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { agentGrantCommand } from './agent-grant.mjs';
 import { issueInstallerGrant, installerPrincipal } from '../modules/agent-door/installer-grants.ts';
 import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
+import { cloudflareDoor } from './fixtures/deploy-provider.mjs';
 import { claimedInstallerFixture } from './fixtures/installer-deploy.mjs';
 
 test('a claimed release provisions the Business’s signing key and keeps it across that Business’s re-Connect', async t => {
@@ -101,4 +105,46 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   assert.ok(!f.provider.state.version.resources.bindings.some(row => ['RER_AGENT_INSTALLER_KEYS','RER_OWNER_CLAIM_INSTALLATION_ID'].includes(row.name)));
   f.update();
   assert.equal(await f.run(),0);
+
+  // Removing it keeps the owner's records: a database that cannot be copied whole, or a file no copy holds, stops
+  // removal before anything is deleted.
+  const {state} = f.provider, [bucket] = state.buckets, live = state.databases[0].db;
+  const rows = db => ['oa_operators','oa_bootstrap','agent_door_installer_grants'].map(table => db.prepare(`SELECT * FROM ${table}`).all());
+  const records = rows(live), copies = async () => (await readdir(join(f.root,'exports'))).filter(name => name.endsWith('.sql'));
+  assert.ok(records.every(held => held.length));
+  await symlink(fileURLToPath(new URL('../default-seed/node_modules',import.meta.url)),join(f.root,'node_modules'),'dir');
+  const door = await cloudflareDoor(t,f.provider);
+  const output = [];
+  for (const stream of [process.stdout,process.stderr]) t.mock.method(stream,'write',chunk => { output.push(String(chunk)); return true; });
+  const remove = async (...flags) => { output.length = 0; const code = await f.run('--remove',...flags); return {code,text:output.join('')}; };
+  const kept = state.writes.length;
+  const stops = async wanted => {
+    const {code,text} = await remove();
+    assert.equal(code,4,text);
+    assert.match(text,/Nothing was deleted\. --remove would lose what no copy holds/);
+    assert.match(text,wanted);
+    assert.match(text,/--remove --yes/);
+    assert.equal(state.writes.length,kept);
+  };
+  door.refuse = true;
+  await stops(/Database fixture-production-db: it could not be copied: .*overloaded[^]*npx wrangler d1 export fixture-production-db --remote --output/);
+  Object.assign(door,{refuse:false,cut:true});
+  await stops(/Database fixture-production-db: it could not be copied: the copy is not whole: table oa_operators has 0 rows/);
+  assert.deepEqual(await copies(),[]);
+  door.cut = false;
+  state.objects.set(bucket.name,new Map([['invoice.pdf','file']]));
+  await stops(new RegExp(`Bucket ${bucket.name}: 1 file\\.[^]*npx wrangler r2 object get ${bucket.name}/KEY --remote`));
+  state.objects.get(bucket.name).clear();
+  const removed = await remove();
+  assert.equal(removed.code,0,removed.text);
+  assert.deepEqual([state.databases,state.buckets,state.version],[[],[],null]);
+  assert.doesNotMatch(removed.text,/private-download/);
+  const saved = join('exports',(await copies()).at(-1));
+  assert.ok(removed.text.includes(`npx wrangler d1 execute DB --local --persist-to ${saved.replace(/\.sql$/,'')} --file ${saved}`));
+  assert.equal((await stat(join(f.root,saved))).mode & 0o777,0o600);
+  execFileSync('git',['check-ignore','-q',saved],{cwd:f.root});
+  const copy = new DatabaseSync(':memory:',{enableForeignKeyConstraints:false});
+  copy.exec(await readFile(join(f.root,saved),'utf8'));
+  assert.deepEqual(rows(copy),records);
+  copy.close();
 });

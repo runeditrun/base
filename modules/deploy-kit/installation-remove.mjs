@@ -55,20 +55,22 @@ const absent = error => { if (error.status === 404) return null; throw error; };
 export async function removalPlan({api: provider, target, statePath, root, signal}) {
   const api = provider && withSettledLists(withScopeHints(provider),{signal});
   const records = [...await companionRecords({root, target, statePath}), {target, state:await readOwnerState(statePath, target)}];
-  const plan = {environment:target.environment, providerChecked:Boolean(api), origin:records.at(-1).state.receipt?.origin ?? null, workers:[], ...Object.fromEntries(KINDS.map(kind => [kind, []]))};
+  const plan = {environment:target.environment, worker:target.worker, providerChecked:Boolean(api), origin:records.at(-1).state.receipt?.origin ?? null, workers:[], ...Object.fromEntries(KINDS.map(kind => [kind, []]))};
   // The code an ownership check refuses with; any other failure is the plan's own.
   const unowned = async check => {
     try { await check(); return {}; }
     catch (error) { if (!error.resource) throw error; return {unowned:error.message}; }
   };
   const rows = {};
+  let namespaces;
   const list = kind => rows[kind] ??= resourceKinds[kind].list(api);
   for (const {target: {worker}, state} of records) {
     const page = state.owned.publicWorker;
     // The checks can adopt a pending upload into the state they are given: a plan keeps that to itself.
     const unsaved = async () => {};
     if (page) plan.workers.push({name:page.name, ...(!api ? {} : await workerSettings(api, page.name) === null ? {gone:true} : await unowned(() => checkPublicWorker(api, page.name, state, unsaved, {removing:true})))});
-    if (state.owned.worker) plan.workers.push({name:worker, ...(!api ? {} : await workerSettings(api, worker) === null ? {gone:true} : await unowned(() => checkWorkerIdentity(api, worker, state, unsaved)))});
+    const classes = !api || !state.owned.worker ? [] : (namespaces ??= await api.list('/workers/durable_objects/namespaces')).filter(row => row.script === worker).map(row => row.class);
+    if (state.owned.worker) plan.workers.push({name:worker, ...(classes.length ? {durableObjects:classes} : {}), ...(!api ? {} : await workerSettings(api, worker) === null ? {gone:true} : await unowned(() => checkWorkerIdentity(api, worker, state, unsaved)))});
     for (const kind of KINDS) for (const [name, entry] of Object.entries(state.owned[kind])) {
       const item = {name, ...(entry.status === 'created' ? {} : {unconfirmed:true})};
       plan[kind].push(item);

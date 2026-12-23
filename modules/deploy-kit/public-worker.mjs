@@ -55,7 +55,7 @@ export function publicWorkerPlan(target, declaration) {
  * only when the live version carries the annotation recorded just before that upload. */
 export async function checkPublicWorker(api, name, state, save, {removing = false} = {}) {
   const recorded = state.owned.publicWorker;
-  if (recorded && recorded.name !== name) throw Object.assign(new Error(`This installation's page Worker is ${recorded.name}, not ${name}. Remove the installation (rer deploy --remove --yes) before changing deploy.json publicWorker.suffix.`), {resource:`worker:${recorded.name}`});
+  if (recorded && recorded.name !== name) throw Object.assign(new Error(`This installation's page Worker is ${recorded.name}, not ${name}. Remove the installation (rer deploy --remove) before changing deploy.json publicWorker.suffix.`), {resource:`worker:${recorded.name}`});
   const live = await activeWorker(api, name);
   if (!live) {
     // Removal wants it gone: one already absent (deleted by hand, or a removal that stopped after its DELETE) leaves the record.

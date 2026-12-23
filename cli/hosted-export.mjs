@@ -3,6 +3,9 @@ import { heldDeployments } from './deployment-record.mjs';
 import { invalid } from './errors.mjs';
 import { hostedExportCommand } from './hosted-export-command.mjs';
 
+/** The one way to export a hosted D1 database: Wrangler's own command, as argv. */
+export const hostedDatabaseExport = (name, output = `exports/${name}.sql`) => ['npx', 'wrangler', 'd1', 'export', name, '--remote', '--output', output];
+
 // Without an explicit hosted implementation, refuse before any effect rather
 // than save the local copy under the hosted install's name. Local portability
 // writes snapshot tables into the database it reads; it cannot read a live one.
@@ -21,7 +24,7 @@ export async function refuseHostedExport(project, options) {
  const matched = held.filter(({ record }) => origin !== undefined && record.receipt?.origin === origin);
  const named = (matched.length ? matched : held).map(({ record }) => ({ databases: Object.keys(record.owned?.d1 ?? {}), buckets: Object.keys(record.owned?.r2 ?? {}) }));
  const databases = named.flatMap(item => item.databases), buckets = named.flatMap(item => item.buckets);
- const exports = (databases.length ? databases : ['DATABASE']).map(name => `  npx wrangler d1 export ${name} --remote --output exports/${name === 'DATABASE' ? 'hosted' : name}.sql`);
+ const exports = (databases.length ? databases : ['DATABASE']).map(name => `  ${hostedDatabaseExport(name, name === 'DATABASE' ? 'exports/hosted.sql' : undefined).join(' ')}`);
  throw invalid([
   `This exports the local copy. rer cannot export the hosted install${origin ? ` at ${origin}` : ''} yet, so nothing was exported. Keep the hosted install until you have saved its data.`,
   `To export the hosted install's database, run this from this checkout with the Cloudflare credentials that deployed it (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment, or add --env-file FILE):`,
