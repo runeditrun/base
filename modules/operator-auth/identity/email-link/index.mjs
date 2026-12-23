@@ -83,13 +83,18 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     console.warn('Sign-in mail goes without its kind: refresh modules/mail, whose copy here refuses it', JSON.stringify({ deliveryId: message.deliveryId }));
     return mailSender.send(message);
   }
+  // A company name that cannot be read leaves the mail without it, never unsent.
+  async function company() {
+    try { return await companyName?.(); }
+    catch (error) { console.warn('Sign-in mail goes without the company name', JSON.stringify({ error: error instanceof Error ? error.name : typeof error })); }
+  }
   // The email link: the app's own proof that a person holds an address.
   async function sendLink(email, token, revoke = () => store.revokeLink(token.id, clock())) {
     if (!mailSender || !config.MAIL_FROM) { unsent(missing(), token.id); await revoke(); deny('mail_unavailable', 503); }
     let result;
     try {
       const message = { deliveryId: token.id, from: config.MAIL_FROM, to: [email],
-        ...linkMessage(config, token, linkUrl(config.origin, token), await companyName?.()),
+        ...linkMessage(config, token, linkUrl(config.origin, token), await company()),
         headers: { 'Auto-Submitted': 'auto-generated' } };
       result = await (token.kind === 'invite' ? mailSender.send(message) : sendAsked(message));
     } catch (error) {
