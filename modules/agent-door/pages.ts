@@ -9,7 +9,7 @@ import { SCHEMA } from './policy/document.ts'
 import { queueCursor, type Queue } from './queue.ts'
 import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
-import { action, escape, shell, time, zone } from './page-frame.ts'
+import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
@@ -130,9 +130,6 @@ function queueSection(queue: Queue, rows: string, cursors: Record<Queue, number 
   const items = rows ? `<ul class="stack">${rows}</ul>` : empty(`No pending ${queue} on this page.`)
   return `<section aria-labelledby="${queue}-title"><h2 id="${queue}-title">${title}</h2>${items}${links ? `<nav aria-label="Browse ${queue}">${links}</nav>` : ''}</section>`
 }
-
-/** In place of the buttons, for a session that only reads. */
-const openFromBusiness = (rt: Runtime) => `<div class="notice" data-person-proof><p>You can read this here. To answer, open ${escape(rt.options.name)} from your Business. That shows it is you. If you do not own it, sign out and sign in again.</p>${rt.options.trust ? `<a class="button" href="${escape(rt.options.trust.issuer)}">Go to your Business</a>` : ''}</div>`
 
 function reviewFeed(rt: Runtime, items: Review[], proven: boolean): string {
   const visible = items.filter(item => item.state === 'open' || item.state === 'flagged')
@@ -341,7 +338,7 @@ export async function agentPage(rt: Runtime, request: Request, person: Person | 
   const read = request.method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request
   let response: Response
   if (path === '/agents' || path === '/agents/') response = await dashboard(rt, read, person)
-  else if (path === OWN_KEYS_PAGE && rt.options.ownKeys) response = await ownKeysPage(rt, person)
+  else if (path === OWN_KEYS_PAGE && rt.options.ownKeys) response = await ownKeysPage(rt, read, person)
   else {
     const match = /^\/agents\/(approvals|standing)\/([^/]+)\/?$/.exec(path)
     if (!match) return shell(rt, 'Agents', '<h1>Not found</h1><a href="/agents">Open Agents</a>', 404)

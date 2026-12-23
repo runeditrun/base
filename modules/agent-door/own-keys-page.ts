@@ -3,9 +3,10 @@ import type { AuditRow } from './audit.ts'
 import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
 import { KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
-import { action, escape, shell, time, zone } from './page-frame.ts'
+import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
 import { actionName, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
+import { personProven } from './person-proof.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { stillAsks } from './standing.ts'
 import type { Person, PolicyState, Runtime, ToolDefinition } from './types.ts'
@@ -71,10 +72,10 @@ function keyList(rt: Runtime, keys: OwnKey[], person: Person): string {
 }
 
 /** GET /agents/keys: the owner lets an agent in, sees what it did last and stops it. */
-export async function ownKeysPage(rt: Runtime, person: Person): Promise<Response> {
+export async function ownKeysPage(rt: Runtime, request: Request, person: Person): Promise<Response> {
   if (businessRole(rt.options.people, person) !== 'owner') return shell(rt, TITLE, `<h1>${TITLE}</h1><p>Only an owner can let an agent in.</p><a href="/agents">Open Agents</a>`, 403)
-  const [state, keys] = await Promise.all([policyState(rt), ownKeys(rt)])
+  const [state, keys, proven] = await Promise.all([policyState(rt), ownKeys(rt), personProven(rt, request)])
   const refusal = policyRefusal(rt, state)
   const waits = refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${refusal.code === 'agents_paused' ? 'Agents are paused, so no key can call until you resume them.' : 'The agent policy is not complete, so some calls are refused.'} <a href="/agents">Open Agents</a></p>`
-  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${handOver(rt)}${await makeForm(rt, state)}${keyList(rt, keys, person)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, ownKeyScript)
+  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${proven ? handOver(rt) + await makeForm(rt, state) : openFromBusiness(rt, 'make a key')}${keyList(rt, keys, person)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')
 }

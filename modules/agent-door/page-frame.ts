@@ -11,6 +11,8 @@ export const time = (value: string | number) => {
 }
 export const zone = '<p class="meta" data-time-zone>Times are UTC.</p>'
 export const action = (url: string, label: string, attributes = '', fields = '') => `<form action="${escape(url)}" method="post" data-json-action>${fields}<button type="submit" ${attributes}>${escape(label)}</button></form>`
+/** In place of the buttons, for a session that only reads. */
+export const openFromBusiness = (rt: Runtime, to = 'answer') => `<div class="notice" data-person-proof><p>You can read this here. To ${to}, open ${escape(rt.options.name)} from your Business. That shows it is you. If you do not own it, sign out and sign in again.</p>${rt.options.trust ? `<a class="button" href="${escape(rt.options.trust.issuer)}">Go to your Business</a>` : ''}</div>`
 
 /** `script` runs after the shared page script. Like it, it is fixed text: values arrive through escaped HTML. */
 export function shell(rt: Runtime, title: string, content: string, status = 200, current = false, script = ''): Response {

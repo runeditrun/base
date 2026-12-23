@@ -29,7 +29,7 @@ With `ownKeys`, the owner of a tool lets their own agent in without a Business. 
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
 | `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
-| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner. |
+| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner, and `person_proof_required` to make one from a session that [only reads](ADOPTING.md#let-the-owner-answer-without-mail). |
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
 | `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. |
 | `GET` / `PUT /agents/api/policy` | Standalone owner policy read and complete-document confirmation; PUT body `{"document":{...}}`. Paired policy is managed by Business. |
@@ -177,9 +177,9 @@ never gave a local credential one), so these holds also receive the safe upgrade
 `sponsor` refs, seed credentials, native sessions and embedded invocations are unchanged, and the subject mapping
 stays, so a validly signed envelope that names Business people is still adopted and its Pause and revoked lists apply.
 `PeopleAdapter.provesPerson(request)` is optional. When an edition supplies it, a session for which it does not answer
-`true` still reads, pauses agents and withdraws access, and gets 403 `person_proof_required` for approve, reject, reviewed, flag, undo
-and letting paused agents go on. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
-still be answered, because the answer only closes it. See [ADOPTING.md](ADOPTING.md#let-the-owner-answer-without-mail).
+`true` still reads, pauses agents and withdraws access, and gets 403 `person_proof_required` for approve, reject, reviewed, flag, undo,
+letting paused agents go on and making a key for an own agent. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
+still be answered, because the answer only closes it. A yes that would leave it waiting for other approvers is refused as well. See [ADOPTING.md](ADOPTING.md#let-the-owner-answer-without-mail).
 
 `PeopleAdapter.businessStopped()` is required. The shared `operatorAuthPeople`
 adapter answers `false` only when the applied settings row has `stopped=0` and

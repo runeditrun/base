@@ -1392,7 +1392,8 @@ approval and review flows can still resolve them.
 
 An owner who opens the tool from the Business can give a first yes at once. A
 session from the installation claim or `rer signin` shows only that somebody
-holds the deployment, so it reads and never decides. Both need `trust`; an
+holds the deployment, so it reads and never decides. With `ownKeys` it makes no
+key either, and it can still stop one. Both need `trust`; an
 unpaired tool has no Business to open it and leaves `provesPerson` out.
 
 A seed on operator-auth, with `/auth/business-open` mounted:

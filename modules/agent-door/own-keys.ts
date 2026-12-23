@@ -3,6 +3,7 @@ import type { Work } from './activity.ts'
 import { error, json } from './errors.ts'
 import { ownKeyConnection } from './own-key-connection.ts'
 import { businessRole } from './people.ts'
+import { unproven } from './person-proof.ts'
 import type { AgentDoorOptions, Person, Principal, Runtime } from './types.ts'
 
 /** The scopes an owner's own agent gets: `look` for "Look only", and `work` on top of it for "Look and work". */
@@ -136,7 +137,8 @@ async function makeOwnKey(rt: Runtime, request: Request, maker: Person): Promise
 export async function ownKeyDoor(rt: Runtime, request: Request, person: Person): Promise<Response> {
   if (rt.options.ownKeys === undefined) return error('not_found', 404)
   if (businessRole(rt.options.people, person) !== 'owner') return error('forbidden', 403)
-  if (request.method === 'POST') return makeOwnKey(rt, request, person)
+  // Letting an agent in is a decision, as it is to let paused ones go on. Stopping one only takes away.
+  if (request.method === 'POST') return await unproven(rt, request) ?? makeOwnKey(rt, request, person)
   if (request.method !== 'GET') return error('method_not_allowed', 405)
   const keys = await ownKeys(rt)
   return json({ keys: keys.map(({ last, ...key }) => ({ ...key, last_action: last && lastAction(last) })) })

@@ -63,12 +63,13 @@ export async function ownerOpenProof(root) {
   for (const action of ['approve', 'reject']) await refusal(cookie, `${held.path}/${action}`, held.evidence, why);
   for (const action of ['reviewed', 'flag', 'undo']) await refusal(cookie, `/agents/api/reviews/${review}/${action}`, {}, why);
   await refusal(cookie, '/agents/api/pause', { paused: false }, why);
+  await refusal(cookie, '/agents/api/keys', { name: 'Synthetic own agent', access: 'work', days: 30 }, why);
   assert.equal((await (await as(cookie, held.path)).json()).approval.state, 'pending', why);
   assert.equal(await runs(held), 0, why);
-  for (const path of ['/agents', `/agents/approvals/${held.id}`]) {
+  for (const path of ['/agents', `/agents/approvals/${held.id}`, '/agents/keys']) {
    const page = await (await as(cookie, path)).text();
    assert.match(page, /data-person-proof/, why);
-   assert.doesNotMatch(page, /data-(?:approval|review)-action="/, why);
+   assert.doesNotMatch(page, /data-(?:approval|review)-action="|data-own-key-form/, why);
   }
  };
  let review;
