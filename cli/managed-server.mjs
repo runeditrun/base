@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {rm} from 'node:fs/promises';
 import { declaresJourney,serverRegistry } from './server-registry.mjs';
-import { beginRun,forgetEndedRun,lifetimeNote,quietLimit } from './local-run.mjs';
+import { beginRun,forgetEndedRun,lifetimeNote,mailNote,quietLimit } from './local-run.mjs';
 import { activityClock } from './server-activity.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
 import { helperPorts } from './helper-port.mjs';
@@ -38,7 +38,7 @@ export function portMoved(out,json,{port,busyPort,url}){
 }
 
 // Dev opens through the local identity exchange. Preview serves production output.
-// `notes` (localNotes) are what holds for every local copy: how long it runs and what ends it.
+// `notes` (localNotes) are what holds for every local copy: how long it runs, what ends it, and that it sends no email.
 export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUrl,notes=[]){
  if(json){out.event('ready',{url,...(dev?{signedInAs:dev.signedInAs??null,openUrl:dev.openUrl}:{}),...(ownerOpenUrl?{ownerOpenUrl}:{}),...(siteUrl?{siteUrl}:{}),...(demo?{demo}:{}),...(notes.length?{notes}:{})});return;}
  if (root) {
@@ -312,7 +312,7 @@ function endedBy(reason,termination,lifetime){
  if(reason==='explicit stop')return [];
  return reason==='idle timeout'?['quiet',{quietSeconds:lifetime.quietSeconds}]:['failed'];
 }
-const localNotes=(options,lifetime)=>[...(lifetime?[lifetimeNote(lifetime,options.verb)]:[])];
+const localNotes=(options,lifetime)=>[...(lifetime?[lifetimeNote(lifetime,options.verb)]:[]),mailNote()];
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;
  const at=new Date().toISOString().replace(/\.\d+Z$/,'Z'),outcome=run.skipped?`skipped (${error})`:run.ok?`ok ${run.ms}ms`:`failed (${run.status?`HTTP ${run.status}`:error}) ${run.ms}ms`;

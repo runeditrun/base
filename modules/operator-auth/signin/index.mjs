@@ -43,8 +43,10 @@ const hidden = returnTo => `<input type="hidden" name="returnTo" value="${escape
  * setup(request) may return { instructions } while the first owner is unclaimed;
  * links(request) may return [{ href, label }] shown under the form (same-origin paths only).
  * `?login_hint=<email>` prefills the email field of the email-link form.
+ * `noEmail` is the sentence for an app whose mail sender sends nothing (a local copy): it takes
+ * the place of the notice that a link is on its way.
  */
-export function createSignInHandler(auth, { setup, links, note, showOwnerKeyLink, defaultReturnTo = '/app' } = {}) {
+export function createSignInHandler(auth, { setup, links, note, noEmail, showOwnerKeyLink, defaultReturnTo = '/app' } = {}) {
   const path = new URL(auth.presentation.signInPath, 'https://signin.invalid').pathname;
   return async function signIn(request) {
     const url = new URL(request.url);
@@ -61,7 +63,10 @@ export function createSignInHandler(auth, { setup, links, note, showOwnerKeyLink
     }) });
     const parts = [signInWording(branding)];
     const emailAvailable = auth.emailSignInAvailable;
-    const notice = noticeFor(url.searchParams.get('notice'), emailAvailable)
+    const silent = emailAvailable && typeof noEmail === 'string' && noEmail ? noEmail : null;
+    // Where no email leaves, no link is on its way: the sentence below the form says so instead.
+    const asked = silent && ['sent', 'step_up_sent'].includes(url.searchParams.get('notice')) ? null : url.searchParams.get('notice');
+    const notice = noticeFor(asked, emailAvailable)
       ?? (!emailAvailable && !providers.length ? NOTICES.mail_unavailable : null);
     if (notice) {
       const required = providers.find(p => p.id === url.searchParams.get('provider'));
@@ -74,6 +79,7 @@ export function createSignInHandler(auth, { setup, links, note, showOwnerKeyLink
     }
     if (emailAvailable) parts.push(`<form method="post" action="/auth/magic-link">${hidden(returnTo)}<label for="signin-email">Email</label><input id="signin-email" name="email" type="email" autocomplete="email" required maxlength="254"${hint ? ` value="${escapeHtml(hint)}"` : ''}><button type="submit">Email a sign-in link</button></form>`);
     if (emailAvailable && typeof note === 'string' && note) parts.push(`<p class="notice" role="note">${escapeHtml(note)}</p>`);
+    if (silent) parts.push(`<p class="notice" role="status">${escapeHtml(silent)}</p>`);
     for (const link of (await links?.(request)) ?? []) {
       if (typeof link?.href === 'string' && /^\/(?!\/)[^\s\\]*$/.test(link.href) && typeof link.label === 'string') parts.push(`<p class="secondary-link"><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`);
     }

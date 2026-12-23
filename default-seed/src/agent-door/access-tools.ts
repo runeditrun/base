@@ -1,6 +1,8 @@
 import { answerFor, defineTool, ToolRefusal, type ResourceDefinition, type ToolContext, type ToolDefinition } from '../../../modules/agent-door/index.ts'
 import type { Bindings } from '../core/platform/bindings.server'
 import { AuthError } from '../../../modules/operator-auth/index.mjs'
+import { localDevelopmentEnabled } from '../core/platform/auth/local.server.mjs'
+import { silentMail } from '../core/platform/auth/mail.server.mjs'
 import { operatorAuth } from '../core/platform/auth/session.server'
 import { operatorByEmail, readOperator, requirePeopleAccess } from './repository.server'
 import { email, id, object, text } from './schemas'
@@ -8,7 +10,10 @@ import { baseAnswers } from './answers'
 
 const clauses = ['BASE-AGENT-002', 'BASE-AGENT-006', 'BASE-AGENT-009']
 const role = { type: 'string', enum: ['admin', 'member'] }
-const result = object({ id, role: { type: 'string' }, status: { type: 'string' }, version: { type: 'integer' } })
+const access = { id, role: { type: 'string' }, status: { type: 'string' }, version: { type: 'integer' } }
+const result = object(access)
+// Where the mail sender sends nothing, the answer to an invitation says so.
+const unsent = object({ ...access, email_sent: { type: 'boolean' } })
 const operatorUri = (id: string) => `base://operator/${encodeURIComponent(id)}`
 function native(bindings: Bindings, ctx: Pick<ToolContext, 'person' | 'agent'>) {
   const commands = operatorAuth(bindings).delegatedAdministration({ personId: ctx.person.id, auditLabel: `${ctx.agent.name} for ${ctx.person.name}`, agentId: ctx.agent.id })
@@ -39,10 +44,11 @@ async function roleTarget(args: Record<string, unknown>, ctx: ToolContext) {
   return target
 }
 export function accessTools(bindings: Bindings): ToolDefinition[] {
+  const silent = silentMail(bindings)
   return [
     defineTool({
       name: 'base.access.invite', title: 'Invite a teammate', description: 'Send a native operator invitation and grant its pending access. The recipient is a new external counterparty.',
-      scope: 'access:write', readOnly: false, inputSchema: object({ name: text(120), email, role }), outputSchema: result,
+      scope: 'access:write', readOnly: false, inputSchema: object({ name: text(120), email, role }), outputSchema: silent ? unsent : result,
       classes: ['external', 'access'], clauses,
       classify(_args, ctx) {
         requirePeopleAccess(ctx.person)
@@ -60,7 +66,8 @@ export function accessTools(bindings: Bindings): ToolDefinition[] {
         const target = await operatorByEmail(ctx.db, args.email as string)
         if (!target) throw new Error('Native invitation did not produce an operator')
         ctx.emit('operator.invited', operatorUri(target.id), { id: target.id, role: target.role, approved_by: ctx.approvers })
-        return { result: { id: target.id, role: target.role, status: target.status, version: target.version } }
+        return { result: { id: target.id, role: target.role, status: target.status, version: target.version, ...(silent ? { email_sent: false } : {}) },
+          ...(silent ? { did: `The invitation is saved, but no email was sent: ${localDevelopmentEnabled(bindings) ? 'whoever runs this local copy opens it for them on that computer with rer dev --as and their email address' : 'this demo sends none'}.` } : {}) }
       },
     }),
     defineTool({

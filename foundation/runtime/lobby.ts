@@ -11,7 +11,7 @@ import { checkIdentity, type EditionIdentity } from './identity'
 import { admitted, baseOwnerClaim, setupState, type ClaimRead, type SetupState } from './setup-state'
 import { ink } from './theme-frame'
 
-interface LobbyBindings { DB: D1Database; AUTH_ORIGIN: string }
+interface LobbyBindings { DB: D1Database; AUTH_ORIGIN: string; AUTH_LOCAL?: string }
 
 // Every face and radius is the seed's declared --rer-* token, each with a
 // readable neutral when the theme cannot load. The button is the installation's
@@ -48,13 +48,13 @@ const accentStyle = (identity: EditionIdentity) => identity.accentColor ? `:root
  * as ?login_hint= so the sign-in form opens with it filled in. The local
  * request host enables local persona guidance, even without a sole owner email.
  */
-export function lobbyHtml(identity: EditionIdentity, state: SetupState, loginHint?: string, local = false, signedIn = false): string {
+export function lobbyHtml(identity: EditionIdentity, state: SetupState, loginHint?: string, local = false, signedIn = false, sendsMail = true): string {
   checkIdentity(identity)
   // The wordmark, title and lines name this installation (setup's name); the seed's own name only in the credit.
   const claimed = state === 'claimed', product = escape(identity.product), name = escape(identity.deployment)
   const line = claimed ? signedIn ? 'You’re signed in. Continue to your workspace.' : identity.wording?.lobby ? escape(identity.wording.lobby.trim()) : 'The owner is set up. Sign in to continue.' : `${name} is waiting for its owner.`
   const action = claimed ? signedIn ? `<a class="btn" href="/app">Open app${ARROW}</a>` : `<a class="btn" href="${escape(identity.signInPath)}${loginHint ? `?login_hint=${encodeURIComponent(loginHint)}` : ''}">Sign in${ARROW}</a>` : `<a class="btn" href="/setup">Finish setup${ARROW}</a>`
-  const ownerHelp = claimed && local && !signedIn ? '<p class="credit">This is a local copy on one computer. If you run it, open it from the terminal where <code>rer dev</code> is running, or run <code>rer dev --as owner</code> from the project folder. If someone else runs it, ask them to let you in.</p>' : ''
+  const ownerHelp = claimed && local && !signedIn ? `<p class="credit">This is a local copy on one computer${sendsMail ? '' : ', and it sends no email'}. If you run it, open it from the terminal where <code>rer dev</code> is running, or run <code>rer dev --as owner</code> from the project folder. If someone else runs it, ask them to let you in.</p>` : ''
   const credit = claimed
     ? identity.product === identity.deployment ? '' : `<p class="credit">Powered by <a href="${escape(identity.runSite)}">${product}</a>, free and open source</p>`
     : identity.manualSetupTokenClaim ? '<p class="credit">You’ll need the setup token from your install.</p>' : ''
@@ -104,5 +104,5 @@ export async function lobbyResponse(request: Request, bindings: LobbyBindings, i
   if (!hashes.has(style)) hashes.set(style, digest(style))
   const imageOrigins = identity.logoUrl ? ` ${new URL(identity.logoUrl).origin}` : ''
   const policy = `default-src 'none'; style-src 'self' 'sha256-${await hashes.get(style)}'; font-src 'self'; img-src 'self'${imageOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
-  return new Response(request.method === 'HEAD' ? null : lobbyHtml(identity, state, state === 'claimed' && !signedIn ? await localOwnerEmail(bindings.DB, bindings.AUTH_ORIGIN) : undefined, local, signedIn), { headers: { ...base, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy } })
+  return new Response(request.method === 'HEAD' ? null : lobbyHtml(identity, state, state === 'claimed' && !signedIn ? await localOwnerEmail(bindings.DB, bindings.AUTH_ORIGIN) : undefined, local, signedIn, bindings.AUTH_LOCAL !== 'true'), { headers: { ...base, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy } })
 }

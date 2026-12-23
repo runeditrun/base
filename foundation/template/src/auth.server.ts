@@ -71,6 +71,7 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
  if (url.pathname === '/signin') {
   const page = await createSignInHandler(operatorAuth(env), {
    defaultReturnTo: '/setup',
+   ...(env.AUTH_LOCAL === 'true' ? { noEmail: 'This local copy sends no email, so no sign-in link will arrive. Open it with the link printed in the terminal where it runs.' } : {}),
   })(request)
   if (page) return fontDocumentResponse(page)
  }

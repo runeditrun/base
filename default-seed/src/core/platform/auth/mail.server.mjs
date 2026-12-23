@@ -35,9 +35,14 @@ export function operatorMailHooks(env) {
   return { beforeMagicLink: ({ email }) => email === relayOwnerEmail(env) }
 }
 
+// A demo and a local copy use the development sender: it accepts a message and sends nothing.
+export function silentMail(env) {
+  return env.RER_DEMO === '1' || localDevelopmentEnabled(env)
+}
+
 // Construct only on a send: first-owner setup never depends on mail credentials.
 export function operatorMail(env) {
-  if (env.RER_DEMO === '1' || localDevelopmentEnabled(env)) {
+  if (silentMail(env)) {
     return createMailSender({ provider: 'development', mode: 'development' })
   }
   if (!env.MAIL_PROVIDER || env.MAIL_PROVIDER === 'none' || env.MAIL_PROVIDER === 'development') return undefined

@@ -174,7 +174,8 @@ this checkout's key cookie and switch people without email.
 `rer dev --as person@example.com` also selects an invited or active person, including one invited at a built-in persona's address (the persona name selects them too);
 for an email that is no one in the local database, it lists the people it takes.
 An explicit `--as` link works in a fresh browser and opens only the selected account.
-Local dev and demos silently suppress mail; there is no mail-reading step.
+Local dev and demos send no mail and have no mail-reading step. Setup, the ready
+lines, the first screen, the sign-in form and the answer to an invitation say so.
 Cancelled or expired invitations and inactive people cannot use these actions.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal

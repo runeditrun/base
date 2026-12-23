@@ -35,6 +35,9 @@ export function lifetimeNote({ quietSeconds, scheduled, terminal = false }, verb
  return `${ends}${work} Nothing starts it again by itself: ${rerInvocation()} ${verb} goes on with the same data.`;
 }
 
+// A local copy uses the development mail sender, which accepts a message and sends nothing.
+export const mailNote = () => `This copy sends no email, even where the app says it does. To open it as someone you invited: ${rerInvocation()} dev --as THEIR_EMAIL. Email goes out from a hosted copy: ${rerInvocation()} deploy.`;
+
 export async function beginRun(root, { owner, mode, scheduled }) {
  const { privateDirectory, writePrivateFile } = await shared('private-files.mjs');
  const path = join(await privateDirectory(root, ['.rer', 'local']), 'last-run.json');
