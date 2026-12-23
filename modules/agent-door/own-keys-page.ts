@@ -68,7 +68,7 @@ ${live ? action(`/agents/api/agents/${encodeURIComponent(key.agent)}/revoke`, 'S
 function keyList(rt: Runtime, keys: OwnKey[], person: Person): string {
   const items = (list: OwnKey[]) => `<ul class="stack">${list.map(key => keyItem(rt, key, person)).join('')}</ul>`
   const active = keys.filter(key => key.state === 'active'), ended = keys.filter(key => key.state !== 'active')
-  return `<section aria-labelledby="keys-title"><h2 id="keys-title">Keys</h2>${active.length ? `<p class="meta">Stop ends a key at once. Its next call is refused, and what it asked for can no longer run.</p>${items(active)}` : '<p class="muted">No key works now.</p>'}${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary>${items(ended)}</details>` : ''}</section>`
+  return `<section aria-labelledby="keys-title" data-own-key-list><h2 id="keys-title">Keys</h2>${active.length ? `<p class="meta">Stop ends a key at once. Its next call is refused, and what it asked for can no longer run.</p>${items(active)}` : '<p class="muted">No key works now.</p>'}${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary>${items(ended)}</details>` : ''}</section>`
 }
 
 /** A key outlives the session that makes it, so its owner confirms first. The mailed link brings them back here. */
