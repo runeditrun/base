@@ -647,6 +647,19 @@ async function pairWithoutBuild(t) {
   assert.equal(state.writes.filter(write => write.method === 'PUT' && /\/workers\/scripts\/[^/]+$/.test(write.path)).length,before.uploads);
   for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
   assert.ok(state.version.resources.bindings.some(row => row.name === 'FILES' && row.type === 'r2_bucket'));
+  // The tool moves to another address of its Worker and back. Only its own deploy names the address: until then the new pairing is refused.
+  let held = pairing;
+  for (const origin of [args.target.origin,custom]) {
+    const moved = file({RER_OWNER_CLAIM_APP_ORIGIN:origin});
+    await refused(moved,/pairing-identity-mismatch/);
+    const again = change(args), env = {...held,...origin === custom && {PUBLIC_ORIGIN:custom}};
+    await ownerDeploy({...again,plan:ownerPlan(args.target,declared,again.artifact,{env}),env});
+    await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:'https://stranger.example.test'}),/pairing-identity-mismatch/);
+    await refused(file({RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_INSTALLATION_ID:randomUUID()}),/pairing-identity-mismatch/);
+    await pair(moved);
+    held = moved;
+    for (const [name,text] of Object.entries(moved)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
+  }
   const {receipt} = JSON.parse(await readFile(args.statePath,'utf8'));
   assert.equal(receipt.provider.versionId,state.version.id);
   assert.deepEqual(Object.fromEntries(Object.keys(pairing).map(name => [name,receipt.config.vars[name]])),pairing);

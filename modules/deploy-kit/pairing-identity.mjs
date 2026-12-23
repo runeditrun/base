@@ -28,13 +28,15 @@ export function checkPairingIdentity(pairing, originVar, state, live, targetOrig
       throw error;
     }
   };
-  for (const name of [issuer, installation, origin]) {
-    check(name, recorded[name]);
-    check(name, serving[name]);
-    check(name, state.pendingSecret?.vars?.[name]);
-  }
   // The declared public origin can be a custom domain while the receipt's health address is workers.dev.
   const configured = originVar ? [recorded[originVar], serving[originVar]].map(httpsOrigin).filter(Boolean) : [];
+  for (const name of [issuer, installation, origin]) {
+    check(name, state.pendingSecret?.vars?.[name]);
+    // A tool that moved still holds the pairing of its former address. Its own public origin, which only its deploy sets, decides below.
+    if (name === origin && configured.length) continue;
+    check(name, recorded[name]);
+    check(name, serving[name]);
+  }
   if (configured.length) {
     for (const address of configured) check(origin, address);
   } else {
