@@ -264,7 +264,7 @@ are admission limits, not a hosted capacity promise.
 | `uploads` (no intake declaration) | `{ uploadId?, name, bundleSha256, totalBytes, totalChunks, index, chunkSha256, base64 }`; decoded chunks are exactly 64 KiB except the final chunk. `totalChunks` must equal `ceil(totalBytes / 65536)`. Omit `uploadId` on the first chunk to receive a server-generated UUID. Reuse it and the same bundle metadata for subsequent chunks. Both chunk and complete bundle SHA-256 are checked before reporting completion. |
 | `uploads` (declared intake) | Full raw stream with `Content-Type: application/octet-stream`, `X-Import-Format: csv\|ndjson\|json` and `X-Import-Name: <safe file name>`. Returns custody hashes and intake metadata; see below. |
 | `uploads` | `{ uploadId }` returns received-chunk inventory/progress. Without intake, an identical duplicate chunk is idempotent with a fresh grant. |
-| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `diagnostics`, differences including gone source ids, and `leftOut` when erased records were left out. Planning makes no native target writes. |
+| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `kept` rows with reasons when the mapping left any as they are, `diagnostics`, differences including gone source ids, and `leftOut` when erased records were left out. Planning makes no native target writes. |
 | `apply` | `{ planId, reviewedFingerprint }` creates or resumes the real kit job in bounded batches. Repeat with a fresh valid grant to continue. A large source (a stored plan over 4 MiB, such as a multi-megabyte Notion export) is created in bounded staged steps within one request, and the answer may be the still `queued` job; an interrupted creation is never a job and the next `apply` resumes it from what was staged. |
 | `status` | `{ planId }` reads current job progress. |
 | `reconcile` | `{ planId }` derives source-id disposition/presence and native/provenance revision, value, attachment and count checks on the server. |
@@ -560,6 +560,13 @@ plan answers the already applied one with `newer`, and applying it answers 409
 `import_superseded` with the same `reason` and the newer plans in
 `details.undoFirst`.
 
+A mapping can leave a record as it stands in the seed, for example because a person
+decided it there: it returns `{ effects: [], kept: 'You resolved this issue here.' }`.
+That is an answer, not a refusal. The record is under `differences.kept`, counted in
+`summary.kept` and listed in the plan's `kept` with `kind`, `sourceId` and `reason`;
+the rest of the file applies, also under a standing approval. The next file asks the
+mapping again. Use `rejection` for a record that is wrong or cannot be taken.
+
 All of this holds after an erasure too. An earlier file that still holds
 somebody erased since is brought in again
 [without them](#somebody-erased-is-still-in-a-later-file), and everybody else in
@@ -657,7 +664,8 @@ Seeds that installed an earlier door apply `importDoorApplyFailureMigration`
 and then `importDoorScopesMigration`, as set out at the top of this document.
 
 Bounded catch-up requires an existing nonempty baseline and standing owner
-approval. It refuses gone, conflicting, rejected or unmapped records. Additions
+approval. It refuses gone, conflicting, rejected or unmapped records, and does not count
+records the mapping left as they are (`kept`). Additions
 plus replacements divided by baseline source count must be strictly below 5%;
 the server derives these counts. A refusal leaves Business to present a new
 proposal for owner review. No caller-supplied totals relax this boundary.

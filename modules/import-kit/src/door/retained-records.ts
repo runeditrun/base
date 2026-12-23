@@ -4,6 +4,7 @@ import type { DoorPlanRow, DoorRecord, DoorRequest } from './types.ts';
 import { DoorError } from './protocol.ts';
 import { recordKey } from './record-writes.ts';
 import { snapshotWithdrawn } from './store.ts';
+import { keptHere } from '../plan/index.ts';
 
 export const UNCHANGED = 'Unchanged source; previous imported targets retained.';
 /** An earlier file brought in again never replaces what a newer one changed. */
@@ -15,7 +16,7 @@ export function plannedRecord(entry: PlanEntry, old: DoorRecord | undefined, pla
   const only = (reason: string) => !entry.effects.length && !entry.rejection && entry.unmapped.length === 1 && entry.unmapped[0].reason === reason;
   const unchanged = !!old && only(UNCHANGED);
   const record: DoorRecord = {kind:entry.source.kind,sourceId:entry.source.sourceId,
-    sourceHash:(entry.rejection || only(KEPT_NEWER)) && old ? old.sourceHash : entry.source.payloadHash,
+    sourceHash:(entry.rejection || only(KEPT_NEWER) || keptHere(entry)) && old ? old.sourceHash : entry.source.payloadHash,
     targets:entry.effects.length?entry.effects.map(e=>({kind:e.targetKind,id:e.targetId,ownerPlanId:planId,sourceIdentity:entry.identity})):(old?.targets ?? [])};
   const reason = unchanged ? (old.targets.length ? undefined : old.explanation) : entry.rejection ?? (entry.unmapped.length ? entry.unmapped.map(u=>u.reason).join('; ') : undefined);
   if (reason) record.explanation = reason;
