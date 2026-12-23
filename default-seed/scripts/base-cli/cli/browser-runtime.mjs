@@ -59,15 +59,15 @@ export async function browserDoctor(root, { headless = true } = {}) {
  // Not yet downloaded is the normal state until a command needs the browser.
  const missing = executables.filter(executable => !executable.ok);
  const target = headless && shell ? 'chromium-headless-shell' : 'chromium';
- const command = browserInstallCommand(root, resolved.cli, target);
+ const command = browserCommand(root, resolved.cli, `install ${target}`);
  return { ok: true, package: resolved.name, headless, executables, ...(missing.length ? { command, note: `Playwright browser not downloaded yet: ${missing.map(({ name, reason }) => `${name} (needed for ${reason})`).join(', ')}. Browser-only install: ${command}; ${browserDownload}.` } : {}) };
 }
 
 // Quote project-relative paths for a command copied into the checkout's shell.
-function browserInstallCommand(root, cli, target) {
+export function browserCommand(root, cli, task) {
  const path = relative(root, cli).split('\\').join('/');
  const quoted = /^[a-zA-Z0-9_./@-]+$/.test(path) ? path : process.platform === 'win32' ? `"${path}"` : "'" + path.replaceAll("'", "'\\''") + "'";
- return `pnpm exec node ${quoted} install ${target}`;
+ return `pnpm exec node ${quoted} ${task}`;
 }
 
 export async function ensureChromium(root, store, signal, { required = true, ...use } = {}) {

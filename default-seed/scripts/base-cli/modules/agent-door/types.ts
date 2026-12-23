@@ -82,7 +82,8 @@ export interface ToolDefinition {
   /** Resolve current native evidence. Only unrelated arguments return null. Repeat
    * the evidence from the actual projection in run, alongside the result. */
   fixedRead?(args: Record<string, unknown>, ctx: ToolContext): Promise<FixedRead | null>
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it. */
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
@@ -170,9 +171,13 @@ export interface CallResult {
   /** A refusal's words: what happened and what the agent can do next (`ToolRefusal` message, else the answers table). */
   message?: string; next?: string
   fields?: Record<string, unknown>; resources?: Array<{ uri: string; name: string }>; review?: { id: string }
-  approval?: { id: string; url: string; expires_at: string }
+  approval?: { id: string; url: string; expires_at: string
+    /** A yes was given and carried nothing out, for a reason that ends by itself. The request waits for the person again. */
+    returned?: Omit<import('./standing.ts').Returned, 'name'> }
   /** While it waits for the owner of the Business that asked: the Business tool that puts it on their Today, and its arguments. */
   business_request?: { tool: string; arguments: import('./business-today.ts').BusinessRequest }
+  /** The tool's own sentence on what an approved call did. */
+  did?: string
   receipt?: Record<string, unknown>; requestState?: string; untrusted?: boolean; execution_id?: string
 }
 export interface AgentDoor {

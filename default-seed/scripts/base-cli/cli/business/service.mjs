@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { stateDirectory } from './state.mjs';
 import { credentialDirectory } from './credential-file.mjs';
 import { localCause, redact } from './errors.mjs';
+import { pause } from './api.mjs';
 
 const legacyLabel = 'com.runeditrun.business', legacyUnit = 'rer-business.service';
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -92,6 +93,17 @@ export async function checkJoinService() {
  if (result.code !== 0) throw serviceError('reach the service manager for', binary, args, result);
 }
 
+// bootout answers while launchd still ends the service; until it is gone the
+// same service can be neither started nor called stopped.
+async function bootOut(o, target) {
+ await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+ for (let wait = 0; wait < 120; wait++) {
+  if ((await o.run('/bin/launchctl', ['print', target])).code !== 0) return;
+  await pause(250);
+ }
+ throw serviceError('stop', '/bin/launchctl', ['bootout', target], { code: -1, stderr: 'the service was still running 30 seconds later' });
+}
+
 async function activateService(o, path, startStopped = false) {
  const { label, unit } = o;
  if (o.platform === 'darwin') {
@@ -133,8 +145,6 @@ export async function installService(input = {}) {
   : `[Unit]\nDescription=Run Edit Run Business ${o.joinId ? 'starter' : 'executor'}\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=${args.map(value => unitValue(value).replaceAll('$', () => '$$')).join(' ')}\nWorkingDirectory=${o.joinId ? o.home.replaceAll('%', '%%') : unitValue(o.home)}\nEnvironment=${environment.map(([key, value]) => unitValue(`${key}=${value}`)).join(' ')}\nRestart=on-failure\nRestartSec=30\nUMask=0077\n\n[Install]\nWantedBy=default.target\n`;
  const existing = await readOptional(path), oldReceipt = await readOptional(receiptPath);
  const receipt = oldReceipt && JSON.parse(oldReceipt);
- // Withdrawal removes the unit. Only recreate the exact service the receipt owned.
- if (input.restore && receipt?.hash !== digest(text)) throw Error('The saved Business service does not match its receipt.');
  if (receipt && receipt.path !== path) throw Error('Remove the existing Business service before installing a different service.');
  if (existing !== null && (!receipt || receipt.hash !== digest(existing))) throw new Error('A background service already exists at the Business service path; it was not overwritten.');
  if (oldReceipt && existing !== null && existing !== text) throw new Error('Remove the existing Business service before changing its installation paths.');
@@ -162,7 +172,7 @@ export async function removeService(input = {}) {
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${label}`;
   const loaded = stop && await o.run('/bin/launchctl', ['print', target]);
-  if (loaded?.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+  if (loaded?.code === 0) await bootOut(o, target);
  } else if (existing !== null || stop) {
   await checkedRun(o.run, 'systemctl', ['--user', 'disable', ...(stop ? ['--now'] : []), unit], 'stop');
  }
@@ -186,7 +196,7 @@ export async function stopService(input = {}) {
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${o.label}`;
   const result = await o.run('/bin/launchctl', ['print', target]);
-  if (result.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+  if (result.code === 0) await bootOut(o, target);
   else if (result.code !== 113) throw serviceError('check', '/bin/launchctl', ['print', target], result);
  } else {
   const stopped = await o.run('systemctl', ['--user', '--no-block', 'stop', o.unit]);
@@ -201,14 +211,14 @@ export async function stopService(input = {}) {
  }
 }
 
+// Without its file a service can still run until its manager has ended it.
 export async function serviceStatus(input = {}) {
  const o = options(input), { label, unit } = o, raw = await readOptional(join(o.stateDir, 'service.json'));
  if (raw === null) return { installed: false, running: false };
  const receipt = JSON.parse(raw), path = servicePath(o), existing = await readOptional(path);
  if (receipt.version !== 1 || receipt.path !== path || receipt.platform !== o.platform || existing !== null && digest(existing) !== receipt.hash) throw new Error('The Business service file changed outside rer.');
- if (existing === null) return { installed: false, running: false };
  const result = o.platform === 'darwin'
   ? await o.run('/bin/launchctl', ['print', `gui/${process.getuid()}/${label}`])
   : await o.run('systemctl', ['--user', 'is-active', '--quiet', unit]);
- return { installed: true, running: result.code === 0 && (o.platform !== 'darwin' || /(?:^|\n)\s*state = running\s*(?:\n|$)/.test(result.stdout ?? '')) };
+ return { installed: existing !== null, running: result.code === 0 && (o.platform !== 'darwin' || /(?:^|\n)\s*state = running\s*(?:\n|$)/.test(result.stdout ?? '')) };
 }
