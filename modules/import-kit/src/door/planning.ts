@@ -8,7 +8,7 @@ import { erasedSourcePredicates } from '../d1/erasure-claims.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext } from './authority.ts';
-import { importedTargets } from './inventory.ts';
+import { importedTargets, withdrawn, withdrawnPlans } from './inventory.ts';
 import { recordKey } from './record-writes.ts';
 import { gonePage, previousRecords } from './record-reads.ts';
 import { DoorError } from './protocol.ts';
@@ -102,7 +102,11 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   // Give erased records precedence over a conflict encountered comparing a catch-up.
   if (head) await screen(request,upload,uploadSource);
   const index = head && options.indexedLineage ? await previousRecords(request,head,source.records.map(recordKey)) : null;
-  const prior = index?.records ?? new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
+  const earlier = index?.records ?? new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
+  // What an undone earlier file brought in left the seed with it: the same
+  // record in this file is an addition, and one it leaves out is not carried on.
+  const undone = await withdrawnPlans(request,earlier.values());
+  const prior = new Map([...earlier].filter(([,record])=>!withdrawn(record,undone)));
   const previousMapping = index?.mappingVersion ?? previous?.plan.mappingVersion;
   const sameSource = (old: DoorRecord, record: {payloadHash:string}): boolean =>
     (old.targets.length>0 || !!old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version;

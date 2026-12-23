@@ -1,7 +1,7 @@
 import { loopbackFetch as fetch } from '../../scripts/base-onboarding/loopback-fetch.mjs'
 import assert from 'node:assert/strict'
 import { checkDoor } from './import-door-conformance.mjs'
-import { finishDoor, planPeople } from '../local-journey/import-door.mjs'
+import { door, finishDoor, planPeople } from '../local-journey/import-door.mjs'
 
 // Exercise the default and an explicit disable using the same signed-grant entry as Business.
 export async function businessImportSigner() {
@@ -83,9 +83,22 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   const catchup = await planPeople(owner, 'bulk.json', bulk('second'), true)
   await finishDoor(owner, 'apply', catchup)
   assert.deepEqual(sorted(await nativeSnapshot()), sorted(bulk('second')))
+  const covered = await door(owner, 'undo', { planId: initial.planId })
+  assert.deepEqual([covered.status, covered.json.error, covered.json.details.undoFirst], [409, 'import_superseded', [catchup.planId]], 'the refusal names the newer file to undo first')
   await finishDoor(owner, 'undo', catchup)
   assert.deepEqual(sorted(await nativeSnapshot()), sorted(bulk('first')))
+  // The older file is undone while a newer one stands: the newer file still
+  // reconciles, and a record the undo took away can come in again.
+  const later = await planPeople(owner, 'later.json', records, true)
+  await finishDoor(owner, 'apply', later)
   await finishDoor(owner, 'undo', initial)
+  assert.deepEqual(sorted(await nativeSnapshot()), records)
+  const report = await door(owner, 'reconcile', { planId: later.planId })
+  assert.deepEqual([report.status, report.json.ok, report.json.counts.present, report.json.counts.explained], [200, true, records.length, 200])
+  const again = await planPeople(owner, 'again.json', [...records, bulk('third')[0]], true)
+  assert.deepEqual(again.summary, { sourceRecords: 3, created: 1, updated: 0, unchanged: 2, gone: 0 })
+  assert.equal((await door(owner, 'undo', { planId: again.planId })).json.state, 'cancelled')
+  await finishDoor(owner, 'undo', later)
   assert.deepEqual(await nativeSnapshot(), before)
   const settings = await (await call('/api/operator/import-settings')).json()
   assert.equal(settings.enabled, false, 'owner flow works while Business grants are disabled')
@@ -97,7 +110,7 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await call('/api/operator/import-settings', { enabled: false })
   assert.equal((await call('/api/rer/import/plan', {})).status, 404)
   const history = await (await call('/api/operator/import-history')).json()
-  assert.equal(history.history.length, 3)
+  assert.equal(history.history.length, 4)
   for (const job of history.history) {
     assert.equal(job.state, 'undone')
     assert.match(job.caption, /approved by/)

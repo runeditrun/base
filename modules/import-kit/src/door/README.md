@@ -473,10 +473,15 @@ applied plan, the head or one before it: a bundle identical to one already
 applied plans afresh against the head, so an unchanged source yields a catch-up
 with no changes that a standing approval can apply. Repeating it before it is
 applied reuses that catch-up plan. Use a fresh explicit namespace and review
-for a different mapping. Undo snapshots newest first, including undo from the
-seed's ordinary owner history. Undoing a snapshot while a newer one still holds
-its records answers 409 `import_superseded`; a strict undo after an owner edit
-answers 409 `native_edit_conflict`. Each has a `details.reason`.
+for a different mapping. An older file can be undone while newer ones stand, also
+from the seed's ordinary owner history, as long as no newer file changed a record
+it brought in: later reports then list its records as `explained`, and a later
+file may bring them in again. Otherwise undo answers 409 `import_superseded`,
+whose `details.undoFirst` holds the newer plans to undo first, newest first. A
+strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
+change to records of a file part-way through its undo 409 `import_undo_unfinished`.
+Each has a one-sentence `details.reason`; an agent tool that undoes imports passes
+it on as its own refusal.
 
 With an adapter declaring `preparePreservedUndo`, new jobs instead preserve
 conflicts by default: undo reverses untouched imported rows, keeps native edits
