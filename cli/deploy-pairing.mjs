@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { refuse } from './errors.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { ownerStateTarget, withScopeHints, workerSettings } from '../modules/deploy-kit/owner.mjs';
+import { refuseOtherPairing } from '../modules/deploy-kit/retained-pairing.mjs';
 import { hasPairingTrust, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 /** Unpairing while the caller still supplies the pairing would last only until the next deploy. */
@@ -27,6 +28,7 @@ export async function keepHookPairing(context, { again, unpair }) {
  const held = await servingPairing(context);
  if (!hasPairingTrust(held)) return async () => {};
  if (!hasPairingTrust(context.env)) Object.assign(context.env, held);
+ else refuseOtherPairing(held, pairingTrust(context.env), context.environment);
  return async state => {
   const serving = await servingPairing({ ...context, state });
   const lost = Object.keys(held).filter(name => !Object.hasOwn(serving, name));

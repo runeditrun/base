@@ -3,15 +3,28 @@ import { sameDeployment } from './owner.mjs';
 import { hasPairingTrust, importDoorSource, pairedBindings, pairingTrust, pairingTrustSource } from './pairing-inputs.mjs';
 import { stable, validatePlan } from './validation.mjs';
 
+/** A given pairing for another Business, or one that leaves out lines the Worker holds, would take the tool off its
+ * business without a word: refuse it before anything is sent. New keys or a new address for the same pairing pass. */
+export function refuseOtherPairing(held, given, environment) {
+  const other = ['RER_OWNER_CLAIM_ISSUER','RER_OWNER_CLAIM_INSTALLATION_ID'].filter(name => held[name] && given[name] && held[name] !== given[name]);
+  const absent = Object.keys(held).filter(name => !given[name]);
+  if (!other.length && !absent.length) return;
+  throw refuse(`${other.length ? `The pairing lines in the environment or --env-file are for another pairing than the one this environment's Worker holds (${other.join(', ')} ${other.length > 1 ? 'differ' : 'differs'})`
+    : `The pairing lines in the environment or --env-file leave out ${absent.join(', ')}, which this environment's Worker holds`}. Nothing was uploaded. To keep the tool on the business it has, take the RER_OWNER_CLAIM_ and RER_BUSINESS_TRUST lines out and run the same deploy again. To pair it with another, first run rer deploy --environment ${environment} --unpair without them, then rer deploy --environment ${environment} --env-file FILE --pair, where FILE is the trust_env_file app.pair gives.`);
+}
+
 /** An upload replaces every variable, so a deploy that is given no pairing plans the one its Worker holds. The live
  * pairing also wins over one saved in this checkout, which can be older: a Worker that holds none was taken off its
- * business since, so the saved one is left out. A given pairing replaces the whole of it.
+ * business since, so the saved one is left out. A given pairing for the same installation replaces the whole of it.
  * Trust an older deploy bound as secrets stays by itself: an upload keeps the secrets a Worker holds. */
 export function retainPairing(plan, existing, receipt, environment) {
-  if (hasPairingTrust(plan.vars) && plan[pairingTrustSource] !== 'saved') return plan;
+  const serving = [...existing?.settings.bindings ?? [], ...existing?.version?.resources?.bindings ?? []].filter(row => pairedBindings.includes(row.name));
+  if (hasPairingTrust(plan.vars) && plan[pairingTrustSource] !== 'saved') {
+    refuseOtherPairing(pairingTrust(Object.fromEntries(serving.filter(row => row.type === 'plain_text').map(row => [row.name,row.text]))), pairingTrust(plan.vars), environment);
+    return plan;
+  }
   const recorded = existing && receipt?.provider && sameDeployment(existing, receipt.provider) ? pairingTrust(receipt.config?.vars) : {};
-  const rows = [...existing?.settings.bindings ?? [], ...existing?.version?.resources?.bindings ?? [],
-    ...Object.entries(recorded).map(([name,text]) => ({name,type:'plain_text',text}))].filter(row => pairedBindings.includes(row.name));
+  const rows = [...serving, ...Object.entries(recorded).map(([name,text]) => ({name,type:'plain_text',text}))];
   const held = rows.filter(row => row.type === 'plain_text');
   if (!held.length && (rows.length || !existing || !hasPairingTrust(plan.vars))) return plan;
   const readings = new Set(rows.map(row => stable({name:row.name,type:row.type,text:row.text ?? null})));
