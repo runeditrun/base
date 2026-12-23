@@ -5,6 +5,7 @@ import { companyDecision, restrictDecision, STANDING_RULE } from './company-poli
 import { ToolRefusal } from './errors.ts'
 import { context, digest } from './execution.ts'
 import { businessRole, matchesRef } from './people.ts'
+import { retire } from './retired-refs.ts'
 import { decide, type Decision, type PolicyCall } from './policy/decide.ts'
 import type { ApproverRef, Disposition, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
@@ -133,14 +134,15 @@ export async function grantStatements(rt: Runtime, state: PolicyState, execution
 export const dropGrant = (rt: Runtime, approval: string) =>
   rt.options.db.prepare('DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?').bind(approval)
 
-/** A yes that carried nothing out is not used up: the request waits as before, unless a Stop or an erasure ended it. `returned` is kept
- * with it for the owner and the agent, where the reason ends by itself. */
+/** A yes that carried nothing out is not used up: the request waits as before, unless a Stop, an erasure or its own committed write ended
+ * it. `returned` is kept with it for the owner and the agent, where the reason ends by itself. */
 export async function giveBack(rt: Runtime, id: string, approvals: ApprovalMark[], returned?: Returned, granted = false): Promise<boolean> {
-  const { db } = rt.options
+  const { db } = rt.options, [marks, why] = await Promise.all([retire(db, approvals), returned && retire(db, returned)])
   // A yes is given with the start of one send. That send did not go out, so its lasting yes goes too, in the same write.
-  const [changed] = await db.batch([db.prepare(`UPDATE agent_door_approvals SET state='pending',approvals=?,version=version+1${returned ? ",saved=json_set(saved,'$.returned',json(?))" : ''}
-    WHERE id=? AND state='executing' AND result IS NULL AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.tombstone') IS NULL`)
-    .bind(JSON.stringify(approvals), ...(returned ? [JSON.stringify(returned)] : []), id), ...(granted ? [dropGrant(rt, id)] : [])])
+  const [changed] = await db.batch([db.prepare(`UPDATE agent_door_approvals SET state='pending',approvals=${marks.sql},version=version+1${why ? `,saved=json_set(saved,'$.returned',json(${why.sql}))` : ''}
+    WHERE id=? AND state='executing' AND result IS NULL AND json_extract(saved,'$.withdrawn') IS NULL
+      AND json_extract(saved,'$.nativeCommitted') IS NULL AND json_extract(saved,'$.tombstone') IS NULL`)
+    .bind(marks.value, ...(why ? [why.value] : []), id), ...(granted ? [dropGrant(rt, id)] : [])])
   return changed!.meta.changes > 0
 }
 /** Why the last yes carried nothing out, and the time from which another can, where that is known. */

@@ -64,7 +64,8 @@ export async function dropFinishedPayloads(rt: Store) {
 
 /** Statements that remove one person from held calls and saved answers. Add them to the transaction in which the
  * app erases that person. `values` are what identifies them as stored: ids, email addresses, phone numbers.
- * A waiting call that names them is closed and never runs. A repeated call answers `subject_erased`. */
+ * A waiting call that names them is closed and never runs. One that is running now commits nothing more through `approvalBatch` and
+ * does not wait again. A repeated call answers `subject_erased`. */
 export function heldCallErasure(db: D1Database, values: readonly string[], now = Date.now()): D1PreparedStatement[] {
   // Short text would select other people's calls.
   if (!values.length || values.some(value => typeof value !== 'string' || value.trim().length < 5)) throw new TypeError('Identify the person by values of at least 5 characters')
@@ -83,5 +84,7 @@ export function heldCallErasure(db: D1Database, values: readonly string[], now =
       saved=json_set(json_remove(saved,'$.args','$.returned','$.digest','$.declined.reason','$.standing.fingerprint'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256',''),
       result=CASE WHEN json_extract(result,'$.execution_id') IS NULL THEN ?2 ELSE json_set(?2,'$.execution_id',json_extract(result,'$.execution_id')) END
       WHERE state<>'executing' AND ${carried}`).bind(people, refusal),
+    db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','subject_erased') WHERE state='executing'
+      AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.nativeCommitted') IS NULL AND ${carried}`).bind(people),
   ]
 }

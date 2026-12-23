@@ -169,12 +169,19 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   const { again_from: _again, ...fields } = result.fields ?? {}
   const returned: Returned | undefined = again === undefined ? undefined
     : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
-  if ((returned || saved.standing && !started && NOT_USED_UP.includes(result.code!)) && await giveBack(rt, id, before, returned, given?.yes === 'standing')) {
-    if (returned) {
-      row.outcome = 'refused'; outcomeRow(row, result); row.approval = { id, by }
-      await audit(rt, row, evidence)
+  if (returned || saved.standing && !started && NOT_USED_UP.includes(result.code!)) {
+    if (await giveBack(rt, id, before, returned, given?.yes === 'standing')) {
+      if (returned) {
+        row.outcome = 'refused'; outcomeRow(row, result); row.approval = { id, by }
+        await audit(rt, row, evidence)
+      }
+      return { state: 'pending', code: result.code, returned }
     }
-    return { state: 'pending', code: result.code, returned }
+    // Something ended the request meanwhile: that is how it closed, and not the tool's passing reason. A write whose answer was lost landed.
+    const ended = await rt.options.db.prepare("SELECT json_extract(saved,'$.withdrawn') AS code,json_extract(saved,'$.nativeCommitted') AS committed FROM agent_door_approvals WHERE id=?")
+      .bind(id).first<{ code: string | null; committed: number | null }>()
+    if (execution && ended?.committed) execution.committed = true
+    else if (ended?.code) result = { ...saved.result, decision: result.decision, outcome: 'refused', code: ended.code }
   }
   // A thrown error after dispatch cannot prove that no native effect landed.
   const uncertain = execution?.dispatched && result.outcome !== 'done' &&
