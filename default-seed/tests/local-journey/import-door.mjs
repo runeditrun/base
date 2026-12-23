@@ -5,7 +5,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 export async function door(owner, action, body) {
   return owner('POST', `/api/operator/import/${action}`, body)
 }
-export async function planPeople(owner, name, people, catchup = false) {
+export async function planPeople(owner, name, people, catchup = false, leftOut = 0) {
   const bytes = Buffer.from(JSON.stringify(people))
   const totalChunks = Math.ceil(bytes.length / 65536)
   let uploadId
@@ -21,7 +21,7 @@ export async function planPeople(owner, name, people, catchup = false) {
   assert.equal(uploaded.json.complete, true)
   const result = await door(owner, 'plan', { uploadId, ...(catchup ? { catchup: true } : {}) })
   assert.equal(result.status, 200, `plan: ${JSON.stringify(result.json)}`)
-  assert.equal(result.json.summary.sourceRecords, people.length)
+  assert.equal(result.json.summary.sourceRecords, people.length - leftOut)
   assert.equal(result.json.counts.rejected, 0)
   return result.json
 }

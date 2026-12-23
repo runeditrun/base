@@ -300,8 +300,11 @@ credential query and fragment parameters, keeping booleans. It reports each
 per record as a `CREDENTIAL_REMOVED` warning diagnostic (field pointer and kind,
 never the value), and withholds the file's original bytes as
 `{ status: 'unavailable', reason: 'credentials-removed' }`. A record that still
-repeats a removed value, or a credential in a form it cannot remove (encoded or
-nested in a query value), still fails.
+repeats a removed value, or holds a credential in a form it cannot remove
+(encoded or nested in a query value), is left out and named by a
+`CREDENTIAL_RECORD_LEFT_OUT` warning, and the other records come in. In both
+modes a bare query name (`?token`, no value) and words behind two slashes
+(`// agree @sam`) are text, not credentials.
 
 Public D1 planning is SELECT-only and checks the current SQL `plan` grant before
 mapping and before returning. A different `read` grant cannot substitute for it.

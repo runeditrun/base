@@ -351,14 +351,30 @@ Business uploads the bundle again. These wider rules apply only to the door's
 removal; the kit's default refuse mode, which seeds' local imports use, is
 unchanged.
 
+One record never stops the others. A record whose credential cannot be taken out
+(one it repeats elsewhere, an encoded or nested credential URL, or text encoded
+more than 32 layers deep) is left out, and a `CREDENTIAL_RECORD_LEFT_OUT` warning
+in `diagnostics` names its `kind`, `sourceId`, row and the kind of credential,
+never the value (without `kind` and `sourceId` when they hold it themselves).
+Such a record is in no count of the plan, so show these warnings beside
+`rejected`. A record that an earlier import brought in is then listed as `gone`:
+it stays as it is, and a bounded catch-up answers `source_records_gone`. When
+only the mapped value shows a credential URL (a mapping that takes the `<p>` off
+a comment beginning with a link), the record is in `rejected` with a reason.
+Words are not URLs: `// agree @sam` and `? which api key` import as written, and
+a link further on in a sentence is not inspected. Raw sources follow the same
+rules, except that a record the kit's default refuse mode accepts comes in
+exactly as `readRaw` returned it. The original of a raw upload is withheld, and
+its archive refused, once a record in it lost a credential or was left out.
+
 Every refusal from the reader or a bundle check is a named 4xx whose
 `details.reason` is a fixed sentence and whose `details.row`/`details.pointer`
 locate it; no source value is reflected:
 
 | Error / status | Meaning |
 | --- | --- |
-| `source_credential` / 422 | A credential the door cannot remove: one a record repeats elsewhere, an encoded or nested credential URL, or a credential field the mapping proposes. `details.field` names its kind (`credential field "token"`, `URL user name or password`, `URL credential query parameter`, `repeated credential value`). The upload is deleted. |
-| `source_invalid_or_credential_source_data` / 422 | A value the reader cannot inspect for credentials: a URL that cannot be parsed, or text encoded more than 32 layers deep. The upload is deleted. |
+| `source_credential` / 422 | The upload's own name holds a credential, or the mapping proposes a credential field. `details.field` names its kind (`credential field "token"`, `URL user name or password`, `URL credential query parameter`). The upload is deleted. |
+| `source_invalid_or_credential_source_data` / 422 | A source value that is not plain JSON data. The upload is deleted. |
 | `source_<reader or bundle code>` / 422 | For example `source_malformed_json`, `source_malformed_utf8`, `source_parser_failed`, `source_duplicate_source_conflict`, `source_duplicate_target`, `source_active_effect_forbidden`. |
 | `source_byte_limit`, `source_record_limit`, `source_record_byte_limit`, `source_effect_limit`, `source_import_plan_too_large` / 413 | A source or plan bound. |
 

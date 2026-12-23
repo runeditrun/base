@@ -100,6 +100,16 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   assert.equal((await door(owner, 'undo', { planId: again.planId })).json.state, 'cancelled')
   await finishDoor(owner, 'undo', later)
   assert.deepEqual(await nativeSnapshot(), before)
+  // Ordinary words that hold a link's credential, or only look like one, never stop the other records.
+  const person = (ref, note) => ({ ref, name: ref, email: `${ref}@example.test`, details: { note } })
+  const plain = person('plain', '// agree @sam'), leftOut = person('nested', 'https://shop.example.test/r?next=%2Freset%3Ftoken%3Dabcdef123')
+  const mixed = await planPeople(owner, 'notes.json', [plain, person('linked', 'https://shop.example.test/?token=abcdef123'), leftOut], false, 1)
+  assert.deepEqual(mixed.diagnostics.filter(item => item.sourceId).map(item => [item.code, item.sourceId]),
+    [['CREDENTIAL_REMOVED', 'linked'], ['CREDENTIAL_RECORD_LEFT_OUT', 'nested']])
+  assert.equal(JSON.stringify(mixed).includes('abcdef123'), false)
+  await finishDoor(owner, 'apply', mixed)
+  assert.deepEqual(sorted(await nativeSnapshot()), [person('linked', 'https://shop.example.test/'), plain])
+  await finishDoor(owner, 'undo', mixed)
   const settings = await (await call('/api/operator/import-settings')).json()
   assert.equal(settings.enabled, false, 'owner flow works while Business grants are disabled')
   const revoked = await call('/api/operator/import-settings', { enabled: true, revokedKids: ['retired-test-key'] })

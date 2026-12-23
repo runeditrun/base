@@ -1,6 +1,7 @@
 const element = id => document.getElementById(id)
 let plan
 let sourceLabels = new Map()
+let leftOut = []
 const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('')
 async function request(path, body) {
   const response = await fetch('/api/operator/' + path, body === undefined ? undefined : {
@@ -34,7 +35,10 @@ function showPlan(next) {
     return [term, detail]
   }))
   items('differences', Object.entries(next.differences).map(([key, values]) => `${key}: ${values.length}${values.length ? ' · ' + values.map(value => { const [, id] = JSON.parse(value); return sourceLabels.get(id) || id }).join(', ') : ''}`))
-  items('rejections', next.rejected?.length ? next.rejected.map(summarize) : ['No rejected records.'])
+  // A record that holds a credential the import could not take out is never in the plan, so it is named here.
+  leftOut = (next.diagnostics ?? []).filter(item => item.code === 'CREDENTIAL_RECORD_LEFT_OUT').map(item => ({ who: sourceLabels.get(item.sourceId) || item.sourceId || `row ${item.location?.row ?? 'unknown'}`, why: item.message }))
+  const rejections = [...(next.rejected ?? []).map(summarize), ...leftOut.map(item => `${item.who}: ${item.why}`)]
+  items('rejections', rejections.length ? rejections : ['No rejected records.'])
   notice('Review the counts, differences and rejections before approving. Nothing has been imported yet.')
 }
 async function history() {
@@ -48,7 +52,7 @@ async function history() {
     title.textContent = entry.state.replaceAll('_', ' ')
     caption.textContent = `${entry.failureCode ? 'approved, then failed' : 'approved'}${entry.reviewer === entry.approvalRecordId ? ' via Business' : ''} by ${entry.owner} · ${new Date(entry.approvedAt).toLocaleString()}`
     open.textContent = 'Open import'
-    open.onclick = () => run(async () => { plan = { planId: entry.planId, fingerprint: entry.fingerprint }; sessionStorage.setItem('people-import-plan', entry.planId); await status() })
+    open.onclick = () => run(async () => { leftOut = []; plan = { planId: entry.planId, fingerprint: entry.fingerprint }; sessionStorage.setItem('people-import-plan', entry.planId); await status() })
     section.append(title, caption, open); host.append(section)
   }
 }
@@ -116,7 +120,8 @@ element('approve').onsubmit = event => { event.preventDefault(); void run(apply)
 element('resume').onclick = () => { void run(apply) }
 async function reconcile() {
   const data = await door('reconcile', { planId: plan.planId })
-  notice(data.ok ? `Reconciled: ${data.counts.present} present, ${data.counts.explained} explained, ${data.counts.sourceRecords} source records.` : 'Reconciliation found differences. Inspect native records before continuing.')
+  const missing = leftOut.length ? ` Left out because each holds a password, key or token: ${leftOut.map(item => item.who).join(', ')}. Remove it at the source and import again.` : ''
+  notice((data.ok ? `Reconciled: ${data.counts.present} present, ${data.counts.explained} explained, ${data.counts.sourceRecords} source records.` : 'Reconciliation found differences. Inspect native records before continuing.') + missing)
 }
 element('reconcile').onclick = () => { void run(reconcile) }
 element('undo').onclick = () => { void run(async () => {

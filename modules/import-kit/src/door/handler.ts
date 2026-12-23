@@ -10,6 +10,8 @@ import { apply, status, reconcile, undo, cancel } from './jobs.ts';
 import { archive, restoreCheck } from './archive.ts';
 import { streamUpload } from './intake-upload.ts';
 import { intakeIdentity } from './intake-policy.ts';
+import { heldCredential } from '../provenance/credentials.ts';
+import type { ImportMapping } from '../types.ts';
 
 const routes = {uploads,plan,apply,status,reconcile,undo,cancel,archive,'restore-check':restoreCheck};
 const headers = {'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
@@ -46,7 +48,18 @@ export function runtimeOptions<T extends RuntimeConfiguration>(options: T): T & 
     || (options.format === 'raw' ? typeof options.readRaw !== 'function' || options.intake !== undefined
       : typeof options.parse !== 'function')) throw new DoorError('invalid_configuration',503);
   if (options.intake !== undefined) intakeIdentity(options.intake);
-  return options as T & ImportDoorRuntime;
+  return {...options, mapping: rejectingCredentialUrls(options.mapping)} as T & ImportDoorRuntime;
+}
+/** A record whose text only shows a credential URL once mapped (a comment's
+ * `<p>` taken off a link) is rejected by name, and the others are planned. A
+ * credential-named field the mapping proposes is the mapping's own fault and
+ * still refuses the plan. */
+function rejectingCredentialUrls(mapping: ImportMapping): ImportMapping {
+  return {version: mapping.version, map(record) {
+    const mapped = mapping.map(record), held = heldCredential(mapped);
+    return held === undefined || held.startsWith('credential field') ? mapped
+      : {effects: [], rejection: `Left out: what the mapping would write holds a ${held}.`};
+  }};
 }
 /** Server-side mount only. A null response belongs to another dispatcher. Every
  * statement of one request, the door's own, the adapter's and each kit call's,
