@@ -1388,6 +1388,40 @@ scopes, Pause, policy, native continuation binding, idempotency and embedded
 audit. Their classes still contribute to policy questions and usage; saved
 approval and review flows can still resolve them.
 
+## Let the owner answer without mail
+
+An owner who opens the tool from the Business can give a first yes at once. A
+session from the installation claim or `rer signin` shows only that somebody
+holds the deployment, so it reads and never decides. Both need `trust`; an
+unpaired tool has no Business to open it and leaves `provesPerson` out.
+
+A seed on operator-auth, with `/auth/business-open` mounted:
+
+```ts
+// where it calls createOperatorAuth
+businessOpenProof: businessOpenProof({ db: env.DB, trust, doorKey }), // modules/owner-claim/business-open.mjs
+// where it calls operatorAuthPeople, or in its own adapter
+provesPerson: request => operatorAuth(env).provesPerson!(request),
+```
+
+`trust` is the value the door has. `doorKey` is the import door's
+`installation_id`; leave it out without `ik_door_revoked_keys`. Keep the second
+factor in `session(request)`: `provesPerson` never replaces it.
+
+A seed with its own sign-in calls `businessOpenProof` directly. At its own
+one-time Open it answers HEAD with `RER-Business-Open-Signed: 1` while
+`available()` is true, calls `verify(signed, { openId, at })`, and stores
+`signed`, `openId` and `at` on the server with the session it begins, in the
+same write that uses the Open up. Its `provesPerson` reads those three for the
+session of this request and calls `verify` again, and also checks that the
+session's person is still the claimed owner. Its other ways in answer for
+themselves: true only where the person showed a password, a mailbox or a factor.
+Never take any of it from the request.
+
+`rer verify` signs its owner in by a signed Open when the tool asks for one, so
+refresh the rer CLI in the same change. The Business must send `signed` before
+a tool without mail takes this: until then its owner reads and cannot answer.
+
 ## Hand off native human proof
 
 A native authentication requirement stays independent of company approval.

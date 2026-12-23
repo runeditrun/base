@@ -7,13 +7,15 @@ export const BUSINESS_OPEN_SECONDS = 60;
 const members = ['aud', 'exp', 'iat', 'installationId', 'iss', 'jti', 'sub', 'v'].join();
 
 /** `trust` is what the agent door trusts: the deployment's own issuer, installation, origin and key ring. `doorKey`
- * is the installation_id under which the app keeps its revoked signing keys. */
+ * is the installation_id under which the app keeps its revoked signing keys in ik_door_revoked_keys. An app without
+ * that table leaves it out, and revokes a key by taking it from its ring. */
 export function businessOpenProof({ db, trust, doorKey }) {
+  const revoked = doorKey === undefined ? '' : ' WHERE NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=ring.value)';
   // The owner the running Business links to this exact installation, while at least one of these keys still counts.
   const linkedOwner = async kids => (await db.prepare(`SELECT owner_id FROM bs_settings
     WHERE singleton=1 AND stopped=0 AND json_extract(document,'$.iss')=? AND json_extract(document,'$.aud')=? AND json_extract(document,'$.sub')=?
-    AND EXISTS(SELECT 1 FROM json_each(?) ring WHERE NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=ring.value))`)
-    .bind(trust.issuer, trust.appOrigin, trust.installationId, JSON.stringify(kids), doorKey).first())?.owner_id ?? null;
+    AND EXISTS(SELECT 1 FROM json_each(?) ring${revoked})`)
+    .bind(trust.issuer, trust.appOrigin, trust.installationId, JSON.stringify(kids), ...(doorKey === undefined ? [] : [doorKey])).first())?.owner_id ?? null;
   return Object.freeze({
     /** Whether a signed Open can prove the owner here now, so the Business knows to send one. */
     available: async () => await linkedOwner(Object.keys(trust.publicKeys)) !== null,

@@ -10,11 +10,11 @@ export interface BusinessOpenProof {
   /** Null unless every member matches this installation, `openId` and its linked owner now, and `at` (epoch seconds) falls in its life. */
   verify(token: unknown, input: { openId: string; at: number }): Promise<Readonly<SignedBusinessOpen> | null>;
 }
-/** Reads bs_settings and ik_door_revoked_keys on `db`; both tables must exist. */
+/** Reads bs_settings on `db`, and ik_door_revoked_keys when `doorKey` is given. */
 export function businessOpenProof(options: {
   db: { prepare(sql: string): { bind(...values: string[]): { first<T = Record<string, unknown>>(): Promise<T | null> } } };
   /** The trust the agent door has. Deployment configuration, never a request's. */
   trust: Readonly<{ issuer: string; installationId: string; appOrigin: string; publicKeys: Readonly<Record<string, JsonWebKey>> }>;
-  /** The installation_id under which the app keeps its revoked signing keys. */
-  doorKey: string;
+  /** The installation_id under which the app keeps revoked signing keys in ik_door_revoked_keys. Required where that table exists. */
+  doorKey?: string;
 }): BusinessOpenProof;

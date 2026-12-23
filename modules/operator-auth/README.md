@@ -592,6 +592,37 @@ the claimed owner, version, allow list, origins and at most
 `owner:business-open` audit entry. This grants no step-up or mailbox proof.
 Email, invitation and manual sign-in links still require confirmation.
 
+### An Open that proves the owner
+
+The row above is written with the deployment's Cloudflare credentials, so alone
+it proves no more than `rer signin` does. The Business can add its signature.
+Pass `businessOpenProof` from `../owner-claim/business-open.mjs` to
+`createOperatorAuth`. While a running Business links an owner to this
+installation, the HEAD answer then also carries `RER-Business-Open-Signed: 1`,
+and the Business sends one more form field, `signed`, beside `token`: a compact
+ES256 JWS by a key of the installation's `RER_OWNER_CLAIM_PUBLIC_KEYS`, with
+header `{alg:"ES256", typ:"rer-business-open+jwt", kid}` and exactly these
+members:
+
+```
+{ v: 1, iss: <Business origin>, aud: <tool origin>, installationId,
+  sub: <the owner's Business id, as in bs_settings.owner_id>,
+  jti: <the id of the oa_business_opens row>, iat, exp /* at most 60 s later */ }
+```
+
+Both tool POSTs check it. A wrong statement refuses the Open and no session
+begins. An Open without one still signs in, and proves nothing more. The
+statement is kept beside the session in `oa_step_up_challenges`, never as a
+step-up, and needs no migration.
+
+`provesPerson(request)` answers whether the session shows that its person is
+there: an email link, an identity provider, a password, or a signed Open. The
+claim's own session, `rer signin`, the owner key and local review sessions do
+not. For an Open the statement is checked again on every call, so the answer
+ends with sign-out, a change of owner or linked owner, a stopped Business and a
+revoked key. A `deferredEmailSignIn` session carries no mark of its email link and
+answers no. Second factors stay the application's own check on its session.
+
 ## Owner sign-in without mail (`rer signin`)
 
 An owner whose mail does not work yet, or whose `OWNER_EMAIL` was mistyped, gets

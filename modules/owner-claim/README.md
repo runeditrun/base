@@ -6,6 +6,9 @@ application using a five-minute Run Edit Run signature. It calls the existing
 The owner never receives that token. An existing operator or bootstrap ledger
 permanently prevents another claim, including after the consumed claim expires.
 
+`business-open.mjs` checks the Business's signature on an Open, which shows that
+the linked owner is there. See [operator-auth](../operator-auth/README.md#an-open-that-proves-the-owner).
+
 ## Adopting this module
 
 1. Copy `modules/owner-claim/` and `modules/operator-auth/` together as source;

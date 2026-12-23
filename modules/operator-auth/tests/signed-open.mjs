@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { ownerSigninDigest, MEMBER_SIGNIN_ID } from '../owner-signin-grant.mjs';
 import { opaqueToken } from '../crypto.mjs';
 import { signJws } from '../../agent-door/conformance/crypto.mjs';
+import { businessOpenProof } from '../../owner-claim/business-open.mjs';
 import { importDoorSchema } from '../../import-kit/src/door/schema.ts';
 import { applySql } from './apply-sql.mjs';
 import { businessIssuer, cookie, issuer, schema, start } from './business-issuer.mjs';
@@ -98,6 +99,9 @@ export async function verifySignedOpen({ issue, invite }) {
     };
     await endsWhile('UPDATE bs_settings SET stopped=1', 'UPDATE bs_settings SET stopped=0');
     await endsWhile(`INSERT INTO ik_door_revoked_keys VALUES('${doorKey}','${kid}')`, 'DELETE FROM ik_door_revoked_keys');
+    await db.prepare('ALTER TABLE ik_door_revoked_keys RENAME TO kept_keys').run();
+    assert.equal(await businessOpenProof({ db, trust }).available(), true, 'an app without a table of revoked keys');
+    await db.prepare('ALTER TABLE kept_keys RENAME TO ik_door_revoked_keys').run();
     await endsWhile("UPDATE bs_settings SET document=json_set(document,'$.sub','installation-2')", `UPDATE bs_settings SET document=json_set(document,'$.sub','${installationId}')`);
     await db.prepare("UPDATE bs_settings SET owner_id='next-owner'").run();
     assert.equal(await proves(opened.session), false, 'the Business names another owner');

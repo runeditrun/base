@@ -176,6 +176,11 @@ held through the embedded door as Business-admitted (those versions admitted a B
 never gave a local credential one), so these holds also receive the safe upgrade treatment.
 `sponsor` refs, seed credentials, native sessions and embedded invocations are unchanged, and the subject mapping
 stays, so a validly signed envelope that names Business people is still adopted and its Pause and revoked lists apply.
+`PeopleAdapter.provesPerson(request)` is optional. When an edition supplies it, a session for which it does not answer
+`true` still reads, pauses agents and withdraws access, and gets 403 `person_proof_required` for approve, reject, reviewed, flag, undo
+and letting paused agents go on. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
+still be answered, because the answer only closes it. See [ADOPTING.md](ADOPTING.md#let-the-owner-answer-without-mail).
+
 `PeopleAdapter.businessStopped()` is required. The shared `operatorAuthPeople`
 adapter answers `false` only when the applied settings row has `stopped=0` and
 its Business, issuer, installation subject and application audience match
