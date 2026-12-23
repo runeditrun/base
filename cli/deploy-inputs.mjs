@@ -166,6 +166,18 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   const message = undeclaredNotice(undeclared, declared.path);
   if (options.json) out?.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out?.progress(`${message}\n`);
  }
+ // Settings only the local tool holds: the hosted one starts without them.
+ if (declared.worker && declared.declaration && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
+  const settings = project.adapter.hooks?.secrets ?? {}, { file: name = '.dev.vars' } = settings;
+  const { LOCAL_ONLY_KEYS } = await import('../modules/deploy-kit/owner.mjs');
+  const local = await (await shared('adapter-settings.mjs')).readSettings(project.root, settings).then(({ values }) => Object.keys(values), () => []);
+  const localOnly = new Set([...LOCAL_ONLY_KEYS, ...project.adapter.localOnlyKeys ?? [], ...undeclared]);
+  const names = kinds.undeclared(local.filter(key => !localOnly.has(key)));
+  if (names.length) {
+   const message = `The local tool reads ${names.join(', ')} from ${name}. ${declared.path} does not declare ${names.length > 1 ? 'them' : 'it'}, so the deployed tool runs without ${names.length > 1 ? 'them' : 'it'} (values are never printed). To deploy one, declare it in ${declared.path} as a secrets entry and give its value with --env-file.`;
+   if (options.json) out?.event('warning', { code: 'local_setting_not_deployed', names, message }); else out?.progress(`${message}\n`);
+  }
+ }
  Object.assign(process.env, env);
  try { return await withSavedImportDoor(savedDoor, () => run(redaction, saved, declared)); }
  catch (error) {
