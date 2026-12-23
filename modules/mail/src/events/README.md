@@ -46,10 +46,14 @@ const intake = createDeliveryEventIntake({
 const results = await intake.ingestWebhook({ rawBody, headers });
 ```
 
-The mandatory `authorize(event)` must return exactly true for every event in the
-batch. It runs only after successful signature and schema verification, and must
-check the server-selected tenant, provider message (or SendGrid signed delivery
-correlation), and **every** recipient against application records. It must be a
+The mandatory `authorize(event)` decides each event of the batch for itself, and
+only exactly true permits one. A permitted event is stored whatever else its
+batch holds. An event that is not permitted is never stored and is answered with
+`outcome: 'unauthorized'`. When none is permitted, or when `authorize` throws,
+the intake throws `event_unauthorized` and stores nothing. It runs only after
+successful signature and schema verification, and must check the server-selected
+tenant, provider message (or SendGrid signed delivery correlation), and
+**every** recipient against application records. It must be a
 read-only authorization decision, never a delivery side effect. A provider
 signature authenticates the configured provider endpoint; it does not authorize
 an arbitrary signed `rer_delivery_id`, product marker, mailbox, or tenant.
@@ -77,7 +81,7 @@ accepted; inbound events belong to the inbound pipeline. Open/click/unsubscribe
 events retain receipts with `status: null` and cannot change delivery state.
 
 HTTP intake permits at most 1 MiB of raw bytes and 1000 events or recipients.
-Exact limits succeed; malformed UTF-8/JSON or any invalid/unauthorized event
+Exact limits succeed; malformed UTF-8/JSON or any event with an invalid schema
 rejects the whole batch before storage. Stored event timestamps may be old
 (provider retries are legitimate), but cannot exceed the clock by five minutes.
 Fresh request signatures remain required on every retry.
@@ -90,8 +94,13 @@ The result is an array in input event order:
 ] }
 // Replay, no state mutation:
 { eventId, outcome: 'duplicate', recipients: [] }
+// Not permitted by `authorize`, nothing stored:
+{ eventId, outcome: 'unauthorized', recipients: [] }
 ```
 
+Where the application may come to know an `unauthorized` event's message later,
+act on the stored results first and then answer the provider with an error, or
+retry the queue message. The next delivery answers the stored ones as duplicates.
 Duplicate retries can be acknowledged without repeating application effects.
 Same ID with a different fingerprint throws `event_identity_conflict`, rolling
 back the entire batch. SendGrid fingerprints use the exact original JSON bytes
@@ -224,7 +233,7 @@ the existing `toleranceSeconds` option still configures Resend/SendGrid only.
 HTTPS service origins are required; explicit `mode:'test'|'development'` permits
 HTTP loopback for local integration. The signature establishes the service and
 installation; application authorization must still check every correlated
-message and recipient. All schema validation and whole-batch authorization
+message and recipient. Schema validation and authorization of every event
 finish before any SQL effect. Normalized `detail` is frozen before authorization.
 
 Apply `src/events/d1-schema.sql` as a new application migration before using the

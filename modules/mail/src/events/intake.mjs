@@ -138,14 +138,16 @@ export function createDeliveryEventIntake(options) {
     return value;
   }
   async function persist(records) {
-    // Complete schema/authorization of the whole batch before the first write.
+    // Complete schema/authorization of the whole batch before the first write. A provider puts events of separate messages in one batch:
+    // each is decided for itself, and an event the application does not permit is answered in its place and never stored.
+    const permitted = [];
     for (const event of records) {
       Object.freeze(event.recipients); if (event.detail) Object.freeze(event.detail); Object.freeze(event);
-      let permitted;
-      try { permitted = await authorize(event); } catch { fail('event_unauthorized'); }
-      if (permitted !== true) fail('event_unauthorized');
+      try { permitted.push(await authorize(event) === true); } catch { fail('event_unauthorized'); }
     }
-    return store.commit(records);
+    if (!permitted.includes(true)) fail('event_unauthorized');
+    const stored = (await store.commit(records.filter((_, index) => permitted[index]))).values();
+    return records.map((event, index) => permitted[index] ? stored.next().value : { eventId: event.eventId, outcome: 'unauthorized', recipients: [] });
   }
   async function record(event, bytes) {
     return { ...event, provider, tenantId, eventNamespace, fingerprint: await fingerprint(bytes) };
