@@ -1,5 +1,6 @@
 import { importRefusal, importState, turnImports, type ImportState } from '../owner-claim/import-switch.mjs'
 import { error, json, ToolRefusal } from './errors.ts'
+import { asksForOpen } from './person-proof.ts'
 import type { Runtime, ToolDefinition } from './types.ts'
 
 // The switch for records that agents bring into a paired app. The signed Business link opens it and the owner can close
@@ -24,10 +25,12 @@ export function guardImports(rt: Runtime, tool: ToolDefinition): ToolDefinition 
   } }
 }
 
-/** POST /agents/api/imports/on and /off. The caller has checked that this person is the owner. */
+/** POST /agents/api/imports/on and /off. The caller has checked that this person is the owner. Letting records in again is a
+ * decision, as resuming agents is, and shows who takes it while the Business can open the app. Turning it off needs nothing. */
 export async function importsDoor(rt: Runtime, request: Request, choice: string): Promise<Response> {
   if (await state(rt) === null || !['on', 'off'].includes(choice)) return error('not_found', 404)
   if (request.method !== 'POST') return error('method_not_allowed', 405)
+  if (choice === 'on' && await asksForOpen(rt, request)) return error('person_proof_required', 403)
   await turnImports(rt.options.db, choice === 'on')
   return json({ imports: await state(rt) })
 }
