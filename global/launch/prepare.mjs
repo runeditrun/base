@@ -61,6 +61,9 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
  // Repository setup can supply the same owner/answer inputs as checkout setup.
  const extraSetup = setupArgs.filter((arg, i) => !['--json', '--non-interactive', '--port', '--host', '--door', '--owner-email'].includes(arg) && !['--port', '--host', '--owner-email'].includes(setupArgs[i - 1]));
  const ownerArgs = flagValue(setupArgs, '--owner-email') ? ['--owner-email', flagValue(setupArgs, '--owner-email')] : [];
+ // An answers file can name the owner itself. Setup reads it there, else takes the same local owner, so none is added beside it.
+ const owner = flagValue(setupArgs, '--owner-email') ?? (setupArgs.includes('--answers') ? undefined : zeroSetupOwner(checkout));
+ const freshOwner = owner ? ['--owner-email', owner] : [], who = owner ? `a local owner (${owner})` : 'the owner its answers name';
  const unprepared = what => new LaunchFailure(3, `${checkout} is not ${what}, and the front door starts only prepared checkouts. Run ${rerInvocation()} dev in it once.`);
  if (!installed && await needsInstall(root, await installState.read(directory))) {
   if (doorStart) throw unprepared('installed');
@@ -77,23 +80,22 @@ export async function prepare({ root, args, setupArgs = [], env, report, directo
   await step(setupState, ['setup', ...hostArgs, ...ownerArgs, ...extraSetup], {}, setupEnv);
  } else if (setup === 'fresh' && plan.freshAtDoor) {
   // With the door enabled, a fresh checkout is set up at its door origin.
-  const owner = flagValue(setupArgs, '--owner-email') ?? zeroSetupOwner(checkout);
-  report({ phase: 'setup', message: `setting up a local owner (${owner}) at its front-door address` });
-  await step(setupState, ['setup', '--owner-email', owner, '--door', ...extraSetup], { owner, door: true }, setupEnv);
+  report({ phase: 'setup', message: `setting up ${who} at its front-door address` });
+  await step(setupState, ['setup', ...freshOwner, '--door', ...extraSetup], { owner, door: true }, setupEnv);
   await bringBackDoor({ ...plan, atDoor: true }, env, report);
   return { entry, added };
  } else if (setup === 'fresh') {
   // An interrupted setup resumes on the port it chose while that port is free.
   // A port another process takes between choosing it and setup refusing it is
   // passed over for the next free one; a port the person passed is kept.
-  const owner = flagValue(setupArgs, '--owner-email') ?? zeroSetupOwner(checkout), explicit = flagValue(args, '--port');
+  const explicit = flagValue(args, '--port');
   let from = last?.port;
   for (let attempt = 1; ; attempt++) {
    const held = explicit ? [] : [...(await liveServers(childEnv)).map(record => record.port), ...await savedPorts(checkout, childEnv)];
    const { port, release } = explicit ? { port: Number(explicit) } : await freePort(held, port => claimPort(port, childEnv), from ? { ...childEnv, RER_DEV_PORT_FROM: String(from) } : childEnv);
-   report({ phase: 'setup', message: `setting up a local owner (${owner}) on port ${port}` });
+   report({ phase: 'setup', message: `setting up ${who} on port ${port}` });
    // A port this launcher chose is not one the person gave (see cli/helper-port.mjs).
-   try { await step(setupState, ['setup', '--owner-email', owner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, explicit ? setupEnv : { ...setupEnv, [launcherChosePort]: '1' }); }
+   try { await step(setupState, ['setup', ...freshOwner, '--port', String(port), ...hostArgs, ...extraSetup], { port, owner }, explicit ? setupEnv : { ...setupEnv, [launcherChosePort]: '1' }); }
    catch (failure) {
     await release?.();
     if (explicit || attempt === 3 || failure.exitCode !== 4 || !await portTaken(port)) throw failure;

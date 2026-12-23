@@ -48,7 +48,7 @@ export function locate(argv) {
 // rer moves into the project before it reads --answers, so a relative path would
 // then mean "from the project root", not from where the person typed it (a folder
 // inside the checkout, or the folder beside it with --cwd). Say it in full before.
-function answersFromHere(argv) {
+export function answersFromHere(argv) {
  const args = [...argv];
  if (!['setup', 'deploy'].includes(args[0])) return args;
  for (let i = 1; i < args.length - 1; i++) {

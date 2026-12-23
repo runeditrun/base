@@ -4,6 +4,7 @@ import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { invalid, refuse } from '../../cli/errors.mjs';
+import { answersFromHere } from '../checkout.mjs';
 
 const git = promisify(execFile);
 
@@ -31,6 +32,7 @@ export function repoArguments(argv) {
  // Existing invocations without a repository are dispatched unchanged.
  if (!['dev', 'setup', 'install'].includes(argv[0]) || !argv[1] || argv[1].startsWith('-')) return undefined;
  const url = repository(argv[1]), args = [], cwd = process.cwd();
+ argv = answersFromHere(argv);
  let directory;
  for (let i = 2; i < argv.length; i++) {
   if (argv[i] !== '--dir') { args.push(argv[i]); continue; }
