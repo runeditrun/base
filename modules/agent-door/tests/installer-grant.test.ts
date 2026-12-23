@@ -28,6 +28,7 @@ test('the installing agent grants itself a declared job under install authority;
   const foreign = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   assert.equal((await mint(await request(claims(), foreign.privateKey))).status, 401)
   assert.equal((await mint(await request(claims()), { cookie: r.c.person.cookie })).body.code, 'grant_request_invalid')
+  assert.equal((await mint('a'.repeat(9000))).status, 413)
   const wider = await mint(await request(claims({ job: 'records-read', scope: 'records:read records:write' })))
   assert.deepEqual([wider.status, wider.body.code], [403, 'scope_not_declared'])
   assert.equal((await mint(await request(claims({ job: 'records-erase' })))).body.code, 'job_not_declared')

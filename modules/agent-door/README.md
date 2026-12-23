@@ -39,6 +39,10 @@ With `ownKeys`, the owner of a tool lets their own agent in without a Business. 
 | `GET /agents/standing/:id`, `GET /agents/api/standing[/:id]`, `POST /agents/api/standing/:id/take-back` | The signed-in owner's own [lasting yeses](ADOPTING.md#ask-before-the-first-customer-send) and how to end one. 404 when no tool declares a kind. For a waiting first send, `/approve` also takes `"yes":"once"` or `"standing"`; without it the approval covers that one request. |
 | `GET /agents/api/reviews[?after=:cursor]`, `POST /agents/api/reviews/:id/reviewed`, `/flag` or `/undo` | Review list, person marks and native reversal where supported. |
 
+These doors read a body before its signature can be checked, so each counts the bytes as they arrive and stops at its limit,
+whatever a header says: 2,000,000 for a policy (what one D1 row holds; 413 `body_too_large` with `max_bytes`), 8 KiB for an
+installer's grant (413), a relay pull, and an answer sent from an Agents page.
+
 ### Finding older work
 
 On `/agents`, use **Older approvals** or **Older reviews** even if the first

@@ -1,5 +1,6 @@
 import { pendingRetirement } from './retired-refs.ts'
 import type { Runtime } from './types.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { businessRole } from './people.ts'
 import { ownerHead } from './policy-head.ts'
@@ -29,7 +30,7 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
     let body: { paused?: unknown }
-    try { body = await request.json() } catch { return error('invalid_arguments') }
+    try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
     if (typeof body?.paused !== 'boolean') return error('invalid_arguments')
     // Pausing only takes away. Letting agents go on is a decision.
     const refused = body.paused ? null : await unproven(rt, request)

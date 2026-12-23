@@ -8,6 +8,7 @@ import type { Evidence } from './audit.ts'
 import { recoverAudit } from './audit.ts'
 import type { ClassAndFacts, CallResult, Person, PolicyState, Principal, Runtime, ToolContext, ApprovalDisplaySummary } from './types.ts'
 import { appendEvents } from './events.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
@@ -136,7 +137,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   }
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
   let body: { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
-  try { body = await request.json() } catch { return error('invalid_arguments') }
+  try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
   // Without `yes`, as before it existed, an approval covers this one request.
   const yes = action === 'approve' ? body.yes ?? 'once' : 'once'
   if (!isYes(yes)) return error('invalid_arguments', 400, { field: 'yes', accepts: ['once', 'standing'] })
