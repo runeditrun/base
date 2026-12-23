@@ -1414,16 +1414,23 @@ one-time Open it answers HEAD with `RER-Business-Open-Signed: 1` while
 `signed` and `openId` only in the owner's browser, in a `__Host-` cookie that is
 HttpOnly and Secure, sealed with a server secret together with the session this
 Open begins (`modules/operator-auth/accounts/open-cookie.mjs` is one way). The
-database never holds the statement, because whoever can write there could move
-it to another session. Its `provesPerson` checks the seal against the session of
+database never holds the statement. Its `provesPerson` checks the seal against the session of
 this request, calls `verify` again with that session's start as `at`, and also
 checks that the session's person is still the claimed owner. Sign-out clears the
 cookie. Its other ways in answer for themselves: true only where the person
-showed a password, a mailbox or a factor.
+showed a password, a mailbox or a factor, and that is in the browser too, never
+only in a database row.
 
-`rer verify` signs its owner in by a signed Open when the tool asks for one, so
-refresh the rer CLI in the same change. The Business must send `signed` before
+The handler of `createAuthHandler` sends the cookie. A seed that calls
+`businessOpen.complete` or `signOut` from routes of its own sends `proofCookie`
+beside `cookie`, each as a `Set-Cookie` header of its own.
+
+`rer verify` signs its owner in by a signed Open when the tool asks for one and
+keeps its Opens in `oa_business_opens`, so refresh the rer CLI in the same
+change. A seed with an Open of its own returns that session from its
+`verification.owner` initializer. The Business must send `signed` before
 a tool without mail takes this: until then its owner reads and cannot answer.
+People signed in before the change sign in once more before they answer.
 
 ## Hand off native human proof
 
