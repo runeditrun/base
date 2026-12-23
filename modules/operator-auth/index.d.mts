@@ -258,8 +258,10 @@ export interface OperatorAuth<R extends string = Role> {
   signOut(request: Request): Promise<{ cookie: string; proofCookie?: string }>;
   /** Remove sign-in rate counters from finished windows; call from a scheduled job. */
   expireLimits(): Promise<void>;
-  /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
-  invite(request: Request, input: { email: string; displayName: string; role?: Role; returnTo?: string }): Promise<{ status: 'accepted'; delivery?: 'none'; signInUrl?: string }>;
+  /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation.
+   * `delivery: 'failed'` means the mail did not go out and the invitation stands: an owner hands over `inviteUrl` themselves, once, before `expiresAt` (epoch milliseconds). */
+  invite(request: Request, input: { email: string; displayName: string; role?: Role; returnTo?: string }): Promise<{ status: 'accepted'; delivery?: undefined }
+    | { status: 'accepted'; delivery: 'none'; signInUrl?: string } | { status: 'accepted'; delivery: 'failed'; inviteUrl: string; expiresAt: number }>;
   listOperators(request: Request): Promise<OperatorListing<R>[]>;
   /** Cancel a pending invitation using operators:deactivate policy; accepted invitations conflict. */
   cancelInvitation(request: Request, operatorId: string): Promise<Operator<R>>;
