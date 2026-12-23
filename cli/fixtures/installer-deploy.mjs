@@ -32,6 +32,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
   ],steps:[{type:'owner-claim',mode:'setup-token',emailField:'OWNER_EMAIL',tokenField:'SETUP_TOKEN'}]}));
   for (const [schema, name] of [
     ['operator-auth/accounts/schema/operator-auth.sql','0001_accounts.sql'], ['agent-door/schema/agent-door.sql','0002_agent_door.sql'],
+    ['business-settings/schema/0001_business_settings.sql','0003_business_settings.sql'], ['business-settings/schema/0002_business_people.sql','0004_business_people.sql'],
   ]) await copyFile(new URL('../../modules/'+schema,import.meta.url), join(root,'migrations/core',name));
   git('add','setup.json','adapter.mjs','migrations'); git('commit','-qm','Declare owner bootstrap');
   const privateHome = await mkdtemp(join(tmpdir(),'installer-manager-'));

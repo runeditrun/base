@@ -100,11 +100,11 @@ test('check diagnoses command and deployment declarations, accepts corrections a
  const [pinned] = discover(pinLauncher, 'describe', '--json');
  const [described] = discover(launcher, 'describe', '--json');
  assert.ok(!pinned.verbs.deploy.flags.includes('--pair'));
- assert.deepEqual(described.verbs.deploy.flags, [...pinned.verbs.deploy.flags, '--pair']);
+ assert.deepEqual(described.verbs.deploy.flags, [...pinned.verbs.deploy.flags, '--pair', '--end-business']);
  const [{ usage: help }] = discover(launcher, 'deploy', '--pair', '--help', '--json');
  const [{ usage: pinnedHelp }] = discover(pinLauncher, 'deploy', '--help', '--json');
  const flags = usage => usage.split('\n').find(line => line.startsWith('Flags: ')).split(', ');
- assert.deepEqual(flags(help), [...flags(pinnedHelp), '--pair']);
+ assert.deepEqual(flags(help), [...flags(pinnedHelp), '--pair', '--end-business']);
 
  const broken = structuredClone(descriptor);
  delete broken.commands.dev;

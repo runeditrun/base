@@ -25,7 +25,8 @@ export function ownerProvider({creationDates = true, workersSettings} = {}) {
     if (uploaded && method === 'GET' && path?.endsWith('/settings') && settingsBarrier) {
       return settingsBarrier.wait(init.signal);
     }
-    const index = failures.findIndex(x => x.method === method && path !== null && x.path.test(path));
+    const index = failures.findIndex(x => x.method === method && path !== null && x.path.test(path)
+      && (!x.sql || typeof init.body === 'string' && x.sql.test(JSON.parse(init.body).sql)));
     if (index < 0) {
       const response = await handle(input, init);
       if (method === 'PUT' && url.searchParams.get('bindings_inherit') === 'strict') uploaded = true;

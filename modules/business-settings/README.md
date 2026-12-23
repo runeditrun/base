@@ -139,6 +139,16 @@ names Business people is still adopted. Detachment records the newer revision wh
 content. There is no public restart/reset method. Removing trust also closes
 the door without deleting data.
 
+The first settings document binds the tool to its Business. New trust alone does
+not move that binding: documents of any other Business are refused with 403
+`business_binding_mismatch`, whatever their revision, and never read what the tool
+holds. Only `rer deploy --pair --end-business INSTALLATION_ID`, run with the
+Cloudflare credentials that deployed the tool, ends it, in the tool's own D1: it
+empties `bs_settings`, `bs_team` and `bs_logo` and adds an `ended` row to
+`bs_audit`. `bs_overrides`, `bs_retired` and every native account stay. People the
+next Business lists who already have an account here are reported as `conflict`,
+as any existing account is.
+
 ## Erasing a person
 
 Erasing an operator who is on the roster retires them from it, in the seed's own

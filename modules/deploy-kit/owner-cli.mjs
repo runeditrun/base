@@ -32,7 +32,7 @@ import { ownerPutBack } from './owner-put-back.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { checkPairingIdentity } from './pairing-identity.mjs';
+import { pairingMove, unfinishedPairing } from './pairing-move.mjs';
 import { ownerEndPolicy } from './pairing-policy.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
@@ -45,7 +45,7 @@ import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mj
 // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
 const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
   : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | pair ... [--end INSTALLATION_ID] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -87,7 +87,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
   let parsed;
-  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'},'dry-run':{type:'boolean'}}}); }
+  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'},'dry-run':{type:'boolean'},end:{type:'string',multiple:true}}}); }
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
@@ -97,6 +97,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
   if (command === 'put-back' ? !uuid(values.version) : values.version !== undefined) throw new Error('usage');
   if (values['dry-run'] && command !== 'remove') throw new Error('usage');
+  if (values.end !== undefined && command !== 'pair') throw new Error('usage');
   await refuseLocalModels(resolve(cwd));
   // Without credentials a removal's plan is what the record says.
   let recordOnly = false;
@@ -249,13 +250,17 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'pair') {
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
     // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door
-    // changes with them only when the caller names it; otherwise it keeps what the installation holds.
+    // changes with them only when the caller names it; otherwise it keeps what the installation holds. `--end` names each
+    // other pairing the owner agreed to end (pairing-move.mjs).
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
     const {vars, doorSource} = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
     const changes = [...pairedBindings, ...(doorSource === 'explicit' ? [importDoor] : [])].map(binding => ({binding, value:vars[binding], plain:true}));
-    const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live, target.origin);
-    return {ok:true,...await ownerSecret({api,target,statePath,changes,checkPairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+    const pairing = pairingMove({given:env,originVar:declaration.originVar,targetOrigin:target.origin,agreed:values.end,granted:Boolean(process.env.RER_BUSINESS_GRANT)});
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,pairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => {
+      if (error.secretChange || pairing.finishing()) error.pairingUnfinished = pairing.others().length ? pairing.others() : undefined;
+      throw api.annotateFailure(error,'secrets');
+    })};
   }
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.
@@ -376,7 +381,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
   // Public, but never part of the printed result: the caller keeps it for this environment's later deploys.
   const pairing = pairingTrust(receipt.config.vars);
-  Object.defineProperties(result, {pairing:{value:pairing},
+  // A deploy binds the trust it was given or keeps; it never ends what the tool still stores of another Business.
+  // The deploy is live by now, so a failed read says so and fails nothing.
+  const unfinished = !hasPairingTrust(pairing) ? [] : await unfinishedPairing(withScopeHints(api), await readOwnerState(statePath,target), await activeWorker(api,target.worker))
+    .catch(() => { signal?.throwIfAborted(); notice('Could not read which Business the tool is bound to. rer deploy --pair, with the pairing lines, reads it again and says so.'); return []; });
+  Object.defineProperties(result, {pairing:{value:pairing}, unfinishedPairing:{value:unfinished},
     newlyPaired:{value:receipt.changed && hasPairingTrust(pairing) && !hasPairingTrust(receipt.previous?.config?.vars)}});
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,newAddress,sentSecrets,versionId:receipt.provider.versionId,
     defaults, ...deploymentInspection(receipt, plan, {unsetSecrets, retiredSecrets, defaults}),

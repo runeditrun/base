@@ -13,5 +13,5 @@ export function launcherProvidesPair(target) {
 
 export function withDeployPair(command) {
  if (!command || command.flags.includes('--pair')) return command;
- return { ...command, flags: [...command.flags, '--pair'], effects: `${command.effects}\n${deployPairEffects}` };
+ return { ...command, flags: [...command.flags, '--pair', '--end-business'], effects: `${command.effects}\n${deployPairEffects}` };
 }

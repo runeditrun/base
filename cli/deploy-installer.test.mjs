@@ -117,13 +117,47 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   assert.notEqual(await f.run(),0);
   assert.equal(f.provider.state.writes.length,reconnected);
   assert.equal((await f.read()).installerKey.kid,kid);
-  // Unpairing asks nothing of a Business: it ends the pairing and the Business's signing key with it.
+  // The owner moves the tool to another Business: what the first one left in it ends, and only by the owner's word.
+  const db = f.db(), row = sql => db.prepare(sql).first(), first = {iss:f.issuer, sub:f.installationId, business:'biz_fixture'};
+  await db.prepare('INSERT INTO bs_settings(singleton,rev,document,owner_id) VALUES(1,7,?,?) ON CONFLICT(singleton) DO UPDATE SET rev=excluded.rev,document=excluded.document,owner_id=excluded.owner_id').bind(JSON.stringify(first),'person_first').run();
+  await db.prepare('INSERT INTO agent_door_state(id,envelope) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope').bind(JSON.stringify(first)).run();
+  await db.prepare(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval)
+    VALUES('lasting','biz_fixture',?,'person_first','owner','fixture.letters','fixture','[]','2026-01-01','approval')`).bind(f.installationId).run();
+  await db.prepare(`INSERT INTO agent_door_installer_grants(id,token_hash,request_jti,kid,agent,agent_name,job,scopes,sponsor,issued_at,expires_at)
+    VALUES('own','own','own','1','own:own','My agent','work','[]','owner',1,2)`).run();
+  const pairing = (installationId, email = 'owner@workspace.example') => Object.assign(process.env,{RER_OWNER_CLAIM_INSTALLATION_ID:installationId, RER_OWNER_CLAIM_PUBLIC_KEYS:'{"k1":{"kty":"EC"}}',
+    RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:f.issuer,subject:installationId,audience:f.origin,email,keys:{k1:{kty:'EC'}}})});
+  const held = async () => [f.provider.state.version.id, await row('SELECT * FROM bs_settings'), await row('SELECT envelope FROM agent_door_state')];
+  const paired = await held(), agree = ['--pair','--end-business',f.installationId];
+  pairing('second-installation');
+  assert.equal(await f.run(...agree),4,'access a Business gave cannot end a pairing');
   delete process.env.RER_BUSINESS_GRANT;
+  assert.equal(await f.run('--pair'),4,'the owner is asked first');
+  pairing('second-installation','somebody@else.example');
+  assert.equal(await f.run(...agree),4,'another person’s Business');
+  assert.deepEqual(await held(),paired);
+  await checkGrant();
+  pairing('second-installation');
+  // Broken off after the new version is live: the same command finishes it.
+  f.provider.fail('POST',/\/d1\/database\/[^/]+\/query$/,{sql:/UPDATE bs_settings SET rev=0/,status:503});
+  assert.equal(await f.run(...agree),4);
+  assert.equal(await f.run(...agree),0);
+  const moved = await held();
+  assert.deepEqual([moved[1].rev,moved[1].document,moved[1].owner_id,moved[2].envelope],[0,null,null,null]);
+  assert.equal((await row("SELECT revoked_by FROM agent_door_standing_approvals WHERE id='lasting'")).revoked_by,'rer deploy');
+  assert.equal((await f.read()).installerKey,undefined);
+  assert.ok(!f.provider.state.version.resources.bindings.some(({name}) => name === 'RER_AGENT_INSTALLER_KEYS'));
+  assert.deepEqual((await db.prepare('SELECT id,revoked_by FROM agent_door_installer_grants ORDER BY id').all()).results.map(item => [item.id === id,item.revoked_by]).sort(),[[false,null],[true,'rer deploy']]);
+  // Again changes nothing, and the first Business's own lines, with the owner's earlier word, do not take the tool back.
+  assert.equal(await f.run('--pair'),0);
+  pairing(f.installationId);
+  assert.equal(await f.run(...agree),4);
+  assert.deepEqual(await held(),moved);
+  // Unpairing asks nothing of a Business: it ends the pairing and the Business's signing key with it.
   for (const name of Object.keys(process.env)) if (name.startsWith('RER_OWNER_CLAIM_') || name === 'RER_BUSINESS_TRUST') delete process.env[name];
   // The rules it stored for agents end too, so the tool's own apply at once: also in a tool that is already unpaired.
-  const db = f.db(), row = sql => db.prepare(sql).first();
   for (const seq of [1,2]) {
-    await db.prepare(`INSERT INTO agent_door_state(id,envelope,local_document,local_paused) VALUES(1,?,'{"own":"rules"}',1) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope`).bind(JSON.stringify({iss:f.issuer,sub:f.installationId,business:'biz_fixture',seq,iat:seq})).run();
+    await db.prepare(`UPDATE agent_door_state SET envelope=?,local_document='{"own":"rules"}',local_paused=1`).bind(JSON.stringify({...first,seq})).run();
     assert.equal(await f.run('--unpair'),0);
     assert.deepEqual({...await row('SELECT envelope,local_document,local_paused FROM agent_door_state')},{envelope:null,local_document:'{"own":"rules"}',local_paused:1});
   }

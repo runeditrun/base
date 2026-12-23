@@ -16,10 +16,10 @@ refuses a database that holds a migration the checkout lacks.
 A tool that already keeps stops in a table of its own copies them once, in a later
 data migration or the first schedule, by giving its rows to `take`: `email`, the
 time they said it, and where. The same rows again change nothing, so a copy that broke
-off is simply repeated; a later time for the same address is a new stop and is kept. A row that holds only the tool's own digest of an address cannot
-be copied that way: keep the old table and the tool's old check beside `check` for
-those rows. The marks agents hold from the old table start over once; nothing is
-lost or counted twice.
+off is simply repeated; a later time for the same address is a new stop and is kept.
+A row that holds only the tool's own digest of an address cannot be copied that way:
+keep the old table and the tool's old check beside `check` for those rows. The marks
+agents hold from the old table start over once; nothing is lost or counted twice.
 
 ## 2. Say what is the tool's own
 

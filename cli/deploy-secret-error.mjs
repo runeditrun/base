@@ -1,4 +1,5 @@
 import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { pairCommand } from './pairing-report.mjs';
 
 export function workersScopeMessage(error) {
  // The Business refused this itself (a tool missing from its proposal, access that ended): its reason, not a token hint.
@@ -25,7 +26,7 @@ export function secretFailureMessage(error) {
 export function secretChangeMessage(error, deploy, then) {
  const change = error.pendingChange;
  if (!change || !Array.isArray(change.bindings)) return;
- if (error.message === 'secret-change-unsettled' && pairedBindings.every(name => change.bindings.includes(name))) return `An earlier rer deploy --pair is recorded but not settled: rer has not yet confirmed that the live Worker version holds the Business pairing. Run ${deploy} --pair again, with the trust_env_file app.pair gives as an --env-file: it finishes the pairing and records it.${then && then !== `${deploy} --pair` ? ` Then run ${then} again.` : ''}`;
+ if (error.message === 'secret-change-unsettled' && pairedBindings.every(name => change.bindings.includes(name))) return `An earlier rer deploy --pair is recorded but not settled: rer has not yet confirmed that the live Worker version holds the Business pairing. Run ${pairCommand(deploy, change.ends)} again, with the trust_env_file app.pair gives as an --env-file: it finishes the pairing and records it.${then && !then.startsWith(`${deploy} --pair`) ? ` Then run ${then} again.` : ''}`;
  const flag = change.present ? '--set-secret' : '--unset-secret', names = change.bindings.join(',');
  const finish = `${deploy} ${flag} ${names}`;
  if (error.message === 'secret-change-unsettled') return `The secret change ${flag} ${names} is recorded but not settled: rer has not yet confirmed that the live Worker version is that change. Run ${finish} again${change.present ? ' with the same values' : ''}: it finishes the change (deploying the copy already uploaded, if any) and records it.${then && then !== finish ? ` Then run ${then} again.` : ''}`;
