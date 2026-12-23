@@ -463,8 +463,9 @@ test('independent commands preserve child failures and diagnose slow or killed q
  const fake = "const [a] = process.argv.slice(2); if (a === 'config') console.log(process.env.npm_config_store_dir); else process.kill(process.pid, 'SIGKILL');\n";
  applyRerHome({ RER_HOME: home }, p.root);
  const release = join(p.root, 'release');
- for (const folder of [join(release, 'package', 'bin'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true });
+ for (const folder of [join(release, 'package', 'bin'), join(release, 'package', 'dist'), join(p.root, 'node_modules')]) await mkdir(folder, { recursive: true });
  await writeFile(join(release, 'package', 'bin', 'pnpm.cjs'), fake);
+ await writeFile(join(release, 'package', 'dist', 'pnpm.cjs'), 'the program');
  await writeFile(join(release, 'package', 'package.json'), JSON.stringify({ version: '10.12.4' }));
  // Like the official Node archive, it names an owner that is nobody here: root's tar would hand the files to that user.
  const packed = spawnSync('tar', ['-czf', 'pnpm.tgz', ...(process.platform === 'darwin' ? ['--uid', '4242', '--gid', '4242'] : ['--owner=4242', '--group=4242']), 'package'], { cwd: release, encoding: 'utf8' });
@@ -478,9 +479,10 @@ test('independent commands preserve child failures and diagnose slow or killed q
  await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
  const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
  // This user's own copy that is changed or cut off gives way to a verified one in the same command, and leaves nothing beside it.
- for (const damage of [() => writeFile(entry, 'changed'), () => rm(entry), () => rm(join(cached, '.rer-verified.json'))]) {
+ const program = join(cached, 'dist', 'pnpm.cjs');
+ for (const damage of [() => writeFile(entry, 'changed'), () => rm(entry), () => rm(join(cached, '.rer-verified.json')), () => writeFile(program, 'the pro'), () => rm(program)]) {
   await damage(); assert.equal(await acquire(), join(cached, 'shim'));
-  assert.equal(await readFile(entry, 'utf8'), fake); assert.deepEqual(await readdir(join(home, 'pnpm')), ['pnpm-10.12.4']);
+  assert.equal(await readFile(entry, 'utf8'), fake); assert.equal(await readFile(program, 'utf8'), 'the program'); assert.deepEqual(await readdir(join(home, 'pnpm')), ['pnpm-10.12.4']);
  }
  // A cache whose place is wrong is refused and says which check failed, and the step it gives works: for the copy, and for the folder above it.
  const refused = check => {
