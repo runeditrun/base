@@ -43,7 +43,7 @@ fields or invalid records are rejected. Imports never send mail or invitations.
 The screen also accepts the legacy people source envelope `{ "people": [...] }`.
 Do not upload the per-person privacy export or a `.rer` installation archive.
 
-Business uses this same door with signed, action-bound grants. Once the designated owner has completed setup, a fresh installation accepts valid grants from its paired Business. Stopping Business closes the grant mount, as does setting the Worker binding `RER_IMPORT_DOOR=off`. In **Business imports**, the company can disable this access and permanently revoke signing keys. Upgrades preserve a saved choice. Disabling Business leaves
+Business uses this same door with signed, action-bound grants. From the moment the signed Business link is in force, the installation accepts valid grants from that Business. The owner can turn this off, and on again, under **Records coming in** on Agents or in **Business imports** here, where signing keys can also be permanently revoked. It is one switch, and a saved “off” survives upgrades and a later link. Stopping Business, pausing agents and the Worker binding `RER_IMPORT_DOOR=off` close it too. An installation without a link accepts valid grants once the designated owner has completed setup, unless access is disabled. Disabling access or pausing agents leaves the undo of an earlier import available. Disabling Business leaves
 the owner's history and Undo available.
 
 A large export (several megabytes) follows the same steps. Its first apply

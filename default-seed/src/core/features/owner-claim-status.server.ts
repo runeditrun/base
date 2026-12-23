@@ -4,7 +4,7 @@ import { businessImportAllowed, defaultImportPermission } from './people/import-
 import { PEOPLE_DOOR_KEY } from './people/import-owner.server'
 
 /** The people door, as Base's owner-claim-status door (modules/demo/owner-claim-status.mjs, mounted by withDemo)
- * reports it: its revoked keys, and its switch with the Business stop and the owner-ready default. */
+ * reports it: its revoked keys and, while no Business link is in place, its switch with the owner-ready default. */
 export function ownerClaimImportDoor(env: Bindings): OwnerClaimImportDoor {
   const initial = defaultImportPermission(env)
   return {

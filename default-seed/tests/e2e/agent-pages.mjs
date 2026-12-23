@@ -7,7 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { HOSTED_ORIGIN, serveHosted } from '../../scripts/base-cli/cli/hosted-output.mjs';
 import { agentConformanceNetwork } from '../../scripts/base-cli/cli/agent-network.mjs';
 import { createProtocol } from '../../scripts/base-cli/modules/agent-door/conformance/protocol.mjs';
-import { accessToken, autonomousPolicy, heldPolicy } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
+import { accessToken, autonomousPolicy, heldPolicy, signJws } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
 import { businessOpenSession } from '../../scripts/base-cli/cli/hosted-business-open.mjs';
 import { mapBusiness, trustBindings } from './business-link.mjs';
 import { ownerOpenProof } from './owner-open-proof.mjs';
@@ -156,6 +156,19 @@ export async function agentDoorPages(root) {
   await page.locator('[data-approval-state="refused"]').waitFor();
   assert.equal(await page.locator('[data-approval-code]').getAttribute('data-approval-code'),'policy_blocked');await captureState('refused');
   assert.equal((await approvedPersonRead(c,person.id)).name,'Synthetic Customer');
+  // The signed link opened imports. The owner turns them off here and on again, and the Business reads each answer.
+  const takesImports=async()=>{
+   const iat=Math.floor(Date.now()/1000),{issuer,installationId,privateKey,kid}=trust.signer;
+   const grant=await signJws(privateKey,kid,'rer-import-grant+jwt',{v:1,iss:issuer,aud:hosted.origin,installationId,email,jti:randomUUID(),iat,exp:iat+120,action:'owner-claim-status'});
+   const answer=await request('/api/rer/owner-claim-status',{method:'POST',headers:{Authorization:`Bearer ${grant}`,'Content-Type':'application/json'},body:'{}'}),body=await answer.json();
+   assert.equal(answer.status,200,JSON.stringify(body));return body.importDoor.enabled;
+  };
+  assert.equal(await takesImports(),true);
+  await page.goto(hosted.origin+'/agents',{waitUntil:'networkidle'});
+  await page.locator('[data-imports-action="off"]').click();await page.locator('[data-imports="off"]').waitFor();
+  assert.equal(await takesImports(),false);await captureState('imports-off');
+  await page.locator('[data-imports-action="on"]').click();await page.locator('[data-imports="open"]').waitFor();
+  assert.equal(await takesImports(),true);
   await page.goto(hosted.origin+'/agents',{waitUntil:'networkidle'});
   const audit=(await c.personJson('/agents/api/audit')).rows;
   const shown=await page.locator('[data-agents-count]').evaluateAll(els=>els.map(el=>({class:el.dataset.class,decision:el.dataset.decision,count:Number(el.textContent)})));

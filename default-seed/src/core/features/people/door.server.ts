@@ -25,9 +25,9 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     ownerPrincipalId: PEOPLE_PRINCIPAL, destination: 'people', format: 'json' as const,
   }
   if (path.startsWith('/api/rer/import/')) {
-    const claim = env.RER_IMPORT_DOOR === 'off' ? null : businessTrust(env)
+    const claim = businessTrust(env)
     if (!claim) return refused('not_found', 404)
-    return createImportDoorHandler({ ...runtime, source: importSource, installationId: PEOPLE_DOOR_KEY,
+    return createImportDoorHandler({ ...runtime, source: importSource, installationId: PEOPLE_DOOR_KEY, setting: env.RER_IMPORT_DOOR,
       defaultEnabledWhen: defaultImportPermission(env), grantAllowedWhen: businessImportAllowed, claim,
     })(request)
   }

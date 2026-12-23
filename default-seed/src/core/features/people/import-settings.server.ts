@@ -3,6 +3,7 @@ import { readImportDoorHistory, writeImportDoorSettings } from '../../../../../m
 import { schemaCurrent } from '../../../../../modules/import-kit/src/door/store.ts'
 import { DoorError } from '../../../../../modules/import-kit/src/door/protocol.ts'
 import type { D1Database as KitDatabase, D1Sql } from '../../../../../modules/import-kit/src/d1/index.ts'
+import { importState } from '../../../../../modules/owner-claim/import-switch.mjs'
 import type { Bindings } from '../../platform/bindings.server'
 import { importOwnerPredicate, PEOPLE_DOOR_KEY } from './import-owner.server'
 
@@ -14,7 +15,7 @@ const assertOwner = (db: KitDatabase, owner: D1Sql) => db.prepare(`SELECT CASE W
 export const businessImportAllowed = { sql: 'NOT EXISTS (SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1)' } satisfies D1Sql
 
 /** Grant verification binds the request to this installation and mailbox.
- * The default opens only once the designated owner has completed setup. */
+ * Without a Business link the default opens only once the designated owner has completed setup. */
 export function defaultImportPermission(env: Bindings): D1Sql {
   if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_INSTALLATION_ID || !env.RER_OWNER_CLAIM_ISSUER) return { sql: '0' }
   return {
@@ -40,13 +41,15 @@ export async function importOwnerResponse(request: Request, env: Bindings): Prom
         if (!input.success) return json({ error: 'invalid_settings' }, 400)
         await writeImportDoorSettings(db, PEOPLE_DOOR_KEY, input.data, owner)
       }
-      const initial = defaultImportPermission(env)
+      const initial = defaultImportPermission(env), linked = await importState(db, { key: PEOPLE_DOOR_KEY, setting: env.RER_IMPORT_DOOR })
       const result = await db.batch([assertOwner(db, owner),
         db.prepare(`SELECT CASE WHEN ${businessImportAllowed.sql} THEN
           COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?), (${initial.sql})) ELSE 0 END AS enabled`)
           .bind(PEOPLE_DOOR_KEY, ...initial.params ?? []),
         db.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=? ORDER BY kid').bind(PEOPLE_DOOR_KEY), assertOwner(db, owner)])
-      return json({ enabled: env.RER_IMPORT_DOOR !== 'off' && rows(result[1])[0].enabled === 1, revokedKids: rows(result[2]).map(row => row.kid) })
+      // With a Business link this is the owner's own choice: a pause closes imports and leaves the choice as it is.
+      const enabled = linked ? ['open', 'paused'].includes(linked) : env.RER_IMPORT_DOOR !== 'off' && rows(result[1])[0].enabled === 1
+      return json({ enabled, revokedKids: rows(result[2]).map(row => row.kid) })
     }
     if (path === '/api/operator/import-history') return json({ history: await readImportDoorHistory(db, PEOPLE_DOOR_KEY, owner) })
     // Native-created records belong in the same portable source format as imports.

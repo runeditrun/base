@@ -43,6 +43,7 @@ export function baseAgentDoor(bindings: Bindings) {
     },
     // The owner's own agent. Access changes and erasure are left out: without a company policy, nothing would hold them for a yes.
     ownKeys: { look: ['people:read', 'events:read'], work: ['people:write'] },
+    imports: { setting: bindings.RER_IMPORT_DOOR },
     notTools: [
       { clauses: ['BASE-AGENT-003'], reason: 'import-door' },
       { clauses: ['BASE-AGENT-003'], reason: 'installation' },
