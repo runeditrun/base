@@ -275,6 +275,9 @@ then atomically moves that unchanged provenance into `ik_d1_history` while
 publishing the successor and its full before-image. The active-target unique
 index remains enforced. Changed content under the SAME source identity still
 fails; products must use stable identities that distinguish distinct exports.
+Applying a source again after a successor replaced one of its targets fails with
+`IMPORT_SUPERSEDED`: the newer import holds that record. `NATIVE_EDIT_CONFLICT`
+means the native record itself differs from what its import wrote.
 
 The additive `ik_d1_history` table and index are included in `d1Schema`; apply
 these CREATE IF NOT EXISTS statements in the next product-owned migration for

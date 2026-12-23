@@ -116,6 +116,8 @@ async function publishEntry(id: string, entry: PlanEntry, ordinal: number, conte
     for (const effect of entry.effects) {
       const predecessor = reads?.predecessors.get(targetReadKey(effect.targetKind, effect.targetId));
       const raw = reads ? (predecessor?.source_identity === entry.identity ? predecessor : null) : await db.prepare('SELECT * FROM ik_provenance WHERE source_identity=? AND destination=? AND target_kind=? AND target_id=? AND reversed=0').bind(entry.identity, context.destination, effect.targetKind, effect.targetId).first();
+      // A newer import wrote over this source's record: neither a person's edit nor lost evidence.
+      if (!raw && await db.prepare('SELECT 1 FROM ik_d1_history WHERE source_identity=? AND destination=? AND target_kind=? AND target_id=?').bind(entry.identity, context.destination, effect.targetKind, effect.targetId).first()) throw new Error('IMPORT_SUPERSEDED');
       if (!raw) throw new Error('PROVENANCE_MISSING');
       const p = await validatedProvenance(raw, context, statements);
       const current = await readTarget(context, scope, effect.targetKind, effect.targetId, reads);

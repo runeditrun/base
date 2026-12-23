@@ -6,13 +6,16 @@ import { recordKey } from './record-writes.ts';
 import { snapshotWithdrawn } from './store.ts';
 
 export const UNCHANGED = 'Unchanged source; previous imported targets retained.';
+/** An earlier file brought in again never replaces what a newer one changed. */
+export const KEPT_NEWER = 'A newer file changed this record since; its newer values are kept.';
 const ABSENT = 'Absent from source snapshot; retained in the seed. No deletion proposed.';
 export const absentRecord = (old: DoorRecord): DoorRecord => ({...old,explanation:ABSENT});
 /** What one planned record adds to the lineage over its earlier self. */
 export function plannedRecord(entry: PlanEntry, old: DoorRecord | undefined, planId: string): DoorRecord {
-  const unchanged = !!old && !entry.effects.length && !entry.rejection && entry.unmapped.length === 1 && entry.unmapped[0].reason === UNCHANGED;
+  const only = (reason: string) => !entry.effects.length && !entry.rejection && entry.unmapped.length === 1 && entry.unmapped[0].reason === reason;
+  const unchanged = !!old && only(UNCHANGED);
   const record: DoorRecord = {kind:entry.source.kind,sourceId:entry.source.sourceId,
-    sourceHash:entry.rejection && old ? old.sourceHash : entry.source.payloadHash,
+    sourceHash:(entry.rejection || only(KEPT_NEWER)) && old ? old.sourceHash : entry.source.payloadHash,
     targets:entry.effects.length?entry.effects.map(e=>({kind:e.targetKind,id:e.targetId,ownerPlanId:planId,sourceIdentity:entry.identity})):(old?.targets ?? [])};
   const reason = unchanged ? (old.targets.length ? undefined : old.explanation) : entry.rejection ?? (entry.unmapped.length ? entry.unmapped.map(u=>u.reason).join('; ') : undefined);
   if (reason) record.explanation = reason;

@@ -9,6 +9,8 @@ import { recordKey } from './record-writes.ts';
 import { sql, statement } from './store.ts';
 
 const CODE = 'ERASED_RECORDS_LEFT_OUT';
+/** What an upload is called once its bytes went: no file name to show anybody. */
+export const FILE_NOT_KEPT = 'file-not-kept';
 /** What a person and an agent are told: a number, never who or which. */
 export const leftOutReason = (records: number): string => records === 1
   ? '1 record in this file belongs to somebody whose data was erased here. It was left out, and the uploaded file was not kept.'
@@ -88,7 +90,7 @@ export async function leaveOutErased(request: DoorRequest, source: SourceBundle)
     });
   }
   // The file's own name can name a person. Its hash stays, as in an erased job.
-  const renamed = new Map(source.artifacts.map(a => [a.name,`file-not-kept:${a.sha256}`]));
+  const renamed = new Map(source.artifacts.map(a => [a.name,`${FILE_NOT_KEPT}:${a.sha256}`]));
   const place = <T extends {location?: SourceRecord['location']}>(item: T): T => item.location ? {...item,location:{...item.location,artifact:renamed.get(item.location.artifact)!}} : item;
   const remaining = new Set(kept.map(recordKey));
   return {leftOut:keys.size,keys,source:{...source,records:kept.map(place),

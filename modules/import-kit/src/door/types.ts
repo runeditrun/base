@@ -120,6 +120,9 @@ export interface DoorRecord {
 export interface DoorDifferences {
   additions: string[]; replacements: string[]; unchanged: string[];
   gone: string[]; conflicts: string[];
+  /** Records of an earlier file brought in again that a newer file changed
+   * since: they keep the newer values. Absent when there are none. */
+  kept?: string[];
 }
 export interface DoorSnapshot {
   id: string; namespace: string; bundleSha256: string; kitNamespace: string;

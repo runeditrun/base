@@ -1,7 +1,7 @@
 import { loopbackFetch as fetch } from '../../scripts/base-onboarding/loopback-fetch.mjs'
 import assert from 'node:assert/strict'
 import { checkDoor } from './import-door-conformance.mjs'
-import { door, finishDoor, planPeople, uploadPeople } from '../local-journey/import-door.mjs'
+import { applyDoor, door, finishDoor, planPeople, uploadPeople } from '../local-journey/import-door.mjs'
 
 // Exercise the default and an explicit disable using the same signed-grant entry as Business.
 export async function businessImportSigner() {
@@ -85,6 +85,16 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   assert.deepEqual(sorted(await nativeSnapshot()), sorted(bulk('second')))
   const covered = await door(owner, 'undo', { planId: initial.planId })
   assert.deepEqual([covered.status, covered.json.error, covered.json.details.undoFirst], [409, 'import_superseded', [catchup.planId]], 'the refusal names the newer file to undo first')
+  // The older file once more: refused by name as it is, and as a catch-up it
+  // keeps what the newer file changed and says so.
+  const repeated = await applyDoor(owner, initial)
+  assert.deepEqual([repeated.status, repeated.json.error, repeated.json.details.undoFirst], [409, 'import_superseded', [catchup.planId]])
+  const older = await planPeople(owner, 'bulk.json', bulk('first'), true)
+  assert.deepEqual(older.summary, { sourceRecords: 200, created: 0, updated: 0, unchanged: 0, gone: 0, kept: 200 })
+  assert.deepEqual(older.newer.files.map(file => file.planId), [catchup.planId])
+  await finishDoor(owner, 'apply', older)
+  assert.deepEqual(sorted(await nativeSnapshot()), sorted(bulk('second')))
+  await finishDoor(owner, 'undo', older)
   await finishDoor(owner, 'undo', catchup)
   assert.deepEqual(sorted(await nativeSnapshot()), sorted(bulk('first')))
   // The older file is undone while a newer one stands: the newer file still
@@ -130,13 +140,24 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.deepEqual(people, remaining)
-  const next = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'next.json', [...holding, newcomer]), catchup: true })
+  const moved = { ...records[1], details: { team: 'Field service' } }
+  const next = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'next.json', [holding[0], moved, erased, ...long, newcomer]), catchup: true })
   assert.equal(next.status, 200, JSON.stringify(next.json))
-  assert.deepEqual(next.json.summary, { sourceRecords: remaining.length + 1, created: 1, updated: 0, unchanged: remaining.length, gone: 0, leftOut: 1 })
+  assert.deepEqual(next.json.summary, { sourceRecords: remaining.length + 1, created: 1, updated: 1, unchanged: remaining.length - 1, gone: 0, leftOut: 1 })
   assert.deepEqual(next.json.leftOut, { records: 1, reason: '1 record in this file belongs to somebody whose data was erased here. It was left out, and the uploaded file was not kept.' })
   assert.doesNotMatch(JSON.stringify(next.json), /door-rosa|rosa\.quill|Rosa Quill|U-ROSA/)
   await finishDoor(owner, 'apply', next.json)
-  assert.deepEqual(sorted(await nativeSnapshot()), sorted([...remaining, newcomer]))
+  const current = sorted([remaining[0], moved, ...long, newcomer])
+  assert.deepEqual(sorted(await nativeSnapshot()), current)
+  // The file from before the erasure once more: the erased person stays out, and
+  // what the newer file changed stays as it is.
+  const heldAgain = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'held.json', holding), catchup: true })
+  assert.equal(heldAgain.status, 200, JSON.stringify(heldAgain.json))
+  assert.deepEqual(heldAgain.json.summary, { sourceRecords: remaining.length, created: 0, updated: 0, unchanged: remaining.length - 1, gone: 1, kept: 1, leftOut: 1 })
+  assert.deepEqual(heldAgain.json.newer.files, [{ planId: next.json.planId, name: null }])
+  await finishDoor(owner, 'apply', heldAgain.json)
+  assert.deepEqual(sorted(await nativeSnapshot()), current)
+  await finishDoor(owner, 'undo', heldAgain.json)
   await finishDoor(owner, 'undo', next.json)
   const only = await door(owner, 'plan', { uploadId: await uploadPeople(owner, 'only.json', [erased]), catchup: true })
   assert.deepEqual([only.status, only.json.error, only.json.details.leftOut], [409, 'source_erased', 1])
@@ -153,7 +174,7 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await call('/api/operator/import-settings', { enabled: false })
   assert.equal((await call('/api/rer/import/plan', {})).status, 404)
   const history = await (await call('/api/operator/import-history')).json()
-  assert.equal(history.history.length, 7)
+  assert.equal(history.history.length, 9)
   for (const job of history.history) {
     assert.equal(job.state, 'undone')
     assert.match(job.caption, /approved by/)

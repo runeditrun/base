@@ -3,6 +3,7 @@ import type { ProvenanceRow, TargetRow } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorTarget } from './types.ts';
 import { DoorError } from './protocol.ts';
 import { readD1PersistedImport, readD1SelectedImport } from '../d1/index.ts';
+import { jsonChunks } from '../d1/sets.ts';
 
 export { recordKey } from './record-writes.ts';
 export interface ImportedTarget { provenance: ProvenanceRow; matches: boolean }
@@ -24,6 +25,41 @@ export async function withdrawnPlans(request: DoorRequest, records: Iterable<Doo
 }
 /** One source record writes all its targets, so one file owns them together. */
 export const withdrawn = (record: DoorRecord, plans: Set<string>): boolean => record.targets.some(target => plans.has(target.ownerPlanId));
+/** `records` as the seed holds them: one whose own file was undone since went
+ * back to the file before it, when that one still stands, and is null when no
+ * file of this source holds it any more, as when an undo kept it (`undoKept`). */
+export async function standingRecords(request: DoorRequest, records: DoorRecord[], undone: Set<string>, kept: Set<string>): Promise<(DoorRecord | null)[]> {
+  const left = records.filter(record => withdrawn(record,undone)), held = new Map<string, DoorTarget & {hash: string; mapping: string}>();
+  for (const chunk of jsonChunks(left.flatMap(record => record.targets.map(target => [target.kind,target.id])))) {
+    const {results} = await request.options.database.prepare(`SELECT p.target_kind AS kind,p.target_id AS id,d.id AS ownerPlanId,p.source_identity AS sourceIdentity,s.source_hash AS hash,s.mapping_version AS mapping
+      FROM json_each(?) k CROSS JOIN ik_provenance p JOIN ik_jobs j ON j.id=p.job_id JOIN ik_door_plans d ON d.id=substr(j.operation_key,6) AND d.job_id=j.id JOIN ik_sources s ON s.identity=p.source_identity
+      WHERE p.reversed=0 AND p.destination=? AND p.target_kind=json_extract(k.value,'$[0]') AND p.target_id=json_extract(k.value,'$[1]')
+      AND j.state NOT IN ('undone','rolled_back') AND d.installation_id=? AND d.namespace=?`)
+      .bind(chunk,request.options.destination,request.access.installationId,request.access.namespace).all<DoorTarget & {hash: string; mapping: string}>();
+    for (const row of results) held.set(canonicalJson([row.kind,row.id]),row);
+  }
+  return records.map(record => {
+    if (keptByUndo(record,kept)) return null;
+    if (!withdrawn(record,undone)) return record;
+    const found = record.targets.map(target => held.get(canonicalJson([target.kind,target.id])));
+    if (!found[0] || found.some(target => target?.sourceIdentity !== found[0]!.sourceIdentity)) return null;
+    // A record written under another mapping version never counts as unchanged.
+    return {kind:record.kind,sourceId:record.sourceId,sourceHash:found[0].mapping === request.options.mapping.version ? found[0].hash : '',
+      targets:found.map(target => ({kind:target!.kind,id:target!.id,ownerPlanId:target!.ownerPlanId,sourceIdentity:target!.sourceIdentity}))};
+  });
+}
+/** The records, by kind and id, that an undo of this source left as they stood in
+ * the seed: a person had changed or deleted them, or something else needed them.
+ * No file replaces one, or brings back one the person deleted. */
+export async function undoKept(request: DoorRequest): Promise<Set<string>> {
+  const {results} = await request.options.database.prepare(`SELECT p.target_kind AS kind,p.target_id AS id FROM ik_door_plans d
+    CROSS JOIN ik_jobs j ON j.id=d.job_id CROSS JOIN ik_provenance p ON p.job_id=j.id
+    WHERE d.installation_id=? AND d.namespace=? AND j.state IN ('undone','rolled_back') AND p.reversed=0 AND p.destination=?`)
+    .bind(request.access.installationId,request.access.namespace,request.options.destination).all<{kind: string; id: string}>();
+  return new Set(results.map(row => canonicalJson([row.kind,row.id])));
+}
+export const UNDO_KEPT = 'An earlier undo left this record as it stands in the seed; a deleted one stays deleted.';
+const keptByUndo = (record: DoorRecord, kept: Set<string>): boolean => record.targets.some(target => kept.has(canonicalJson([target.kind,target.id])));
 /** Product lineage only locates evidence. The kit's immutable plan/provenance
  * owns the revision and full native snapshot; a current native revision is never
  * promoted to permission to overwrite an edit. Every target's current state comes
@@ -73,8 +109,8 @@ const UNDONE = 'Brought in by an earlier file that was undone since.';
 /** `page` reports one page of records, so it reads those records alone; a whole
  * report reads the destination's native set once. */
 export async function inspectRecords(request: DoorRequest, listed: DoorRecord[], page: boolean) {
-  const gone = await withdrawnPlans(request,listed);
-  const records = listed.map(record => withdrawn(record,gone) ? {...record,targets:[],explanation:UNDONE} : record);
+  const kept = await undoKept(request), standing = await standingRecords(request,listed,await withdrawnPlans(request,listed),kept);
+  const records = standing.map((record,i) => record ?? {...listed[i],targets:[],explanation:keptByUndo(listed[i],kept) ? UNDO_KEPT : UNDONE});
   const result = [], {found,rows} = await readImportedTargets(request,records.flatMap(record => record.targets),page);
   request.options.observeReportRows?.(rows);
   let present = 0, explained = 0, targets = 0, next = 0;

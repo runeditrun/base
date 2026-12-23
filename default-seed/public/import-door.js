@@ -39,7 +39,7 @@ function showPlan(next) {
   leftOut = (next.diagnostics ?? []).filter(item => item.code === 'CREDENTIAL_RECORD_LEFT_OUT').map(item => ({ who: sourceLabels.get(item.sourceId) || item.sourceId || `row ${item.location?.row ?? 'unknown'}`, why: item.message }))
   const rejections = [...(next.rejected ?? []).map(summarize), ...leftOut.map(item => `${item.who}: ${item.why}`)]
   items('rejections', rejections.length ? rejections : ['No rejected records.'])
-  notice([next.leftOut?.reason, 'Review the counts, differences and rejections before approving. Nothing has been imported yet.'].filter(Boolean).join(' '))
+  notice([next.leftOut?.reason, next.newer?.reason, 'Review the counts, differences and rejections before approving. Nothing has been changed yet.'].filter(Boolean).join(' '))
 }
 async function history() {
   const data = await request('import-history')

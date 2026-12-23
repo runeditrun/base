@@ -79,6 +79,7 @@ export async function inventoryGuards(job: ImportJob, plan: ImportPlan, context:
       // Reversal may legitimately release its claim while retaining decisions.
       if (!entry.effects.length && !['undoing', 'rolling_back', 'undone', 'rolled_back'].includes(owner.state)) {
         const claim = state.claims.get(entry.identity);
+        if (!claim && entry.erased) continue;
         if (!claim || claim.job_id !== owner.id || claim.source_hash !== entry.source.payloadHash
           || claim.mapping_version !== ownerPlan!.mappingVersion || claim.effects_hash !== effectsHash) throw new Error('PROVENANCE_SOURCE_CLAIM_MISMATCH');
       }
@@ -97,7 +98,10 @@ export async function inventoryGuards(job: ImportJob, plan: ImportPlan, context:
     const entry = plan.entries.find(e => e.identity === claim.identity);
     if (!entry || claim.source_hash !== entry.source.payloadHash || claim.mapping_version !== plan.mappingVersion || claim.effects_hash !== sha256(canonicalJson(entry.effects))) throw new Error('PROVENANCE_SOURCE_CLAIM_MISMATCH');
   }
-  for (const identity of expectedClaims) if (!ownedClaims.some(c => c.identity === identity)) throw new Error('PROVENANCE_SOURCE_CLAIM_MISMATCH');
+  // An undo that kept a record released its earlier file's claim. An erasure since
+  // leaves that file a decision without effects or claim; its tombstone bars replay.
+  const erased = new Set(plan.entries.filter(entry => entry.erased).map(entry => entry.identity));
+  for (const identity of expectedClaims) if (!erased.has(identity) && !ownedClaims.some(c => c.identity === identity)) throw new Error('PROVENANCE_SOURCE_CLAIM_MISMATCH');
   guards.push(...exactRows('ik_sources', ['identity','source_hash','mapping_version','effects_hash','job_id'], ownedClaims, sql('job_id=?', job.id)));
   guards.push(...exactRows('ik_d1_entries', ['job_id','ordinal','source_identity','owner_job_id','effects_hash'], entries, sql('job_id=?', job.id)));
   // Row comparisons are supplied by provenanceSet; cardinalities close each set.

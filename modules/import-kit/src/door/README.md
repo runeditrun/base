@@ -545,12 +545,41 @@ applied plan, the head or one before it: a bundle identical to one already
 applied plans afresh against the head, so an unchanged source yields a catch-up
 with no changes that a standing approval can apply. Repeating it before it is
 applied reuses that catch-up plan. Use a fresh explicit namespace and review
-for a different mapping. An older file can be undone while newer ones stand, also
+for a different mapping.
+
+An earlier file, byte for byte, may be brought in again after newer ones, as a
+catch-up. Records a newer file changed since keep the newer values: they are
+listed under `differences.kept`, counted as `summary.kept` (both absent when
+there are none) and never written, whether or not a person edited them too. The
+plan's `newer` then names those files (`files`, newest first, each `planId` and
+`name`) and says in one sentence (`reason`) what to do instead: undo the newer
+file to go back. Any other file is a new state of the source and replaces as
+usual. Under a standing approval such a plan is refused as
+`catchup_requires_proposal:newer_file_changed_records`. Without `catchup`, the
+plan answers the already applied one with `newer`, and applying it answers 409
+`import_superseded` with the same `reason` and the newer plans in
+`details.undoFirst`.
+
+All of this holds after an erasure too. An earlier file that still holds
+somebody erased since is brought in again
+[without them](#somebody-erased-is-still-in-a-later-file), and everybody else in
+it keeps the newer values: `summary` then counts both `kept` and `leftOut`. A
+file whose name went with its bytes has the `name` null in `newer`, and one whose
+whole job the erasure retired is not listed there, as it can no longer be undone.
+
+An older file can be undone while newer ones stand, also
 from the seed's ordinary owner history, as long as no newer file changed a record
-it brought in: later reports then list its records as `explained`, and a later
-file may bring them in again. Otherwise undo answers 409 `import_superseded`,
-whose `details.undoFirst` holds the newer plans to undo first, newest first. A
-strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
+it brought in: later reports then list the records it took away as `explained`,
+and a later file may bring them in again. A record that went back to the file
+before it counts as that file's again, in reports and in the next catch-up. One
+the undo kept, because it was changed or deleted in the seed or something else
+needed it, is never replaced or brought back, whichever file was undone: reports
+list it as `explained`, a later file holding it reports it under `rejected` and
+`differences.conflicts`, and the rest of that file applies.
+
+While a newer file's version of a record stands on top, undo answers 409
+`import_superseded`, whose `details.undoFirst` holds the newer plans to undo
+first, newest first. A strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
 change to records of a file part-way through its undo 409 `import_undo_unfinished`.
 Each has a one-sentence `details.reason`; an agent tool that undoes imports passes
 it on as its own refusal.
