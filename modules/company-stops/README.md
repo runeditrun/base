@@ -18,9 +18,10 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 - **Without the relay** an agent carries them: one `<tool>.stops.take` for each
   tool, with the stops it has and `since`, brings and fetches in the same call.
 - **With the relay** (`MAIL_PROVIDER=rer`) the tool tells it every stop it hears
-  and asks it before each letter. No answer, a refused key or unusable settings
-  never mean "allowed": the letter is held and can be tried again. A stop counts
-  as told only after the relay answered, so the schedule repeats it until then.
+  and asks it before each letter. No answer, a refused key, unusable settings or an
+  answer with one name in it that cannot be read or was not asked about never mean
+  "allowed": the letter is held and can be tried again. A stop counts as told only
+  after the relay answered, so the schedule repeats it until then.
 
 ## What holds
 

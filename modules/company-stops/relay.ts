@@ -6,13 +6,15 @@ import { stopAddress } from './shape.ts'
 
 /** What the relay answers a letter to somebody who said stop. A bill, code or order sent with its kind still goes, except after `did_not_ask`. */
 export const RELAY_STOPS: readonly string[] = ['business_mail_recipient_opted_out', 'business_mail_recipient_did_not_ask']
-/** `key`: it refuses this tool's key. `absent`: it does not offer these calls, or its address is unusable. `unreachable`: no answer. `wait`: asked too often. */
-export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait'; seconds?: number }
+/** `key`: it refuses this tool's key. `absent`: it does not offer these calls, or its address is unusable. `unreachable`: no answer.
+ * `wait`: asked too often. `unreadable`: it answered, and what it says about these people cannot be read. */
+export type RelayProblem = { problem: 'key' | 'absent' | 'unreachable' | 'wait' | 'unreadable'; seconds?: number }
 export interface RelayStops {
   /** Tell it stops this tool heard. The same stop with the same time changes nothing there, so a repeat after a lost answer is safe. */
   tell(stops: readonly { email: string; at: string }[]): Promise<{ invalid: string[] } | RelayProblem>
-  /** Who of these said stop to any tool, and when. The time is null where the relay names none. It lists nobody it was not asked about. */
-  ask(emails: readonly string[]): Promise<{ stopped: Map<string, string | null> } | RelayProblem>
+  /** Who of these said stop to any tool, and when. The time is null where the relay names none. `invalid` are those it cannot look up.
+   * One name in the answer that cannot be read, or that was not asked about, and it says nothing sure about anybody: `unreadable`. */
+  ask(emails: readonly string[]): Promise<{ stopped: Map<string, string | null>; invalid: string[] } | RelayProblem>
   /** Names this relay and account one way: a stop told to another one is told again. */
   id(): Promise<string>
 }
@@ -39,7 +41,7 @@ export function relayStops(env: RelaySettings): RelayStops | undefined {
     } catch { return { problem: 'unreachable' } }
     if (response.status === 200) {
       const value: unknown = await response.json().catch(() => null)
-      return value && typeof value === 'object' && !Array.isArray(value) && !('problem' in value) ? value as Record<string, unknown> : { problem: 'absent' }
+      return value && typeof value === 'object' && !Array.isArray(value) && !('problem' in value) ? value as Record<string, unknown> : { problem: 'unreadable' }
     }
     await response.body?.cancel()
     const wait = Number(response.headers.get('Retry-After'))
@@ -50,18 +52,23 @@ export function relayStops(env: RelaySettings): RelayStops | undefined {
   return {
     async tell(stops) {
       const answer = await post('outside/opt-outs', { opt_outs: stops.map(({ email, at }) => ({ email, at })) })
-      return relayFailed(answer) ? answer : names(answer.invalid) ? { invalid: answer.invalid } : { problem: 'absent' }
+      return relayFailed(answer) ? answer : names(answer.invalid) ? { invalid: answer.invalid } : { problem: 'unreadable' }
     },
     async ask(emails) {
       const answer = await post('outside/status', { emails })
       if (relayFailed(answer)) return answer
-      if (!names(answer.opted_out)) return { problem: 'absent' }
+      const asked = new Set(emails), meant = (value: unknown) => {
+        const read = names(value) ? value.map(stopAddress) : [null]
+        return read.every(email => email !== null && asked.has(email)) ? read as string[] : null
+      }
+      const opted = meant(answer.opted_out), invalid = meant(answer.invalid ?? [])
+      if (!opted || !invalid) return { problem: 'unreadable' }
       const times = new Map<string, string>()
       if (Array.isArray(answer.opt_outs)) for (const item of answer.opt_outs as (Record<string, unknown> | null)[]) {
         const email = stopAddress(item?.email), at = item?.at
         if (email && typeof at === 'string' && !Number.isNaN(Date.parse(at))) times.set(email, new Date(at).toISOString())
       }
-      return { stopped: new Map(answer.opted_out.flatMap(value => { const email = stopAddress(value); return email ? [[email, times.get(email) ?? null] as const] : [] })) }
+      return { stopped: new Map(opted.map(email => [email, times.get(email) ?? null])), invalid }
     },
     id: () => sha256(`${env.MAIL_RELAY_URL ?? ''}\n${key ?? ''}`).then(value => value.slice(0, 16)),
   }

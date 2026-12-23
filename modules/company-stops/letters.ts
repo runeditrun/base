@@ -20,7 +20,10 @@ const FROM_RELAY = 'The company’s mail relay'
 const problems: Record<RelayProblem['problem'], string> = {
   unreachable: 'the company’s mail relay did not answer', wait: 'the company’s mail relay asked to wait',
   key: 'the company’s mail relay refused this tool’s key', absent: 'the company’s mail relay cannot be asked with these settings',
+  unreadable: 'the company’s mail relay gave an answer that cannot be read',
 }
+const unsure = (email: string, reason: string): Held => ({ email, why: 'address',
+  message: `${email} ${reason}, so nobody can tell whether they asked not to be emailed. The letter was not sent.` })
 const said = (stop: Pick<Stop, 'at' | 'said_to'>) => `on ${stop.at.slice(0, 10)} (${stop.said_to})`
 
 export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<Mail>) {
@@ -50,7 +53,7 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
     for (const written of letter(mail)) {
       const email = stopAddress(written)
       if (email) addresses.add(email)
-      else held.push({ email: written, why: 'address', message: `${written} cannot be read as one address, so nobody can tell whether they asked not to be emailed. The letter was not sent.` })
+      else held.push(unsure(written, 'cannot be read as one address'))
     }
     const standing = await store.standing([...addresses], mail), open: string[] = []
     for (const [email, { stop, stopped }] of standing) if (stop && stopped) held.push(local(email, stop)); else open.push(email)
@@ -60,7 +63,10 @@ export function letterCheck<Mail>({ name, store, relay, letter }: LetterOptions<
       message: `Whether ${email} asked not to be emailed is not known: ${problems[answer.problem]}. The letter was not sent and can be tried again.` }))]
     const learned: Stop[] = [], any = await store.standing(open.filter(email => answer.stopped.get(email) === null))
     for (const email of open) {
-      if (!answer.stopped.has(email)) continue
+      if (!answer.stopped.has(email)) {
+        if (answer.invalid.includes(email)) held.push(unsure(email, 'is no address the company’s mail relay can look up'))
+        continue
+      }
       const day = answer.stopped.get(email) ?? null, yes = standing.get(email)!.yes
       // Without a day a yes on record here, to any letter, cannot be older or later: the yes stays as it is, and nothing is recorded.
       const at = day ?? (any.get(email)!.yes ? undefined : new Date().toISOString())

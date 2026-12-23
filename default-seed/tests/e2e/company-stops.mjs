@@ -8,8 +8,8 @@ const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString()
 /** The company's mail relay at the network edge: it keeps the stops of every tool and refuses a letter to them. */
 function playedRelay() {
   const stops = new Map(), sent = [], asked = []
-  let down = null
-  return { stops, sent, asked, set down(status) { down = status },
+  let down = null, garbled = null
+  return { stops, sent, asked, set down(status) { down = status }, set garbled(answer) { garbled = answer },
     async answer(request) {
       const body = await request.json()
       if (request.url === relayUrl) {
@@ -18,6 +18,7 @@ function playedRelay() {
         return Response.json({ messageId: `<${sent.length}@relay.example.test>` }, { status: 202 })
       }
       if (down) return new Response(null, { status: down })
+      if (garbled !== null) return Response.json(garbled)
       if (request.url.endsWith('/outside/opt-outs')) {
         for (const { email, at } of body.opt_outs) if (!(stops.get(email) >= at)) stops.set(email, at)
         return Response.json({ invalid: [] })
@@ -225,6 +226,14 @@ async function throughTheRelay(relay, shop) {
   const heard = relay.stops.get('lee@example.test')
   assert.equal((await shop.says(lee, 'stop')).body.taken, 1)
   assert.ok(relay.stops.get('lee@example.test') > heard, 'the relay hears a later stop too')
+  for (const [answer, why] of [[{ opted_out: ['mia at example'] }, 'relay'], [{ opted_out: ['someone@example.test'] }, 'relay'], [{ opted_out: [null] }, 'relay'], [{}, 'relay'], ['', 'relay'],
+    [{ opted_out: [], invalid: ['mia@example.test'] }, 'address']]) {
+    relay.garbled = answer
+    const held = await shop.mail(mia, 'letter')
+    assert.deepEqual([held.status, held.body.held?.map(row => row.why)], [409, [why]], `${JSON.stringify(answer)} is no word that nobody stopped`)
+    if (why === 'relay') assert.match(held.body.held[0].message, /an answer that cannot be read/)
+  }
+  relay.garbled = null
   assert.equal((await shop.mail(mia, 'letter')).status, 202)
   // Mia tells another tool, which tells the relay. Her earlier yes here does not outlast it; a later one stays, and the relay still refuses.
   assert.equal((await shop.says(mia, 'yes')).status, 201)
