@@ -15,6 +15,7 @@ import { transferProgress } from '../modules/portability/progress.mjs';
 import { compactLocalDatabase } from './portability-compact.mjs';
 import { localStorageTransport, nativeFailure, stateBytes } from './portability-progress.mjs';
 import { parseJsonc } from './jsonc.mjs';
+import { awaitMiniflareReplies } from './miniflare-replies.mjs';
 import { loadPolicy } from './portability-policy.mjs';
 import { appliedMigrations, platformMigrationDeclaration, nativeMigrationPreflight } from './portability-migrations.mjs';
 import { nativeMigrationHistory, ownerMigrationPolicy, ownerMigrationSources } from './portability-owners.mjs';
@@ -48,6 +49,7 @@ async function run(direction, { root, path, journal, binding, buckets, policy, p
  importStep = 'opening local D1 and R2';
  const require = createRequire(join(root, 'package.json'));
  const { getPlatformProxy, unstable_splitSqlQuery } = require('wrangler');
+ awaitMiniflareReplies();
  installD1Preflight(createRequire(require.resolve('wrangler/package.json'))('miniflare').D1_PLUGIN);
 
  // Unlike Wrangler's --persist-to base, the API takes the versioned directory.

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { isManagedDataZip, readManagedDataZip } from './managed-data-zip.mjs';
 import { loadPolicy } from './portability-policy.mjs';
 import { managedSchema, managedCompatibility } from './managed-data-schema.mjs';
+import { awaitMiniflareReplies } from './miniflare-replies.mjs';
 import { mapMigrationLedger, appliedMigrations, platformMigrationDeclaration, migrationInventory } from './portability-migrations.mjs';
 import { createPortability, PortabilityError } from '../modules/portability/index.mjs';
 import { readLedger } from '../modules/portability/ledgers.mjs';
@@ -43,6 +44,7 @@ async function intake(context, declaration, restore) {
  let policy = await loadPolicy(root, inputPolicy, policyModule);
  const { migrationReplay } = await import('../modules/portability/migration-history.mjs');
  const { getPlatformProxy, unstable_splitSqlQuery } = createRequire(join(root, 'package.json'))('wrangler');
+ awaitMiniflareReplies();
  const directory = await mkdtemp(join(tmpdir(), 'rer-managed-data-'));
  let proxy;
  try {
