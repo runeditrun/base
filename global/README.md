@@ -69,6 +69,11 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-inkwe
 npx -y @runeditrun/rer dev just-every/run-inkwell   # only with Node 22 or later on PATH
 ```
 
+Before starting several repositories together through `npx`, let one
+`npx -y @runeditrun/rer --version` finish: several first starts on one empty npm cache can
+break npm's copy of rer (`ENOTEMPTY`, or `rer: not found`). If they already have, delete
+`~/.npm/_npx` (or `_npx` in the `--cache` folder) and do the same. An installed `rer` needs neither.
+
 Each of these installs the user CLI, clones into `./run-inkwell`, install dependencies, set
 up a local owner and start the app. Open the printed `RER_OPEN` link to sign in.
 Use `setup <repo>` to stop after setup, or `install <repo>` to stop after

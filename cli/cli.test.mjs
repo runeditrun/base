@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink, readdir, realpath, chmod, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm, cp, symlink, readdir, realpath, chmod, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
 import { once } from 'node:events';
@@ -477,14 +477,20 @@ test('independent commands preserve child failures and diagnose slow or killed q
  await writeFile(join(p.root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.4' }));
  await writeFile(join(p.root, 'node_modules', '.modules.yaml'), `storeDir: ${linked}\n`);
  const global = join(base, 'global/rer.mjs'), env = { ...p.env, RER_HOME: home, NPM_CONFIG_STORE_DIR: join(p.root, 'other-store') };
- // A cache that fails a check says which one, and the step it gives works: for the copy, and for the folder above it.
+ // This user's own copy that is changed or cut off gives way to a verified one in the same command, and leaves nothing beside it.
+ for (const damage of [() => writeFile(entry, 'changed'), () => rm(entry), () => rm(join(cached, '.rer-verified.json'))]) {
+  await damage(); assert.equal(await acquire(), join(cached, 'shim'));
+  assert.equal(await readFile(entry, 'utf8'), fake); assert.deepEqual(await readdir(join(home, 'pnpm')), ['pnpm-10.12.4']);
+ }
+ // A cache whose place is wrong is refused and says which check failed, and the step it gives works: for the copy, and for the folder above it.
  const refused = check => {
   const result = run(p.root, ['pnpm', 'config', 'get', 'store-dir'], global, env);
   assert.equal(result.status, 3, result.stderr); assert.ok(result.stderr.includes(check), result.stderr);
   const step = /(?:with|Run): ((?:mv|chmod) .*?'(?: '.*?')?)\. Then run/.exec(result.stderr)?.[1];
   assert.equal(spawnSync('sh', ['-c', step ?? 'exit 1']).status, 0, result.stderr);
  };
- await writeFile(entry, 'changed'); refused(`${entry} is not the file rer verified`); await acquire();
+ await rename(cached, join(home, 'elsewhere')); await symlink(join(home, 'elsewhere'), cached);
+ await assert.rejects(acquire(), /pnpm-10\.12\.4 is a link/); refused(`${cached} is a link`); await acquire();
  await chmod(entry, 0o666); refused(`${entry} can be written by other users (mode 666)`); await acquire();
  await chmod(join(home, 'pnpm'), 0o777); refused(`${join(home, 'pnpm')} can be written by other users (mode 777)`);
  // From the folder above, as an agent addresses sibling checkouts: pnpm's own --dir names the checkout.

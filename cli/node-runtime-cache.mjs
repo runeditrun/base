@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { missing } from './errors.mjs';
 import { rerHome } from './rer-home.mjs';
@@ -49,12 +49,24 @@ export function refusedCache(name, error, copy) {
  if (!copy || (error.path && copy.startsWith(error.path + sep))) return missing(`rer cannot use its ${tool} cache: ${error.message}. ${error.cure ?? 'Correct that folder'}. Then run the same rer command again.`);
  return missing(`rer refused its cached ${tool}: ${error.message}. Move that copy aside with: mv ${shellQuote(copy)} ${shellQuote(`${copy}.quarantine-${Date.now()}`)}. Then run the same rer command again: it fetches and verifies a new one.`);
 }
-export async function cachedRuntime(version) {
- const directory = join(nodeCache(), runtimeName(version));
- try { await lstat(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
- try { return await verifiedRuntime(rerHome(), version); }
- catch (error) { throw refusedCache('node', error, directory); }
+/** VERIFY's answer for the cached COPY of NAME, or undefined when there is none or this user's own copy is cut off or
+ * changed: the locked fetch then replaces it. A copy or folder that is a link, another user's or open to other writers
+ * is refused, and stays as it is. */
+export async function cachedCopy(name, copy, verify) {
+ try { return await verify(); }
+ catch (error) { if (error.path && error.code !== 'ENOENT') throw refusedCache(name, error, copy); }
 }
+/** Puts the release EXTRACTED at COPY, in place of one that CACHED does not vouch for. */
+export async function placeCopy(extracted, copy, cached) {
+ try { return await rename(extracted, copy); }
+ catch (error) { if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error; }
+ if (await cached()) return;
+ const aside = `${copy}.quarantine-${Date.now()}`;
+ await rename(copy, aside);
+ await rename(extracted, copy);
+ await rm(aside, { recursive: true, force: true }).catch(() => {});
+}
+export const cachedRuntime = version => cachedCopy('node', join(nodeCache(), runtimeName(version)), () => verifiedRuntime(rerHome(), version));
 /** The receipt rer wrote beside a verified copy; empty when it is not readable JSON, so every check on it fails. */
 export async function receiptOf(path) {
  const text = await readFile(path, 'utf8');

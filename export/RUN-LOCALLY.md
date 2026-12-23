@@ -16,6 +16,13 @@ npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev <owner/repo>
 Print it once with the first line above and write that number into every command, as rer's own
 messages do.
 
+To start several tools together this way, first let one command finish on its own
+(`npx -y --cache .rer-home/npm @runeditrun/rer@VERSION --version`), then start as many as you like.
+Several first `npx` starts on one empty npm cache can break npm's own copy of rer before rer runs
+(`ENOTEMPTY`, or `rer: not found`), and later starts then fail with it. If that has happened, delete
+the `_npx` folder in that cache (`.rer-home/npm/_npx`, or `~/.npm/_npx` without `--cache`), let that one
+command finish, and start the tools again. An installed `rer` does not need this.
+
 For example, use `npx -y --cache .rer-home/npm @runeditrun/rer@VERSION dev just-every/run-inkwell`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
@@ -138,6 +145,9 @@ its SHA-256 against `SHASUMS256.txt`. It does not change global Node installatio
 Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
 or acquisition fails, the command reports the required runtime and repair
 action. Resolve that runtime requirement, then repeat the same `rer` verb.
+A cached copy of your own that is cut off or changed is replaced by a fresh verified
+one in the same command. One that is a link, another user's or open to other writers is
+refused; the message names what is wrong and the step that cures it.
 Help, check, describe, doctor and stop do not select or acquire Node.
 A runtime that has just verified also drops its stale `.quarantine-` copies and
 Node's unused `include/` headers, which saves about 250 MB per Node release;

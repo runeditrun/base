@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { matchesRuntime } from './node-runtime-discovery.mjs';
-import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, tidyRuntime, unpackAsThisUser } from './node-runtime-cache.mjs';
+import { prepareNodeCache, runtimeBinary, runtimeName, recordRuntime, cachedRuntime, placeCopy, tidyRuntime, unpackAsThisUser } from './node-runtime-cache.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { downloadRuntimeFile, totalSeconds as limitSeconds } from './runtime-download.mjs';
 
@@ -53,10 +53,7 @@ export async function downloadRuntime(version, cancellation) {
   await chmod(extracted, 0o700);
   await recordRuntime(extracted, version, expected);
   const destination = join(cache, name);
-  try { await rename(extracted, destination); }
-  catch (error) {
-   if (!['EEXIST', 'ENOTEMPTY'].includes(error.code) || !(await cachedRuntime(version))) throw error;
-  }
+  await placeCopy(extracted, destination, () => cachedRuntime(version));
   await tidyRuntime(version);
   return runtimeBinary(destination);
  } finally { await rm(temporary, { recursive: true, force: true }); }
