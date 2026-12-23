@@ -16,22 +16,24 @@ interface Calls {
 }
 const SHOWN = 50
 
-/** `<tool>.stops.read` and `<tool>.stops.take`. An answer that lists people is a personal read, so take is one too when it gets `since`. */
+/** `<tool>.stops.read` and `<tool>.stops.take`. Both are standard, also where the answer lists people: a round that waits for the owner's yes
+ * leaves the other tools writing to somebody who said stop. The scopes and `allow` decide who may call them. */
 export function stopTools({ tool, waiting, read, take }: Calls, { allow, clauses }: StopToolOptions): ToolDefinition[] {
-  const personal = async (since?: unknown) => ({ class: 'sensitive' as const, facts: { measure: await waiting(since as string | undefined), kind: 'personal' } })
+  // The people a call gives and gets.
+  const standard = (measure: number) => [{ class: 'standard' as const, facts: { measure } }]
   return [
     defineTool({
       name: `${tool}.stops.read`, title: STOP_CALLS.read.title, description: STOP_CALLS.read.description, scope: STOP_SCOPES.read, readOnly: true, untrusted: true,
-      inputSchema: STOP_CALLS.read.input as JsonSchemaObject, outputSchema: STOP_CALLS.read.output, classes: ['sensitive'], clauses,
-      async classify(args, ctx) { await allow(ctx); return [await personal(args.since)] },
+      inputSchema: STOP_CALLS.read.input as JsonSchemaObject, outputSchema: STOP_CALLS.read.output, classes: ['standard'], clauses,
+      async classify(args, ctx) { await allow(ctx); return standard(await waiting(args.since as string | undefined)) },
       async run(args, ctx) { await allow(ctx); return { result: await read(args.since as string | undefined) } },
     }),
     defineTool({
       name: `${tool}.stops.take`, title: STOP_CALLS.take.title, description: STOP_CALLS.take.description, scope: STOP_SCOPES.take, readOnly: false, untrusted: true,
-      inputSchema: STOP_CALLS.take.input as JsonSchemaObject, outputSchema: STOP_CALLS.take.output, classes: ['standard', 'sensitive'], clauses,
+      inputSchema: STOP_CALLS.take.input as JsonSchemaObject, outputSchema: STOP_CALLS.take.output, classes: ['standard'], clauses,
       async classify(args, ctx) {
         await allow(ctx)
-        return [{ class: 'standard', facts: { measure: (args.stops as unknown[]).length } }, ...args.since === undefined ? [] : [await personal(args.since)]]
+        return standard((args.stops as unknown[]).length + (args.since === undefined ? 0 : await waiting(args.since as string)))
       },
       async summary(args, ctx) {
         await allow(ctx)

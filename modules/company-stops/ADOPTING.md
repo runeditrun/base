@@ -59,6 +59,11 @@ once that person is back.
 A tool whose own mail transport shows the relay's answer finds the codes in
 `RELAY_STOPS`: after one of them, call `check(mail)` again and it says who and when.
 
-`<tool>.stops.read` is a `sensitive` read, and so is `take` when it gets `since`,
-because both answers list people. A company policy that asks for a yes to personal
-reads asks for these too.
+`<tool>.stops.read` and `<tool>.stops.take` are both `standard`, also where the answer
+lists people. Without the relay this round is what makes a stop hold in every tool. If a
+policy that asks for a yes to personal reads held it, the other tools would go on
+writing to somebody who said stop until the owner had answered, every day again. What
+an agent sees is an address, when that person said stop and where. It sees that only
+with the scope `stops:read` or `stops:write`, for a person `allow` lets through, and
+each call is in the audit. The measure is the number of people the call gives and gets,
+so a company that wants a limit can set one.

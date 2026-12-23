@@ -109,7 +109,7 @@
       "scope": "stops:read",
       "readOnly": true,
       "classes": [
-        "sensitive"
+        "standard"
       ],
       "clauses": [
         "BASE-AGENT-002",
@@ -121,8 +121,7 @@
       "scope": "stops:write",
       "readOnly": false,
       "classes": [
-        "standard",
-        "sensitive"
+        "standard"
       ],
       "clauses": [
         "BASE-AGENT-002",
@@ -307,12 +306,7 @@
       },
       "expect": [
         {
-          "class": "standard",
-          "facts": { "measure": 1 }
-        },
-        {
-          "class": "sensitive",
-          "facts": { "kind": "personal" }
+          "class": "standard"
         }
       ]
     },
@@ -324,8 +318,7 @@
       },
       "expect": [
         {
-          "class": "sensitive",
-          "facts": { "kind": "personal" }
+          "class": "standard"
         }
       ]
     },
