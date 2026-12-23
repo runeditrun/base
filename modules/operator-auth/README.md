@@ -139,7 +139,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
 | `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 202 `confirm_sent` once a link went to the new address, 403 `owner_decides_email` where no mail reaches it |
 | `/auth/operator/email` | POST | operatorId, email; owner only, fresh step-up proof, only where no mail reaches the address (409 `confirm_by_mail` otherwise) |
-| `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
+| `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up; 409 `display_name_taken` when anyone but an owner picks the name of an owner |
 
 Unknown `/auth/*` paths return 404. Unsupported methods return 405. Except for invalid/expired confirmation GET/HEAD documents, known public
 errors are JSON `{error:code}`: invalid input 400, unauthenticated 401, policy/host/
@@ -752,7 +752,10 @@ development and demo mail reaches no one. `STEP_UP_ACTIONS` has `email:change`.
 
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field
-that saves through it. Native accounts do not mount this route.
+that saves through it. Pages and mail name people by it, so only an owner may
+take a name an owner here already has: anyone else is answered
+`display_name_taken`. Letter case, spacing and invisible characters do not make
+it another name. A name somebody already has stays. Native accounts do not mount this route.
 
 ## The owner key (sign-in without mail or rer)
 

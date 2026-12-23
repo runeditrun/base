@@ -99,6 +99,11 @@ export async function verifySignedOpen({ issue, invite }) {
     assert.equal(await proves(mailed), true);
     const member = await invite(r, mailed, 'admin@example.com', 'admin');
     assert.equal(await proves(member), true);
+    // People are shown by their names: an editor takes no owner's, however it is written.
+    const rename = async displayName => { const response = await r.call('/auth/display-name', { method: 'POST', cookie: member, input: { displayName } }); return [response.status, (await response.json()).error]; };
+    const ownerName = await db.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(owner).first('display_name');
+    for (const name of [ownerName, ` ${ownerName.toUpperCase()}\u200b `]) assert.deepEqual(await rename(name), [409, 'display_name_taken']);
+    assert.deepEqual(await rename(`${ownerName} Junior`), [200, undefined]);
     const admin = await db.prepare("SELECT id FROM oa_operators WHERE email='admin@example.com'").first('id');
     assert.equal(await proves(cookie(await r.call('/test/password', { method: 'POST', input: { operatorId: admin } }))), true);
     const as = opaqueToken();

@@ -4,6 +4,7 @@ import { isLocalRun } from './local-run'
 import { InviteLink, type InviteLinkValue } from './invite-link'
 
 const words: Record<string, string> = {
+  display_name_taken: 'An owner here already has this name. Choose another one.',
   owner_restores_access: 'An owner or the Business may have removed this person. Ask an owner to give their access back.',
 }
 type SessionRow = { id: string; kind: string; createdAt: number; expiresAt: number; active: boolean }
