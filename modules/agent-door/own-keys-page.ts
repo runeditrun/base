@@ -4,9 +4,10 @@ import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
 import { confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
-import { actionName, policyAnswer, withAsks } from './page-words.ts'
+import { actionName, className, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
 import { personProven } from './person-proof.ts'
+import type { ClassId } from './policy/catalogue.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { stillAsks } from './standing.ts'
 import type { Person, PolicyState, Runtime, ToolDefinition } from './types.ts'
@@ -25,12 +26,15 @@ async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promis
   const tools = rt.tools.filter(tool => tool.exposure !== 'invoke' && scopes.includes(tool.scope))
   // A key is a new agent, so a rule for one agent says nothing about it.
   const document = state.document && { ...state.document, rules: state.document.rules.filter(rule => rule.agent === undefined) }
-  const said = (tool: ToolDefinition) => [...new Set(tool.classes.map(cls => document ? policyAnswer(document, cls, rt.options.seed, new Map()) : 'Not answered'))]
+  const said = (tool: ToolDefinition) => tool.classes.map(cls => ({ cls, text: document ? policyAnswer(document, cls, rt.options.seed, new Map()) : 'Not answered' }))
+  // One answer stands alone. Where a tool does several kinds of action with different answers, each is named with its kind.
+  const answer = (said: { cls: ClassId; text: string }[]) => said.every(({ text }) => text === said[0]!.text) ? said[0]!.text
+    : said.map(({ cls, text }) => `${className(cls)}: ${text.replace(/\.$/, '')}`).join('. ')
   const lines = await Promise.all(tools.map(async tool => tool.readOnly ? { title: tool.title }
     : { title: tool.title, texts: said(tool), asks: await stillAsks(rt, state, [tool]) }))
-  const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.every(text => text.startsWith('Allow')) ? []
-    : title + (texts.some(text => text.endsWith('.')) ? ' (not in every case)' : ''))
-  return `${unasked.length ? `<p class="meta" data-own-key-unasked>Your policy now allows these without asking you: ${escape(unasked.join(', '))}.</p>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(texts.join(' or '), asks))}` : ''}</li>`).join('')}</ul></details>`
+  const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.every(({ text }) => text.startsWith('Allow')) ? []
+    : title + (texts.some(({ text }) => text.endsWith('.')) ? ' (not in every case)' : ''))
+  return `${unasked.length ? `<p class="meta" data-own-key-unasked>Your policy now allows these without asking you: ${escape(unasked.join(', '))}.</p>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(answer(texts), asks))}` : ''}</li>`).join('')}</ul></details>`
 }
 
 async function makeForm(rt: Runtime, state: PolicyState): Promise<string> {
@@ -49,7 +53,7 @@ function handOver(rt: Runtime): string {
   return `<section aria-labelledby="made-title" data-own-key-made hidden><h2 id="made-title" tabindex="-1">Your key is ready</h2>
 <p><strong>This key is shown only this once.</strong> Give it to your agent now. Whoever holds it can do what it opens, so keep it out of chats and shared files.</p><p data-key-ends></p>
 ${onlyThisComputer(rt.options.origin) ? '<p class="notice" data-this-computer>This address works only on this computer, while the app is running. Your agent must run here too.</p>' : ''}
-${part('key-address', 'Address')}${part('key-token', 'Key', 'The agent sends it as a bearer token.')}${part('key-claude-code', 'Claude Code', `Run this in a terminal. If ${escape(rt.options.seed)} already exists there, first run: claude mcp remove --scope user ${escape(rt.options.seed)}`)}${part('key-codex', 'Codex', `Add this to ~/.codex/config.toml, in place of any earlier [mcp_servers.${escape(rt.options.seed)}].`)}
+${part('key-address', 'Address')}${part('key-token', 'Key', 'The agent sends it as a bearer token.')}${part('key-claude-code', 'Claude Code', 'Run this in a terminal. Each key gets a connection of its own. If this key replaces another, claude mcp list shows the old connection, and claude mcp remove --scope user with its name removes it.')}${part('key-codex', 'Codex', 'Add this to ~/.codex/config.toml. If this key replaces another, delete the lines of the old one.')}
 <p class="field"><button type="button" data-own-key-done>I have saved it</button></p></section>`
 }
 

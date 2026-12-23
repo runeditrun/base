@@ -136,7 +136,7 @@ async function makeOwnKey(rt: Runtime, request: Request, maker: Person): Promise
       .bind(id, await digest(token), agent, version, agent, name, access, JSON.stringify(scopes), person.id, madeAt, endsAt),
     await auditInsert(rt, row),
   ])
-  return json({ key: { id, agent, name, access, scopes, ends_at: new Date(endsAt).toISOString(), token }, connect: ownKeyConnection(rt.options, token) }, 201)
+  return json({ key: { id, agent, name, access, scopes, ends_at: new Date(endsAt).toISOString(), token }, connect: ownKeyConnection(rt.options, { id, token }) }, 201)
 }
 
 /** GET lists the keys, POST {name, access, days} makes one. The caller already holds a person's session on this origin.

@@ -15,8 +15,13 @@ export async function ownKeyFlow(r: Door) {
   const key = async (name: string, access: string, cookie?: string) => {
     const made = await make({ name, access, days: 30 }, cookie)
     assert.equal(made.status, 201, JSON.stringify(made.body))
+    // A second key does not take the place of the first in the agent's own settings.
+    const { claude_code, codex } = made.body.connect, connection = /\[mcp_servers\.([\w-]+)\]/.exec(codex)![1]!
+    assert.ok(claude_code.includes(` ${connection} ${r.c.origin}/mcp `) && !connections.has(connection), claude_code.split(' --header')[0])
+    connections.add(connection)
     return made.body.key as { id: string; agent: string; token: string; ends_at: string }
   }
+  const connections = new Set<string>()
   const list = async (token: string) => await r.tool('records.list', {}, { token }) as any
   const stateOf = async (id: string) => (await r.person(keys)).body.keys.find((item: any) => item.id === id)
   const stop = (agent: string) => r.person(`/agents/api/agents/${encodeURIComponent(agent)}/revoke`, {})
@@ -52,14 +57,14 @@ export async function ownKeyFlow(r: Door) {
   }
 
   // The owner's policy holds everyday work: the call waits, the key cannot say yes, the owner can, and the agent collects the result.
-  const classes = ['standard', 'external', 'access', 'destructive', 'sensitive']
+  const classes = ['standard', 'external', 'access', 'destructive', 'sensitive'], answer = (cls: string) => cls === 'sensitive' ? 'autonomous' : 'approval'
   const policy = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
-    rules: classes.map(cls => ({ id: cls, class: cls, do: 'approval', approver: ['role:owner'], wait: 'P30D' })), reviewers: ['role:owner'], spend: { none: true } } }) })
+    rules: classes.map(cls => ({ id: cls, class: cls, ...answer(cls) === 'approval' ? { do: 'approval', approver: ['role:owner'], wait: 'P30D' } : { do: answer(cls) } })), reviewers: ['role:owner'], spend: { none: true } } }) })
   assert.equal(policy.status, 200, await policy.text())
   // The form that can say this policy is still there after the save, with what was saved.
   const agents = async () => await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
   const form = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await agents())?.[0] ?? ''
-  assert.deepEqual([...form.matchAll(/data-policy-class="(\w+)"[\s\S]*?value="(\w+)" selected/g)].map(match => match.slice(1)).sort(), classes.map(cls => [cls, 'approval']).sort())
+  assert.deepEqual([...form.matchAll(/data-policy-class="(\w+)"[\s\S]*?value="(\w+)" selected/g)].map(match => match.slice(1)).sort(), classes.map(cls => [cls, answer(cls)]).sort())
   const ask = { id: 'own-2', value: 'asked', idempotency_key: 'work-1' }
   const held = await r.tool('records.write', ask, { token: work.token }) as any
   assert.equal(held.result.resultType, 'input_required', JSON.stringify(held))
@@ -76,7 +81,7 @@ export async function ownKeyFlow(r: Door) {
   assert.deepEqual([seen.state, seen.access, seen.last_action.tool], ['active', 'work', 'synthetic.records.write'])
   assert.equal(Date.parse(seen.last_used_at), Math.floor(r.c.now / 60000) * 60000)
   const page = await (await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } })).text()
-  for (const text of ['Reader', 'Worker', 'Look and work', `data-own-key="${work.id}"`]) assert.ok(page.includes(text), text)
+  for (const text of ['Reader', 'Worker', 'Look and work', `data-own-key="${work.id}"`, 'Send record: Sending outside the company: Ask first. Sensitive information: Allow']) assert.ok(page.includes(text), text)
   for (const token of [look.token, work.token]) assert.ok(!page.includes(token) && !JSON.stringify((await r.person(keys)).body).includes(token))
 
   // Stop ends the key at once, and what it asked for cannot run afterwards. The other key goes on.
