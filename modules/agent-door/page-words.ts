@@ -207,7 +207,8 @@ export const standingOver: Record<string, string> = {
   approval_evidence_changed: 'Company policy now asks somebody else for this, so your yes cannot carry it out. You can decline it.',
 }
 
-const RECORD_ID = /\s*\([0-9a-f]{8}-[0-9a-f-]*(?:…|\.\.\.)?\)/gi
+// A whole UUID, or one a tool cut short with an ellipsis. Other numbers in brackets, such as a range of dates, are the owner's to read.
+const RECORD_ID = /\s*\([0-9a-f]{8}-(?:(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f-]*(?:…|\.\.\.))\)/gi
 /** A label without the record id a tool added in brackets. The ids stay in the request's details. */
 export const withoutIds = (label: string) => label.replace(RECORD_ID, '')
 /** The words a request sends or publishes, apart from the labels about them. A tool that does not name them as `text`
