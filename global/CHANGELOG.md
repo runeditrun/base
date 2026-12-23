@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.279
+
+- Connect and `rer join` now work on a Mac where Claude Code is signed in with your subscription. macOS keeps that sign-in under your login name, which rer left out when it checked, so it said you were signed out. The background helper's sessions get the name too.
+- If 0.2.278 stopped you there, run the same Connect command with this version. The computer stays paired and the helper is installed.
+- When Connect cannot use your agent it says which it was: not installed, not signed in, no answer, or could not start. It names the command to run, and never your account.
+- When the background service cannot be started or stopped you now read what launchd or systemd said, its code, and what to do next.
+- Run Connect again from another window, such as the Terminal app after your agent's own chat, and it goes on. Before, a different PATH there ended in "The saved desktop installation could not be verified." The helper takes the settings of the window you ran it in last, where your agent was just found signed in.
+- A desktop company set up by an earlier version can run Connect again with this one, which adds the login name to its saved settings. A helper that is running keeps running and uses the name from its next start.
+- A new desktop company gets a manager harness that walks its buying path early.
+- Updating rer alone changes no Worker. To undo this release, use rer 0.2.278; it cannot run Connect again on a desktop that this version set up or updated.
+
 ## 0.2.278
 
 - What a tool holds for your first yes can now show on Today in your Business: the act, whom it is for, the exact words, what your yes does, and a link to the tool's own page. You still answer on that page. The lasting yeses you gave can be listed there too, with the way to take each back.
