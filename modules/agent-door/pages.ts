@@ -132,7 +132,7 @@ function queueSection(queue: Queue, rows: string, cursors: Record<Queue, number 
 }
 
 /** In place of the buttons, for a session that only reads. */
-const openFromBusiness = (rt: Runtime) => `<div class="notice" data-person-proof><p>You can read this here. To answer, open ${escape(rt.options.name)} from your Business. That shows it is you.</p>${rt.options.trust ? `<a class="button" href="${escape(rt.options.trust.issuer)}">Go to your Business</a>` : ''}</div>`
+const openFromBusiness = (rt: Runtime) => `<div class="notice" data-person-proof><p>You can read this here. To answer, open ${escape(rt.options.name)} from your Business. That shows it is you. If you do not own it, sign out and sign in again.</p>${rt.options.trust ? `<a class="button" href="${escape(rt.options.trust.issuer)}">Go to your Business</a>` : ''}</div>`
 
 function reviewFeed(rt: Runtime, items: Review[], proven: boolean): string {
   const visible = items.filter(item => item.state === 'open' || item.state === 'flagged')
