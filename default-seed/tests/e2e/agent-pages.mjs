@@ -161,14 +161,14 @@ export async function agentDoorPages(root) {
    const iat=Math.floor(Date.now()/1000),{issuer,installationId,privateKey,kid}=trust.signer;
    const grant=await signJws(privateKey,kid,'rer-import-grant+jwt',{v:1,iss:issuer,aud:hosted.origin,installationId,email,jti:randomUUID(),iat,exp:iat+120,action:'owner-claim-status'});
    const answer=await request('/api/rer/owner-claim-status',{method:'POST',headers:{Authorization:`Bearer ${grant}`,'Content-Type':'application/json'},body:'{}'}),body=await answer.json();
-   assert.equal(answer.status,200,JSON.stringify(body));return body.importDoor.enabled;
+   assert.equal(answer.status,200,JSON.stringify(body));return [body.importDoor.enabled,answer.headers.get('rer-import-switch')];
   };
-  assert.equal(await takesImports(),true);
+  assert.deepEqual(await takesImports(),[true,'open']);
   await page.goto(hosted.origin+'/agents',{waitUntil:'networkidle'});
   await page.locator('[data-imports-action="off"]').click();await page.locator('[data-imports="off"]').waitFor();
-  assert.equal(await takesImports(),false);await captureState('imports-off');
+  assert.deepEqual(await takesImports(),[false,'off']);await captureState('imports-off');
   await page.locator('[data-imports-action="on"]').click();await page.locator('[data-imports="open"]').waitFor();
-  assert.equal(await takesImports(),true);
+  assert.deepEqual(await takesImports(),[true,'open']);
   await page.goto(hosted.origin+'/agents',{waitUntil:'networkidle'});
   const audit=(await c.personJson('/agents/api/audit')).rows;
   const shown=await page.locator('[data-agents-count]').evaluateAll(els=>els.map(el=>({class:el.dataset.class,decision:el.dataset.decision,count:Number(el.textContent)})));

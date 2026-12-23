@@ -2,13 +2,17 @@
 // door the moment it takes Base, with no seed code. It is the optional stronger binding of one installation to one
 // Business: it answers only Run Edit Run's signed grant, writes nothing, and is open only when the deploy set
 // RER_OWNER_CLAIM_*.
-import { importSwitch } from '../owner-claim/import-switch.mjs';
+import { importState, importSwitch } from '../owner-claim/import-switch.mjs';
 import { OwnerClaimError, verifyRerGrant } from '../owner-claim/verify.mjs';
 
 /** The one path Run Edit Run's signed owner-claim-status grant is answered on. */
 export const OWNER_CLAIM_STATUS_PATH = '/api/rer/owner-claim-status';
 /** Which door answered: `base` for this one, `seed` for a seed's own door (foundation/runtime/owner-claim-status.ts). */
 export const OWNER_CLAIM_DOOR_HEADER = 'rer-owner-claim-door';
+/** What the import switch says, beside the answer's `importDoor.enabled`: `open`, `off` (the owner turned it off), `paused`,
+ * `ended` (the link), `deployment` (RER_IMPORT_DOOR=off) or `unlinked`. Releases before the switch send no such header, so a
+ * Business can tell an owner's "off" from a release that never had a switch. */
+export const IMPORT_SWITCH_HEADER = 'rer-import-switch';
 
 const SETTINGS = ['RER_OWNER_CLAIM_ISSUER', 'RER_OWNER_CLAIM_INSTALLATION_ID', 'RER_OWNER_CLAIM_APP_ORIGIN', 'RER_OWNER_CLAIM_PUBLIC_KEYS'];
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', [OWNER_CLAIM_DOOR_HEADER]: 'base' };
@@ -42,7 +46,8 @@ async function importDoorTables(db) {
  * revoked, 400 a body other than `{}`, 409 no native owner yet, 503 a malformed trust or an unavailable store.
  *
  * `importDoor.enabled` is the shared import switch (../owner-claim/import-switch.mjs): open while the signed Business
- * link is in force, until the owner turns imports off, agents are paused or RER_IMPORT_DOOR is `off`.
+ * link is in force, until the owner turns imports off, agents are paused or RER_IMPORT_DOOR is `off`. The header
+ * `rer-import-switch` names why.
  *
  * `importDoor(env)` names the seed's Business import door: `key`, its import-kit installation key, and `enabled`, the
  * SQL for its switch while no Business link is in place. Without it every revoked key counts, and an app without a link
@@ -78,11 +83,17 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
       .first();
     if (!state || state.revoked) return answer({ error: 'invalid_grant' }, 403);
     if (!state.owner_id) return answer({ error: 'native_owner_unavailable' }, 409);
+    let named = 'open';
+    if (state.enabled !== 1) {
+      named = await importState(db, { key: door.key, setting: env.RER_IMPORT_DOOR }) ?? 'unlinked';
+      // Opened again for the app's own agents after the link ended: still closed to the Business that asks here.
+      if (named === 'open') named = 'ended';
+    }
     return answer({ v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
       challenge: grant.jti, owner: { id: state.owner_id, role: 'owner', status: 'active' },
       importDoor: { enabled: state.enabled === 1 },
       // The same deployment the /health body names (foundation/runtime/deployment-health.ts).
-      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, 200);
+      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, 200, { [IMPORT_SWITCH_HEADER]: named });
   } catch (error) {
     if (error instanceof OwnerClaimError) return answer({ error: error.code }, error.status);
     // A malformed trust or an unavailable store never exposes its inputs.

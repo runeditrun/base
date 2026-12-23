@@ -66,6 +66,8 @@ to the issuer, installation, app origin and `OWNER_EMAIL`, at most 300 seconds) 
 owner, its import switch and the deployment. Without those settings it answers 404. It writes nothing. While the signed
 Business link is in force the switch reads open, also in a seed without import-kit tables, until the owner turns
 [imports](../agent-door/ADOPTING.md#imports-in-an-app-linked-to-a-business) off, agents are paused or the link ends.
+The answer's `rer-import-switch` header names what the switch says: `open`, `off`, `paused`, `ended`, `deployment` or
+`unlinked`. A release without the switch sends no such header.
 Without a link a seed without import-kit tables reports nothing revoked and the import door closed. Pass
 `importDoor: env => ({ key, enabled })` to report one door's revoked keys, and its switch while there is no link;
 otherwise every door's revoked keys count and an unlinked seed reads open only where a door row is enabled.
