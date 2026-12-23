@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -59,6 +59,26 @@ async function writeHistoryVariant(seed, bytes, file, migrations) {
  await writeFile(join(seed.root, file), [manifest, ...parts, closing].map(record => JSON.stringify(record)).join('\n') + '\n', { mode: 0o600 });
 }
 
+// The seed's own export script finds a deployment by its name alone. Without --environment the
+// command must hand it the one this checkout recorded, and never guess between several.
+async function exportsRecordedDeployment(seed, archives) {
+ const at = path => join(seed.root, path), adapter = at('scripts/installer/local.mjs');
+ const record = (name, archive) => writeFile(at(`.rer/deploy/${name}.json`), JSON.stringify({ kind: 'rer-deploy-owner-state', environment: name, receipt: { origin: `https://${name}.example.test` }, archive }), { mode: 0o600 });
+ await writeFile(at('scripts/export-hosted.mjs'), `import { copyFileSync, readFileSync } from 'node:fs';
+const flag = name => process.argv[process.argv.indexOf(name) + 1];
+copyFileSync(JSON.parse(readFileSync('.rer/deploy/' + flag('--environment') + '.json')).archive, flag('--out'));
+`);
+ await writeFile(adapter, `${await readFile(adapter, 'utf8')}\ncommandAdapter.portability.hostedExport = ['node', 'scripts/export-hosted.mjs'];\n`);
+ await mkdir(at('.rer/deploy'), { recursive: true });
+ for (const [name, archive] of Object.entries(archives)) await record(name, archive);
+ const remote = ['export', '--target', 'remote', '--output', 'exports/backup.rer'];
+ assert.match((await seed.text([...remote, '--origin', 'https://other.example.test'], 4)).stderr, /is not the live deployment/);
+ await seed.text(remote);
+ await record('staging', 'exports/absent.rer');
+ assert.match((await seed.text([...remote.slice(0, -1), 'exports/guessed.rer'], 3)).stderr, /--environment: live, staging/);
+ assert.match((await seed.text([...remote.slice(0, -1), 'exports/guessed.rer', '--environment', 'lvie'], 4)).stderr, /no deploy record for lvie/);
+}
+
 async function restoreOverHTTP(t, seed, file, files) {
  const load = path => import(pathToFileURL(join(pkg, path)).href);
  const [{ createPortabilityHandler }, { generateMigrationEvidence }, { workerMigrations }] = await Promise.all([
@@ -105,7 +125,8 @@ test('the installed CLI restores a hosted deployment history into a newer Wrangl
   ${nativeHistory(ordered)}
   ${ordered.map(([name, sql]) => `INSERT INTO _rer_deploy_migrations VALUES('${name}','${createHash('sha256').update(sql).digest('hex')}','applied');`).join('\n')}
   ${insert}`);
- await seed.text(['export', '--output', 'exports/backup.rer']);
+ await seed.text(['export', '--output', 'exports/live-source.rer']);
+ await exportsRecordedDeployment(seed, { live: 'exports/live-source.rer' });
  const bytes = await readFile(join(seed.root, 'exports/backup.rer'), 'utf8');
  const manifest = JSON.parse(bytes.split('\n', 1)[0]);
  assert.equal(manifest.migrationLedger, undefined);

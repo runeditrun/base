@@ -1,5 +1,5 @@
 import { access, readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { hookState } from './deploy-hook-record.mjs';
 import { deployAgain } from './deploy-inputs.mjs';
 import { contained } from './project.mjs';
@@ -28,20 +28,57 @@ export async function deploymentRecord(root, options) {
 
 // The deployments this checkout holds: each environment with its owner-state record.
 export async function heldDeployments(root) {
- let entries;
- try { entries = await readdir(await contained(root, '.rer/deploy', { optional: true })); }
- catch (error) { if (error.code === 'ENOENT') return []; throw error; }
- const names = new Set(entries.flatMap(name => /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?:\.hook)?\.json$/.exec(name)?.slice(1) ?? []).filter(name => name.length <= 32));
- const held = await Promise.all([...names].map(async environment => {
+ const held = await Promise.all((await environmentNames(root, '.rer/deploy', /^(.+?)(?:\.hook)?\.json$/)).map(async environment => {
   try {
-   const state = await hookState(root, environment);
-   const path = await contained(root, state ?? recordPath(environment));
-   const record = JSON.parse(await readFile(path, 'utf8'));
-   return record?.kind === 'rer-deploy-owner-state' && record.environment === environment ? { environment, record } : undefined;
+   const record = await ownFile(root, environment);
+   return ownRecord(record, environment) ? { environment, record } : undefined;
   } catch { return undefined; } // An unrelated or broken file is not a held deployment.
  }));
  return held.filter(Boolean).sort((a, b) => a.environment.localeCompare(b.environment));
 }
+
+// The deployments this checkout holds, with those a tool's own deploy script recorded in its own place
+// (`state` is that path), and apart from them the records that are there but cannot be read, by path.
+export async function recordedDeployments(root) {
+ const held = new Map(), unreadable = new Map();
+ const add = async (environment, path, read, matches, state) => {
+  if (held.has(environment)) return;
+  try {
+   const record = await read();
+   if (!matches(record, environment)) return;
+   held.set(environment, { record, ...(state ? { state: path } : {}) });
+   unreadable.delete(environment);
+  } catch (error) {
+   // A tool's environment folder may hold only its saved settings.
+   if (!state || error.code !== 'ENOENT') unreadable.set(environment, error.path ? relative(root, error.path) : path);
+  }
+ };
+ for (const name of await environmentNames(root, '.rer/deploy', /^(.+?)(?:\.hook)?\.json$/)) await add(name, recordPath(name), () => ownFile(root, name), ownRecord);
+ for (const [directory, pattern, file, matches] of [
+  ['.rer/deploy/environments', /^([^.]+)$/, 'state.json', ownRecord],
+  ['.seed/deployment', /^(.+)\.json$/, undefined, toolRecord],
+ ]) for (const name of await environmentNames(root, directory, pattern)) {
+  const path = file ? join(directory, name, file) : join(directory, `${name}.json`);
+  await add(name, path, () => jsonFile(root, path), matches, true);
+ }
+ return { held, unreadable };
+}
+
+// The environments a folder's entries name, spelled as the deploy kit accepts them.
+async function environmentNames(root, directory, pattern) {
+ let entries;
+ try { entries = await readdir(await contained(root, directory, { optional: true })); }
+ catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+ return [...new Set(entries.map(entry => pattern.exec(entry)?.[1]).filter(name => name?.length <= 32 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)))];
+}
+
+const jsonFile = async (root, path) => JSON.parse(await readFile(await contained(root, path, { optional: true }), 'utf8'));
+const ownFile = async (root, environment) => jsonFile(root, await hookState(root, environment) ?? recordPath(environment));
+const ownRecord = (record, environment) => record?.kind === 'rer-deploy-owner-state' && record.environment === environment;
+// A tool's own format names its environment or, without one, what it deployed. Saved settings beside it do neither.
+const toolRecord = (record, environment) => record?.environment === undefined
+ ? ['owned', 'receipt', 'worker', 'origin'].some(key => record?.[key])
+ : record.environment === environment;
 
 function commandFor(options, environment) {
  const scoped = { ...options, environment };

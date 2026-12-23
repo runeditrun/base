@@ -1,4 +1,5 @@
 import { rerInvocation } from './shared.mjs';
+import { hostedInstall } from './export-summary.mjs';
 import { sealedRowsLine } from '../modules/portability/installation-seals.mjs';
 // Only declared safe replacement values and aggregate counts reach the terminal.
 export function importSummary(details = {}) {
@@ -6,7 +7,7 @@ export function importSummary(details = {}) {
  if (typeof input !== 'string' || !Array.isArray(tables)) return undefined;
  const rows = tables.reduce((sum, table) => sum + (Number.isSafeInteger(table?.count) ? table.count : 0), 0);
  return [
-  `Restored ${target === 'local' ? 'the local copy' : 'the hosted install'} from ${input}: ${count(tables.length, 'table')}, ${count(rows, 'row')}${Number.isSafeInteger(objects) ? `, ${count(objects, 'file')}` : ''}.`,
+  `Restored ${target === 'local' ? 'the local copy' : hostedInstall(details.environment)} from ${input}: ${count(tables.length, 'table')}, ${count(rows, 'row')}${Number.isSafeInteger(objects) ? `, ${count(objects, 'file')}` : ''}.`,
   erasedSummary(details),
   importNotices(details),
   staffSummary(details),

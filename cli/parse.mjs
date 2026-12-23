@@ -104,6 +104,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if (options.target !== undefined && !['local', 'remote'].includes(options.target)) throw invalid('Target must be local or remote.');
  if (options.profile !== undefined && options.profile !== 'first-party') throw invalid('The supported explicit profile is first-party.');
  if (options.environment !== undefined && !/^[a-z][a-z0-9-]{0,39}$/.test(options.environment)) throw invalid('Provide a valid deployment environment name.');
+ if (['export', 'import'].includes(verb) && options.environment !== undefined && options.target !== 'remote') throw invalid(`--environment names a hosted deployment, and this would ${verb === 'export' ? 'export' : 'restore'} the local copy. Add --target remote, or leave --environment out. Nothing was ${verb}ed.`);
  for (const key of ['setSecret', 'unsetSecret']) if (options[key] !== undefined) {
   const entries = options[key].split(',');
   const assignments = key === 'setSecret' ? entries.filter(entry => entry.includes('=')) : [];

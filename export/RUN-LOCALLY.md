@@ -394,12 +394,15 @@ writes the hosted tool's own data, and `rer import --target remote --input FILE 
 restores an archive into a hosted tool that is still empty; either archive also
 loads into the local copy. Both act as the tool's owner. From the checkout that
 deployed it, the Cloudflare credentials of that deployment sign in for the length
-of the command. Without them, give `--origin URL` and `--session-file FILE`, a
-private file with the owner's session cookie (`name=value`). A hosted tool
-deployed before this road existed answers that it has no backup service yet:
-deploy the current version first. `--journal` works on a local import only; to
-leave later-erased people out of a hosted restore, import both backups locally,
-export that copy and import the result with `--target remote`.
+of the command. `--environment NAME` names the deployment; without it rer uses
+production when the checkout holds that deploy record, else the only one it holds,
+and with several others it lists their names. Without the credentials, give
+`--origin URL` and `--session-file FILE`, a private file with the owner's session
+cookie (`name=value`). A hosted tool deployed before this road existed answers
+that it has no backup service yet: deploy the current version first. `--journal`
+works on a local import only; to leave later-erased people out of a hosted
+restore, import both backups locally, export that copy and import the result with
+`--target remote`.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this
@@ -564,8 +567,8 @@ database in memory, compares the rows of every table with the live database, and
 prints where the copy is and the command that loads it into a fresh local store.
 The live database does not answer the app while Cloudflare exports it, and rows
 the app writes after the copy are not in it. Values the app sealed with its
-`INSTALLATION_KEY` stay sealed in it, and removal deletes that key from
-`.rer/deploy/NAME.secrets.env`: keep the key first if you need those values.
+`INSTALLATION_KEY` stay sealed in it; removal keeps that key, with the other
+secrets of the environment, in `.rer/deploy/NAME.removed-<time>.secrets.env`.
 
 It stops (exit 4) and deletes nothing when something would be lost that no copy
 holds: a database that could not be copied, or a bucket with files in it. It then
@@ -575,8 +578,8 @@ data of Durable Objects are in no copy either; removal names KV and Durable
 Objects and goes on.
 
 The copy reads back into a local store. For an archive that moves into another
-hosted installation use `rer export --target remote`: a plain `rer export` saves
-only the local copy on this computer. In a seed without that road, export refuses
+hosted installation use `rer export --target remote --environment NAME`: a plain
+`rer export` saves only the local copy on this computer. In a seed without that road, export refuses
 `--origin` and `--target remote` (exit 2), saving nothing, and names the command
 that exports each hosted database, with the Cloudflare credentials that deployed it:
 `npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.

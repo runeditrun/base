@@ -2,6 +2,7 @@ import { rerInvocation } from './shared.mjs';
 import { heldDeployments } from './deployment-record.mjs';
 import { invalid } from './errors.mjs';
 import { hostedExportCommand } from './hosted-export-command.mjs';
+import { remoteEnvironment } from './remote-environment.mjs';
 
 /** The one way to export a hosted D1 database: Wrangler's own command, as argv. */
 export const hostedDatabaseExport = (name, output = `exports/${name}.sql`) => ['npx', 'wrangler', 'd1', 'export', name, '--remote', '--output', output];
@@ -13,15 +14,16 @@ export async function refuseHostedExport(project, options) {
  if (options.origin === undefined && options.target !== 'remote') return;
  if (options.target === 'remote' && project.adapter?.portability?.hostedExport !== undefined) {
   await hostedExportCommand(project.root, project.adapter.portability.hostedExport);
+  await remoteEnvironment(project, options);
   return;
  }
  if (project.adapter?.portability?.remote === true) {
-  if (options.target === 'remote') return;
+  if (options.target === 'remote') { await remoteEnvironment(project, options); return; }
   throw invalid(`--origin ${new URL(options.origin).origin} names the hosted tool. Add --target remote to export it, or drop --origin to export the local copy. Nothing was exported.`);
  }
  const origin = options.origin === undefined ? undefined : new URL(options.origin).origin;
  const held = await heldDeployments(project.root);
- const matched = held.filter(({ record }) => origin !== undefined && record.receipt?.origin === origin);
+ const matched = held.filter(({ environment, record }) => options.environment !== undefined ? environment === options.environment : origin !== undefined && record.receipt?.origin === origin);
  const named = (matched.length ? matched : held).map(({ record }) => ({ databases: Object.keys(record.owned?.d1 ?? {}), buckets: Object.keys(record.owned?.r2 ?? {}) }));
  const databases = named.flatMap(item => item.databases), buckets = named.flatMap(item => item.buckets);
  const exports = (databases.length ? databases : ['DATABASE']).map(name => `  ${hostedDatabaseExport(name, name === 'DATABASE' ? 'exports/hosted.sql' : undefined).join(' ')}`);

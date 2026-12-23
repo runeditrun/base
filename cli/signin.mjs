@@ -35,12 +35,13 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
 // The link itself, minted with the Cloudflare credentials that deployed the environment:
 // the owner's, or with options.as a member's. The caller decides whether it is printed.
 // With close, it instead sets rer smoke's own account inactive again (member-signin.mjs).
-export async function mintSignin(project, options, out, { fetch, close = false, origin } = {}) {
+// `state` names a deployment record kept elsewhere than where rer itself looks.
+export async function mintSignin(project, options, out, { fetch, close = false, origin, state: recorded } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin needs a seed with an owner-account deploy declaration.`);
  const root = project.root, environment = options.environment ?? 'production';
  const again = deployAgain(options, 'signin');
  const { path, value: declaration } = await declarationFor(root, project.adapter, options);
- const state = await deploymentRecord(root, { ...options, verb: 'signin' });
+ const state = recorded ?? await deploymentRecord(root, { ...options, verb: 'signin' });
  const { env } = await deployEnvironment({ root, options, declaration, localOnlyKeys: project.adapter.localOnlyKeys ?? [] });
  if (['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].some(name => !env[name]?.trim())) throw missing(`${rerInvocation()} signin uses the Cloudflare credentials that deployed this environment: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment or an --env-file, then run it again.`);
  const { createRedaction } = await shared('redaction.mjs');

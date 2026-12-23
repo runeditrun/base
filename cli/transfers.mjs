@@ -7,6 +7,7 @@ import {localDependencyLinks} from './dependency-doctor.mjs';
 import { contained } from './project.mjs';
 import { missing, refuse } from './errors.mjs';
 import { locateExport, locateImport } from './archive-path.mjs';
+import { noDeployRecord, remoteEnvironment } from './remote-environment.mjs';
 export async function transfer(project, options, signal, custody) {
  if (options.verb === 'export' && options.target === 'remote' && project.adapter.portability?.hostedExport !== undefined) {
   return (await import('./hosted-export-command.mjs')).runHostedExport(project, options, custody.store, signal);
@@ -20,6 +21,7 @@ export async function transfer(project, options, signal, custody) {
   if(target!=='local'||options.platform==='container'||api?.legacyRecovery!==true)throw refuse('Legacy v1 recovery is supported only by the local Workers portability adapter in an empty isolated installation.');
  }else if(direction==='import' && (options.acknowledgeUnverifiedMetadata||options.output))throw refuse('--acknowledge-unverified-metadata and import --output require --legacy-v1.');
  if (!api || typeof api[direction] !== 'function' || (target === 'remote' && api.remote !== true)) throw refuse(`Complete ${target} ${direction} is unsupported: the reviewed portability API and binding policy must be adopted first.`);
+ const { environment, record, state } = target === 'remote' ? await remoteEnvironment(project, options) : {};
  const pathArgument = async (flag, action) => {
   try { return await action(); } catch (error) {
    if (error.code === 'safety_refusal' && error.outsideCheckout) {
@@ -44,13 +46,17 @@ export async function transfer(project, options, signal, custody) {
  // Only now can the seed's Vite configuration load in a checkout that never built.
  await located.unserved(); await legacyOutput?.unserved();
  const operation = direction === 'import' && typeof api.managedDataImport === 'function' && await isManagedDataZip(path) ? api.managedDataImport : api[direction];
- const result=await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, sessionFile, signin: async () => (await import('./signin.mjs')).mintSignin(project, { ...options, json: true }), signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
+ const signin = async () => {
+  if (!record) throw refuse(`${noDeployRecord(options, environment, { session: true })} Nothing was ${direction}ed.`);
+  return (await import('./signin.mjs')).mintSignin(project, { ...options, environment, json: true }, undefined, { state });
+ };
+ const result=await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, ...(environment ? { environment } : {}), sessionFile, signin, signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
  // The archive's size, for the line a finished export ends with.
- if(direction==='export')return {...result,target,...(target==='remote'&&options.origin?{origin:new URL(options.origin).origin}:{}),output:result.output??relative(project.root,path),bytes:(await stat(path)).size,captureLog:relative(project.root,custody.store.logPath)};
+ if(direction==='export')return {...result,target,...(environment?{environment}:{}),...(target==='remote'&&options.origin?{origin:new URL(options.origin).origin}:{}),output:result.output??relative(project.root,path),bytes:(await stat(path)).size,captureLog:relative(project.root,custody.store.logPath)};
  if(direction==='import' && target==='local' && (await localDependencyLinks(project.root)).some(link=>link.needs_relink)) {
   custody.store.report(`Imported provider links need fresh approval. Run ${rerInvocation()} setup with RER_LINK_TOKEN_FILE to re-link this installation.`);
   return {...result,needsRelink:true,nextCommand:`${rerInvocation()} setup`};
  }
- if(direction==='import' && target==='remote') return { ...result, input: result.input ?? relative(project.root,path), captureLog: relative(project.root, custody.store.logPath), nextCommand: sessionFile ? `open ${result.origin ?? options.origin}` : `${rerInvocation()} signin` };
+ if(direction==='import' && target==='remote') return { ...result, ...(environment?{environment}:{}), input: result.input ?? relative(project.root,path), captureLog: relative(project.root, custody.store.logPath), nextCommand: sessionFile ? `open ${result.origin ?? options.origin}` : `${rerInvocation()} signin${environment === 'production' ? '' : ` --environment ${environment}`}` };
  return direction === 'import' ? { ...result, captureLog: relative(project.root, custody.store.logPath), nextCommand: `${rerInvocation()} setup` } : result;
 }
