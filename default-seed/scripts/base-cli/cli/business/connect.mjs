@@ -82,7 +82,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
   origin = originUrl(origin ?? stored?.origin ?? pending?.origin);
   business = identifier(business ?? pending?.businessId);
   if (stored) {
-   if (stored.revoked) throw Error(`This computer was ${revokedText(stored)}`);
+   if (stored.revoked) throw Error(`This computer was ${await revokedText(stored)}`);
    if (stored.origin !== origin || stored.businessId !== business) throw Error(`This state folder is connected to Business ${identifier(stored.businessId)} at ${originUrl(stored.origin)}. Run ${businessCommand('disconnect')}, or use another RER_BUSINESS_STATE_DIR.`);
    const store = pairingStore(stored);
    const credential = await store.get(deviceCredentialHandle(stored));

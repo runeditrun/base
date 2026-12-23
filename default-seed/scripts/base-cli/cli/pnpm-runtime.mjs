@@ -3,8 +3,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { missing } from './errors.mjs';
-import { shellQuote } from './node-runtime-cache.mjs';
+import { owned, prepareCache, receiptOf, refusedCache, unpackAsThisUser } from './node-runtime-cache.mjs';
 import { rerHome } from './rer-home.mjs';
 import { named, withAcquisitionLock } from './runtime-acquisition.mjs';
 import { npmRegistry } from './npm-registry.mjs';
@@ -32,17 +31,6 @@ async function digest(path, algorithm, encoding) {
  for await (const chunk of createReadStream(path)) hash.update(chunk);
  return hash.digest(encoding);
 }
-async function owned(path, directory) {
- const stat = await lstat(path);
- if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) || (process.getuid && stat.uid !== process.getuid()) || (stat.mode & 0o022)) throw Error('Unsafe pnpm cache placement.');
-}
-async function prepareCache(env) {
- for (const path of [rerHome(env), pnpmCache(env)]) {
-  await mkdir(path, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  try { await owned(path, true); } catch { throw missing(`The pnpm cache directory must be an owned, non-linked directory without group/other write access: ${path}. Correct its placement and permissions before retrying.`); }
- }
- return pnpmCache(env);
-}
 
 /** The verified cached pnpm's PATH directory, or undefined when none is cached. */
 export async function cachedPnpm(version, env = process.env) {
@@ -50,12 +38,11 @@ export async function cachedPnpm(version, env = process.env) {
  try {
   for (const path of [rerHome(env), pnpmCache(env), directoryOf(version, env), shim(version, env)]) await owned(path, true);
   for (const path of [receipt(version, env), entry(version, env), join(shim(version, env), 'pnpm')]) await owned(path, false);
-  const record = JSON.parse(await readFile(receipt(version, env), 'utf8'));
-  if (record.version !== version || !/^sha512-/.test(record.integrity) || record.entrySha256 !== await digest(entry(version, env), 'sha256', 'hex')) throw Error('pnpm cache integrity mismatch.');
+  const record = await receiptOf(receipt(version, env));
+  if (record.version !== version || !/^sha512-/.test(record.integrity)) throw Error(`${receipt(version, env)} is not rer's receipt for pnpm ${version}`);
+  if (record.entrySha256 !== await digest(entry(version, env), 'sha256', 'hex')) throw Error(`${entry(version, env)} is not the file rer verified (its SHA-256 differs from the receipt)`);
   return shim(version, env);
- } catch {
-  throw missing(`The cached pnpm is unsafe or incomplete. Preserve it for inspection with: mv ${shellQuote(directoryOf(version, env))} ${shellQuote(directoryOf(version, env) + '.quarantine-' + Date.now())}. Then rerun the original rer command to fetch a verified release.`);
- }
+ } catch (error) { throw refusedCache('pnpm', error, directoryOf(version, env)); }
 }
 
 // Existing cache entries may still contain a shim with the old host Node
@@ -72,7 +59,7 @@ export async function preparePnpmShim(directory) {
 }
 
 function extract(archive, directory, signal) {
- const child = spawn('tar', ['-xzf', archive, '-C', directory], { stdio: 'ignore', signal });
+ const child = spawn('tar', ['-xzf', archive, '-C', directory, ...unpackAsThisUser], { stdio: 'ignore', signal });
  return new Promise((resolve, reject) => {
   let failure;
   child.once('error', error => { failure = error; });
@@ -82,7 +69,7 @@ function extract(archive, directory, signal) {
 
 /** Fetch, verify and cache pnpm VERSION; returns its PATH directory. */
 export async function downloadPnpm(version, cancellation, { root, env = process.env }) {
- const cache = await prepareCache(env);
+ const cache = await prepareCache(rerHome(env), 'pnpm');
  const waiting = holder => process.stderr.write(`Waiting for pnpm ${version}: another rer${holder ? ` (PID ${holder.pid})` : ''} is downloading it into ${cache}.\n`);
  return withAcquisitionLock(cache, `pnpm-${version}`, { signal: cancellation, waiting }, async () => {
  const ready = await cachedPnpm(version, env);

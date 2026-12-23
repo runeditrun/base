@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { userInfo } from 'node:os';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { ensureChromium, browsersPresent } from './browser-runtime.mjs';
+import { browserCommand, browsersPresent, checkoutPlaywright, ensureChromium } from './browser-runtime.mjs';
 import { invalid, missing, RerError } from './errors.mjs';
 import { allowedMinutes, loadScale, scaled, slowNote } from './load-scale.mjs';
 
@@ -64,6 +64,8 @@ export async function ownerEntryReady(root, link, signal, store, { persona = fal
   ({ result, browserExit } = await probe({ root, link, timeout: remaining, browserHome, pageMs }, signal));
   signal?.throwIfAborted();
   if (result?.ready) return;
+  // Probing again cannot supply a system library (a new server or container has none of Chromium's): say so now.
+  if (/missing browser system library/.test(browserExit ?? '')) throw new RerError('browser_libraries_missing', `The app started, but its owner entry could not be checked: this computer lacks system libraries the checkout's Chromium needs. No ready link was announced. ${log}On Debian or Ubuntu, install them from the checkout with: ${rerInvocation()} ${browserCommand(root, checkoutPlaywright(root).cli, 'install-deps chromium')} (it uses sudo unless you are root). Then run the same rer command again.`, 3);
   const left = deadline - performance.now();
   if (left <= 0) break;
   await pause(Math.min(backoff, left), undefined, { signal }).catch(() => {});

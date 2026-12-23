@@ -6,8 +6,8 @@ import { verifyServiceGrants } from './service-grants.mjs';
 import { assert, hash, validatePlan } from './validation.mjs';
 import { validateArtifact, publicAssetPaths } from './artifact.mjs';
 import { validateDatabaseMigrations, migrateDatabase } from './migrations.mjs';
-import { reconcileResources, reconcileTriggers, checkCronOwnership } from './resources.mjs';
-import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler } from './worker.mjs';
+import { reconcileResources, reconcileTriggers, checkCronOwnership, reapplySchedules } from './resources.mjs';
+import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler, handlesSchedules } from './worker.mjs';
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
 import { importDoor, omittedPairingBindings } from './pairing-inputs.mjs';
@@ -108,7 +108,8 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // Finish routing activation before applying schedules to this deployment.
   const origin = await workerOrigin(api,plan.worker,{enable:!unchanged,workersDev:plan.workersDev !== false,window});
   const host = origin ? new URL(origin).hostname : plan.worker;
-  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,mutateCrons:!repeatOnly,reapplyCrons:!unchanged,host,window});
+  await reconcileTriggers(api,plan,resources,{mutate:!unchanged,mutateCrons:!repeatOnly,
+    reapplyCrons:!repeatOnly && (reapplySchedules() || !unchanged && !handlesSchedules(existing)),host,window});
   const active = await activeWorker(api,plan.worker); assert(active,'missing-deployed-worker');
   assert(active.versionId === published.versionId && active.deploymentId === published.deploymentId && active.etag === published.etag,'deployment-changed-during-triggers');
   verifyDeploymentBindings(active);
