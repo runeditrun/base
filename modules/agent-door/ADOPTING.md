@@ -381,7 +381,11 @@ tool: a tool adds no code. The owner still answers and takes back here.
    them on unchanged. The same call with the same key returns them again. The
    field is absent when somebody other than the owner has to answer, or when no
    Business asked. It is not only for customer sends: every held call that only
-   the owner can answer has it, also in a tool that declares no kinds. A Business
+   the owner can answer has it, also in a tool that declares no kinds, and a held
+   `resources/read` has it in the error's `data`. `too_many_waiting` carries the
+   one of the waiting request that ends first. A refusal that opened no request,
+   such as `policy_unset` or `agents_paused`, has none: it links the page where a
+   person settles it. A Business
    that does not know these arguments refuses them; the request waits here as
    before and nothing is lost.
 2. The Business reads the request with a signed pull,

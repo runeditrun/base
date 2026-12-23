@@ -11,7 +11,7 @@ export async function checkBusinessToday() {
  const r = await runtime({ pages: true })
  try {
   const allow = autonomousPolicy(), external = (rule: object) => ({ ...allow, rules: [...allow.rules, { id: 'letters', class: 'external', ...rule }] })
-  assert.equal((await r.adopt(allow)).status, 200)
+  assert.equal((await r.adopt(allow, { seq: 0 })).status, 200)
   const letter = async (id: string, options = {}) => (await r.tool('letters.send', { id, to: 'Ada Example', body: 'Hello from us.\n\nSecond paragraph.', idempotency_key: id }, options)).result
   const held = async (id: string) => {
    const request = (await letter(id))._meta['com.runeditrun/business-request']
@@ -65,6 +65,14 @@ export async function checkBusinessToday() {
    "INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES('colleague@example.com','colleague',0,'active','another','member')"].map(sql => r.db.prepare(sql)))
   assert.equal((await r.adopt(external({ do: 'approval', approver: ['person:another'], wait: 'PT1H' }))).status, 200)
   assert.equal((await letter('theirs'))._meta?.['com.runeditrun/business-request'], undefined)
+  assert.equal((await r.adopt(allow)).status, 200)
+
+  // A record the agent asks to read reaches the owner in the same way.
+  await r.db.prepare("INSERT INTO test_records(id,value,version,exposure) VALUES('file','ok',1,'')").run()
+  assert.equal((await r.adopt({ ...allow, rules: [{ id: 'all', class: '*', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }] })).status, 200)
+  const { data } = (await r.mcp('resources/read', { uri: 'synthetic://record/file' }) as any).error, record = data.business_request.arguments
+  assert.deepEqual([record.id, record.tool, data.business_request], [data.approval.id, 'resources/read', data._meta['com.runeditrun/business-request']])
+  assert.equal((await read(record)).body.state, 'pending')
   assert.equal((await r.adopt(allow)).status, 200)
 
   // Limits and a review on `*` name no customer sends: the first one is still held, and a lasting yes is still on offer.
