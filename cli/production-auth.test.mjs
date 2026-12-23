@@ -525,6 +525,18 @@ test('rer deploy refuses missing production sign-in before building and accepts 
  assert.match(dryPlan.plan.secretsNote, /do not put these in --env-file/);
  for (const value of [answers.OWNER_EMAIL, answers.displayName, answers.company.name, answers.company.website, answers.company.address, answers.company.offers[0].name])
   assert.ok(!JSON.stringify(deployment).includes(value));
+ // The mail choices and the mail key the form lists are taken from the same file, and the key stays out of the output.
+ const mailKey = 'test-only-answered-mail-credential';
+ const mailField = { name: 'MAIL_PROVIDER', kind: 'select', label: 'Mail provider', default: 'development', options: ['development', 'sendgrid'].map(value => ({ value, label: value })) };
+ await writeFile(manifestPath, JSON.stringify({ ...postalManifest, fields: [...postalManifest.fields, mailField,
+  { name: 'MAIL_API_KEY', kind: 'secret', label: 'Mail key', required: false, input: 'entered', ownerVisible: true }] }));
+ await writeFile(answersFile, JSON.stringify({ ...answers, MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: mailKey }));
+ const answeredMail = await seed.run(args);
+ const mailPlan = answeredMail.find(event => event.event === 'result');
+ assert.equal(mailPlan.plan.secrets.find(item => item.binding === 'MAIL_API_KEY').suppliedByRer.source, 'setup-answers');
+ assert.ok(!JSON.stringify(answeredMail).includes(mailKey));
+ await writeFile(answersFile, JSON.stringify({ ...answers, MAIL_PROVIDER: 'sendgrid' }));
+ assert.ok((await seed.run(args)).find(event => event.event === 'result').neededForRealDeploy.some(item => item.includes('SENDGRID_API_KEY')));
  assert.equal(await readFile(firstRunPath, 'utf8'), originalFirstRun);
  assert.equal(await readFile(brandingPath, 'utf8'), originalBranding);
  await assert.rejects(access(join(seed.root, '.dev.vars')), { code: 'ENOENT' });

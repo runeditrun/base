@@ -242,10 +242,13 @@ working directory; `--cwd DIR` names the project root itself, exactly as
 From the parent of several seeds, use each checkout as the base for relative
 file and directory options. These commands read a private answers file outside
 the checkout and a deploy file inside it. Local setup requires
-`MAIL_PROVIDER=development`, which keeps mail on this computer. Set
-`MAIL_PROVIDER` in the command environment and omit it from the answers JSON.
-With rer 0.2.194, `rer deploy --answers` rejects `MAIL_PROVIDER` in that file
-with exit code 2.
+`MAIL_PROVIDER=development`, which keeps mail on this computer. One answers file
+serves both commands: `rer deploy --answers FILE` takes every field the form
+lists, `MAIL_PROVIDER` included, except `MAIL_PHYSICAL_ADDRESS`, which it reads
+from `company.address`. A `MAIL_PROVIDER` of `development` is left to setup, and
+deploy says so. A checkout whose own copy of rer is older still rejects
+`MAIL_PROVIDER` in that file with exit code 2; there, set it in the command
+environment for setup and in `--env-file` for deploy, as below.
 
 ```sh
 MAIL_PROVIDER=development rer setup --cwd run-lamp --answers "$PWD/answers/lamp.json" --non-interactive

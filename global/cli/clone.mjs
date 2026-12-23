@@ -72,6 +72,7 @@ export async function setupQuestions(root) {
   if (field.when) facts.push(when(field.when));
   if (field.default !== undefined && field.default !== '') facts.push(`default ${quote(field.default)}`);
   if (company.has(field.name)) facts.push(`company ${company.get(field.name)}`);
+  if (field.name === 'MAIL_PHYSICAL_ADDRESS') facts.push('for rer deploy, give company.address instead');
   return `  ${field.name}  ${field.label ?? field.name} (${facts.join('; ')})`;
  });
  const { takes, required, requiresAny } = await firstRunTakes(root);

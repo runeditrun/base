@@ -136,6 +136,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    const { readDeployAnswers, answerValues } = await import('./deploy-answers.mjs');
    answerInput = await readDeployAnswers(project, options, callerEnv);
    store.addSecrets(answerValues(answerInput));
+   if (answerInput.localMail) store.report('MAIL_PROVIDER in the answers file keeps mail on this computer, so it stays with rer setup. The hosted app takes its mail settings from --env-file or the tool\'s own default.');
    if (options.dryRun) {
     if (options.json) out.event('deploy-answers', { names: answerInput.accepted });
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
