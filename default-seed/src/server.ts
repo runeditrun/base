@@ -1,5 +1,6 @@
 import { expireReplayCalls, isAgentDoorPath } from '../../modules/agent-door/index.ts'
 import { withDemo } from '../../modules/demo/index.mjs'
+import { expireSignInRows } from '../../modules/operator-auth/index.mjs'
 import { dependenciesResponse } from './core/platform/auth/dependencies.server'
 import { finishOwnerClaim, firstRunResponse } from '../../foundation/runtime/setup'
 import { operatorAuth } from './core/platform/auth/session.server'
@@ -111,6 +112,8 @@ export default withDemo({
     for (const job of [
       () => recordScheduledRun(checked, controller.cron),
       () => expireReplayCalls({ options: { db: checked.DB }, now: Date.now }),
+      () => expireSignInRows(checked.DB),
+      () => operatorAuth(checked).expireLimits(),
       async () => (await import('./core/features/policies/scheduled.server')).runScheduledPolicies(checked),
       async () => (await import('./core/features/people/routes')).resumePendingErasures(checked),
     ]) {

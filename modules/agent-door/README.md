@@ -415,7 +415,9 @@ An argument the tool does not declare never reaches the tool. The caller is told
   approval request, and embedded `invoke` returns it as `notice`.
 
 The caller chose those names, so an answer repeats at most eight, and only plain identifiers of up to 64 characters. It
-counts the rest. The audit row keeps every name in `ignored_arguments`. Arguments get this detail only after access,
+counts the rest. The audit row keeps the first twenty names in `ignored_arguments`, each up to 64 characters, and says how
+many more there were. It shortens a tool name over 200 and a resource address over 2,048 characters, and says how long it
+was. Arguments get this detail only after access,
 Pause, Stop and an unavailable policy have been answered.
 
 The tool error metadata keeps the bare code and fields:
@@ -424,7 +426,7 @@ The tool error metadata keeps the bare code and fields:
 {"_meta":{"com.runeditrun/error":{"code":"policy_unset"}}}
 ```
 
-Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired`, `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`), `invalid_arguments`, `undeclared_arguments` and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
+Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired`, `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
 Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, or `policy_managed_by_business`.
 
 Provider spend caps are **not enforced**. Standalone saves containing

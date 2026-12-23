@@ -144,6 +144,8 @@ export const doorAnswers = {
     next: `Allow the other decision to finish. ${reconcile}` },
   target_invalid: { message: 'The app returned an invalid target for this call.',
     next: 'Report target_invalid with the tool name to the person you work for and carry on with other tools.' },
+  summary_invalid: { message: 'The app could not describe this action for a person to read, so the call did not run. Nothing was changed.',
+    next: 'Report summary_invalid with the tool name to the person you work for and carry on with other tools.' },
   output_invalid: f => ({ message: 'The tool ran but its result failed validation. The effect is unconfirmed.',
     next: `Report output_invalid${f.decision_id ? ` with decision ${f.decision_id}` : ''}. Check the native record with an authorized read. Do not repeat the action.` }),
   execution_failed: f => f.started === false ? { message: `The app failed before this approved action started${f.decision_id ? ` (decision ${f.decision_id})` : ''}. Nothing ran, and the request is closed.`,

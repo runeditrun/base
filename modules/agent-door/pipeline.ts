@@ -1,7 +1,7 @@
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
 import type { CallNotice, CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
-import { audit, countsTowardDailyLimit, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
+import { audit, briefly, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
@@ -32,7 +32,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
   await expireReplayCalls(rt)
   const row = newAudit(rt, principal, name, door, trace)
   if (operationId !== undefined) row.operation_id = operationId
-  if (name === 'resources/read') row.resource = String((input as { uri: string }).uri)
+  if (name === 'resources/read') row.resource = briefly(String((input as { uri: string }).uri), 2048)
   let claimKey: string | null = null
   let confirmRead: (() => Promise<void>) | undefined
   // The tool this call reached, for what the catch below says about its words.
@@ -50,13 +50,14 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     const optional = name === `${rt.options.seed}.events.list` ? 'events' : name === 'resources/read' ? 'resources' : null
     if (optional && !offers(rt.options.capabilities, optional)) return refuse('capability_not_declared', { capability: optional })
     const tool = resourceTool ?? rt.tools.find(tool => tool.name === name && (door !== 'mcp' || tool.exposure !== 'invoke'))
-    if (!tool) { status = 400; return refuse('tool_not_found', { name }) }
+    if (!tool) { status = 400; return refuse('tool_not_found', { name: briefly(name) }) }
     reached = tool
     if (tool.authority === 'none') row.authority = 'none'
     const raw = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : null
     const properties = tool.inputSchema.properties ?? {}
     const declared = Object.fromEntries(Object.entries(raw ?? {}).filter(([key]) => Object.hasOwn(properties, key)))
-    row.ignored_arguments = Object.keys(raw ?? {}).filter(key => !Object.hasOwn(properties, key)).sort()
+    const ignored = Object.keys(raw ?? {}).filter(key => !Object.hasOwn(properties, key)).sort()
+    row.ignored_arguments = keptNames(ignored)
     const key = !tool.readOnly && typeof raw?.idempotency_key === 'string' && raw.idempotency_key.length > 0 && raw.idempotency_key.length <= 200 && !raw.idempotency_key.includes('\0') ? raw.idempotency_key : null
     if (key !== null) {
       const erased = await erasedReplay(rt, principal.agent.id, key, operationId)
@@ -118,7 +119,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     // Argument detail starts here, after access, Pause, Stop and an unavailable policy have had their answer.
     // An embedded caller's undefined value was never sent.
-    const undeclared = row.ignored_arguments.filter(key => raw![key] !== undefined)
+    const undeclared = ignored.filter(key => raw![key] !== undefined)
     if (undeclared.length) notice = ignoredArguments(tool, undeclared)
     const refuseUndeclared = (code: string, names: string[]) => { notice = undefined; return refuse(code, undeclaredArguments(tool, names)) }
     if (tool.continuationItem && !validInput) return refuse('invalid_arguments', invalidArguments(tool, input, declared))
@@ -128,8 +129,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     claimKey = key === null ? null : operationId === undefined ? key : operationKey(operationId, name, key, item)
     let ctx = context(rt, principal, door, [], approvers)
     if (!tool.readOnly && !key) return refuse('idempotency_key_required', validInput ? undefined : invalidArguments(tool, input, declared))
-    if (tool.widens === false && row.ignored_arguments.length) return refuseUndeclared('invalid_arguments', row.ignored_arguments)
-    if (tool.authority === 'none' && row.ignored_arguments.length) return refuseUndeclared('undeclared_arguments', row.ignored_arguments)
+    if (tool.widens === false && ignored.length) return refuseUndeclared('invalid_arguments', ignored)
+    if (tool.authority === 'none' && ignored.length) return refuseUndeclared('undeclared_arguments', ignored)
     let previous: { outcome: string | null; decision_id: string } | undefined
     const requestDigest = await digest({ name, arguments: declared, ...(principal.clientId === undefined ? {} : { client_id: principal.clientId }) })
     let approvedRead: SavedApproval | undefined

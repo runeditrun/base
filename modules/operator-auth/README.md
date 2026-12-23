@@ -360,9 +360,12 @@ The same bootstrap policy applies to signed owner claims. Confirmation limits bi
 the presented opaque token instead of the address. `clientIp` is mandatory;
 unavailable addresses fail closed (503). Header trust belongs to the deployment
 boundary. Do not trust X-Forwarded-For.
-Periodically prune old oa_limits rows and expired tokens/sessions in an
-edition-owned maintenance job; preserve referenced rows or delete referencing
-sessions first. Never delete oa_bootstrap as maintenance.
+Call `expireSignInRows(db)` and `auth.expireLimits()` from a scheduled job, as the
+default seed's Worker does. The first removes sessions, links, step-up proofs,
+one-time owner links and credentials that ended more than 30 days ago, and
+provider round trips once they expire. It keeps the owner key, open invitations,
+the audit record and the sign-out ledger. The second removes the counters of
+finished windows. Never delete oa_bootstrap as maintenance.
 
 Default applied: **owner/admin/member**. Owner manages all operators; admin invites
 members and manages members; members view/revoke their own sessions. Only owners

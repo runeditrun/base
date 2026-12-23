@@ -130,6 +130,6 @@ export async function summary(tool: ToolDefinition, args: Record<string, unknown
     recipients: { type: 'array', items: { type: 'string' } }, amount: { type: 'object', required: ['value','currency'], additionalProperties: false, properties: { value: { type: 'number' }, currency: { type: 'string' } } },
     text: { type: 'string' }, payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
   } }
-  if (!validateSchema(schema, value)) throw new Error('summary_invalid')
+  if (!validateSchema(schema, value)) throw refused('summary_invalid')
   return { ...value, ...attribution }
 }

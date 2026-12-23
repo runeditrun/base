@@ -1,8 +1,9 @@
 import type { Runtime } from './types.ts'
 import { pageScript, pageStyle } from './page-style.ts'
+import { visible } from './visible-text.ts'
 
 /** The frame every person page stands in, and the few pieces they share. */
-export const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
+export const escape = (value: unknown) => visible(String(value ?? '')).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
 // The server writes UTC; the page script rewrites every <time> and the zone line in the viewer's own zone.
 const utc = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const time = (value: string | number) => {

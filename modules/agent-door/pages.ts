@@ -10,6 +10,7 @@ import { queueCursor, type Queue } from './queue.ts'
 import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
+import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
@@ -24,7 +25,7 @@ type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typ
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
-const pretty = (value: unknown) => escape(JSON.stringify(value, null, 2))
+const pretty = (value: unknown) => escape(visibleJson(JSON.stringify(value, null, 2) ?? ''))
 const segment = (value: string) => escape(encodeURIComponent(value))
 const attribution = (item: Approval | Review) => {
   const by = item.prepared_by

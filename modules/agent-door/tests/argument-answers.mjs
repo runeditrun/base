@@ -32,6 +32,10 @@ export async function proveArgumentAnswers() {
     assert.match(found.structuredContent._notice, /query.*\bq\b/)
     assert.ok(!JSON.stringify(found).includes('private'))
     assert.deepEqual((await r.tool('pages.find', { q: 'x' })).result.structuredContent, { pages: [] })
+    // The record names what an agent sent, however long it was, and stays small enough to open.
+    await r.tool('n'.repeat(100_000), {})
+    await r.tool('pages.find', { q: 'x', ['a'.repeat(100_000)]: 1 })
+    assert.ok((await r.db.prepare('SELECT max(length(row)) n FROM agent_door_audit').first('n')) < 10_000)
 
     // Words from outside the company are told apart, in the instructions and beside the answer that can hold them.
     assert.match((await r.mcp('server/discover')).result.instructions, /com\.runeditrun\/untrusted/)

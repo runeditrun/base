@@ -314,6 +314,8 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
+/** Remove sessions, links and other sign-in rows that ended over 30 days ago, and provider round trips once they expire. Call from a scheduled job. */
+export function expireSignInRows(db: object, clock?: () => number): Promise<void>;
 /** Append the local mailbox proof writes to an already verified, guarded native session transaction. */
 export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string, ownerMailRestoreGenerationSql?: string): S[];
 /** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */

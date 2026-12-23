@@ -21,6 +21,7 @@ const reasons: Record<string, string> = {
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
   execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
   standing_approval_withdrawn: 'the lasting yes was taken back first',
+  summary_invalid: 'the app could not describe it',
 }
 export const classHelp = (cls: ClassId) => cls === 'money'
   ? 'Includes payments and any other actions this app classifies as money.'
