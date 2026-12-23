@@ -670,6 +670,16 @@ async function managedDevStartup(t) {
   );
   assert.ok(persistentCalls>=2 && performance.now()-startedAt>=850,`expected probing across the full 900 ms budget (calls=${persistentCalls})`);
 
+  // A new server has none of Chromium's system libraries: no retry helps, so the answer comes at once with the install step.
+  let libraryCalls=0;
+  await assert.rejects(
+   () => ownerEntryReady(p.root,'http://127.0.0.1:47910/__dev/key#rer-dev=test',undefined,undefined,{
+    probe:async()=>{libraryCalls++;return {result:{stopped:'Chromium launch failed',observedAt:20},browserExit:'exit code 127, missing browser system library'};},
+   }),
+   error => error.code==='browser_libraries_missing' && / pnpm exec node node_modules\/playwright-core\/cli\.js install-deps chromium /.test(error.message)
+  );
+  assert.equal(libraryCalls,1);
+
   const aborted=new AbortController();
   let abortedCalls=0;
   await assert.rejects(
