@@ -36,20 +36,23 @@ tool needs; the reference is `default-seed/src/core/features/people/stops.server
 - Erasing a person empties the address and the words. The one-way mark stays, so
   they are still not written to, also when they come back. With a relay, the
   erasure waits until it has heard the stop.
+- Somebody erased without a stop leaves a mark that is no stop: it holds nothing and
+  is not listed. When their stop comes later, it is kept without their address.
 - Export and restore carry `rer_stops` with no extra policy. Restoring an older
   backup with `rer import --journal LATER` also brings the stops heard since.
 
 ## Limits
 
 - The mark is a plain SHA-256 of the address, without a secret, because it has to
-  match again after a restore under new secrets. Somebody who holds the database
-  and guesses an address can check that guess.
+  match again after a restore under new secrets. Everybody who was erased leaves one.
+  Somebody who holds the database and guesses an address can check that guess.
 - A day alone that is today counts up to now, because nobody says a stop in the
   future. Giving the same one again on that day is therefore a later stop. What
   `read` returns has its time, so handing that on changes nothing.
 - A later stop for an erased person is kept as their mark alone until the tool knows
-  them again (`known`). `read` counts it in `address_unknown`; whoever gave it still
-  has the address.
+  them again (`known`, or a yes on record). `read` counts it in `address_unknown`;
+  whoever gave it still has the address. The relay is told in the same call. When it
+  does not answer just then, it hears that stop only when somebody gives it again.
 - The relay lifts nothing. A person who wants letters again after a stop needs the
   company to change that at the relay.
 - Between the check and the send a stop can still arrive at another tool. The relay,

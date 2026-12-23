@@ -1,5 +1,5 @@
 import { letterCheck } from './letters.ts'
-import { relayStops, type RelaySettings } from './relay.ts'
+import { relayFailed, relayStops, type RelaySettings } from './relay.ts'
 import { STOP_ROUND } from './shape.ts'
 import { stopStore, type Heard, type StoreOptions, type Taken } from './store.ts'
 import { stopTools, type StopToolOptions } from './tools.ts'
@@ -28,7 +28,8 @@ export function createCompanyStops<Mail>(options: CompanyStopsOptions<Mail>) {
   /** Take stops, from a person's click or another tool, and tell the relay. A relay that is down hears them from the schedule. */
   async function take(stops: readonly unknown[], since?: string): Promise<Taken & Partial<Heard>> {
     const { given, ...answer } = await store.take(stops)
-    await tell()
+    // These first: the address of somebody who was erased is not kept, so the relay can hear of their stop only now.
+    if (!relayFailed(await tell(given.map(({ email }) => email)))) await tell()
     return since === undefined ? answer : { ...answer, ...await store.read(since, given) }
   }
   return {

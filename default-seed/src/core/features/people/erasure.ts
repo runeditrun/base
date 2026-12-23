@@ -23,8 +23,8 @@ export const personErasure = defineErasure({
     { table: 'audit_events', column: 'entity_id', of: 'person_notes', where: "entity_type='note'", clear: { details: '{}' } },
     { table: 'audit_events', column: 'entity_id', of: 'person_files', where: "entity_type='file'", clear: { details: '{}' } },
   ],
-  // A stop outlives the person: it keeps them from being written to, without their address or words.
-  retain: [{ table: 'rer_stops', reason: 'A one-way mark of the address keeps a person who asked for no letters from being written to.' }],
+  // A stop outlives the person: it keeps them from being written to, without their address or words. So does one they say later.
+  retain: [{ table: 'rer_stops', reason: 'A one-way mark of the address keeps a person who asks for no letters, before or after this erasure, from being written to.' }],
   // Historical development mail is addressed to the person.
   async statements({ db, subject }) {
     const person = await db.prepare('SELECT email FROM people WHERE id=?').bind(subject.id).first<{ email: string }>()

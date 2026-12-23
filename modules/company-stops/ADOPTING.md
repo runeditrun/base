@@ -52,7 +52,7 @@ once that person is back.
 | Where a person or a page says stop | `await companyStops(env).take([{ email, at, said_to }])`, also when one already holds: the later time reaches the other tools |
 | Schedule | `await companyStops(env).tell()` |
 | Erasure, before anything is recorded | `const wait = await companyStops(env).toldBeforeErasure([email])`; when it is a sentence, answer 409 with it |
-| Erasure declaration | `retain: [{ table: 'rer_stops', reason }]`, and in `statements`: `...await eraseStops(db, [email])` |
+| Erasure declaration | `retain: [{ table: 'rer_stops', reason }]`, and in `statements`: `...await eraseStops(db, [email])`, for everybody who is erased, also without a stop |
 
 A tool whose own mail transport shows the relay's answer finds the codes in
 `RELAY_STOPS`: after one of them, call `check(mail)` again and it says who and when.

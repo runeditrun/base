@@ -71,6 +71,12 @@ async function tool(relay) {
     },
     schedule: async () => (await runtime.mf.getWorker()).scheduled({ cron: '*/10 * * * *' }),
     rows: async () => (await runtime.db.prepare('SELECT place,mark,email,at,said_to,told FROM rer_stops ORDER BY place').all()).results,
+    /** No table of the whole store holds these words. */
+    async nowhere(words, why) {
+      for (const { name } of (await runtime.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results) {
+        assert.doesNotMatch(JSON.stringify((await runtime.db.prepare(`SELECT * FROM "${name}"`).all()).results), words, `${name} ${why}`)
+      }
+    },
   }
 }
 const without = answer => answer.stops.map(({ email, said_to }) => [email, said_to])
@@ -147,21 +153,33 @@ async function saidAgain(shop, news) {
   }
 }
 
+/** Somebody who never said stop is erased. The stop that comes later holds, and their address is nowhere again. */
+async function erasedThenStopped(tool, relay) {
+  const email = 'noa.feld@example.test', noa = await tool.person('Noa Feld', email), before = await tool.read()
+  assert.equal((await tool.erase(noa)).status, 200)
+  await tool.nowhere(/noa\.feld/i, 'still names the erased person')
+  assert.deepEqual(await tool.read(), before, 'the mark that is left is no stop')
+  const told = [{ email, at: new Date().toISOString(), said_to: 'Phone, Noa Feld' }]
+  assert.equal((await tool.take(told)).taken, 1)
+  await tool.nowhere(/noa.feld/i, 'has the erased person back after a stop')
+  assert.equal((await tool.read()).address_unknown, before.address_unknown + 1)
+  assert.equal((await tool.take(told)).already, 1)
+  if (relay) assert.equal(relay.stops.has(email), true, 'the relay hears it, although the address is not kept')
+  assert.equal((await tool.mail(await tool.person('Noa Feld', email), 'letter')).status, 409)
+}
+
 /** An erased person stays unwritten to, here and in an installation restored from the backup. */
 async function erasedAndRestored(shop, pat, first) {
   const erased = await shop.erase(pat)
   assert.deepEqual([erased.status, erased.body.receipt.phase], [200, 'complete'])
-  const { db } = shop.runtime
-  for (const { name } of (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results) {
-    assert.doesNotMatch(JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results), /o'brien/i, `${name} still names the erased person`)
-  }
+  await shop.nowhere(/o'brien/i, 'still names the erased person')
   const read = await shop.read()
   assert.deepEqual([read.address_unknown, read.stops.some(stop => stop.email.includes('brien'))], [1, false])
   assert.deepEqual(await shop.read('9999.0123456789ab.abc'), read, 'a mark from before a restore starts over')
   const archive = await shop.backup(), rows = await shop.rows()
   assert.equal((await shop.take(first.stops)).already, 1)
   assert.equal((await shop.take([{ ...first.stops[0], at: new Date().toISOString() }])).taken, 1)
-  assert.doesNotMatch(JSON.stringify(await shop.rows()), /o'brien/i, 'a later stop does not bring an erased address back')
+  await shop.nowhere(/o'brien/i, 'has the address back after a later stop')
   const returned = await shop.person('Pat', "pat.o'brien@example.test")
   assert.equal((await shop.mail(returned, 'letter')).status, 409, 'a returning person is still not written to')
   assert.equal((await shop.read()).address_unknown, 0, 'and their stop is named again')
@@ -226,11 +244,12 @@ export async function companyStops() {
   const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay)])
   try {
     const [shop, news, relayed] = tools
-    await Promise.all([throughTheRelay(relay, relayed), (async () => {
+    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
       await saidAgain(shop, news)
       await erasedAndRestored(shop, pat, first)
+      await erasedThenStopped(shop)
     })()])
     return true
   } finally { await Promise.all(tools.map(({ runtime }) => runtime.close())) }

@@ -26,11 +26,15 @@ const addressMark = (address: string) => sha256(`rer-stop\n${address}`)
 const feedMark = (row: Pick<Row, 'place' | 'mark' | 'at'>) => `${row.place}.${row.mark.slice(0, 12)}.${Date.parse(row.at).toString(36)}`
 const byMark = async (addresses: Iterable<string>) => new Map(await Promise.all([...addresses].map(async address => [await addressMark(address), address] as const)))
 
-/** For the batch that erases a person: the address and their words go, the stop stays and still holds. */
+/** For the batch that erases a person, also one who never said stop: the address and their words go, a stop stays and still
+ * holds, and a mark without a time, which is no stop, keeps a later stop from bringing the address back. */
 export async function eraseStops(db: D1Database, emails: readonly unknown[]): Promise<D1PreparedStatement[]> {
-  const marks = await byMark(emails.flatMap(value => stopAddress(value) ?? []))
-  return marks.size ? [db.prepare('UPDATE rer_stops SET email=NULL,said_to=? WHERE mark IN (SELECT value FROM json_each(?))')
-    .bind(ERASED, JSON.stringify([...marks.keys()]))] : []
+  const marks = JSON.stringify([...(await byMark(emails.flatMap(value => stopAddress(value) ?? []))).keys()])
+  return marks === '[]' ? [] : [
+    db.prepare('UPDATE rer_stops SET email=NULL,said_to=? WHERE mark IN (SELECT value FROM json_each(?))').bind(ERASED, marks),
+    db.prepare(`INSERT INTO rer_stops(mark,said_to) SELECT DISTINCT value,'Erased without a stop' FROM json_each(?)
+      WHERE NOT EXISTS(SELECT 1 FROM rer_stops held WHERE held.mark=value)`).bind(marks),
+  ]
 }
 
 export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions<Mail>) {
@@ -38,7 +42,7 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
   async function standing(addresses: readonly string[], mail?: Mail): Promise<Map<string, Standing>> {
     const marks = await byMark(new Set(addresses)), answer = new Map<string, Standing>()
     if (!marks.size) return answer
-    const { results } = await db.prepare('SELECT s.mark,s.at,s.said_to FROM json_each(?) given JOIN rer_stops s ON s.mark=given.value ORDER BY s.at,s.place DESC')
+    const { results } = await db.prepare('SELECT s.mark,s.at,s.said_to FROM json_each(?) given JOIN rer_stops s ON s.mark=given.value WHERE s.at IS NOT NULL ORDER BY s.at,s.place DESC')
       .bind(JSON.stringify([...marks.keys()])).all<Pick<Row, 'mark' | 'at' | 'said_to'>>()
     // In the order of their time, so the last one read is the latest.
     const stops = new Map(results.map(({ mark, at, said_to }) => [marks.get(mark)!, { at, said_to }]))
@@ -56,21 +60,20 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
     return answer
   }
 
-  /** Of these marks, those whose person was erased and is not back: a later stop must not write their address down again. */
+  /** Of these marks, those whose person was erased, and whether they are back: until then a later stop must not write their address down again. */
   async function erasedMarks(marks: readonly string[]) {
-    if (!marks.length) return new Set<string>()
-    // SQLite reads `email` from the row that has the latest time.
-    const { results } = await db.prepare('SELECT mark,email,max(at) FROM rer_stops WHERE mark IN (SELECT value FROM json_each(?)) GROUP BY mark')
-      .bind(JSON.stringify(marks)).all<Pick<Row, 'mark' | 'email'>>()
-    const erased = new Set(results.flatMap(({ mark, email }) => email === null ? [mark] : []))
-    if (erased.size && known) for (const mark of (await byMark((await known()).flatMap(value => stopAddress(value) ?? []))).keys()) erased.delete(mark)
-    return erased
+    if (!marks.length) return new Map<string, boolean>()
+    // An erasure empties every row of the mark, so an address on one of them was written after it, once the person was back.
+    const { results } = await db.prepare('SELECT mark FROM rer_stops WHERE mark IN (SELECT value FROM json_each(?)) GROUP BY mark HAVING count(email)=0')
+      .bind(JSON.stringify(marks)).all<Pick<Row, 'mark'>>()
+    const back = results.length && known ? await byMark((await known()).flatMap(value => stopAddress(value) ?? [])) : new Map<string, string>()
+    return new Map(results.map(({ mark }) => [mark, back.has(mark)]))
   }
 
   /** Take stops from anywhere. `told` names the relay that already knows them. */
   async function take(rows: readonly unknown[], told: string | null = null): Promise<Taken & { given: Stop[] }> {
     const { stops, unreadable } = readStops(rows, now()), before = await standing(stops.map(stop => stop.email))
-    const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Omit<Stop, 'email'> & { mark: string; email: string | null })[] = [], again: string[] = []
+    const answer: Taken = { taken: 0, already: 0, newer_yes: [], unreadable }, add: (Stop & { mark: string; erased?: boolean })[] = []
     for (const stop of stops) {
       const { stop: held, yes: yesAt, stopped } = before.get(stop.email)!
       // A later stop is kept and passed on although one already holds here: another tool may have had a yes in between.
@@ -79,16 +82,17 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
       else answer.taken++
       if (held && held.at >= stop.at) continue
       // Kept also under a later yes, so the other tools and the relay hear of it from here.
-      const mark = await addressMark(stop.email)
-      add.push({ ...stop, mark })
-      if (stopped) again.push(mark)
+      add.push({ ...stop, mark: await addressMark(stop.email) })
     }
-    const erased = await erasedMarks(again)
-    for (const row of add) if (erased.has(row.mark)) Object.assign(row, { email: null, said_to: ERASED })
+    const erased = await erasedMarks(add.map(row => row.mark))
+    // Whoever has a yes on record here is back too.
+    for (const row of add) if (erased.has(row.mark)) row.erased = !erased.get(row.mark) && !before.get(row.email)!.yes
+    // An erasure that commits right before this insert counts as well: the insert looks once more.
     if (add.length) await db.prepare(`INSERT INTO rer_stops(mark,email,at,said_to,told)
-      SELECT value->>'$.mark',value->>'$.email',value->>'$.at',value->>'$.said_to',?2 FROM json_each(?1)
+      SELECT value->>'$.mark',iif(erased,NULL,value->>'$.email'),value->>'$.at',iif(erased,?3,value->>'$.said_to'),?2 FROM (SELECT key,value,
+        coalesce(value->>'$.erased',(SELECT count(*)>0 AND count(gone.email)=0 FROM rer_stops gone WHERE gone.mark=value->>'$.mark')) AS erased FROM json_each(?1))
       WHERE NOT EXISTS(SELECT 1 FROM rer_stops held WHERE held.mark=value->>'$.mark' AND held.at>=value->>'$.at') ORDER BY key`)
-      .bind(JSON.stringify(add), told).run()
+      .bind(JSON.stringify(add), told, ERASED).run()
     return { ...answer, given: stops }
   }
 
@@ -102,7 +106,7 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
   /** Every stop heard since the mark, also one with a later yes here: that yes was given to this tool alone. */
   async function read(since = '', given: readonly Stop[] = []): Promise<Heard> {
     const from = await placeOf(since)
-    const { results } = await db.prepare('SELECT place,mark,email,at,said_to FROM rer_stops WHERE place>? ORDER BY place LIMIT ?').bind(from, STOPS_AT_ONCE + 1).all<Row>()
+    const { results } = await db.prepare('SELECT place,mark,email,at,said_to FROM rer_stops WHERE place>? AND at IS NOT NULL ORDER BY place LIMIT ?').bind(from, STOPS_AT_ONCE + 1).all<Row>()
     const page = results.slice(0, STOPS_AT_ONCE), last = page.at(-1)
     const gave = new Map(await Promise.all(given.map(async stop => [await addressMark(stop.email), stop.at] as const)))
     const heard = page.filter(row => !((gave.get(row.mark) ?? '') >= row.at))
@@ -116,16 +120,16 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
   }
   /** How many stops one read since this mark goes through. */
   async function waiting(since = '') {
-    const row = await db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM rer_stops WHERE place>? LIMIT ?)').bind(await placeOf(since), STOPS_AT_ONCE).first<{ n: number }>()
+    const row = await db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM rer_stops WHERE place>? AND at IS NOT NULL LIMIT ?)').bind(await placeOf(since), STOPS_AT_ONCE).first<{ n: number }>()
     return row!.n
   }
 
-  /** Stops the relay does not know yet and whose address is still readable, all or those of these addresses. */
+  /** Stops the relay does not know yet: all whose address is kept here, or those of these addresses, also of a person who was erased. */
   async function untold(relay: string, addresses?: readonly string[]) {
-    const marks = addresses && JSON.stringify([...(await byMark(addresses)).keys()])
-    const { results } = await db.prepare(`SELECT place,email,at FROM rer_stops WHERE email IS NOT NULL AND told IS NOT ?1${marks ? ' AND mark IN (SELECT value FROM json_each(?3))' : ''} ORDER BY place LIMIT ?2`)
-      .bind(relay, STOPS_AT_ONCE, ...(marks ? [marks] : [])).all<{ place: number; email: string; at: string }>()
-    return results
+    const marks = addresses && await byMark(addresses)
+    const { results } = await db.prepare(`SELECT place,mark,email,at FROM rer_stops WHERE at IS NOT NULL AND told IS NOT ?1 AND ${marks ? 'mark IN (SELECT value FROM json_each(?3))' : 'email IS NOT NULL'} ORDER BY place LIMIT ?2`)
+      .bind(relay, STOPS_AT_ONCE, ...(marks ? [JSON.stringify([...marks.keys()])] : [])).all<Row>()
+    return results.map(({ place, mark, email, at }) => ({ place, at, email: email ?? marks!.get(mark)! }))
   }
   const markTold = async (relay: string, places: readonly number[]) => {
     await db.prepare('UPDATE rer_stops SET told=? WHERE place IN (SELECT value FROM json_each(?))').bind(relay, JSON.stringify(places)).run()
