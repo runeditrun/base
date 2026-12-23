@@ -298,7 +298,12 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
   try { await checkWorkerReload(f.root, movedReady.url); }
   finally { await f.run(['dev','--stop']); }
   assert.deepEqual((await f.sql('SELECT value FROM local_upgrade ORDER BY rowid'))[0].results, [{ value: 'applied' }, { value: 'saved during dev' }]);
+  // Setup itself moves a restored copy beside its running original to a free port, saves it and says so.
+  const settled=events(await f.run(['setup','--non-interactive','--json'])).find(event=>event.event==='port');
+  assert.notEqual(new URL(settled.origin).port,String(savedPort));
+  assert.equal((await readFile(join(f.root,'.dev.vars'),'utf8')).match(/^AUTH_ORIGIN=(.*)$/m)[1],settled.origin);
  }finally{await new Promise(resolve=>stranger.close(resolve));}
+ await f.run(['setup','--port',String(savedPort),'--non-interactive','--json']);
  assert.deepEqual(await readFile(join(f.root, '.dev.vars')), settings);
  // Setup moves a saved 127.0.0.1 checkout to localhost (a passkey needs a
  // domain name) as it moves a port: only the origin line changes, the data
