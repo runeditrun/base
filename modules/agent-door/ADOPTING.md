@@ -1097,6 +1097,11 @@ is by text: it cannot see inside an encoded file, and a waiting call that also
 carries other people is closed for all of them. A call running at that moment
 does not go back to waiting and commits nothing more through `approvalBatch`,
 but its answer can still name the person: run the erase again if one was.
+A review that names the person loses its summary and its undo and can still be
+marked. A closed record holds no address, while a short label it keeps
+(`summary.items`) can name somebody, so an erasure removes the labels of every
+closed record. A waiting call that names the person by their name alone is not
+found by an address: add the name to `values`, or run the erase again once it is closed.
 
 Apply the native erasure fence inside the primary write as well.
 

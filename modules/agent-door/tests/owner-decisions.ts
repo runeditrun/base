@@ -93,6 +93,10 @@ export async function checkOwnerDecisions() {
   assert.equal((await decide(old, 'reject')).body.approval.declined.reason, undefined, 'today\'s form still declines')
   await r.db.batch(heldCallErasure(r.db, ['ada.private@example.com'], r.c.now))
   for (const table of ['approvals', 'calls', 'audit', 'events']) assert.ok(!JSON.stringify((await r.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results).includes('ada.private'), table)
+  // A label of an answered request can name somebody whom its record no longer identifies. A request that still waits stays readable.
+  const { summary, state } = await view(first)
+  assert.deepEqual([state, summary.target.id, 'items' in summary, summary.withheld.filter((part: string) => part === 'items').length], ['executed', chat(1), false, 1])
+  assert.match(JSON.stringify((await view(later)).summary), /Ada Example/)
   assert.equal(JSON.parse((await send(2, 'Second reply')).content[0].text).code, 'subject_erased')
 
   // Repeated reading is one folded line, and the work stays in view under its name.

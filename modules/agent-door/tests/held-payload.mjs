@@ -53,8 +53,24 @@ export async function proveHeldPayload() {
 
     // One person is erased. Someone else's waiting call still runs.
     const waiting = await hold('waiting'), other = await hold('other', 'email,name\nzoe@example.com,Zoe\n')
+    // What ran under review names people in its summary and in what its undo puts back.
+    assert.equal((await r.adopt({ ...policy, reviewers: ['sponsor'], rules: [{ id: 'all', class: '*', do: 'review' }] })).status, 200)
+    const opened = async result => (await result).result._meta['com.runeditrun/review'].id
+    const listed = async id => (await r.person('/agents/api/reviews')).body.reviews.find(review => review.id === id)
+    const seen = await opened(send('seen')), theirs = await opened(send('theirs', 'email,name\nzoe@example.com,Zoe\n'))
+    const write = (value, key) => opened(r.tool('records.write', { id: 'contact', value, idempotency_key: key }))
+    await write(ada, 'contact-1')
+    const changed = await write('nobody', 'contact-2')
+    assert.ok((await listed(changed)).undo.available)
     await r.db.batch(heldCallErasure(r.db, [ada], r.c.now))
-    for (const table of ['approvals', 'calls', 'audit', 'events']) {
+    for (const id of [seen, changed]) {
+      const { summary, undo, state } = await listed(id)
+      assert.deepEqual([summary, undo.available, state], [{ withheld: ['erased'] }, false, 'open'])
+      assert.equal((await r.person(`/agents/api/reviews/${id}/reviewed`, {})).body.review.state, 'reviewed')
+    }
+    assert.ok(JSON.stringify((await listed(theirs)).summary).includes('zoe@example.com'))
+    assert.equal((await r.adopt(policy)).status, 200)
+    for (const table of ['approvals', 'calls', 'audit', 'events', 'reviews']) {
       assert.ok(!JSON.stringify((await r.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results).includes(ada), table)
     }
     assert.equal((await row(waiting)).state, 'refused')
