@@ -8,7 +8,10 @@ export interface DoorAnswer { message: string; next: string }
 export type AnswerEntry = DoorAnswer | ((fields: Record<string, unknown> & { origin?: string }) => DoorAnswer)
 
 const list = (value: unknown) => Array.isArray(value) ? value.map(String).join(', ') : String(value ?? '')
-const classes = (value: unknown) => `the ${list(value)} ${Array.isArray(value) && value.length !== 1 ? 'classes' : 'class'}`
+/** Words around a field, or other words where the refusal does not carry it: a seed can refuse with a door code and fewer fields. */
+const given = (value: unknown, words: (value: unknown) => string, without = '') => value === undefined || value === null || value === '' ? without : words(value)
+const at = (address: unknown) => given(address, address => ` at ${address}`)
+const classes = (value: unknown) => given(list(value), names => `the ${names} ${Array.isArray(value) && value.length !== 1 ? 'classes' : 'class'}`, 'this kind of action')
 // `problems`, `arguments` and `more` come from arguments.ts. A seed refusing with the same code may send only its own fields.
 const corrections = (value: unknown, more?: unknown) => Array.isArray(value) ? [...(value as SchemaProblem[]).map(({ field, reason, expected }) =>
   `${field || 'The arguments'} ${reason === 'missing' ? 'is missing; it ' : ''}must be ${expected}.`), ...(more ? ['There are more problems after these.'] : [])].join(' ') : ''
@@ -31,7 +34,7 @@ const since = (f: Record<string, unknown>) => Array.isArray(f.changed) ? ` Chang
 /** A request that waited for a person while what it rests on changed. It ended before anything ran, so asking again is safe. */
 const lapsed = (f: Record<string, unknown>): DoorAnswer => ({
   message: `${Array.isArray(f.changed) ? since(f).trimStart()
-    : `After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
+    : `After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision ?? 'another one'}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
   next: `Read it again. If the work is still wanted, make the call once more as it should be now, with a new idempotency_key${f.current_revision === undefined ? '' : ' and the revision you read as expected_revision'}: a person is asked again.`,
 })
 
@@ -57,9 +60,9 @@ export const doorAnswers = {
     message: 'Current approval rules prevent this call from returning the earlier outcome. The earlier action may have taken effect.',
     next: reconcile,
   },
-  held_call_too_large: f => ({ message: `A person must approve this call, and a waiting call can carry at most ${f.max_bytes} bytes of arguments. These are ${f.sent_bytes} bytes. Nothing ran and nobody was asked.`,
+  held_call_too_large: f => ({ message: `A person must approve this call, and it has more arguments than a waiting call can carry${given(f.max_bytes, max => `: at most ${max} bytes`)}.${given(f.sent_bytes, sent => ` These are ${sent} bytes.`)} Nothing ran and nobody was asked.`,
     next: `${parts} Each part asks for its own approval.` }),
-  too_many_waiting: f => ({ message: `A person must approve this call, and ${f.waiting} calls from this agent already wait for one, with ${f.waiting_bytes} bytes of arguments. At most ${f.max_waiting} calls and ${f.max_bytes} bytes can wait. This call has ${f.sent_bytes} bytes. It did not run and nobody was asked. Every request that waits still waits.`,
+  too_many_waiting: f => ({ message: `A person must approve this call, and ${f.waiting ?? 'too many'} calls from this agent already wait for one${given(f.waiting_bytes, bytes => `, with ${bytes} bytes of arguments`)}.${given(f.max_waiting, calls => ` At most ${calls} calls${given(f.max_bytes, max => ` and ${max} bytes`)} can wait.`)}${given(f.sent_bytes, sent => ` This call has ${sent} bytes.`)} It did not run and nobody was asked. Every request that waits still waits.`,
     next: `Send no more calls that need approval until some of these are answered or end. Ask the person you work for to answer them, and to decline those that are no longer needed, at ${agentsPage(f.origin)}. ${f.business_request ? `${toldByBusiness((f.business_request as { tool: string }).tool, 'the request that ends first')} Without that tool, the page above shows it. ` : ''}Then make this call again with the same arguments and idempotency_key. A call that already waits is still found by its own idempotency_key, or its requestState for a read.` }),
   approval_unbound: { message: 'This older request lacks the original Business authorization. It cannot run.',
     next: `Leave this request closed. ${reconcile}` },
@@ -88,15 +91,15 @@ export const doorAnswers = {
   agents_paused: f => ({
     message: f.paused_by === 'business' ? 'The Business has paused every agent at this company; no tool here runs while the pause holds.'
       : 'A person paused agents on this app\'s Agents page; no tool here runs while the pause holds.',
-    next: `Lifting the pause is a person's step at ${f.resume_url}. Stop calling tools here, tell the person you work for that agents are paused here, and carry on with work in other apps.`,
+    next: `Lifting the pause is a person's step${at(f.resume_url)}. Stop calling tools here, tell the person you work for that agents are paused here, and carry on with work in other apps.`,
   }),
   policy_unavailable: f => ({
     message: `This app's copy of the Business policy expired${f.expired_at ? ` at ${f.expired_at}` : ''}, so every call here is refused until the Business sends a fresh one.`,
     next: 'Stop calling tools here; resending does not help until a new signed policy arrives from the Business. Tell the person you work for that this app\'s policy expired, and carry on with work in other apps.',
   }),
   policy_unset: f => ({
-    message: `Company policy has no answer yet for ${classes(f.unanswered)}, so calls in ${Array.isArray(f.unanswered) && f.unanswered.length === 1 ? 'it' : 'them'} are refused.`,
-    next: `For new work, a person can set policy at ${f.setup_url}. ${reconcile}`,
+    message: `Company policy has no answer yet for ${classes(f.unanswered)}, so calls in ${Array.isArray(f.unanswered) && f.unanswered.length > 1 ? 'them' : 'it'} are refused.`,
+    next: `For new work, a person can set policy${at(f.setup_url)}. ${reconcile}`,
   }),
   policy_blocked: f => f.again_from ? {
     message: `The limit company policy sets${f.rule ? ` before rule ${f.rule}` : ''} is used up for today. Nothing ran.`,
@@ -106,7 +109,7 @@ export const doorAnswers = {
     next: `Report the block and continue with permitted work. ${reconcile}`,
   }),
   company_policy_denied: f => ({
-    message: `This app's company rule ${f.rule} (revision ${f.revision}) denies this call.${since(f)} Earlier calls may have taken effect.`,
+    message: `${given(f.rule, rule => `This app's company rule ${rule}`, 'A company rule of this app')}${given(f.revision, revision => ` (revision ${revision})`)} denies this call.${since(f)} Earlier calls may have taken effect.`,
     next: `Report the block and continue with permitted work. ${reconcile}`,
   }),
   company_policy_unavailable: { message: 'The app could not check company policy for this call.',
@@ -129,14 +132,14 @@ export const doorAnswers = {
     next: 'Leave your own sponsor out of the access change; the same call for another person is allowed. A person makes their own access change in the app.' },
   narrowing_contract_violation: { message: 'This tool refused these arguments because they would widen access.',
     next: 'Pass arguments that remove or keep access.' },
-  native_proof_required: f => ({ message: `This call requires confirmation by a person with a recent sign-in (${f.kind}).`,
-    next: `For new work, send the person to ${f.handoff} to confirm. Include their proof reference in params._meta["com.runeditrun/native-proof"] with the same arguments and idempotency_key. ${reconcile}` }),
+  native_proof_required: f => ({ message: `This call requires confirmation by a person with a recent sign-in${given(f.kind, kind => ` (${kind})`)}.`,
+    next: `For new work, ${given(f.handoff, address => `send the person to ${address} to confirm`, 'ask the person to confirm in this app')}. Include their proof reference in params._meta["com.runeditrun/native-proof"] with the same arguments and idempotency_key. ${reconcile}` }),
   operation_mismatch: { message: 'This call names an operation the door did not admit, has not finished, or that belongs to another agent, tool or person.',
     next: 'Run each item inside the operation the door returned for your own finished call, with that operation\'s id.' },
 
   // The call itself
   tool_not_found: f => ({ message: `No tool${f.name ? ` named ${f.name}` : ''} is offered to this agent here.`, next: 'Call tools/list for the tools this door offers now, then call one of those.' }),
-  capability_not_declared: f => ({ message: `This app does not offer ${f.capability} through its agent door.`, next: `Work through tools/list and the tools it returns; ${f.capability} is not available here.` }),
+  capability_not_declared: f => ({ message: `This app does not offer ${f.capability ?? 'this'} through its agent door.`, next: `Work through tools/list and the tools it returns; ${f.capability ?? 'this'} is not available here.` }),
   resource_unavailable: { message: 'That resource does not exist here or this agent cannot see it.', next: 'Call resources/templates/list for readable resources, or a list tool for a current URI, then read that.' },
   invalid_arguments: f => ({
     message: corrections(f.problems, f.more_problems) || (f.field ? `Argument ${f.field} is ${f.reason ?? 'invalid'}.`
@@ -154,7 +157,7 @@ export const doorAnswers = {
     next: `Use a unique key only for a separate, authorized action. ${reconcile}` },
   call_in_progress: { message: 'The door has no final outcome yet for this idempotency_key.',
     next: reconcile },
-  revision_conflict: f => Array.isArray(f.changed) || f.asked_revision !== undefined ? lapsed(f) : ({ message: `This call failed its revision check. The current revision is ${f.current_revision}.`,
+  revision_conflict: f => Array.isArray(f.changed) || f.asked_revision !== undefined ? lapsed(f) : ({ message: `This call failed its revision check.${given(f.current_revision, revision => ` The current revision is ${revision}.`)}`,
     next: `Read the record again. For a new change, set expected_revision to the revision you checked. ${reconcile}` }),
   decision_busy: { message: 'The app was busy with another policy decision and did not admit this call.',
     next: `Allow the other decision to finish. ${reconcile}` },
@@ -180,19 +183,19 @@ export const doorAnswers = {
     next: 'Correct it to match the tool\'s inputSchema (tools/list shows it) for a new call.' }),
 
   // The wire
-  rate_limited: f => ({ message: `This agent passed the door's limit of ${f.limit} requests per minute.`, next: `Wait ${f.retry_after} seconds (Retry-After) before further calls. ${reconcile}` }),
-  origin_refused: f => ({ message: `Requests from origin ${f.from} are refused here.`, next: `Send the request without an Origin header, or from ${f.origin}.` }),
-  body_too_large: f => ({ message: `This request is ${f.sent_bytes === undefined ? 'larger' : `${f.sent_bytes} bytes, more`} than the ${f.max_bytes} bytes this app takes in one request. Nothing ran.`,
-    next: `${parts} A file sent as base64 grows by a third, so at most about ${Math.floor(Number(f.max_bytes) * 0.74)} bytes of file fit in one request.` }),
+  rate_limited: f => ({ message: `This agent passed the door's limit of ${given(f.limit, limit => `${limit} `)}requests per minute.`, next: `Wait ${given(f.retry_after, seconds => `${seconds} seconds (Retry-After)`, 'a minute')} before further calls. ${reconcile}` }),
+  origin_refused: f => ({ message: `Requests from ${given(f.from, from => `origin ${from}`, 'this origin')} are refused here.`, next: `Send the request without an Origin header, or from ${f.origin ?? 'this app\'s own origin'}.` }),
+  body_too_large: f => ({ message: `This request is ${f.sent_bytes === undefined ? 'larger' : `${f.sent_bytes} bytes, more`} than ${given(f.max_bytes, max => `the ${max} bytes `)}this app takes in one request. Nothing ran.`,
+    next: `${parts} A file sent as base64 grows by a third${given(f.max_bytes, max => `, so at most about ${Math.floor(Number(max) * 0.74)} bytes of file fit in one request`)}.` }),
   invalid_request: { message: 'The body is not a JSON-RPC 2.0 request.',
     next: 'Send one JSON object with jsonrpc "2.0", a string method, optional object params and an optional string or number id.' },
-  unsupported_protocol_version: f => ({ message: `MCP protocol version ${f.requested} is not supported here. Supported versions: ${list(f.supported)}.`,
-    next: `Send MCP-Protocol-Version as one of ${list(f.supported)}.` }),
+  unsupported_protocol_version: f => ({ message: `${given(f.requested, version => `MCP protocol version ${version}`, 'This MCP protocol version')} is not supported here.${given(list(f.supported), versions => ` Supported versions: ${versions}.`)}`,
+    next: `Send MCP-Protocol-Version as one of ${given(list(f.supported), String, 'the versions server/discover names')}.` }),
   header_mismatch: { message: 'A transport header disagrees with the request body.',
     next: 'Set Mcp-Method to the body\'s method, Mcp-Name to its tool name or resource URI, and the same protocol version in MCP-Protocol-Version and params._meta.' },
-  method_not_found: f => ({ message: `This door has no method ${f.method}.`, next: `Use one of ${list(f.supported)}.` }),
-  method_not_allowed: f => ({ message: 'This MCP door takes POST only.', next: `Send JSON-RPC as a POST to ${f.origin}/mcp.` }),
-  prompt_unavailable: f => ({ message: `No prompt named ${f.name} is offered here.`, next: 'Call prompts/list for the prompts offered here.' }),
+  method_not_found: f => ({ message: `This door has no ${given(f.method, method => `method ${method}`, 'such method')}.`, next: given(list(f.supported), methods => `Use one of ${methods}.`, 'Call server/discover for what this door offers.') }),
+  method_not_allowed: f => ({ message: 'This MCP door takes POST only.', next: `Send JSON-RPC as a POST to ${f.origin ?? ''}/mcp.` }),
+  prompt_unavailable: f => ({ message: `No ${given(f.name, name => `prompt named ${name}`, 'such prompt')} is offered here.`, next: 'Call prompts/list for the prompts offered here.' }),
   invalid_prompt_arguments: { message: 'Prompt arguments must be an object of string values.', next: 'Resend with every argument value as a string.' },
 } satisfies Record<string, AnswerEntry>
 
