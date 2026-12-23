@@ -1258,10 +1258,46 @@ A complete later archive does more than its journal. `rer import --input OLDER
 - the erasure receipts and retirements of the later archive come along, and its
   journal is recorded, so a still older archive cannot bring the person back.
 
+A redaction checkpoint names no row, so after one the two archives' own rows are
+compared (`archive-comparison.mjs`, `redacted-rows.mjs`). No mark in the row is
+needed:
+
+- a row both archives have that lost a detail since (a text the later row no
+  longer holds, or a filled cell, JSON key or list entry that is now empty)
+  comes back as the later archive has it. Changes to dates, small numbers,
+  generated ids, status words still used in that column and text that was only
+  added to do not count, so such a row stays as the older archive has it;
+- a row the later archive no longer has is left out when it held a detail that
+  archive holds nowhere; one that names nobody comes back.
+
+An ordinary edit or deletion can look the same. The archives cannot tell, so the
+erased person comes first and the result counts these by table, apart from what
+the journal names: `leftOut.changed` and `leftOut.unsure`. A row taken over keeps
+its older link when it now belongs to a record only the later archive has. Two
+cases are refused before anything is written: `later_columns:<table>` (after a
+redaction, the later rows lack a column of this schema) and
+`later_row_conflict:<table>` (both archives claim one unique value). Restore the
+later archive by itself then. An erasure that adds neither an erasure statement
+nor a checkpoint leaves nothing to go by: every redaction must include
+`redactionStatements()`, a scheduled or provider-driven one too.
+
 The receipt's `leftOut` and the summary give the records left out by table.
 Without a later archive the summary names the backup's date: whoever was erased
-after it is back. An archive with extra payloads is still refused
-(`erased_payload`), since a payload's content is opaque here.
+after it is back, and later stops are missing. An archive with extra payloads is
+still refused (`erased_payload`), since a payload's content is opaque here.
+
+### Stops and withdrawn consent
+
+A later archive also knows who said no since, with or without an erasure in
+between. Base's own answers are taken from it: `agent_door_standing_approvals`,
+`agent_door_state`, `bs_settings` and `ik_door_settings` come back as the later
+archive has them, so a lasting yes taken back, a pause, an ended Business link
+and closed imports stay so; `ik_door_revoked_keys` only grows.
+
+`laterStops.carried` counts what came over by table. `laterStops.notCarried`
+counts records that differ and did not: those in tables, columns, JSON keys and
+states whose names speak of a stop, consent, permission, withdrawal, refusal or
+erasure. Names are a hint, not proof.
 
 Archives, separately supplied later journals and destination journals all fence
 restore. Commit adopts source identity so subsequent erasures keep matching.
@@ -1298,6 +1334,11 @@ modules/portability/hash.mjs
 modules/portability/format.mjs
 modules/portability/references.mjs
 modules/portability/erased-rows.mjs
+modules/portability/archive-comparison.mjs
+modules/portability/erased-values.mjs
+modules/portability/redacted-rows.mjs
+modules/portability/contact-stops.mjs
+modules/portability/staged-links.mjs
 modules/portability/catalogue.mjs
 modules/portability/edition-schema.mjs
 modules/portability/edition-schema-error.mjs

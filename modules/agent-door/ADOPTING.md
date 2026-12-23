@@ -436,8 +436,10 @@ and can run again. A copy that already has this table keeps its rows. Add
 `default-seed/src/agent-door/erasure.ts`. Where the map retires operator
 references, erasing the owner deletes the rows they gave.
 Archives carry the rows, and [the archive checkpoint](#keep-ended-access-out-of-restores)
-refuses one from before a take-back. Without that option, look at `/agents`
-after a restore. Then declare `standing`.
+refuses one from before a take-back when it is restored by itself. Restored with
+a later backup (`rer import --journal LATER`), the yeses, the pause and the local
+policy come back as the later one has them. Without that option, look at
+`/agents` after a restore. Then declare `standing`.
 
 Without the table, a tool that declares `standing` sends nothing: those sends
 fail, and so do `tools/list` and `/agents`.

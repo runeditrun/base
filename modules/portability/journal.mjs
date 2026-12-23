@@ -2,6 +2,7 @@ import { all, statement, state, insist, quote } from './storage.mjs';
 import { canonicalJson, sha256 } from './hash.mjs';
 import { sidecar } from './copies.mjs';
 import { leaveOutErased } from './erased-rows.mjs';
+import { redactedBetween } from './redacted-rows.mjs';
 export async function tombstone(source,table,key) { return sha256(canonicalJson([source,table,key])); }
 export const sourceIdentity=async db=>(await state(db)).source_identity;
 /** A caller fencing many rows in one batch reads the source once and passes it. */
@@ -38,16 +39,21 @@ export async function fence(context,row,manifest,later) {
   if(later) insist(later.sourceIdentity===manifest.sourceIdentity && Number.isSafeInteger(later.epoch) && later.epoch>=manifest.epoch && Array.isArray(later.journal),'later_journal');
   const hashes=new Set([...manifest.journal,...await journal(db,manifest.sourceIdentity),...(later?.journal??[])]);
   insist([...hashes].every(x=>/^[a-f0-9]{64}$/.test(x)),'invalid_journal');
-  // With the later archive's own rows, only what its erasures took is left out.
-  if(typeof later?.records==='function' && later.epoch>manifest.epoch) {
+  const checkpoint=await tombstone(manifest.sourceIdentity,'rer_portability_state',{id:1});
+  // The later archive's own rows show what its erasures took, a redaction that
+  // names no row included, and whose stops were heard after this archive.
+  const compare=(erased,redacted)=>{
     const names=table=>table.columns.filter(c=>c.pk).sort((a,b)=>a.pk-b.pk).map(c=>c.name);
-    await leaveOutErased(context,row,{hashes,later,tombstoneOf:(table,item)=>{const pk=names(table);return tombstone(manifest.sourceIdentity,table.name,pk.length?Object.fromEntries(pk.map(c=>[c,item.row[c]])):{rowid:item.rowid});}});
+    return leaveOutErased(context,row,{hashes,later,erased,redacted,tombstoneOf:(table,item)=>{const pk=names(table);return tombstone(manifest.sourceIdentity,table.name,pk.length?Object.fromEntries(pk.map(c=>[c,item.row[c]])):{rowid:item.rowid});}});
+  };
+  const rows=typeof later?.records==='function';
+  if(rows && later.epoch>manifest.epoch) {
+    await compare(true,redactedBetween(manifest,later,checkpoint));
     return {hashes:[...hashes],epoch:later.epoch};
   }
   // A later journal without rows cannot tell a redacted row from an older one, so
   // its redaction checkpoint refuses the entire older archive; an archive made
   // after redaction still carries its anonymous attribution rows.
-  const checkpoint=await tombstone(manifest.sourceIdentity,'rer_portability_state',{id:1});
   if(later && hashes.has(checkpoint)) insist(manifest.epoch>=later.epoch,'erasure_epoch');
   for(const table of manifest.tables) {
     for(let offset=0;offset<table.count;offset+=500) {
@@ -57,6 +63,7 @@ export async function fence(context,row,manifest,later) {
       }
     }
   }
+  if(rows)await compare(false,false);
   return {hashes:[...hashes],epoch:later?.epoch??manifest.epoch};
 }
 export function mergeJournal(db,manifest,checked) {
