@@ -3,12 +3,12 @@ import { answerPull, describes } from './business-pull.ts'
 import { businessRunning } from './business-state.ts'
 import { describeRequest } from './business-today.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
-import { classify, context, livePrincipal, sameFacts, selfEscalation, summary } from './execution.ts'
+import { classify, context, livePrincipal, selfEscalation, summary } from './execution.ts'
 import { document_sha256 } from './policy/document.ts'
 import { policyState } from './policy-store.ts'
-import { sinceAsked } from './request-reads.ts'
+import { sinceAsked, sinceShown } from './request-reads.ts'
 import { savedTool } from './resource-tool.ts'
-import { callKind, heldDigest, kindOf, ownerId, weigh, yesCounts } from './standing.ts'
+import { callKind, kindOf, ownerId, weigh, yesCounts } from './standing.ts'
 import { nativeTarget } from './target.ts'
 import type { Person, PolicyState, Runtime } from './types.ts'
 
@@ -30,9 +30,9 @@ async function waiting(rt: Runtime, saved: SavedApproval, state: PolicyState, ow
       (await sinceAsked(tool, saved, args, ctx)).lapsed) return 'ended'
     target = await nativeTarget(tool, args, ctx); classes = await classify(tool, args, ctx)
     const surface = first && await callKind(tool, args, ctx, classes), member = await ownerId(rt, owner)
-    const kind = first && surface === first.surface && member ? await kindOf(tool, args, classes, surface, member) : undefined
+    const kind = first && surface === first.surface && member ? await kindOf(tool, args, saved.classes, surface, member) : undefined
     const shown = { ...await summary(tool, args, ctx, target), ...(saved.evidence.company_policy ? { company_policy: saved.evidence.company_policy } : {}) }
-    if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) return 'ended'
+    if (first && !kind || (await sinceShown(saved, shown, classes, kind)).ended) return 'ended'
   } catch (cause) {
     // The tool refuses now for a reason that ends by itself. A yes would be given back, so the request waits as it was asked.
     if (!(cause instanceof ToolRefusal) || againFrom(cause.details) === undefined) throw cause

@@ -38,7 +38,6 @@ export async function classify(tool: ToolDefinition, args: Record<string, unknow
   return classes
 }
 export const digest = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)))), byte => byte.toString(16).padStart(2, '0')).join('')
-export const sameFacts = (a: ClassAndFacts[], b: ClassAndFacts[]) => canonical([...a].sort((x, y) => x.class.localeCompare(y.class))) === canonical([...b].sort((x, y) => x.class.localeCompare(y.class)))
 
 /** Bind seed evidence to the effective reader. A poll may have a wider
  * credential, but the read still uses only the original scopes. */

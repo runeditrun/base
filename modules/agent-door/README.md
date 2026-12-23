@@ -131,9 +131,10 @@ and a new token cannot revive a closed request.
 
 Renewing the policy envelope changes nothing. If the policy itself changed, the
 door decides the request again at the time of the yes. What is now blocked does
-not run and answers `policy_blocked`. If other people must now approve, or the
-target or facts changed, it answers `approval_evidence_changed` and the agent
-asks again. If the current envelope is missing or late, the yes answers 409
+not run and answers `policy_blocked`. If other people must now approve, or
+something the person was shown changed, it answers `approval_evidence_changed`
+and the agent asks again. Facts that only [moved a
+little](ADOPTING.md#when-only-the-facts-move) end nothing by themselves. If the current envelope is missing or late, the yes answers 409
 `policy_unavailable` and the request keeps waiting. A pending decision past its
 deadline returns 409 `approval_expired`. The original expired bearer receives
 401. The same call with the same key and any live bearer of that agent returns
@@ -437,7 +438,7 @@ The tool error metadata keeps the bare code and fields:
 {"_meta":{"com.runeditrun/error":{"code":"policy_unset"}}}
 ```
 
-Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
+Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision, and for a request that waited `changed`, what moved in words), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
 Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, or `policy_managed_by_business`.
 
 Provider spend caps are **not enforced**. Standalone saves containing

@@ -158,8 +158,13 @@ export function approvalStatus(state: string, code: string | null, waiting: bool
   if (state === 'executed') return did ? approvedDid(did) : approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
-  if (state === 'refused') return !started ? neverStarted : code === 'execution_failed' || code === 'output_invalid' ? failed : changed ? `Refused. Changed after this was asked: ${changed.join(', ')}` : code ? `Refused: ${reason(code)}` : 'Refused'
-  return words(state)
+  if (state !== 'refused') return words(state)
+  if (!started) return neverStarted
+  if (code === 'execution_failed' || code === 'output_invalid') return failed
+  const moved = changed && `Changed after this was asked: ${changed.join(', ')}`
+  // Where policy refused what changed, the owner reads both.
+  if (code === 'policy_blocked' || code === 'company_policy_denied') return `Refused: ${reason(code)}${moved ? `. ${moved}` : ''}`
+  return moved ? `Refused. ${moved}` : code ? `Refused: ${reason(code)}` : 'Refused'
 }
 
 /** One quiet line for an audit row: decision and outcome, with the refusal reason. */

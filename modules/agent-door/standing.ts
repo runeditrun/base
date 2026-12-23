@@ -159,13 +159,15 @@ export const NOT_USED_UP = [EFFECT_CHANGED, 'decision_busy', 'policy_unavailable
  * request was made, where less is counted now, and to none. */
 export async function weigh(rt: Runtime, saved: SavedApproval, state: PolicyState, principal: Principal, classes: ClassAndFacts[], target: NativeTarget | null, ctx: ToolContext) {
   const call = { ...callOf(rt, principal.agent), classes }, sums = await usage(rt, state.document!, principal)
-  const under = (used: Record<string, number>) => decide({ document: state.document, revision: state.revision, call, usageToday: usageToday(used) })
-  const policy = under(sums), tool = rt.tools.find(tool => tool.name === saved.tool)
-  const company = policy.result === 'blocked' || policy.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args!, classes, target, policy, ctx)
-  const decision = restrictDecision(policy, company)
+  const under = (used: Record<string, number>, on = classes) => decide({ document: state.document, revision: state.revision, call: { ...call, classes: on }, usageToday: usageToday(used) })
+  const companyOn = async (on: ClassAndFacts[], policy = under(sums, on)) => policy.result === 'blocked' || policy.result === 'unset' ? undefined : companyDecision(rt, saved.tool, saved.args!, on, target, policy, ctx)
   const then = saved.revision === state.revision ? Object.fromEntries(Object.entries(sums).map(([rule, used]) => [rule, Math.max(used, saved.evidence.usage[rule] ?? 0)])) : sums
-  return { sums, policy, company, decision, asked: restrictDecision(under(then), company), unspent: restrictDecision(under({}), company), spent: policy.result === 'blocked' && under({}).result !== 'blocked',
-    stands: !!saved.standing && standingApplies(tool, saved.standing.surface, state.document, decision, call, company) }
+  const judged = (on: ClassAndFacts[], company?: CompanyPolicyDecision) => ({ decision: restrictDecision(under(sums, on), company), asked: restrictDecision(under(then, on), company), unspent: restrictDecision(under({}, on), company) })
+  const policy = under(sums), tool = rt.tools.find(tool => tool.name === saved.tool), company = await companyOn(classes, policy), now = judged(classes, company)
+  return { sums, company, ...now, spent: policy.result === 'blocked' && under({}).result !== 'blocked',
+    stands: !!saved.standing && standingApplies(tool, saved.standing.surface, state.document, now.decision, call, company),
+    /** The same decision on facts read later, before this call's own use counts. */
+    async again(on: ClassAndFacts[]) { const company = await companyOn(on); return { company, ...judged(on, company) } } }
 }
 
 /** Whether the yes of these people is the one policy asks for. The use a limit counts moves on with other work and says nothing about

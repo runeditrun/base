@@ -15,6 +15,7 @@ import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
 import { closeLapsed, closeReplaced } from './lapsed-requests.ts'
+import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
@@ -27,6 +28,7 @@ export interface SavedApproval {
   nativeCommitted?: number
   decision_id: string; revision: number | null; tool: string; /** Gone once the call can no longer run (held-payload.ts). */ args?: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
   classes: ClassAndFacts[]; principal: Principal; approvers: string[]; expires_at: string; door: ToolContext['door']; evidence: Evidence
+  /** Today's facts, where they ended a request before anybody answered it. */ classes_now?: ClassAndFacts[]
   result: CallResult; expected_revision?: string | number; /** A digest of each record the request rests on, by the tool's name for it (request-reads.ts). Gone with `args`. */ reads?: Record<string, string>; summary: ApprovalDisplaySummary; summary_sha256: string
   declined?: Declined
   /** Set while it waits again after a yes that carried nothing out. */
@@ -108,6 +110,11 @@ function resultLinks(rt: Runtime, result: string | null): Array<{ url: string; n
   const resources = result ? (JSON.parse(result) as CallResult).resources ?? [] : []
   return resources.filter(({ uri }) => /^https:\/\//i.test(uri) || uri.startsWith(rt.options.origin + '/')).map(({ uri, name }) => ({ url: uri, name }))
 }
+/** The facts a finished request was decided on, where they are not those it was asked on. */
+function factsNow(saved: SavedApproval, result: CallResult | null): { classes_now?: ClassAndFacts[] } {
+  const now = saved.classes_now ?? result?.decision?.classes.map(({ class: cls, facts }) => ({ class: cls, facts }) as ClassAndFacts), was = new Map(saved.classes.map(item => [item.class, canonical(item.facts)]))
+  return now?.length && (now.length !== was.size || now.some(item => was.get(item.class) !== canonical(item.facts))) ? { classes_now: now } : {}
+}
 export function approvalView(rt: Runtime, row: ApprovalRecord) {
   const saved: SavedApproval = JSON.parse(row.saved)
   if ((saved as SavedApproval & { tombstone?: object }).tombstone) return { id: row.id, decision_id: '', revision: null, state: row.state, code: 'subject_erased',
@@ -120,7 +127,7 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
-    ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}),
+    ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}), ...factsNow(saved, result),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),
     ...(saved.declined ? { declined: saved.declined } : {}), ...(row.state === 'executed' ? { links: resultLinks(rt, row.result) } : {}),
     ...(saved.standing ? { standing: { surface: saved.standing.surface, words: kindWords(rt, saved.standing.surface) } } : {}), ...(stands ? { standing_approval: stands } : {}),

@@ -5,21 +5,21 @@ import { captureFence, REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
 import type { Person, Runtime } from './types.ts'
 import { audit, newAudit, nextDay, recordDecision, outcomeRow } from './audit.ts'
-import { classify, context, livePrincipal, runTool, sameFacts, selfEscalation, summary, revoked, type Effect } from './execution.ts'
+import { classify, context, livePrincipal, runTool, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
 import { matchingRefs, preparedBy } from './people.ts'
 import { acquireDecision, releaseDecision, startExecution } from './counting.ts'
-import { companyDecision, holdDecision } from './company-policy.ts'
+import { holdDecision } from './company-policy.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
 import { refused } from './answers.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
-import { shownChanges, sinceAsked } from './request-reads.ts'
+import { factsStand, sinceAsked, sinceShown } from './request-reads.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
 import { fixedRead, readResult } from './fixed-read.ts'
-import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
+import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
 
 /** Everyone who approved, still active and still entitled to the approval they gave. */
 async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor: string) {
@@ -104,27 +104,28 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           classes = await classify(tool, args, ctx)
           row.classes = classes
         }
-        const weighed = await weigh(rt, saved, state, principal, classes, target, ctx), { sums, policy, company, decision, spent, stands } = weighed
+        const weighed = await weigh(rt, saved, state, principal, classes, target, ctx), { sums, company, decision, spent, stands } = weighed
         const first = saved.standing, yes = approvals.at(-1)?.yes, owner = first ? await ownerId(rt, people[0]!) : null
         const fresh = stands ? holdDecision(decision) : decision
         evidence = { ...(stands ? { firstSend: first!.surface } : {}), document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
         result.decision = { ...(company ? { company_policy: company } : {}), id: saved.decision_id, disposition: fresh.result, revision: state.revision, classes: fresh.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
         recordDecision(row, result.decision)
-        // What the person saw must still be what runs. The policy is decided again as it stands now: it can forbid the
-        // action or ask for someone else, and a yes already given is enough where it asks for less.
+        // What the person saw must still be what runs. The policy is decided again as it stands now, on today's facts: it can forbid
+        // the action or ask for someone else, and a yes already given is enough where it asks for less.
         const shown = { ...await summary(tool, args, ctx, target), ...(saved.evidence.company_policy ? { company_policy: saved.evidence.company_policy } : {}) }
         // A first send must also still be the same kind on the same action, asked of whoever is the owner now. The tool
         // answers as it did when it was asked, before anybody had approved.
         const surface = first && await callKind(tool, args, context(rt, principal, saved.door, []), classes)
-        const kind = first && surface === first.surface && owner ? await kindOf(tool, args, classes, surface, owner) : undefined
-        if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) throw refused('approval_evidence_changed', shownChanges(saved, shown, classes))
+        const kind = first && surface === first.surface && owner ? await kindOf(tool, args, saved.classes, surface, owner) : undefined
+        const { moved, ended } = await sinceShown(saved, shown, classes, kind), changed = moved.length ? { changed: moved } : {}
+        if (ended || first && !kind) throw refused('approval_evidence_changed', ended)
         if (yes === 'standing' && (!stands || tool.standing!.once)) throw refused(EFFECT_CHANGED)
-        if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision })
-        const blocked = (again: boolean) => refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(again ? { again_from: nextDay(rt) } : {}) })
+        if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision, ...changed })
+        const blocked = (again: boolean) => refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(again ? { again_from: nextDay(rt) } : changed) })
         if (fresh.result === 'blocked') throw blocked(spent)
         if (fresh.result === 'unset') throw refused('policy_unset', { unanswered: fresh.unset, setup_url: setupUrl(rt, state) })
         const counts = await yesCounts(rt, { ...weighed, decision: fresh }, people, principal.person.id)
-        if (counts !== 'now') throw counts === 'tomorrow' ? blocked(true) : refused('approval_evidence_changed')
+        if (counts !== 'now') throw counts === 'tomorrow' ? blocked(true) : refused('approval_evidence_changed', { changed: ['who has to approve it', ...moved] })
         if (tool.fixedRead || saved.evidence.fixedRead) {
           evidence.fixedRead = await fixedRead(tool, args, ctx, target)
           if (evidence.fixedRead !== saved.evidence.fixedRead) throw refused('approval_evidence_changed')
@@ -147,10 +148,12 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           await currentApprovers(rt, approvals, admitted.person.id)
           await captureFence(rt, saved.tool, args, ctx)
           if (!tool.revision || (await sinceAsked(tool, saved, args, ctx)).lapsed ||
-              canonical(await nativeTarget(tool, args, ctx)) !== canonical(target) ||
-              !sameFacts(classes, await classify(tool, args, ctx))) throw refused('approval_evidence_changed')
-          const native = await companyDecision(rt, saved.tool, args, classes, target, policy, ctx)
-          if (canonical(native ?? null) !== canonical(company ?? null)) throw refused('approval_evidence_changed')
+              canonical(await nativeTarget(tool, args, ctx)) !== canonical(target)) throw refused('approval_evidence_changed')
+          // The facts can move once more on the way: the same yes has to cover them, under the same use of the day's limits.
+          const latest = await classify(tool, args, ctx)
+          if (!factsStand(saved, latest)) throw refused('approval_evidence_changed')
+          const now = await weighed.again(latest)
+          if (canonical(now.company ?? null) !== canonical(company ?? null) || await yesCounts(rt, now, people, admitted.person.id) !== 'now') throw refused('approval_evidence_changed')
         } }
         const run = await runTool(rt, tool, args, principal, result, saved.door, named(people), row.id, execution)
         result = run.result; effects = run.effects

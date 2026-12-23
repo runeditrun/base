@@ -1,7 +1,9 @@
-import { canonical } from './policy/document.ts'
-import { digest, sameFacts } from './execution.ts'
+import { classDefinition, type ClassFacts, type ClassId, type Measure } from './policy/catalogue.ts'
+import { canonical, monetary } from './policy/document.ts'
+import { digest } from './execution.ts'
 import type { SavedApproval } from './approvals.ts'
-import type { ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
+import { heldDigest, type StandingKind } from './standing.ts'
+import type {ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
 
 type Args = Record<string, unknown>
 /** At most this many records can hold up one request. */
@@ -38,10 +40,46 @@ export async function sinceAsked(tool: ToolDefinition, saved: SavedApproval, arg
 
 const parts: Record<string, string> = { text: 'the words', target: 'the record it is about', nativeTarget: 'the record it is about', uri: 'the record it is about', recipients: 'the recipients',
   amount: 'the amount', payee: 'the payee', role: 'the role', items: 'the details', arguments: 'the details', company_policy: 'the company policy that applies' }
-/** Which parts of what the person was shown are different now, in words and without their content, as the fields of the refusal. */
-export function shownChanges(saved: SavedApproval, shown: ApprovalDisplaySummary, classes: ClassAndFacts[]): { changed?: string[] } {
-  const was = saved.summary as Record<string, unknown>, now = JSON.parse(JSON.stringify(shown)) as Record<string, unknown>
-  const changed = [...Object.keys({ ...was, ...now }).filter(key => canonical(was[key] ?? null) !== canonical(now[key] ?? null)).map(key => parts[key] ?? key),
-    ...(sameFacts(saved.classes, classes) ? [] : ['the facts company policy looks at'])]
-  return changed.length ? { changed: [...new Set(changed)] } : {}
+const factParts: Record<string, string> = { currency: 'the currency', counterparty: 'who it goes to', direction: 'whether it gives or removes access', provider: 'the provider', step: 'the step',
+  setting: 'the setting', kind: 'the kind of information', service: 'the service' }
+const counts: Record<Measure, string> = { items: 'how many items it covers', recipients: 'how many people it reaches', people: 'how many people it is about', records: 'how many records it covers',
+  calls: 'how many steps it takes', amount: 'the amount', value: 'the amount' }
+
+/** Whether a yes given on `was` still covers `now`. An amount is money a person agreed to: it stays exactly as shown. A count follows the
+ * world while a request waits: it may fall, and for work, messages and reading it may grow by one or by a tenth. One named person or
+ * record stays one, unless it goes to the public. What deletes, gives access or changes a service never covers more. */
+function countStands(cls: ClassId, was: ClassFacts, now: ClassFacts): boolean {
+  if (was.measure === now.measure) return true
+  if (monetary(cls)) return false
+  if (now.measure < was.measure) return now.measure > 0
+  return ['standard', 'external', 'sensitive'].includes(cls) && (was.measure > 1 || now.counterparty === 'public') && now.measure - was.measure <= Math.max(1, Math.floor(was.measure / 10))
 }
+/** Which facts are different now, in words and without their content, and whether they are still what the person said yes to. */
+function factsSince(was: ClassAndFacts[], now: ClassAndFacts[], exact: boolean): { moved: string[]; stand: boolean } {
+  const before = new Map(was.map(item => [item.class, item.facts])), moved = new Set<string>()
+  let stand = before.size === now.length && now.every(item => before.has(item.class))
+  if (!stand) moved.add('the kind of action')
+  for (const { class: cls, facts } of now) {
+    const old = before.get(cls)
+    if (!old) continue
+    if (old.measure !== facts.measure) { moved.add(counts[classDefinition(cls).measure]); stand &&= !exact && countStands(cls, old, facts) }
+    const { measure: _was, ...said } = old as unknown as Record<string, unknown>, { measure: _now, ...says } = facts as unknown as Record<string, unknown>
+    for (const key of Object.keys({ ...said, ...says })) if (said[key] !== says[key]) { moved.add(factParts[key] ?? key); stand = false }
+  }
+  return { moved: [...moved], stand }
+}
+
+/** What moved between the question and now, always against what the person was asked, so that small steps never add up. `ended`: the yes
+ * does not cover it any more, with the parts that changed as the fields of the refusal. Otherwise the yes stands where policy, decided
+ * again on today's facts, still accepts it. `moved` names those facts. The digest binds every part of what was shown, and the kind of a
+ * first send where it has one. */
+export async function sinceShown(saved: SavedApproval, shown: ApprovalDisplaySummary, classes: ClassAndFacts[], kind?: StandingKind): Promise<{ moved: string[]; ended?: { changed?: string[] } }> {
+  // A fixed read is collected later against these same facts, so they stay exactly as they were.
+  const { moved, stand } = factsSince(saved.classes, classes, !!saved.evidence.fixedRead)
+  if (stand && await heldDigest(shown, kind) === saved.summary_sha256) return { moved }
+  const was = saved.summary as Record<string, unknown>, now = JSON.parse(JSON.stringify(shown)) as Record<string, unknown>
+  const changed = [...new Set([...Object.keys({ ...was, ...now }).filter(key => canonical(was[key] ?? null) !== canonical(now[key] ?? null)).map(key => parts[key] ?? key), ...stand ? [] : moved])]
+  return { moved, ended: changed.length ? { changed } : {} }
+}
+/** The same question about facts alone, once the call is under way. */
+export const factsStand = (saved: SavedApproval, classes: ClassAndFacts[]) => factsSince(saved.classes, classes, !!saved.evidence.fixedRead).stand

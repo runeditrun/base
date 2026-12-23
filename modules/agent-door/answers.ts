@@ -26,10 +26,12 @@ const returnedYes = ({ at, message, again_from }: Returned) => `The yes given at
 // disclose whether a previous call exists from the current refusal.
 const reconcile = 'For an unresolved earlier call, keep its key and arguments and check the effect with an authorized read or the operator. Do not repeat the action, switch keys or widen policy to get a result.'
 
+/** What moved while a request waited for a person, in words, where that is known. */
+const since = (f: Record<string, unknown>) => Array.isArray(f.changed) ? ` Changed after this was asked: ${list(f.changed)}.` : ''
 /** A request that waited for a person while what it rests on changed. It ended before anything ran, so asking again is safe. */
 const lapsed = (f: Record<string, unknown>): DoorAnswer => ({
-  message: `${Array.isArray(f.changed) ? `Changed after this was asked: ${list(f.changed)}.`
-    : `After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
+  message: `${Array.isArray(f.changed) ? since(f).trimStart()
+    :`After this was asked, the revision it was checked against moved from ${f.asked_revision} to ${f.current_revision}. That can be this record or another one that shares its revision.`} Nothing ran, and this request is closed.`,
   next: `Read it again. If the work is still wanted, make the call once more as it should be now, with a new idempotency_key${f.current_revision === undefined ? '' : ' and the revision you read as expected_revision'}: a person is asked again.`,
 })
 
@@ -97,11 +99,11 @@ export const doorAnswers = {
     message: `The limit company policy sets${f.rule ? ` before rule ${f.rule}` : ''} is used up for today. Nothing ran.`,
     next: `The limit starts again at ${f.again_from}. Do not split the work or switch keys to get around it.`,
   } : ({
-    message: `Company policy${f.rule ? ` rule ${f.rule}` : ''} blocks ${classes(f.class)}${f.revision === null || f.revision === undefined ? '' : ` (policy revision ${f.revision})`}. This attempt was refused before execution. Earlier calls may have taken effect.`,
+    message: `Company policy${f.rule ? ` rule ${f.rule}` : ''} blocks ${classes(f.class)}${f.revision === null || f.revision === undefined ? '' : ` (policy revision ${f.revision})`}. This attempt was refused before execution.${since(f)} Earlier calls may have taken effect.`,
     next: `Report the block and continue with permitted work. ${reconcile}`,
   }),
   company_policy_denied: f => ({
-    message: `This app's company rule ${f.rule} (revision ${f.revision}) denies this call. Earlier calls may have taken effect.`,
+    message: `This app's company rule ${f.rule} (revision ${f.revision}) denies this call.${since(f)} Earlier calls may have taken effect.`,
     next: `Report the block and continue with permitted work. ${reconcile}`,
   }),
   company_policy_unavailable: { message: 'The app could not check company policy for this call.',

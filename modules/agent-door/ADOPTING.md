@@ -171,6 +171,40 @@ that was already waiting when its tool's summary changed answers
 requests first. To undo, restore the previous files. A decline reason stays in
 the saved request and older doors ignore it.
 
+## When only the facts move
+
+A class can count something that lives on while a request waits, such as the
+followers a public post reaches. The door reads the facts again at the yes and
+decides again, under the policy in force, on today's facts. The yes stands where
+that policy still accepts it from the same people and what they read is
+unchanged. One function in `request-reads.ts` compares the facts for the
+yes, the approval page, the Business's read and the closing of lapsed requests.
+It always compares with the facts the person was asked on, so small steps never
+add up.
+
+| Fact | The yes still covers |
+| --- | --- |
+| `money` and `commitment` measure | The same amount and nothing else |
+| A count in `standard`, `external` or `sensitive` | Fewer, or more by one or by a tenth, whichever is larger. One stays one unless it goes to the public |
+| A count in any other class | Fewer, never more |
+| Any count | Never none where there were some |
+| Currency, counterparty, direction, provider, step, setting, kind, service | The same value |
+| A `fixedRead` request | Exactly the same facts |
+
+So a post to 10 followers goes out when there are 11, and is asked again when
+there are 10,000. The refusal carries `changed`, which names what moved without
+its value: the agent never reads the counts of a call that did not run. Where
+policy blocks the call on today's facts the code is `policy_blocked`, with
+`changed` beside the rule. The request keeps the facts it was asked on in
+`classes`. The approval page and `GET /agents/api/approvals/{id}` add
+`classes_now`, the facts it ran or ended on, where they differ. The execution's
+audit row and the day's use count those.
+
+If an exact count matters to the person, put it in `summary`: everything there is
+bound to the yes word for word. To take this into an existing copy, refresh the
+whole `agent-door` module. There is no migration, and requests that already wait
+are judged this way too. To undo, restore the previous files.
+
 ## Let a request wait while other work goes on
 
 A person can answer an hour later. A request that carried `expected_revision` is
@@ -194,7 +228,8 @@ reads: async (args, ctx) => ({
   the request.
 - The door saves only a digest of each record, and only while the request can
   still run. A record that changed ends the request with `revision_conflict`, and
-  `changed` names it. The words, amount, facts and policy are still compared too.
+  `changed` names it. The words, amount and policy are still compared too, and
+  the facts [as below](#when-only-the-facts-move).
 - `expected_revision` keeps its meaning on the call itself: an agent that sends
   an old one is refused at once, and nobody is asked.
 - A tool whose `revision(args, ctx)` already answers for the record of these
@@ -680,7 +715,8 @@ MCP, integration aliases and embedded calls share this evaluation before
 execution, including completed retries. Held calls return the existing
 `input_required` (or legacy `approval_required`), pending handle and signed-in
 approval URL. Approval execution evaluates again: changed native policy
-answers, facts, targets or summaries refuse `approval_evidence_changed` and
+answers, targets or summaries, and [facts the yes does not
+cover](#when-only-the-facts-move), refuse `approval_evidence_changed` and
 require a new request. A previous approval cannot satisfy a newly held rule or
 revision. Rejected and expired holds retain the existing typed refusals.
 

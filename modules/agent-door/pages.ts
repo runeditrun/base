@@ -289,6 +289,12 @@ function returnedYes(rt: Runtime, { name, at, message, again_from }: NonNullable
   return `<div class="notice" data-approval-returned><p><strong>${escape(name)} said yes ${time(at)}, and nothing ran.</strong></p><p>${escape(message)}</p><p>The request still waits, with the same words. ${next}</p></div>`
 }
 
+/** Both sets of facts of a finished request, where they moved while it waited. */
+function factsMoved(rt: Runtime, approval: Approval, now: ClassAndFacts[]): string {
+  const said = (classes: ClassAndFacts[]) => classes.map(entry => factsSentence(entry, moneyDisplay(rt, approval.tool))).join('; ')
+  return `<p class="meta" data-approval-facts>When this was asked: ${escape(said(approval.classes))}. When it ${approval.state === 'executed' ? 'ran' : 'ended'}: ${escape(said(now))}.</p>`
+}
+
 async function approvalPage(rt: Runtime, request: Request, person: Person, id: string): Promise<Response> {
   const response = await approvalDoor(rt, request, person, id)
   if (!response.ok) return shell(rt, 'Approval', '<h1>Request not found</h1><p>It does not exist, or it is not yours to see.</p><a href="/agents">Open Agents</a>', response.status)
@@ -308,7 +314,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? '<p class="meta">This request is closed. If you still want it, ask the agent to make a new one.</p>' : ''}`
-  if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
+  if (approval.classes_now) content += factsMoved(rt, approval, approval.classes_now)
+  if (marks.length) content += `<p class="meta">Approved by${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
   const { declined, links } = approval
   if (declined) content += `<p class="meta">Declined by ${escape(declined.name)}, ${time(declined.at)}</p>${declined.reason ? `<p>Reason, which the agent can read:</p><div class="words" data-decline-reason>${escape(declined.reason)}</div>` : ''}`
   if (links?.length) content += `<p>Result: ${links.map(link => `<a href="${escape(link.url)}" rel="noreferrer" data-approval-result>${escape(link.name)}</a>`).join(', ')}</p>`

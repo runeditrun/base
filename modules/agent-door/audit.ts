@@ -114,7 +114,8 @@ async function receiptCharge(rt: Runtime, principal: Principal, { request, origi
     .bind(id, rt.options.seed, principal.agent.id, principal.agent.specialist ?? null).first<{ row: string; classes: string }>()
   if (!charge) return null
   const execution: AuditRow = JSON.parse(charge.row)
-  const facts = canonical(original.classes)
+  // An approved call ran on the facts of that moment. They can differ a little from those it was asked on (request-reads.ts).
+  const facts = canonical(approval ? execution.classes : original.classes)
   if (execution.tombstone || execution.id !== id || execution.operation_id !== original.operation_id ||
       execution.decision_id !== (approval ? original.id : null) || execution.approval?.id !== approval ||
       execution.revision !== decision.revision || execution.tool !== original.tool ||

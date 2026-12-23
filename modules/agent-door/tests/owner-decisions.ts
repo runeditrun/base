@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { heldPolicy } from '../conformance/crypto.mjs'
 import { heldCallErasure } from '../index.ts'
+import { factsStand } from '../request-reads.ts'
 import { runtime } from './runtime.mjs'
 
 const chat = (n: number) => `062ec1ae-0000-4000-8000-00000000000${n}`
@@ -75,6 +76,41 @@ export async function checkOwnerDecisions() {
   await write(6, 'Once more')
   assert.equal(JSON.parse((await send(6, 'A better reply', 'desk-6c')).content[0].text).code, 'revision_conflict', 'the agent reads it before anybody pressed')
   assert.equal((await view(again)).state, 'refused')
+
+  // A public post waits while its audience moves. One follower more is the same decision: the yes stands, the record keeps both counts,
+  // and the agent collects the answer also where the day's limit is now full.
+  const audience = (n: number) => r.db.prepare("INSERT INTO test_records(id,value,version) VALUES('audience','',?) ON CONFLICT(id) DO UPDATE SET version=excluded.version").bind(n).run()
+  const reach = async (id: string) => { const { classes, classes_now } = await view(id); return [classes, classes_now].map(facts => facts?.[0].facts.measure) }
+  const limited = (rule: object) => ({ ...waits, rules: [waits.rules[0], { ...waits.rules[0], id: 'reach', class: 'external', seed: 'synthetic', ...rule }, { id: 'over', class: 'external', do: 'blocked' }] })
+  await audience(10)
+  const post = await ask(7, 'Hello all'), wide = await ask(8, 'Hello again'), sudden = await ask(9, 'Hello once more')
+  await audience(11)
+  const used = (await r.db.prepare("SELECT sum(json_extract(classes,'$[0].facts.measure')) AS n FROM agent_door_usage").first<{ n: number }>())!.n
+  assert.equal((await r.adopt(limited({ max_per_day: used + 11 }))).status, 200)
+  assert.equal((await decide(post, 'approve')).body.approval.state, 'executed')
+  assert.deepEqual(await reach(post), [10, 11])
+  assert.match(await page('/agents/approvals/' + post), /When this was asked: [^.]*10 recipients, the public\. When it ran: [^.]*11 recipients, the public\./)
+  for (let i = 0; i < 2; i++) assert.equal((await send(7, 'Hello all')).structuredContent?.id, chat(7), 'collected at a full limit')
+  // A policy that is stricter about today's audience refuses it, and both sides read what moved.
+  assert.equal((await r.adopt(limited({ max: 10 }))).status, 200)
+  const over = (await decide(wide, 'approve')).body.approval
+  assert.ok(over.state === 'refused' && over.code === 'policy_blocked' && over.changed[0] === 'how many people it reaches', JSON.stringify(over))
+  assert.match(await page('/agents/approvals/' + wide), /the policy blocks it\. Changed after this was asked: how many people it reaches/)
+  // A thousand times the audience is another decision under any policy. The agent reads what moved and not the count.
+  assert.equal((await r.adopt(waits)).status, 200)
+  await audience(10_000)
+  const outgrown = (await send(9, 'Hello once more')).content[0].text
+  assert.match(outgrown, /how many people it reaches\. Nothing ran/)
+  assert.doesNotMatch(outgrown, /10,?000/)
+  assert.deepEqual([(await view(sudden)).state, ...await reach(sudden)], ['refused', 10, 10_000])
+  assert.deepEqual((await sent()).filter(id => [8, 9].map(chat).includes(id)), [])
+  await r.db.prepare("DELETE FROM test_records WHERE id='audience'").run()
+  // An amount never moves after the yes, one person stays one, and nothing deletes more or reaches somebody else.
+  for (const [cls, was, now, stands, other] of [['money', 500, 501, false], ['money', 500, 499, false], ['external', 1, 2, false], ['sensitive', 100, 110, true], ['sensitive', 100, 111, false],
+    ['destructive', 5, 6, false], ['destructive', 5, 4, true], ['external', 10, 10, false, { counterparty: 'public' }]] as const) {
+   const facts = (measure: number, more = {}) => [{ class: cls, facts: { measure, counterparty: 'known' as const, ...more } }]
+   assert.equal(factsStand({ classes: facts(was), evidence: {} } as unknown as Parameters<typeof factsStand>[0], facts(now, other)), stands, `${cls} ${was} ${now}`)
+  }
 
   // An older client learns that it waits. A second request about the same chat marks the first.
   const legacy = (await send(4, 'Third reply', 'reply-4', { version: '2025-11-25' })), waiting = JSON.parse(legacy.content[0].text)

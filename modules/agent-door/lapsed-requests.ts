@@ -1,20 +1,22 @@
 import type { SavedApproval } from './approvals.ts'
 import { appendEvents } from './events.ts'
-import { classify, context, livePrincipal, sameFacts, summary } from './execution.ts'
+import { classify, context, livePrincipal, summary } from './execution.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 import { preparedBy } from './people.ts'
+import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { savedPrincipal } from './principal.ts'
-import { shownChanges, sinceAsked } from './request-reads.ts'
+import { sinceAsked, sinceShown } from './request-reads.ts'
 import { savedTool } from './resource-tool.ts'
 import { retire } from './retired-refs.ts'
-import { heldDigest } from './standing.ts'
-import type { CallResult, Runtime } from './types.ts'
+import { weigh } from './standing.ts'
+import type { CallResult, ClassAndFacts, Runtime } from './types.ts'
 
 type Waiting = { id: string; saved: string; version: number }
 
 /** Why a yes could no longer carry this request out, judged as the yes itself judges it (approval-execution.ts). Null: it still can,
- * or nothing can be said now, and it keeps waiting. A first send of a kind also depends on the owner, so only its records are compared. */
-async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 'revision_conflict' | 'approval_evidence_changed'; fields: Record<string, unknown> } | null> {
+ * or nothing can be said now, and it keeps waiting. A first send of a kind also depends on the owner, so only its records are compared.
+ * `classes` holds today's facts, where they are what ended it. */
+async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 'revision_conflict' | 'approval_evidence_changed' | 'policy_blocked' | 'company_policy_denied'; fields: Record<string, unknown>; classes?: ClassAndFacts[] } | null> {
   const args = saved.args, tool = args && savedTool(rt, saved.tool, args)
   const principal = await livePrincipal(rt, savedPrincipal({ ...saved.principal, operationId: saved.principal.operationId ?? saved.decision_id, idempotencyKey: saved.key }, saved.door))
   if (!args || !tool || !principal) return null
@@ -23,7 +25,15 @@ async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 're
     if (lapsed) return { code: 'revision_conflict', fields: lapsed }
     if (saved.standing) return null
     const classes = await classify(tool, args, ctx), shown = { ...await summary(tool, args, ctx), ...(saved.evidence.company_policy ? { company_policy: saved.evidence.company_policy } : {}) }
-    return sameFacts(saved.classes, classes) && await heldDigest(shown) === saved.summary_sha256 ? null : { code: 'approval_evidence_changed', fields: { ...shownChanges(saved, shown, classes) } }
+    const { moved, ended } = await sinceShown(saved, shown, classes)
+    if (ended) return { code: 'approval_evidence_changed', fields: ended, ...(moved.length ? { classes } : {}) }
+    if (!moved.length) return null
+    // Policy may block it on today's facts, whoever says yes and however little of a day's limit is used.
+    const state = await policyState(rt)
+    if (policyRefusal(rt, state, tool.classes)) return null
+    const { company, unspent } = await weigh(rt, saved, state, principal, classes, saved.summary.nativeTarget ?? null, ctx), changed = { changed: moved }
+    if (company?.decision === 'deny') return { code: 'company_policy_denied', fields: { rule: company.rule, revision: company.revision, ...changed }, classes }
+    return unspent.result === 'blocked' ? { code: 'policy_blocked', fields: { class: unspent.deciding!.class, rule: unspent.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...changed }, classes } : null
   } catch {
     // The tool cannot say now. Reading a request, or asking for something else, does not depend on that: the yes itself will find out.
     return null
@@ -36,9 +46,9 @@ export async function closeLapsed(rt: Runtime, row: Waiting): Promise<CallResult
   const { db, origin } = rt.options, saved: SavedApproval = JSON.parse(row.saved), why = await whyLapsed(rt, saved)
   if (!why) return null
   // The trigger agent_door_approval_withdrawn ends the request and the saved call with this code and these fields.
-  const fields = await retire(db, why.fields)
-  const closed = await db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.result.fields',json(${fields.sql}),'$.withdrawn',?) WHERE id=? AND version=? AND state='pending'`)
-    .bind(fields.value, why.code, row.id, row.version).run()
+  const fields = await retire(db, why.fields), classes = why.classes && await retire(db, why.classes)
+  const closed = await db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.result.fields',json(${fields.sql}),${classes ? `'$.classes_now',json(${classes.sql}),` : ''}'$.withdrawn',?) WHERE id=? AND version=? AND state='pending'`)
+    .bind(fields.value, ...(classes ? [classes.value] : []), why.code, row.id, row.version).run()
   const ended = await db.prepare("SELECT result FROM agent_door_approvals WHERE id=? AND version=? AND state='refused' AND json_extract(saved,'$.withdrawn')=?")
     .bind(row.id, row.version + 1, why.code).first<string>('result')
   if (!ended) return null

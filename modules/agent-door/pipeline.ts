@@ -1,6 +1,6 @@
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
-import type { CallNotice, CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
+import type { CallNotice, CallResult, ClassAndFacts, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
 import { audit, briefly, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
@@ -173,12 +173,14 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     // Completed mutations retain their effect evidence after preparation is
     // consumed. Native classification must still admit the current sponsor.
     const completed = !tool.readOnly && cached?.outcome === 'done'
-    let original: AuditRow | undefined
+    let original: AuditRow | undefined, ran: ClassAndFacts[] | undefined
     if (completed) {
       const saved = await rt.options.db.prepare('SELECT row FROM agent_door_audit WHERE id=?').bind(previous!.decision_id).first<{ row: string }>()
       if (!saved) throw new Error('audit_missing')
       original = JSON.parse(saved.row)
       if (original?.id !== previous!.decision_id) throw new Error('audit_mismatch')
+      // An approved call ran on the facts of that moment, which its result keeps. Any other ran on those it was asked on.
+      ran = cached.execution_id && cached.decision ? cached.decision.classes.map(({ class: cls, facts }) => ({ class: cls, facts }) as ClassAndFacts) : original.classes
     }
     const target = completed ? null : await nativeTarget(tool, args, ctx)
     if (name !== 'resources/read') row.resource = original?.resource ?? target
@@ -192,8 +194,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       result.decision = { id: row.id, disposition: 'self_escalation', revision: state.revision, classes: [] }
       return refuse('self_escalation')
     }
-    const currentClasses = await classify(tool, args, ctx, original?.classes)
-    let classes = original?.classes ?? currentClasses
+    const currentClasses = await classify(tool, args, ctx, ran)
+    let classes = ran ?? currentClasses
     const policyDecision = (sums: Record<string, number>) => decide({ document: state.document, revision: state.revision,
       call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
     // A native item identity and the operation-scoped key protect this one effect.
@@ -232,8 +234,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const authority = !completed && typeof tool.authority === 'function' ? await tool.authority(args, ctx) : null
       if (tool.widens === false && authority?.widens) return refuse('narrowing_contract_violation')
       if (selfEscalation(authority, principal)) return refuse('self_escalation')
-      const currentClasses = await classify(tool, args, ctx, original?.classes)
-      classes = original?.classes ?? currentClasses
+      const currentClasses = await classify(tool, args, ctx, ran)
+      classes = ran ?? currentClasses
       if (key !== null && !previous) {
         const claimed = await rt.options.db.prepare('SELECT digest FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string }>()
         if (claimed) return refuse(claimed.digest === requestDigest ? 'call_in_progress' : 'idempotency_conflict')
