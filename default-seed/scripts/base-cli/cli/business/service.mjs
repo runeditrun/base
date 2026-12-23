@@ -1,19 +1,35 @@
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, rename, unlink, realpath, stat, lstat, rmdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, isAbsolute } from 'node:path';
+import { basename, dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { stateDirectory } from './state.mjs';
 import { credentialDirectory } from './credential-file.mjs';
+import { localCause, redact } from './errors.mjs';
 
 const legacyLabel = 'com.runeditrun.business', legacyUnit = 'rer-business.service';
 const digest = text => createHash('sha256').update(text).digest('hex');
 const xml = value => String(value).replace(/[<>&"']/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]);
 const unitValue = value => `"${String(value).replace(/[%\\"\n\r\t]/g, char => ({ '%': '%%', '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' })[char])}"`;
 
+// A sandbox's refusal to start a program is thrown, not called back.
+const notStarted = error => ({ code: -1, stderr: localCause(error) ?? error.message });
 function execute(binary, args) {
- return new Promise(resolve => execFile(binary, args, { timeout: 30000, maxBuffer: 65536 }, (error, stdout) => resolve({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0, stdout: stdout ?? '' })));
+ return new Promise(resolve => execFile(binary, args, { timeout: 30000, maxBuffer: 65536 }, (error, stdout, stderr) => {
+  const exited = !error || typeof error.code === 'number';
+  resolve({ code: exited ? error?.code ?? 0 : -1, stdout: stdout ?? '',
+   stderr: exited ? stderr ?? '' : localCause(error) ?? (error.killed ? 'no answer within 30 seconds' : `ended by ${error.signal}`) });
+ })).catch(notStarted);
+}
+// The manager's own words and code, then what the owner can do about them.
+function serviceError(operation, binary, args, { code, stderr }) {
+ const said = redact(String(stderr ?? '').replace(/^Try re-running the command as root.*$/m, '')).replace(/\s+/g, ' ').trim().slice(0, 300);
+ const command = [basename(binary), ...args].join(' ');
+ const next = basename(binary) === 'launchctl'
+  ? 'Run the same command again in the Terminal app of the person signed in to this Mac: an agent’s sandbox or a remote login can block it. If it fails there too, log out of the Mac, log in and run it once more.'
+  : 'Check that systemctl --user status works in your own login, then run the same command again there: an agent’s sandbox can block it.';
+ return Error(`Could not ${operation} the Business background service. ${command} ${code < 0 ? 'failed' : `failed with exit ${code}`}${said ? `: ${said.replace(/[.\s]+$/, '')}` : ''}. ${next}`);
 }
 function options(input = {}) {
  const home = input.home ?? homedir(), platform = input.platform ?? process.platform;
@@ -42,9 +58,8 @@ async function atomic(path, text) {
  finally { await unlink(temporary).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
 }
 async function checkedRun(run, binary, args, operation) {
- let result;
- try { result = await run(binary, args); } catch { throw new Error(`Could not ${operation} the Business background service.`); }
- if (result.code !== 0) throw new Error(`Could not ${operation} the Business background service. Check your user service manager and retry.`);
+ const result = await run(binary, args);
+ if (result.code !== 0) throw serviceError(operation, binary, args, result);
 }
 async function missingParents(directory, home) {
  const missing = [];
@@ -67,12 +82,14 @@ export async function checkJoinService() {
   ? ['/bin/launchctl', 'print', `gui/${process.getuid()}`]
   : ['systemctl', '--user', 'show', '--property=Version', '--value'];
  // A populated launchd GUI domain can print more than execute's output limit.
- const available = await new Promise(resolve => {
-  const child = spawn(binary, args, { stdio: 'ignore', signal: AbortSignal.timeout(30_000) });
-  child.once('error', () => resolve(false));
-  child.once('exit', code => resolve(code === 0));
- });
- if (!available) throw Error('The user service manager is unavailable. Run join from the agent’s macOS login or a Linux account with a running systemd user manager.');
+ const result = await new Promise(resolve => {
+  const child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'], signal: AbortSignal.timeout(30_000) });
+  let stderr = '';
+  child.stderr.on('data', chunk => { if (stderr.length < 4_096) stderr += chunk; });
+  child.once('error', error => resolve(error.name === 'AbortError' ? { code: -1, stderr: 'no answer within 30 seconds' } : notStarted(error)));
+  child.once('close', (code, signal) => resolve({ code: code ?? -1, stderr: signal ? `ended by ${signal}` : stderr }));
+ }).catch(notStarted);
+ if (result.code !== 0) throw serviceError('reach the service manager for', binary, args, result);
 }
 
 async function activateService(o, path, startStopped = false) {
@@ -168,9 +185,9 @@ export async function stopService(input = {}) {
  const o = options(input);
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${o.label}`;
-  const { code } = await o.run('/bin/launchctl', ['print', target]);
-  if (code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
-  else if (code !== 113) throw Error('Could not check whether the Business background service stopped.');
+  const result = await o.run('/bin/launchctl', ['print', target]);
+  if (result.code === 0) await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+  else if (result.code !== 113) throw serviceError('check', '/bin/launchctl', ['print', target], result);
  } else {
   const stopped = await o.run('systemctl', ['--user', '--no-block', 'stop', o.unit]);
   if (stopped.code !== 0) {
@@ -178,7 +195,7 @@ export async function stopService(input = {}) {
    const state = await o.run('systemctl', ['--user', 'show', '--property=LoadState', '--property=ActiveState', o.unit]);
    const properties = new Set(state.stdout?.split('\n'));
    if (!(state.code === 0 || properties.has('LoadState=not-found')) || !properties.has('ActiveState=inactive')) {
-    throw Error('Could not stop the Business background service. Check your user service manager and retry.');
+    throw serviceError('stop', 'systemctl', ['--user', 'stop', o.unit], stopped);
    }
   }
  }

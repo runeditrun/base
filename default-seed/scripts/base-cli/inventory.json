@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.278-dev.gdbad690d",
+  "cliVersion": "0.2.279-dev.gb5d55e0f",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -791,7 +791,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "ff92a159f536606129bb24057144c80ba9b5cdeca4fb4c087f1e5ef12893e8c1"
+      "sha256": "179ecf119daf39fe249e0e29944db99d77db8b40aee5a7251c9297aa31052a25"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",
