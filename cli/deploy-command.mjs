@@ -173,7 +173,7 @@ async function deployScoped(context) {
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
-   if (hookPreflight || !(error instanceof RerError) || error.code !== 'missing_input') throw error;
+   if (hookPreflight || !(error instanceof RerError) || error.code !== 'missing_input') throw await deployHookError(error, root, store.redact);
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
