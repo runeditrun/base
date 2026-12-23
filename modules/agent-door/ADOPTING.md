@@ -1261,6 +1261,51 @@ strict subset after the action and refuses a smuggled grant-adding argument
 without an effect. Output point names identify every narrowing tool. No tool
 is exempted from execution, policy, audit, schema or journey coverage.
 
+## People outside
+
+`<seed>.outside.list` is one small read that says people outside the company did something here: wrote, signed up,
+booked, paid. The starter on the owner's computer asks every installed tool, at its start and each hour, whether it
+offers this read, and wakes the company's agent for what waits. The starter names no tool, so yours needs nothing from
+it. Supply only the query, in [`outside.ts`](outside.ts):
+
+```ts
+outsideTool('orchard', ['ORDER-004'], async ({ since, limit }, ctx) => orders(ctx, since, limit))
+```
+
+The name, the scope `events:read` and the shape are the same in every tool. The input is `since`. The answer is
+`{ events, more }`, oldest first, at most a hundred:
+
+| Field | Meaning |
+|---|---|
+| `id` | Names this event for good, so it wakes once. Something new about the same record is a new event with its own id. |
+| `kind` | `wrote`, `signed_up`, `booked`, `changed`, `paid`, `asked_to_stop`, or another plain word of lower-case letters and `_`. |
+| `at` | When the tool learnt of it (ISO, UTC). List the event within a day of this time, or nobody hears of it. |
+| `waits` | True when somebody in the company has to act. False when the tool has done all there is to do. |
+| `open` | The read that shows it, ready to call: `{ tool, args }`, a tool of your own, at most five arguments, ids and times only. |
+
+**Never a person's words, name or address**, in an id or an argument either. The agent reads those through `open`,
+under that read's own scope.
+
+**`waits` decides what a session costs the owner.** It is true for a message nobody has answered, a sign-up, a new
+person's first booking, a request that needs a yes, and a payment that something must follow. It is false for what
+runs as it should: a returning client's confirmed booking, one the person moved or cancelled, a renewal, a stop the tool
+has already honoured. Those stand in the next session's wake line, and start a session only when a day has passed
+without one. Somebody who wrote or asked to stop is heard within minutes. Other kinds that wait start at most one
+session an hour, the first at once.
+
+**List every event with `at >= since` that still stands.** An event that is answered, cancelled or marked as spam
+leaves the list, and then wakes nobody. Leave out imports, tests, spam, whatever the company's own people and agents
+did, and anybody who was erased.
+
+**Keep a look cheap.** It runs every few minutes, all day, and all of a company's tools share the free plan's five
+million rows a day. Start each query at an index by time, and measure `rows_read` with a year of records: a look
+should read about as many rows as it lists, not as many as the tool holds. Dial reads 47 rows with 3,100 bookings
+and Pencil 107 with 3,100 sign-ups.
+
+If the starter already reads your tool in another way (HappyToHelp's messages, Pane's inquiries), use the same ids:
+the message's, the inquiry's. It then moves to this read by itself, and nobody is woken twice. In your one test, an
+outsider's act is listed, the same act by the owner is not, no name or address is in the answer, and `open` opens.
+
 ## Refresh tool discovery
 
 For local and Business agents, MCP `tools/list` checks each tool's declared
