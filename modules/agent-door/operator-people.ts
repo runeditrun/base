@@ -10,10 +10,10 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
     const operator = await options.db.prepare('SELECT id,email,display_name AS displayName,role,status FROM oa_operators WHERE id=?').bind(id).first<Operator>()
     return operator ? person(operator) : null
   }
-  // The operator who claimed the installation is found by key. Only without one does this look through the operators.
+  // The operator who claimed the installation is found by key. Only when that one is not an active owner does this look through the operators.
   const owner = () => options.db.prepare(`SELECT id FROM oa_operators WHERE id=coalesce(
-    (SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id WHERE o.role='owner'),
-    (SELECT id FROM oa_operators WHERE role='owner' ORDER BY created_at,id LIMIT 1))`).first<{ id: string }>()
+    (SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id WHERE o.role='owner' AND o.status='active'),
+    (SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1))`).first<{ id: string }>()
   const ownerId = async () => (await options.db.prepare('SELECT owner_id FROM bs_settings WHERE singleton=1').first<{ owner_id: string | null }>())?.owner_id ?? null
   const stopped = async () => await options.db.prepare(`SELECT ${runningPair} AS running`).first('running') !== 1
   return {
