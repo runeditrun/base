@@ -153,7 +153,7 @@ export async function freshSeedImportDoor({ baseUrl, cookie, signedUpload }) {
   await call('/api/operator/import-settings', { enabled: false })
   assert.equal((await call('/api/rer/import/plan', {})).status, 404)
   const history = await (await call('/api/operator/import-history')).json()
-  assert.equal(history.history.length, 6)
+  assert.equal(history.history.length, 7)
   for (const job of history.history) {
     assert.equal(job.state, 'undone')
     assert.match(job.caption, /approved by/)

@@ -148,7 +148,8 @@ export async function checkStandingYes(paired: boolean) {
    assert.ok(shown.includes(closed.message) && shown.includes(`datetime="${opens}"`) && shown.includes('value="standing"'))
    await mended()
    assert.equal((await letter(id, 'ada@example.com'))._meta['com.runeditrun/approval'].returned.again_from, opens)
-   const done = (await Promise.all([decide(early, 'approve', { yes: 'standing' }), decide(early, 'approve', { yes: 'standing' })])).find(press => press.status === 200)!
+   // A press that comes after the send reads the closed record. The one that sent says to whom.
+   const done = (await Promise.all([decide(early, 'approve', { yes: 'standing' }), decide(early, 'approve', { yes: 'standing' })])).find(press => press.body.approval?.to)!
    assert.deepEqual([await sent(), (await active()).length, done.body.approval.to], [[...was, id], 1, ['ada@example.com']])
    // The tool says in one sentence what it did: on the page, in the activity list and to the agent.
    const did = 'Posted to ada@example.com at nine.'

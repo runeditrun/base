@@ -107,6 +107,7 @@ export async function checkDomainOwnerSignin(root, bindings, ownerEmail, runPack
   assert.equal(messages.length, 2);
   const normal = await route(new Request(new URL('/auth/magic-link', receipt.origin), { method: 'POST',
    headers: { origin: receipt.origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: member }) }));
+  await drain();
   assert.equal(normal.status, 202);
   assert.deepEqual(messages[2].to, [member]);
   assert.equal(await count(), before + 2);
