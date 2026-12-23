@@ -1615,6 +1615,18 @@ holds the deployment, so it reads and never decides. With `ownKeys` it makes no
 key either, and it can still stop one. Both need `trust`; an
 unpaired tool has no Business to open it and leaves `provesPerson` out.
 
+**First, the table `oa_business_opens` must exist.** The Business writes each
+Open into it. On operator-auth, apply
+[`business-open.sql`](../operator-auth/accounts/schema/business-open.sql)
+(reference migration `0050_business_open.sql`) in a new numbered migration,
+after the one that makes `oa_owner_signins` (`0024_owner_signin.sql`), and before
+you pass `provesPerson`. It only adds one table, one index and one trigger, and
+can run again. Without the table nothing reports an error: `HEAD
+/auth/business-open` answers 404 in place of 204, so the Business cannot open the
+tool with its signed statement. With `provesPerson` already in place, an owner
+without mail then reads and cannot answer, resume agents or make a key, and the
+page keeps asking them to open the tool from the Business.
+
 A seed on operator-auth, with `/auth/business-open` mounted:
 
 ```ts
