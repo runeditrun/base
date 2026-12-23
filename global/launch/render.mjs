@@ -108,7 +108,7 @@ export function printer({ json, stopHint, keyless = false, root, directory }) {
    if (json) { event('server', { pid, log }); process.stdout.write(JSON.stringify(ready) + '\n'); return; }
    const out = root
     ? [...readySummary(ready), ...await launchSummary(root), '', 'Details for tools and troubleshooting:', `RER_READY ${ready.url}`]
-    : [readyLine(ready), `RER_READY ${ready.url}`];
+    : [readyLine(ready), ...ready.notes ?? [], `RER_READY ${ready.url}`];
    if (ready.openUrl) {
     if (ready.signedInAs) out.push(`RER_SIGNED_IN ${ready.signedInAs}`);
     out.push(`RER_OPEN ${ready.openUrl}`);

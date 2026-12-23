@@ -8,7 +8,8 @@ import { prepareLiveModels } from './ai-local.mjs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {rm} from 'node:fs/promises';
-import { serverRegistry } from './server-registry.mjs';
+import { declaresJourney,serverRegistry } from './server-registry.mjs';
+import { beginRun,forgetEndedRun,lifetimeNote,quietLimit } from './local-run.mjs';
 import { activityClock } from './server-activity.mjs';
 import { runtimeFrontDoor } from './runtime-front-door.mjs';
 import { helperPorts } from './helper-port.mjs';
@@ -37,13 +38,14 @@ export function portMoved(out,json,{port,busyPort,url}){
 }
 
 // Dev opens through the local identity exchange. Preview serves production output.
-export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUrl){
- if(json){out.event('ready',{url,...(dev?{signedInAs:dev.signedInAs??null,openUrl:dev.openUrl}:{}),...(ownerOpenUrl?{ownerOpenUrl}:{}),...(siteUrl?{siteUrl}:{}),...(demo?{demo}:{})});return;}
+// `notes` (localNotes) are what holds for every local copy: how long it runs and what ends it.
+export async function ready(out,url,dev,json=false,siteUrl,demo,root,ownerOpenUrl,notes=[]){
+ if(json){out.event('ready',{url,...(dev?{signedInAs:dev.signedInAs??null,openUrl:dev.openUrl}:{}),...(ownerOpenUrl?{ownerOpenUrl}:{}),...(siteUrl?{siteUrl}:{}),...(demo?{demo}:{}),...(notes.length?{notes}:{})});return;}
  if (root) {
-  for (const line of readySummary({ url, ...dev, siteUrl })) out.human(line);
+  for (const line of readySummary({ url, ...dev, siteUrl, notes })) out.human(line);
   for (const line of await launchSummary(root)) out.human(line);
   out.human('Details for tools and troubleshooting:');
- } else out.human(readyLine({ url, openUrl: dev?.openUrl }));
+ } else for (const line of [readyLine({ url, openUrl: dev?.openUrl }), ...notes]) out.human(line);
  out.human(`RER_READY ${url}`);
  if(dev){
   if(dev.signedInAs)out.human(`RER_SIGNED_IN ${dev.signedInAs}`);
@@ -61,7 +63,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  const registry=await serverRegistry(project.root),controller=new AbortController();
  // A demo registers as its own mode: `rer dev --stop` never stops it by accident.
  const mode=options.demo?'demo':options.verb;
- let store,operation,proxy,activity,appExit,termination,reason,cleanupPromise,finished,selected,cleaned,site,demo,demoEnd,ownerEntry,forwarding=false,startup;
+ let store,operation,proxy,activity,appExit,termination,reason,cleanupPromise,finished,selected,cleaned,site,demo,demoEnd,ownerEntry,forwarding=false,startup,lifetime,endRun;
  const onStartupPhase=(phase,message)=>{
   if(options.verb!=='dev'||startup?.phase===phase&&startup?.message===message)return;
   startup={phase,message};
@@ -106,7 +108,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
  const handlers=new Map(['SIGINT','SIGTERM'].map(name=>[name,()=>{termination=name;void stop(name);} ]));
  for(const [name,handler]of handlers)process.on(name,handler);
  try{
-  if(options.stop){await registry.stop(mode,options);return {};}
+  if(options.stop){await registry.stop(mode,options);if(!options.demo)await forgetEndedRun(project.root);return {};}
   controller.signal.throwIfAborted();
   if(options.door||options.direct)await moveCheckout(project,options,out,registry,controller.signal);
   const devIdentity=project.adapter.devIdentity;
@@ -135,10 +137,10 @@ export async function managedServer(project,options,out,{clock={}}={}){
    if(devIdentity)await verifyDoorFor(running.url);
    const ownerOpenUrl=await namingWait(sayWait,()=>checkedNativeEntry(project.root,()=>registry.ownerEntry(running).then(value=>value.ownerOpenUrl),controller.signal,undefined,running.startupLog));
    const dev=devIdentity&&options.verb==='dev'&&await namingWait(sayWait,()=>devReady(project.root,running.url,devKey,options,controller.signal,undefined,running.startupLog));
-   await emitReady(out,options,project.root,running.url,dev,running.siteUrl,running.demo,ownerOpenUrl);return {reused:true};
+   await emitReady(out,options,project.root,running.url,dev,running.siteUrl,running.demo,ownerOpenUrl,running.lifetime);return {reused:true};
   }
   await registry.serve(async action=>{
-   if(action==='status')return {...activity?.snapshot(),forwarding,url:selected?.url,probe:proxy?.probe,siteUrl:site?.url,demo,startupLog:store?.logPath};
+   if(action==='status')return {...activity?.snapshot(),forwarding,url:selected?.url,probe:proxy?.probe,siteUrl:site?.url,demo,lifetime,startupLog:store?.logPath};
    if(action==='owner-entry')return ownerEntry?{ownerOpenUrl:ownerEntry.issue()}:{};
    if(action==='stop')return stop('explicit stop');
    throw Error('Unknown management operation');
@@ -192,9 +194,12 @@ export async function managedServer(project,options,out,{clock={}}={}){
   onStartupPhase('install','Checking the tools needed to start the app.');
   await tools(project.root,store,controller.signal);
   startup=undefined;
-  activity=activityClock({...clock,seconds:options.idleTimeout,onIdle:()=>void stop('idle timeout'),onChange:recordActivity});
   if(demo)demoEnd=setTimeout(()=>void stop('demo ended'),Math.min(Date.parse(demo.ends)-Date.now(),2**31-1));
   const crons=project.adapter.scheduled!==false?await declaredCrons(project.root,project.adapter).catch(error=>{throw refuse(`The declared scheduled triggers cannot run locally: ${error.message}`);}):[];
+  const quietSeconds=quietLimit({options,crons,journey:declaresJourney(process.env)});
+  lifetime={quietSeconds,scheduled:crons.length>0,terminal:Boolean(process.stdout.isTTY)};
+  await registry.update({idleTimeout:quietSeconds});
+  activity=activityClock({...clock,seconds:quietSeconds??Infinity,onIdle:()=>void stop('idle timeout'),onChange:recordActivity});
   if(devIdentity&&(options.verb==='preview'||demo))ownerEntry=nativeOwnerEntry({origin:selected.url,state:demo?.state??join(project.root,'.wrangler','state'),store,demo:!!demo,devKey});
   onStartupPhase('bind',`Opening the public listener on ${selected.host} port ${selected.port}.`);
   try {
@@ -269,7 +274,8 @@ export async function managedServer(project,options,out,{clock={}}={}){
    const {writePrivateFile}=await shared('private-files.mjs');
    await writePrivateFile(join(await privateDirectory(project.root,['.rer','local']),'dev-started'),'ready\n');
   }
-  activity.ready();await emitReady(out,options,project.root,selected.url,dev,site?.url,demo,ownerOpenUrl);
+  if(!demo)endRun=await beginRun(project.root,{owner:registry.owner(),mode,scheduled:lifetime.scheduled});
+  activity.ready();await emitReady(out,options,project.root,selected.url,dev,site?.url,demo,ownerOpenUrl,lifetime);
   if(crons.length){
    out.progress(`Running ${crons.length===1?'the scheduled trigger':'the scheduled triggers'} locally: ${crons.join(' | ')}\n`);
    void runScheduled({crons,url:`http://127.0.0.1:${proxy.runtimePort}`,path:options.verb==='preview'?'/cdn-cgi/local/scheduled':undefined,signal:scheduling.signal,report:run=>reportScheduled(out,options,run)});
@@ -290,13 +296,23 @@ export async function managedServer(project,options,out,{clock={}}={}){
   }
   throw failure;
  }finally{
-  await cleanup();cleaned();
+  await cleanup();
+  // Before the stop is answered and the checkout is free: a next start writes its own record.
+  await endRun?.(...endedBy(reason,termination,lifetime)).catch(error=>out.progress(`Could not record how this copy ended: ${error.message}\n`));
+  cleaned();
   try{while(activityWriting)await activityWrites;await registry.close();}
   finally{for(const [name,handler]of handlers)process.off(name,handler);}
   if(unclosed.length)throw refuse(`Local shutdown could not be confirmed (${unclosed.join('; ')}). Preserve the local state before retrying.`);
   if(['explicit stop','idle timeout','demo ended'].includes(reason)&&!termination)out.progress(`Server stopped: ${reason}.\n`);
  }
 }
+// An end somebody asked for leaves no note. A system shutdown sends SIGTERM too, so that one does.
+function endedBy(reason,termination,lifetime){
+ if(termination)return termination==='SIGINT'?[]:['signal'];
+ if(reason==='explicit stop')return [];
+ return reason==='idle timeout'?['quiet',{quietSeconds:lifetime.quietSeconds}]:['failed'];
+}
+const localNotes=(options,lifetime)=>[...(lifetime?[lifetimeNote(lifetime,options.verb)]:[])];
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;
  const at=new Date().toISOString().replace(/\.\d+Z$/,'Z'),outcome=run.skipped?`skipped (${error})`:run.ok?`ok ${run.ms}ms`:`failed (${run.status?`HTTP ${run.status}`:error}) ${run.ms}ms`;
@@ -313,12 +329,12 @@ async function hasDevStartReceipt(root,devIdentity){
 // dev also keeps its RER_OPEN link in owner-only .rer/local/open-url (0600),
 // which reset removes with the rest of .rer/local, for a person or agent that
 // did not keep the terminal output.
-async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl){
+async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl,lifetime){
  if(options.verb==='dev'&&options.as===undefined&&dev?.openUrl){
   const {privateDirectory,writePrivateFile}=await shared('private-files.mjs');
   await writePrivateFile(join(await privateDirectory(root,['.rer','local']),'open-url'),dev.openUrl+'\n');
  }
- await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl);
+ await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl,demo?[]:localNotes(options,lifetime));
 }
 // The owner-entry check answers once, at its end, and a busy computer may need
 // its whole allowance of minutes. Name what it waits for after half a minute,

@@ -9,6 +9,7 @@ import { descriptorProfile } from './checkout.mjs';
 import { liveServers } from './registry.mjs';
 import { checkoutPreparation } from '../cli/checkout-preparation.mjs';
 import { checkoutFolders } from '../cli/checkout-folders.mjs';
+import { endedRun } from '../cli/local-run.mjs';
 
 const run = promisify(execFile);
 const reasons = {
@@ -34,6 +35,8 @@ async function entry(path, running) {
   if (status.prepared === null) result.launchable = false;
  }
  result.url = running.get(path) ?? null;
+ const ended = profile === 'first-party' && !result.url && await endedRun(path);
+ if (ended) result.ended = ended;
  result.changedAt = new Date(await changed(path)).toISOString();
  return result;
 }
@@ -52,6 +55,6 @@ export async function listCommand(args) {
  if (!checkouts.length) { process.stdout.write(`No checkouts with an OPERATIONS.json in ${directory}.\n`); return 0; }
  const width = Math.max(4, ...checkouts.map(item => item.name.length));
  const rows = checkouts.map(item => `${item.name.padEnd(width)}  ${item.profile.padEnd(11)}  ${(item.launchable ? 'yes' : 'no').padEnd(6)}  ${(item.prepared === null ? '-' : item.prepared ? 'yes' : 'no').padEnd(8)}  ${item.url ?? (item.launchable ? '-' : item.reason)}`);
- process.stdout.write([`${'NAME'.padEnd(width)}  ${'PROFILE'.padEnd(11)}  LAUNCH  PREPARED  URL`, ...rows, '', `Launch one with: ${rerInvocation()} dev --cwd FOLDER`].join('\n') + '\n');
+ process.stdout.write([`${'NAME'.padEnd(width)}  ${'PROFILE'.padEnd(11)}  LAUNCH  PREPARED  URL`, ...rows, '', ...checkouts.filter(item => item.ended).map(item => `${item.name}: ${item.ended.message}`), `Launch one with: ${rerInvocation()} dev --cwd FOLDER`].join('\n') + '\n');
  return 0;
 }

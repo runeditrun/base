@@ -370,7 +370,8 @@ foreground. A compatible repeated invocation verifies the registered server,
 prints readiness and exits. Stop with
 `rer preview --stop` or `rer dev --stop`
 before build, verification, reset or data transfer. Both retain the owner,
-canonical local state. The default idle timeout is 12 hours and
+canonical local state. The default idle timeout is 12 hours
+(none while the project declares scheduled triggers) and
 the combined machine cap is ten servers. Bounded preparation uses the shared
 heavy-job queue. See [RUN-LOCALLY.md](RUN-LOCALLY.md) for timeout, reuse,
 capacity, sign-in and CI policy.

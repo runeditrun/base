@@ -225,7 +225,7 @@ explicitly says no deployment occurred.
 Failed child commands name the executable (or the adapter's safe command display), exit code or signal, redacted output tail and full log; independent-command failure logs remain available after exit.
 Rer preserves the caller's PATH order, appends required tool directories and invokes its selected Node and cached pnpm directly.
 
-With `--json`, stdout is UTF-8 NDJSON only: `{version:1,verb,event,...}`. Bounded commands end in exactly one `event:"result"` with `ok` and `exitCode`; failures emit `event:"error"` with a stable `code`, safe `message` and `exitCode`. Dev/preview emits one `event:"ready"` with `url`; a `devIdentity` seed's event also carries `openUrl` and, for dev, `signedInAs` (an email, or null when signed out). Then comes its eventual result. Progress belongs in JSON events or redacted stderr. Never include values, cookies, generated settings, archives or token-bearing URLs; `openUrl` is the one deliberate exception, for the reason above. A declared-command result can include numeric `childExitCode` and signal.
+With `--json`, stdout is UTF-8 NDJSON only: `{version:1,verb,event,...}`. Bounded commands end in exactly one `event:"result"` with `ok` and `exitCode`; failures emit `event:"error"` with a stable `code`, safe `message` and `exitCode`. Dev/preview emits one `event:"ready"` with `url`; a `devIdentity` seed's event also carries `openUrl` and, for dev, `signedInAs` (an email, or null when signed out). `ready` and `setup-ready` carry `notes`, the sentences a person reads about how long the copy runs. Then comes its eventual result. Progress belongs in JSON events or redacted stderr. Never include values, cookies, generated settings, archives or token-bearing URLs; `openUrl` is the one deliberate exception, for the reason above. A declared-command result can include numeric `childExitCode` and signal.
 
 `describe --json` is one object (the inspection exception to event streaming): `contractVersion:1`, `cliVersion` (the rer version this copy was exported from, recorded by Base's export tools; absent for a copy too old to record one), `profile:"first-party"|"independent"`, `defaults:{serverLimit,idleSeconds}` (what a `dev` or `preview` start applies when the person sets no `RER_SERVER_LIMIT`, `RER_SERVER_IDLE_SECONDS` or `--idle-timeout`), `pins:{node,pnpm}`, `verbs:{VERB:{flags:[FLAG],effects:TEXT}}`, `aliases:{ALIAS:VERB}`, and, for first-party, `local:{state:".wrangler/state",settings:[RELATIVE_FILE],installerState:".seed/installer",prepared:BOOLEAN,ownerSaved:BOOLEAN}` (`prepared` is true once local setup has completed: the private settings hold the owner, the origin and every required generated or supplied secret; `ownerSaved` is true once they hold the owner email, which a later setup keeps), plus `devIdentity:true,devKey:".rer/local/dev-key.env"` for a `devIdentity` seed. It must describe what the parser/adapter actually supports. `check --json` returns a result event with `clauses:[{id,ok,message?}]`; structural failures name the missing verb/flag/alias/pin and how to fix it. Use clause IDs SC-01 through SC-12 below, with more specific subclauses allowed.
 
@@ -1175,10 +1175,15 @@ absent, needs no tools/settings/build, refuses another live mode, and rejects
 start-only flags before effects.
 
 Idle timeout precedence: explicit `--idle-timeout`, `RER_SERVER_IDLE_SECONDS`,
-then 43200 seconds (12 hours). Positive integers only. The clock starts at readiness.
+then none for a project that declares Cron Triggers, else 43200 seconds (12 hours).
+Positive integers only. The clock starts at readiness.
 Application HTTP, assets and application activity reset it; active requests/streams
-prevent expiry. Internal management/readiness probes and HMR control
-traffic alone do not count. Real application WebSocket data messages do count.
+prevent expiry. Internal management/readiness probes, HMR control traffic, an open
+page asking whether the copy still runs, and scheduled runs alone do not count.
+Real application WebSocket data messages do count. Setup and readiness say how long
+the copy runs and what ends it. An end nobody asked for (idle timeout, failure,
+signal, lost process, restart) is told on stderr by the next command for that
+checkout, and by `rer list`, with the command that goes on with the same data.
 
 Private registry: OS home `~/.rer/servers`, with `RER_SERVERS_DIR` override.
 Combined cap: 10 servers per computer by default. Set `RER_SERVER_LIMIT=N`

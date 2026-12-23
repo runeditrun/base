@@ -23,6 +23,7 @@ import { access } from 'node:fs/promises';
 import { layout } from '../cli/layout.mjs';
 import { pathAdvice } from '../cli/path-link.mjs';
 import { showBudget } from '../../cli/run-transfers.mjs';
+import { sayEndedRun } from '../../cli/local-run.mjs';
 import { stopLaunch } from './stop.mjs';
 import { launchDirectory, liveWorker } from './state.mjs';
 import { captureFile } from './capture.mjs';
@@ -45,6 +46,7 @@ export async function launchDev(target) {
  // refusal is its own, with nothing prepared first.
  if (!await accepted(target.root, devArgs)) return delegateDev(target);
  const checkout = await realpath(target.root), directory = await launchDirectory(checkout);
+ await sayEndedRun(checkout);
  if (devArgs.includes('--stop')) {
   try { return await stopLaunch(target, devArgs, { checkout, directory }); }
   catch (failure) {

@@ -276,7 +276,7 @@ exited and says what it stopped; if any is still running it exits non-zero
 naming their PIDs.
 
 Servers started through `rer` (`rer dev`, `rer preview`) get a 10-server limit and a 12-hour idle timeout
-unless you set `RER_SERVER_LIMIT`, `RER_SERVER_IDLE_SECONDS` or `--idle-timeout`.
+(none for a project with scheduled triggers) unless you set `RER_SERVER_LIMIT`, `RER_SERVER_IDLE_SECONDS` or `--idle-timeout`.
 `RER_SERVER_LIMIT_FILE=PATH` names a file holding the limit as a positive integer,
 read at every start; it overrides `RER_SERVER_LIMIT` and the limits running servers
 recorded, so a fleet's one current value cannot be capped by an older run's

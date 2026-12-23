@@ -259,7 +259,8 @@ In a terminal the first invocation stays in the foreground (without one,
 reuse the running server, print readiness and exit. Stop with
 `rer preview --stop` or `rer dev --stop`
 before build, verification, reset or data transfer. Both retain the owner
-and canonical local state; the default idle timeout is 12 hours and
+and canonical local state; the default idle timeout is 12 hours
+(none for a project with scheduled triggers) and
 the combined machine cap is 10. Bounded preparation uses the shared heavy-job
 queue. See the exported RUN-LOCALLY guide for timeout, reuse, capacity, sign-in
 and CI policy.

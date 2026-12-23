@@ -37,7 +37,8 @@ export async function trafficProxy({host,port,target,activity,door,devKey,origin
   if(!hostAdmits(req,configured)){req.resume();res.writeHead(421,{'content-type':'text/plain; charset=utf-8'});res.end('This local server answers only its own host.');return;}
   try { if(await ownerEntry?.(req,res))return; } catch {req.resume();notFound(res);return;}
   if(!publicPath(req.url)||fsPath(req.url)&&!keyed(req)){req.resume();notFound(res);return;}
-  const internal=req.headers['x-rer-probe']===probe;delete req.headers['x-rer-probe'];
+  // An open page asking whether this copy still runs (modules/demo/label.mjs) is not use either.
+  const internal=req.headers['x-rer-probe']===probe||req.url==='/__dev/running';delete req.headers['x-rer-probe'];
   const endActivity=internal?()=>{}:activity.begin();let finished=false;
   const finish=()=>{if(!finished){finished=true;endActivity();}};
   let requestEnded=req.complete,responseEnded=false;

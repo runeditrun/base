@@ -96,6 +96,7 @@ export async function main(argv, { helpCommand } = {}) {
   if (project.profile === 'independent' && !['describe', 'check', 'doctor'].includes(options.verb)) options = parse(argv, process.cwd(), { independent: true });
   else if (options.forwarded.length) throw invalid('First-party commands accept only the documented flags, without forwarded arguments.');
   out = output(options);
+  if (project.profile === 'first-party') await (await import('./local-run.mjs')).sayEndedRun(project.root);
   // A failed setup repeats these exact arguments in its resume command.
   options.argv = argv;
   if (project.profile === 'first-party') { const refusal = await (await import('./dot-folder-pin.mjs')).dotFolderPinRefusal(project.root, ['setup', 'dev', 'demo'], options.verb); if (refusal) throw refusal; }

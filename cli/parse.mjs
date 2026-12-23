@@ -84,6 +84,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if(options.demo&&['--door','--direct','--as','--models','--models-service'].some(flag=>options.supplied.has(flag)))throw invalid('A demo opens signed in as the owner on its own data: --demo takes only --port, --host, --idle-timeout, --stop, --detach and --foreground.');
  if(['dev','preview'].includes(verb) && !options.stop){
   // A demo ends one hour after it starts unless --idle-timeout says otherwise.
+  options.idleChosen=options.idleTimeout!==undefined||Boolean(options.demo)||process.env.RER_SERVER_IDLE_SECONDS!==undefined;
   const value=options.idleTimeout??(options.demo?'3600':process.env.RER_SERVER_IDLE_SECONDS??String(serverDefaults.idleSeconds));
   if(!/^[1-9][0-9]*$/.test(value)||!Number.isSafeInteger(Number(value)))throw invalid('Idle timeout must be positive integer seconds.');
   options.idleTimeout=Number(value);

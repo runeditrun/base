@@ -104,9 +104,10 @@ with exit 3 and a message naming the field.
   `RER_SERVER_LIMIT=N` to change it. A fleet can instead set `RER_SERVER_LIMIT_FILE=PATH`,
   a file holding the limit, read at every start and overriding `RER_SERVER_LIMIT`
   and the limits other running servers recorded.
-- **Idle timeout.** A server stops after 12 hours (43200 seconds) without
-  activity. Set `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N` to change
-  it.
+- **How long it runs.** A seed with scheduled triggers runs until it is stopped or
+  the computer restarts. One without them also stops after 12 hours (43200
+  seconds) without activity. `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N`
+  sets that time for either.
 - **Stopping.** `rer dev --stop` stops the server, and any launch still preparing.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
@@ -274,9 +275,18 @@ a deploy template such as `deploy/wrangler.template.toml`). Each run prints one
 `RER_SCHEDULED TIME "CRON" ok MSms` line. If two of those files declare different
 schedules the server refuses to start and names both files; make them the same.
 
-A server stops after 12 hours (43200 seconds) without activity, so one left
-running overnight is still there in the morning. Start it with
-`--idle-timeout SECONDS` (or set `RER_SERVER_IDLE_SECONDS`) to change that.
+A server whose project declares Cron Triggers runs until someone stops it, its
+terminal closes or the computer restarts: its scheduled work is the use, even
+when nobody visits. A server without them also stops after 12 hours (43200
+seconds) without activity. Start either with `--idle-timeout SECONDS` (or set
+`RER_SERVER_IDLE_SECONDS`) to choose that time; scheduled runs do not extend a
+time you chose. Setup and the ready lines say which of these applies.
+
+Nothing starts a local copy again by itself, and its scheduled work runs only
+while it does. When a copy ended without being asked to, the next `rer` command
+for its folder says since when and why, `rer list` names it, and a page left open
+on it says that it has stopped. `rer dev` goes on with the same data. Work that
+must run every day belongs on a hosted copy: `rer deploy`.
 
 Up to 10 dev or preview servers run on one computer, so several seeds can run
 side by side. At the limit a start is refused and the message lists the running
