@@ -65,4 +65,13 @@ export async function verifyBusinessOpen(r, member) {
   const stale = await mint(), staleProof = cookie(await stale.begin());
   await db.prepare("UPDATE oa_operators SET version=version+1 WHERE id=?").bind(operator.id).run();
   await refused(stale.complete(staleProof));
+  // Someone else's account in this browser: the refusal page signs it out itself, and then the owner's Open goes through.
+  const next = await mint(), nextProof = cookie(await next.begin()), html = { Accept: 'text/html' };
+  const complete = held => form(finish, { businessOpen: next.id }, undefined, held, html), mismatch = await complete(nextProof + '; ' + member);
+  assert.deepEqual([mismatch.status, mismatch.headers.get('referrer-policy')], [403, 'strict-origin']);
+  assert.match(await mismatch.text(), /<form method="post" action="\/auth\/signout"><button type="submit" name="signout" value="1">Sign out</);
+  const left = await form('/auth/signout', { signout: '1' }, undefined, member, html);
+  assert.deepEqual([left.status, left.headers.get('location'), cookie(left).split('=')[1]], [303, '/signin', '']);
+  assert.equal((await r.call('/auth/session', { cookie: member })).status, 401);
+  assert.equal((await complete(nextProof)).status, 303);
 }
