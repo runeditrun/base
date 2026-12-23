@@ -1,5 +1,6 @@
 import { answerFor, type DoorCode } from './answers.ts'
 import { againFrom, tooLateSince } from './errors.ts'
+import { accessWords, isOwnKeyAgent, offeredScopes, type KeyAccess } from './own-keys.ts'
 import { actionName, approverNames } from './page-words.ts'
 import type { CallResult, Runtime } from './types.ts'
 
@@ -17,8 +18,15 @@ export function refusedCredential(rt: Runtime, request: Request): Said {
   return { code: 'unauthenticated', ...answerFor('unauthenticated', { origin: rt.options.origin, own_key }, rt.options.answers) }
 }
 
-/** What a refused or held call result tells the agent, from the seed's table, then the door's. */
-export async function explain(rt: Runtime, result: CallResult): Promise<Said | null> {
+/** For an agent with an owner's own key: that it has one, and the choice for a new key that opens the scope this call lacks, if one does. */
+function ownKey({ options: { ownKeys } }: Runtime, agent: string, scope: unknown) {
+  if (!ownKeys || !isOwnKeyAgent(agent)) return {}
+  const opens = (access: KeyAccess) => typeof scope === 'string' ? scope.split(' ').every(item => offeredScopes(ownKeys, access).includes(item)) : access === 'work' && !!ownKeys.work?.length
+  return { own_key: true, wider: opens('look') ? accessWords.look : opens('work') ? accessWords.work : undefined }
+}
+
+/** What a refused or held call result tells this agent, from the seed's table, then the door's. */
+export async function explain(rt: Runtime, result: CallResult, agent: string): Promise<Said | null> {
   if (result.outcome === 'done') return null
   if (result.outcome === 'pending') {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(result.approval!.id).first<{ saved: string }>()
@@ -31,7 +39,7 @@ export async function explain(rt: Runtime, result: CallResult): Promise<Said | n
     return { code: 'approval_required', ...answer }
   }
   const code = result.code!
-  const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id }, rt.options.answers)
+  const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id, ...ownKey(rt, agent, result.fields?.scope) }, rt.options.answers)
   const late = result.approval && tooLateSince(result.fields) ? 'The yes came after the time this was for, and nothing was done. This request is closed. If it is still wanted, call again with a time that is still to come and a new idempotency_key: a person is asked again.' : undefined
   const message = result.message ?? answer?.message, next = typeof result.fields?.next === 'string' ? result.fields.next : late ?? answer?.next ?? refusedNext(result)
   return { code, ...(message === undefined ? {} : { message }), ...(next === undefined ? {} : { next }) }

@@ -2,7 +2,7 @@ import { workStatus } from './activity.ts'
 import type { AuditRow } from './audit.ts'
 import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
-import { confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
+import { accessWords, confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
 import { actionName, className, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
@@ -14,7 +14,6 @@ import type { Person, PolicyState, Runtime, ToolDefinition } from './types.ts'
 
 type OwnKey = Awaited<ReturnType<typeof ownKeys>>[number]
 const TITLE = 'Your own agent'
-const accessWords: Record<KeyAccess, string> = { look: 'Look only', work: 'Look and work' }
 const stateWords: Record<KeyState, string> = {
   active: 'Can call', stopped: 'Stopped', expired: 'Ended: its end date passed',
   access_ended: 'Ended: the access of the person who made it changed', not_offered: 'Ended: this app no longer offers this access',

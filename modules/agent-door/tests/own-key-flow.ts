@@ -47,7 +47,10 @@ export async function ownKeyFlow(r: Door) {
   const offered = (await r.mcp('tools/list', {}, { token: look.token }) as any).result.tools
   assert.ok(offered.length && offered.every((tool: any) => tool.annotations.readOnlyHint), JSON.stringify(offered.map((tool: any) => tool.name)))
   assert.equal((await list(look.token)).result.isError, false)
-  assert.equal((await r.tool('records.write', { id: 'own-1', value: 'no', idempotency_key: 'look-1' }, { token: look.token })).status, 403)
+  // The agent hears what its owner can do about it. No authorization server or consent widens a key.
+  const narrow = await r.tool('records.write', { id: 'own-1', value: 'no', idempotency_key: 'look-1' }, { token: look.token }) as any
+  assert.equal(narrow.status, 403)
+  assert.ok(narrow.error.data.next.startsWith(`Ask the owner of this app for a new key with "Look and work", which they make at ${r.c.origin}/agents/keys`), narrow.error.data.next)
 
   // No key makes a key or decides, with or without the owner's cookie beside it.
   const work = await key('Worker', 'work')

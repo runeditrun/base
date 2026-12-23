@@ -92,7 +92,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
       const answered = async (result: CallResult): Promise<CallResult> => {
         if (result.outcome === 'done') return result
         const { receipt, ...answer } = result
-        const words = await explain(rt, result)
+        const words = await explain(rt, result, who.agent.id)
         return { ...answer, decision: agentDecision(result),
           ...(words?.message === undefined ? {} : { message: words.message }),
           ...(words?.next === undefined ? {} : { next: words.next }) }

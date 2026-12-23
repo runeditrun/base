@@ -35,6 +35,7 @@ export const KEY_STOPPED = 'agent-door.agent-key.stopped'
 // `job` holds the choice and `kid` the maker's access version. A door that predates own keys finds no such kid and admits none.
 const OWN = "g.agent GLOB 'own:*'"
 export type KeyAccess = 'look' | 'work'
+export const accessWords: Record<KeyAccess, string> = { look: 'Look only', work: 'Look and work' }
 export type KeyState = 'active' | 'stopped' | 'expired' | 'access_ended' | 'not_offered'
 interface KeyRow { id: string; kid: string; agent: string; agent_name: string; job: KeyAccess; scopes: string; sponsor: string; issued_at: number; expires_at: number; revoked_at: number | null; agent_revoked: number }
 

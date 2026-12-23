@@ -64,7 +64,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   const params = rpc.params ?? {}, meta = metaOf(rpc)
   if (rpc.method === 'tools/call') {
     const answer = await callTool(call, String(params.name ?? ''), params.arguments, principal, 'mcp', meta.traceparent, undefined, params.requestState, meta['com.runeditrun/native-proof'])
-    const words = await explain(rt, answer.result)
+    const words = await explain(rt, answer.result, principal.agent.id)
     if (answer.status === 401) return refuseCredential(rpc.id)
     if (answer.status === 409) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 409)
     if (answer.status === 500) return rpcError(rpc.id, -32603, words!, 500)
@@ -87,7 +87,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   if (rpc.method === 'resources/read') {
     const uri = String(params.uri ?? ''), resource = resourceTool(rt, uri)
     const answer = await callTool(call, 'resources/read', { uri }, principal, 'mcp', meta.traceparent, resource, params.requestState)
-    const words = await explain(rt, answer.result)
+    const words = await explain(rt, answer.result, principal.agent.id)
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     if (['resource_unavailable', 'tool_not_found'].includes(answer.result.code ?? '')) return rpcError(rpc.id, -32602, words!, 200)
     const notice = noticeOf(answer.result)

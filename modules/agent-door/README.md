@@ -408,7 +408,7 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 | 400 `HeaderMismatch` (`-32020`) | Required transport header is missing or disagrees with the body. |
 | 400 `UnsupportedProtocolVersion` (`-32022`) | Error data lists `supported` and `requested` versions. |
 | 401 with Bearer `resource_metadata` challenge | Missing, invalid, expired or revoked agent authority. For an owner's own key, `next` asks the owner for a new key on `/agents/keys`. |
-| 403 `insufficient_scope` | Challenge identifies the needed scope. |
+| 403 `insufficient_scope` | Challenge identifies the needed scope. For an owner's own key, `next` names the choice for a new key that opens it, or says that no key does. |
 | 403 for foreign Origin | Request cannot cross the application's Origin boundary. |
 | 413 | MCP body exceeds the configured byte capacity. `body_too_large` carries `max_bytes` and, when the request declared its length, `sent_bytes`. The credential is checked before the body is read. |
 | 429 `rate_limited`, with `Retry-After` | Per-agent request capacity exceeded. |

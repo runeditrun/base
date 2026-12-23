@@ -21,7 +21,10 @@ const undeclared = (f: Record<string, unknown>) => {
     takes: !Array.isArray(f.accepts) ? '' : f.accepts.length ? ` It takes ${list(f.accepts)}.` : ' It takes no arguments.' }
 }
 const agentsPage = (origin: unknown) => `${origin ?? ''}/agents`
-const repaired = (origin: unknown) => `No call here works for this agent until a person pairs it again from ${agentsPage(origin)} (or the company's Business page) under an active person. Report this to the person you work for and carry on with work in other apps.`
+/** Only the owner replaces a key they made here (`own_key`), and an authorization server or a consent knows nothing of it. */
+const newKey = (origin: unknown, choice = '') => `Ask the owner of this app for a new key${choice}, which they make at ${agentsPage(origin)}/keys, and connect again with it.`
+const repaired = ({ origin, own_key }: Record<string, unknown>) => own_key ? `No call here works with this key any more. ${newKey(origin)} Carry on with work in other apps meanwhile.`
+  : `No call here works for this agent until a person pairs it again from ${agentsPage(origin)} (or the company's Business page) under an active person. Report this to the person you work for and carry on with work in other apps.`
 
 const returnedYes = ({ at, message, again_from }: Returned) => `The yes given at ${at} carried nothing out: ${message.replace(/[^.!?]$/, '$&.')} The request waits for a person again${again_from ? `, and a yes can work from ${again_from}` : ''}.`
 
@@ -119,15 +122,15 @@ export const doorAnswers = {
 
   // Who the agent acts for
   unauthenticated: f => f.own_key ? { message: 'This key does not work: it was stopped, it ended, or it is not a key of this app.',
-    next: `Ask the owner of this app for a new key, which they make at ${agentsPage(f.origin)}/keys, and connect again with it. No sign-in or authorization server gives you one. Carry on with work in other apps meanwhile.` } : ({ message: 'This agent\'s credential is missing, expired or revoked.',
-    next: `Get a fresh access token from the authorization server named at ${f.origin ?? ''}/.well-known/oauth-protected-resource/mcp for authorized work. If a fresh token is refused too, the agent was revoked: ${repaired(f.origin)}` }),
+    next: `${newKey(f.origin)} No sign-in or authorization server gives you one. Carry on with work in other apps meanwhile.` } : ({ message: 'This agent\'s credential is missing, expired or revoked.',
+    next: `Get a fresh access token from the authorization server named at ${f.origin ?? ''}/.well-known/oauth-protected-resource/mcp for authorized work. If a fresh token is refused too, the agent was revoked: ${repaired(f)}` }),
   token_in_query: { message: 'Access tokens in the URL are refused.',
     next: 'Send the token in the Authorization header as "Bearer <token>" and remove access_token from the URL.' },
-  consent_revoked: f => ({ message: 'The consent that let this agent act here was withdrawn.', next: repaired(f.origin) }),
-  agent_revoked: f => ({ message: 'The owner of this app stopped this agent. A request that was waiting for a person is closed, and nothing ran.', next: repaired(f.origin) }),
-  sponsor_unavailable: f => ({ message: 'The person this agent acts for is no longer active in this app, so the agent cannot act for them.', next: repaired(f.origin) }),
-  insufficient_scope: f => ({ message: `This call needs the ${f.scope ?? 'tool\'s'} scope, which this agent's grant does not include.`,
-    next: `For new work, request a token that includes scope ${f.scope ?? 'named in the WWW-Authenticate header'}; a person grants it when they approve that request. Tools within your current scopes keep working.` }),
+  consent_revoked: f => ({ message: 'The consent that let this agent act here was withdrawn.', next: repaired(f) }),
+  agent_revoked: f => ({ message: 'The owner of this app stopped this agent. A request that was waiting for a person is closed, and nothing ran.', next: repaired(f) }),
+  sponsor_unavailable: f => ({ message: 'The person this agent acts for is no longer active in this app, so the agent cannot act for them.', next: repaired(f) }),
+  insufficient_scope: f => ({ message: `This call needs the ${f.scope ?? 'tool\'s'} scope, which this agent does not have.`,
+    next: f.own_key ? `${f.wider ? `${newKey(f.origin, ` with "${f.wider}"`)} No sign-in or authorization server adds to a key.` : 'No key of this app opens this. Ask the person you work for to do it in the app.'} What this key opens keeps working.` : `For new work, request a token that includes scope ${f.scope ?? 'named in the WWW-Authenticate header'}; a person grants it when they approve that request. Tools within your current scopes keep working.` }),
   self_escalation: { message: 'This call would widen the access of the person this agent acts for (or the agent itself), which an agent cannot do for its own sponsor.',
     next: 'Leave your own sponsor out of the access change; the same call for another person is allowed. A person makes their own access change in the app.' },
   narrowing_contract_violation: { message: 'This tool refused these arguments because they would widen access.',
