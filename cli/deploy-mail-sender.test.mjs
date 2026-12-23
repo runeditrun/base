@@ -486,12 +486,15 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const lifecycle = { run: async () => {}, settings: {}, hooks: {}, mailOffSignIn: 'rer signin' };
  export const commandAdapter = { ...lifecycle, deploy: ownerDeploy('deploy.json', lifecycle) };`);
  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'mail-less sign-in'], { cwd: u.root });
- await writeFile(join(u.root, 'deploy.env'), 'MAIL_PROVIDER=none\n', { mode: 0o600 });
+ await writeFile(join(u.root, 'deploy.env'), 'MAIL_PROVIDER=none\nMAIL_MODE=owner-only\n', { mode: 0o600 });
  const uDeploy = async (...flags) => { output.length = 0; const code = await u.run(...flags); return { code, text: output.join('') }; };
  const uProvider = () => { const row = u.provider.state.settings.bindings.find(({ name }) => name === 'MAIL_PROVIDER'); return row.type === 'plain_text' ? row.text : u.provider.state.secrets.find(({ name }) => name === 'MAIL_PROVIDER').value; };
  const uHealth = () => ownerKit(['health', '--declaration', 'deploy.json', '--environment', 'production'], { ...process.env }, { cwd: u.root });
  const mailOff = await uDeploy('--env-file', 'deploy.env');
  assert.equal(mailOff.code, 0, mailOff.text);
+ // The same answers again are no change of its mail.
+ const offAgain = await uDeploy('--env-file', 'deploy.env');
+ assert.equal(offAgain.code, 0, offAgain.text);
  assert.equal(uProvider(), 'none');
  await writeFile(join(u.root, '.rer/mail.env'), `MAIL_PROVIDER=sendgrid\nMAIL_FROM=${productionSender}\nSENDGRID_API_KEY=${'s'.repeat(40)}\n`, { mode: 0o600 });
  const mailOn = await uDeploy('--env-file', '.rer/mail.env', '--set-secret', 'MAIL_PROVIDER,MAIL_FROM,SENDGRID_API_KEY');
@@ -501,7 +504,7 @@ test('rer deploy gives the Worker the Cron Triggers wrangler declares and gets o
  const keptOn = await uDeploy('--env-file', 'deploy.env');
  assert.equal(keptOn.code, 0, keptOn.text);
  assert.equal(uProvider(), 'sendgrid');
- assert.match(keptOn.text, /keeps the MAIL_PROVIDER it holds/);
+ assert.match(keptOn.text, /keeps the MAIL_PROVIDER, MAIL_MODE it holds/);
  const backOff = await uDeploy('--unset-secret', 'MAIL_PROVIDER,MAIL_FROM,SENDGRID_API_KEY');
  assert.equal(backOff.code, 0, backOff.text);
  assert.equal(uProvider(), 'none');

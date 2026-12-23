@@ -89,7 +89,10 @@ export const relayBindings = declaration => RELAY.filter(name => secretsOf(decla
  * are kept as held, and the returned line says so. `live` names the secrets the Worker holds. */
 export function heldMailChange(declaration, env, live, again, names = MAIL) {
  const given = secretsOf(declaration).filter(item => names.includes(item.binding) && present(env[item.environment])).map(item => item.binding);
- const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name));
+ // Mail off is a plain variable, not a secret: a Worker that holds no provider and no way to send has nothing it could mix with.
+ const mailOff = !live.some(name => ['MAIL_PROVIDER', 'MAIL_RELAY_URL', ...OWN_KEYS].includes(name))
+  && secretsOf(declaration).some(item => item.binding === 'MAIL_PROVIDER' && env[item.environment]?.trim() === 'none');
+ const held = given.filter(name => live.includes(name)), fresh = given.filter(name => !live.includes(name) && !(mailOff && name === 'MAIL_PROVIDER'));
  if (!held.length) return;
  // A change of sender or key without the provider would pair them with the provider the Worker holds (the relay's, say).
  const provider = live.includes('MAIL_PROVIDER') && !given.includes('MAIL_PROVIDER') && secretsOf(declaration).some(item => item.binding === 'MAIL_PROVIDER');
