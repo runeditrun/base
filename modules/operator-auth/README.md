@@ -121,7 +121,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. When the inviting session does not show its owner (`provesPerson`), the returned link has another token than the undelivered mail and signs in without showing its person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
-| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`) |
+| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`); 403 `owner_restores_access` when an owner or the Business removed the person and the caller is not an owner |
 | `/auth/operator/role` | POST | operatorId, role |
 | `/auth/sessions?operatorId=…` | GET | authorized session metadata, no credentials |
 | `/auth/session/revoke` | POST | sessionId; 204 |
@@ -275,6 +275,15 @@ same email/role resends it and revokes older links; an existing active or
 ordinarily inactive operator conflicts. An inactive operator with a durable
 cancellation marker can be reinvited as described below. Unknown addresses never
 become operators through sign-in.
+
+What an owner took away, only an owner gives back. Each removal, and each
+cancelled invitation, records the operator and the remover's role in
+`oa_auth_audit` in the same transaction. An admin can switch on again a person an
+admin switched off. For a person whom an owner, an owner's scheduled policy or
+the Business removed, an admin's reactivation and new invitation answer 403
+`owner_restores_access`. A removal made before this record existed has none, so
+its reactivation is the owner's too. The Business restores its own members by
+listing them again.
 
 `cancelInvitation(request, operatorId)` uses the existing `operators:deactivate`
 policy with the pending operator as target. It changes only an `invited` operator

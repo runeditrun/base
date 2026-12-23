@@ -31,14 +31,15 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
         const installationOwner = await owner()
         return installationOwner ? read(installationOwner.id) : null
       }
-      const row = await options.db.prepare("SELECT operator_id FROM bs_team WHERE business_id=? AND state<>'conflict'").bind(sub).first<{ operator_id: string | null }>()
+      // The Business removed an inactive member. An account switched on again in the tool is not its member until it lists them.
+      const row = await options.db.prepare("SELECT operator_id FROM bs_team WHERE business_id=? AND state NOT IN ('conflict','inactive')").bind(sub).first<{ operator_id: string | null }>()
       return row?.operator_id ? read(row.operator_id) : null
     },
     async businessMember(person) {
       if (await stopped()) return null
       const id = await ownerId()
       if (id && (await owner())?.id === person.id) return { id, role: 'owner' }
-      const row = await options.db.prepare("SELECT business_id,business_role FROM bs_team WHERE operator_id=? AND state<>'conflict' AND business_id IS NOT NULL").bind(person.id).first<{ business_id: string; business_role: string }>()
+      const row = await options.db.prepare("SELECT business_id,business_role FROM bs_team WHERE operator_id=? AND state NOT IN ('conflict','inactive') AND business_id IS NOT NULL").bind(person.id).first<{ business_id: string; business_role: string }>()
       return row ? { id: row.business_id, role: row.business_role === 'admin' ? 'editor' : null } : null
     },
     async session(request) {

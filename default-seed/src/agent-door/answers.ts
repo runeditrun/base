@@ -17,6 +17,8 @@ export const baseAnswers: Record<string, AnswerEntry> = {
     next: 'Resend through the door with the agent\'s own credential; the door supplies both.' },
   invitation_conflict: { message: 'An invitation or teammate with that email already exists with a different role or state.',
     next: 'Do not invite that email again; a person sees and changes its current invitation under Operator access on /app.' },
+  owner_restores_access: { message: 'An owner or the Business removed that person, so only an owner or the Business can invite them again. Nothing changed.',
+    next: 'Do not invite that person again; an owner can give their access back under Operator access on /app.' },
   invitation_required: { message: 'That teammate has not accepted their invitation yet, so their role cannot change.',
     next: 'Resend the role change after they accept the invitation; carry on with other work meanwhile.' },
   email_not_allowed: { message: 'That email is outside this installation\'s sign-in allow list.',

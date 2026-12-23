@@ -1,5 +1,5 @@
 import { auditMutation, operatorWitness } from './audit.mjs';
-import { writeOperatorStatus } from './status.mjs';
+import { auditInsert, removal, removedBy, writeOperatorStatus } from './status.mjs';
 import { AuthError, deny } from '../errors.mjs';
 import { normalizeEmail, safeReturnTo } from '../policy.mjs';
 import { requirePost } from '../http.mjs';
@@ -48,6 +48,7 @@ export function administration(context) {
       const existing = snapshot ? snapshot.operator : await store.byEmail(email);
       const reinviting = existing?.status === 'inactive' && !!await store.cancellation(existing.id);
       if (existing && (existing.role !== role || (!reinviting && existing.status !== 'invited'))) deny('invitation_conflict', 409);
+      if (reinviting && actor.operator.role !== 'owner' && await removedBy(store, existing.id) === 'owner') deny('owner_restores_access', 403);
       const now = clock();
       const operatorId = existing?.id ?? crypto.randomUUID();
       const token = await newToken('invite', safeReturnTo(input.returnTo), operatorId);
@@ -113,7 +114,8 @@ export function administration(context) {
         event: { action: 'operators.cancel-invite', actorId: actor.operator.id, subjectId: target.id, detail: 'inactive', now },
         before: { sql: `${fence.sql} AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='invited' AND version=?)`, args: [...fence.args, target.id, target.version] },
         after: operatorWitness(target, 'status', 'inactive'),
-        statements: [[`UPDATE oa_operators SET status='inactive' WHERE id=? AND status='invited' AND version=? AND ${fence.sql}`, [target.id, target.version, ...fence.args]]],
+        statements: [[`UPDATE oa_operators SET status='inactive' WHERE id=? AND status='invited' AND version=? AND ${fence.sql}`, [target.id, target.version, ...fence.args]],
+          auditInsert(removal(actor, target.id), now)],
       });
       if (result.meta.changes < 1) deny('authority_changed', 409);
       return store.operator(target.id);
@@ -123,7 +125,15 @@ export function administration(context) {
       const target = await targetFor(operatorId);
       const actor = await actorFor(request, status === 'active' ? 'operators:reactivate' : 'operators:deactivate', target);
       if (target.status === 'invited') deny('invitation_required', 409);
-      return writeOperatorStatus(store, actor, target, status, clock(), undefined, audit);
+      const owner = actor.operator.role === 'owner';
+      if (status === 'active' && target.status === 'inactive' && !owner) {
+        const by = await removedBy(store, target.id);
+        // Without a record an account that waits for its invitation answers that instead.
+        if (by === 'owner' || by === undefined && !await store.cancellation(target.id)) deny('owner_restores_access', 403);
+      }
+      // Repeating a removal changes who may undo it only when an owner repeats it.
+      const record = status === 'inactive' && (owner || target.status !== status) ? removal(actor, target.id) : undefined;
+      return writeOperatorStatus(store, actor, target, status, clock(), record, audit);
     },
     async setRole(request, operatorId, role) {
       if (!DEFAULT_ROLES.includes(role)) throw new AuthError('invalid_role');

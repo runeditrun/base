@@ -3,6 +3,9 @@ import type { OperatorListing, Session } from '../../../../../modules/operator-a
 import { isLocalRun } from './local-run'
 import { InviteLink, type InviteLinkValue } from './invite-link'
 
+const words: Record<string, string> = {
+  owner_restores_access: 'An owner or the Business may have removed this person. Ask an owner to give their access back.',
+}
 type SessionRow = { id: string; kind: string; createdAt: number; expiresAt: number; active: boolean }
 type OperatorRow = OperatorListing & { signInUrl?: string }
 export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { timezone?: string; ownerOnlyMail?: boolean }) {
@@ -19,7 +22,7 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
     } : undefined)
     if (!response.ok) {
       const body = await response.json().catch(() => ({})) as { error?: string }
-      throw new Error(body.error ?? 'Request failed')
+      throw new Error(words[body.error ?? ''] ?? body.error ?? 'Request failed')
     }
     if (response.status === 204) { await response.text(); return undefined }
     return response.json()

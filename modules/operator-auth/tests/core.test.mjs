@@ -154,6 +154,9 @@ test('invitation acceptance, default role policy, deactivate/reactivate, session
     assert.equal((await r.call('/auth/session', { cookie: memberCookie })).status, 401);
     assert.equal((await r.call('/auth/confirm', post({ token: outstanding }))).status, 400);
     assert.equal((await r.call('/auth/operator/status', post({ operatorId: member.operator.id, status: 'active' }, adminCookie))).status, 200);
+    // An admin undoes an admin's removal, never the owner's.
+    const status = async (value, as) => (await r.call('/auth/operator/status', post({ operatorId: member.operator.id, status: value }, as))).status;
+    assert.deepEqual([await status('inactive', ownerCookie), await status('inactive', adminCookie), await status('active', adminCookie), await status('active', ownerCookie)], [200, 200, 403, 200]);
     assert.equal((await r.call('/auth/session', { cookie: memberCookie })).status, 401);
     assert.equal((await r.call('/auth/confirm', post({ token: outstanding }))).status, 400);
     const fresh = await issue(r, 'member@example.com');
