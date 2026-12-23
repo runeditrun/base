@@ -10,7 +10,7 @@ const classLabels: Record<ClassId, string> = {
   destructive: 'Deleting information', sensitive: 'Sensitive information', live: 'Running services',
 }
 export const answers: Record<Disposition, string> = { autonomous: 'Allow', review: 'Allow, then review', approval: 'Ask first', blocked: 'Block' }
-const decisions: Record<string, string> = { autonomous: 'Allowed', review: 'Allowed, to review', approval: 'Asked first', blocked: 'Blocked', unset: 'No policy yet', none: 'Not decided' }
+const decisions: Record<string, string> = { autonomous: 'Allowed', review: 'Allowed, to review', approval: 'Asked first', blocked: 'Blocked', unset: 'No policy yet', none: 'Not decided', owner: 'Done by the owner' }
 const reasons: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_unavailable: 'the Business policy expired',
   policy_blocked: 'the policy blocks it', insufficient_scope: 'outside its permissions', approval_required: 'it needs approval',
@@ -134,7 +134,9 @@ export function policyAnswer(document: PolicyDocument, cls: ClassId, seed: strin
   return [answers[plain.do], ...cases.map(rule => `${sentence(ruleScope(rule, cls, agents))}: ${answers[rule.do]}`)].join('. ') + (cases.length ? '.' : '')
 }
 /** Said in the same line where the door itself still asks before a customer send that the policy lets go. */
-export const asksFirst = { first: 'The first of each kind of message to a customer waits for the owner, until they give that kind a lasting yes.', each: 'Some kinds of message to a customer wait for the owner every time.' }
+const asksFirst = { first: 'The first of each kind of message to a customer waits for the owner, until they give that kind a lasting yes.', each: 'Some kinds of message to a customer wait for the owner every time.' }
+export const withAsks = (answer: string, asks: { first: boolean; each: boolean }) => !asks.first && !asks.each ? answer
+  : [answer.replace(/\.$/, ''), ...(asks.first ? [asksFirst.first] : []), ...(asks.each ? [asksFirst.each] : [])].join('. ').replace(/\.\. /g, '. ')
 
 // A completed call can return an unresolved outcome. Only the tool knows
 // what its result means for a payment, delivery or other external effect.
@@ -175,7 +177,7 @@ export function activityOutcome(decision: string, outcome: string, code: string 
   // A repeat can still be pending. The audit records no delivery acknowledgment.
   if (outcome === 'replayed') return 'Repeated request'
   if (outcome === 'pending') return 'Waiting for approval'
-  if (outcome === 'done') return decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : 'Ran without asking, as the policy allows'
+  if (outcome === 'done') return decision === 'owner' ? decisions.owner : decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : 'Ran without asking, as the policy allows'
   return words(outcome)
 }
 

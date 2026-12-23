@@ -9,6 +9,7 @@ import { reviewDoor } from './reviews.ts'
 import { standingDoor } from './standing-wire.ts'
 import { auditPage } from './audit.ts'
 import { installerGrants, revokeInstallerGrants } from './installer-grants.ts'
+import { isOwnKeyAgent, OWN_KEYS_API, ownKeyDoor } from './own-keys.ts'
 
 export async function personDoor(rt: Runtime, request: Request): Promise<Response> {
   if (request.headers.has('authorization')) return error('person_session_required', 403)
@@ -34,22 +35,23 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     return json({ paused: { business: state.paused, local: state.localPaused } })
   }
   if (path === '/agents/api/audit') return role && request.method === 'GET' ? json(await auditPage(rt, new URL(request.url))) : error('forbidden', 403)
+  if (path === OWN_KEYS_API) return ownKeyDoor(rt, request, person)
   if (path === '/agents/api/agents') {
     if (!role) return error('forbidden', 403)
     if (request.method !== 'GET') return error('method_not_allowed', 405)
     const rows = (await rt.options.db.prepare('SELECT id,name,specialist,sponsor,sponsor_name,revoked FROM agent_door_agents ORDER BY id').all<{ id: string; name: string; specialist: string | null; sponsor: string; sponsor_name: string; revoked: number }>()).results
     return json({ agents: rows.map(row => ({ id: row.id, name: row.name, specialist: row.specialist, sponsor: { id: row.sponsor, name: row.sponsor_name }, revoked: !!row.revoked })),
-      ...(rt.options.installer && role === 'owner' ? { grants: await installerGrants(rt) } : {}) })
+      ...(rt.options.installer && role === 'owner' ? { grants: (await installerGrants(rt)).filter(grant => !isOwnKeyAgent(grant.agent.id)) } : {}) })
   }
   const revoke = /^\/agents\/api\/agents\/([^/]+)\/revoke$/.exec(path)
   if (revoke) {
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
     const id = decodeURIComponent(revoke[1]!)
-    // One batch: an installer agent that has granted itself but never called gets a revoked row, so no mint can slip between.
+    // One batch: an agent that holds a grant or an own key but never called gets a revoked row, so no mint can slip between.
     const results = await rt.options.db.batch([
       rt.options.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(id),
-      ...(rt.options.installer ? [
+      ...(rt.options.installer || rt.options.ownKeys ? [
         rt.options.db.prepare("INSERT INTO agent_door_agents(id,name,specialist,sponsor,sponsor_name,revoked) SELECT agent,agent_name,NULL,sponsor,'',1 FROM agent_door_installer_grants WHERE agent=? ORDER BY issued_at DESC,rowid DESC LIMIT 1 ON CONFLICT(id) DO NOTHING").bind(id),
         revokeInstallerGrants(rt, id, person),
       ] : []),

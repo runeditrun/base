@@ -16,6 +16,11 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
   const stopped = async () => await options.db.prepare(`SELECT ${runningPair} AS running`).first('running') !== 1
   return {
     person: read,
+    // oa_operators raises its version with every change of role or status.
+    async accessVersion(id) {
+      const version = await options.db.prepare('SELECT version FROM oa_operators WHERE id=?').bind(id).first<number>('version')
+      return version === null ? null : String(version)
+    },
     businessStopped: stopped,
     businessRunningSql: `${runningPair}
       AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='agent_door_approval_stop')`,

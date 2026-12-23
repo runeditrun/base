@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { signJws } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
+import { ownKeyFlow } from './own-key-flow.ts'
 
 test('the installing agent grants itself a declared job under install authority; the owner lists and revokes it', async t => {
   const r = await runtime({ installer: true, paired: false, localDiscoveryScope: 'records:write' })
@@ -109,13 +110,14 @@ test('the installing agent grants itself a declared job under install authority;
   assert.equal((await call(short.token, 'records.list', {})).status, 401)
 })
 
-test('without a deployer key ring the installer door is dark', async t => {
-  const r = await runtime({ paired: false })
+test('without a deployer key ring the installer door is dark, and the owner lets an agent in with a key of their own', async t => {
+  const r = await runtime({ paired: false, ownKeys: true })
   t.after(() => r.close())
   const response = await r.fetch('/api/rer/agent-grants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: 'x.y.z' }) })
   assert.equal(response.status, 404)
   await response.body?.cancel()
   assert.equal((await r.mcp('tools/list', {}, { token: `rerg_${'0'.repeat(64)}` })).status, 401)
+  await ownKeyFlow(r)
 })
 
 test('rer agent-grant issue mints through the documented command with a deployer key file', async t => {

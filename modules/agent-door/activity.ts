@@ -1,3 +1,6 @@
+import { approvalState } from './approvals.ts'
+import type { AuditRow } from './audit.ts'
+import { activityOutcome, approvalStatus, approvedDid } from './page-words.ts'
 import type { Runtime } from './types.ts'
 
 /** The newest calls the page looks through, so that one page view never scans the whole audit. */
@@ -8,6 +11,13 @@ const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(
 
 export interface Work { row: string; state: string | null; expires: string; code: string | null; did: string | null; item: string | null }
 export interface Reading { row: string; count: number }
+
+/** What became of a call. The admission audit stays as history; a request that waited shows its current state. */
+export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
+  if (record.state && (row.outcome === 'pending' || row.outcome === 'running')) return approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false, { did: record.did })
+  if (row.standing_approval && row.outcome === 'done') return 'Ran on the owner’s lasting yes'
+  return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row.decision, row.outcome, row.code)
+}
 
 /** The agents' latest work, and their own reading apart from it with one entry for each kind of read, agent and outcome. */
 export async function recentActivity(rt: Runtime): Promise<{ work: Work[]; reading: Reading[] }> {

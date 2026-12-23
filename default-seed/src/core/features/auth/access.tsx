@@ -99,7 +99,7 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
     {inviteLink ? <InviteLink value={inviteLink} timezone={timezone} /> : null}
     {localInvite ? <p>{localInvite.email} can sign in on this computer. {localInvite.href ? <><a href={localInvite.href}>Open their invitation</a> in a browser where you opened the app from the terminal, or </> : null}run <code>rer dev --as {localInvite.email}</code>.</p> : null}
     {session && session.operator.role !== 'member' ? <>
-      {session.operator.role === 'owner' ? <p><a href="/auth/settings/identity">Business and sign-in settings</a></p> : null}
+      {session.operator.role === 'owner' ? <><p><a href="/agents/keys">Let your own agent in</a></p><p><a href="/auth/settings/identity">Business and sign-in settings</a></p></> : null}
       <h3>Invite an operator</h3>
       {ownerOnlyMail && session.operator.role === 'owner' ? <p>Email from this tool reaches only you, the Business owner, so invitations are not emailed. When you invite someone here, you get a one-time link to send them yourself.</p> : null}
       {ownerOnlyMail && session.operator.role !== 'owner' ? <p>Invitations are off: this tool sends email through the Business relay, which reaches only the Business owner. Teammates get no invitation, sign-in or confirmation email.</p> : <form onSubmit={invite}>

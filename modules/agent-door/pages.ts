@@ -1,7 +1,7 @@
 import { pendingRetirement } from './retired-refs.ts'
 import { retirementNotice } from './page-words.ts'
 import type { AuditRow } from './audit.ts'
-import { approvalDoor, approvalQueue, approvalState, DECLINE_REASON_LENGTH, type approvalView } from './approvals.ts'
+import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
 import { CATALOGUE, type ClassId } from './policy/catalogue.ts'
@@ -9,10 +9,12 @@ import { SCHEMA } from './policy/document.ts'
 import { queueCursor, type Queue } from './queue.ts'
 import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
-import { pageScript, pageStyle } from './page-style.ts'
+import { action, escape, shell, time, zone } from './page-frame.ts'
 import { installerGrants } from './installer-grants.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, asksFirst, approvalStatus, approvedDid, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
-import { recentActivity, type Reading, type Work } from './activity.ts'
+import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
+import { ownKeysPage } from './own-keys-page.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, policyAnswer, standingOver, standingScope, withAsks, withoutIds, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { recentActivity, workStatus, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
@@ -21,21 +23,12 @@ type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typ
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
-const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
 const pretty = (value: unknown) => escape(JSON.stringify(value, null, 2))
 const segment = (value: string) => escape(encodeURIComponent(value))
 const attribution = (item: Approval | Review) => {
   const by = item.prepared_by
   return typeof by.agent === 'string' ? `${by.agent} for ${by.for}` : `${by.agent.name} for ${typeof by.for === 'string' ? by.for : by.for.name}`
 }
-// The server writes UTC; the page script rewrites every <time> and the zone line in the viewer's own zone.
-const utc = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const time = (value: string | number) => {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : `<time datetime="${date.toISOString()}">${escape(utc.format(date))}</time>`
-}
-const zone = '<p class="meta" data-time-zone>Times are UTC.</p>'
-const action = (url: string, label: string, attributes = '', fields = '') => `<form action="${escape(url)}" method="post" data-json-action>${fields}<button type="submit" ${attributes}>${escape(label)}</button></form>`
 const empty = (text: string) => `<p class="muted">${escape(text)}</p>`
 const uriOf = (summary: ApprovalDisplaySummary | undefined) => summary && 'uri' in summary ? summary.uri : undefined
 const list = (items: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(items)
@@ -83,14 +76,6 @@ function references(summary: ApprovalDisplaySummary | undefined): string {
   return ids.length ? `<div class="id"><dt>Record IDs</dt><dd>${ids.map(escape).join('<br>')}</dd></div>` : ''
 }
 
-function shell(rt: Runtime, title: string, content: string, status = 200, current = false): Response {
-  const nonce = crypto.randomUUID().replaceAll('-', '')
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(rt.options.name)}</title><style nonce="${nonce}">${pageStyle}</style><link rel="stylesheet" href="/rer-theme.css"></head><body><a class="skip" href="#main">Skip to content</a><header><a href="/app">${escape(rt.options.name)}</a><nav aria-label="Main"><a href="/agents"${current ? ' aria-current="page"' : ''}>Agents</a></nav></header><main id="main"><div id="action-status" class="status" role="status" aria-live="polite" tabindex="-1"></div>${content}<noscript>Turn on JavaScript to approve, decline or save.</noscript></main><script nonce="${nonce}">${pageScript}</script></body></html>`, {
-    status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex',
-      'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` },
-  })
-}
-
 const choice = (cls: ClassId, current: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}"${value === current ? ' selected' : ''}>${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
@@ -103,8 +88,7 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
   const asks = await stillAsks(rt, state)
   return new Map(declaredClasses(rt).filter(cls => !missing.includes(cls)).map(cls => {
     const answer = policyAnswer(document, cls, rt.options.seed, agents)
-    return [cls, cls !== 'external' || !asks.first && !asks.each ? answer
-      : [answer.replace(/\.$/, ''), ...(asks.first ? [asksFirst.first] : []), ...(asks.each ? [asksFirst.each] : [])].join('. ').replace(/\.\. /g, '. ')]
+    return [cls, cls === 'external' ? withAsks(answer, asks) : answer]
   }))
 }
 
@@ -206,11 +190,7 @@ function activity(rt: Runtime, { work, reading }: { work: Work[]; reading: Readi
   return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${work.length ? `<ul class="stack">${work.map(record => {
     const row: AuditRow = JSON.parse(record.row)
     const name = escape(actionName(rt, row.tool, row.resource) + (record.item && !row.tombstone ? `: ${record.item}` : ''))
-    // Preserve the admission audit as history while showing current status on its link.
-    const status = record.state && (row.outcome === 'pending' || row.outcome === 'running')
-      ? approvalStatus(approvalState(record.state, record.expires, rt.now()), record.code, false, false, { did: record.did })
-      : row.standing_approval && row.outcome === 'done' ? 'Ran on the owner’s lasting yes' : row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row.decision, row.outcome, row.code)
-    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(status)} · ${time(row.at)}</p></li>`
+    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(workStatus(rt, record, row))} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty(reading.length ? 'Agents have only read so far.' : 'No agent activity yet.')}${readingList(rt, reading)}</section>`
 }
 
@@ -251,7 +231,8 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   if (offersStanding(rt)) content += standingList((await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
   if (recent) content += activity(rt, recent)
   if (counts) content += countTable(counts.results, weekStart)
-  if (role === 'owner' && rt.options.installer) content += grantList(await installerGrants(rt))
+  if (role === 'owner' && rt.options.installer) content += grantList((await installerGrants(rt)).filter(grant => !isOwnKeyAgent(grant.agent.id)))
+  if (role === 'owner' && rt.options.ownKeys) content += `<section aria-labelledby="own-agent-title"><h2 id="own-agent-title">Your own agent</h2><p>Let an agent you run, such as Claude Code or Codex, use this app. See what it did last and stop it.</p><a href="${OWN_KEYS_PAGE}" data-own-keys-link>Let your own agent in</a></section>`
   if (complete) content += policy
   return shell(rt, 'Agents', content + zone, 200, true)
 }
@@ -353,6 +334,7 @@ export async function agentPage(rt: Runtime, request: Request, person: Person | 
   const read = request.method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request
   let response: Response
   if (path === '/agents' || path === '/agents/') response = await dashboard(rt, read, person)
+  else if (path === OWN_KEYS_PAGE && rt.options.ownKeys) response = await ownKeysPage(rt, person)
   else {
     const match = /^\/agents\/(approvals|standing)\/([^/]+)\/?$/.exec(path)
     if (!match) return shell(rt, 'Agents', '<h1>Not found</h1><a href="/agents">Open Agents</a>', 404)

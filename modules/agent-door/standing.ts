@@ -205,9 +205,9 @@ export async function standingNotice(rt: Runtime, state: PolicyState, tool: Tool
       : await activeStanding(rt, state, surface) ? 'standing' as const : 'needed' as const })))
   return { kinds, text: kinds.map(({ words, yes }) => `${words} ${notices[yes]}`).join(' ') }
 }
-/** Where the policy lets customer sends go and the door still asks, for the policy lines on the Agents page. */
-export async function stillAsks(rt: Runtime, state: PolicyState): Promise<{ first: boolean; each: boolean }> {
-  const tools = rt.tools.filter(tool => tool.standing && goes(expected(rt, state, tool.classes).result))
+/** Where the policy lets customer sends go and the door still asks, for the policy lines a person reads: over every tool, or those `offered`. */
+export async function stillAsks(rt: Runtime, state: PolicyState, offered = rt.tools): Promise<{ first: boolean; each: boolean }> {
+  const tools = offered.filter(tool => tool.standing && goes(expected(rt, state, tool.classes).result))
   const kinds = await Promise.all(tools.map(async tool => (await standingNotice(rt, state, tool, { agent: { id: '', name: '' } })).kinds))
   const has = (yes: string) => kinds.flat().some(kind => kind.yes === yes)
   return { first: has('needed'), each: has('each_time') }
