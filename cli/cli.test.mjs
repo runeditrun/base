@@ -290,6 +290,7 @@ test('parsing rejects every unsupported flag, missing value, invalid host/port a
  assert.equal(parse(['dev', '--', '--port', '08787']).port, 8787);
  assert.equal(parse(['dev', '--host', '::1']).host, '::1');
  assert.equal(parse(['deploy', '--demo', '--remove']).remove, true);
+ assert.equal(parse(['deploy', '--demo', '--remove', '--dry-run']).dryRun, true);
  assert.throws(() => parse(['deploy', '--put-back']), error => error.exitCode === 2);
  assert.throws(() => parse(['deploy', '--put-back', 'previous']), error => error.exitCode === 2);
  const restored = '93bb4fe2-5687-4239-bcb7-4d9bb0cbd7d5';

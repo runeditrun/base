@@ -45,7 +45,7 @@ const deferDryRunSummary = Symbol('defer dry-run summary');
 
 export function validateDeployOptions(options) {
  const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
- if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+ if (changes.length > 1 || changes.length && options.dryRun && !options.remove) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
 }
 
 // Look up only the active deployment of the Worker this checkout targets.

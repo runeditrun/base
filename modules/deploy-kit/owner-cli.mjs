@@ -21,7 +21,7 @@ import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
-import { removeInstallation } from './installation-remove.mjs';
+import { removalPlan, removeInstallation } from './installation-remove.mjs';
 import { checkPublicWorkerSecretChange, publicWorkerName } from './public-worker.mjs';
 import { firstClaimMailbox, strandedFirstClaim, unidentifiedFirst, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
@@ -44,7 +44,7 @@ import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mj
 // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
 const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
   : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -86,7 +86,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
   let parsed;
-  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'}}}); }
+  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'},'dry-run':{type:'boolean'}}}); }
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
@@ -95,11 +95,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
   if (command === 'put-back' ? !uuid(values.version) : values.version !== undefined) throw new Error('usage');
+  if (values['dry-run'] && command !== 'remove') throw new Error('usage');
   await refuseLocalModels(resolve(cwd));
+  // Without credentials a removal's plan is what the record says.
+  let recordOnly = false;
   if (command !== 'local-plan') {
     const missing = ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN'].filter(key => typeof env[key] !== 'string' || !env[key].trim());
-    if (missing.length) { const error = new Error('missing-input'); error.inputs = missing; throw error; }
-    assert(hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
+    recordOnly = Boolean(values['dry-run'] && missing.length);
+    if (missing.length && !recordOnly) { const error = new Error('missing-input'); error.inputs = missing; throw error; }
+    assert(recordOnly || hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
   }
   const root = resolve(cwd);
   let source;
@@ -158,6 +162,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),
     }};
   }
+  const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
+  if (recordOnly) {
+    const target = await ownerStateTarget({},{project:declaration.project,environment:values.environment,statePath,offline:true});
+    return {ok:true,dryRun:true,deployed:false,plan:await removalPlan({target,statePath,root,signal})};
+  }
   // Removal has its own bounded R2 purge wait. The transport bounds response
   // reads without tying the delete request count to the object's count.
   // Token retirement or a settled secret update starts a different version.
@@ -186,7 +195,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   };
   // Transport must see the same outer signal when deciding whether to retry.
   const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
-  const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
@@ -224,6 +232,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     return {deployed:true, origin:receipt.origin ?? target.origin, versionId:receipt.provider.versionId,
       deploymentId:receipt.provider.deploymentId, unchanged};
   }
+  if (values['dry-run']) return {ok:true,dryRun:true,deployed:false,plan:await removalPlan({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   if (command === 'remove') return {ok:true,...await removeInstallation({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')

@@ -35,6 +35,7 @@ import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
+import { removalPlanLines } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
@@ -65,7 +66,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
   const retry = options.remove ? `${again} --remove` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
-  if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+  if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
@@ -163,6 +164,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const created = [];
   let step = 'deploy', deployed;
   try {
+   if (options.remove && options.dryRun) {
+    step = 'plan removal';
+    const { plan } = await owner('remove', ['--dry-run', ...(recordedState ? ['--state', recordedState] : [])]);
+    for (const line of removalPlanLines(plan)) store.report(line);
+    return { dryRun: true, deployed: false, removed: [], providerChecked: plan.providerChecked, plan };
+   }
    if (options.dryRun) {
     const state = await hookState(root, environment);
     const plan = withSecretSources((await owner('local-plan', state ? ['--state', state] : [])).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
@@ -399,6 +406,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  const saving = step === 'save generated secrets';
  const unverified = Boolean(saving || unverifiedKitFailure(error, diagnostic, step) || at === 'health' || at === 'inspect Worker');
  if (!unverified && ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
+ if (step === 'plan removal') return redact(`rer could not read what --remove would delete (${diagnostic?.code ?? error.message}${providerFailure(error, redact) ? `: ${providerFailure(error, redact)}` : ''}). Nothing was deleted.`);
  if (step === 'remove') {
   const remaining = error.remaining;
   if (error.message === 'nothing-to-remove') return `There are no recorded resources to remove; nothing was removed.`;

@@ -164,9 +164,14 @@ notice; remove them from the declaration when next editing it.
 ### Removing a hosted demo
 
 ```sh
+rer deploy --demo --remove --dry-run
 rer deploy --demo --remove
 rer deploy --demo --remove --environment demo-test
 ```
+
+With `--dry-run` it lists what would be deleted and deletes nothing. It asks
+Cloudflare when the account id and token are set; without them it lists the names
+the declaration gives and says that Cloudflare was not asked.
 
 For the test command, set the declaration's domain to `test.<domain>`, as the
 workflow does. Removal needs only the Cloudflare account id and deploy token.

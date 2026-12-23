@@ -124,7 +124,6 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if (options.envFiles?.length > 1 && options.platform === 'container') throw invalid('A container deploy reads one --env-file.');
  if (verb === 'deploy' && options.answers !== undefined && (options.site || options.demo || options.platform === 'container' || options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey)) throw invalid('--answers is for first-party application deploys and their dry runs.');
  if(verb==='deploy'&&options.demo&&(options.site||['platform','image','bindAddress','httpPort','httpsPort','envFile','host','setSecret','unsetSecret','rotateSecret','reopenInstallationKey'].some(key=>options[key]!==undefined)))throw invalid('--demo takes only --environment, --dry-run and --remove: the hosted demo is its own Worker on demo.<domain>.');
- if(verb==='deploy'&&options.demo&&options.remove&&options.dryRun)throw invalid('Use --remove and --dry-run on separate runs.');
  if (verb === 'deploy' && (options.versionOnly || options.putBack)) {
   const flag = options.putBack ? '--put-back' : '--version-only';
   const other = ['versionOnly', 'putBack', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'pair', 'answers', 'ownerName', 'host', 'image', 'bindAddress', 'httpPort', 'httpsPort'].filter(key => options[key] !== undefined && key !== (options.putBack ? 'putBack' : 'versionOnly'));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cloudflare } from '../provider.mjs';
@@ -18,7 +18,7 @@ const declaration = {version:1,project:'just-every/lamp',compatibilityDate:'2026
 const app = {...declaration,r2:[{binding:'FILES'}],queues:[{binding:'JOBS'}]};
 const refusal = (status,code) => Response.json({success:false,errors:[{code,message:'refused'}]},{status});
 
-test('rer deploy --remove takes a page Worker kept in its own record, then the queue and bucket it binds, and finishes on a re-run after a refusal or a lost read-back', async t => {
+test('rer deploy --remove lists what it would delete with --dry-run, takes a page Worker kept in its own record, then the queue and bucket it binds, and finishes on a re-run after a refusal or a lost read-back', async t => {
   const provider = ownerProvider({creationDates:true}); t.after(() => provider.close());
   const {state} = provider;
   const root = await realpath(await mkdtemp(join(tmpdir(),'installation-remove-'))); t.after(() => rm(root,{recursive:true,force:true}));
@@ -65,8 +65,16 @@ test('rer deploy --remove takes a page Worker kept in its own record, then the q
     }});
   state.objects.set('lamp-production-files',new Map([['status/page.html','x'],['status/feed.xml','x']]));
 
-  const remove = () => ownerCli(['remove','--declaration','deploy.json','--environment','production'],
-    {CLOUDFLARE_ACCOUNT_ID:provider.accountId,CLOUDFLARE_API_TOKEN:provider.token},{cwd:root,fetch});
+  const credentials = {CLOUDFLARE_ACCOUNT_ID:provider.accountId,CLOUDFLARE_API_TOKEN:provider.token};
+  const remove = (env = credentials, ...flags) => ownerCli(['remove','--declaration','deploy.json','--environment','production',...flags],env,{cwd:root,fetch});
+  // The plan reads and changes nothing; without credentials it is the records' own list.
+  const records = () => Promise.all(['production.json','production.page.json'].map(name => readFile(record(name),'utf8')));
+  const recorded = await records(), writes = state.writes.length, calls = state.calls.length;
+  const names = {workers:[{name:page},{name:'lamp-production'}],d1:[],kv:[],queues:[{name:'lamp-production-jobs'}]};
+  assert.deepEqual((await remove({},'--dry-run')).plan, {environment:'production',providerChecked:false,origin:target.origin,...names,r2:[{name:'lamp-production-files'}]});
+  assert.equal(state.calls.length,calls);
+  assert.deepEqual((await remove(credentials,'--dry-run')).plan, {environment:'production',providerChecked:true,origin:target.origin,...names,r2:[{name:'lamp-production-files',files:2}]});
+  assert.deepEqual([await records(),state.writes.length],[recorded,writes]);
   await assert.rejects(remove(), error => error.remaining.includes(`worker:${page}`) && error.remaining.includes('queues:lamp-production-jobs'));
   assert.ok(state.settings, 'a page Worker that stays keeps the app and its data');
   assert.equal(state.queues.length,1);

@@ -548,7 +548,11 @@ a stale supplied setup token unset so rer can issue a fresh token. A completed
 claim retires the one-time token; deploying again keeps an existing owner.
 
 `rer deploy --environment NAME --remove` deletes the hosted install's
-Worker and its databases and files. Save the hosted data first with
+Worker and its databases and files. Add `--dry-run` to see them first: it lists
+the Worker, its address, each database with its size, each bucket with how many
+files it holds and the queues, and deletes nothing. It reads the deployment
+record, and Cloudflare when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
+are set; without them it says that Cloudflare was not asked. Save the hosted data first with
 `rer export --target remote`: a plain `rer export` saves only the local copy on
 this computer. In a seed without that road, export refuses `--origin` and
 `--target remote` (exit 2), saving nothing, and names the command that
