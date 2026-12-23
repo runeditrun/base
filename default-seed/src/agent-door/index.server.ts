@@ -6,6 +6,8 @@ import { accessTools, operatorResource } from './access-tools'
 import { peopleTools, personResource } from './people-tools'
 import { baseAnswers } from './answers'
 import { archiveCheckpoint } from './erasure'
+import { requirePeopleAccess } from './repository.server'
+import { companyStops } from '../core/features/people/stops.server'
 
 function trust(bindings: Bindings): Trust | null {
   const issuer = bindings.RER_OWNER_CLAIM_ISSUER, installationId = bindings.RER_OWNER_CLAIM_INSTALLATION_ID
@@ -25,6 +27,7 @@ const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, all
   ...(trust(bindings) ? { provesPerson: (request: Request) => operatorAuth(bindings).provesPerson!(request) } : {}) })
 
 export function baseAgentDoor(bindings: Bindings) {
+  const stops = companyStops(bindings)
   return createAgentDoor({
     seed: 'base', name: 'Base', specialist: 'operations', db: bindings.DB, origin: bindings.AUTH_ORIGIN, trust: trust(bindings),
     erasure: { secret: bindings.SESSION_SECRET, async fenced(name, args) {
@@ -37,7 +40,8 @@ export function baseAgentDoor(bindings: Bindings) {
     checkpoint: () => archiveCheckpoint(bindings.DB),
     // The shared adapter proves relay availability from durable bs_settings.stopped.
     people: people(bindings),
-    tools: [...peopleTools(bindings), ...accessTools(bindings)], resources: [personResource, operatorResource(bindings)], answers: baseAnswers,
+    tools: [...peopleTools(bindings), ...accessTools(bindings), ...stops.tools({ clauses: ['BASE-AGENT-002', 'BASE-AGENT-006'], allow: ctx => requirePeopleAccess(ctx.person) })],
+    instructions: stops.round, resources: [personResource, operatorResource(bindings)], answers: baseAnswers,
     // The installing agent grants itself people reads under install authority, never through a person's click.
     installer: {
       keys: bindings.RER_AGENT_INSTALLER_KEYS ? JSON.parse(bindings.RER_AGENT_INSTALLER_KEYS) as Record<string, JsonWebKey> : null,
@@ -45,7 +49,7 @@ export function baseAgentDoor(bindings: Bindings) {
       jobs: [{ id: 'people-read', title: 'Read people', scopes: ['people:read'] }],
     },
     // The owner's own agent. Access changes and erasure are left out: without a company policy, nothing would hold them for a yes.
-    ownKeys: { look: ['people:read', 'events:read'], work: ['people:write'] },
+    ownKeys: { look: ['people:read', 'events:read', 'stops:read'], work: ['people:write', 'stops:write'] },
     imports: { setting: bindings.RER_IMPORT_DOOR },
     notTools: [
       { clauses: ['BASE-AGENT-003'], reason: 'import-door' },

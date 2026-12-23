@@ -45,6 +45,11 @@ export function silentMail(env) {
   return env.RER_DEMO === '1' || localDevelopmentEnabled(env)
 }
 
+// Mail to a person on file. The relay takes it for any address and refuses a letter to somebody who said stop.
+export function peopleMail(env) {
+  return ownerOnlyMail(env) ? createMailSender({ provider: 'rer', mode: 'production', relayUrl: env.MAIL_RELAY_URL, apiKey: env.MAIL_API_KEY }) : operatorMail(env)
+}
+
 // Construct only on a send: first-owner setup never depends on mail credentials.
 export function operatorMail(env) {
   if (silentMail(env)) {

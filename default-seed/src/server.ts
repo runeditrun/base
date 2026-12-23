@@ -120,6 +120,8 @@ export default withDemo({
       () => expireSignInRows(checked.DB),
       () => operatorAuth(checked).expireLimits(),
       async () => (await import('./core/features/policies/scheduled.server')).runScheduledPolicies(checked),
+      // Before the erasures, because one waits while the mail relay has not heard that person's stop.
+      async () => (await import('./core/features/people/stops.server')).tellStops(checked),
       async () => (await import('./core/features/people/routes')).resumePendingErasures(checked),
     ]) {
       try { await job() }

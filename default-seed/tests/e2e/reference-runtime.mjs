@@ -18,6 +18,7 @@ import { businessImportSigner, freshSeedImportDoor } from './import-door.mjs'
 import { ownerClaimStatus } from './owner-claim-status.mjs'
 import { ownerMailAdoption } from './owner-mail-adoption.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
+import { companyStops } from './company-stops.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const email = 'operator@example.test'
@@ -316,6 +317,7 @@ async function main() {
     const agentPages = await agentDoorPages(root)
     await ownerMailAdoption()
     const ownerRelay = await ownerRelaySignIn()
+    const stops = await companyStops()
     console.log(JSON.stringify({
       status: 'passed',
       staticReference: true,
@@ -330,6 +332,7 @@ async function main() {
       browser,
       agentPages,
       ownerRelay,
+      stops,
     }))
   } finally {
     await stopOwnedProcess(worker)

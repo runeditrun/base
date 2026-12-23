@@ -51,7 +51,7 @@ async function digest(rows: unknown) {
  * agent door's own policy, audits and events are outside this business witness.
  * Import custody is included because erasing an imported person retires it. */
 export async function witness(db: D1Database) {
-  const native = ['people', 'person_notes', 'person_files', 'audit_events', 'person_erasure_redactions', 'oa_operators', 'oa_auth_audit', 'oa_tokens']
+  const native = ['people', 'person_notes', 'person_files', 'audit_events', 'person_erasure_redactions', 'rer_stops', 'oa_operators', 'oa_auth_audit', 'oa_tokens']
   const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'ik_%' OR name LIKE 'rer_erasure_%' OR name LIKE 'rer_portability_%') ORDER BY name").all<{ name: string }>()).results.map(row => row.name)
   const snapshots: Record<string, { rows: number; sha256: string }> = {}
   for (const table of [...native, ...tables]) {

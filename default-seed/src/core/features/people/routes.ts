@@ -9,6 +9,8 @@ import { operatorMail } from '../../platform/auth/mail.server.mjs'
 import { newUlid } from '../../platform/identifiers.server'
 import { custodyCheckpoint, peopleErasure } from './erasure'
 import { journalRoutes } from './journal-routes'
+import { letterRoutes } from './letter-routes'
+import { companyStops, StopNotTold, tellStopsBeforeErasure } from './stops.server'
 import { retireD1ImportCustody } from '../../../../../modules/import-kit/src/d1/index.ts'
 import type { D1CustodyRetirement, D1ImportContext } from '../../../../../modules/import-kit/src/d1/index.ts'
 import { peopleImportContext, PERSON, personReferences, personSet } from './imports.server'
@@ -47,7 +49,7 @@ export const operatorOnly: MiddlewareHandler<Environment> = async (context, next
 const journalEntry = ({ nativeResults: _, ...entry }: D1CustodyRetirement) => entry
 const failed = (error: unknown) => error instanceof ErasureError
   ? Response.json({ error: error.code }, { status: error.status })
-  : null
+  : error instanceof StopNotTold ? Response.json({ error: 'stop_not_told', message: error.message }, { status: 409 }) : null
 
 /** In this custody transaction the request audit retires the subject from the
  * import target set. Its native rows stay for the bounded erasure that follows.
@@ -93,6 +95,8 @@ function retiringPeopleContext(context: D1ImportContext, subject: string): D1Imp
  * person's native erasure deletes that record. */
 type ErasureOperator = { id: string; role: string; auditActor?: string }
 export async function erasePerson(bindings: Bindings, operator: ErasureOperator, id: string) {
+  // Refused here before anything is recorded, so the person who asked can simply ask again.
+  await tellStopsBeforeErasure(bindings, id)
   const chain = newUlid()
   // Repeating the request takes the erasure over from where it stands.
   const pending = (await bindings.DB.prepare('INSERT INTO person_erasure_redactions(person_id,operator_id,chain,updated_at,audit_actor) VALUES(?,?,?,?,?) ON CONFLICT(person_id) DO UPDATE SET operator_id=excluded.operator_id,chain=excluded.chain,updated_at=excluded.updated_at,audit_actor=excluded.audit_actor RETURNING continuation')
@@ -118,10 +122,10 @@ async function eraseStep(bindings: Bindings, operator: ErasureOperator, id: stri
       await bindings.JOBS.send({ redact: id, chain })
       return { redaction: { jobsRedacted: result.jobsRedacted, jobsPending: result.jobsPending } }
     }
-    const opened = await (await peopleErasure(db, files, bindings.SESSION_SECRET)).start('person', { id })
+    const opened = await (await peopleErasure(bindings)).start('person', { id })
     return { receipt: await continueErasure(bindings, opened.id), journal: journalEntry(result) }
   }
-  const opened = await (await peopleErasure(db, files, bindings.SESSION_SECRET)).start('person', { id })
+  const opened = await (await peopleErasure(bindings)).start('person', { id })
   return { receipt: await continueErasure(bindings, opened.id) }
 }
 
@@ -139,8 +143,7 @@ export async function continueRedaction(bindings: Bindings, id: string, chain: s
 }
 
 export async function continueErasure(bindings: Bindings, id: string) {
-  if (!bindings.FILES) throw new Error('Missing Worker binding: FILES')
-  const erasure = await peopleErasure(bindings.DB, bindings.FILES, bindings.SESSION_SECRET)
+  const erasure = await peopleErasure(bindings)
   const receipt = await erasure.run(id, { until: Date.now() + REQUEST_BUDGET_MS })
   if (receipt.phase !== 'complete') await bindings.JOBS.send({ erasure: id })
   return receipt
@@ -159,7 +162,7 @@ export async function resumePendingErasures(bindings: Bindings) {
   const failures: unknown[] = []
   for (const { id } of requested) {
     try {
-      if (await custodyRetired(bindings.DB, id)) { await (await peopleErasure(bindings.DB, bindings.FILES, bindings.SESSION_SECRET)).start('person', { id }); continue }
+      if (await custodyRetired(bindings.DB, id)) { await (await peopleErasure(bindings)).start('person', { id }); continue }
       const chain = newUlid()
       await bindings.DB.prepare('UPDATE person_erasure_redactions SET chain=?,updated_at=? WHERE person_id=?').bind(chain, new Date().toISOString(), id).run()
       await continueRedaction(bindings, id, chain)
@@ -179,6 +182,7 @@ export function peopleRoutes() {
   for (const path of ['/api/people', '/api/people/*', '/api/erasures/*']) app.use(path, operatorOnly)
   app.onError((error, context) => failed(error) ?? context.json({ error: 'service_unavailable' }, 503))
   journalRoutes(app)
+  letterRoutes(app)
   app.post('/api/people', async (context) => {
     const parsed = personInput.safeParse(await context.req.json().catch(() => null))
     if (!parsed.success) return context.json({ error: 'invalid_person' }, 400)
@@ -186,19 +190,24 @@ export function peopleRoutes() {
     const { fields: fieldInput, ...person } = parsed.data
     const fields = peopleFields(context.env.DB), values = await fields.parse(PERSON_FIELDS, fieldInput ?? {}, 'create')
     if (!values.ok) return context.json({ error: 'invalid_fields', fields: values.errors }, 400)
+    let held: string[] = []
     const create = async () => {
       const id = await createPerson(context.env.DB, actor, person, undefined, id => fields.saveStatements(PERSON_FIELDS, id, values.values))
       await personRecordEvent(context.env, context.get('session').operator, 'person.created', id)
       // Reserved example and test domains (RFC 2606, such as rer smoke's TEST people) receive no mail.
       const mail = context.env.MAIL_FROM && !reservedDomain(parsed.data.email) ? operatorMail(context.env) : undefined
-      if (mail) await mail.send({ deliveryId: newUlid(), from: context.env.MAIL_FROM!, to: [parsed.data.email], subject: 'You were added',
-        text: `Hello ${parsed.data.name}, an operator added you to this workspace.`, html: '', headers: {} })
+      const letter = { deliveryId: newUlid(), from: context.env.MAIL_FROM!, to: [parsed.data.email], subject: 'You were added',
+        text: `Hello ${parsed.data.name}, an operator added you to this workspace.`, html: '', headers: {} }
+      if (mail) held = (await companyStops(context.env).check(letter)).map(({ message }) => message)
+      if (mail && !held.length) await mail.send(letter)
       return { result: { id } }
     }
+    // Said in this answer only: the stored answer of a repeated create names nobody.
+    const created = ({ id }: { id: string }) => context.json({ id, ...held.length ? { letter_held: held } : {} }, 201)
     // An Idempotency-Key makes a retried create return the first person, not a second one.
     const key = context.req.header('idempotency-key')
-    if (key === undefined) return context.json((await create()).result, 201)
-    try { return context.json((await runOnce(context.env.DB, { actor, command: 'person.create', key: commandKey({ commandKey: key }) }, create)).result, 201) }
+    if (key === undefined) return created((await create()).result)
+    try { return created((await runOnce(context.env.DB, { actor, command: 'person.create', key: commandKey({ commandKey: key }) }, create)).result) }
     catch (error) { if (error instanceof CommandKeyError) return context.json({ error: 'idempotency_key', message: error.message }, error.status); throw error }
   })
   app.post('/api/people/:id/notes', async (context) => {
@@ -231,7 +240,7 @@ export function peopleRoutes() {
     return context.json(data)
   })
   app.get('/api/people/:id/erasure', async (context) => {
-    const erasure = await peopleErasure(context.env.DB, context.get('files'), context.env.SESSION_SECRET)
+    const erasure = await peopleErasure(context.env)
     return context.json(await erasure.preview('person', { id: context.req.param('id') }))
   })
   // Typed confirmation: the operator types `erase <id>` exactly.
@@ -245,7 +254,7 @@ export function peopleRoutes() {
     return context.json(result, 'receipt' in result && result.receipt?.phase === 'complete' ? 200 : 202)
   })
   app.get('/api/erasures/:id', async (context) => {
-    const erasure = await peopleErasure(context.env.DB, context.get('files'), context.env.SESSION_SECRET)
+    const erasure = await peopleErasure(context.env)
     return context.json({ receipt: await erasure.receipt(context.req.param('id')) })
   })
   app.post('/api/erasures/:id/resume', async (context) => {

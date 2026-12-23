@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { emittedRuntime, owner, setupToken } from '../operator-auth/emitted-runtime.mjs'
+
+const relayUrl = 'https://relay.example.test/api/managed-mail/send'
+const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString()
+
+/** The company's mail relay at the network edge: it keeps the stops of every tool and refuses a letter to them. */
+function playedRelay() {
+  const stops = new Map(), sent = [], asked = []
+  let down = null
+  return { stops, sent, asked, set down(status) { down = status },
+    async answer(request) {
+      const body = await request.json()
+      if (request.url === relayUrl) {
+        if (body.kind !== 'transactional' && body.kind !== 'auth' && stops.has(body.to)) return Response.json({ error: 'business_mail_recipient_opted_out' }, { status: 403 })
+        sent.push(body)
+        return Response.json({ messageId: `<${sent.length}@relay.example.test>` }, { status: 202 })
+      }
+      if (down) return new Response(null, { status: down })
+      if (request.url.endsWith('/outside/opt-outs')) {
+        for (const { email, at } of body.opt_outs) if (!(stops.get(email) >= at)) stops.set(email, at)
+        return Response.json({ invalid: [] })
+      }
+      assert.ok(request.url.endsWith('/outside/status'), request.url)
+      asked.push(...body.emails)
+      const known = body.emails.filter(email => stops.has(email))
+      return Response.json({ opted_out: known, opt_outs: known.map(email => ({ email, at: stops.get(email) })) })
+    } }
+}
+
+/** One of the company's tools: the built Worker, its owner signed in, and the owner's own agent at its door. */
+async function tool(relay) {
+  const letters = []
+  const runtime = await emittedRuntime({ files: true, ...(relay ? { bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: 'test-only-company-relay' } } : {}),
+    async outboundMail(request) {
+      if (relay) return relay.answer(request)
+      assert.equal(request.url, 'https://api.resend.com/emails')
+      letters.push(await request.json())
+      return Response.json({ id: randomUUID() })
+    } })
+  const sent = relay?.sent ?? letters
+  const post = async (path, input, cookie) => {
+    const response = await runtime.call(path, { method: 'POST', input, cookie })
+    return { status: response.status, body: await response.json().catch(() => null), cookie: response.headers.get('set-cookie')?.split(';')[0] }
+  }
+  await post('/auth/bootstrap', { token: setupToken, displayName: 'Morgan Ortiz' })
+  await post('/auth/magic-link', { email: owner, returnTo: '/app' })
+  const link = new URL(sent.at(-1).text.match(/https?:\/\/\S+/)[0]), { cookie } = await post(link.pathname, { token: link.searchParams.get('token') })
+  sent.length = 0
+  const { body: { key } } = await post('/agents/api/keys', { name: 'Company agent', access: 'work', days: 7 }, cookie)
+  const rpc = async (method, params) => (await runtime.call('/mcp', { method: 'POST', headers: { authorization: `Bearer ${key.token}`, 'mcp-protocol-version': '2025-11-25', accept: 'application/json, text/event-stream' },
+    input: { jsonrpc: '2.0', id: randomUUID(), method, params } })).json()
+  const call = async (name, args) => (await rpc('tools/call', { name, arguments: args })).result
+  const done = async (name, args) => {
+    const result = await call(name, args)
+    assert.equal(result?.isError, false, JSON.stringify(result))
+    return result.structuredContent
+  }
+  return { runtime, sent, rpc, call,
+    read: since => done('base.stops.read', since === undefined ? {} : { since }),
+    take: (stops, since) => done('base.stops.take', { stops, ...(since === undefined ? {} : { since }), idempotency_key: randomUUID() }),
+    person: async (name, email) => (await post('/api/people', { name, email }, cookie)).body.id,
+    says: (id, answer, more = {}) => post(`/api/people/${id}/letters`, { answer, said_to: 'Shop counter', ...more }, cookie),
+    mail: (id, kind) => post(`/api/people/${id}/messages`, { kind, subject: kind === 'bill' ? 'Bill 1042' : 'Spring news', text: 'Hello.' }, cookie),
+    erase: id => post(`/api/people/${id}/erasure`, { confirmation: `erase ${id}` }, cookie),
+    async backup() {
+      const { body: { id } } = await post('/api/portability/exports', {}, cookie)
+      while ((await post(`/api/portability/exports/${id}/advance`, {}, cookie)).body.phase === 'building');
+      return (await (await runtime.call(`/api/portability/exports/${id}/download`, { cookie })).text()).trim().split('\n').map(line => JSON.parse(line))
+    },
+    schedule: async () => (await runtime.mf.getWorker()).scheduled({ cron: '*/10 * * * *' }),
+    rows: async () => (await runtime.db.prepare('SELECT place,mark,email,at,said_to,told FROM rer_stops ORDER BY place').all()).results,
+  }
+}
+const without = answer => answer.stops.map(({ email, said_to }) => [email, said_to])
+
+/** No relay: the agent carries the list, one call for each tool. */
+async function handedOver(shop, news) {
+  const pat = await shop.person("Pat O'Brien", "Pat.O'Brien@Example.test"), kim = await news.person('Kim Ito', 'kim@example.test')
+  const newsPat = await news.person("Pat O'Brien", "pat.o'brien@example.test")
+  assert.match((await shop.rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).result.instructions, /stops travel with you.*base\.stops\.take/)
+  assert.equal((await shop.says(pat, 'stop')).body.taken, 1)
+  assert.equal((await news.says(kim, 'stop', { at: '2026-03-31' })).body.taken, 1)
+
+  const first = await shop.read(), again = await shop.read('0')
+  assert.deepEqual([first, without(first), first.more, first.address_unknown], [again, [["pat.o'brien@example.test", 'Shop counter']], false, 0])
+  const round = await news.take(first.stops, '')
+  assert.deepEqual([round.taken, round.already, round.newer_yes, round.unreadable, without(round)], [1, 0, [], [], [['kim@example.test', 'Shop counter']]], 'one take brings and fetches')
+  assert.equal(round.stops[0].at, '2026-03-31T23:59:59.999Z', 'a day alone counts to its end')
+  const back = await shop.take(round.stops, first.mark)
+  assert.deepEqual([back.taken, back.stops], [1, []])
+
+  // The same list again, in another spelling, changes nothing.
+  const before = await news.rows()
+  const repeat = await news.take([{ ...first.stops[0], email: "Pat <mailto:PAT.O'BRIEN@example.test>" }], round.mark)
+  assert.deepEqual([repeat.taken, repeat.already, repeat.stops, await news.rows()], [0, 1, [], before])
+  const odd = await news.take([{ email: 'nobody', at: '2026-01-01', said_to: 'List' }, { email: 'a@example.test', at: '2026-02-30T10:00:00Z', said_to: 'List' }, { email: 'a@example.test', at: '2026-02-28', said_to: ' ' }])
+  assert.deepEqual([odd.taken, odd.unreadable], [0, [{ row: 0, why: 'address' }, { row: 1, why: 'day' }, { row: 2, why: 'said_to' }]])
+
+  const held = await news.mail(newsPat, 'letter')
+  assert.equal(held.status, 409)
+  assert.match(held.body.held[0].message, /^pat\.o'brien@example\.test asked not to be emailed on \d{4}-\d{2}-\d{2} \(Shop counter\)/)
+  assert.deepEqual([news.sent.length, (await news.mail(newsPat, 'bill')).status, news.sent.map(mail => mail.subject)], [0, 202, ['Bill 1042']])
+  return { pat, first }
+}
+
+/** A stop, a later yes, the older stop again, and a new stop. */
+async function laterYes(shop, news) {
+  const ana = await shop.person('Ana Silva', 'ana@example.test')
+  assert.equal((await shop.says(ana, 'stop', { at: day(-3) })).body.taken, 1)
+  const older = (await shop.read()).stops.find(stop => stop.email === 'ana@example.test')
+  assert.equal((await shop.says(ana, 'yes')).status, 201)
+  assert.equal((await shop.mail(ana, 'letter')).status, 202, 'the later yes stays')
+  const late = await shop.take([older])
+  assert.deepEqual([late.taken, late.already, late.newer_yes.map(row => row.email)], [0, 0, ['ana@example.test']])
+  assert.equal((await shop.mail(ana, 'letter')).status, 202, 'an older stop does not undo it')
+  assert.deepEqual((await shop.read()).stops.filter(stop => stop.email === 'ana@example.test'), [older], 'the yes is not passed on')
+  assert.equal((await news.take([older])).taken, 1, 'another tool never had that yes')
+  assert.equal((await shop.take([{ email: 'ana@example.test', at: new Date().toISOString(), said_to: 'Phone' }])).taken, 1)
+  assert.equal((await shop.mail(ana, 'letter')).status, 409)
+}
+
+/** An erased person stays unwritten to, here and in an installation restored from the backup. */
+async function erasedAndRestored(shop, pat, first) {
+  const erased = await shop.erase(pat)
+  assert.deepEqual([erased.status, erased.body.receipt.phase], [200, 'complete'])
+  const { db } = shop.runtime
+  for (const { name } of (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results) {
+    assert.doesNotMatch(JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results), /o'brien/i, `${name} still names the erased person`)
+  }
+  const read = await shop.read()
+  assert.deepEqual([read.address_unknown, read.stops.some(stop => stop.email.includes('brien'))], [1, false])
+  assert.deepEqual(await shop.read('9999.0123456789ab.abc'), read, 'a mark from before a restore starts over')
+  const archive = await shop.backup(), rows = await shop.rows()
+  assert.equal((await shop.take(first.stops)).already, 1)
+  const returned = await shop.person('Pat', "pat.o'brien@example.test")
+  assert.equal((await shop.mail(returned, 'letter')).status, 409, 'a returning person is still not written to')
+  assert.equal((await shop.read()).address_unknown, 0, 'and their stop is named again')
+
+  const target = await emittedRuntime({ files: true })
+  try {
+    const signedIn = await target.call('/auth/bootstrap', { method: 'POST', input: { token: setupToken, displayName: 'Morgan Ortiz' } })
+    const cookie = signedIn.headers.get('set-cookie').split(';')[0]
+    const send = async (path, method, input) => {
+      const response = await target.call(`/api/portability/imports${path}`, { method, input, cookie, headers: { origin: target.origin, 'content-type': 'application/json' } }), body = await response.json()
+      assert.ok(response.ok, JSON.stringify(body))
+      return body
+    }
+    const [manifest, ...parts] = archive, { contentHash, archiveHash } = parts.pop()
+    const { id } = await send('', 'POST', { confirmed: true, manifest })
+    for (const part of parts) await send(`/${id}/parts/${part.index}`, 'PUT', part)
+    assert.equal((await send(`/${id}/finalize`, 'POST', { contentHash, archiveHash })).phase, 'complete')
+    assert.deepEqual((await target.db.prepare('SELECT place,mark,email,at,said_to,told FROM rer_stops ORDER BY place').all()).results, rows)
+  } finally { await target.close() }
+}
+
+/** With the relay: it hears every stop and is asked before each letter, and its silence is never a yes. */
+async function throughTheRelay(relay, shop) {
+  const lee = await shop.person('Lee Park', 'lee@example.test'), mia = await shop.person('Mia Rossi', 'mia@example.test')
+  assert.equal((await shop.mail(lee, 'letter')).status, 202)
+  assert.deepEqual([relay.asked, relay.sent.length], [['lee@example.test'], 1])
+  relay.down = 503
+  assert.equal((await shop.says(lee, 'stop')).body.taken, 1, 'a stop is taken while the relay is down')
+  const unknown = await shop.mail(mia, 'letter')
+  assert.deepEqual([unknown.status, unknown.body.held[0].why], [409, 'relay'])
+  assert.match(unknown.body.held[0].message, /relay did not answer/)
+  assert.deepEqual([(await shop.mail(mia, 'bill')).status, relay.sent.length, relay.stops.size], [202, 2, 0])
+  const waits = await shop.erase(lee)
+  assert.deepEqual([waits.status, waits.body.error], [409, 'stop_not_told'])
+  await shop.schedule()
+  assert.equal((await shop.rows())[0].told, null)
+
+  relay.down = null
+  await shop.schedule()
+  assert.deepEqual([[...relay.stops.keys()], (await shop.rows())[0].told !== null], [['lee@example.test'], true])
+  assert.equal((await shop.mail(mia, 'letter')).status, 202)
+  // Mia tells another tool, which tells the relay. Her earlier yes here does not outlast it; a later one stays, and the relay still refuses.
+  assert.equal((await shop.says(mia, 'yes')).status, 201)
+  relay.stops.set('mia@example.test', new Date().toISOString())
+  const learned = await shop.mail(mia, 'letter')
+  assert.deepEqual([learned.status, learned.body.held[0].said_to], [409, 'The company’s mail relay'])
+  await shop.says(mia, 'yes')
+  const later = await shop.mail(mia, 'letter')
+  assert.equal(later.status, 409)
+  assert.match(later.body.held[0].message, /Their yes to Base on .* stays, but the relay does not lift a stop/)
+  assert.deepEqual([(await shop.mail(mia, 'bill')).status, relay.sent.filter(mail => mail.to === 'mia@example.test').map(mail => mail.subject)], [202, ['Bill 1042', 'Spring news', 'Bill 1042']])
+  assert.equal((await shop.erase(lee)).status, 200)
+  assert.equal(relay.stops.has('lee@example.test'), true)
+}
+
+export async function companyStops() {
+  const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay)])
+  try {
+    const [shop, news, relayed] = tools
+    await Promise.all([throughTheRelay(relay, relayed), (async () => {
+      const { pat, first } = await handedOver(shop, news)
+      await laterYes(shop, news)
+      await erasedAndRestored(shop, pat, first)
+    })()])
+    return true
+  } finally { await Promise.all(tools.map(({ runtime }) => runtime.close())) }
+}

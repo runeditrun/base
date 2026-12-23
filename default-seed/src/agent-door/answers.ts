@@ -11,6 +11,8 @@ export const baseAnswers: Record<string, AnswerEntry> = {
   role_unchanged: { message: 'That teammate already has this role. Nothing changed.', next: 'Nothing to do; read base://operator/<id> to confirm their role.' },
   missing_binding: { message: 'This installation has no FILES storage binding, so erasure cannot remove stored files. Nothing was erased.',
     next: 'Adding the FILES binding is a deploy step: report it to the person who runs this installation and carry on with other work.' },
+  stop_not_told: { message: 'This person asked not to be emailed, and the company\'s mail relay could not be told just now. They can be erased once it answers.',
+    next: 'Resend the same erasure with a new idempotency_key in a few minutes; the stop itself is kept and holds meanwhile.' },
   undo_evidence_changed: { message: 'The saved note changed or was removed after the review, so it cannot be undone from here.',
     next: 'Nothing was undone; read the person with base.people.read to see the notes as they are now.' },
   invalid_delegation: { message: 'The agent and the person it acts for were not named for this access change.',

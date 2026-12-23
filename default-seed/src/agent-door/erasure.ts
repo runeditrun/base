@@ -1,4 +1,5 @@
 import { agentErasureStatements, type AgentArtifactMap } from '../../../modules/agent-door/index.ts'
+import { stopAddress } from '../../../modules/company-stops/index.ts'
 import { createPortability } from '../../../modules/portability/index.mjs'
 import { portabilityPolicy } from '../core/platform/portability-policy.mjs'
 
@@ -85,7 +86,9 @@ export async function erasePersonAgentArtifacts(db: D1Database, secret: string, 
   // people.name is the native record's name field. Keep it separate from exact
   // identifiers so a short name cannot select a peer by a substring or number.
   const sourceUserId = JSON.parse(person.details).sourceUserId
-  const values = [person.id, person.email, ...(person.name.length ? [{ name: person.name }] : []), ...(typeof sourceUserId === 'string' && sourceUserId.length ? [{ sourceUserId }] : [])]
+  // The calls about stops (modules/company-stops) hold the address in its one spelling.
+  const address = stopAddress(person.email)
+  const values = [person.id, person.email, ...(address && address !== person.email ? [address] : []), ...(person.name.length ? [{ name: person.name }] : []), ...(typeof sourceUserId === 'string' && sourceUserId.length ? [{ sourceUserId }] : [])]
   return agentErasureStatements({ db, secret, map: personAgentArtifacts, subject: { values: JSON.stringify(values) }, tombstone,
     checkpoint: () => archiveCheckpoint(db) })
 }

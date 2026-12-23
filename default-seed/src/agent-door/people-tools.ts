@@ -2,6 +2,7 @@ import { defineTool, ToolRefusal, type ResourceDefinition, type ToolDefinition }
 import type { Bindings } from '../core/platform/bindings.server'
 import { createPerson, addNote } from '../core/features/people/repository.server'
 import { erasePerson } from '../core/features/people/routes'
+import { StopNotTold } from '../core/features/people/stops.server'
 import { listPeople, readPerson, requirePeopleAccess, undoPersonNote, witness } from './repository.server'
 import { empty, object, id, text, email, resultId, person } from './schemas'
 
@@ -102,7 +103,9 @@ export function peopleTools(bindings: Bindings): ToolDefinition[] {
         const id = args.id as string
         if (!await readPerson(ctx.db, id)) throw new ToolRefusal('person_not_found', `No person has id ${id}.`)
         if (!bindings.FILES) throw new ToolRefusal('missing_binding', `This installation has no FILES storage binding, so ${id} was not erased.`)
-        const erasure = await erasePerson(bindings, { id: ctx.person.id, role: ctx.person.role, auditActor: ctx.actor.label }, id)
+        const erasure = await erasePerson(bindings, { id: ctx.person.id, role: ctx.person.role, auditActor: ctx.actor.label }, id).catch((cause: unknown) => {
+          throw cause instanceof StopNotTold ? new ToolRefusal('stop_not_told', cause.message, { again_from: null }) : cause
+        })
         ctx.emit('person.erasure.requested', uri(id), { id, complete: 'receipt' in erasure && erasure.receipt?.phase === 'complete' })
         return { result: { id, erasure } }
       },

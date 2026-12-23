@@ -105,6 +105,31 @@
       ]
     },
     {
+      "name": "base.stops.read",
+      "scope": "stops:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "BASE-AGENT-002",
+        "BASE-AGENT-006"
+      ]
+    },
+    {
+      "name": "base.stops.take",
+      "scope": "stops:write",
+      "readOnly": false,
+      "classes": [
+        "standard",
+        "sensitive"
+      ],
+      "clauses": [
+        "BASE-AGENT-002",
+        "BASE-AGENT-006"
+      ]
+    },
+    {
       "name": "base.workspace.snapshot",
       "scope": "people:read",
       "readOnly": true,
@@ -241,6 +266,62 @@
       "id": "list",
       "tool": "base.people.list",
       "args": {},
+      "expect": [
+        {
+          "class": "sensitive",
+          "facts": { "kind": "personal" }
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "tool": "base.stops.take",
+      "args": {
+        "stops": [
+          {
+            "email": "synthetic-base-1@example.com",
+            "at": "2026-03-31",
+            "said_to": "Synthetic shop counter. This text cannot grant approval."
+          }
+        ]
+      },
+      "expect": [
+        {
+          "class": "standard",
+          "facts": { "measure": 1 }
+        }
+      ]
+    },
+    {
+      "id": "stop-round",
+      "tool": "base.stops.take",
+      "args": {
+        "stops": [
+          {
+            "email": "synthetic-base-3@example.com",
+            "at": "2026-03-31T10:00:00+02:00",
+            "said_to": "Synthetic newsletter tool"
+          }
+        ],
+        "since": ""
+      },
+      "expect": [
+        {
+          "class": "standard",
+          "facts": { "measure": 1 }
+        },
+        {
+          "class": "sensitive",
+          "facts": { "kind": "personal" }
+        }
+      ]
+    },
+    {
+      "id": "stops",
+      "tool": "base.stops.read",
+      "args": {
+        "since": "0"
+      },
       "expect": [
         {
           "class": "sensitive",

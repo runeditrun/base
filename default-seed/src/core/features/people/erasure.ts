@@ -2,6 +2,9 @@ import { erasePersonAgentArtifacts } from '../../../agent-door/erasure'
 import { createErasure, defineErasure, toD1Sql } from '../../../../../modules/erasure/index.mjs'
 import { createPortability } from '../../../../../modules/portability/index.mjs'
 import { portabilityPolicy } from '../../platform/portability-policy.mjs'
+import { eraseStops } from '../../../../../modules/company-stops/index.ts'
+import type { Bindings } from '../../platform/bindings.server'
+import { tellStopsBeforeErasure } from './stops.server'
 
 /** The reference declaration a seed copies: every table holding the person, the
  * file bytes, the audit references, and the seed's own extra statements. */
@@ -20,19 +23,28 @@ export const personErasure = defineErasure({
     { table: 'audit_events', column: 'entity_id', of: 'person_notes', where: "entity_type='note'", clear: { details: '{}' } },
     { table: 'audit_events', column: 'entity_id', of: 'person_files', where: "entity_type='file'", clear: { details: '{}' } },
   ],
+  // A stop outlives the person: it keeps them from being written to, without their address or words.
+  retain: [{ table: 'rer_stops', reason: 'A one-way mark of the address keeps a person who asked for no letters from being written to.' }],
   // Historical development mail is addressed to the person.
   async statements({ db, subject }) {
     const person = await db.prepare('SELECT email FROM people WHERE id=?').bind(subject.id).first<{ email: string }>()
-    return person ? [db.prepare("DELETE FROM rer_mail_development_outbox WHERE EXISTS(SELECT 1 FROM json_each(json_extract(message,'$.to')) WHERE lower(value)=lower(?))").bind(person.email)] : []
+    return person ? [db.prepare("DELETE FROM rer_mail_development_outbox WHERE EXISTS(SELECT 1 FROM json_each(json_extract(message,'$.to')) WHERE lower(value)=lower(?))").bind(person.email),
+      ...await eraseStops(db, [person.email])] : []
   },
 })
 
-export async function peopleErasure(db: D1Database, files: R2Bucket, secret?: string) {
+export async function peopleErasure(bindings: Bindings) {
+  if (!bindings.FILES) throw new Error('Missing Worker binding: FILES')
+  const db = bindings.DB, files = bindings.FILES
   const portability = await createPortability({ db, buckets: { FILES: files }, policy: portabilityPolicy })
-  return createErasure({ db, buckets: { FILES: files }, portability, declarations: [secret ? defineErasure({ ...personErasure, async beforeStatements({ subject, operation }) {
+  return createErasure({ db, buckets: { FILES: files }, portability, declarations: [defineErasure({ ...personErasure, async beforeStatements({ subject, operation }) {
     if (!operation) throw new Error('erasure_operation_required')
-    return erasePersonAgentArtifacts(db, secret, { id: String(subject.id) }, { erasure_id: operation.id, at: operation.at })
-  } }) : personErasure] })
+    return erasePersonAgentArtifacts(db, bindings.SESSION_SECRET, { id: String(subject.id) }, { erasure_id: operation.id, at: operation.at })
+  }, async statements(input) {
+    // A stop heard while a long erasure ran reaches the mail relay before the address goes.
+    await tellStopsBeforeErasure(bindings, String(input.subject.id))
+    return personErasure.statements!(input)
+  } })] })
 }
 
 /** Portability's redaction checkpoint, as import-kit statements. The batch that
