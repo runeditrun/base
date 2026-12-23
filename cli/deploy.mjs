@@ -60,6 +60,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const readInputs = data => deployEnvironment({root, options, ...data});
   const again = deployAgain(options);
+  // For a separate change afterwards: --unpair takes no other change beside it.
+  const later = options.unpair ? deployAgain({ ...options, unpair: false }) : again;
   const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
   const retry = options.remove ? `${again} --remove` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
@@ -124,7 +126,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const reachable = !options.dryRun && cloudflareCredentials.every(name => production.env[name]?.trim());
    if (reachable && !Object.keys(relayMail).length) {
     heldMail = await liveSecrets();
-    const kept = heldMailChange(declaration, production.env, heldMail, again);
+    const kept = heldMailChange(declaration, production.env, heldMail, later);
     if (kept && !pending) store.report(kept);
    }
    // The MAIL_FROM notice is true only when this deploy sends MAIL_FROM: a held one is kept.
@@ -284,7 +286,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // The upload listed these; a sender or widget made after it may have set some.
    const setSince = [...(sender?.replace ?? []), ...(turnstile?.status === 'created' ? Object.values(turnstileNeed(declaration)) : [])];
    const optionalUnset = (deployed.optionalUnset ?? []).filter(name => !setSince.includes(name));
-   if (optionalUnset.length) store.report(`Optional secrets not set: ${optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: optionalUnset });
+   if (optionalUnset.length) store.report(`Optional secrets not set: ${optionalUnset.join(', ')}. The application runs without them; set one later with ${later} --set-secret NAME.`, { names: optionalUnset });
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    if (deployed.publicWorker) store.report(`Its public Worker ${deployed.publicWorker.worker} serves at ${deployed.publicWorker.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
