@@ -151,6 +151,9 @@ export interface AuthOptions<R extends string = Role> {
   /** Lets an Open the Business signed for its owner prove that owner; see ../owner-claim/business-open.mjs. */
   businessOpenProof?: import('../owner-claim/business-open.mjs').BusinessOpenProof;
   businessSettings?: BusinessSettingsIntegration;
+  /** The company whose app this is, named in invitation, sign-in and confirmation mail. Read for each mail, from what the
+   * installation knows and never from what a visitor typed. Default: the name in `businessSettings`. */
+  companyName?(): Promise<string | undefined>;
   /** Enables the deployment-signed owner mail check for this Worker version. */
   mailProofDeployment?: {
     RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };

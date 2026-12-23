@@ -13,7 +13,9 @@ export const businessManifest: BusinessManifest = {
 }
 
 export function businessSettings(bindings: Bindings) {
-  const auth = createOperatorAuth({ db: bindings.DB, config: authConfig(bindings), mailSender: operatorMail(bindings), hooks: operatorMailHooks(bindings), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+  const auth = createOperatorAuth({ db: bindings.DB, config: authConfig(bindings), mailSender: operatorMail(bindings), hooks: operatorMailHooks(bindings),
+    // This auth is what the settings are built with, so it reads their company name only when it writes a mail.
+    companyName: async (): Promise<string | undefined> => (await settings.publicBrand()).displayName, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
   const settings = createBusinessSettings({ db: bindings.DB, trust: bindings.RER_BUSINESS_TRUST, business: businessManifest, team: auth.businessTeam })
   return { ...settings, async handle(request: Request) { return workspaceStyles(request, settings.handle) } }
 }

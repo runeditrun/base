@@ -41,7 +41,9 @@ export function createOperatorAuth(options) {
   const config = configure(input);
   if (typeof clientIp !== 'function') throw new AuthError('client_ip_required', 503);
   if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit', 'mailReaches'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
-  if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
+  if (options.companyName !== undefined && typeof options.companyName !== 'function') throw new AuthError('invalid_configuration', 503);
+  const companyName = options.companyName ?? (options.businessSettings && (async () => (await options.businessSettings.publicBrand()).displayName));
+  if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, companyName, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
   const store = new AuthStore(db, config.ownerMailRestoreGenerationSql);
   const sessions = oaSessions({ config, store, clock, recordUse: options.scheduledPolicies !== undefined });
   const { hash, newSession, completed, authenticate } = sessions;
@@ -68,7 +70,7 @@ export function createOperatorAuth(options) {
       || !await rolePolicy({ actor: issuer, action: 'operators:invite', role: link.role })) return null;
     return { link, issuer };
   }
-  const email = createEmailLinkLifecycle({ config, clock, waitUntil, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm,
+  const email = createEmailLinkLifecycle({ config, companyName, clock, waitUntil, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm,
     deferred: deferredEmailSignIn && {
       issue: input => deferredEmailSignIn.issue(input),
       revoke: digest => deferredEmailSignIn.revoke(digest),

@@ -154,7 +154,7 @@ export function registerOperatorAuthConformance({ test, adapter }) {
         assertStatus(response, 202);
         const link = await capturedLink(runtime);
         const token = link.searchParams.get('token');
-        checkMail((await runtime.mails()).at(-1), { kind, productName, token });
+        checkMail((await runtime.mails()).at(-1), { kind, productName, inviter: 'Conformance Owner', token });
         const path = `${link.pathname}${link.search}`;
         const preview = await runtime.call(path);
         const headers = [...preview.headers];

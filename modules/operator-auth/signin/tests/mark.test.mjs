@@ -56,6 +56,19 @@ test('sign-in serves the installation mark, colour and wording beside its name a
   const message = linkMessage({ branding: chosen, linkSeconds: 900, invitationSeconds: 604800 }, { kind: 'magic' }, 'https://app.example/auth/confirm#t');
   assert.ok(message.text.endsWith('\n\nHarbour Teams, Pier 4'));
   assert.match(message.html, /<p>Harbour Teams, Pier 4<\/p><\/main>/);
+  // An invitation says who invites and for which company, and says less where that is unknown or cannot be shown safely.
+  const ada = { displayName: 'Ada <Owner>', email: 'ada@example.com' };
+  const mail = (token, company) => linkMessage({ branding: chosen, linkSeconds: 900, invitationSeconds: 604800 }, token, 'https://app.example/auth/confirm#t', company);
+  const invited = mail({ kind: 'invite', inviter: { ...ada, displayName: 'Ada Owner' } }, 'Cedar & <Works>');
+  assert.equal(invited.subject, 'Ada Owner invites you to Harbour at Cedar & <Works>');
+  assert.ok(invited.text.startsWith('Ada Owner (ada@example.com) invites you to Harbour at Cedar & <Works>.\n\n'));
+  assert.ok(invited.html.includes('<p>Ada Owner (ada@example.com) invites you to Harbour at Cedar &amp; &lt;Works&gt;.</p>') && !invited.html.includes('<Works>'));
+  for (const [token, company, subject] of [
+    [{ kind: 'invite' }, 'Cedar Works', 'Cedar Works invites you to Harbour'], [{ kind: 'invite' }, undefined, "You're invited to Harbour"],
+    [{ kind: 'invite' }, 'HARBOUR', "You're invited to Harbour"], [{ kind: 'invite' }, 'Cedar\r\nBcc: x', "You're invited to Harbour"], [{ kind: 'invite' }, 'Cedar\u202eskroW', "You're invited to Harbour"],
+    ...[ada.displayName, 'support@bank.example', 'bank.example', 'Ada\nOwner', ''].map(displayName => [{ kind: 'invite', inviter: { ...ada, displayName } }, 'Cedar Works', 'ada@example.com invites you to Harbour at Cedar Works']),
+    [{ kind: 'magic' }, 'Cedar Works', 'Your sign-in link for Harbour at Cedar Works'], [{ kind: 'step_up' }, 'Cedar Works', "Confirm it's you in Harbour at Cedar Works"],
+  ]) assert.equal(mail(token, company).subject, subject);
   for (const bad of ['line', [], { signIn: '' }, { mail: 'two\nlines' }, { signIn: 'x'.repeat(281) }, { mail: 7 }]) {
     assert.throws(() => createOperatorAuth({ db: {}, clientIp: () => '192.0.2.1', config: { ...config, branding: { productName: 'Harbour', wording: bad } } }), { code: 'invalid_configuration', status: 503 });
   }

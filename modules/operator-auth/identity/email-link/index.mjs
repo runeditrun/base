@@ -15,7 +15,7 @@ const DAY_SECONDS = 86400;
 
 // Persistence owns the atomic authority check, proof consumption and session
 // issuance. It never receives a raw email token; only its keyed digest.
-export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm, deferred, waitUntil }) {
+export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm, deferred, waitUntil, companyName }) {
   const config = configure(input);
   const required = ['limits', 'token', 'revokeLink', 'authorizedLink', 'consumeLink', 'byEmail', 'authenticate', 'requiredProvider', 'stepUpPreview', 'stepUpChallenge', 'consumeStepUp', 'revokeStepUp', 'steppedUp'];
   if (!persistence || required.some(k => typeof persistence[k] !== 'function') || typeof hash !== 'function' || typeof clientIp !== 'function') throw new AuthError('invalid_proof_persistence', 503);
@@ -89,7 +89,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     let result;
     try {
       const message = { deliveryId: token.id, from: config.MAIL_FROM, to: [email],
-        ...linkMessage(config, token, linkUrl(config.origin, token)),
+        ...linkMessage(config, token, linkUrl(config.origin, token), await companyName?.()),
         headers: { 'Auto-Submitted': 'auto-generated' } };
       result = await (token.kind === 'invite' ? mailSender.send(message) : sendAsked(message));
     } catch (error) {

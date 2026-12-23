@@ -388,8 +388,17 @@ one confirmation URL; the HTML part presents it as a button with inline mail-saf
 styling. The body sets Arial; its centered main content has a 480px maximum width
 and 32px by 24px padding. The “Confirm” link opens a page; the copy says “Open this link to review and confirm”.
 Both parts direct readers to press Confirm on that page and explain single use and configured expiry.
-The invitation subject is “You're invited to Example”; no subject includes a
-credential. The product name is escaped in HTML and is plain text in the subject
+The invitation subject is “Ada Owner invites you to Example at Cedar Works”, and
+the mail starts with the same sentence and the address Ada signs in with. The
+company is the name in `businessSettings`, or what `companyName()` answers. An
+invitation that no signed-in person pressed, from the Business team list or an
+agent, says “Cedar Works invites you to Example”. Where no company is known, or
+the product is named after it, the mail leaves it out, down to “You're invited to
+Example”. Sign-in and confirmation mail name the company the same way. A name
+with invisible or direction-changing characters is left out, and a person's name
+that could pass for an address or a link gives way to their address. Nothing the
+invited person or an anonymous visitor typed is in a mail. No subject includes a
+credential. Every name is escaped in HTML and is plain text in the subject
 and text part. Delivery results still control revocation as described below.
 
 Mail consumes actual IF-056-MAIL-v1 `createMailSender(config).send(message)`;
