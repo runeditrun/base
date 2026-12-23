@@ -98,7 +98,9 @@ export function OperatorAccess({ timezone = 'UTC', ownerOnlyMail = false }: { ti
       <button type="submit">Save email</button>
     </form> : null}
     <button onClick={() => { void request('signout', {}).then(() => { window.location.href = '/signin' }).catch((error: Error) => setMessage(error.message)) }}>Sign out</button>
-    {message ? <p role="status">{message}</p> : null}
+    {message === 'unauthenticated'
+      ? <p role="status">Your sign-in has ended, so nothing was saved. <a href="/signin?returnTo=%2Fapp" target="_blank" rel="noopener">Sign in again</a> in a new tab, then come back to this one and save again. What you typed is still here.</p>
+      : message ? <p role="status">{message}</p> : null}
     {inviteLink ? <InviteLink value={inviteLink} timezone={timezone} /> : null}
     {localInvite ? <p>{localInvite.email} can sign in on this computer. {localInvite.href ? <><a href={localInvite.href}>Open their invitation</a> in a browser where you opened the app from the terminal, or </> : null}run <code>rer dev --as {localInvite.email}</code>.</p> : null}
     {session && session.operator.role !== 'member' ? <>

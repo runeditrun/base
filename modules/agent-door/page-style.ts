@@ -133,6 +133,20 @@ document.addEventListener('submit', async event => {
     try { result = await response.json(); } catch { throw new Error('The server returned an unreadable response. Reload before trying again.'); }
     // A yes that carried nothing out: the reloaded page says why, and when another can.
     const returned = response.status === 409 && 'again_from' in result;
+    // The sign-in ended while this page was open. It stays, with what was typed, while the person signs in beside it.
+    if (response.status === 401 && result.code === 'unauthenticated') {
+      const signIn = document.createElement('a');
+      signIn.href = '/signin?returnTo=' + encodeURIComponent(location.pathname + location.search);
+      signIn.target = '_blank';
+      signIn.textContent = 'Sign in again';
+      const lead = document.createElement('p'), rest = document.createElement('p');
+      lead.textContent = 'Your sign-in has ended, so nothing was saved.';
+      rest.textContent = 'The link opens this page in a new tab. What you typed is still here: once you are signed in, come back to this tab and save again.';
+      status.replaceChildren(lead, signIn, rest);
+      status.focus();
+      buttons.forEach(button => button.disabled = false);
+      return;
+    }
     if (!response.ok && !returned) {
       let message = messages[result.code] || ('Could not save (' + (result.code || response.status) + ').');
       if (result.path) message += ' Check ' + result.path + '.';
