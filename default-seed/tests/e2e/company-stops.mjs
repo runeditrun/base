@@ -293,43 +293,62 @@ async function neverCarried(tool, relay) {
   assert.deepEqual([(await tool.rows()).at(-1).told, relay.stops.has('eve@example.test')], [null, false])
 }
 
-/** A newsletter to 2,500 people, one letter each, over the app's own database: the relay is asked for the list and not for each letter. */
-async function newsletter(db) {
-  const relay = playedRelay(), fetched = globalThis.fetch, minute = 60_000
-  let passed = 0
+/** The module as a tool with other needs takes it, over the app's own database and with a relay at the network edge. */
+async function otherTools(db) {
+  const relay = playedRelay(), fetched = globalThis.fetch
   globalThis.fetch = (url, init) => new URL(url).host === new URL(relayUrl).host ? relay.answer(new Request(url, init)) : fetched(url, init)
+  const make = options => createCompanyStops({ db, tool: 'base', name: 'Base', letter: mail => mail.to, ...options })
+  const relayed = { relay: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: 'test-only-company-relay' } }
   try {
-    const stops = createCompanyStops({ db, tool: 'base', name: 'Base', relay: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: 'test-only-company-relay' },
-      letter: mail => mail.to, yes: async () => new Map(), now: () => Date.now() + passed })
-    const list = Array.from({ length: 2500 }, (_, index) => `reader-${index}@example.test`), asks = () => relay.asks.splice(0)
-    const letters = async people => {
-      const held = []
-      for (let from = 0; from < people.length; from += 50) held.push(...(await Promise.all(people.slice(from, from + 50).map(email => stops.check({ to: [email] })))).flat())
-      return held.map(({ email, why }) => `${email} ${why}`)
-    }
-    relay.stops.set(list[7], day(-2)); relay.stops.set(list[2400], day(-2))
-    assert.equal(await stops.ahead(list), null)
-    assert.deepEqual([await letters(list.slice(0, 1200)), asks()], [[`${list[7]} stopped`], [1000, 1000, 500]], 'three calls for 2,500 people')
-    // Said here in between: it counts at once. Said elsewhere: when the answer is 15 minutes old, the rest of the list is asked again.
-    await stops.take([{ email: list[1300], at: new Date().toISOString(), said_to: 'Phone' }])
-    relay.stops.set(list[2000], day(0))
-    passed = 16 * minute
-    assert.deepEqual([await letters(list.slice(1200)), asks()], [[1300, 2000, 2400].map(index => `${list[index]} stopped`), [1000, 300]])
-    // Down: one call tells so, and every letter waits. Back: they go.
-    relay.down = 503
-    assert.deepEqual([await stops.ahead(list), asks()], [{ problem: 'unreachable' }, [1000]])
-    assert.deepEqual([(await letters(list.slice(0, 200))).filter(row => row.endsWith(' relay')).length, asks()], [199, []])
-    relay.down = null
-    passed += 2 * minute
-    assert.deepEqual([await letters(list.slice(0, 200)), asks()], [[`${list[7]} stopped`], [1000]])
+    await newsletter(relay, options => make({ ...relayed, ...options }))
+    await wroteAgain(relay, make, relayed)
   } finally { globalThis.fetch = fetched }
+}
+
+/** Somebody said stop and wrote to the company after it: the answer to them may go, and a stop after their message holds it. */
+async function wroteAgain(relay, make, relayed) {
+  const email = 'ivo@example.test', wrote = day(-2), yes = async (emails, mail) => new Map(mail?.answers ? emails.map(one => [one, mail.answers]) : [])
+  const answer = { to: [email], answers: wrote }, alone = make({ yes }), behind = make({ yes, ...relayed })
+  await alone.take([{ email, at: day(-3), said_to: 'Fair' }])
+  assert.deepEqual([(await alone.check(answer)).length, (await alone.check({ to: [email] })).length, (await make({}).check(answer)).length], [0, 1, 1])
+  const again = day(-1)
+  relay.stops.set(email, again)
+  assert.deepEqual((await behind.check(answer)).map(({ why, at }) => [why, at]), [['stopped', again]], 'the day of the latest stop, which only the relay knew')
+  assert.equal((await alone.check(answer)).length, 1)
+}
+
+/** A newsletter to 2,500 people, one letter each: the relay is asked for the list and not for each letter. The tool keeps no yes. */
+async function newsletter(relay, make) {
+  const minute = 60_000, list = Array.from({ length: 2500 }, (_, index) => `reader-${index}@example.test`), asks = () => relay.asks.splice(0)
+  let passed = 0
+  const stops = make({ now: () => Date.now() + passed })
+  const letters = async people => {
+    const held = []
+    for (let from = 0; from < people.length; from += 50) held.push(...(await Promise.all(people.slice(from, from + 50).map(email => stops.check({ to: [email] })))).flat())
+    return held.map(({ email, why }) => `${email} ${why}`)
+  }
+  relay.stops.set(list[7], day(-2)); relay.stops.set(list[2400], day(-2))
+  assert.equal(await stops.ahead(list), null)
+  assert.deepEqual([await letters(list.slice(0, 1200)), asks()], [[`${list[7]} stopped`], [1000, 1000, 500]], 'three calls for 2,500 people')
+  // Said here in between: it counts at once. Said elsewhere: when the answer is 15 minutes old, the rest of the list is asked again.
+  await stops.take([{ email: list[1300], at: new Date().toISOString(), said_to: 'Phone' }])
+  relay.stops.set(list[2000], day(0))
+  passed = 16 * minute
+  assert.deepEqual([await letters(list.slice(1200)), asks()], [[1300, 2000, 2400].map(index => `${list[index]} stopped`), [1000, 300]])
+  // Down: one call tells so, and every letter waits. Back: they go.
+  relay.down = 503
+  assert.deepEqual([await stops.ahead(list), asks()], [{ problem: 'unreachable' }, [1000]])
+  assert.deepEqual([(await letters(list.slice(0, 200))).filter(row => row.endsWith(' relay')).length, asks()], [199, []])
+  relay.down = null
+  passed += 2 * minute
+  assert.deepEqual([await letters(list.slice(0, 200)), asks()], [[`${list[7]} stopped`], [1000]])
 }
 
 export async function companyStops() {
   const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay), tool()])
   try {
     const [shop, news, relayed, large] = tools
-    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), newsletter(large.runtime.db), (async () => {
+    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), otherTools(large.runtime.db), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
       await saidAgain(shop, news)

@@ -15,8 +15,9 @@ export interface NotTold { waiting: number; refused: Stop[]; erased: number }
 export interface StoreOptions<Mail> {
   db: D1Database
   /** The latest yes this tool itself has on record for each of these addresses, as a time with its zone. Leave out those without one.
-   * With `mail`, only a yes that was given for letters like this one. Without it, the latest yes to any letter. */
-  yes(emails: readonly string[], mail?: Mail): Promise<ReadonlyMap<string, string>>
+   * With `mail`, only a yes that was given for letters like this one. Without it, the latest yes to any letter.
+   * A tool that records no yes leaves `yes` out: a stop then holds for good. */
+  yes?(emails: readonly string[], mail?: Mail): Promise<ReadonlyMap<string, string>>
   /** Every address this tool knows today. With it, a stop kept as a one-way mark is named again once the person is back. */
   known?(): Promise<readonly string[]>
   now?(): number
@@ -50,8 +51,8 @@ export function stopStore<Mail>({ db, yes, known, now = Date.now }: StoreOptions
       .bind(JSON.stringify([...marks.keys()])).all<Pick<Row, 'mark' | 'at' | 'said_to'>>()
     // In the order of their time, so the last one read is the latest.
     const stops = new Map(results.map(({ mark, at, said_to }) => [marks.get(mark)!, { at, said_to }]))
-    const given = await yes([...marks.values()], mail), later = new Map<string, string>()
-    for (const [written, value] of given) {
+    const later = new Map<string, string>()
+    for (const [written, value] of await yes?.([...marks.values()], mail) ?? []) {
       const email = stopAddress(written), time = Date.parse(value)
       if (!email || Number.isNaN(time)) throw new TypeError('The tool’s own yes needs an address and a time')
       const at = new Date(time).toISOString()

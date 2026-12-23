@@ -39,9 +39,18 @@ export const companyStops = (env: Env) => createCompanyStops<Mail>({
 
 `yes` returns a time with its zone for each address that has one. A yes opens only the
 letters it was given for: somebody who stopped and then signed up to one newsletter gets
-that newsletter and nothing else, so look at `mail`. `known`, optional,
+that newsletter and nothing else, so look at `mail`. A tool that records no yes leaves
+`yes` out, and a stop holds for good. `known`, optional,
 lists every address the tool has: a stop kept as a one-way mark is then named again
 once that person is back.
+
+Somebody who said stop and later writes to the company themselves can be answered.
+For that one answer, let `yes(emails, mail)` give the time they wrote: `check` compares
+it with their latest stop, here and at the relay, so a stop after their message still
+holds the answer. A relay lifts no stop, so behind one the letter stays held, and
+`held[0].at` gives the day of the latest stop. When the person wrote after that day,
+the tool may send the answer as their own mail (`transactional`). Without `at` nobody
+knows the day, and it does not go.
 
 ## 3. Wire it
 
