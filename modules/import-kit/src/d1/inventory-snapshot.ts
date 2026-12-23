@@ -55,6 +55,8 @@ export async function readInventorySnapshot(ids: string[], db: D1Database, codec
     for (const row of frontier) { history.push(row); knownHistory.add(row.id); }
     const missing = [...new Set(frontier.map(row => row.job_id))].filter(id => !knownOwners.has(id));
     for (const owner of await (revisions?revisionJobs(missing,db,fence):read('ik_jobs', 'id', missing))) { jobs.push(owner); knownOwners.add(owner.id); }
+    // A bounded inventory validates the originals of every owner it reaches, these too.
+    if (revisions && missing.length) for (const table of ['ik_original_sets', 'ik_originals', 'ik_d1_original_chunks']) snapshot.tables.get(table)!.push(...await read(table, 'job_id', missing));
   }
   const provenance = [...snapshot.tables.get('ik_provenance')!, ...snapshot.tables.get('ik_d1_history')!];
   const successors = [...new Set(provenance.filter(row => row.successor_id !== undefined).map(row => row.successor_id))];
