@@ -112,8 +112,9 @@ export function letterCheck<Mail>({ name, store, relay, letter, now = Date.now }
   /** The stops the relay does not know, for a page the owner reads. Nothing is asked for it. */
   const notTold = async (): Promise<NotTold> => relay ? store.notTold(await relay.id()) : { waiting: 0, refused: [], erased: 0 }
 
-  /** Call before each mail leaves, and again when one waited. An empty answer: it goes. Otherwise it stays, for each address named. */
-  async function check(mail: Mail): Promise<Held[]> {
+  /** Call before each mail leaves, and again when one waited. An empty answer: it goes. Otherwise it stays, for each address named.
+   * One mail can name everybody it is for. With `relay: false` the answer is what this tool knows by itself: for a page, never for a mail that leaves. */
+  async function check(mail: Mail, { relay: ask = true }: { relay?: boolean } = {}): Promise<Held[]> {
     const held: Held[] = [], addresses = new Set<string>()
     for (const written of letter(mail)) {
       const email = stopAddress(written)
@@ -122,7 +123,7 @@ export function letterCheck<Mail>({ name, store, relay, letter, now = Date.now }
     }
     const standing = await store.standing([...addresses], mail), open: string[] = []
     for (const [email, { stop, stopped }] of standing) if (stop && stopped) held.push(local(email, stop)); else open.push(email)
-    if (!relay || !asked || !open.length) return held
+    if (!ask || !relay || !asked || !open.length) return held
     const answer = await asked.ask(open)
     if (relayFailed(answer)) return [...held, ...open.map((email): Held => ({ email, why: 'relay',
       message: `Whether ${email} asked not to be emailed is not known: ${problems[answer.problem]}. The letter was not sent and can be tried again.` }))]

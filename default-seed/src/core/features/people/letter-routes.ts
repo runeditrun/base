@@ -20,6 +20,13 @@ const messageInput = z.object({ kind: z.enum(['letter', 'bill']), about, subject
 /** What a person said about letters, and a mail to them. Under /api/people, so owners and admins only. */
 export function letterRoutes(app: Hono<Environment>) {
   const emailOf = (db: D1Database, id: string) => db.prepare('SELECT email FROM people WHERE id=?').bind(id).first<string>('email')
+  /** Who would get no letter about this, in one check for everybody. With `relay=no`, as this app knows it alone. */
+  app.get('/api/people/letters', async (context) => {
+    const parsed = about.safeParse(context.req.query('about'))
+    if (!parsed.success) return context.json({ error: 'invalid_about' }, 400)
+    const to = (await context.env.DB.prepare('SELECT email FROM people').all<{ email: string }>()).results.map(person => person.email)
+    return context.json({ people: to.length, held: await companyStops(context.env).check({ to, about: parsed.data }, { relay: context.req.query('relay') !== 'no' }) })
+  })
   app.post('/api/people/:id/letters', async (context) => {
     const id = context.req.param('id'), email = await emailOf(context.env.DB, id)
     if (!email) return context.json({ error: 'not found' }, 404)

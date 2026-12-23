@@ -67,6 +67,7 @@ async function tool(relay) {
     person: async (name, email) => (await post('/api/people', { name, email }, cookie)).body.id,
     says: (id, answer, more = {}) => post(`/api/people/${id}/letters`, { answer, said_to: 'Shop counter', ...more }, cookie),
     mail: (id, kind, about) => post(`/api/people/${id}/messages`, { kind, about, subject: kind === 'bill' ? 'Bill 1042' : 'Spring news', text: 'Hello.' }, cookie),
+    get: async path => (await runtime.call(path, { cookie })).json(),
     page: async () => (await runtime.call('/app/people', { cookie })).text(),
     erase: id => post(`/api/people/${id}/erasure`, { confirmation: `erase ${id}` }, cookie),
     async backup() {
@@ -293,9 +294,30 @@ async function neverCarried(tool, relay) {
   assert.deepEqual([(await tool.rows()).at(-1).told, relay.stops.has('eve@example.test')], [null, false])
 }
 
+/** 2,500 people on the app's list: the Worker says in one request who of them gets no letter. */
+async function everybody(tool, relay) {
+  await tool.runtime.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<2499)
+    INSERT INTO people(id,name,email,created_at) SELECT 'member-'||i,'Member '||i,'member-'||i||'@example.test',? FROM n`).bind(day(-9)).run()
+  const held = async query => {
+    const { people, held } = await tool.get(`/api/people/letters${query}`)
+    return [people, held.length, [...new Set(held.map(row => row.why))], relay.asks.splice(0)]
+  }
+  await tool.says('member-3', 'stop', { at: day(-3) })
+  await tool.says('member-4', 'stop', { at: day(-3) })
+  await tool.says('member-4', 'yes')
+  relay.stops.set('member-2400@example.test', day(-2))
+  assert.deepEqual(await held('?relay=no'), [2500, 1, ['stopped'], []], 'what the app knows alone')
+  assert.deepEqual(await held('?relay=no&about=offers'), [2500, 2, ['stopped'], []])
+  assert.deepEqual(await held(''), [2500, 3, ['stopped'], [1000, 1000, 499]], 'and with the relay, which lifts no stop')
+  relay.down = 503
+  assert.deepEqual(await held(''), [2500, 2500, ['stopped', 'relay'], [1000]])
+  relay.down = null
+  assert.deepEqual(await held(''), [2500, 3, ['stopped'], [1000, 1000, 498]])
+}
+
 /** The module as a tool with other needs takes it, over the app's own database and with a relay at the network edge. */
-async function otherTools(db) {
-  const relay = playedRelay(), fetched = globalThis.fetch
+async function otherTools({ runtime: { db } }, relay) {
+  const fetched = globalThis.fetch
   globalThis.fetch = (url, init) => new URL(url).host === new URL(relayUrl).host ? relay.answer(new Request(url, init)) : fetched(url, init)
   const make = options => createCompanyStops({ db, tool: 'base', name: 'Base', letter: mail => mail.to, ...options })
   const relayed = { relay: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: 'test-only-company-relay' } }
@@ -345,10 +367,10 @@ async function newsletter(relay, make) {
 }
 
 export async function companyStops() {
-  const relay = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay), tool()])
+  const relay = playedRelay(), listed = playedRelay(), tools = await Promise.all([tool(), tool(), tool(relay), tool(listed)])
   try {
     const [shop, news, relayed, large] = tools
-    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), otherTools(large.runtime.db), (async () => {
+    await Promise.all([throughTheRelay(relay, relayed).then(() => erasedThenStopped(relayed, relay)).then(() => neverCarried(relayed, relay)), everybody(large, listed).then(() => otherTools(large, listed)), (async () => {
       const { pat, first } = await handedOver(shop, news)
       await laterYes(shop, news)
       await saidAgain(shop, news)

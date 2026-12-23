@@ -7,7 +7,7 @@ import { stopTools, type StopToolOptions } from './tools.ts'
 export { STOP_CALLS, STOP_ROUND, STOP_SCOPES, STOPS_AT_ONCE, readStops, stopAddress, stopTime, type Stop, type Unreadable } from './shape.ts'
 export { RELAY_STOPS, relayStops, type RelayProblem, type RelaySettings, type RelayStops } from './relay.ts'
 export type { Held } from './letters.ts'
-export { eraseStops, type Heard, type NotTold,type Standing, type Taken } from './store.ts'
+export { eraseStops, type Heard, type NotTold, type Standing, type Taken } from './store.ts'
 
 export interface CompanyStopsOptions<Mail> extends StoreOptions<Mail> {
   /** The tool's id in its agent door, such as `base`. */
