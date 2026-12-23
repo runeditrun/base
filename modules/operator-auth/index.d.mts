@@ -304,6 +304,9 @@ export interface OperatorAuth<R extends string = Role> {
   changeEmail?(request: Request, input: { email: string }): Promise<Operator<R> | { status: 'confirm_sent' }>;
   /** Where no mail reaches the address: an owner with a fresh proof sets another active, non-owner operator's sign-in email. */
   decideEmail?(request: Request, input: { operatorId: string; email: string }): Promise<Operator<R>>;
+  /** Whether this session holds a fresh proof of its person, or no mail reaches them to give one with. Ask it before a
+   * session takes the whole backup or makes something that outlives it. */
+  provenWhereMailReaches?(request: Request): Promise<boolean>;
   /** The signed-in operator's own display name (1-120 characters, trimmed). Absent with native accounts. */
   changeDisplayName?(request: Request, input: { displayName: string }): Promise<Operator<R>>;
   listDomainRules(request: Request): Promise<DomainRule[]>;

@@ -665,6 +665,13 @@ these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
 characters is refused, because a browser would drop the cookie. It needs no
 migration. Keep request and response cookies out of logs, as for the session.
 
+`provenWhereMailReaches(request)` is the one question before a session takes the
+whole backup or makes something that outlives it. It answers yes to a fresh
+proof, to a sign-in within the last 10 minutes for which `provesPerson` answers
+yes, and to a person no mail reaches, who has no such proof to give. Otherwise
+answer 403 `step_up_required` and offer `POST /auth/step-up`. The default seed
+asks it at `/api/portability` and for the keys of the owner's own agents.
+
 `provesPerson(request)` answers whether the session shows that its person is
 there: an email link, an identity provider, a password, or a signed Open. The
 claim's own session, `rer signin`, the owner key and local review sessions do

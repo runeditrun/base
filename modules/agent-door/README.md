@@ -201,8 +201,11 @@ never gave a local credential one), so these holds also receive the safe upgrade
 stays, so a validly signed envelope that names Business people is still adopted and its Pause and revoked lists apply.
 `PeopleAdapter.provesPerson(request)` is optional. When an edition supplies it, a session for which it does not answer
 `true` still reads, pauses agents and withdraws access, and gets 403 `person_proof_required` for approve, reject, reviewed, flag, undo,
-letting paused agents go on and making a key for an own agent. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
+letting paused agents go on, letting records come in again and making a key for an own agent. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
 still be answered, because the answer only closes it. A yes that would leave it waiting for other approvers is refused as well. See [ADOPTING.md](ADOPTING.md#let-the-owner-answer-without-mail).
+
+`PeopleAdapter.provenNow(request)` is optional. When an edition supplies it, making a key for an own agent also needs it to answer
+`true` (403 `step_up_required`), because the key outlives the session. The page then offers a link by mail in place of the form.
 
 `PeopleAdapter.businessStopped()` is required. The shared `operatorAuthPeople`
 adapter answers `false` only when the applied settings row has `stopped=0` and

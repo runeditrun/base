@@ -223,6 +223,8 @@ test('rer signin gives the recorded owner a one-time link without mail; its use 
  assert.equal((await h.app.call('/auth/email', { method: 'POST', input: { email: 'else@example.com' }, cookie: plain })).status, 403);
  const notices = async () => (await h.app.mails()).filter(message => /owner key/i.test(message.subject)).map(message => [message.to[0], message.subject]);
  assert.deepEqual(await notices(), [['owner-real@example.com', 'Owner key made for your workspace']]);
+ const proven = async cookie => (await h.app.call('/test/proven', { cookie })).json();
+ assert.deepEqual([await proven(owned), await proven(h.ownerCookie), await proven(plain)], [true, false, false], 'an open session does not take the backup alone');
  const made = await makeKey(owned);
  assert.equal(made.status, 201);
  assert.equal((await h.app.call('/auth/owner-key/signin', { method: 'POST', input: { key: first.key } })).status, 400, 'a new key ends the old one');

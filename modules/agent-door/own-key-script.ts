@@ -7,7 +7,8 @@ export const ownKeyScript = `
   const refusals = {
     forbidden: 'Only an owner can make a key. Your role may have changed.',
     person_proof_required: 'To make a key, open this app from your Business first. That shows it is you.',
-    unauthenticated:'You are signed out. Sign in and try again.',
+    step_up_required: 'To make a key, confirm it is you first. Reload this page and ask for the link.',
+    unauthenticated: 'You are signed out. Sign in and try again.',
     name: 'Give the agent a name of at most ' + form.elements.name.maxLength + ' characters.'
   };
   form.addEventListener('submit', async event => {

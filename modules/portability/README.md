@@ -1402,7 +1402,12 @@ archives out of and into the hosted tool. Its `migrations` come from
 `legacyMigrationEvidence()` (`cli/portability-evidence.mjs`) puts in the Vite
 build. When a migration cannot be replayed on an empty database, the build says so
 and that Worker still exports, but refuses imports.
-`default-seed/src/core/platform/portability.server.ts` is the reference.
+`default-seed/src/core/platform/portability.server.ts` is the reference. A backup
+is everything at once, so its `authorize` also asks operator-auth's
+`provenWhereMailReaches(request)` when an export starts (`operation` is `export`
+and `jobId` is null) and answers `step_up_required`. The later parts need only
+the session that started it, however long they take. `rer export --target remote`
+signs in with the deployment's own credentials and passes.
 
 
 ### Optional Managed data intake

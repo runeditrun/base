@@ -49,6 +49,8 @@ export async function verifySignedOpen({ issue, invite }) {
     assert.equal(await proves(opened.session), true, 'the linked owner opened it from the Business');
     const change = await r.call('/auth/email', { method: 'POST', cookie: opened.session, input: { email: 'new@example.com' } });
     assert.equal((await change.json()).error, 'step_up_required', 'a signed Open is no step-up');
+    const proven = async value => (await r.call('/test/proven', { cookie: value })).json();
+    assert.equal(await proven(opened.session), true, 'the owner who has just opened it may take the backup');
 
     // Holding the deployment is not being the owner.
     const link = opaqueToken(), now = Date.now();
@@ -60,6 +62,7 @@ export async function verifySignedOpen({ issue, invite }) {
       assert.equal((await r.call('/auth/session', { cookie: session })).status, 200);
       assert.equal(await proves(session), false);
     }
+    assert.deepEqual([await proven(terminal), await proven(unsigned)], [true, false], 'an open session alone is asked for a proof');
     // Only the owner's browser holds the statement, and only for the session its Open began.
     assert.match(opened.kept, /^__Host-business-open-proof=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/);
     for (const { name } of (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'oa%'").all()).results)

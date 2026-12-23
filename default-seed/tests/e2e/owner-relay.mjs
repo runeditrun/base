@@ -8,7 +8,7 @@ export async function ownerRelaySignIn() {
   const submissions = []
   let reply = () => Response.json({ messageId: '<test-receipt@example.test>' }, { status: 202 })
   const runtime = await emittedRuntime({
-    bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: key },
+    files: true, bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_API_KEY: key },
     async outboundMail(request) {
       assert.equal(request.url, relayUrl)
       assert.equal(request.method, 'POST')
@@ -42,7 +42,14 @@ export async function ownerRelaySignIn() {
     assert.equal(link.pathname, '/auth/confirm')
     const confirmed = await post(link.pathname, { token: link.searchParams.get('token') })
     assert.equal(confirmed.status, 303)
-    assert.ok(confirmed.headers.get('set-cookie'))
+    const fresh = confirmed.headers.get('set-cookie').split(';')[0]
+    // The whole backup, and a key that outlives the session, go to an owner who has just shown who they are.
+    for (const [path, input, made] of [['/api/portability/exports', {}, 201], ['/agents/api/keys', { name: 'My agent', access: 'look', days: 7 }, 201]]) {
+      const open = await runtime.call(path, { method: 'POST', cookie, input })
+      assert.deepEqual([open.status, JSON.stringify(await open.json()).includes('step_up_required')], [403, true], path)
+      assert.equal((await runtime.call(path, { method: 'POST', cookie: fresh, input })).status, made, path)
+    }
+    assert.match(await (await runtime.call('/agents/keys', { cookie })).text(), /data-own-key-confirm/)
 
     // The relay cannot mail a teammate's invitation: the owner is handed its one-time link instead, and nothing is sent.
     const invited = await runtime.call('/auth/invite', { method: 'POST', cookie, input: { email: 'new@example.test', displayName: 'New Person', role: 'admin' } })
@@ -88,9 +95,11 @@ export async function ownerRelaySignIn() {
     }
     assert.equal(submissions.length, 4)
     assert.deepEqual(runtime.networkRequests.map(({ origin, path }) => origin + path), Array(4).fill(relayUrl))
-    const off = await emittedRuntime({oidc:true, bindings:{MAIL_PROVIDER:'none'}})
+    const off = await emittedRuntime({oidc:true, files:true, bindings:{MAIL_PROVIDER:'none'}})
     try {
-      assert.equal((await off.call('/auth/bootstrap', {method:'POST', input:{token:setupToken, displayName:'Morgan Ortiz'}})).status, 303)
+      const alone = await off.call('/auth/bootstrap', {method:'POST', input:{token:setupToken, displayName:'Morgan Ortiz'}})
+      assert.equal(alone.status, 303)
+      assert.equal((await off.call('/api/portability/exports', {method:'POST', cookie:alone.headers.get('set-cookie').split(';')[0], input:{}})).status, 201, 'an owner no mail reaches is asked for no proof')
       for (const email of [owner, member]) {
         const response = await off.call('/auth/owner-magic-link', {method:'POST', input:{email}})
         assert.equal(response.status, 503)

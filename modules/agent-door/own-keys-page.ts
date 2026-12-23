@@ -2,7 +2,7 @@ import { workStatus } from './activity.ts'
 import type { AuditRow } from './audit.ts'
 import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
-import { KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
+import { confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
 import { actionName, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
@@ -71,11 +71,15 @@ function keyList(rt: Runtime, keys: OwnKey[], person: Person): string {
   return `<section aria-labelledby="keys-title"><h2 id="keys-title">Keys</h2>${active.length ? `<p class="meta">Stop ends a key at once. Its next call is refused, and what it asked for can no longer run.</p>${items(active)}` : '<p class="muted">No key works now.</p>'}${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary>${items(ended)}</details>` : ''}</section>`
 }
 
+/** A key outlives the session that makes it, so its owner confirms first. The mailed link brings them back here. */
+const confirmFirst = `<section aria-labelledby="confirm-title" data-own-key-confirm><h2 id="confirm-title">To make a key, confirm it is you</h2><p>Open the link we mail you in this browser. It brings you back here, and you can make keys for 10 minutes.</p><form method="post" action="/auth/step-up"><input type="hidden" name="action" value="credentials:mint"><input type="hidden" name="returnTo" value="/agents/keys"><p><button type="submit">Mail me a link</button></p></form></section>`
+
 /** GET /agents/keys: the owner lets an agent in, sees what it did last and stops it. */
 export async function ownKeysPage(rt: Runtime, request: Request, person: Person): Promise<Response> {
   if (businessRole(rt.options.people, person) !== 'owner') return shell(rt, TITLE, `<h1>${TITLE}</h1><p>Only an owner can let an agent in.</p><a href="/agents">Open Agents</a>`, 403)
-  const [state, keys, proven] = await Promise.all([policyState(rt), ownKeys(rt), personProven(rt, request)])
+  const [state, keys, shown, now] = await Promise.all([policyState(rt), ownKeys(rt), personProven(rt, request), confirmed(rt, request)])
+  const proven = shown && now
   const refusal = policyRefusal(rt, state)
   const waits = refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${refusal.code === 'agents_paused' ? 'Agents are paused, so no key can call until you resume them.' : 'The agent policy is not complete, so some calls are refused.'} <a href="/agents">Open Agents</a></p>`
-  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${proven ? handOver(rt) + await makeForm(rt, state) : openFromBusiness(rt, 'make a key')}${keyList(rt, keys, person)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')
+  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${proven ? handOver(rt) + await makeForm(rt, state) : shown ? confirmFirst : openFromBusiness(rt, 'make a key')}${keyList(rt, keys, person)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')
 }

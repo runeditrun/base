@@ -1,5 +1,6 @@
 import { auditInsert, newAudit } from './audit.ts'
 import type { Work } from './activity.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { ownKeyConnection } from './own-key-connection.ts'
 import { businessRole } from './people.ts'
@@ -18,6 +19,8 @@ declare module './types.ts' {
   interface PeopleAdapter {
     /** A value that changes whenever this person's role or status changes, so that access given back is new access. */
     accessVersion?(id: string): Promise<string | null>
+    /** Whether this session may make a key, which outlives it: it holds a fresh proof of the person, or no mail reaches them to give one with. */
+    provenNow?(request: Request): Promise<boolean>
   }
 }
 
@@ -107,9 +110,13 @@ export async function ownKeys(rt: Runtime) {
   }))
 }
 
+/** Whether a key can be made in this session now. An app whose people adapter has no `provenNow` asks for no fresh proof. */
+export const confirmed = async (rt: Runtime, request: Request) => !rt.options.people.provenNow || await rt.options.people.provenNow(request) === true
+
 async function makeOwnKey(rt: Runtime, request: Request, maker: Person): Promise<Response> {
   let body: { name?: unknown; access?: unknown; days?: unknown }
-  try { body = await request.json() } catch { return error('invalid_arguments') }
+  try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) }
+  catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
   if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['name', 'access', 'days'].includes(key))) return error('invalid_arguments')
   const name = typeof body.name === 'string' ? body.name.trim() : '', { access, days } = body
   if (!name || name.length > KEY_NAME_LENGTH || /\p{C}/u.test(name)) return error('invalid_arguments', 400, { field: 'name' })
@@ -138,7 +145,8 @@ export async function ownKeyDoor(rt: Runtime, request: Request, person: Person):
   if (rt.options.ownKeys === undefined) return error('not_found', 404)
   if (businessRole(rt.options.people, person) !== 'owner') return error('forbidden', 403)
   // Letting an agent in is a decision, as it is to let paused ones go on. Stopping one only takes away.
-  if (request.method === 'POST') return await unproven(rt, request) ?? makeOwnKey(rt, request, person)
+  if (request.method === 'POST') return await unproven(rt, request)
+    ?? (await confirmed(rt, request) ? makeOwnKey(rt, request, person) : error('step_up_required', 403))
   if (request.method !== 'GET') return error('method_not_allowed', 405)
   const keys = await ownKeys(rt)
   return json({ keys: keys.map(({ last, ...key }) => ({ ...key, last_action: last && lastAction(last) })) })

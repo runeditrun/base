@@ -6,7 +6,7 @@ import { scheduledPolicies } from './scheduled/index.mjs';
 import { fencedCredentials } from './accounts/credentials.mjs';
 import { providerControl } from './accounts/provider-control.mjs';
 import { linkedProviders } from '../dependencies/auth.mjs';
-import { createEmailLinkLifecycle } from './identity/email-link/index.mjs';
+import { createEmailLinkLifecycle, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 import { ownerKeyNotice } from './identity/email-link/message.mjs';
 import { createNativeAuth } from './accounts/native.mjs';
 import { AuthError, deny } from './errors.mjs';
@@ -104,6 +104,12 @@ export function createOperatorAuth(options) {
     && await hooks.mailReaches?.({ email: address }) !== false;
   const addresses = emailChange({ config, store, clock, authenticate, requireFreshProof, limit, newToken, sendLink, notify, waitUntil, mailReaches });
   const provesPerson = personProof({ store, sessions, businessOpenProof: options.businessOpenProof });
+  async function freshProof(request) {
+    const actor = await authenticate(request);
+    if (!actor) return false;
+    try { await requireFreshProof(actor); return true; }
+    catch (error) { if (error instanceof AuthError && error.code === 'step_up_required') return false; throw error; }
+  }
   const adminContext = { config, store, clock, authorize: rolePolicy, authenticate, newToken, sendLink, limit, requireFreshProof, provesPerson, providers, accounts, audit: hooks.audit };
   const { prepareInvitation: _prepareInvitation, ...admin } = administration(adminContext);
   const external = legacyAdmission({ admission, config });
@@ -111,12 +117,7 @@ export function createOperatorAuth(options) {
   // The owner key mints the same one-time grant and completes it here in one step.
   const ownerKey = createOwnerKeyHandler({ db, config, clock,
     async owner(request) { const actor = await authenticate(request); return actor?.operator.role === 'owner' && actor.operator.status === 'active' ? actor.operator.id : null; },
-    async freshProof(request) {
-      const actor = await authenticate(request);
-      if (!actor) return false;
-      try { await requireFreshProof(actor); return true; }
-      catch (error) { if (error instanceof AuthError && error.code === 'step_up_required') return false; throw error; }
-    },
+    freshProof,
     mailedProof: Boolean(mailSender && config.MAIL_FROM),
     record: ({ id, action, now }) => store.statement('INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) SELECT ?,operator_id,?,id,? FROM oa_owner_signins WHERE id=?', [crypto.randomUUID(), action, now, id]),
     async made({ operatorId, id, replaced, at }) {
@@ -140,6 +141,15 @@ export function createOperatorAuth(options) {
     ...owners,
     businessOpen: businessOpen({ config, store, clock, sessions, limit, businessOpenProof: options.businessOpenProof }),
     provesPerson,
+    /** The one question before a session takes the whole backup or makes something that outlives it: a fresh proof, or a
+     * sign-in in the last ten minutes that showed the person, such as an Open their Business signed. A person no mail
+     * reaches has no such proof to give and is not asked for one. */
+    async provenWhereMailReaches(request) {
+      const actor = await authenticate(request);
+      if (!actor) return false;
+      return await freshProof(request) || actor.createdAt >= clock() - STEP_UP_SECONDS * 1000 && await provesPerson(request)
+        || !await mailReaches(actor.operator.email);
+    },
     ownerKey,
     changeEmail: addresses.changeEmail, decideEmail: addresses.decideEmail,
     ...displayNameChange({ config, store, clock, authenticate }),

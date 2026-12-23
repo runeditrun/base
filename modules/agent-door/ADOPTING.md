@@ -3169,6 +3169,12 @@ Link to the page where the owner looks for it, for example in the settings, for 
 - **`people.accessVersion(id)`.** `operatorAuthPeople` supplies it. An edition with its own people adapter returns a
   value that changes with every change of that person's role or status, or `null` for nobody. Without it
   `createAgentDoor` refuses `ownKeys`.
+- **`people.provenNow(request)`, for a seed whose owner can be mailed.** A key outlives the session that makes it, so an
+  open browser alone should not make one. On operator-auth pass
+  `provenNow: request => operatorAuth(env).provenWhereMailReaches!(request)` to `operatorAuthPeople`. It answers yes to
+  an owner who signed in with a mailed link or opened the tool from the Business in the last 10 minutes, and to one no
+  mail reaches. Everybody else is offered a link by mail on the page. A seed with its own sign-in answers from its own
+  recent proof, or leaves this out.
 
 A seed that already issues its own keys can run both. A bearer that starts with `rerk_` is only ever looked up here;
 every other one still goes to the seed's `localCredentials`. Its old keys do not move.

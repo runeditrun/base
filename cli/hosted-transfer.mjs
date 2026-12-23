@@ -57,6 +57,7 @@ function failure(error, direction, origin) {
  const code = /code (\w+)/.exec(diagnostic)?.[1], again = `Run the same command again; an unfinished ${direction} starts over.`;
  const said = {
   unauthorized: `${origin} did not accept this session as its owner's. Sign in as the owner again.`,
+  step_up_required: `${origin} gives its backup to an owner who signed in or confirmed in the last 10 minutes. Leave out --session-file, so that this command signs in with your deployment, or sign in again there and use that new session.`,
   target_not_empty: `${origin} already contains people or data. Import restores into an empty installation: deploy a new environment and import there.`,
   bucket_not_empty: `${origin} already contains files. Import restores into an empty installation: deploy a new environment and import there.`,
   wrong_product: 'This archive was made by another tool.',
