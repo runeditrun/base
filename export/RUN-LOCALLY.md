@@ -528,7 +528,10 @@ environment (session and link secrets) and its Business pairing, so a redeploy
 keeps sessions, emailed links and the pairing. To deploy the environment from
 another checkout, copy that file there. Without it, `rer deploy` refuses to
 replace secrets the live Worker holds; `rer deploy --rotate-secret NAME`
-replaces one on purpose.
+replaces one on purpose. Removing the environment keeps the file as
+`.rer/deploy/<environment>.removed-<time>.secrets.env`, because a saved copy of
+its data needs those secrets to open its stored connections: to bring one back,
+copy it to `.rer/deploy/<environment>.secrets.env` before you deploy again.
 
 `provider-incomplete-pagination` means Cloudflare advertised another list page
 but rer could not read a valid continuation, or returned a full page with no

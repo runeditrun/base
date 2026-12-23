@@ -30,7 +30,7 @@ import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
-import { keptSecrets, keepSecrets, forgetSecrets, savePairing, savedSecretsFile } from './deploy-secrets.mjs';
+import { keptSecrets, keepSecrets, setAsideSecrets, savePairing, savedSecretsFile } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
@@ -193,9 +193,10 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     } });
     await forgetHookState(root, environment);
     await forgetMailBusiness(root, environment);
-    await forgetSecrets(root, environment);
+    const keptSecretsFile = await setAsideSecrets(root, environment);
     store.report(`Removed ${result.removed.join(', ') || 'nothing (already gone)'}; read back: none of them remains.`);
-    return { removed: result.removed, copies, deployed: false };
+    if (keptSecretsFile) store.report(`What rer kept for ${environment}, its generated secrets and any Business pairing, is now in ${keptSecretsFile} (private; Git ignores it). A saved copy of its data needs those secrets to open its stored connections: to bring one back, copy that file to ${savedSecretsFile(environment)} before you deploy ${environment} again. Delete it when no saved copy is left.`);
+    return { removed: result.removed, copies, deployed: false, ...(keptSecretsFile ? { keptSecretsFile } : {}) };
    }
    if (options.reopenInstallationKey) {
     step = 'secrets';

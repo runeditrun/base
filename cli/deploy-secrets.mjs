@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { invalid, missing, refuse } from './errors.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
@@ -77,7 +77,14 @@ async function writeSaved(root, environment, values) {
  await writePrivateFile(join(root, savedSecretsFile(environment)), Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join(''));
 }
 
-export const forgetSecrets = (root, environment) => rm(join(root, savedSecretsFile(environment)), { force: true });
+/** After a removal: move the kept values to a name no deploy reads, still private and ignored by Git. A saved copy
+ * of the environment's data needs them, and a later deploy starts with new ones. Returns the file, if any was kept. */
+export async function setAsideSecrets(root, environment) {
+ const aside = join('.rer', 'deploy', `${environment}.removed-${new Date().toISOString().replace(/[:.]/g, '-')}.secrets.env`);
+ try { await rename(join(root, savedSecretsFile(environment)), join(root, aside)); }
+ catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+ return aside;
+}
 
 /** The secret names the environment's live Worker holds; [] when it has no Worker yet. */
 export async function liveSecretNames(env, declaration, environment) {

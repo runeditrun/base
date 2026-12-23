@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { agentGrantCommand } from './agent-grant.mjs';
+import { savedSecrets, saveSecrets } from './deploy-secrets.mjs';
 import { issueInstallerGrant, installerPrincipal } from '../modules/agent-door/installer-grants.ts';
 import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
 import { cloudflareDoor } from './fixtures/deploy-provider.mjs';
@@ -133,14 +134,14 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   const output = [];
   for (const stream of [process.stdout,process.stderr]) t.mock.method(stream,'write',chunk => { output.push(String(chunk)); return true; });
   const remove = async (...flags) => { output.length = 0; const code = await f.run('--remove',...flags); return {code,text:output.join('')}; };
-  const kept = state.writes.length;
+  const wrote = state.writes.length;
   const stops = async wanted => {
     const {code,text} = await remove();
     assert.equal(code,4,text);
     assert.match(text,/Nothing was deleted\. --remove would lose what no copy holds/);
     assert.match(text,wanted);
     assert.match(text,/--remove --yes/);
-    assert.equal(state.writes.length,kept);
+    assert.equal(state.writes.length,wrote);
   };
   door.refuse = true;
   await stops(/Database fixture-production-db: it could not be copied: .*overloaded[^]*npx wrangler d1 export fixture-production-db --remote --output/);
@@ -151,6 +152,8 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   state.objects.set(bucket.name,new Map([['invoice.pdf','file']]));
   await stops(new RegExp(`Bucket ${bucket.name}: 1 file\\.[^]*npx wrangler r2 object get ${bucket.name}/KEY --remote`));
   state.objects.get(bucket.name).clear();
+  const secret = randomBytes(32).toString('hex');
+  await saveSecrets(f.root,'production',{SESSION_SECRET:secret});
   const removed = await remove();
   assert.equal(removed.code,0,removed.text);
   assert.deepEqual([state.databases,state.buckets,state.version],[[],[],null]);
@@ -163,4 +166,10 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   copy.exec(await readFile(join(f.root,saved),'utf8'));
   assert.deepEqual(rows(copy),records);
   copy.close();
+  // Removal keeps the secrets a saved copy of the data needs, says where, and never prints them.
+  const [kept] = removed.text.match(/\.rer\/deploy\/production\.removed-[\w-]+\.secrets\.env/);
+  assert.equal(await readFile(join(f.root,kept),'utf8'),`SESSION_SECRET=${secret}\n`);
+  assert.equal((await stat(join(f.root,kept))).mode & 0o777,0o600);
+  assert.ok(!removed.text.includes(secret));
+  assert.deepEqual(await savedSecrets(f.root,'production'),{},'a later deploy starts with new secrets');
 });
