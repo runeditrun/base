@@ -336,7 +336,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
 export async function agentPage(rt: Runtime, request: Request, person: Person | null): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return shell(rt, 'Agents', '<h1>Method not allowed</h1>', 405)
   const path = new URL(request.url).pathname
-  if (!person || !person.active) return shell(rt, 'Agents', `<h1>Agents</h1><p>Sign in to see agent work.</p><a class="button" href="/signin?returnTo=${segment(path)}">Sign in</a>`)
+  // The same words for every approval link: signed out, nobody learns whether a request exists or how it ended.
+  if (!person || !person.active) return shell(rt, 'Agents', `<h1>Agents</h1><p>${path.startsWith('/agents/approvals/') ? 'This link opens a request that an agent sent for approval. Sign in to read it and decide.' : 'Sign in to see agent work.'}</p><a class="button" href="/signin?returnTo=${segment(path)}">Sign in</a>`)
   const read = request.method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request
   let response: Response
   if (path === '/agents' || path === '/agents/') response = await dashboard(rt, read, person)

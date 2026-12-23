@@ -62,7 +62,11 @@ export async function proveHeldPayload() {
     assert.equal((await decide(other)).approval.state, 'executed')
 
     // A call that expires undecided lets go of its file too.
-    const late = await hold('late')
+    const late = await hold('late'), link = '/agents/approvals/' + late
+    // Signed out, the link says what it is for and leads back to the request.
+    const signedOut = await (await r.fetch(link)).text()
+    assert.match(signedOut, /sent for approval/)
+    assert.ok(signedOut.includes(`/signin?returnTo=${encodeURIComponent(link)}"`))
     await r.setNow(Date.parse((await row(late)).saved.expires_at))
     assert.equal((await r.adopt(policy)).status, 200)
     assert.equal(answer((await send('late')).result).code, 'approval_expired')
