@@ -5,9 +5,10 @@ import { schemaIdentityOf } from './schema-identity.mjs';
 import { platformTables, platformTable, identifier, matches } from './bookkeeping.mjs';
 import { installationSeals } from '../dependencies/installation-seals/declaration.mjs';
 import { sealGuardObject } from './installation-seals.mjs';
+import { contactStopPolicy, checkContactStops } from './contact-stops.mjs';
 /** Platform bookkeeping is mandatory; operator identity remains a seed choice. */
 export const excludedTables=Object.freeze([...platformTables,'oa_%','oc_owner_claims','oc_idp_grants']);
-const fields=['product','editionSchema','installationSeals','excludeTables','includeTables','derivedTables','secretColumns','exportRow','importSafety','importRow','replaceableTables','requiredConfiguration','validateStaged','restoredStaffAdmission','acceptedSchemas','buckets','extraPayloads','partBytes'];
+const fields=['product','editionSchema','installationSeals','excludeTables','includeTables','derivedTables','secretColumns','contactStops','exportRow','importSafety','importRow','replaceableTables','requiredConfiguration','validateStaged','restoredStaffAdmission','acceptedSchemas','buckets','extraPayloads','partBytes'];
 const name=value=>typeof value==='string' && value.length>0 && value.length<=512 && !/[\x00-\x1f]/.test(value);
 const names=value=>Array.isArray(value) && value.every(name) && new Set(value).size===value.length;
 const record=value=>value && typeof value==='object' && !Array.isArray(value) && [Object.prototype,null].includes(Object.getPrototypeOf(value));
@@ -19,7 +20,7 @@ const safeCell=value=>{
 export function policy(input) {
   insist(input && typeof input==='object' && Object.keys(input).every(k=>fields.includes(k)) && name(input.product),'invalid_policy');
   insist(input.editionSchema===undefined || typeof input.editionSchema==='string' && /^[a-f0-9]{64}$/.test(input.editionSchema),'invalid_policy_editionSchema');
-  const result={excludeTables:[],includeTables:[],derivedTables:[],secretColumns:{},importSafety:{},replaceableTables:[],requiredConfiguration:[],acceptedSchemas:{},buckets:{},extraPayloads:{},partBytes:16*1024*1024,...input};
+  const result={excludeTables:[],includeTables:[],derivedTables:[],secretColumns:{},contactStops:{},importSafety:{},replaceableTables:[],requiredConfiguration:[],acceptedSchemas:{},buckets:{},extraPayloads:{},partBytes:16*1024*1024,...input};
   if (input.installationSeals !== undefined) {
     try { result.installationSeals = installationSeals(input.installationSeals).map(store => ({...store})); }
     catch { throw new PortabilityError('invalid_policy_installationSeals'); }
@@ -47,6 +48,7 @@ export function policy(input) {
   }
   insist(Boolean(result.importRow)===(Object.keys(safety).length>0),'invalid_policy_importSafety_pair');
   result.importSafety=Object.freeze(safety);
+  result.contactStops=contactStopPolicy(result.contactStops);
   insist(Number.isSafeInteger(result.partBytes) && result.partBytes>=1024 && result.partBytes<=16*1024*1024,'invalid_part_limit');
   for(const [table,columns] of Object.entries(result.secretColumns)) insist(name(table) && names(columns),'invalid_secret_columns');
   for(const [identity,entry] of Object.entries(result.acceptedSchemas)) insist(/^[a-f0-9]{64}$/.test(identity) && typeof entry.upgradeRow==='function','invalid_accepted_schema');
@@ -130,6 +132,7 @@ export async function catalogue(db,config) {
     const entry=tables.find(t=>t.name===table); insist(entry,'secret_table_missing:'+table);
     for(const key of list) {const column=entry.columns.find(c=>c.name===key);insist(column && !column.notnull && !column.pk && !column.generated,'invalid_secret_column:'+table+':'+key);}
   }
+  checkContactStops(config,tables);
   for(const [table,columns] of Object.entries(config.importSafety)) {
     const entry=tables.find(t=>t.name===table);insist(entry,'import_safety_table_missing:'+table);
     for(const [key,values] of Object.entries(columns)) {

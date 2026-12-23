@@ -54,6 +54,46 @@ async function verifyBackupFromBeforeAnErasure(t) {
   await assert.rejects(stage(target.service,older),/erasure_epoch/);
 }
 
+const laterFrom=archive=>({sourceIdentity:archive.manifest.sourceIdentity,epoch:archive.manifest.epoch,journal:archive.manifest.journal,records:async function*(){yield* archive.records;}});
+// An erasure that names no row, and what customers said since, are read from the later backup's own rows.
+async function verifyRedactionsAndStopsSinceABackup(t) {
+  const ddl=['CREATE TABLE people(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,stage TEXT,data TEXT)',
+    'CREATE TABLE notes(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),body TEXT)',
+    'CREATE TABLE no_mail(address TEXT PRIMARY KEY)','CREATE TABLE withdrawals(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id))'];
+  const policy={product:'fixture',contactStops:{no_mail:'stopped',people:['data.optOut']}};
+  const source=await database(t,ddl,policy),{db,service}=source;
+  await db.batch([`INSERT INTO people VALUES('p-1','Asa Alder','asa@example.test','lead','{"optOut":false}'),('p-2','Wren Halloway','wren@example.test','lead','{}'),('p-3','Tamsin Okonedo','tamsin@example.test','won','{}'),('p-4','Rosa Field','rosa@example.test','lead','{}')`,
+    "INSERT INTO notes VALUES('n-1','p-1','Called'),('n-2','p-2','Wren Halloway likes mornings'),('n-3','p-3','Tamsin wants a quote')"].map(sql=>db.prepare(sql)));
+  const older=await bundle(service);
+  const since=["UPDATE people SET stage='won' WHERE id='p-4'",`UPDATE people SET data='{"optOut":true}' WHERE id='p-1'`,"INSERT INTO no_mail VALUES('rosa@example.test')","INSERT INTO withdrawals VALUES('w-1','p-4')"];
+  await db.batch(since.map(sql=>db.prepare(sql)));
+  const quiet=await bundle(service);
+  await db.batch([...["UPDATE people SET name='Former customer',email=NULL WHERE id='p-2'","UPDATE notes SET body='[removed]' WHERE id='n-2'","DELETE FROM notes WHERE id='n-3'","DELETE FROM people WHERE id='p-3'"].map(sql=>db.prepare(sql)),
+    ...await service.redactionStatements(),...await service.invalidateTransfersStatements()]);
+  const redacted=await bundle(service);
+  const restore=async(later,interrupt)=>{
+    const target=await database(t,ddl,policy),id=await stage(target.service,older),given={archiveHash:older.closing.archiveHash,laterJournal:laterFrom(later)};
+    if(interrupt) {
+      // The connection ends inside the pass that applies what the later backup knows; the same import goes on.
+      let left=2;const lost=new Proxy(target.db,{get:(real,name)=>name==='batch'?list=>left--?real.batch(list):Promise.reject(Error('connection ended')):typeof real[name]==='function'?real[name].bind(real):real[name]});
+      await assert.rejects((await createPortability({db:lost,buckets:{FILES:target.bucket},policy})).imports.finalize(id,given),/connection ended/);
+    }
+    const done=await target.service.imports.finalize(id,given),read=async(columns,table)=>(await target.db.prepare(`SELECT ${columns} FROM ${table} ORDER BY 1`).raw());
+    return {done,people:await read('id,name,stage,data','people'),notes:await read('id,body','notes'),stops:await read('address','no_mail')};
+  };
+  for(const interrupt of [false,true]) {
+    const {done,people,notes,stops}=await restore(redacted,interrupt);
+    assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Former customer','lead','{}'],['p-4','Rosa Field','lead','{}']]);
+    assert.deepEqual([notes,stops],[[['n-1','Called'],['n-2','[removed]']],[['rosa@example.test']]]);
+    assert.deepEqual(done.leftOut,{tables:[],files:0,anonymous:0,changed:[{name:'notes',records:1},{name:'people',records:1}],unsure:[{name:'notes',records:1},{name:'people',records:1}]});
+    assert.deepEqual(done.laterStops,{carried:[{name:'no_mail',records:1},{name:'people',records:1}],notCarried:[{name:'withdrawals',records:1}]});
+  }
+  // Nobody was erased in between: every older record comes back, and the stops still hold.
+  const {done,people,stops}=await restore(quiet);
+  assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Wren Halloway','lead','{}'],['p-3','Tamsin Okonedo','won','{}'],['p-4','Rosa Field','lead','{}']]);
+  assert.deepEqual([done.leftOut,stops,done.laterStops.notCarried],[undefined,[['rosa@example.test']],[{name:'withdrawals',records:1}]]);
+}
+
 for(const action of ['CASCADE','SET NULL','SET DEFAULT'])test('replacement refuses excluded destination dependents with '+action,async t=>{
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
     `CREATE TABLE oa_sessions(id TEXT PRIMARY KEY,tenant TEXT REFERENCES tenants(id) ON DELETE ${action})`];
@@ -111,6 +151,7 @@ test('restore replaces installer rows while protecting owner changes, and a larg
   assert.equal((await lateEdit.imports.status(refused)).phase,'staging');
   assert.equal((await edited.db.prepare('SELECT name FROM tenants').first()).name,'owner edition');
   await verifyBackupFromBeforeAnErasure(t);
+  await verifyRedactionsAndStopsSinceABackup(t);
   await verifyFirstRunStarter(t);
   await verifyMailRestore(t);
   await verifyErasureWithinHostedLimit();

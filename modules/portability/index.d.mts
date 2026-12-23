@@ -38,6 +38,8 @@ export interface ArchivePolicy {
   installationSeals?: {table:string;id:string;column:string;domain:string}[];
   product: string; excludeTables?: string[]; includeTables?: string[]; derivedTables?: string[];
   secretColumns?: Record<string,string[]>;
+  /** Tables that say who may be written to, taken from the later archive when an older one is restored with it. 'stopped': a row is a stop, so later rows are added and none is dropped. 'allowed': a row is a consent, so the table comes back as the later archive has it. Column names, or `column.path` inside a JSON column: those answer for a row both archives have. */
+  contactStops?: Record<string,'stopped'|'allowed'|string[]>;
   exportRow?: (table:string,row:Row)=>Row;
   /** Nonempty finite safe-value sets for writable non-key columns; requires importRow. */
   importSafety?: Record<string,Record<string,Cell[]>>;

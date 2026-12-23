@@ -1,12 +1,32 @@
+import { insist } from './storage.mjs';
 import { canonicalJson } from './hash.mjs';
 
 // Who may be written to is the later archive's to say: a stop heard after the
-// older backup must hold after it is restored. By what a row in the table means:
+// older backup must hold after it is restored. A policy names its tables under
+// contactStops, by what a row in the table means:
 //   'stopped'  a row says "do not write": later rows are added or renewed, none is dropped;
 //   'allowed'  a row says "may write": the table comes back as the later archive has it;
-//   [columns]  the answer is in these columns of a row both archives have.
-/** Base's own:the owner's lasting yes and its end, the agents' pause and rules, the Business link and the import door. */
+//   [columns]  the answer is in these columns of a row both archives have. 'data.optOut'
+//              is the field optOut of the JSON object in the column data.
+/** Base's own: the owner's lasting yes and its end, the agents' pause and rules, the Business link and the import door. */
 const own={agent_door_standing_approvals:'allowed',agent_door_state:'allowed',bs_settings:'allowed',ik_door_settings:'allowed',ik_door_revoked_keys:'stopped'};
+const names=value=>Array.isArray(value) && value.length>0 && value.every(name=>typeof name==='string' && name) && new Set(value).size===value.length;
+
+export function contactStopPolicy(input) {
+  insist(input && typeof input==='object' && !Array.isArray(input),'invalid_policy_contactStops');
+  for(const [table,rule] of Object.entries(input))insist(table && (rule==='stopped' || rule==='allowed' || names(rule)),'invalid_policy_contactStops:'+table);
+  return Object.freeze(Object.assign(Object.create(null),input));
+}
+/** Every table and column a policy names exists and travels. */
+export function checkContactStops(config,tables) {
+  for(const [name,rule] of Object.entries(config.contactStops)) {
+    const table=tables.find(entry=>entry.name===name);insist(table,'contact_stops_table_missing:'+name);
+    if(Array.isArray(rule))for(const key of rule) {
+      const {column:named}=fieldOf(table,key),column=table.columns.find(entry=>entry.name===named);
+      insist(column && !column.pk && !column.generated && !config.secretColumns[name]?.includes(named),'contact_stops_column:'+name+':'+key);
+    }
+  }
+}
 /** A declared name as its column and the path inside that column's JSON. */
 function fieldOf(table,name) {
   if(table.columns.some(column=>column.name===name))return {column:name,path:[]};
@@ -35,7 +55,7 @@ export function laterAnswers(table,names,older,later) {
 }
 /** Whether the later row answers in a column this archive's older schema lacks. */
 export const answersElsewhere=(table,names,later)=>names.some(name=>{const field=fieldOf(table,name);return !table.columns.some(entry=>entry.name===field.column) && !same(answer(later,field),null);});
-export const contactStopRules=()=>own;
+export const contactStopRules=config=>({...own,...config.contactStops});
 
 const word='(?:stop(?:s|ped)?|opt_?(?:ed_?)?(?:in|out)s?|(?:un)?subscri(?:be|bed|ber|bers|ption|ptions)|suppress(?:ed|ion|ions)?|consent(?:s|ed)?|permissions?|withdraw(?:n|al|als)?|revo(?:ked?|cation|cations)|declined?|refus(?:ed|al|als)|objections?|do_not_\\w+|dnc|no_contact|contactab(?:le|ility)|marketing|complain(?:ts?|ed)|bounce(?:s|d)?)';
 const about=new RegExp(`(?:^|_)${word}(?:_|$)`),erasure=/(?:^|_)eras(?:ed|ures?)(?:_|$)/;

@@ -310,8 +310,11 @@ development mail stored for the person. Audit rows stay, relabelled
 `erased:<random>`. Each deleted row is written to portability's erasure
 journal, so `rer import` never brings one back into a store that knows the
 erasure. To restore an archive made before an erasure, pass the latest archive as
-`--journal FILE`: the restore leaves out the people erased since and says how many
-records that is. An old archive restored into a brand-new store without that
+`--journal FILE`: the restore leaves out the people erased since, takes rows that
+lost a detail since from the later archive, keeps a lasting yes that was taken
+back and the agents' pause as the later archive has them, and says by table what
+it did. A tool with its own stop or consent tables names them under
+`contactStops` in its archive policy. An old archive restored into a brand-new store without that
 journal cannot be recognised: whoever was erased after it is back, and the
 restore says so with the archive's date.
 

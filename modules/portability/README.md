@@ -42,6 +42,7 @@ with HTTP 409 `import_applying` while an import is applying. Policy fields:
 | `includeTables` | Explicit identity tables to include despite default identity exclusions. Mandatory platform bookkeeping tables cannot be included. |
 | `derivedTables` | Virtual/FTS tables to regenerate; their shadow tables are excluded. |
 | `secretColumns` | Per-table nullable base columns omitted at export and written as NULL. Primary keys and generated columns cannot be secret. |
+| `contactStops` | Tables that say who may be written to: `{table: 'stopped' \| 'allowed' \| [columns]}`. An older archive restored with a later one takes them from the later one (see "Stops and withdrawn consent"). |
 | `exportRow(table,row)` | Pure, synchronous, idempotent transformation of encoded base cells. Restore writes its result verbatim; SQLite recomputes generated cells. |
 | `importSafety` | Per-table, per-column nonempty finite sets of safe encoded cells, paired with `importRow`. Only writable non-key columns may be declared. |
 | `importRow(table,row)` | Pure, synchronous, deterministic, idempotent normalization of staged rows in declared tables, before `validateStaged` and apply. Changes are bounded by `importSafety`. |
@@ -1289,15 +1290,27 @@ still refused (`erased_payload`), since a payload's content is opaque here.
 ### Stops and withdrawn consent
 
 A later archive also knows who said no since, with or without an erasure in
-between. Base's own answers are taken from it: `agent_door_standing_approvals`,
+between. Name the tables that say who may be written to:
+
+```js
+contactStops: {
+  mail_stops: 'stopped',                        // a row is a stop: later rows are added or renewed, none is dropped
+  newsletter_readers: 'allowed',                // a row is a consent: the table comes back as the later archive has it
+  contacts: ['do_not_write', 'data.optOut'],    // these columns answer, for a row both archives have;
+}                                               // 'data.optOut' is one field of the JSON object in `data`
+```
+
+Tables and columns must exist, travel in the archive and not be keys or secret
+columns. Base's own are built in: `agent_door_standing_approvals`,
 `agent_door_state`, `bs_settings` and `ik_door_settings` come back as the later
 archive has them, so a lasting yes taken back, a pause, an ended Business link
 and closed imports stay so; `ik_door_revoked_keys` only grows.
 
 `laterStops.carried` counts what came over by table. `laterStops.notCarried`
-counts records that differ and did not: those in tables, columns, JSON keys and
-states whose names speak of a stop, consent, permission, withdrawal, refusal or
-erasure. Names are a hint, not proof.
+counts records that differ and did not: a declared stop whose record this archive
+does not have, and undeclared tables, columns, JSON keys and states whose names
+speak of a stop, consent, permission, withdrawal, refusal or erasure. Names are a
+hint, not proof: a table called `list_b` is found only when it is declared.
 
 Archives, separately supplied later journals and destination journals all fence
 restore. Commit adopts source identity so subsequent erasures keep matching.
