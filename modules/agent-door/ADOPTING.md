@@ -1534,6 +1534,11 @@ positive-false rule for token admission, Business references, held calls and rel
 Absent paired state is a stop: a reader that finds no settings record must return `true`, never `false`.
 Adopt the runtime update without a migration; `operatorAuthPeople` already supplies the reader.
 Keep `sponsor()` resolving subjects after a stop so signed policy naming Business people is still adopted.
+A custom adapter can expose `holds('editor')`: whether anybody here is an editor or
+is invited to be one. With it a request that only an editor may answer closes with
+`no_approver` once none is left, as soon as its agent asks again or somebody opens
+the list. Without it such a request waits out its time. `operatorAuthPeople`
+supplies it.
 Local credentials return `sponsor: { id }`,
 read by `people.person`, rather than an address. Sponsorship is resolved from
 current native people on each request; an unknown or inactive sponsor cannot

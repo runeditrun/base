@@ -45,6 +45,12 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
       const row = await options.db.prepare("SELECT operator_id FROM bs_team WHERE business_id=? AND state NOT IN ('conflict','inactive')").bind(sub).first<{ operator_id: string | null }>()
       return row?.operator_id ? read(row.operator_id) : null
     },
+    // Somebody invited can still answer once they join. In a paired tool either list may name an editor, so both have to be empty of them.
+    async holds() {
+      return !!await options.db.prepare(`SELECT 1 FROM oa_operators WHERE role='admin' AND status<>'inactive'
+        UNION ALL SELECT 1 FROM bs_team t WHERE t.business_role='admin' AND t.state NOT IN ('conflict','inactive')
+          AND NOT EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=t.operator_id AND o.status='inactive') LIMIT 1`).first()
+    },
     async businessMember(person) {
       if (await stopped()) return null
       const id = await ownerId()

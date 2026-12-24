@@ -31,5 +31,13 @@ export async function checkTwoAnswers() {
   const no = await held('one-no')
   assert.equal((await together(no, 'reject')).body.approval.state, 'rejected')
   assert.equal(await ran('one-no'), null)
+  // The last editor leaves: nobody can answer any more, so the request ends, and the agent and the page say why.
+  const stuck = await held('no-editor')
+  assert.equal((await view(stuck)).state, 'pending')
+  await r.db.prepare("UPDATE oa_operators SET status='inactive' WHERE id='colleague'").run()
+  const told = JSON.parse((await r.tool('records.write', { id: 'no-editor', value: 'ok', idempotency_key: 'no-editor' }, { token: r.localToken })).result.content[0].text)
+  assert.equal(told.code, 'no_approver', JSON.stringify(told))
+  assert.deepEqual([(await view(stuck)).state, await ran('no-editor')], ['refused', null])
+  assert.equal(await r.db.prepare("SELECT count(*) AS n FROM agent_door_events WHERE instr(event,'approval.decided')>0 AND instr(event,'no_approver')>0").first('n'), 1)
  } finally { await r.close() }
 }

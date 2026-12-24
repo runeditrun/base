@@ -23,14 +23,18 @@ export const endStopped = (rt: Runtime, agent: string) => rt.options.db.prepare(
   WHERE state IN ('pending','executing') AND json_extract(saved,'$.principal.agent.id')=?1 AND json_extract(saved,'$.withdrawn') IS NULL
     AND json_extract(saved,'$.nativeCommitted') IS NULL AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=1)`).bind(agent)
 
+/** Whether a request needs an editor's yes and the last editor left. One who is invited can still answer it. */
+const editorsGone = async (rt: Runtime, approvers: readonly string[]) => approvers.includes('role:editor') && await rt.options.people.holds?.('editor') === false
+
 /** Why a yes could no longer carry this request out, judged as the yes itself judges it (approval-execution.ts). Null: it still can,
  * or nothing can be said now, and it keeps waiting. A first send of a kind also depends on the owner, so only its records are compared.
  * `classes` holds today's facts, where they are what ended it. */
-async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 'revision_conflict' | 'approval_evidence_changed' | 'policy_blocked' | 'company_policy_denied'; fields: Record<string, unknown>; classes?: ClassAndFacts[] } | null> {
+async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 'no_approver' | 'revision_conflict' | 'approval_evidence_changed' | 'policy_blocked' | 'company_policy_denied'; fields: Record<string, unknown>; classes?: ClassAndFacts[] } | null> {
   const args = saved.args, tool = args && savedTool(rt, saved.tool, args)
   const principal = await livePrincipal(rt, savedPrincipal({ ...saved.principal, operationId: saved.principal.operationId ?? saved.decision_id, idempotencyKey: saved.key }, saved.door))
   if (!args || !tool || !principal) return null
   try {
+    if (await editorsGone(rt, saved.approvers)) return { code: 'no_approver', fields: {} }
     const ctx = context(rt, principal, saved.door, []), { lapsed } = await sinceAsked(tool, saved, args, ctx)
     if (lapsed) return { code: 'revision_conflict', fields: lapsed }
     if (saved.standing) return null
@@ -71,7 +75,7 @@ export async function closeLapsed(rt: Runtime, row: Waiting): Promise<CallResult
 }
 
 /** Takes off a list what no yes can carry out: requests of an agent that was stopped, which an older door left waiting, and those whose
- * item a later request has changed since. Each closes with its reason. True when the list has to be read again. */
+ * item a later request has changed since, and those that only an editor could answer where none is left. Each closes with its reason. True when the list has to be read again. */
 export async function closeDead(rt: Runtime, items: readonly ReturnType<typeof approvalView>[]): Promise<boolean> {
   const { db } = rt.options, pending = items.filter(item => item.state === 'pending')
   if (!pending.length) return false
@@ -81,6 +85,8 @@ export async function closeDead(rt: Runtime, items: readonly ReturnType<typeof a
   for (const { id } of stopped) closed += (await endStopped(rt, id).run()).meta.changes
   if (closed) await dropFinishedPayloads(rt)
   const passed = [...overtaken(items)].filter(([, later]) => later.state === 'executed').map(([id]) => id).slice(0, 20)
+  const editors = pending.filter(item => item.approvers.includes('role:editor'))
+  if (editors.length && await editorsGone(rt, ['role:editor'])) passed.push(...editors.slice(0, 20).map(({ id }) => id))
   const { results } = passed.length ? await db.prepare("SELECT id,saved,version FROM agent_door_approvals WHERE state='pending' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(passed)).all<Waiting>() : { results: [] }
   for (const row of results) if (await closeLapsed(rt, row)) closed++
   return closed > 0

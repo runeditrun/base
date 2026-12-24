@@ -22,7 +22,7 @@ const reasons: Record<string, string> = {
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record, or another one that shares its revision, changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
   execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
-  standing_approval_withdrawn: 'the lasting yes was taken back first', taken_back: 'the agent took it back',
+  standing_approval_withdrawn: 'the lasting yes was taken back first', no_approver: 'nobody who may answer it is left', taken_back: 'the agent took it back',
   too_late_to_ask: 'the time it was for had passed',
   summary_invalid: 'the app could not describe it',
 }

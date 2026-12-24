@@ -18,6 +18,8 @@ export interface PeopleAdapter {
   /** Whether this session shows that its person is there; when it does not, it reads and never decides. See ADOPTING.md. */
   provesPerson?(request: Request): Promise<boolean>
   businessRole?(person: Person): 'owner' | 'editor' | null
+  /** Whether anybody holds this role here or is invited to it. Without it a request for any editor waits out its time, also where none is left. */
+  holds?(role: 'editor'): Promise<boolean>
   businessMember?(person: Person): Promise<{ id: string; role: 'owner' | 'editor' | null } | null>
   /** Reads the durable Business stop state; see README.md, Wire and authority, for the stop contract.
    * The subject mapping in sponsor() must survive a stop so signed policy remains adoptable. */
