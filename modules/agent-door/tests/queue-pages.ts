@@ -7,6 +7,7 @@ import { checkTwoAnswers } from './two-answers.ts'
 import { checkLostReply } from './lost-reply.ts'
 import { checkStandingYes } from './standing-yes.ts'
 import { checkBusinessToday } from './business-today.ts'
+import { checkImportWords } from './import-words.ts'
 
 // Exercise the bundled Worker as a named reviewer who has no audit access.
 // Only the filler rows and tombstones are fabricated. The work and decisions use public doors.
@@ -17,6 +18,7 @@ export async function checkQueuePages() {
  await checkLostReply()
  for (const paired of [true, false]) await checkStandingYes(paired)
  await checkBusinessToday()
+ await checkImportWords()
  const r = await runtime({ companyPolicy: true })
  try {
   const email = 'synthetic-reviewer@example.com'

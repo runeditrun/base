@@ -529,6 +529,11 @@ const closed = await importsClosed(env.DB, { setting: env.RER_IMPORT_DOOR, app: 
 if (closed) return Response.json(closed, { status: 403 })
 ```
 
+Agents shows “Records coming in” only where records can come in: the app passes
+`imports`, marks a tool with it or has import-kit's tables. An app with only a
+route of its own passes `imports: { setting: env.RER_IMPORT_DOOR }`. An app that
+takes no records in passes nothing, and its owner reads nothing about it.
+
 An app with import-kit passes the same `imports` option, and the setting to its
 grant mount. A mount that answered 404 for `RER_IMPORT_DOOR=off` itself drops
 that check. An unlinked app still answers 404 there:
@@ -538,7 +543,9 @@ createImportDoorHandler({ /* … */ setting: env.RER_IMPORT_DOOR })
 ```
 
 `withDemo` needs no change. An `importDoor.enabled` it is given now answers only
-while there is no link. An app with its own status door
+while there is no link. It tells the Business that the signed import door is open
+only where there is one: import-kit's tables, or an `importDoor.enabled` for
+another door. An app with its own status door
 (`foundation/runtime/owner-claim-status.ts`) passes
 `importDoor: (await importSwitch(env.DB, { key: DOOR_KEY, setting: env.RER_IMPORT_DOOR, unpaired })).open`,
 where `unpaired` is the SQL it passed before.

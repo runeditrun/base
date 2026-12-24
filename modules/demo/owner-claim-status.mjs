@@ -10,8 +10,8 @@ export const OWNER_CLAIM_STATUS_PATH = '/api/rer/owner-claim-status';
 /** Which door answered: `base` for this one, `seed` for a seed's own door (foundation/runtime/owner-claim-status.ts). */
 export const OWNER_CLAIM_DOOR_HEADER = 'rer-owner-claim-door';
 /** What the import switch says, beside the answer's `importDoor.enabled`: `open`, `off` (the owner turned it off), `paused`,
- * `ended` (the link), `deployment` (RER_IMPORT_DOOR=off) or `unlinked`. Releases before the switch send no such header, so a
- * Business can tell an owner's "off" from a release that never had a switch. */
+ * `ended` (the link), `deployment` (RER_IMPORT_DOOR=off) or `unlinked`. Releases before the switch send no such header, and
+ * nor does a seed without an import door whose switch nobody closed, so a Business can tell an owner's "off" from both. */
 export const IMPORT_SWITCH_HEADER = 'rer-import-switch';
 
 const SETTINGS = ['RER_OWNER_CLAIM_ISSUER', 'RER_OWNER_CLAIM_INSTALLATION_ID', 'RER_OWNER_CLAIM_APP_ORIGIN', 'RER_OWNER_CLAIM_PUBLIC_KEYS'];
@@ -52,7 +52,7 @@ async function importDoorTables(db) {
  * `importDoor(env)` names the seed's Business import door: `key`, its import-kit installation key, and `enabled`, the
  * SQL for its switch while no Business link is in place. Without it every revoked key counts, and an app without a link
  * reads open only where a door row is enabled and RER_IMPORT_DOOR is not `off`. A database with no import-kit tables has
- * nothing revoked, and without a link its door is closed.
+ * nothing revoked and no door, so it never reads open, unless the seed names a door of its own with `enabled`.
  */
 export async function ownerClaimStatusResponse(request, env, { binding = 'DB', importDoor } = {}) {
   if (request.method !== 'POST') return answer({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
@@ -70,10 +70,10 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
     const revoked = !tables.has('ik_door_revoked_keys') ? { sql: '0' } : door.key === undefined
       ? { sql: 'EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE kid=?)', params: [kid] }
       : { sql: 'EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)', params: [door.key, kid] };
-    const unpaired = door.enabled ?? (!tables.has('ik_door_settings') ? { sql: '0' }
-      : door.key === undefined ? { sql: 'EXISTS(SELECT 1 FROM ik_door_settings WHERE enabled=1)' }
-        : { sql: 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0)', params: [door.key] });
-    const { open: enabled } = await importSwitch(db, { key: door.key, setting: env.RER_IMPORT_DOOR, unpaired });
+    const exists = door.enabled !== undefined || tables.has('ik_door_settings');
+    const unpaired = door.enabled ?? (door.key === undefined ? { sql: 'EXISTS(SELECT 1 FROM ik_door_settings WHERE enabled=1)' }
+      : { sql: 'COALESCE((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0)', params: [door.key] });
+    const enabled = exists ? (await importSwitch(db, { key: door.key, setting: env.RER_IMPORT_DOOR, unpaired })).open : { sql: '0' };
     // One snapshot: an active owner operator with the configured mailbox, on an installation whose owner is admitted.
     const state = await db.prepare(`SELECT (${revoked.sql}) AS revoked,
       (SELECT o.id FROM oa_operators o WHERE o.role='owner' AND o.status='active' AND o.email=? COLLATE NOCASE
@@ -86,14 +86,14 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
     let named = 'open';
     if (state.enabled !== 1) {
       named = await importState(db, { key: door.key, setting: env.RER_IMPORT_DOOR }) ?? 'unlinked';
-      // Opened again for the app's own agents after the link ended: still closed to the Business that asks here.
-      if (named === 'open') named = 'ended';
+      // Nobody closed it: there is no door here, or the owner opened it again for the app's own agents after the link ended.
+      if (named === 'open') named = exists ? 'ended' : null;
     }
     return answer({ v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
       challenge: grant.jti, owner: { id: state.owner_id, role: 'owner', status: 'active' },
       importDoor: { enabled: state.enabled === 1 },
       // The same deployment the /health body names (foundation/runtime/deployment-health.ts).
-      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, 200, { [IMPORT_SWITCH_HEADER]: named });
+      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, 200, named === null ? {} : { [IMPORT_SWITCH_HEADER]: named });
   } catch (error) {
     if (error instanceof OwnerClaimError) return answer({ error: error.code }, error.status);
     // A malformed trust or an unavailable store never exposes its inputs.

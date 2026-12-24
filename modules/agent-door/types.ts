@@ -172,7 +172,8 @@ export interface AgentDoorOptions {
   notTools?: Array<{ clauses: string[]; reason: 'device' | 'screen' | 'connector' | 'import-door' | 'installation' }>
   people: PeopleAdapter
   installer?: InstallerGrantOptions
-  /** `setting` is RER_IMPORT_DOOR as deployed: `off` closes imports whatever the owner chose. */
+  /** Pass it where agents can bring records in: Agents then shows the owner the switch. `setting` is RER_IMPORT_DOOR as
+   * deployed: `off` closes imports whatever the owner chose. */
   imports?: { setting?: string }
   localCredentials?(request: Request): Promise<{ sponsor: { id: string }; agent: Agent; scopes: string[]; clientId?: string } | null>
   nativeProof?: {
