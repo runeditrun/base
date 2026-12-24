@@ -16,7 +16,7 @@ import { nameWait } from './deploy.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
-import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, checkWorkerIdentity, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
@@ -82,7 +82,7 @@ async function ownerArtifact(root, product, signal, declaration) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, beforeRemove, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, adoptSettings = false, inspectMailbox = false, beforeRemove, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
@@ -274,7 +274,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.
   // A dry run only reads state: settling an interrupted change may write it.
-  const state = command === 'dry-run' ? await readOwnerState(statePath,target) : await settleOwnerState({api,target,statePath,settle,notice});
+  let state = command === 'dry-run' ? await readOwnerState(statePath,target) : await settleOwnerState({api,target,statePath,settle,notice});
   if (command === 'dry-run' && state.pendingSecret) throw unsettledSecret(state);
   // Settled or refused: a caller about to run foreign code never proceeds on an unsettled record.
   if (command === 'settle') { if (state.pendingSecret) throw unsettledSecret(state); return {ok:true}; }
@@ -297,7 +297,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');
     if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
-    const live = await activeWorker(api, target.worker);
+    let live = await activeWorker(api, target.worker);
+    // Before a deploy, a Worker that differs only by what the deploy itself takes over is inspected as the deploy will
+    // record it. Nothing is written here: the deploy proves it again and records it.
+    if (adoptSettings && live && !state.pendingUpload && !sameDeployment(live, state.receipt.provider)) {
+      state = structuredClone(state);
+      live = await checkWorkerIdentity(withScopeHints(api), target.worker, state, async () => {}, {adoptSettings:true,unpair:unpairing()});
+    }
     assertRecipientDeployment(state, live);
     // Compare this same settings read with the build, even if the local receipt
     // has been replaced since health passed. No new request or fresh deadline.
