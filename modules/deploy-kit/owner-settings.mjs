@@ -3,7 +3,7 @@ import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { pairedBindings } from './pairing-inputs.mjs';
 
 export const settingsAdoptionNote = 'settings-only change adopted';
-export const unpairedNote = 'the Business trust was deleted in Cloudflare, so this tool is no longer paired; nothing else changed and it carries on without it';
+export const unpairedNote = 'the Business trust was deleted in Cloudflare, so this tool is no longer paired; nothing else changed and it carries on without it. Run rer deploy --unpair once: it ends the rules for agents that Business left in the tool';
 export const unpairingNote = 'part of the Business trust was deleted in Cloudflare; nothing else changed, and this deploy takes off the rest';
 
 export const redeployedNote = 'the recorded version serves again under a new deployment; nothing else changed';
