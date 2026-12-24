@@ -68,7 +68,7 @@ const plannedFor = (said: Planned | undefined): Planned | undefined => {
   const at = Date.parse(said?.at ?? '')
   return Number.isNaN(at) ? undefined : { at: new Date(at).toISOString(), ...(typeof said!.stop === 'string' ? { stop: said!.stop } : {}) }
 }
-export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void> }> {
+export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void>; uncertain?: boolean }> {
   const effects: Effect[] = []
   try {
     if (await businessEnded(rt, principal)) throw refused('sponsor_unavailable')
@@ -103,7 +103,12 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
     const did = execution && oneSentence(value.did), planned = execution && plannedFor(value.planned)
     return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}), ...(planned ? { planned } : {}) }, effects, undo: value.undo, confirmRead }
   } catch (cause) {
-    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [] } }
+    if (cause instanceof ToolRefusal && !execution?.committed) {
+      // What the tool cannot rule out may have left. It stays counted.
+      const uncertain = cause.uncertain === true
+      if (!uncertain) await removeUsage(rt, usageId)
+      return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [], uncertain }
+    }
     throw cause
   }
 }
@@ -112,6 +117,13 @@ export async function saveCall(rt: Runtime, principal: Principal, key: string | 
   const stored = await retire(rt.options.db, result)
   await rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=?${result.outcome === 'pending' ? " AND state='running'" : ''}`)
     .bind(result.outcome, stored.value, result.outcome === 'pending' ? null : rt.now() + REPLAY_WINDOW_MS, principal.agent.id, key).run()
+}
+
+/** A call whose effect may have landed keeps its key and its place in the day's limits, under the decision that counted it. The same call
+ * with the same key can run again to find out, and is counted once with it. */
+export async function leaveOpen(rt: Runtime, principal: Principal, key: string, counted: string) {
+  await rt.options.db.prepare("UPDATE agent_door_calls SET state='uncertain',decision_id=?,expires_at=? WHERE agent=? AND key=? AND outcome IS NULL")
+    .bind(counted, rt.now() + REPLAY_WINDOW_MS, principal.agent.id, key).run()
 }
 
 export const revoked = (state: Awaited<ReturnType<typeof policyState>>, principal: Pick<Principal, 'agent' | 'consent'>) => state.revoked.agents.includes(principal.agent.id) || !!principal.consent && state.revoked.consents.includes(principal.consent)

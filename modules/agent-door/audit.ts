@@ -129,7 +129,7 @@ async function receiptCharge(rt: Runtime, principal: Principal, { request, origi
 /** Audit records the day's usage for every rule and declared class, even when the
  * current decision needs no daily cap. Return sums from D1, independent of the
  * number of reservations made today. Scope is matched against each counted call. */
-export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay | { fixedRead: string }) {
+export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay | { fixedRead: string } | { counted: string }) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const classes = new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])
   const sums: Record<string, number> = {}
@@ -137,7 +137,8 @@ export async function usage(rt: Runtime, document: PolicyDocument, principal: Pr
   if (!classes.size || !document.rules.length) return sums
   // decide adds the full effect facts to these sums. Count a matching charge
   // once, preserving every other reservation and the ledger itself.
-  const charged = replay && 'fixedRead' in replay ? replay.fixedRead
+  const charged = replay && 'counted' in replay ? replay.counted
+    : replay && 'fixedRead' in replay ? replay.fixedRead
     : replay && document.rules.some(rule => rule.max_per_day !== undefined) ? await receiptCharge(rt, principal, replay) : null
   const totals = await rt.options.db.prepare(`WITH rules AS MATERIALIZED (
       SELECT json_extract(value,'$.id') AS id, json_extract(value,'$.seed') AS seed,

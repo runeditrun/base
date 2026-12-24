@@ -48,7 +48,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   row.idempotency_key = saved.key
   if (saved.tool === 'resources/read') row.resource = String(args.uri)
   else row.resource = saved.summary.nativeTarget ?? null
-  let result = { ...saved.result }, locked = false, started = false, effects: Effect[] = [], evidence = saved.evidence
+  let result = { ...saved.result }, locked = false, started = false, unconfirmed = false, effects: Effect[] = [], evidence = saved.evidence
   let execution: ApprovalExecution | undefined
   const by = [...new Set(approvals.map(mark => mark.person))]
   let people: Person[] = [], given: { yes?: Yes; standing_approval?: string } | undefined
@@ -157,7 +157,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           if (canonical(now.company ?? null) !== canonical(company ?? null) || await yesCounts(rt, now, people, admitted.person.id) !== 'now') throw refused('approval_evidence_changed')
         } }
         const run = await runTool(rt, tool, args, principal, result, saved.door, named(people), row.id, execution)
-        result = run.result; effects = run.effects
+        result = run.result; effects = run.effects; unconfirmed = !!run.uncertain
       }
     }
   } catch (cause) {
@@ -172,7 +172,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (!started && result.code === 'execution_failed') result.fields = { started }
   } finally { if (locked) await releaseDecision(rt, row.id) }
   // Nothing was carried out, for a reason that says nothing about this request: it waits for the owner again.
-  const again = result.outcome === 'refused' && !execution?.committed ? againFrom(result.fields) : undefined
+  const again = result.outcome === 'refused' && !execution?.committed && !unconfirmed ? againFrom(result.fields) : undefined
   const { again_from: _again, ...fields } = result.fields ?? {}
   const returned: Returned | undefined = again === undefined ? undefined
     : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), ...(result.untrusted ? { untrusted: true } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
@@ -190,10 +190,10 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (execution && ended?.committed) execution.committed = true
     else if (ended?.code) result = { ...saved.result, decision: result.decision, outcome: 'refused', code: ended.code }
   }
-  // A thrown error after dispatch cannot prove that no native effect landed.
+  // A thrown error after dispatch cannot prove that no native effect landed, nor can a tool that says it does not know.
   const uncertain = execution?.dispatched && result.outcome !== 'done' &&
-    (execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid')
-  if (uncertain) result = { ...saved.result, outcome: 'refused', code: 'approval_uncertain' }
+    (unconfirmed || execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid')
+  if (uncertain) result = { ...saved.result, outcome: 'refused', code: 'approval_uncertain', ...(unconfirmed ? { message: result.message, untrusted: result.untrusted } : {}) }
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by, ...given }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : uncertain ? 'uncertain' : 'refused'

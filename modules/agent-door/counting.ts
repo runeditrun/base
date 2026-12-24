@@ -32,7 +32,9 @@ const releaseLock = (rt: Runtime, id: string, admitted = false) => rt.options.db
 export async function releaseDecision(rt: Runtime, id: string) {
   await releaseLock(rt, id).run()
 }
-export interface Claim { key: string; digest: string }
+/** `open`: the decision of an earlier run of this same call that may have landed (`leaveOpen`). This run takes its claim over. */
+export interface Claim { key: string; digest: string; open?: string }
+const stillOpen = "state='uncertain' AND outcome IS NULL AND decision_id IS ?"
 /** The evaluated policy and identity must still be current in the reservation transaction. */
 function admissionGuard(rt: Runtime, row: AuditRow, principal: Principal, state: PolicyState, leased: boolean, claim?: Claim): SqlGuard {
   const now = rt.now()
@@ -45,9 +47,9 @@ function admissionGuard(rt: Runtime, row: AuditRow, principal: Principal, state:
     sql: `EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0
       AND ${rt.options.trust ? paired : 'local_revision IS ?'}${leased ? ' AND decision_lock=? AND decision_until>?' : ''})
       AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)
-      ${claim ? 'AND NOT EXISTS(SELECT 1 FROM agent_door_calls WHERE agent=? AND key=?)' : ''}`,
+      ${claim ? `AND NOT EXISTS(SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND NOT (${stillOpen}))` : ''}`,
     bindings: [...(rt.options.trust ? [state.business, state.seq, state.revision, now, principal.consent ?? null, principal.agent.id] : [state.revision]),
-      ...(leased ? [row.id, now] : []), principal.agent.id, principal.person.id, ...(claim ? [principal.agent.id, claim.key] : [])],
+      ...(leased ? [row.id, now] : []), principal.agent.id, principal.person.id, ...(claim ? [principal.agent.id, claim.key, claim.open ?? ''] : [])],
   }
 }
 async function admissionFailure(rt: Runtime, row: AuditRow, principal: Principal, claim?: Claim): Promise<never> {
@@ -89,8 +91,9 @@ export async function startExecution(rt: Runtime, row: AuditRow, principal: Prin
 }
 function callClaim(rt: Runtime, row: AuditRow, principal: Principal, claim: Claim) {
   return rt.options.db.prepare(`INSERT INTO agent_door_calls(agent,key,digest,decision_id,created_at,state)
-    SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.outcome')='running')`)
-    .bind(principal.agent.id, claim.key, claim.digest, row.id, rt.now(), 'running', row.id)
+    SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.outcome')='running')
+    ON CONFLICT(agent,key) DO UPDATE SET decision_id=excluded.decision_id,created_at=excluded.created_at,state=excluded.state,expires_at=NULL WHERE ${stillOpen}`)
+    .bind(principal.agent.id, claim.key, claim.digest, row.id, rt.now(), 'running', row.id, claim.open ?? '')
 }
 export async function startPending(rt: Runtime, row: AuditRow, principal: Principal, state: PolicyState, evidence: Evidence, claim?: Claim) {
   row.outcome = 'running'

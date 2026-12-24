@@ -284,6 +284,28 @@ throw new ToolRefusal('outside_sending_hours', 'It is 18:00 where Ada is. Letter
 - A refusal in `classify` also stops an agent from asking at that time. To let it
   ask at any hour, check the hours in `run`.
 
+### Say when the effect may have landed
+
+A refusal takes the call out of the day's limits, because nothing was done. Where
+the tool sent something and lost the reply, it does not know that. Say so:
+
+```ts
+throw new ToolRefusal('carrier_response', 'The carrier did not confirm parcel 12.',
+  { next: 'Make the same call again: it finds the parcel if it left.' }, { uncertain: true })
+```
+
+- The call stays counted and keeps its key. The same call with the same key runs
+  again and is counted once with the earlier one, also at a full limit; the same
+  key with other arguments answers `idempotency_conflict`. So look first for what
+  the earlier run did, by your own record or the provider's key, before sending.
+- An approved call closes as `uncertain`, with the tool's message. The yes is
+  used, and `again_from` has no effect.
+- Any other error already keeps the call counted. Its key then only answers
+  `execution_failed`.
+
+There is no migration. To undo, restore the previous files: a call left open then
+answers `call_in_progress` for up to 30 days, and works again under a new key.
+
 Once a person has said yes, a `ToolRefusal` thrown before the call starts keeps
 its code, message and details. Any other error keeps its text in the app: before
 the start the answer is `execution_failed` with `started: false` and nothing ran,

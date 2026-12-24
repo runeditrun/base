@@ -7,9 +7,9 @@ const object = (properties: Record<string, unknown>, required = Object.keys(prop
 async function fault(db: D1Database, step: string) {
   const saved = (await db.prepare('SELECT value FROM test_records WHERE id=?').bind('fault:' + step).first<{ value: string }>())?.value
   if (!saved) return
-  const { code, message, erase, untrusted, ...details } = JSON.parse(saved)
+  const { code, message, erase, untrusted, uncertain, ...details } = JSON.parse(saved)
   if (erase) await db.batch(heldCallErasure(db, [erase]))
-  throw code ? new ToolRefusal(code, message, details, { untrusted }) : new Error(message)
+  throw code ? new ToolRefusal(code, message, details, { untrusted, uncertain }) : new Error(message)
 }
 const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.split(',')[0] ?? ''
 
@@ -70,9 +70,12 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
     async run({ id, to, body }, ctx) {
       await fault(db, 'run')
       const at = /^For (\S+Z)/.exec(String(body))?.[1]
+      // A letter that left is found again and not sent twice.
+      if (await db.prepare('SELECT 1 FROM test_sent WHERE id=?').bind(id).first()) { await fault(db, 'sent'); return { result: { id } } }
       const { sql, values } = ctx.standing ?? { sql: '1', values: [] }
       const written = await db.prepare(`INSERT INTO test_sent(id) SELECT ? WHERE ${sql}`).bind(id, ...values).run()
       if (!written.meta.changes) throw new ToolRefusal('conflict', 'Synthetic refusal: not sent.')
+      await fault(db, 'sent')
       return { result: { id }, ...(String(to).includes('@') ? { did: `Posted to ${to}\n at nine.` } : {}), ...(at ? { planned: { at, stop: `${ctx.origin}/letters/${id}` } } : {}) }
     } }),
   defineTool({ name: 'synthetic.leads.import', title: 'Import leads', description: 'Import a CSV file of leads.', scope: 'records:write', readOnly: false,
