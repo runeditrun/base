@@ -26,12 +26,19 @@ export async function checkOwnerDecisions() {
   const words = 'Hello Ada,\n\nYour refund is on its way.\nBest, <Support>'
 
   const first = await ask(1, words), second = await ask(2, 'Second reply'), old = await ask(3, words, 'old', {}, 'replies.legacy')
-  for (const id of [first, old]) {
-   const html = await page('/agents/approvals/' + id), request = html.split('data-approval-summary>')[1]!.split('class="decide"')[0]!
-   assert.ok(request.startsWith('<div class="words" data-approval-words>Hello Ada,\n\nYour refund is on its way.\nBest, &lt;Support&gt;</div>'), 'the words come first, as written')
-   assert.doesNotMatch(request, /062ec1ae/, 'no raw record id beside the words')
-   assert.match(html.split('<summary>Details</summary>')[1]!, /Widget chat: Ada Example \(062ec1ae/, 'the ids stay in the details')
-  }
+  const card = async (id: string) => (await page('/agents/approvals/' + id)).split('data-approval-summary>')[1]!.split('class="decide"')[0]!
+  const asWritten = 'Hello Ada,\n\nYour refund is on its way.\nBest, &lt;Support&gt;</div>', worded = await card(first)
+  assert.ok(worded.startsWith('<div class="words" data-approval-words>' + asWritten), 'the words come first, as written')
+  assert.doesNotMatch(worded, /062ec1ae/, 'no raw record id beside the words')
+  assert.match((await page('/agents/approvals/' + first)).split('<summary>Details</summary>')[1]!, /Widget chat: Ada Example \(062ec1ae/, 'the ids stay in the details')
+  // A tool that names no words has them in their place among its items, whole, with the record's name first and its id beside them.
+  const listed = await card(old)
+  assert.ok(listed.startsWith('<p class="target">Ada Example</p>') && listed.includes(asWritten) && listed.includes(`ID ${chat(3)}`), listed)
+  // So does a customer's name with a line break: it stands in its label, and the chat's id is there.
+  const named = (await r.tool('replies.legacy', { chat: chat(6), customer: 'Ada\nExample Ltd', body: 'Short reply', idempotency_key: 'named' })).result._meta['com.runeditrun/approval'].id
+  const twoLines = await card(named)
+  assert.ok(twoLines.startsWith('<p class="target">Ada\nExample Ltd</p>') && twoLines.includes('<li>Short reply</li>') && twoLines.includes(`ID ${chat(6)}`) && !twoLines.includes('data-approval-words'), twoLines)
+  assert.equal((await decide(named, 'reject')).body.approval.state, 'rejected')
 
   // What a tool lists is shown as it is written, also where a number in brackets looks like the start of an id.
   const numbered = await ask(5, 'Your order (20261224-07) is ready.', 'numbered', {}, 'replies.legacy')

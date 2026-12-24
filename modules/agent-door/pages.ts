@@ -15,7 +15,7 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, wordsAndLabels, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, workStatus, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
@@ -55,8 +55,9 @@ function actionSummary(summary: ApprovalDisplaySummary | undefined, display?: Mo
   const record = (id?: string) => native && native.id !== id ? `<p class="id">${escape(words(native.kind))} ${escape(native.id)}</p>` : ''
   if ('arguments' in summary) return `<div data-approval-summary>${fields(summary.arguments)}${record()}</div>`
   if ('uri' in summary) return `<div data-approval-summary><p class="id">${escape(summary.uri)}</p>${record()}</div>`
-  const { target } = summary, { texts, labels } = wordsAndLabels(summary)
-  const lines = texts.map(text => `<div class="words" data-approval-words>${escape(text)}</div>`)
+  // Only what the tool names as `text` stands first, as the words that go out. Every item keeps its place among the facts,
+  // whole and with its line breaks, beside the record it is about.
+  const { target, text, items = [] } = summary, lines = text === undefined ? [] : [`<div class="words" data-approval-words>${escape(text)}</div>`]
   if (target?.name || target?.email) lines.push(`<p class="target">${escape(target.name ?? target.email)}${target.name && target.email ? ` <span class="meta">${escape(target.email)}</span>` : ''}</p>`)
   // A name can hold a comma, so several recipients stand one to a line, all of them.
   const recipients = summary.recipients ?? []
@@ -65,19 +66,19 @@ function actionSummary(summary: ApprovalDisplaySummary | undefined, display?: Mo
   if (summary.amount) lines.push(`<p>Amount: ${escape(amountText(summary.amount.value, summary.amount.currency, display?.summary))}</p>`)
   if (summary.payee) lines.push(`<p>Payee: ${escape(summary.payee)}</p>`)
   if (summary.role) lines.push(`<p>Role: ${escape(summary.role)}</p>`)
-  if (labels.length) lines.push(`<ul class="items">${labels.map(item => `<li>${escape(shownLabel(item, summary, texts))}</li>`).join('')}</ul>`)
+  if (items.length) lines.push(`<ul class="items">${items.map(item => `<li>${mayBeWords(summary, item) ? `<div class="words" data-approval-item>${escape(item)}</div>` : escape(shownLabel(item, summary))}</li>`).join('')}</ul>`)
   // Words tell a person which request this is. Without them its id does.
-  if (target?.id && !texts.length) lines.push(`<p class="id">ID ${escape(target.id)}</p>`)
+  if (target?.id && text === undefined) lines.push(`<p class="id">ID ${escape(target.id)}</p>`)
   if (summary.withheld) lines.push(`<p class="muted" data-approval-withheld>${escape(notKept(summary.withheld))}</p>`)
-  return `<div data-approval-summary>${lines.join('')}${texts.length ? '' : record(target?.id)}</div>`
+  return `<div data-approval-summary>${lines.join('')}${text === undefined ? record(target?.id) : ''}</div>`
 }
 
 /** Everything the summary above left out of a request's labels, for whoever has to look a record up. */
 function references(summary: ApprovalDisplaySummary | undefined): string {
   if (!summary || !('target' in summary || 'items' in summary || 'text' in summary)) return ''
-  const { texts, labels } = wordsAndLabels(summary), native = summary.nativeTarget
-  const ids = [...(texts.length && summary.target?.id ? [`ID ${summary.target.id}`] : []), ...(texts.length && native && native.id !== summary.target?.id ? [`${words(native.kind)} ${native.id}`] : []),
-    ...labels.filter(label => shownLabel(label, summary, texts) !== label)]
+  const { text, items = [], nativeTarget: native } = summary, worded = text !== undefined
+  const ids = [...(worded && summary.target?.id ? [`ID ${summary.target.id}`] : []), ...(worded && native && native.id !== summary.target?.id ? [`${words(native.kind)} ${native.id}`] : []),
+    ...items.filter(item => shownLabel(item, summary) !== item)]
   return ids.length ? `<div class="id"><dt>Record IDs</dt><dd>${ids.map(escape).join('<br>')}</dd></div>` : ''
 }
 

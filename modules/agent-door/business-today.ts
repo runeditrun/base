@@ -1,4 +1,4 @@
-import { actionName, addressees, amountText, moneyDisplay, words, wordsAndLabels } from './page-words.ts'
+import { actionName, addressees, amountText, mayBeWords, moneyDisplay, words } from './page-words.ts'
 import type { SavedApproval } from './approvals.ts'
 import type { ClassAndFacts, PolicyState, Runtime } from './types.ts'
 import { matchesRef } from './people.ts'
@@ -54,7 +54,10 @@ export const kindLine = (words: string) => {
  * that show nothing or change the reading direction are written out here too (visible-text.ts): the owner may say yes to these words. */
 export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const { summary } = saved, shown = 'arguments' in summary || 'uri' in summary ? {} : summary
-  const { texts, labels } = wordsAndLabels(shown), { target, amount, payee, role } = shown
+  const { target, amount, payee, role, items = [] } = shown
+  // A line here is cut at 1000 characters, so what may be the words of a tool that names no `text` goes in the longer field.
+  const texts = [...(shown.text === undefined ? [] : [shown.text]), ...items.filter(item => mayBeWords(shown, item))]
+  const labels = items.filter(item => !mayBeWords(shown, item))
   const facts = [...labels, ...(amount ? [`Amount: ${amountText(amount.value, amount.currency, moneyDisplay(rt, saved.tool)?.summary)}`] : []),
     ...(payee ? [`Payee: ${payee}`] : []), ...(role ? [`Role: ${role}`] : []), ...('uri' in summary ? [`Record: ${summary.uri}`] : []),
     ...('arguments' in summary ? Object.entries(summary.arguments).map(([key, value]) => `${words(key)}: ${typeof value === 'string' ? value : JSON.stringify(value)}`) : [])]
