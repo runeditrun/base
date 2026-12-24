@@ -148,6 +148,18 @@ export async function canReadApproval(rt: Runtime, person: Person, saved: SavedA
   if (person.id === sponsor.id && rank(rt, person) >= rank(rt, sponsor)) return true
   return (!saved.standing || !!await ownerId(rt, person)) && (await matchingRefs(rt, person, sponsor.id, saved.approvers)).length > 0
 }
+/** Whether this person still has a decision to give on a request. */
+export async function undecidedBy(rt: Runtime, person: Person, item: ReturnType<typeof approvalView>) {
+  return (await matchingRefs(rt, person, item.prepared_by.for.id, item.approvers)).some(ref => !(item.approvals as ApprovalMark[]).some(mark => mark.ref === ref))
+}
+/** Whether this request waits now for an answer of this person's. An unknown, finished or other person's request does not. */
+export async function approvalWaits(rt: Runtime, { approval, person }: { approval: string; person: string }): Promise<boolean> {
+  const row = await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(approval).first<ApprovalRecord>()
+  const item = row && approvalView(rt, row)
+  if (item?.state !== 'pending') return false
+  const asked = await rt.options.people.person(person)
+  return !!asked?.active && await canReadApproval(rt, asked, JSON.parse(row!.saved)) && await undecidedBy(rt, asked, item)
+}
 export async function approvalQueue(rt: Runtime, person: Person, after?: number) {
   const read = () => queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
     await canReadApproval(viewer, person, JSON.parse(row.saved)) ? approvalView(rt, row) : null)

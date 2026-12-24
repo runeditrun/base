@@ -16,13 +16,18 @@ const keyPair = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-
 export async function verifySignedOpen({ issue, invite }) {
   const [pair, stranger] = await Promise.all([keyPair(), keyPair()]);
   const trust = { issuer, installationId, appOrigin: 'https://auth.test', publicKeys: { [kid]: await crypto.subtle.exportKey('jwk', pair.publicKey) } };
-  const r = await runtime({}, { businessOpen: { trust, doorKey } });
+  const waiting = crypto.randomUUID(), unreadable = crypto.randomUUID();
+  const r = await runtime({}, { businessOpen: { trust, doorKey }, requests: { waiting, unreadable } });
   try {
     const claimed = await r.bootstrap(), { db, owner, form, mint } = await businessIssuer(r);
     await schema(db, 'owner-signin'); await schema(db, 'business-open');
     for (const file of ['0001_business_settings', '0002_business_people']) await applySql(db, await readFile(new URL(`../../business-settings/schema/${file}.sql`, import.meta.url), 'utf8'));
     await db.prepare(importDoorSchema.find(sql => sql.includes('ik_door_revoked_keys'))).run();
-    const offered = async () => (await r.call(start, { method: 'HEAD' })).headers.get('rer-business-open-signed');
+    const offered = async () => {
+      const { headers } = await r.call(start, { method: 'HEAD' }), signed = headers.get('rer-business-open-signed');
+      assert.equal(headers.get('rer-business-open-approval'), signed, 'a request is taken with a signed Open');
+      return signed;
+    };
     const proves = async value => (await r.call('/test/proves-person', { cookie: value })).json();
     assert.equal(await offered(), null, 'an app the Business has not linked an owner to asks for no signed Open');
     await db.prepare('INSERT INTO bs_settings(singleton,document,owner_id) VALUES(1,?,?)')
@@ -51,6 +56,30 @@ export async function verifySignedOpen({ issue, invite }) {
     assert.equal((await change.json()).error, 'step_up_required', 'a signed Open is no step-up');
     const proven = async value => (await r.call('/test/proven', { cookie: value })).json();
     assert.equal(await proven(opened.session), true, 'the owner who has just opened it may take the backup');
+
+    // An Open may name the request it was pressed on. Only one that waits for this owner is landed on; any other value
+    // signs in all the same, at the list, and never comes back in the page as it was sent.
+    const lands = async (sent, change = carried => carried) => {
+      const g = await mint(), signed = { signed: await sign(g) }, named = value => value === undefined ? {} : { approval: value };
+      const page = await g.begin(issuer, undefined, { ...signed, ...named(sent) }), html = await page.text();
+      const carried = /name="approval" value="([^"]*)"/.exec(html)?.[1];
+      const done = await g.complete(cookie(page), undefined, { ...signed, ...named(change(carried)) });
+      assert.deepEqual([page.status, done.status], [200, 303], String(sent));
+      assert.equal(await proves(done.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')), true, String(sent));
+      return [carried, done.headers.get('location')];
+    };
+    const request = '/agents/approvals/' + waiting, unknown = crypto.randomUUID();
+    assert.deepEqual(await lands(undefined), [undefined, '/app'], 'without a request, as before');
+    assert.deepEqual(await lands(waiting), [waiting, request]);
+    for (const id of [unknown, unreadable]) assert.deepEqual(await lands(id), [id, '/agents']);
+    for (const value of ['', 'x', waiting.toUpperCase(), waiting + '\n', waiting + '/', request, '/app', '//other.test', 'https://other.test/' + waiting, '"><script>'])
+      assert.deepEqual(await lands(value), ['', '/agents'], value);
+    // The second form cannot name another request than the Business did.
+    for (const sent of [undefined, 'x', unknown]) assert.equal((await lands(sent, () => waiting))[1], '/agents', String(sent));
+    const wrong = await mint(), other = { signed: await sign(wrong, { sub: 'another-owner' }), approval: waiting };
+    await refused(wrong.begin(issuer, undefined, other));
+    await refused(wrong.complete(cookie(await wrong.begin(issuer, undefined, { approval: waiting })), undefined, other));
+    await refused(wrong.begin(issuer, undefined, { approval: waiting, returnTo: request }));
 
     // Holding the deployment is not being the owner.
     const link = opaqueToken(), now = Date.now();

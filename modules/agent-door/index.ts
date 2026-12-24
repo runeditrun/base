@@ -7,6 +7,7 @@ import { eventsTool, appendEvents } from './events.ts'
 import { guardImports } from './import-switch.ts'
 import { personDoor } from './person-doors.ts'
 import { agentPage } from './pages.ts'
+import { approvalWaits } from './approvals.ts'
 import { agentDecision } from './wire.ts'
 import { mcp } from './transport.ts'
 import { adoptPolicy, policyState } from './policy-store.ts'
@@ -110,5 +111,6 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
     async emit(event) {
       await appendEvents(rt, [{ type: event.type, uri: event.uri, actor: { kind: 'person', person: { id: event.person.id, name: event.person.name } }, data: event.data }])
     },
+    approvalWaits: ask => approvalWaits(rt, ask),
   }
 }

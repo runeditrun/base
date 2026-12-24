@@ -1,4 +1,4 @@
-import { createAgentDoor, operatorAuthPeople, type Trust } from '../../../modules/agent-door/index.ts'
+import { createAgentDoor, operatorAuthPeople, type AgentDoor, type Trust } from '../../../modules/agent-door/index.ts'
 import type { Bindings } from '../core/platform/bindings.server'
 import { authConfig } from '../core/platform/auth/config.server'
 import { operatorAuth } from '../core/platform/auth/session.server'
@@ -28,7 +28,7 @@ const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, all
   ...(trust(bindings) ? { provesPerson: (request: Request) => operatorAuth(bindings).provesPerson!(request) }
     : { provenWithoutMail: (request: Request, returnTo: string) => operatorAuth(bindings).provenWithoutMail!(request, returnTo) }) })
 
-export function baseAgentDoor(bindings: Bindings) {
+export function baseAgentDoor(bindings: Bindings): AgentDoor {
   const stops = companyStops(bindings)
   return createAgentDoor({
     seed: 'base', name: 'Base', specialist: 'operations', db: bindings.DB, origin: bindings.AUTH_ORIGIN, trust: trust(bindings),

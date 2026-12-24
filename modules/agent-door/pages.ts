@@ -1,7 +1,7 @@
 import { pendingRetirement } from './retired-refs.ts'
 import { retirementNotice } from './page-words.ts'
 import type { AuditRow } from './audit.ts'
-import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, type approvalView } from './approvals.ts'
+import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, undecidedBy, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
 import { askTerms, formAnswer, formShows, formWrites, restRules, unnamedRules, type FormAnswer } from './policy-form.ts'
@@ -296,10 +296,6 @@ async function standingPage(rt: Runtime, request: Request, person: Person, id: s
 
 interface Mark { ref: string; name?: string; person: string; at: string }
 const sponsorOf = (item: Approval) => typeof item.prepared_by.for === 'string' ? '' : item.prepared_by.for.id
-/** Whether this person still has a decision to give on a request. */
-async function undecidedBy(rt: Runtime, person: Person, item: Approval) {
-  return (await matchingRefs(rt, person, sponsorOf(item), item.approvers)).some(ref => !(item.approvals as Mark[]).some(mark => mark.ref === ref))
-}
 
 /** What an approval left behind: nothing, or the lasting yes with the way to end it for the person who gave it. */
 async function standsNow(rt: Runtime, request: Request, person: Person, approval: Approval): Promise<string> {

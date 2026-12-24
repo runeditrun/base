@@ -8,6 +8,9 @@ import { businessOpenSession, cookiesOf,prepareBusinessOpen } from '../../script
 import { createProtocol } from '../../scripts/base-cli/modules/agent-door/conformance/protocol.mjs';
 import { heldPolicy } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
 import { ownerSigninDigest } from '../../scripts/base-cli/modules/operator-auth/owner-signin-grant.mjs';
+import { chromium } from '@playwright/test';
+import { emittedListener } from '../operator-auth/emitted-listener.mjs';
+import { convertV4MiniflareOptions, Miniflare } from '../operator-auth/emitted-runtime.mjs';
 import { mapBusiness, trustBindings } from './business-link.mjs';
 
 const email = 'synthetic-owner@example.com', APPROVAL = 'com.runeditrun/approval';
@@ -43,18 +46,104 @@ async function terminalSession({ as, db }) {
  return cookiesOf(response);
 }
 
-/** The owner who opens the tool from the Business gives a first yes at once, without mail. Whoever only holds the
- * deployment reads the same request and decides nothing. */
-export async function ownerOpenProof(root) {
- const tool = await installation(root), { hosted, as, business, c, claimed, ownerId, signer, db } = tool;
- const open = change => businessOpenSession(hosted, { signer, ownerId, ...change });
- const create = () => ({ name: 'Synthetic Customer', email: `synthetic-${randomUUID()}@example.com`, idempotency_key: randomUUID() });
- const hold = async () => {
+const create = () => ({ name: 'Synthetic Customer', email: `synthetic-${randomUUID()}@example.com`, idempotency_key: randomUUID() });
+/** A call that waits for the owner's yes, and how often a call ran. */
+const requests = ({ as, c, claimed, db }) => ({
+ async hold() {
   const args = create(), id = (await c.tool('base.people.create', args)).result._meta[APPROVAL].id, path = `/agents/api/approvals/${id}`;
   const { approval } = await (await as(claimed, path)).json();
   return { args, id, path, evidence: { revision: approval.revision, summary_sha256: approval.summary_sha256 } };
- };
- const runs = held => db.prepare('SELECT count(*) AS n FROM people WHERE email=?').bind(held.args.email).first('n');
+ },
+ runs: held => db.prepare('SELECT count(*) AS n FROM people WHERE email=?').bind(held.args.email).first('n'),
+});
+/** From here on the company wants a yes for every call, from the owner the agent works for or from `approver`. */
+const askForEveryCall = async (c, approver = 'sponsor') => {
+ const policy = heldPolicy();
+ await c.adopt({ ...policy, rules: policy.rules.filter(rule => rule.class === '*').map(rule => ({ ...rule, approver: [approver] })) });
+};
+
+/** The owner presses Open on the Business's page in a real browser, which reaches the built tool at its own https address:
+ * the posts, their Sec-Fetch headers, the cookies and the redirect are the browser's. */
+export async function ownerOpenLanding(root) {
+ const tool = await installation(root), { hosted, c, ownerId, signer } = tool, { hold, runs } = requests(tool);
+ let front, browser;
+ try {
+  await askForEveryCall(c, 'role:editor');
+  const foreign = await hold();
+  await askForEveryCall(c);
+  const first = await hold(), second = await hold();
+  const offered = await hosted.fetch('auth/business-open', { method: 'HEAD' });
+  assert.deepEqual(['rer-business-open-signed', 'rer-business-open-approval'].map(name => offered.headers.get(name)), ['1', '1']);
+
+  front = emittedListener(Miniflare, convertV4MiniflareOptions, { https: true, compatibilityDate: '2026-09-01', async fetch(request) {
+   const headers = Object.fromEntries(request.headers), { pathname, search } = new URL(headers['x-base-test-url']), path = (pathname + search).slice(1);
+   const opening = request.method === 'POST' && headers['sec-fetch-mode'] === 'navigate';
+   for (const name of ['x-base-test-url', 'x-base-test-host', 'host', 'connection', 'content-length', 'accept-encoding']) delete headers[name];
+   const body = request.method === 'POST' ? await request.text() : undefined;
+   return opening ? hosted.navigate(path, { headers, body }) : hosted.fetch(path, { method: request.method, headers, body });
+  } });
+  const { port } = await front.ready;
+  // The tool's own address is this front. Everything else goes to a proxy that is not there, whatever proxy the machine has.
+  const { hostname } = new URL(hosted.origin);
+  browser = await chromium.launch({ headless: true, proxy: { server: 'http://127.0.0.1:9', bypass: hostname },
+   args: ['--use-mock-keychain', '--password-store=basic', `--host-resolver-rules=MAP ${hostname}:443 127.0.0.1:${port}`] });
+  const press = async ({ claims, ...named } = {}) => {
+   const { form } = await prepareBusinessOpen(hosted, { signer, ownerId, claims, ...named }), context = await browser.newContext({ ignoreHTTPSErrors: true });
+   context.setDefaultTimeout(30_000);
+   const text = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+   await context.route(`${signer.issuer}/**`, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><form method="post" action="${hosted.origin}/auth/business-open">${
+    Object.entries(form).map(([name, value]) => `<input type="hidden" name="${name}" value="${text(value)}">`).join('')}<button>Open</button></form>` }));
+   const page = await context.newPage(), answers = [];
+   page.on('response', response => { if (response.request().isNavigationRequest()) answers.push(response); });
+   await page.goto(signer.issuer + '/today');
+   const last = page.waitForResponse(response => response.url().startsWith(hosted.origin) && response.request().isNavigationRequest()
+    && (response.request().method() === 'GET' ? response.status() === 200 : response.status() >= 400));
+   await page.getByRole('button', { name: 'Open' }).click();
+   await last;
+   await page.waitForLoadState('load');
+   const finished = answers.find(response => response.url() === hosted.origin + '/auth/owner-signin');
+   // Another tab of the same browser says whether it is signed in now.
+   const tab = await context.newPage(), session = (await tab.goto(hosted.origin + '/auth/session')).status();
+   await tab.close();
+   return { page, context, lands: (await finished?.allHeaders())?.location, session };
+  };
+
+  // On the request it was pressed on, one press from the yes.
+  const opened = await press({ approval: first.id });
+  assert.equal(opened.page.url(), `${hosted.origin}/agents/approvals/${first.id}`);
+  assert.equal(opened.session, 200);
+  await opened.page.locator('[data-approval-action="approve"]').click();
+  await opened.page.locator('[data-approval-state="executed"]').waitFor();
+  assert.equal(await runs(first), 1, 'the yes given there ran the call');
+  await opened.context.close();
+
+  // Without a request, as before. One that waits for nobody here, or is no id at all, ends at the list of what waits.
+  const before = await press();
+  assert.deepEqual([before.lands, before.session], ['/app', 200], 'an Open that names no request');
+  await before.context.close();
+  const others = { unknown: randomUUID(), finished: first.id, foreign: foreign.id, malformed: second.id.toUpperCase(),
+   path: `/agents/approvals/${second.id}`, address: `https://another-tool.invalid/agents/approvals/${second.id}` };
+  for (const [why, approval] of Object.entries(others)) {
+   const { page, context, session } = await press({ approval });
+   assert.deepEqual([page.url(), session], [hosted.origin + '/agents', 200], why);
+   assert.equal(await page.locator(`[data-approval-id="${second.id}"]`).count(), 1, `${why}: the list shows what waits`);
+   await context.close();
+  }
+  // Naming a request that waits proves nothing.
+  const wrong = await press({ approval: second.id, claims: { sub: randomUUID() } });
+  assert.deepEqual([wrong.page.url(), wrong.session], [hosted.origin + '/auth/business-open', 401], 'a wrong statement');
+  assert.deepEqual(await wrong.context.cookies(), []);
+  await wrong.context.close();
+  assert.equal(await runs(second), 0);
+  return { waiting: 'its own page', yes: 'ran-once', without: '/app', list: Object.keys(others) };
+ } finally { await browser?.close(); await front?.dispose(); await hosted.close(); }
+}
+
+/** The owner who opens the tool from the Business gives a first yes at once, without mail. Whoever only holds the
+ * deployment reads the same request and decides nothing. */
+export async function ownerOpenProof(root) {
+ const tool = await installation(root), { hosted, as, business, c, ownerId, signer, db, claimed } = tool, { hold, runs } = requests(tool);
+ const open = change => businessOpenSession(hosted, { signer, ownerId, ...change });
  const refusal = async (cookie, path, body, why) => {
   const answer = await as(cookie, path, body);
   assert.deepEqual([answer.status, (await answer.json()).code], [403, 'person_proof_required'], `${why}: ${path}`);
@@ -74,10 +163,9 @@ export async function ownerOpenProof(root) {
  };
  let review;
  try {
-  // One call already ran and waits for review. From here on the company wants a yes for every call.
+  // One call already ran and waits for review.
   review = (await c.tool('base.people.create', create())).result._meta['com.runeditrun/review'].id;
-  const policy = heldPolicy();
-  await c.adopt({ ...policy, rules: policy.rules.filter(rule => rule.class === '*') });
+  await askForEveryCall(c);
   const held = await hold();
   await readsOnly(claimed, held, 'installation claim');
   await readsOnly(await terminalSession(tool), held, 'rer signin');

@@ -222,6 +222,8 @@ export interface AgentDoor {
   handle(request: Request): Promise<Response | null>
   invoke(name: string, args: Record<string, unknown>, who: InvocationIdentity, proofReference?: string): Promise<CallResult>
   emit(event: { type: string; uri: string; person: Person; data?: Record<string, unknown> }): Promise<void>
+  /** Whether /agents/approvals/<approval> waits now for an answer of the person with this id. Decides nothing. */
+  approvalWaits(ask: { approval: string; person: string }): Promise<boolean>
 }
 export interface PolicyState {
   business: string | null; seq: number | null; revision: number | null; paused: boolean; localPaused: boolean

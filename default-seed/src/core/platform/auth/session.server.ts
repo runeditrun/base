@@ -18,7 +18,9 @@ export function operatorAuth(bindings: Bindings, waitUntil?: (promise: Promise<u
     mailProofDeployment: bindings,
     hooks: operatorMailHooks(bindings),
     businessSettings: businessSettings(bindings),
-    ...(trust ? { businessOpenProof: businessOpenProof({ db: bindings.DB, trust, doorKey: PEOPLE_DOOR_KEY }) } : {}),
+    ...(trust ? { businessOpenProof: businessOpenProof({ db: bindings.DB, trust, doorKey: PEOPLE_DOOR_KEY,
+      // The door imports this module, so it is loaded only when an Open names a request.
+      approvalWaits: async ask => (await import('../../../agent-door/index.server')).baseAgentDoor(bindings).approvalWaits(ask) }) } : {}),
     // Cloudflare overwrites this at the public Worker boundary. Local review
     // listeners must bind loopback; forwarded headers are never trusted.
     clientIp: (request) => request.headers.get('CF-Connecting-IP') ?? '',

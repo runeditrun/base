@@ -230,6 +230,7 @@ export default {
       const input = request.method === 'POST' ? await request.json() as { name?: string; agent?: { id: string; name: string; specialist?: string }; consent?: string; scopes?: string[]; args?: Record<string, unknown> } : null
       return Response.json(await door.invoke(input?.name ?? (input?.args ? 'synthetic.records.write' : 'synthetic.records.list'), input?.args ?? {}, { person, agent: input?.agent ?? { id: 'synthetic-base-embedded', name: 'Synthetic Embedded' }, consent: input?.consent, scopes: input?.scopes ?? ['records:read'] }))
     }
+    if (path === '/__waits') return Response.json(await door.approvalWaits(await request.json()))
     if (path === '/__emit') { const person = await doorPerson(auth, request); if (!person) return new Response(null, { status: 401 }); await door.emit({ type: 'record.person', uri: 'synthetic://record/synthetic-base-1', person }); return Response.json({ ok: true }) }
     return await door.handle(request) ?? await settings.handle(request) ?? await createAuthHandler(auth)(request) ?? new Response(null, { status: 404 })
   },

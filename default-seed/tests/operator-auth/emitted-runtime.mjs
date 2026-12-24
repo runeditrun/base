@@ -14,7 +14,7 @@ const { fromCrossJSON } = startRequire('seroval')
 const { defaultSerovalPlugins } = startRequire('@tanstack/router-core')
 export const decodeStart = (body) => fromCrossJSON(JSON.parse(body), { plugins: defaultSerovalPlugins })
 const require = createRequire(await realpath(join(root, 'node_modules/wrangler/package.json')))
-const { Miniflare, convertV4MiniflareOptions, D1_PLUGIN } = require('miniflare');
+export const { Miniflare, convertV4MiniflareOptions, D1_PLUGIN } = require('miniflare');
 installD1Preflight(D1_PLUGIN)
 export const { unstable_splitSqlQuery: splitSql } = require('wrangler')
 export const owner = 'owner@example.test'

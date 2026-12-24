@@ -5,11 +5,16 @@ import { signedBy } from './verify.mjs';
 export const BUSINESS_OPEN_TYPE = 'rer-business-open+jwt';
 export const BUSINESS_OPEN_SECONDS = 60;
 const members = ['aud', 'exp', 'iat', 'installationId', 'iss', 'jti', 'sub', 'v'].join();
+const approvalId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** An Open's `approval` field as the tool may carry it on: a lowercase UUID, or '' for any other value. */
+export const openApproval = value => typeof value === 'string' && approvalId.test(value) ? value : '';
 
 /** `trust` is what the agent door trusts: the deployment's own issuer, installation, origin and key ring. `doorKey`
  * is the installation_id under which the app keeps its revoked signing keys in ik_door_revoked_keys. An app without
- * that table leaves it out, and revokes a key by taking it from its ring. */
-export function businessOpenProof({ db, trust, doorKey }) {
+ * that table leaves it out, and revokes a key by taking it from its ring. `approvalWaits` is the agent door's own:
+ * with it an Open can name a waiting request and land the owner there. */
+export function businessOpenProof({ db, trust, doorKey, approvalWaits }) {
   const revoked = doorKey === undefined ? '' : ' WHERE NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=ring.value)';
   // The owner the running Business links to this exact installation, while at least one of these keys still counts.
   const linkedOwner = async kids => (await db.prepare(`SELECT owner_id FROM bs_settings
@@ -32,5 +37,15 @@ export function businessOpenProof({ db, trust, doorKey }) {
         || typeof open.sub !== 'string' || !open.sub || open.sub !== await linkedOwner([kid])) return null;
       return Object.freeze(open);
     },
+    ...(approvalWaits ? {
+      /** Where an Open that named `approval` lands `person`, the tool's own id of who just signed in: the request while
+       * it waits for them, else the list of what waits. It never refuses, because they are signed in by now. */
+      async landing({ approval, person }) {
+        const id = openApproval(approval);
+        try { if (id && await approvalWaits({ approval: id, person }) === true) return '/agents/approvals/' + id; }
+        catch { /* A request that cannot be read is found from the list. */ }
+        return '/agents';
+      },
+    } : {}),
   });
 }

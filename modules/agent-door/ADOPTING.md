@@ -1794,6 +1794,40 @@ change. A seed with an Open of its own returns that session from its
 a tool without mail takes this: until then its owner reads and cannot answer.
 People signed in before the change sign in once more before they answer.
 
+### Land the owner on the waiting request
+
+The Business can open the tool at the very request the owner pressed. Take
+`modules/agent-door`, `modules/operator-auth` and `modules/owner-claim` together,
+serve `/agents` and `/agents/approvals/<id>` with the door's own pages, and give
+the proof the door's answer to what waits for this person:
+
+```ts
+businessOpenProof: businessOpenProof({ db: env.DB, trust, doorKey, approvalWaits: ask => door(env).approvalWaits(ask) }),
+```
+
+`door(env)` is what `createAgentDoor` returned. On operator-auth's own routes
+that is all: the header `RER-Business-Open-Approval: 1` shows by itself. It needs
+no migration, and the owner check at approve stays as it is.
+
+A tool with its own `complete()` does five things:
+
+1. It answers HEAD with `RER-Business-Open-Approval: 1` beside
+   `RER-Business-Open-Signed: 1`, only once the rest is in place.
+2. Its first POST takes an optional field `approval` beside `token` and `signed`
+   and still refuses every other unknown field.
+3. Its second form carries `openApproval(approval)` from
+   `modules/owner-claim/business-open.mjs`, which is a UUID or `''`, never the
+   value as it came.
+4. It seals that value with its server secret in the one-time browser proof of
+   the first POST. In the second POST a value without that seal counts as `''`.
+5. Once the owner is signed in, and only when the field was there, it redirects
+   to `await proof.landing({ approval, person })`. `proof` is the object
+   `businessOpenProof` returned and `person` is the id the door knows this person
+   by. The answer is the request or `/agents`, and it never throws.
+
+`rer verify` presses such an Open where the header shows, so refresh the rer CLI
+in the same change. A tool without the header is checked as before.
+
 ## Hand off native human proof
 
 A native authentication requirement stays independent of company approval.

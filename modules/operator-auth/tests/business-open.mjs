@@ -15,6 +15,9 @@ export async function verifyBusinessOpen(r, member) {
     assert.equal(cookie(response), undefined);
   };
   const g = await mint();
+  // A tool that lands on no request says nothing of it and takes no such field.
+  assert.equal((await head()).headers.has('rer-business-open-approval'), false);
+  await refused(g.begin(issuer, undefined, { approval: crypto.randomUUID() }));
   for (const method of ['GET', 'HEAD']) {
     await refused(r.call(start + '?token=' + g.token, { method }));
     await refused(r.call(finish + '?token=' + g.token, { method }));

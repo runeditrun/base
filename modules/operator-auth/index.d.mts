@@ -290,8 +290,9 @@ export interface OperatorAuth<R extends string = Role> {
   /** Installation-local Business Open. Absent with native accounts. */
   businessOpen?: {
     begin(request: Request): Promise<Response>;
-    /** `proofCookie` holds the Business's signed statement in the owner's browser. Send it as a Set-Cookie of its own, beside `cookie`. */
-    complete(request: Request, input: { businessOpen: string; signed?: string }): Promise<CompletedSession<R> & { proofCookie?: string }>;
+    /** `proofCookie` holds the Business's signed statement in the owner's browser. Send it as a Set-Cookie of its own, beside
+     * `cookie`. `returnTo` is the request that `approval` named while it waits for this owner, else /agents; without it, /app. */
+    complete(request: Request, input: { businessOpen: string; signed?: string; approval?: string }): Promise<CompletedSession<R> & { proofCookie?: string }>;
   };
   /** Whether this session shows that its person is there: an email link, an identity provider, a password, or a signed
    * Business Open that still holds. The installation claim, `rer signin` and the owner key never do. Absent with native accounts. */

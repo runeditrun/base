@@ -9,7 +9,7 @@ import { readAgentSurface } from './agent-surface.mjs';
 import { doorRelease } from './door-release.mjs';
 import { serveHosted } from './hosted-output.mjs';
 import { bootstrapOwner, hostedRequest, ownerBindings, ownerClaim, ownerKeys, ownerSession, pairedBindings, reviewerDoor } from './hosted-owner.mjs';
-import { businessOpenSession, signedOpenBinding } from './hosted-business-open.mjs';
+import { businessOpenLanding, signedOpenOffer } from './hosted-business-open.mjs';
 import { createAgentConformanceNetwork } from './agent-network.mjs';
 import { contained } from './project.mjs';
 import { RerError } from './errors.mjs';
@@ -106,8 +106,9 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   if (!paired.ack) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report, root);
   // The claim shows only that somebody holds the deployment. An installation that asks for signed Opens lets its owner
   // decide after one, so this owner opens it from the Business, as a real one does.
-  const binding = await signedOpenBinding(hosted);
-  if (binding) cookie = await businessOpenSession(hosted, { signer: { issuer, kid, installationId, privateKey: pair.privateKey }, ownerId: sub, binding });
+  const offer = await signedOpenOffer(hosted);
+  const open = approval => businessOpenLanding(hosted, { signer: { issuer, kid, installationId, privateKey: pair.privateKey }, ownerId: sub, binding: offer.binding, approval });
+  if (offer) ({ cookie } = await open());
   const sponsors = [{ email, cookie, sub, label: native.label }];
   for (const principal of principals.slice(1)) {
    const issued = seconds();
@@ -146,6 +147,8 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   const result = await runAgentDoorConformance({ fetch: request, origin: hosted.origin, surface: declared.surface,
    signer: { issuer, installationId, kid, privateKey: pair.privateKey }, person: sponsors[0], sponsors: sponsors.filter(person => !negativeOnly.has(person.label)), webhooks, business, prove, ...journey, nativeStep, prepare, invoke: workerDriver?.run(hosted),
    initializeAgent: initializeAgent && (({ agentId, person }) => initializeAgent({ agentId, person, request, origin: hosted.origin, mail: network.mail, fixtures: network.fixtures })),
+   // Only a tool that says it lands on a named request is asked to.
+   ...(offer?.approvals ? { openAt: open } : {}),
    unpair: () => hosted.rebind(pairedBindings),
   });
   const points = [...result.points, ...reviewers.points()];

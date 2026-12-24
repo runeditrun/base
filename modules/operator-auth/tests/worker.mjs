@@ -34,7 +34,12 @@ export default {
     const waitUntil = promise => { sending.push(promise); ctx.waitUntil(promise); };
     const auth = createOperatorAuth({ db: env.DB, config, mailSender, waitUntil,
       mailProofDeployment: options.mailProofDeployment,
-      ...(options.businessOpen ? { businessOpenProof: businessOpenProof({ db: env.DB, ...options.businessOpen }) } : {}),
+      ...(options.businessOpen ? { businessOpenProof: businessOpenProof({ db: env.DB, ...options.businessOpen,
+        // Stands for the agent door: one request waits for the claimed owner, and one cannot be read.
+        ...(options.requests ? { async approvalWaits({ approval, person }) {
+          if (approval === options.requests.unreadable) throw new Error('fixture door is down');
+          return approval === options.requests.waiting && person === await env.DB.prepare('SELECT claim_id FROM oa_bootstrap').first('claim_id');
+        } } : {}) }) } : {}),
       mailProofSender,
       clock: options.now === undefined ? undefined : () => options.now,
       clientIp: (request) => request.headers.get('X-Test-IP'),

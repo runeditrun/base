@@ -675,6 +675,34 @@ these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
 characters is refused, because a browser would drop the cookie. It needs no
 migration. Keep request and response cookies out of logs, as for the session.
 
+### An Open that lands on a waiting request
+
+The owner who presses a waiting request in the Business can land on it here. A
+tool whose `/agents` and `/agents/approvals/<id>` are the agent door's pages gets
+this with one more option, `approvalWaits`:
+
+```js
+businessOpenProof({ db, trust, doorKey, approvalWaits: ask => door.approvalWaits(ask) })
+```
+
+The HEAD answer then carries `RER-Business-Open-Approval: 1` beside
+`RER-Business-Open-Signed`, and the first POST takes one more plain form field,
+`approval`, beside `token` and `signed`: the request's id, a lowercase UUID.
+The signed statement stays as it is. The owner lands on the request while it
+waits for that person, and otherwise on `/agents`: an unknown, finished, foreign
+or badly formed value is no error, and the owner is signed in either way. The
+field gives no authority. Without it an Open works as before, and a tool without
+the option shows no header and refuses the field.
+
+The second form carries a UUID or nothing, never the value as it came, and the
+proof cookie of the first POST seals it. Any other value there leads to the list.
+An application that calls `businessOpen.complete` from routes of its own passes
+it every field of the second form and redirects to the `returnTo` it returns. A
+tool with its own `complete()` follows
+[ADOPTING.md](../agent-door/ADOPTING.md#land-the-owner-on-the-waiting-request).
+
+### Which sessions show their person
+
 `provenWhereMailReaches(request)` is the one question before a session takes the
 whole backup or makes something that outlives it. It answers yes to a fresh
 proof, to a sign-in within the last 10 minutes for which `provesPerson` answers

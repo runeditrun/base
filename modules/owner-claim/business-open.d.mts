@@ -9,7 +9,12 @@ export interface BusinessOpenProof {
   available(): Promise<boolean>;
   /** Null unless every member matches this installation, `openId` and its linked owner now, and `at` (epoch seconds) falls in its life. */
   verify(token: unknown, input: { openId: string; at: number }): Promise<Readonly<SignedBusinessOpen> | null>;
+  /** Present with `approvalWaits`: `/agents/approvals/<approval>` while that request waits for `person`, the tool's own id
+   * of who just signed in, else `/agents`. Takes the field as it came and never rejects. */
+  landing?(input: { approval: unknown; person: string }): Promise<string>;
 }
+/** An Open's `approval` field as the tool may carry it on: a lowercase UUID, or '' for any other value. */
+export function openApproval(value: unknown): string;
 /** Reads bs_settings on `db`, and ik_door_revoked_keys when `doorKey` is given. */
 export function businessOpenProof(options: {
   db: { prepare(sql: string): { bind(...values: string[]): { first<T = Record<string, unknown>>(): Promise<T | null> } } };
@@ -17,4 +22,6 @@ export function businessOpenProof(options: {
   trust: Readonly<{ issuer: string; installationId: string; appOrigin: string; publicKeys: Readonly<Record<string, JsonWebKey>> }>;
   /** The installation_id under which the app keeps revoked signing keys in ik_door_revoked_keys. Required where that table exists. */
   doorKey?: string;
+  /** The agent door's own `approvalWaits`. Pass it only where /agents and /agents/approvals/<id> are that door's pages. */
+  approvalWaits?(ask: { approval: string; person: string }): Promise<boolean>;
 }): BusinessOpenProof;

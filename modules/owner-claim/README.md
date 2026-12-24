@@ -8,6 +8,7 @@ permanently prevents another claim, including after the consumed claim expires.
 
 `business-open.mjs` checks the Business's signature on an Open, which shows that
 the linked owner is there. See [operator-auth](../operator-auth/README.md#an-open-that-proves-the-owner).
+With `approvalWaits` it also says where an Open that names a waiting request lands.
 
 ## Adopting this module
 

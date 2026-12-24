@@ -10,7 +10,7 @@ import { createProtocol } from '../../scripts/base-cli/modules/agent-door/confor
 import { accessToken, autonomousPolicy, heldPolicy, signJws } from '../../scripts/base-cli/modules/agent-door/conformance/crypto.mjs';
 import { businessOpenSession } from '../../scripts/base-cli/cli/hosted-business-open.mjs';
 import { mapBusiness, trustBindings } from './business-link.mjs';
-import { ownerOpenProof } from './owner-open-proof.mjs';
+import { ownerOpenLanding, ownerOpenProof } from './owner-open-proof.mjs';
 
 const cookieOf = response => {
  assert.equal(response.status,303);
@@ -192,8 +192,8 @@ export async function agentDoorPages(root) {
   assert.deepEqual(points.filter(point=>!point.ok),[]);
   result={pages:4,widths:[1440,390],axe:'passed',overflow:false,screenshots,summary:'passed',personUndo:'passed'};
  } finally {await browser?.close();await hosted.close();}
- const [ownerOpen,allowList]=await Promise.all([ownerOpenProof(root),baseAllowListProof(root)]);
- return {...result,ownerOpen,allowList};
+ const [ownerOpen,ownerLanding,allowList]=await Promise.all([ownerOpenProof(root),ownerOpenLanding(root),baseAllowListProof(root)]);
+ return {...result,ownerOpen,ownerLanding,allowList};
 }
 
 // Reconfigure the real Worker's binding at the existing emitted ingress, while
