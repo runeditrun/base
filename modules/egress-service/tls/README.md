@@ -3,7 +3,7 @@
 Production `egress.wasm` is built from [src/lib.rs](src/lib.rs) with Rust **1.90.0**, the
 `wasm32-unknown-unknown` target, wasm-bindgen **0.2.114**, and LLVM clang/llvm-ar
 **21.1.8**. `Cargo.lock` fixes every transitive crate. The direct TLS inputs are
-[rustls 0.23.45](https://docs.rs/rustls/0.23.45/rustls/),
+[rustls 0.23.46](https://docs.rs/rustls/0.23.46/rustls/),
 [ring 0.17.14](https://docs.rs/ring/0.17.14/ring/), and
 [webpki-roots 1.0.9](https://docs.rs/webpki-roots/1.0.9/webpki_roots/).
 The roots crate compiles its Mozilla trust-anchor snapshot into the module;
