@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "roots": {
     "crate": "webpki-roots",
-    "version": "1.0.9",
-    "checksum": "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
+    "version": "1.0.10",
+    "checksum": "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"
   },
   "artifacts": {
-    "egress.wasm": "4743c1afe775e0fa519cc732d975aa55192cb03ed82592dee7e4597b6d6a1978",
-    "test.wasm": "096d721102f183cc4043057c15d9c11f8a30351f4b7acfbb475bc8dc017bbdf5"
+    "egress.wasm": "9c882a3019ffe2993e6ad866df17d5297340eff7d62d8a9eecb073ace1459770",
+    "test.wasm": "b09ab779ce0238487f6c8666dea832973b464ed79e26f29a8f12fe87d36c4e1a"
   },
   "anchors": [
     {
@@ -269,10 +269,6 @@
     {
       "subject": "61aebcf1180b2c7c24f2b83aa16f3e1e72cc789403a472105014764eb3c8e0e4",
       "spki": "33bdaf76b3ef0773cf326cf20824ae836029924cc004d3abded06ec4fc33af27"
-    },
-    {
-      "subject": "fcf9f31179e1bfe346d8b5b192d194e1d4af4bec5c2dcee6a63ecc8ccf952563",
-      "spki": "e5004cd7da050648e22344ab697f6975ad6a5a0c005428f1d6fca14e92c7582d"
     },
     {
       "subject": "eafa37a9eba99d315aa80c8a28e38a71c604717c2b6e9e2de17ca8221925081d",

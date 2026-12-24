@@ -58,8 +58,8 @@ artifacts let ordinary Base verification and relocated edition checks run
 without requiring a Rust toolchain. Rebuild verification is an explicit release
 step; it is not a claim that every consumer's CI recompiles Rust.
 
-Production WASM is **605,169 bytes**. The complete 12-module Worker is **645,795 bytes**, including **8,715 bytes** of
-generated glue, as recorded with the OD08-1b evidence. Initial OD08-1b attempt 1 used
-rustls 0.23.35/webpki-roots 1.0.4; subsequent qualification uses the versions
-above. Byte reproducibility is demonstrated with the declared compiler toolchain,
+Production WASM is **618,248 bytes**. The complete 15-module Worker is **667,452 bytes**, including **8,715 bytes** of
+generated glue. OD08-1b attempt 1 used rustls 0.23.35/webpki-roots 1.0.4 and the later
+attempts used rustls 0.23.45/webpki-roots 1.0.9; the versions above have had no live
+qualification yet. Byte reproducibility is demonstrated with the declared compiler toolchain,
 not claimed across arbitrary LLVM versions.
