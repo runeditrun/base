@@ -30,7 +30,7 @@ import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameSc
 import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
-import { settingsAdoptionNote, settingsSuccessor } from './owner-settings.mjs';
+import { deletedTrust, forgetPairing, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
@@ -299,6 +299,7 @@ export async function readOwnerState(path, target) {
   assert(state.addressAnsweredAt === undefined || Number.isFinite(Date.parse(state.addressAnsweredAt)), 'invalid-owner-state');
   assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
+  assert(state.unpaired === undefined || state.unpaired === true, 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
   assert(state.owned.publicWorker === undefined || resourceName(state.owned.publicWorker?.name) && ['pending','created'].includes(state.owned.publicWorker.status), 'invalid-owner-state');
   if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
@@ -389,6 +390,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
     state.receipt.configSha256 = hash(config);
   }
   if (vars && bindings.includes(installerKeys)) delete state.installerKey;
+  if (vars && Object.keys(vars).some(name => pairedBindings.includes(name))) delete state.unpaired;
   if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !Object.hasOwn(vars, name));
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
@@ -550,7 +552,7 @@ export function keepFirstClaim(state, receipt) {
 /** A completed receipt or the exact identity of an interrupted successful upload proves ownership.
  * An upload whose response or readback was lost is this deploy's own when the live version carries
  * the fingerprint saved just before its PUT: rer records its ids, as a completed readback would. */
-export async function checkWorkerIdentity(api, worker, state, save, {adoptSettings = false, notice} = {}) {
+export async function checkWorkerIdentity(api, worker, state, save, {adoptSettings = false, unpair = false, notice} = {}) {
   const live = await activeWorker(api, worker);
   const pending = state.pendingUpload;
   if (pending && !pending.provider && matchesPendingUpload(pending, live)) {
@@ -564,17 +566,23 @@ export async function checkWorkerIdentity(api, worker, state, save, {adoptSettin
   if (!expected) throw Object.assign(refuse('uncertain-resource-create','worker',worker), {observed});
   if (live && sameDeployment(live, expected)) return live;
   if (adoptSettings && !pending && !state.pendingSecret && state.owned.worker?.status === 'created' && state.receipt) {
-    const successor = await settingsSuccessor(api, worker, state, live);
-    if (successor) {
+    const adopt = async (successor, note) => {
       const provider = deploymentIdentity(successor);
-      state.settingsAdoption = {note:settingsAdoptionNote,previous:expected,provider};
+      state.settingsAdoption = {note,previous:expected,provider};
       delete state.receipt.previous;
       delete state.receipt.settingsInheritance;
       state.receipt.provider = provider;
       await save();
-      notice?.(`Worker ${worker}: ${settingsAdoptionNote}`);
+      notice?.(`Worker ${worker}: ${note}`);
       return successor;
-    }
+    };
+    const successor = await settingsSuccessor(api, worker, state, live);
+    if (successor) return adopt(successor, settingsAdoptionNote);
+    // The five trust settings deleted by hand in Cloudflare end the pairing. Only some of them gone ends nothing yet,
+    // unless this deploy unpairs: its upload takes off the rest.
+    const ended = await deletedTrust(api, worker, state, live);
+    if (ended?.left.length && !unpair) throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed,trustLeft:ended.left});
+    if (ended) { forgetPairing(state); return adopt(ended.live, ended.left.length ? unpairingNote : unpairedNote); }
   }
   throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed});
 }
@@ -620,7 +628,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const save = (next = state) => writeOwnerState(statePath, next);
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
-  const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
+  const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,unpair,notice:onProgress});
   if (!unpair) plan = retainPairing(plan, priorWorker, state.receipt, target.environment);
   // As in ownerPlan: a pairing setting bound as a variable is no longer one of the declared secrets.
   declaredSecrets = declaredSecrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(plan.vars,binding));
@@ -643,8 +651,9 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   // An update of a paired one carries its installer key (provisionInstallerKey). An unpair ends the key with the
   // pairing, so it asks for none and leaves the ring out.
   const priorVars = state.receipt?.config.vars;
-  const pairedInstall = state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
-    priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === 'RER_AGENT_INSTALLER_KEYS');
+  // A pairing its owner deleted in Cloudflare (owner-settings.mjs) leaves only that ring behind: this upload takes it off.
+  const pairedInstall = !unpairedWorker(state, priorWorker) && (state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
+    priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === installerKeys));
   const managedInstaller = !unpair && plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
   const installerKey = live => provisionInstallerKey({target, plan, live, state, statePath, save, signal:settle.signal});
   if (managedInstaller) {
@@ -787,6 +796,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         delete next.pendingUpload;
         delete next.pendingSecret;
         if (unpair) delete next.installerKey;
+        if (pairedBindings.some(name => candidate.config.vars?.[name] !== undefined || candidate.secrets.includes(name))) delete next.unpaired;
         try { await writeOwnerState(statePath, next); }
         catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }
         state = next;

@@ -149,6 +149,12 @@ export function ownerProvider({creationDates = true, workersSettings} = {}) {
       return {entered:entered.promise,aborted:aborted.promise,get reads() { return reads; },get pending() { return pending; }};
     },
     fail(method, path, options = {status:500}) { failures.push({method,path,...options}); },
+    /** Someone saves the Worker's variables in Cloudflare's dashboard without `names`: one new version of the same script. */
+    async deleteVariables(...names) {
+      const response = await fixture.fetch(`https://api.cloudflare.com${prefix}/workers/scripts/any/settings`, {method:'PATCH',headers:{Authorization:`Bearer ${fixture.token}`},
+        body:JSON.stringify({bindings:state.settings.bindings.filter(row => !names.includes(row.name))})});
+      if (!response.ok) throw new Error(`fixture settings answered ${response.status}`);
+    },
     /** For its next `reads` listings, the D1 list does not yet show a database created after this call. */
     lagD1(reads, shape = 'count') { lag = {reads,shape,known:state.databases.length}; },
     /** Resources that exist in the account but were not created by the kit. */

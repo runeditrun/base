@@ -10,7 +10,7 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership, reapplySched
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler, handlesSchedules } from './worker.mjs';
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
+import { hasPairingTrust, importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
@@ -79,6 +79,12 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // on the Worker itself before it goes; values are never printed.
   const removed = unchanged || resumedUpload ? [] : (existing?.settings.bindings ?? []).filter(({name,type}) => type !== 'secret_text' && !pairedBindings.includes(name)
     && !secrets.names.includes(name) && !expected.some(row => row.name === name)).map(({name}) => name);
+  // rer bound the Business's installer keys itself, so no declaration names them: they end with the pairing.
+  const ring = removed.indexOf('RER_AGENT_INSTALLER_KEYS');
+  if (ring >= 0 && (unpair || !hasPairingTrust(plan.vars) && !secrets.names.some(name => pairedBindings.includes(name)))) {
+    removed.splice(ring,1);
+    onProgress?.('This upload removes RER_AGENT_INSTALLER_KEYS from the Worker: the Business this tool was paired with let its agents in with it, and that pairing has ended');
+  }
   if (removed.length) onProgress?.(`This upload removes ${removed.join(', ')} from the Worker, because the deploy declaration does not name ${removed.length === 1 ? 'it' : 'them'}. To have a setting back, add it to vars in the declaration and deploy again; Cloudflare shows its value in this Worker's earlier versions`);
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.

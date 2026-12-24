@@ -435,7 +435,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
   const cause = diagnostic?.code ?? error.message;
   if (error.resource?.startsWith('worker:') && ['resource-name-collision', 'owned-resource-replaced'].includes(cause)) {
    const reason = cause === 'resource-name-collision' ? 'the deployment record never started creating that Worker' : 'its active deployment no longer matches this record';
-   const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again)}` : '';
+   const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again, error)}` : '';
    return redact(`Removal stopped (${cause}): rer could not prove it owns ${error.resource} because ${reason}. The Worker and remaining data were left in place. Inspect the Worker in Cloudflare and keep this deployment record.${recovery}`);
   }
   const count = !Array.isArray(remaining) ? 'the remaining resource count could not be read' : remaining.length ? `${remaining.length} resources remain (${remaining.join(', ')})` : 'nothing recorded was seen to remain, but the final read-back did not finish';
@@ -498,7 +498,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  }
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
- if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice }));
+ if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice, error }));
  return lines.join('\n');
 }
 
@@ -512,10 +512,10 @@ function readinessEvidence({ route, schedules, health, asset }) {
  return 'Observed before verification stopped: ' + (observations.join('; ') || 'no confirmed readiness checks') + '.';
 }
 
-function recovery({ code, at, resource, again, retry, secretChange, advice }) {
+function recovery({ code, at, resource, again, retry, secretChange, advice, error }) {
  const remove = `${again} --remove`, removing = retry === remove;
  if (code === 'provider-incomplete-pagination') return `Cloudflare did not supply a complete list. Inspect the named GET call in Cloudflare, resolve its missing continuation, then run ${retry} again with the same account and environment. Keep the deployment record so rer can reuse its resources.`;
- if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again);
+ if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again, error);
  if (code === 'resource-name-collision') return advice;
  if (code === 'owned-resource-replaced') return `rer refuses to change a resource that was replaced after it created it; nothing was changed. Do not remove the other resource. For a separate deployment, choose another --environment name.`;
  // A lost create answer: the resource may exist, and rer cannot prove it made it.

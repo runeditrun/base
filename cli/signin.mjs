@@ -75,7 +75,7 @@ function failure(error, { environment, deploy, again, adapter, redact, smoke = f
  const unsettled = code === 'secret-change-unsettled' && secretChangeMessage(error, deploy, again);
  if (unsettled) return refuse(unsettled);
  if (code === 'missing-owner-receipt') return refuse(`This checkout has no completed rer deployment of the ${environment} environment. Run ${rerInvocation()} signin from the checkout that deployed it (${rerInvocation()} deploy --environment ${environment}).`);
- if (code === 'owned-resource-replaced') return refuse(`rer could not verify ownership of the ${environment} Worker (owned-resource-replaced). ${workerReplacementRecovery(deploy)}`);
+ if (code === 'owned-resource-replaced') return refuse(`rer could not verify ownership of the ${environment} Worker (owned-resource-replaced). ${workerReplacementRecovery(deploy, error)}`);
  if (code === 'owner-signin-unsupported') {
   const path = adapter.signInPath;
   if (path !== undefined && (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[\\\s\u0000-\u001f\u007f-\u009f]/u.test(path))) return invalid(`The adapter signInPath must be a same-origin browser path such as /login. Correct the seed declaration, then run ${rerInvocation()} signin again.`);

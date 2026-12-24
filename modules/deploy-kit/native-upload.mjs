@@ -4,6 +4,7 @@ import { activeWorker } from './worker.mjs';
 import { uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
 import { beginUpload, carriesUpload, checkOwnedWorker, deploymentIdentity, keepFirstClaim, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { workerReplacementRecovery } from './owner-settings.mjs';
+import { unpairing } from './pairing-inputs.mjs';
 import { collisionAdvice, collisionCodes, homeOfState } from './collision-advice.mjs';
 
 /* Native deploy adapters upload the Worker with their own tool (a seed's Wrangler run) and keep
@@ -29,7 +30,7 @@ export function ownershipMessage(error, commands = {}, advice) {
       if (seen.pending && seen.fingerprint === seen.pending) return `Worker ${name} runs the build this deployment record started uploading (RER_DEPLOY_FINGERPRINT ${seen.pending}), but its version lacks the message ${uploadMessage(seen.pending)}, so rer cannot prove this checkout uploaded it: the uploader did not set that message. rer changed nothing. If Cloudflare shows this Worker created at the failed attempt with a single version, delete that one Worker in Cloudflare (Workers & Pages, or DELETE /accounts/<account>/workers/scripts/${name} without force), keep this deployment record and its data resources, then run ${deploy} again.`;
       return `Worker ${name} exists, but its live version carries neither this record's confirmed identity nor the marks of the upload the record started (RER_DEPLOY_FINGERPRINT ${seen.pending ?? 'not recorded'} with version message ${seen.pending ? uploadMessage(seen.pending) : 'rer-deploy:<fingerprint>'}), so rer cannot prove it is this deployment's Worker and changed nothing. If another checkout deployed this environment, run its deploy from that checkout. Otherwise inspect the Worker in Cloudflare; if nobody uses it, delete it there and run ${deploy} again.`;
     case 'owned-resource-replaced':
-      return `rer could not verify ownership of Worker ${name} (live version ${seen.versionId ?? 'unknown'}, recorded ${seen.expected ?? 'unknown'}). ${workerReplacementRecovery(deploy)}`;
+      return `rer could not verify ownership of Worker ${name} (live version ${seen.versionId ?? 'unknown'}, recorded ${seen.expected ?? 'unknown'}). ${workerReplacementRecovery(deploy, error)}`;
     case 'owned-resource-missing':
       return `Worker ${name} is recorded as created, but Cloudflare no longer has it. To finish removing this environment, run ${remove}: it permanently deletes the remaining recorded resources and their data, including any database and files. rer does not redeploy over a recorded Worker that disappeared.`;
   }
@@ -52,7 +53,7 @@ export async function nativeWorkerCheck({api: provider, target, statePath, comma
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
-    try { return await checkOwnedWorker(api, target.worker, state, () => writeOwnerState(statePath, state), {adoptSettings:true,notice}); }
+    try { return await checkOwnedWorker(api, target.worker, state, () => writeOwnerState(statePath, state), {adoptSettings:true,unpair:unpairing(),notice}); }
     catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
   });
 }
@@ -89,7 +90,7 @@ export async function nativeUpload({api: provider, target, statePath, fingerprin
     const state = await readOwnerState(statePath, target);
     const save = () => writeOwnerState(statePath, state);
     let prior;
-    try { prior = await checkOwnedWorker(api, target.worker, state, save, {adoptSettings:true,notice}); }
+    try { prior = await checkOwnedWorker(api, target.worker, state, save, {adoptSettings:true,unpair:unpairing(),notice}); }
     catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
     state.owned.worker ??= {status:'pending'};
     beginUpload(state, fingerprint, prior); await save();

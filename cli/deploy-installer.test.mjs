@@ -12,6 +12,7 @@ import { issueInstallerGrant, installerPrincipal } from '../modules/agent-door/i
 import { operatorAuthPeople } from '../modules/agent-door/operator-people.ts';
 import { cloudflareDoor } from './fixtures/deploy-provider.mjs';
 import { claimedInstallerFixture } from './fixtures/installer-deploy.mjs';
+import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 test('a paired tool updates on the company’s own Cloudflare login, and its Business takes over the same signing key and keeps it across a re-Connect', async t => {
   const f = await claimedInstallerFixture(t);
@@ -117,6 +118,65 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
   assert.notEqual(await f.run(),0);
   assert.equal(f.provider.state.writes.length,reconnected);
   assert.equal((await f.read()).installerKey.kid,kid);
+  // The owner ends that trust by deleting its settings in Cloudflare. rer's own saved settings still hold it.
+  {
+    const trust = pairedBindings.filter(name => process.env[name]), given = Object.fromEntries(trust.map(name => [name,process.env[name]])), saved = await savedSecrets(f.root,'production');
+    const {state} = f.provider, held = () => state.settings.bindings.map(row => row.name).filter(name => [...pairedBindings,'RER_AGENT_INSTALLER_KEYS'].includes(name));
+    for (const name of trust) delete process.env[name];
+    assert.ok(trust.every(name => saved[name]));
+    const kept = await readFile(f.statePath);
+    const refused = async pattern => {
+      const said = [], stdout = t.mock.method(process.stdout,'write',text => { said.push(text); return true; }), before = state.writes.length;
+      try { assert.equal(await f.run(),1); } finally { stdout.mock.restore(); }
+      const {message} = said.join('').trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
+      assert.match(message,/owned-resource-replaced/); assert.match(message,pattern);
+      assert.equal(state.writes.length,before); assert.deepEqual(await readFile(f.statePath),kept);
+    };
+    // Part of it gone ends nothing: the refusal names what is left and the command that finishes.
+    await f.provider.deleteVariables('RER_OWNER_CLAIM_ISSUER');
+    await refused(/Only part of the Business trust[^]*RER_OWNER_CLAIM_INSTALLATION_ID, RER_OWNER_CLAIM_APP_ORIGIN are still set[^]*then run [^\n]*rer\S* deploy --environment production/);
+    // All of it gone but something else changed too, even a secret replaced on the way, is still another Worker.
+    const {settings,version,versions,deployments,secrets} = state;
+    const restore = () => Object.assign(state,{settings:structuredClone(settings),version:structuredClone(version),versions:structuredClone(versions),deployments:structuredClone(deployments),secrets:structuredClone(secrets)});
+    const other = /For a settings-only change/;
+    restore(); await f.provider.deleteVariables(...trust,'MAIL_PROVIDER'); await refused(other);
+    restore(); await f.provider.deleteVariables(...trust); state.version.resources.script_runtime.compatibility_date = '2026-09-09'; await refused(other);
+    restore(); await f.provider.deleteVariables(...trust); state.version.annotations = {'workers/triggered_by':'version_upload'}; await refused(other);
+    restore(); await f.provider.fetch(`https://api.cloudflare.com/client/v4/accounts/${f.provider.accountId}/workers/scripts/fixture-production/secrets`,
+      {method:'PUT',headers:{Authorization:`Bearer ${f.provider.token}`},body:JSON.stringify({name:'OWNER_EMAIL',text:'someone@else.example',type:'secret_text'})});
+    await f.provider.deleteVariables(...trust); await refused(other);
+    // Nothing else changed: the tool updates as an unpaired one, without the Business's key, and stays so.
+    restore(); await f.provider.deleteVariables(...trust);
+    for (const release of [1,2]) {
+      f.update();
+      assert.equal(await f.run(),0,`release ${release}`);
+      assert.deepEqual(held(),[]);
+      assert.equal((await f.read()).installerKey,undefined);
+    }
+    // Trust given to a deploy pairs it again, and the Business gets its key back at the next one.
+    const pairAgain = async () => {
+      await f.pair('biz_fixture','exe_reconnected');
+      Object.assign(process.env,given);
+      f.update();
+      assert.equal(await f.run(),0);
+      assert.deepEqual(held().sort(),[...trust].sort());
+      assert.equal((await f.read()).unpaired,undefined);
+      f.update();
+      assert.equal(await f.run(),0);
+      assert.equal((await f.read()).installerKey.kid,kid);
+      await proveKey();
+    };
+    await pairAgain();
+    // With part of it gone, --unpair takes off the rest, and a later deploy brings none of it back.
+    for (const name of trust) delete process.env[name];
+    await f.provider.deleteVariables('RER_OWNER_CLAIM_ISSUER');
+    assert.equal(await f.run('--unpair'),0);
+    assert.deepEqual(held(),[]);
+    f.update();
+    assert.equal(await f.run(),0);
+    assert.deepEqual(held(),[]);
+    await pairAgain();
+  }
   // The owner moves the tool to another Business: what the first one left in it ends, and only by the owner's word.
   const db = f.db(), row = sql => db.prepare(sql).first(), first = {iss:f.issuer, sub:f.installationId, business:'biz_fixture'};
   await db.prepare('INSERT INTO bs_settings(singleton,rev,document,owner_id) VALUES(1,7,?,?) ON CONFLICT(singleton) DO UPDATE SET rev=excluded.rev,document=excluded.document,owner_id=excluded.owner_id').bind(JSON.stringify(first),'person_first').run();
