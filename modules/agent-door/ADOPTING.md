@@ -3642,9 +3642,11 @@ outside the data store; supply the same setting to
 for the replay associations it protects. No secret store is added.
 `checkpoint()` returns the existing native portability redaction-checkpoint SQL.
 The outer erasure already invalidates transfers; include its normal invalidation
-exactly once. Selection and row snapshots are checked atomically before redaction
-or alias publication. A raced selection refuses the batch and requires a fresh
-native erasure step.
+exactly once. The selection, and in each selected row the parts that redaction
+keeps, are checked atomically before redaction or alias publication. A raced
+selection refuses the batch and requires a fresh native erasure step. Stored
+arguments and answers are searched and replaced inside the database and never
+read out of it, so a stored answer of any size is erased.
 
 The existing erasure `beforeStatements` hook now receives `operation: {id,at}`
 in both bounded execution and `nativeStatements`. This is the same native
