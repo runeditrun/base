@@ -583,8 +583,9 @@ hosted installation use `rer export --target remote --environment NAME`: a plain
 `rer export` saves only the local copy on this computer. In a seed without that road, export refuses
 `--origin` and `--target remote` (exit 2), saving nothing, and names the command
 that exports each hosted database, with the Cloudflare credentials that deployed it:
-`npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.
-While Cloudflare copies a database, the tool answers no visits. Cloudflare does not export a
+`npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`,
+after `mkdir -p exports && chmod 700 exports`, which keeps the file from other
+users of this computer. While Cloudflare copies a database, the tool answers no visits. Cloudflare does not export a
 database that has full-text search tables. Files the hosted install keeps in R2 are not in that export.
 
 Removal detaches the environment's queue

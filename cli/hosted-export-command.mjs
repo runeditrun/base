@@ -32,6 +32,8 @@ export async function runHostedExport(project, options, store, signal) {
  const { environment, record } = await remoteEnvironment(project, options);
  const details = { hostedExport: true, target: 'remote', environment, output, ...(options.origin ? { origin: new URL(options.origin).origin } : {}) };
  const argv = [...args, '--remote', '--environment', environment, '--out', output, ...(details.origin ? ['--origin', details.origin] : [])];
+ // The hook inherits this: what it creates is for the owner alone (0700, files 0600), like rer's own archive.
+ const umask = process.umask(0o077);
  try {
   // Like deploy hooks, the seed's own code receives the caller environment.
   // No settings, credentials or hosted data are read by this dispatcher.
@@ -43,7 +45,7 @@ export async function runHostedExport(project, options, store, signal) {
   const code = error.signal ? 128 + (constants.signals[error.signal] ?? 0) : Number.isInteger(error.childExitCode) && error.childExitCode > 0 ? error.childExitCode : 1;
   // The script may know the tool without a record (an id its caller gives), so only its failure asks for one.
   throw new RerError('hosted_export_failed', `${diagnostic.message}${record ? '' : `\n${noDeployRecord(options, environment)}`}`, code, { childExitCode: error.childExitCode, signal: error.signal, exportDetails: details });
- }
+ } finally { process.umask(umask); }
  const status = await lstat(located.path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
  if (!status || !status.isFile() && !status.isDirectory()) throw new RerError('hosted_export_missing_output', `The hosted export command exited 0 but did not leave a regular file or directory at ${output}.`, 1, { childExitCode: 0, exportDetails: details });
  return { ...details, childExitCode: 0 };

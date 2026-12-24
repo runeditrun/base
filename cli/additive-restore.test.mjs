@@ -1,7 +1,7 @@
 import { checkAdditivePutback } from './fixtures/additive-putback.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, readdir, rm, symlink, writeFile, unlink } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile, unlink } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -25,6 +25,7 @@ test('an archive made before later additive migrations restores into the upgrade
  const migration = name => join(seed.root, 'migrations/core', name);
  await seed.run(['export', '--output', 'exports/empty.rer']);
  await checkOwnerSession(seed);
+ await checkPrivateExports(seed);
  await seed.data("INSERT INTO computed_entries(id,quantity,unit_price,label) VALUES('first',3,125,'café'),('second',2,75,NULL)");
  const original = 'SELECT id,quantity,unit_price,label,total,description FROM computed_entries ORDER BY id', rows = (await seed.data(original))[0].results;
  await seed.run(['export', '--output', 'exports/older.rer']);
@@ -151,6 +152,26 @@ async function checkOwnerSession(seed) {
   assert.match(await hosted(session, 4), /private file \(0600\)[^]*chmod 600/);
   assert.deepEqual(asked, []);
  } finally { server.close(); await rm(outside, { recursive: true, force: true }); }
+}
+
+// What an export creates is for the owner alone, also where the seed's own hosted-export script writes it.
+async function checkPrivateExports(seed) {
+ const adapter = join(seed.root, 'scripts/installer/local.mjs'), source = await readFile(adapter, 'utf8'), umask = process.umask(0o022);
+ try {
+  await writeFile(adapter, `${source}\ncommandAdapter.portability.hostedExport = ['node', 'scripts/hosted-copy.mjs'];\n`);
+  await writeFile(join(seed.root, 'scripts/hosted-copy.mjs'), `import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+const file = process.argv[process.argv.indexOf('--out') + 1];
+mkdirSync(dirname(file), { recursive: true });
+writeFileSync(file, 'hosted data');
+`);
+  await seed.run(['export', '--target', 'remote', '--output', 'exports/hosted/copy.sql']);
+  await writeFile(adapter, source);
+  await seed.run(['export', '--output', 'exports/local/copy.rer']);
+ } finally { process.umask(umask); }
+ for (const name of ['hosted', 'hosted/copy.sql', 'local', 'local/copy.rer']) {
+  assert.equal((await stat(join(seed.root, 'exports', name))).mode & 0o777, name.includes('/') ? 0o600 : 0o700, name);
+ }
 }
 
 async function checkColumnCopyRestores(t) {
