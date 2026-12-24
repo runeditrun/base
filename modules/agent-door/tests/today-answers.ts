@@ -11,6 +11,8 @@ export async function checkTodayAnswers(r: Awaited<ReturnType<typeof runtime>>, 
  const reply = () => r.tool('replies.send', inputs)
  const held = (await reply()).result._meta['com.runeditrun/business-request'].arguments
  const sign = async (c: any, read: any, answer: string, extra = {}) => {
+  // The decision lock also runs on the database's own clock, which a slow machine moves on from the fixed one.
+  await r.setNow(Date.now())
   const { business, owner, native_owner, tool, rule, summary_sha256, effect } = c, iat = Math.floor(r.c.now / 1000)
   return r.sign('rer-native-approval-press+jwt', { v: 1, iss: r.c.signer.issuer, aud: r.c.origin, sub: c.installation,
    business, manager: c.actor, owner, approval: c.id, decision: c.decision, iat, exp: iat + 60, jti: crypto.randomUUID(),
@@ -30,6 +32,18 @@ export async function checkTodayAnswers(r: Awaited<ReturnType<typeof runtime>>, 
  assert.equal((await post(await sign(held, before, 'no', { note }))).status, 'rejected')
  assert.ok(JSON.stringify(await reply()).includes(note))
  assert.equal(await r.db.prepare("SELECT 1 FROM test_sent WHERE id='today'").first(), null)
+
+ // An approved read whose answer no record can hold closes and says so, to the owner and to the agent.
+ const large = 'large'.padEnd(1_900_000, '-')
+ await r.db.prepare("INSERT INTO test_records(id,value) VALUES(?,'large')").bind(large).run()
+ const find = async (requestState?: string) => (await r.mcp('tools/call', { name: 'synthetic.pages.find', arguments: { q: 'large' }, ...requestState ? { requestState } : {} }) as any).result
+ const asked = await find(), { id } = asked._meta['com.runeditrun/approval'], page = '/agents/api/approvals/' + id
+ const { revision, summary_sha256 } = (await r.person(page)).body.approval
+ const read = await r.person(page + '/approve', { revision, summary_sha256 })
+ assert.deepEqual([read.status, read.body.approval.state, read.body.approval.code], [200, 'refused', 'answer_too_large'], JSON.stringify(read.body))
+ const told = JSON.parse((await find(asked.requestState)).content[0].text)
+ assert.deepEqual([told.code, told.message.includes('too large to keep')], ['answer_too_large', true], JSON.stringify(told))
+ await r.db.prepare('DELETE FROM test_records WHERE id=?').bind(large).run()
 
  assert.equal((await r.adopt(autonomousPolicy())).status, 200)
  const letter = (await r.tool('letters.send', { id: 'lasting', to: inputs.customer, body: 'Hello', idempotency_key: 'lasting' })).result._meta['com.runeditrun/business-request'].arguments

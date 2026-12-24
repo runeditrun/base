@@ -13,7 +13,7 @@ import { ignoredArguments, invalidArguments, undeclaredArguments } from './argum
 import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
-import { argumentBytes, HELD_ARGUMENT_BYTES, waitingLimit } from './held-payload.ts'
+import { argumentBytes, HELD_BYTES, waitingLimit } from './held-payload.ts'
 import { readable } from './resource-tool.ts'
 import { endOf, requestReads, stillAsShown } from './request-reads.ts'
 import { openReview } from './reviews.ts'
@@ -356,7 +356,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (decision.result === 'approval') {
       if (rt.admission?.businessAuthority && rt.admission.seq !== state.seq) return refuse('approval_evidence_changed')
       const carried = argumentBytes(args)
-      if (carried > HELD_ARGUMENT_BYTES) return refuse('held_call_too_large', { max_bytes: HELD_ARGUMENT_BYTES, sent_bytes: carried })
+      if (carried > HELD_BYTES) return refuse('held_call_too_large', { max_bytes: HELD_BYTES, sent_bytes: carried })
       const full = await waitingLimit(rt, principal, !!rt.admission?.businessAuthority, requestDigest, carried)
       // A read has no key of its own: at the limit it still finds the request that waits for these arguments.
       if (full?.same && key === null) { row.outcome = 'replayed'; result = { ...full.waits!, decision: { ...meta, id: row.id } }; return { result } }

@@ -7,12 +7,13 @@ import type { ApprovalDisplaySummary, CallResult } from './types.ts'
  * without personal details. A repeated call is matched by `digest` and answered from its saved result. */
 type Store = { options: { db: D1Database }; now(): number }
 
-/** D1 stores at most 2,000,000 bytes in one row. The rest is room for the record around the arguments. */
-export const HELD_ARGUMENT_BYTES = 1_800_000
-export const argumentBytes = (args: unknown) => new TextEncoder().encode(JSON.stringify(args)).byteLength
+/** D1 stores at most 2,000,000 bytes in one row. The rest is room for the record around the arguments, or around the answer to an approved read. */
+export const HELD_BYTES = 1_800_000
+export const textBytes = (text: string) => new TextEncoder().encode(text).byteLength
+export const argumentBytes = (args: unknown) => textBytes(JSON.stringify(args))
 
 /** What one agent can leave waiting for a person: a full page of the queue, and twenty calls of the largest size. */
-export const WAITING_CALLS = 200, WAITING_ARGUMENT_BYTES = 20 * HELD_ARGUMENT_BYTES
+export const WAITING_CALLS = 200, WAITING_ARGUMENT_BYTES = 20 * HELD_BYTES
 
 /** What this agent has waiting, counted as the next call is about to be held, and null while there is room for it.
  * At the limit it also names the waiting request that ends first, or the one that already asks for this same `digest`. */

@@ -2911,6 +2911,10 @@ laterRecords: 'separate',
 Leave it off a tool that shows consents, stops or messages. A field added to a
 record ends the approval with it too. To undo, remove the line.
 
+An approved read keeps its answer, and a record holds at most 1,800,000 bytes of it.
+A larger one closes the request with `answer_too_large`, `max_bytes` and `sent_bytes`,
+and tells the agent to ask for less. Give a read that can grow a limit or a page.
+
 ### An approved read that saves no private data
 
 A sensitive read can keep private data out of the saved request: at the yes `run`

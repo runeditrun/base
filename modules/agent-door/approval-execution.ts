@@ -1,6 +1,6 @@
 import type { Confirmation } from './approval-offer.ts'
 import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
-import { payloadDropped, withoutPayload } from './held-payload.ts'
+import { HELD_BYTES, payloadDropped, textBytes, withoutPayload } from './held-payload.ts'
 import { retire } from './retired-refs.ts'
 import { captureFence, REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
@@ -193,6 +193,10 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (execution && ended?.committed) execution.committed = true
     else if (ended?.code) result = { ...saved.result, decision: result.decision, outcome: 'refused', code: ended.code }
   }
+  let stored = await retire(rt.options.db, result)
+  if (result.outcome === 'done' && savedTool(rt, saved.tool, args)?.readOnly && textBytes(stored.value) > HELD_BYTES) {
+    result = { ...saved.result, outcome: 'refused', code: 'answer_too_large', fields: { max_bytes: HELD_BYTES, sent_bytes: textBytes(stored.value) } }
+  }
   // A thrown error after dispatch cannot prove that no native effect landed, nor can a tool that says it does not know.
   const uncertain = execution?.dispatched && result.outcome !== 'done' &&
     (unconfirmed || execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid')
@@ -200,7 +204,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by, ...given }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : uncertain ? 'uncertain' : 'refused'
-  const stored = await retire(rt.options.db, result), dropped = await payloadDropped(rt.options.db, saved.summary)
+  stored = await retire(rt.options.db, result)
+  const dropped = await payloadDropped(rt.options.db, saved.summary)
   // Keep the recorded outcome durable before attempting the final audit write.
   await rt.options.db.batch([
     rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},saved=${dropped.sql} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, dropped.value, id),
