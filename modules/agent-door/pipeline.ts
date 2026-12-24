@@ -14,6 +14,7 @@ import { againFrom, ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_ARGUMENT_BYTES, waitingLimit } from './held-payload.ts'
+import { readable } from './resource-tool.ts'
 import { requestReads, stillAsShown } from './request-reads.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
@@ -52,6 +53,10 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     const optional = name === `${rt.options.seed}.events.list` ? 'events' : name === 'resources/read' ? 'resources' : null
     if (optional && !offers(rt.options.capabilities, optional)) return refuse('capability_not_declared', { capability: optional })
     const tool = resourceTool ?? rt.tools.find(tool => tool.name === name && (door !== 'mcp' || tool.exposure !== 'invoke'))
+    if (!tool && optional === 'resources') {
+      status = 400
+      return refuse('tool_not_found', { address: briefly(String((input as { uri?: unknown } | undefined)?.uri ?? '')), addresses: readable(rt, principal).map(resource => resource.uriTemplate) })
+    }
     if (!tool) { status = 400; return refuse('tool_not_found', { name: briefly(name) }) }
     reached = tool
     if (tool.authority === 'none') row.authority = 'none'

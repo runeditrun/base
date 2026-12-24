@@ -142,7 +142,8 @@ export const doorAnswers = {
     next: 'Run each item inside the operation the door returned for your own finished call, with that operation\'s id.' },
 
   // The call itself
-  tool_not_found: f => ({ message: `No tool${f.name ? ` named ${f.name}` : ''} is offered to this agent here.`, next: 'Call tools/list for the tools this door offers now, then call one of those.' }),
+  tool_not_found: f => f.address !== undefined ? { message: `No record address here has the form of ${f.address || 'an empty one'}.${given(list(f.addresses), forms => ` The addresses this agent can read: ${forms}.`)}`,
+    next: list(f.addresses) ? 'Take the uri from a list tool or a finished call\'s links, or fill in one of those forms, then read that.' : 'This connection has no address to read. Work through tools/list and the tools it returns.' } : ({ message: `No tool${f.name ? ` named ${f.name}` : ''} is offered to this agent here.`, next: 'Call tools/list for the tools this door offers now, then call one of those.' }),
   capability_not_declared: f => ({ message: `This app does not offer ${f.capability ?? 'this'} through its agent door.`, next: `Work through tools/list and the tools it returns; ${f.capability ?? 'this'} is not available here.` }),
   resource_unavailable: { message: 'That resource does not exist here or this agent cannot see it.', next: 'Call resources/templates/list for readable resources, or a list tool for a current URI, then read that.' },
   invalid_arguments: f => ({

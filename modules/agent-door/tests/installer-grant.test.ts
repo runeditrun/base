@@ -63,6 +63,10 @@ test('the installing agent grants itself a declared job under install authority;
   const templates = async (token: string) => (await r.mcp('resources/templates/list', {}, { token })).result.resourceTemplates
   assert.deepEqual(await templates(reader.token), [])
   assert.deepEqual(await templates(grant.token), [{ uriTemplate: 'synthetic://record/{id}', name: 'Record' }])
+  const unread = async (token: string) => ((await r.mcp('resources/read', { uri: 'synthetic://records/1' }, { token })) as any).error.data
+  const [asReader, asWriter] = [await unread(reader.token), await unread(grant.token)]
+  assert.deepEqual([asReader.code, asWriter.code], ['tool_not_found', 'tool_not_found'])
+  assert.ok(asWriter.message.includes('synthetic://records/1') && asWriter.message.includes('synthetic://record/{id}') && !asReader.message.includes('synthetic://record/{id}'))
   const refused = await call(reader.token, 'records.write', { id: 'installer-record', value: 'wider', idempotency_key: 'reader-1' })
   assert.equal(refused.status, 403)
 

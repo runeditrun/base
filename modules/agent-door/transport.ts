@@ -10,7 +10,7 @@ import { noticeOf } from './arguments.ts'
 import { toolList } from './tool-list.ts'
 import { decide } from './policy/decide.ts'
 import { callTool } from './pipeline.ts'
-import { resourceTool } from './resource-tool.ts'
+import { readable, resourceTool } from './resource-tool.ts'
 import { subscriptions } from './subscriptions.ts'
 import { agentDecision, cache, doorCapabilities, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
 
@@ -74,11 +74,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   }
   if (rpc.method === 'tools/list') return toolList(call, state, principal, rpc)
   if (rpc.method === 'resources/templates/list') {
-    const resources = offers(rt.options.capabilities, 'resources') && !policyRefusal(rt, state, ['standard'])
-      ? rt.options.resources ?? [] : []
-    const resourceTemplates = resources
-      .filter(({ scope, localDiscoveryScope }) => (!scope || principal.scopes.includes(scope)) &&
-        (principal.source !== 'local' || !localDiscoveryScope || principal.scopes.includes(localDiscoveryScope)))
+    const resourceTemplates = (policyRefusal(rt, state, ['standard']) ? [] : readable(rt, principal))
       .sort((a, b) => a.uriTemplate.localeCompare(b.uriTemplate))
       .map(({ read: _read, classify: _classify, classes: _classes, scope: _scope, localDiscoveryScope: _localScope, ...resource }) => resource)
     return rpcResult(rpc, { ...cache, resourceTemplates })
