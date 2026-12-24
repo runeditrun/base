@@ -166,7 +166,7 @@ export default {
       return Response.json({ ok: true })
     }
     if (config.sponsorSurface) tools.push(...sponsorTools(env.DB, auth))
-    const people = operatorAuthPeople({ db: env.DB, allowList, session: request => auth.getSession(request) })
+    const people = operatorAuthPeople({ db: env.DB, allowList, session: request => auth.getSession(request), ...(config.personProof ? { provesPerson: request => auth.provesPerson!(request) } : {}) })
     if (path === '/__business-stop-reader') {
       const person = await doorPerson(auth, request)
       if (!person) return new Response(null, { status: 401 })

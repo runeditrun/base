@@ -4,7 +4,7 @@ import { randomUUID, webcrypto } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { signJws } from '../conformance/crypto.mjs'
+import { autonomousPolicy, signJws } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { ownKeyFlow } from './own-key-flow.ts'
 
@@ -115,12 +115,26 @@ test('the installing agent grants itself a declared job under install authority;
 })
 
 test('without a deployer key ring the installer door is dark, and the owner lets an agent in with a key of their own', async t => {
-  const r = await runtime({ paired: false, ownKeys: true })
+  const r = await runtime({ paired: false, ownKeys: true, personProof: true })
   t.after(() => r.close())
   const response = await r.fetch('/api/rer/agent-grants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: 'x.y.z' }) })
   assert.equal(response.status, 404)
   await response.body?.cancel()
   assert.equal((await r.mcp('tools/list', {}, { token: `rerg_${'0'.repeat(64)}` })).status, 401)
+  // A session that only holds the deployment reads the policy and saves none.
+  const headers = { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, policy = '/agents/api/policy'
+  const was = (await r.person(policy)).body, save = () => r.fetch(policy, { method: 'PUT', headers, body: JSON.stringify({ document: autonomousPolicy() }) })
+  const saved = await save()
+  assert.deepEqual([saved.status, (await saved.json() as any).code], [403, 'person_proof_required'])
+  assert.deepEqual((await r.person(policy)).body, was)
+  const agents = async () => await (await r.fetch('/agents', { headers })).text()
+  const forms = /<form action="\/agents\/api\/policy"/, reads = await agents()
+  assert.ok(reads.includes('data-person-proof') && reads.includes('sign out and sign in again by mail') && !forms.test(reads))
+  // Signed in by mail, the same owner finds the form and saves.
+  headers.cookie = r.c.person.cookie = await r.signIn(r.c.person.email)
+  const decides = await agents()
+  assert.ok(!decides.includes('data-person-proof') && forms.test(decides))
+  assert.equal((await save()).status, 200)
   await ownKeyFlow(r)
 })
 

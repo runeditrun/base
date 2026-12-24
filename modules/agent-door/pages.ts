@@ -106,15 +106,17 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
   }))
 }
 
-function setup(rt: Runtime, state: PolicyState, owner: boolean, lines: ReadonlyMap<ClassId, string>): string {
+/** `asks`: this session only reads, so an owner sees where to open the app in place of the forms. */
+function setup(rt: Runtime, state: PolicyState, owner: boolean, asks: boolean, lines: ReadonlyMap<ClassId, string>): string {
   const missing = unanswered(rt, state), current = publicState(rt, state), classes = declaredClasses(rt)
-  const defaults = state.revision === 0, quick = owner && !rt.options.trust && !!state.document && (defaults || formShows(state.document, classes))
+  const defaults = state.revision === 0, quick = owner && !asks && !rt.options.trust && !!state.document && (defaults || formShows(state.document, classes))
   let content = '<h2 id="policy-title">Agent policy</h2>'
   if (quick) content += `<p>${defaults ? 'Your agent uses these defaults. Change any action your company wants to review.' : 'These are your company’s answers. Change any of them and save.'}</p>`
   else content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(lines.get(cls) ?? 'Not answered')}</dd></div>`).join('')}</dl>`
   if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
   if (rt.options.trust) content += `<p>Managed in Business.${state.expires !== null ? ` Valid until ${time(state.expires)}.` : ''}</p><a href="${escape(setupUrl(rt, state))}">Manage policy in Business</a>`
+  else if (owner && asks) content += openFromBusiness(rt, 'change these answers')
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
     if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" data-policy-unnamed="${escape(JSON.stringify(unnamedRules(classes)))}" novalidate>${classes.map(cls => {
@@ -238,14 +240,14 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
     canAudit ? recentActivity(rt) : null,
   ])
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
-  const policy = canAudit ? setup(rt, state, role === 'owner', await policyLines(rt, state)) : ''
+  const asks = !!reviewPage.items.length || role === 'owner' && !rt.options.trust ? await asksForOpen(rt, request) : false
+  const policy = canAudit ? setup(rt, state, role === 'owner', asks, await policyLines(rt, state)) : ''
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (canAudit && await pendingRetirement(rt.options.db, state.document)) content += `<p data-policy-retirement>${escape(retirementNotice)} <a href="${escape(rt.options.trust ? setupUrl(rt, state) : '#policy-title')}">${rt.options.trust ? 'Manage policy in Business' : 'Edit policy'}</a></p>`
   if (!complete) content += policy
-  const proven = !reviewPage.items.length || !await asksForOpen(rt, request)
-  if (!proven) content += openFromBusiness(rt)
+  if (asks && reviewPage.items.length) content += openFromBusiness(rt)
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
-    + queueSection('reviews', reviewFeed(rt, reviewPage.items, proven), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+    + queueSection('reviews', reviewFeed(rt, reviewPage.items, !asks), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (offersStanding(rt)) content += standingList(person, (await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
   if (role === 'owner') content += await importSection(rt)
   if (recent) content += activity(rt, recent)

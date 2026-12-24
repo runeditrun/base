@@ -7,6 +7,7 @@ import { unnamedAllowed } from './policy-form.ts'
 import { SCHEMA, type PolicyDocument, answered, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
 import { error, json } from './errors.ts'
+import { unproven } from './person-proof.ts'
 import type { PolicyState, Runtime } from './types.ts'
 
 // Local credentials already carry the sponsor and scopes. A paired Business
@@ -105,6 +106,8 @@ export async function localPolicy(rt: Runtime, request: Request): Promise<Respon
     return json({ document: state.document, revision: state.revision, complete: !!state.document && !completeness(state.document, declaredClasses(rt)).length })
   }
   if (request.method !== 'PUT') return error('method_not_allowed', 405)
+  const refused = await unproven(rt, request)
+  if (refused) return refused
   let document
   try { document = validateDocument((await policyBody(request)).document) }
   catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('policy_document_invalid', 400, { path: cause instanceof DocumentInvalid ? cause.path : '$' }) }
