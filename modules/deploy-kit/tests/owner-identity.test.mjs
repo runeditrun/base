@@ -464,6 +464,45 @@ test('an interrupted deploy reads back its route and preserves the pending uploa
   const writes = state.writes.length, bytes = await readFile(args.statePath);
   await assert.rejects(ownerDeploy(args),error => error.message === 'owned-resource-replaced');
   assert.equal(state.writes.length,writes); assert.deepEqual(await readFile(args.statePath),bytes);
+
+  // One busy moment at Cloudflare: a refused read is made once more, after what it asks for, and the deploy goes on.
+  const busy = await setup(t), asked = [], dropped = [];
+  let answers = [], onlyPath;
+  const refusal = ({status,headers}) => new Response(new ReadableStream({
+    start(stream) { stream.enqueue(Buffer.from('{"success":false,"errors":[{"code":971,"message":"Please wait"}]}')); stream.close(); },
+    cancel() { dropped.push(status); }}),{status,headers});
+  const fetch = async (input, init = {}) => {
+    const method = init.method ?? 'GET', url = new URL(input);
+    if (url.hostname === 'api.cloudflare.com') {
+      const at = answers.findIndex(answer => (answer.method ?? 'GET') === method &&
+        (onlyPath ? url.pathname.endsWith(onlyPath) : !asked.some(call => call.refused && call.path === url.pathname)));
+      asked.push({method,path:url.pathname,at:performance.now(),refused:at >= 0});
+      if (at >= 0) return refusal(answers.splice(at,1)[0]);
+    }
+    return busy.fetch(input,init);
+  };
+  const api = cloudflare({...busy,fetch,timeoutMs:3000});
+  answers = [{status:429,headers:{'retry-after':'1'}},{status:503,headers:{'retry-after':new Date(Date.now() + 1000).toUTCString()}},{status:502}];
+  assert.equal((await ownerDeploy({...busy.args,api})).receipt.changed,true);
+  assert.deepEqual(answers,[]);
+  assert.deepEqual(dropped,[429,503,502],'the body of each refused answer is dropped');
+  const [first] = asked.filter(call => call.refused);
+  assert.ok(asked.find(call => !call.refused && call.path === first.path && call.at > first.at).at - first.at >= 990,'Retry-After is waited out');
+  // Busy twice, or for longer than the call may take: the answer stands, and the latter is not waited for.
+  onlyPath = '/subdomain';
+  for (const [refusals,reads] of [[[{status:503},{status:503}],2],[[{status:429,headers:{'retry-after':'60'}}],1]]) {
+    answers = [...refusals]; asked.length = 0;
+    const started = performance.now();
+    await assert.rejects(api.request('/workers/subdomain'),error => error.status === refusals.at(-1).status);
+    assert.equal(asked.length,reads); assert.ok(performance.now() - started < 3000);
+  }
+  // A change that meets the same answer is sent once.
+  onlyPath = undefined;
+  for (const status of [429,503]) {
+    answers = [{method:'POST',status}]; asked.length = 0;
+    await assert.rejects(api.request('/storage/kv/namespaces',{method:'POST',body:{title:'busy'}}),error => error.status === status);
+    assert.equal(asked.length,1);
+  }
 });
 
 test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {

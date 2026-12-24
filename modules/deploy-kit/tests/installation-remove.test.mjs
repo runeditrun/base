@@ -26,8 +26,8 @@ test('rer deploy --remove lists what it would delete with --dry-run, takes a pag
   await writeFile(join(root,'deploy.json'),JSON.stringify(app));
   // The account as a managed hosting grant shows it, with Cloudflare's rule that a bound queue stays.
   let pageRefused = true;
-  // Then Cloudflare's rate limit stops the read-back of two runs, after their deletes.
-  const throttled = ['/r2/buckets','/workers/durable_objects/namespaces'];
+  // Then Cloudflare's rate limit stops the read-back of two runs, after their deletes. It outlasts the three reads each run makes.
+  const throttled = ['/r2/buckets','/workers/durable_objects/namespaces'].flatMap(path => [path,path,path]);
   const page = 'lamp-page-production';
   const fetch = async (input, init = {}) => {
     const {pathname} = new URL(input), method = init.method ?? 'GET';
