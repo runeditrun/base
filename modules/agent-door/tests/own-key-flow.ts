@@ -132,8 +132,8 @@ export async function ownKeyFlow(r: Door) {
   assert.equal(policy.status, 200, await policy.text())
   // The form that can say this policy is still there after the save, with what was saved.
   const agents = async () => await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
-  const form = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await agents())?.[0] ?? ''
-  assert.deepEqual([...form.matchAll(/data-policy-class="(\w+)"[\s\S]*?value="(\w+)" selected/g)].map(match => match.slice(1)).sort(), classes.map(cls => [cls, answer(cls)]).sort())
+  const answers = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await agents())?.[0] ?? ''
+  assert.deepEqual([...answers.matchAll(/data-policy-class="(\w+)"[\s\S]*?value="(\w+)" selected/g)].map(match => match.slice(1)).sort(), classes.map(cls => [cls, answer(cls)]).sort())
   const ask = { id: 'own-2', value: 'asked', idempotency_key: 'work-1' }
   const held = await r.tool('records.write', ask, { token: work.token }) as any
   assert.equal(held.result.resultType, 'input_required', JSON.stringify(held))
@@ -155,15 +155,23 @@ export async function ownKeyFlow(r: Door) {
 
   // Stop ends the key at once, and what it asked for cannot run afterwards. The other key goes on.
   const late = await r.tool('records.write', { id: 'own-3', value: 'late', idempotency_key: 'work-2' }, { token: work.token }) as any
-  assert.equal((await stop(work.agent)).status, 200)
+  assert.deepEqual([await stop(work.agent)].map(({ status, body }) => [status, body]), [[200, { revoked: true, closed: 1 }]])
   const { status, error: refusal } = await list(work.token)
   assert.deepEqual([status, refusal.data.code, refusal.data.next.includes(`${r.c.origin}/agents/keys`), /oauth/.test(refusal.data.next)], [401, 'unauthenticated', true, false])
-  const ended = late.result._meta['com.runeditrun/approval'].id
-  const requestPage = async () => (await (await r.fetch(`/agents/approvals/${ended}`, { headers: { cookie: r.c.person.cookie } })).text()).replace(/ nonce="[^"]*"/g, '')
+  const read = async (path: string) => await (await r.fetch(path, { headers: { cookie: r.c.person.cookie } })).text()
+  const ended = late.result._meta['com.runeditrun/approval'].id as string
+  const requestPage = async () => (await read('/agents/approvals/' + ended)).replace(/ nonce="[^"]*"/g, '')
   const closed = await requestPage()
-  assert.match(closed, /data-approval-state="refused"[^>]*><strong>Refused: the key or access of this agent was stopped/)
+  assert.match(closed, /data-approval-state="refused"[^>]*><strong>Refused: asked with a key you stopped</)
   assert.ok(!closed.includes('data-approval-action') && !closed.includes('the person it works for'))
   await approve(ended)
+  // A key that an older door stopped left its request waiting. The list closes it: it never offers a yes that can carry nothing out.
+  const older = await key('Older', 'work'), left = (await r.tool('records.write', { id: 'own-4', value: 'left', idempotency_key: 'older-1' }, { token: older.token }) as any).result._meta['com.runeditrun/approval'].id
+  assert.ok((await read('/agents')).includes(`data-approval-id="${left}"`))
+  await r.db.batch([r.db.prepare("UPDATE agent_door_installer_grants SET revoked_at=1,revoked_by='owner' WHERE agent=?").bind(older.agent), r.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(older.agent)])
+  assert.ok(!(await read('/agents')).includes(`data-approval-id="${left}"`))
+  assert.match(await read('/agents/approvals/' + left), /Refused: asked with a key that was stopped</)
+  assert.equal((await r.person('/agents/api/approvals/' + left)).body.approval.code, 'agent_revoked')
   assert.equal(await r.db.prepare("SELECT 1 FROM test_records WHERE id='own-3'").first(), null)
   // A request that an older door left waiting says the same as soon as it is opened.
   await r.db.prepare("UPDATE agent_door_approvals SET state='pending',result=NULL,saved=json_remove(saved,'$.withdrawn') WHERE id=?").bind(ended).run()
@@ -171,7 +179,7 @@ export async function ownKeyFlow(r: Door) {
   assert.equal((await stateOf(work.id)).state, 'stopped')
   assert.equal((await list(look.token)).status, 200)
   const unused = await key('Unused', 'look')
-  assert.equal((await stop(unused.agent)).status, 200)
+  assert.deepEqual((await stop(unused.agent)).body, { revoked: true })
   assert.equal((await list(unused.token)).status, 401)
   assert.equal((await list(`rerk_${'0'.repeat(64)}`)).status, 401)
 
@@ -181,7 +189,7 @@ export async function ownKeyFlow(r: Door) {
   const { results: history } = await r.db.prepare(`SELECT agent,json_extract(row,'$.tool') AS tool,json_extract(row,'$.sponsor.name') AS person,row FROM agent_door_audit
     WHERE json_extract(row,'$.decision')='owner' ORDER BY sequence`).all<{ agent: string; tool: string; person: string; row: string }>()
   assert.deepEqual(history.map(row => [row.tool.replace('agent-door.', ''), row.agent]), [['agent-key.made', look.agent], ['agent-key.made', work.agent], ['agent-key.stopped', work.agent],
-    ['agent-key.made', unused.agent], ['agent-key.stopped', unused.agent], ['agents.paused', ''], ['agents.resumed', '']])
+    ['agent-key.made', older.agent], ['agent-key.made', unused.agent], ['agent-key.stopped', unused.agent], ['agents.paused', ''], ['agents.resumed', '']])
   assert.ok(history.every(row => row.person === history[0]!.person) && !history.some(row => row.row.includes('rerk_')))
   const recent = await agents()
   for (const text of ['Agent key made', 'Agent key stopped', 'Agents paused', 'Agents resumed', `>${history[0]!.person} · Done by the owner`]) assert.ok(recent.includes(text), text)

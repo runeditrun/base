@@ -11,16 +11,17 @@ function subject(item: Approval): string | null {
 }
 
 /** Waiting requests that the same agent followed with a later one for the same action on the same item, each with that
- * later request. `items` are newest first. Both can still be decided: only a person knows whether the later one replaces
- * the earlier. */
+ * later request, or with the one that ran where one did. `items` are newest first. Both can still be decided: only a
+ * person knows whether the later one replaces the earlier. */
 export function overtaken(items: readonly Approval[]): Map<string, Approval> {
-  const later = new Map<string, Approval>(), found = new Map<string, Approval>()
+  const later = new Map<string, Approval>(), ran = new Map<string, Approval>(), found = new Map<string, Approval>()
   for (const item of items) {
     const about = subject(item)
     if (about === null || !['pending', 'executing', 'executed', 'uncertain'].includes(item.state)) continue
-    const key = JSON.stringify([agentOf(item), item.tool, about]), newer = later.get(key)
+    const key = JSON.stringify([agentOf(item), item.tool, about]), newer = ran.get(key) ?? later.get(key)
     if (newer && item.state === 'pending') found.set(item.id, newer)
-    if (!newer) later.set(key, item)
+    if (!later.has(key)) later.set(key, item)
+    if (item.state === 'executed' && !ran.has(key)) ran.set(key, item)
   }
   return found
 }

@@ -192,6 +192,17 @@ point says so.
   need the document editor, and the page says so. Take `policy-form.ts`,
   `pages.ts` and `page-style.ts` together: the script merges into the
   document that the page carries.
+- What no yes can carry out leaves the waiting list. Reading the list or a
+  request closes, with its reason, what a stopped agent left waiting and an
+  older request whose item a later one has changed since. After Stop one sentence
+  says how many waiting requests are void: the revoke answer has the optional
+  number `closed`. A request asked with an own key then reads “asked with a key
+  you stopped”. An older request beside a later one that ran stays while a yes
+  can still carry it out. Its page then says that the later one ran, and offers
+  “Approve this one too” and “Dismiss”. Under a Business that has ended a request
+  has only “Dismiss”, and the read has the optional `only_closes`. To close more,
+  give a tool `reads` or `revision`. Take `approvals.ts`, `lapsed-requests.ts`,
+  `waiting.ts`, `person-doors.ts`, `pages.ts` and `page-style.ts` together.
 
 ## When only the facts move
 

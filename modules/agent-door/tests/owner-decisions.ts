@@ -96,7 +96,7 @@ export async function checkOwnerDecisions() {
   assert.equal((await r.adopt(limited({ max_per_day: used + 11 }))).status, 200)
   assert.equal((await decide(post, 'approve')).body.approval.state, 'executed')
   assert.deepEqual(await reach(post), [10, 11])
-  assert.match(await page('/agents/approvals/' + post), /When this was asked: [^.]*10 recipients, the public\. When it ran: [^.]*11 recipients, the public\./)
+  assert.match(await page('/agents/approvals/' + post), /When this was asked: [^.]*10 recipients, for the public\. When it ran: [^.]*11 recipients, for the public\./)
   for (let i = 0; i < 2; i++) assert.equal((await send(7, 'Hello all')).structuredContent?.id, chat(7), 'collected at a full limit')
   // A policy that is stricter about today's audience refuses it, and both sides read what moved.
   assert.equal((await r.adopt(limited({ max: 10 }))).status, 200)
@@ -118,6 +118,18 @@ export async function checkOwnerDecisions() {
    const facts = (measure: number, more = {}) => [{ class: cls, facts: { measure, counterparty: 'known' as const, ...more } }]
    assert.equal(factsStand({ classes: facts(was), evidence: {} } as unknown as Parameters<typeof factsStand>[0], facts(now, other)), stands, `${cls} ${was} ${now}`)
   }
+  // A later request for the same chat ran. The earlier one says so and puts the answer that repeats nothing first.
+  const earlier = await ask(8, 'First wording', 'desk-8a'), newest = await ask(8, 'Second wording', 'desk-8b')
+  assert.equal((await decide(newest, 'approve')).body.approval.state, 'executed')
+  const beside = await page('/agents/approvals/' + earlier)
+  assert.ok(beside.includes('data-approval-overtaken="ran"') && beside.includes('>Approve this one too<') && /<button type="submit" data-approval-action="reject"[^>]*>Dismiss</.test(beside))
+  // Once the chat itself has moved on the earlier one can run no more: the list closes it, with its reason.
+  assert.ok((await page('/agents')).includes(`data-approval-id="${earlier}"`))
+  await write(8, 'The answer went out')
+  assert.ok(!(await page('/agents')).includes(`data-approval-id="${earlier}"`))
+  const passed = await r.db.prepare('SELECT state,result FROM agent_door_approvals WHERE id=?').bind(earlier).first<{ state: string; result: string }>()
+  assert.deepEqual([passed!.state, JSON.parse(passed!.result).code], ['refused', 'revision_conflict'])
+  assert.equal(JSON.parse((await send(8, 'First wording', 'desk-8a')).content[0].text).code, 'revision_conflict', 'the agent reads it too')
 
   // An older client learns that it waits. A second request about the same chat marks the first.
   const legacy = (await send(4, 'Third reply', 'reply-4', { version: '2025-11-25' })), waiting = JSON.parse(legacy.content[0].text)

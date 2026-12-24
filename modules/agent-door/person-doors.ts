@@ -72,10 +72,12 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
         revokeInstallerGrants(rt, id, person),
       ] : []),
       ...(ends ? await rt.options.checkpoint!() : []),
+      rt.options.db.prepare("SELECT count(*) AS waiting FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.principal.agent.id')=?").bind(id),
       endStopped(rt, id),
     ])
     await dropFinishedPayloads(rt)
-    return results.some(result => result.meta.changes) ? json({ revoked: true }) : error('not_found', 404)
+    const closed = (results.at(-2)!.results[0] as { waiting: number }).waiting
+    return results.some(result => result.meta.changes) ? json({ revoked: true, ...(closed ? { closed } : {}) }) : error('not_found', 404)
   }
   const approval = /^\/agents\/api\/approvals(?:\/([^/]+)(?:\/(approve|reject))?)?$/.exec(path)
   if (approval) return approvalDoor(rt, request, person, approval[1], approval[2])

@@ -14,7 +14,7 @@ import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
-import { agentStopped, closeLapsed, closeReplaced, endStopped } from './lapsed-requests.ts'
+import { agentStopped, closeDead, closeLapsed, closeReplaced, endStopped } from './lapsed-requests.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
@@ -148,9 +148,11 @@ export async function canReadApproval(rt: Runtime, person: Person, saved: SavedA
   if (person.id === sponsor.id && rank(rt, person) >= rank(rt, sponsor)) return true
   return (!saved.standing || !!await ownerId(rt, person)) && (await matchingRefs(rt, person, sponsor.id, saved.approvers)).length > 0
 }
-export function approvalQueue(rt: Runtime, person: Person, after?: number) {
-  return queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
+export async function approvalQueue(rt: Runtime, person: Person, after?: number) {
+  const read = () => queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
     await canReadApproval(viewer, person, JSON.parse(row.saved)) ? approvalView(rt, row) : null)
+  const found = await read()
+  return await closeDead(rt, found.items) ? read() : found
 }
 /** SQL for the `saved` column of a declined request: its payload goes, and who declined it and why stays with it. */
 async function declined(rt: Runtime, saved: SavedApproval, person: Person, reason = '') {
@@ -173,9 +175,16 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
     row = (await load())!
     saved = JSON.parse(row.saved)
   }
+  // Nobody is shown an Approve that can only be refused.
+  if (row.state === 'pending' && request.method === 'GET' && !action && saved.principal && !unbound(saved) && rt.now() < Date.parse(saved.expires_at) && await closeLapsed(rt, row)) {
+    row = (await load())!
+    saved = JSON.parse(row.saved)
+  }
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) {
     const approval = approvalView(rt, row)
+    // Under a Business that ended, any answer only closes the request.
+    if (approval.state === 'pending' && saved.principal && businessHold(saved) && !await businessRunning(rt.options.people)) return json({ approval: { ...approval, only_closes: true } })
     if (saved.standing && approval.state === 'pending') return json({ approval: { ...approval, ...await yesEffect(rt, saved, await policyState(rt), person) } })
     const ran = approval.state === 'executed' && await rt.options.db.prepare('SELECT at FROM agent_door_audit WHERE id=?').bind(JSON.parse(row.result!).execution_id ?? null).first<string>('at')
     return json({ approval: ran ? { ...approval, ran_at: ran } : approval })
@@ -233,6 +242,8 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before, !!unshown) : { state: nextState }
   const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
   if (complete && final.state === 'pending' && !final.returned) return error(final.code!, 409, { approval: approvalView(rt, current) })
+  // What this one changed can end others that waited for the same item. This one ran, whatever comes of closing those.
+  if (final.state === 'executed') await closeReplaced(rt, saved).catch(() => {})
   await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(saved.standing && action === 'approve' ? { yes } : {}), ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)
   if (final.returned) return error(final.code!, 409, { message: final.returned.message, again_from: final.returned.again_from, approval: approvalView(rt, current) })
   // The closed record keeps nobody's address, so only this answer can tell the person whom it was for.

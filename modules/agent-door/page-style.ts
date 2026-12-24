@@ -185,7 +185,8 @@ document.addEventListener('submit', async event => {
       throw new Error(message);
     }
     const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval)].filter(Boolean).join(' ')
-      : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.' : '';
+      : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.'
+      : result.revoked ? 'Stopped. ' + (result.closed ? 'What it was still waiting for is void: ' + (result.closed === 1 ? '1 request' : result.closed + ' requests') + ' closed, and nothing of it runs.' : 'It had nothing waiting, and it can ask for nothing more.') : '';
     if (note) try { sessionStorage.setItem(NOTE, note); } catch {}
     location.reload();
   } catch (error) {

@@ -1,4 +1,4 @@
-import type { SavedApproval } from './approvals.ts'
+import type { approvalView, SavedApproval } from './approvals.ts'
 import { appendEvents } from './events.ts'
 import { classify, context, livePrincipal, summary } from './execution.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
@@ -9,6 +9,7 @@ import { sinceAsked, sinceShown } from './request-reads.ts'
 import { savedTool } from './resource-tool.ts'
 import { retire } from './retired-refs.ts'
 import { weigh } from './standing.ts'
+import { overtaken } from './waiting.ts'
 import type { CallResult, ClassAndFacts, Runtime } from './types.ts'
 
 type Waiting = { id: string; saved: string; version: number }
@@ -69,8 +70,24 @@ export async function closeLapsed(rt: Runtime, row: Waiting): Promise<CallResult
   return JSON.parse(ended)
 }
 
-/** The agent asks again: its earlier requests for the same call, or for the same action on the same record, end first when they have
- * lapsed. One that a yes can still carry out is left for the owner, who alone knows whether the later one replaces it. */
+/** Takes off a list what no yes can carry out: requests of an agent that was stopped, which an older door left waiting, and those whose
+ * item a later request has changed since. Each closes with its reason. True when the list has to be read again. */
+export async function closeDead(rt: Runtime, items: readonly ReturnType<typeof approvalView>[]): Promise<boolean> {
+  const { db } = rt.options, pending = items.filter(item => item.state === 'pending')
+  if (!pending.length) return false
+  const { results: stopped } = await db.prepare(`SELECT DISTINCT g.id FROM agent_door_agents g JOIN agent_door_approvals p ON p.id IN (SELECT value FROM json_each(?))
+    AND g.id=json_extract(p.saved,'$.principal.agent.id') WHERE g.revoked=1`).bind(JSON.stringify(pending.map(item => item.id))).all<{ id: string }>()
+  let closed = 0
+  for (const { id } of stopped) closed += (await endStopped(rt, id).run()).meta.changes
+  if (closed) await dropFinishedPayloads(rt)
+  const passed = [...overtaken(items)].filter(([, later]) => later.state === 'executed').map(([id]) => id).slice(0, 20)
+  const { results } = passed.length ? await db.prepare("SELECT id,saved,version FROM agent_door_approvals WHERE state='pending' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(passed)).all<Waiting>() : { results: [] }
+  for (const row of results) if (await closeLapsed(rt, row)) closed++
+  return closed > 0
+}
+
+/** The agent asks again, or one of its requests ran: its other requests for the same call, or for the same action on the same record,
+ * end when they have lapsed. One that a yes can still carry out is left for the owner, who alone knows whether the later one replaces it. */
 export async function closeReplaced(rt: Runtime, next: SavedApproval): Promise<void> {
   const { nativeTarget: target } = next.summary, named = 'target' in next.summary ? next.summary.target?.id : undefined
   const { results } = await rt.options.db.prepare(`SELECT id,saved,version FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.tool')=?1

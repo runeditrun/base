@@ -23,7 +23,7 @@ import { standingDoor, type standingView } from './standing-wire.ts'
 import { asksForOpen } from './person-proof.ts'
 import { importSection } from './import-switch.ts'
 
-type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string }
+type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string; only_closes?: true }
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
@@ -178,7 +178,7 @@ function approvalFeed(rt: Runtime, items: Approval[]): string {
 }
 
 /** Says that the agent asked again about the same item, on the request it asked first. */
-const newer = (later: Approval | undefined) => later ? `<p class="notice" data-approval-overtaken>The agent later made <a href="/agents/approvals/${segment(later.id)}">another request for the same item</a>. Check which one you want before you approve this.</p>` : ''
+const newer = (later: Approval | undefined) => later?.state === 'executed' ? `<p class="notice" data-approval-overtaken="ran">The agent asked again for the same item, and <a href="/agents/approvals/${segment(later.id)}">that later request ran</a>. Approve this one only if you want it done as well.</p>` : later ? `<p class="notice" data-approval-overtaken>The agent later made <a href="/agents/approvals/${segment(later.id)}">another request for the same item</a>. Check which one you want before you approve this.</p>` : ''
 
 /** Other requests of this kind, each shown in full. A tick approves that one with its own evidence and no other. */
 function alsoWaiting(rt: Runtime, others: Approval[], form: string, lasting: boolean): string {
@@ -330,12 +330,21 @@ function factsMoved(rt: Runtime, approval: Approval, now: ClassAndFacts[]): stri
   return `<p class="meta" data-approval-facts>When this was asked: ${escape(said(approval.classes))}. When it ${approval.state === 'executed' ? 'ran' : 'ended'}: ${escape(said(now))}.</p>`
 }
 
+/** Whose stop ended a request, where it was asked with an own key. */
+async function stoppedKey(rt: Runtime, person: Person, { prepared_by: { agent } }: Approval): Promise<string | undefined> {
+  const id = typeof agent === 'string' ? agent : agent.id
+  if (!isOwnKeyAgent(id)) return undefined
+  const by = await rt.options.db.prepare("SELECT revoked_person FROM agent_door_installer_grants WHERE agent=? AND revoked_by='owner'").bind(id).first<string>('revoked_person')
+  return `Refused: asked with a key ${by === person.id ? 'you stopped' : 'that was stopped'}`
+}
+
 async function approvalPage(rt: Runtime, request: Request, person: Person, id: string): Promise<Response> {
   const response = await approvalDoor(rt, request, person, id)
   if (!response.ok) return shell(rt, 'Approval', '<h1>Request not found</h1><p>It does not exist, or it is not yours to see.</p><a href="/agents">Open Agents</a>', response.status)
   const { approval } = await response.json() as { approval: Approval }
   if (approval.code === 'subject_erased') return shell(rt, 'Approval', '<h1>Record erased</h1><p>This approval is closed because the record was erased.</p><a href="/agents">Open Agents</a>', 200)
   const eligible = await matchingRefs(rt, person, sponsorOf(approval), approval.approvers)
+  const status = approval.code === 'agent_revoked' ? await stoppedKey(rt, person, approval) : approval.only_closes ? 'Nothing can run this any more: the Business it was asked under has ended' : undefined
   const marks = approval.approvals as Mark[]
   const waiting = await undecidedBy(rt, person, approval)
   const evidence = `<input type="hidden" name="revision" value="${pretty(approval.revision)}"><input type="hidden" name="summary_sha256" value="${escape(approval.summary_sha256)}">`
@@ -346,9 +355,9 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}`
   })
-  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
+  let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(status ?? approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
-  if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.late ? cameLate(approval) : approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran, and this agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
+  if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.late ? cameLate(approval) : approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran and nothing is left to answer. This agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
   if (approval.state === 'expired') content += '<p class="meta">The time to answer is over and nothing was done. If you still want it, ask the agent to make a new request.</p>'
   if (approval.classes_now) content += factsMoved(rt, approval, approval.classes_now)
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
@@ -357,23 +366,26 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   if (links?.length) content += `<p>Result: ${links.map(link => `<a href="${escape(link.url)}" rel="noreferrer" data-approval-result>${escape(link.name)}</a>`).join(', ')}</p>`
   const deciding = approval.state === 'pending' && waiting
   const queue = deciding || approval.state === 'executed' ? (await approvalQueue(rt, person)).items : []
-  if (deciding) content += newer(overtaken(queue).get(approval.id))
+  const later = deciding ? overtaken(queue).get(approval.id) : undefined
+  content += newer(later)
   content += approvalSummary(rt, approval)
   if (approval.state === 'executed' && approval.summary.withheld && !links?.length && !approval.planned && rt.tools.find(item => item.name === approval.tool)?.readOnly === false) content += '<p class="meta" data-approval-result="unknown">This page does not know where the result can be read.</p>'
-  if (deciding && await asksForOpen(rt, request)) content += openFromBusiness(rt)
+  if (deciding && approval.only_closes) content += `<div class="decide"><form action="/agents/api/approvals/${segment(id)}/reject" method="post" data-json-action>${evidence}<p id="dismiss-does" class="meta">Dismiss closes this request. Nothing is done.</p><button type="submit" data-approval-action="reject" aria-describedby="dismiss-does">Dismiss</button></form></div>`
+  else if (deciding && await asksForOpen(rt, request)) content += openFromBusiness(rt)
   else if (deciding) {
     // Offer only what this person can decide.
     const others: Approval[] = []
     for (const item of alongside(queue, approval)) if (await undecidedBy(rt, person, item)) others.push(item)
     const url = `/agents/api/approvals/${segment(id)}`
-    const lasting = approval.yes === 'standing'
-    const plain = (scope: string) => `<p id="approval-scope" class="meta">${escape(scope)}</p><button type="submit" data-approval-action="approve" aria-describedby="approval-scope">Approve</button>`
+    // A later request for the same item ran. The answer that repeats nothing stands out.
+    const lasting = approval.yes === 'standing', again = later?.state === 'executed'
+    const plain = (scope: string) => `<p id="approval-scope" class="meta">${escape(scope)}</p><button type="submit"${again ? ' class="secondary"' : ''} data-approval-action="approve" aria-describedby="approval-scope">${again ? 'Approve this one too' : 'Approve'}</button>`
     const answer = !approval.standing ? plain(others.length ? approvalScope.beforeTicked : approvalScope.before)
       : approval.yes === 'none' ? `<p class="notice">${escape(standingOver[approval.over!])}${approval.again_from ? ` A yes can work from ${time(approval.again_from)}.` : ''}</p>`
       // The yes that covers least comes first and stands out, also for whoever presses Enter. The lasting one stands beside its own words.
       : lasting ? `<p id="yes-once" class="meta">${escape(standingScope.once)}</p><p><button type="submit" name="yes" value="once" data-approval-action="approve-once" aria-describedby="yes-once">Yes to this one only</button></p><p data-approval-standing>${escape(approval.standing.words)}</p><p id="yes-standing" class="meta">${escape(standingScope.standing)}</p><p><button type="submit" name="yes" value="standing" class="secondary" data-approval-action="approve" aria-describedby="yes-standing">Yes, to this and later ones</button></p>${others.length ? `<p class="meta">${escape(standingScope.ticked)}</p>` : ''}`
       : plain((kindTool(rt, approval.standing.surface)?.standing?.once ? standingScope.each : standingScope.policy) + (others.length ? ` ${standingScope.ticked}` : ''))
-    content += `<div class="decide"><form id="approve-form" action="${url}/approve" method="post" data-json-action data-approve-also>${evidence}${answer}</form><form action="${url}/reject" method="post" data-json-action>${evidence}<label for="decline-reason">If you decline, why? (optional)</label><p id="decline-help" class="meta">The agent reads this with your answer.</p><textarea id="decline-reason" name="reason" rows="2" maxlength="${DECLINE_REASON_LENGTH}" aria-describedby="decline-help"></textarea><p id="decline-does" class="meta">Decline closes this request and nothing is done. The agent can ask again.</p><p><button type="submit" class="secondary" data-approval-action="reject" aria-describedby="decline-does">Decline</button></p></form>${approval.yes === 'none' ? '' : alsoWaiting(rt, others, 'approve-form', lasting)}</div>`
+    content += `<div class="decide"><form id="approve-form" action="${url}/approve" method="post" data-json-action data-approve-also>${evidence}${answer}</form><form action="${url}/reject" method="post" data-json-action>${evidence}<label for="decline-reason">If you ${again ? 'dismiss it' : 'decline'}, why? (optional)</label><p id="decline-help" class="meta">The agent reads this with your answer.</p><textarea id="decline-reason" name="reason" rows="2" maxlength="${DECLINE_REASON_LENGTH}" aria-describedby="decline-help"></textarea><p id="decline-does" class="meta">${again ? 'Dismiss' : 'Decline'} closes this request and nothing is done. The agent can ask again.</p><p><button type="submit"${again ? '' : ' class="secondary"'} data-approval-action="reject" aria-describedby="decline-does">${again ? 'Dismiss' : 'Decline'}</button></p></form>${approval.yes === 'none' ? '' : alsoWaiting(rt, others, 'approve-form', lasting)}</div>`
   } else if (approval.state === 'executed') {
     const others = alongside(queue, approval)
     content += `<div data-approval-stands><h2>What stands now</h2>${comesLater(rt, approval)}${await standsNow(rt, request, person, approval)}${others.length ? `<p>Still waiting from the same agent:</p><ul class="items">${others.slice(0, ALSO_SHOWN).map(item => `<li><a href="/agents/approvals/${segment(item.id)}">${escape(itemName(rt, item))}</a></li>`).join('')}</ul>` : ''}</div>`
