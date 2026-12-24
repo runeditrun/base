@@ -63,6 +63,11 @@ export async function proveLongApproval() {
     assert.equal((await next.approve()).state, 'executed')
     const receipt = (await next.poll()).result._meta['com.runeditrun/receipt']
     assert.equal(receipt.approval_id, next.id)
+    // Another bearer of the agent with fewer rights learns that the work is done, and does not get the answer or run it again.
+    const fewer = await next.poll({ scope: 'records:write' })
+    assert.deepEqual([error(fewer), fewer.result.structuredContent], ['insufficient_scope', undefined])
+    assert.match(fewer.result.content[0].text, /already ran, and nothing ran again/)
+    assert.deepEqual((await next.poll()).result._meta['com.runeditrun/receipt'], receipt)
     assert.equal(await ran('next'), 1)
     const listed = '/agents/api/approvals/' + listing._meta['com.runeditrun/approval'].id
     const { revision, summary_sha256 } = (await r.person(listed, undefined, { cookie })).body.approval

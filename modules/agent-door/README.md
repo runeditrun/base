@@ -138,7 +138,9 @@ little](ADOPTING.md#when-only-the-facts-move) end nothing by themselves. If the 
 `policy_unavailable` and the request keeps waiting. A pending decision past its
 deadline returns 409 `approval_expired`. The original expired bearer receives
 401. The same call with the same key and any live bearer of that agent returns
-the pending request, and later its receipt. It never runs twice. A completed
+the pending request, and later its receipt. It never runs twice. A bearer that
+lacks a scope the finished call was made with gets `insufficient_scope` in place
+of the saved answer, and is told that the work is done. A completed
 read needs live original authority to read again.
 The door checks Business reads before and after native execution and again
 after bookkeeping, before returning the answer. On a reread the polling

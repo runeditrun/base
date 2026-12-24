@@ -289,6 +289,13 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     principal = await nativeProof(rt, tool, args, principal, proofReference)
     if (previous?.outcome && cached) {
+      // The answer belongs to the rights it was given under. The same agent with fewer of them learns that the work is done.
+      const lost = original?.scopes?.filter(scope => !principal.scopes.includes(scope)) ?? []
+      if (lost.length) {
+        row.replay_of = previous.decision_id
+        return refuse('insufficient_scope', { scope: lost.join(' '), next: 'Do not repeat it under another idempotency_key: that would do the work a second time. Read the current record with what this connection can read, or ask the person you work for to connect you again with that scope.' },
+          `This call already ran, and nothing ran again. Its answer was given to a connection with the scope ${lost.join(' ')}, which this one does not have.`)
+      }
       if (paid && (decision.result !== 'approval' || canonical({ ...meta, id: previous.decision_id }) !== canonical(cached.decision) ||
           canonical(decision.approvers) !== canonical(reread!.saved.approvers))) return refuse('approval_evidence_changed')
       // A newly required review or approval cannot be satisfied by an older receipt, unless a person decides this very
@@ -299,8 +306,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (cached.outcome === 'done' && cached.receipt) cached.receipt = { ...cached.receipt, decision: cached.decision,
         ...(cached.review ? { review: cached.review } : {}) }
       await recoverAudit(rt, previous.decision_id, JSON.parse(previous.outcome))
-      const original = await rt.options.db.prepare('SELECT row FROM agent_door_audit WHERE id=?').bind(previous.decision_id).first<{ row: string }>()
-      row.operation_id = original ? JSON.parse(original.row).operation_id ?? previous.decision_id : previous.decision_id
+      const first = await rt.options.db.prepare('SELECT row FROM agent_door_audit WHERE id=?').bind(previous.decision_id).first<{ row: string }>()
+      row.operation_id = first ? JSON.parse(first.row).operation_id ?? previous.decision_id : previous.decision_id
       if (tool.readOnly && cached.outcome === 'done') {
         // Aggregate visibility can live inside the native read rather than its
         // target/classifier. A retained approval cannot authorize old rows.
