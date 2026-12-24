@@ -6,6 +6,7 @@ import { runAgentDoorConformance } from '../modules/agent-door/conformance/index
 import { validateAgentSurface } from '../modules/agent-door/conformance/surface.mjs';
 import { seconds, signJws } from '../modules/agent-door/conformance/crypto.mjs';
 import { readAgentSurface } from './agent-surface.mjs';
+import { doorRelease } from './door-release.mjs';
 import { serveHosted } from './hosted-output.mjs';
 import { bootstrapOwner, hostedRequest, ownerBindings, ownerClaim, ownerKeys, ownerSession, pairedBindings, reviewerDoor } from './hosted-owner.mjs';
 import { businessOpenSession, signedOpenBinding } from './hosted-business-open.mjs';
@@ -21,12 +22,12 @@ import { verificationHistory } from './agent-history.mjs';
 import { journeyFixtures } from './agent-journey-fixtures.mjs';
 import { verificationAgentInitializer } from './agent-initializer.mjs';
 
-function finish(result, report) {
+function finish(result, report, root) {
  if (result.capabilities) report(`Agent capabilities (${result.capabilities.mode}): declared=${result.capabilities.declared.join(',')}; refused=${result.capabilities.refused.join(',')}; unscoped=${result.capabilities.unscoped.join(',')}.`);
  for (const point of result.points) report(`${point.ok ? 'PASS' : 'FAIL'} ${point.id}${point.ok || !point.detail ? '' : `: ${point.detail}`}`);
  const failed = result.points.filter(point => !point.ok).map(point => point.id);
  report(`Agent door conformance: ${result.points.length - failed.length}/${result.points.length} points passed.`);
- if (!result.ok) throw new RerError('agent_door_failed', `Agent door conformance failed: ${failed.join(', ')}.`, 1, { failures: failed, agentDoor: result });
+ if (!result.ok) throw new RerError('agent_door_failed', `Agent door conformance failed: ${failed.join(', ')}.${doorRelease(root)}`, 1, { failures: failed, agentDoor: result });
  return { declared: true, ...result };
 }
 
@@ -41,7 +42,7 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
   return { declared: false };
  }
  const validation = validateAgentSurface(surface, { contract: declared.contract });
- if (!validation.ok) return finish(validation, report);
+ if (!validation.ok) return finish(validation, report, root);
  const manifest = setupManifest ?? JSON.parse(await readFile(join(root, 'rer-setup.json'), 'utf8'));
  const claim = manifest.steps?.find(step => step.type === 'owner-claim');
  const verification = declared.surface.verification ?? {};
@@ -85,10 +86,10 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
    bootstrap = await bootstrapOwner({ hosted, request, native, claim, owner, keys, email, sub, path, claimToken,
     extra: { reviewers: reviewerDoor(reviewers, { request, hosted, owner }), mail: network.mail, fixtures: network.fixtures } });
   } catch {
-   return finish({ ok: false, points: [...validation.points, ...reviewers.points(), { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: 'Native owner bootstrap did not complete through the hosted installation origin.' }] }, report);
+   return finish({ ok: false, points: [...validation.points, ...reviewers.points(), { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: 'Native owner bootstrap did not complete through the hosted installation origin.' }] }, report, root);
   }
   let { cookie, failure } = await ownerSession(bootstrap);
-  if (failure) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: failure }] }, report);
+  if (failure) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-001.owner-bootstrap', ok: false, detail: failure }] }, report, root);
   const syncRoster = async rev => {
    const iat = seconds();
    const settings = await signJws(pair.privateKey, kid, 'rer-business-settings+jwt', {
@@ -102,7 +103,7 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
    return { status: paired.status, ack: paired.ok && ack?.rev === rev ? ack : null };
   };
   const paired = await syncRoster(1);
-  if (!paired.ack) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report);
+  if (!paired.ack) return finish({ ok: false, points: [...validation.points, { id: 'BASE-AGENT-004.business-owner-binding', ok: false, detail: `Signed Business owner binding returned HTTP ${paired.status} without the expected acknowledgement.` }] }, report, root);
   // The claim shows only that somebody holds the deployment. An installation that asks for signed Opens lets its owner
   // decide after one, so this owner opens it from the Business, as a real one does.
   const binding = await signedOpenBinding(hosted);
@@ -148,7 +149,7 @@ export async function checkAgentDoor(root, { declaration, setupManifest, owner, 
    unpair: () => hosted.rebind(pairedBindings),
   });
   const points = [...result.points, ...reviewers.points()];
-  return finish({ ...result, points, ok: points.every(point => point.ok) }, report);
+  return finish({ ...result, points, ok: points.every(point => point.ok) }, report, root);
  } finally {
   try { await history?.close(); }
   finally { reviewers.close(); try { await hosted?.close(); } finally { await network.close(); } }

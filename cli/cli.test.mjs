@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportCLI, inventory } from './export.mjs';
 import { parse } from './parse.mjs';
 import { releasePaths } from './release.mjs';
+import { doorRelease } from './door-release.mjs';
 import { authoringVerbs, browserInstallVerb, verbs, commonFlags } from './contract.mjs';
 import { readPlaywrightPin, parseDryRunLocations } from './browser-install.mjs';
 import { isolatedQueue } from './fixtures/queue.mjs';
@@ -121,6 +122,8 @@ test('outside a checkout every command help is effect-free, and rer clone takes 
  await mkdir(join(work, 'other'));
  assert.equal(clone('shop', 'other').status, 2);
  assert.deepEqual(await readdir(join(work, 'other')), [], 'an existing empty destination is restored');
+
+ await checkDoorRelease(cloned);
 
  // rer browser-install: pin discovery, local playwright-core, npx fallback, shared path GC preservation, and fast no-op.
  const biRoot = await mkdtemp(join(tmpdir(), 'rer-browser-install-'));
@@ -723,6 +726,35 @@ async function managedDevStartup(t) {
  assert.match(message,/GET http:\/\/127\.0\.0\.1:\d+\/health\b/);
  assert.match(message,/Last status: HTTP 503/);
  assert.ok(!timedOut.stdout.includes('example-probe-value'));
+}
+
+// A door taken from another rer than the pinned one: the failed check names the rer it needs.
+async function checkDoorRelease(directory) {
+ const source = join(directory, 'door-base'), tool = join(directory, 'door-tool'), door = 'src/modules/agent-door';
+ const git = (cwd, ...args) => { const done = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }); assert.equal(done.status, 0, done.stderr); return done.stdout.trim(); };
+ const release = async (version, text, tagged = true) => {
+  for (const [path, value] of [['global/package.json', JSON.stringify({ version })], ['modules/agent-door/index.ts', text]]) { await mkdir(dirname(join(source, path)), { recursive: true }); await writeFile(join(source, path), value); }
+  git(source, 'add', '.'); git(source, 'commit', '-qm', version); if (tagged) git(source, 'tag', '-a', `rer-v${version}`, '-m', version);
+  return git(source, 'rev-parse', 'HEAD');
+ };
+ await mkdir(source); git(source, 'init', '-q');
+ const older = await release('1.2.9', 'export const door = 1;\n'), newer = await release('1.2.10', 'export const door = 2;\n'), between = await release('1.2.10', 'export const door = 3;\n', false);
+ await mkdir(join(tool, door), { recursive: true }); git(tool, 'init', '-q');
+ await writeFile(join(tool, 'package.json'), JSON.stringify({ devDependencies: { '@runeditrun/rer': '1.2.9' } }));
+ await writeFile(join(tool, door, 'index.ts'), 'export const door = 1;\n'); git(tool, 'add', '.');
+ const authoring = (...args) => { const done = spawnSync(process.execPath, [join(base, 'edition-authoring/cli.mjs'), ...args, '--base', source], { cwd: tool, encoding: 'utf8' }); assert.equal(done.status, 0, done.stderr); };
+ const recorded = async () => JSON.parse(await readFile(join(tool, 'base-copies.json'), 'utf8'));
+ authoring('record-base', door, 'modules/agent-door', older);
+ assert.deepEqual((await recorded()).copies[0].rerRelease, { version: '1.2.9', revision: older });
+ assert.equal(doorRelease(tool, '1.2.9'), '');
+ authoring('refresh-base', newer);
+ assert.match(doorRelease(tool, '1.2.9'), /is the one of rer 1\.2\.10, so this tool needs rer 1\.2\.10: \S.* pnpm add --save-dev --save-exact @runeditrun\/rer@1\.2\.10$/);
+ assert.match(doorRelease(tool, '1.3.0'), /needs rer 1\.2\.10, or the door of rer 1\.3\.0/);
+ const kept = await recorded(); kept.copies[0].revision = between;
+ await writeFile(join(tool, 'base-copies.json'), JSON.stringify(kept));
+ assert.match(doorRelease(tool, '1.2.9'), new RegExp(`at commit ${between}.*git tag --contains ${between} `), 'an older rer that moved only the revision leaves no wrong version');
+ kept.copies[0].revision = newer; await writeFile(join(tool, 'base-copies.json'), JSON.stringify(kept)); authoring('refresh-base', between);
+ assert.equal((await recorded()).copies[0].rerRelease, undefined);
 }
 
 test('explicit profile enforcement cannot be bypassed by deleting the marker', async t => {
