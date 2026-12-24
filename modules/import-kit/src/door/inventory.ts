@@ -6,7 +6,8 @@ import { readD1PersistedImport, readD1SelectedImport } from '../d1/index.ts';
 import { jsonChunks } from '../d1/sets.ts';
 
 export { recordKey } from './record-writes.ts';
-export interface ImportedTarget { provenance: ProvenanceRow; matches: boolean }
+/** `edited`: the record is there and was changed in the seed since its file brought it in. */
+export interface ImportedTarget { provenance: ProvenanceRow; matches: boolean; edited: boolean }
 type Owner = Pick<DoorPlanRow,'id'|'job_id'> & { state: string | null };
 /** Each distinct owning plan's job and its state, in one read. */
 async function ownerPlans(request: DoorRequest, ids: string[]): Promise<Map<string, Owner>> {
@@ -99,12 +100,17 @@ async function readImportedTargets(request: DoorRequest, targets: DoorTarget[], 
     const provenance = live.get(canonicalJson([owners.get(target.ownerPlanId)!.job_id,target.sourceIdentity,target.kind,target.id]));
     if (!provenance) throw new DoorError('import_attribution_missing', 409);
     const current = rows.get(canonicalJson([target.kind,target.id]));
-    let matches = false;
-    try { matches = !!current && current.revision === provenance.appliedRevision && sha256(canonicalJson(current.value)) === provenance.valueHash && attachmentHash(current.attachment) === provenance.attachmentHash; } catch { /* Corrupt native attachment is a conflict, never replacement authority. */ }
-    return {provenance,matches};
+    let matches = false, edited = false;
+    try {
+      matches = !!current && current.revision === provenance.appliedRevision && sha256(canonicalJson(current.value)) === provenance.valueHash && attachmentHash(current.attachment) === provenance.attachmentHash;
+      edited = !!current && !matches;
+    } catch { /* Corrupt native attachment is a conflict, never replacement authority. */ }
+    return {provenance,matches,edited};
   });
   return {found,rows:persisted.rows};
 }
+/** Why a record that was changed in the seed stays as it is. */
+export const EDITED_HERE = 'It was changed here after it was imported.';
 const UNDONE = 'Brought in by an earlier file that was undone since.';
 /** `page` reports one page of records, so it reads those records alone; a whole
  * report reads the destination's native set once. */
@@ -117,12 +123,16 @@ export async function inspectRecords(request: DoorRequest, listed: DoorRecord[],
   const counts: Record<string, number> = Object.create(null);
   for (const record of records) {
     const conflicts: string[] = [];
+    let edited = false;
     for (const target of record.targets) {
-      if (!found[next++].matches) conflicts.push(canonicalJson([target.kind,target.id]));
+      const {matches,edited:here} = found[next++];
+      if (here) { edited = true; targets++; counts[target.kind] = (counts[target.kind] ?? 0) + 1; }
+      else if (!matches) conflicts.push(canonicalJson([target.kind,target.id]));
       else { targets++; counts[target.kind] = (counts[target.kind] ?? 0) + 1; }
     }
     if (!record.targets.length && !record.explanation) conflicts.push('no_native_target_or_explanation');
     if (conflicts.length) result.push({kind:record.kind,sourceId:record.sourceId,status:'mismatched',conflicts});
+    else if (edited) { explained++; result.push({kind:record.kind,sourceId:record.sourceId,status:'explained',reason:EDITED_HERE}); }
     else if (record.explanation) { explained++; result.push({kind:record.kind,sourceId:record.sourceId,status:'explained',reason:record.explanation}); }
     else { present++; result.push({kind:record.kind,sourceId:record.sourceId,status:'present'}); }
   }

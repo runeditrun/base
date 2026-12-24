@@ -567,6 +567,11 @@ That is an answer, not a refusal. The record is under `differences.kept`, counte
 the rest of the file applies, also under a standing approval. The next file asks the
 mapping again. Use `rejection` for a record that is wrong or cannot be taken.
 
+A record a person edited here after it was imported is kept the same way, with the
+reason `It was changed here after it was imported.`: a later file leaves it alone
+and applies the rest, and a report lists it as `explained`. One that was deleted
+here is still rejected in the plan and `mismatched` in the report.
+
 All of this holds after an erasure too. An earlier file that still holds
 somebody erased since is brought in again
 [without them](#somebody-erased-is-still-in-a-later-file), and everybody else in
@@ -665,7 +670,7 @@ and then `importDoorScopesMigration`, as set out at the top of this document.
 
 Bounded catch-up requires an existing nonempty baseline and standing owner
 approval. It refuses gone, conflicting, rejected or unmapped records, and does not count
-records the mapping left as they are (`kept`). Additions
+records left as they are (`kept`). Additions
 plus replacements divided by baseline source count must be strictly below 5%;
 the server derives these counts. A refusal leaves Business to present a new
 proposal for owner review. No caller-supplied totals relax this boundary.

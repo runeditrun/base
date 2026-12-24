@@ -8,7 +8,7 @@ import { keptHere } from '../plan/index.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext } from './authority.ts';
-import { importedTargets, standingRecords, undoKept, UNDO_KEPT, withdrawnPlans } from './inventory.ts';
+import { EDITED_HERE, importedTargets, standingRecords, undoKept, UNDO_KEPT, withdrawnPlans } from './inventory.ts';
 import { keptNewer, newerFiles, supersededFile } from './newer-files.ts';
 import { recordKey } from './record-writes.ts';
 import { gonePage, previousRecords } from './record-reads.ts';
@@ -132,10 +132,10 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   const sameSource = (old: DoorRecord, record: {payloadHash:string}): boolean =>
     (old.targets.length>0 || !!old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version;
   // Only the earlier records this file changes are read back and compared.
-  const revisions = new Map<string,{revision:string;matches:boolean}>();
+  const revisions = new Map<string,{revision:string;matches:boolean;edited:boolean}>();
   const priorTargets = source.records.flatMap(record=>{ const old=prior.get(recordKey(record)); return !old || sameSource(old,record) ? [] : old.targets; });
   const found = await importedTargets(request,priorTargets);
-  priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches}));
+  priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches,edited:found[i].edited}));
   const snapshot: DoorSnapshot = {id:planId,namespace:request.access.namespace,bundleSha256:upload.bundle_sha256,kitNamespace,
     previous:head?.id ?? null,records:[],sourceCount:0,plan:{} as ImportPlan,
     differences:{additions:[],replacements:[],unchanged:[],gone:[],conflicts:[]},
@@ -159,7 +159,10 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
         const keys = result.effects.map(e=>canonicalJson([e.targetKind,e.targetId])).sort();
         const oldKeys = old.targets.map(t=>canonicalJson([t.kind,t.id])).sort();
         if (canonicalJson(keys)!==canonicalJson(oldKeys)) result = {effects:[],rejection:'Changed target set requires a separate owner proposal; previous targets retained.'};
-        else if (keys.some(k=>!revisions.get(k)?.matches)) result = {effects:[],rejection:'Native edit conflict; previous imported targets preserved.'};
+        else if (keys.some(k=>revisions.get(k)?.edited) && keys.every(k=>revisions.get(k)?.matches || revisions.get(k)?.edited)) {
+          (snapshot.differences.kept ??= []).push(key);
+          return {effects:[],kept:EDITED_HERE};
+        } else if (keys.some(k=>!revisions.get(k)?.matches)) result = {effects:[],rejection:'Native edit conflict; previous imported targets preserved.'};
         else result = {...result,effects:result.effects.map(e=>({...e,expectedRevision:revisions.get(canonicalJson([e.targetKind,e.targetId]))!.revision}))};
       } else if (head && result.effects.some(e=>e.expectedRevision!==undefined)) {
         result = {effects:[],rejection:'Catch-up additions cannot replace records outside this import.'};
