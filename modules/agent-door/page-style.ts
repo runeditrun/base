@@ -74,6 +74,27 @@ function policyChoices(form) {
   if (paid && paid.value === 'yes') { const editor = document.querySelector('[data-policy-editor]'); if (editor) editor.open = true; }
   return first || (message ? paid || form.querySelector('input[name="paidAI"]') : null);
 }
+// The owner's own policy document with only the changed answers changed.
+function changedPolicy(form, selects, ruleOf) {
+  const held = JSON.parse(form.dataset.policyDocument), changed = selects.filter(select => select.value !== select.dataset.policyWas);
+  let rules = held.rules.map(rule => {
+    const select = changed.find(item => item.dataset.policyClass === rule.class && item.value !== 'unnamed');
+    return select ? {...ruleOf(select), id: rule.id} : rule;
+  });
+  const add = rule => {
+    if (rules.some(item => item.class === rule.class)) return;
+    let id = rule.id, next = 2;
+    while (rules.some(item => item.id === id)) id = rule.id + '-' + next++;
+    rules.push({...rule, id});
+  };
+  changed.filter(select => select.value !== 'unnamed').forEach(select => add(ruleOf(select)));
+  if (changed.some(select => select.value === 'unnamed')) {
+    rules = rules.filter(rule => rule.class !== 'external' && rule.class !== '*');
+    JSON.parse(form.dataset.policyUnnamed).forEach(add);
+  }
+  const asksReviewer = rules.some(rule => rule.do === 'review') && !(held.reviewers || []).length;
+  return {...held, rules, ...(asksReviewer ? ${JSON.stringify({ reviewers: formPolicy.rest.reviewers })} : {})};
+}
 document.addEventListener('change', event => {
   const field = event.target;
   if (field instanceof HTMLSelectElement && field.dataset.policyClass && field.value) fieldError(field, document.getElementById('error-' + field.dataset.policyClass), '');
@@ -126,9 +147,10 @@ document.addEventListener('submit', async event => {
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
       const selects = Array.from(form.querySelectorAll('[data-policy-class]')), named = selects.filter(select => select.value !== 'unnamed');
-      const rules = named.map(select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})}));
+      const ruleOf = select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})});
+      const rules = named.map(ruleOf);
       if (named.length < selects.length) rules.push(...JSON.parse(form.dataset.policyUnnamed));
-      body.document = {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, ...${JSON.stringify(formPolicy.rest)}};
+      body.document = form.dataset.policyDocument ? changedPolicy(form, selects, ruleOf) : {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, ...${JSON.stringify(formPolicy.rest)}};
     }
     const editor = form.elements.namedItem('document');
     if (editor) {

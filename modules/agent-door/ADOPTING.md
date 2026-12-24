@@ -184,6 +184,14 @@ point says so.
   your own with such a form needs the same header. Under `no-referrer` a browser
   sends `Origin: null`. The sign-in page says why a form came back: take
   `modules/operator-auth/signin/index.mjs`.
+- The plain choices on `/agents` stay after a save, also for a policy document
+  the owner or a tool wrote. They show while each kind of action has one plain
+  rule, or the one `*` rule answers it. A save then changes only the answers the
+  owner changed. The ids, approvers, waits, reviewers and other rules stay. A
+  limit, a rule for one agent, customer or app, and two rules for one kind still
+  need the document editor, and the page says so. Take `policy-form.ts`,
+  `pages.ts` and `page-style.ts` together: the script merges into the
+  document that the page carries.
 
 ## When only the facts move
 

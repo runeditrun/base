@@ -7,6 +7,60 @@ import type { runtime } from './runtime.mjs'
 type Door = Awaited<ReturnType<typeof runtime>>
 const OWNER_2 = 'synthetic-base-2@example.com', DAY = 86400000
 
+/** The plain choices stay for every document with one plain rule per class, and a save changes only what the owner changed. */
+async function ownPolicyForm(r: Door, classes: string[]) {
+  type Rule = Record<string, unknown> & { id: string; class: string; do: string }
+  const all = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true } }
+  const ask = (id: string, cls: string, more = {}): Rule => ({ id, class: cls, do: 'approval', approver: ['role:owner'], wait: 'P30D', ...more })
+  const save = async (document: unknown) => {
+    const response = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document }) })
+    assert.equal(response.status, 200, await response.text())
+    return (await r.person('/agents/api/policy')).body as { document: { rules: Rule[] }; revision: number }
+  }
+  const page = async () => await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
+  const plain = (text: string) => text.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+  // The page's own script, given the choices of the page as the owner left them.
+  const press = (html: string, chosen: Record<string, string>) => {
+    const script = html.slice(html.indexOf('function changedPolicy'), html.indexOf("document.addEventListener('change'"))
+    const selects = [...html.matchAll(/data-policy-class="(\w+)" data-policy-was="(\w*)"/g)].map(([, policyClass, policyWas]) => ({ dataset: { policyClass, policyWas }, value: chosen[policyClass!] ?? policyWas }))
+    const attribute = (name: string) => plain(new RegExp(`data-policy-${name}="([^"]*)"`).exec(html)![1]!)
+    const ruleOf = (select: (typeof selects)[number]) => select.value === 'approval' ? ask(select.dataset.policyClass!, select.dataset.policyClass!) : { id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value }
+    return new Function('form', 'selects', 'ruleOf', script + 'return changedPolicy(form, selects, ruleOf)')({ dataset: { policyDocument: attribute('document'), policyUnnamed: attribute('unnamed') } }, selects, ruleOf)
+  }
+  const said = (html: string, cls: string) => new RegExp(`data-policy-question="${cls}".*?</select>`, 's').exec(html)![0]
+
+  // Own names, an own approver and wait, no reviewers: the choices are there, and a save that changes nothing changes nothing.
+  const own = { ...all, rules: [ask('everyday', 'standard', { approver: ['sponsor', 'role:owner'], wait: 'P7D' }), ...classes.slice(1).map((cls, i) => ask('rule-' + i, cls))] }
+  const first = await save(own), html = await page()
+  assert.equal([...html.matchAll(/data-policy-class=/g)].length, classes.length)
+  assert.match(said(html, 'standard'), /Now: Ask first\. The person the agent works for or an owner says yes within 7 days\. Another answer here drops that</)
+  assert.deepEqual(press(html, {}), own)
+  assert.equal((await save(press(html, {}))).revision, first.revision)
+  // Ten changes of mind in a row, each from the page the last one left.
+  for (let turn = 0; turn < 10; turn++) {
+    const answer = turn % 2 ? 'approval' : 'autonomous', { rules } = (await save(press(await page(), { standard: answer }))).document
+    assert.deepEqual([rules[0]!.id, rules[0]!.do, rules.length], ['everyday', answer, classes.length])
+    assert.deepEqual(rules.slice(1), own.rules.slice(1), 'what the owner did not change stays as it was')
+  }
+  // One rule for the rest answers what no rule names. A changed answer gets a rule of its own, beside a name that is taken.
+  await save({ ...all, rules: [ask('standard', '*')] })
+  const rest = press(await page(), { standard: 'blocked' })
+  assert.deepEqual(rest.rules, [ask('standard', '*'), { id: 'standard-2', class: 'standard', do: 'blocked' }])
+  assert.doesNotMatch(said(await page(), 'external'), /value="unnamed" selected/, 'an ask for the rest is an ask for customer sends too')
+  // Customer sends go back to allowed by no name. Whatever else the rest had held stays held, by name.
+  const opened = press(await page(), { external: 'unnamed' })
+  assert.deepEqual(opened.rules.find((rule: Rule) => rule.class === '*'), { id: 'approved-tools', class: '*', do: 'autonomous' })
+  assert.ok(!opened.rules.some((rule: Rule) => rule.class === 'external'))
+  assert.ok(opened.rules.length > classes.length && opened.rules.every((rule: Rule) => rule.class === '*' || rule.do === 'approval'), JSON.stringify(opened.rules))
+  await save(opened)
+  assert.deepEqual(press(await page(), { sensitive: 'review' }).reviewers, ['role:owner'])
+  // A limit, or a rule for one agent, says more than one answer can.
+  for (const more of [{ id: 'few', class: 'external', do: 'autonomous', max_per_day: 5 }, { id: 'one', class: 'standard', do: 'blocked', agent: 'some-agent' }]) {
+    await save({ ...own, rules: [...own.rules, more] })
+    assert.doesNotMatch(await page(), /data-policy-class=/)
+  }
+}
+
 /** An owner lets an agent in on a door with neither Business nor an installer key ring: make, use, approve, stop, and every way a key ends. */
 export async function ownKeyFlow(r: Door) {
   const keys = '/agents/api/keys'
@@ -72,6 +126,7 @@ export async function ownKeyFlow(r: Door) {
 
   // The owner's policy holds everyday work: the call waits, the key cannot say yes, the owner can, and the agent collects the result.
   const classes = ['standard', 'external', 'access', 'destructive', 'sensitive'], answer = (cls: string) => cls === 'sensitive' ? 'autonomous' : 'approval'
+  await ownPolicyForm(r, classes)
   const policy = await r.fetch('/agents/api/policy', { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
     rules: classes.map(cls => ({ id: cls, class: cls, ...answer(cls) === 'approval' ? { do: 'approval', approver: ['role:owner'], wait: 'P30D' } : { do: answer(cls) } })), reviewers: ['role:owner'], spend: { none: true } } }) })
   assert.equal(policy.status, 200, await policy.text())
