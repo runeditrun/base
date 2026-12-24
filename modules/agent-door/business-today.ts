@@ -1,6 +1,6 @@
 import { actionName, addressees, amountText, mayBeWords, moneyDisplay, words } from './page-words.ts'
 import type { SavedApproval } from './approvals.ts'
-import type { ClassAndFacts, PolicyState, Runtime } from './types.ts'
+import type { ApprovalSummary, ClassAndFacts, PolicyState, Runtime } from './types.ts'
 import { matchesRef } from './people.ts'
 import { document_sha256 } from './policy/document.ts'
 import { CATALOGUE } from './policy/catalogue.ts'
@@ -77,4 +77,39 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const allows = saved.standing && kindWords(rt, saved.standing.surface)
   return { title: cut(actionName(rt, saved.tool), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
     ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows: kindLine(allows) } : {}) }
+}
+
+export type OwnerReads = ReturnType<typeof describeRequest>
+/** The agent sent these words itself, so a held answer does not have to repeat all of them. */
+const REPEATS = 2_000
+/** The same words for the agent that asked. The tool may have looked up a name, an amount or a warning that this agent may not see, so it
+ * reads back only the values it sent. `more` says that the person reads something it does not. A tool that says so tells it everything. */
+export function ownerReads(rt: Runtime, saved: SavedApproval): OwnerReads {
+  const { summary } = saved, whole = rt.tools.find(tool => tool.name === saved.tool)?.summaryForAgent || 'arguments' in summary || 'uri' in summary
+  let hidden = false, told = saved
+  if (!whole) {
+    const same = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase(), sent = new Set<unknown>()
+    const collect = (value: unknown) => {
+      if (value && typeof value === 'object') Object.values(value).forEach(collect)
+      // A whole file is no line that a person reads.
+      else if (typeof value !== 'string') sent.add(value)
+      else if (value.length <= 100_000) sent.add(same(value))
+    }
+    collect(saved.args)
+    const own = <T>(value: T): T | undefined => {
+      if (value === undefined || sent.has(typeof value === 'string' ? same(value) : value)) return value
+      hidden = true
+      return undefined
+    }
+    const ownList = (list?: string[]) => list?.filter(item => own(item) !== undefined)
+    const { text, target, recipients, amount, payee, role, items } = summary as ApprovalSummary
+    // An amount without its currency would be a different amount.
+    const money = amount && own(amount.value) !== undefined && own(amount.currency) !== undefined ? amount : undefined
+    const kept: ApprovalSummary = { text: own(text), target: { name: own(target?.name), email: own(target?.email) }, recipients: ownList(recipients),
+      amount: money, payee: own(payee), role: own(role), items: ownList(items) }
+    told = { ...saved, standing: undefined, summary: kept }
+    hidden ||= !!saved.standing
+  }
+  const { text, ...reads } = describeRequest(rt, told), short = text && cut(text, REPEATS, REPEATS * 4)
+  return { ...reads, ...(short ? { text: short } : {}), ...(hidden || short !== text ? { more: true } : {}) }
 }

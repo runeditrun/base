@@ -104,6 +104,9 @@ export interface ToolDefinition {
    * other work goes on, and ends when one of these changes. Name everything `run` relies on, also what `summary` does not show. */
   reads?(args: Record<string, unknown>, ctx: ToolContext): Promise<Record<string, unknown>>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
+  /** The agent that asks may read all of `summary`, also what it did not send itself. Its scope for this tool has to allow every fact in it.
+   * Without this a held answer repeats only the agent's own words and says that the owner reads more. */
+  summaryForAgent?: true
   target?(args: Record<string, unknown>, ctx: ToolContext): NativeTarget | null | Promise<NativeTarget | null>
   /** Resolve persisted native queue identity, bound to its originating admission. */
   continuationItem?(args: Record<string, unknown>, ctx: ToolContext): { id: string; operationId: string } | null | Promise<{ id: string; operationId: string } | null>
@@ -198,6 +201,8 @@ export interface CallResult {
   outcome: 'done' | 'pending' | 'refused'; code?: string; result?: unknown; decision: DecisionMeta | null
   /** A refusal's words: what happened and what the agent can do next (`ToolRefusal` message, else the answers table). */
   message?: string; next?: string
+  /** While it waits for a person: what that person reads about the request, as far as this agent may read it. */
+  owner_reads?: import('./business-today.ts').OwnerReads
   fields?: Record<string, unknown>; resources?: Array<{ uri: string; name: string }>; review?: { id: string }
   approval?: { id: string; url: string; expires_at: string
     /** A yes was given and carried nothing out, for a reason that ends by itself. The request waits for the person again. */

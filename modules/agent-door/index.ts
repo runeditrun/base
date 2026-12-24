@@ -95,7 +95,8 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
         const words = await explain(rt, result, who.agent.id)
         return { ...answer, decision: agentDecision(result),
           ...(words?.message === undefined ? {} : { message: words.message }),
-          ...(words?.next === undefined ? {} : { next: words.next }) }
+          ...(words?.next === undefined ? {} : { next: words.next }),
+          ...(words?.owner_reads === undefined ? {} : { owner_reads: words.owner_reads }) }
       }
       const person = await options.people.person(who.person.id)
       if (!person?.active || person.id !== who.person.id) return answered({ outcome: 'refused', code: 'unauthenticated', decision: null })

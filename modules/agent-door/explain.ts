@@ -1,11 +1,13 @@
 import { answerFor, type DoorCode } from './answers.ts'
+import type { SavedApproval } from './approvals.ts'
+import { ownerReads, type OwnerReads } from './business-today.ts'
 import { againFrom, tooLateSince } from './errors.ts'
 import { accessWords, isOwnKeyAgent, offeredScopes, type KeyAccess } from './own-keys.ts'
 import { actionName, approverNames } from './page-words.ts'
 import type { CallResult, Runtime } from './types.ts'
 
 /** The words every refused or held answer carries: `{code, message, next}`. */
-export type Said = { code: string; message?: string; next?: string }
+export type Said = { code: string; message?: string; next?: string; owner_reads?: OwnerReads }
 
 /** A door refusal raised outside a tool run (transport, read guard): its words and fields. */
 export function said(rt: Runtime, code: DoorCode, fields: Record<string, unknown> = {}): Said & Record<string, unknown> {
@@ -30,13 +32,13 @@ export async function explain(rt: Runtime, result: CallResult, agent: string): P
   if (result.outcome === 'done') return null
   if (result.outcome === 'pending') {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(result.approval!.id).first<{ saved: string }>()
-    const saved = JSON.parse(row!.saved) as { tool: string; approvers: string[]; standing?: object; returned?: object }
+    const saved = JSON.parse(row!.saved) as SavedApproval
     const answer = answerFor('approval_required', { url: result.approval!.url, expires_at: result.approval!.expires_at, requestState: result.requestState,
       approvers: await approverNames(rt, saved.approvers), action: actionName(rt, saved.tool),
       ...(result.business_request ? { business_tool: result.business_request.tool } : {}),
       ...(saved.returned ? { returned: saved.returned } : {}),
       ...(saved.standing && !rt.tools.find(tool => tool.name === saved.tool)?.standing?.once ? { first: true } : {}) }, rt.options.answers)!
-    return { code: 'approval_required', ...answer }
+    return { code: 'approval_required', ...answer, owner_reads: ownerReads(rt, saved) }
   }
   const code = result.code!
   const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id, ...ownKey(rt, agent, result.fields?.scope) }, rt.options.answers)

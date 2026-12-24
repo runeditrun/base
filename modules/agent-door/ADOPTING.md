@@ -203,6 +203,14 @@ point says so.
   has only “Dismiss”, and the read has the optional `only_closes`. To close more,
   give a tool `reads` or `revision`. Take `approvals.ts`, `lapsed-requests.ts`,
   `waiting.ts`, `person-doors.ts`, `pages.ts` and `page-style.ts` together.
+- A held answer says what the owner reads, as the optional `owner_reads`
+  (`com.runeditrun/owner-reads` in `_meta`): `title`, `subject`, `to`, `text`,
+  `lines` and `more`. It repeats only values this agent sent. A name, an amount
+  or a warning that the tool looked up stays out, and `more` then says that the
+  owner reads more. Set `summaryForAgent: true` on a tool where whoever holds
+  its scope may read everything in its `summary`, such as the lines of a bill.
+  The agent then gets every line. Take `business-today.ts`, `explain.ts`,
+  `wire.ts`, `index.ts` and `types.ts` together.
 
 ## When only the facts move
 

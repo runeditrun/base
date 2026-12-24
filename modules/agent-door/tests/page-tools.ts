@@ -52,6 +52,8 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
       const followers = (await db.prepare("SELECT version FROM test_records WHERE id='audience'").first<{ version: number }>())?.version
       return [{ class: 'external', facts: followers ? { measure: followers, counterparty: 'public' } : { measure: 1, counterparty: 'known' } }]
     },
+    // The older one lets the agent read all that the owner reads.
+    ...(name === 'replies.legacy' ? { summaryForAgent: true, untrusted: true } : {}),
     // The desk has one revision for all its chats, so a reply names the chat it rests on.
     ...(name === 'replies.send' ? { revision: async () => (await db.prepare('SELECT count(*) AS n FROM test_sent').first<{ n: number }>())!.n,
       reads: async ({ chat }) => ({ 'the chat': await db.prepare('SELECT value,version FROM test_records WHERE id=?').bind(chat).first() }) } satisfies Partial<ToolDefinition> : {}),

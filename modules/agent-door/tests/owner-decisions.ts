@@ -45,6 +45,13 @@ export async function checkOwnerDecisions() {
   assert.match((await page('/agents/approvals/' + numbered)).split('data-approval-summary>')[1]!.split('class="decide"')[0]!, /<li>Your order \(20261224-07\) is ready\.<\/li>/)
   assert.equal((await decide(numbered, 'reject')).body.approval.state, 'rejected')
 
+  // The agent reads what the owner reads: its own words, and that there is more. A tool can let it read the rest as well.
+  const told = (await send(1, words))._meta, all = (await send(3, words, 'old', {}, 'replies.legacy'))._meta
+  assert.deepEqual(told['com.runeditrun/owner-reads'], { title: 'Send a reply', subject: 'Ada Example', text: words, more: true })
+  assert.deepEqual(all['com.runeditrun/owner-reads'], { title: 'Send a reply', subject: 'Ada Example', text: words, lines: [`Widget chat: Ada Example (${chat(3)})`, 'Channel: website'] })
+  assert.deepEqual([told, all].map(meta => meta['com.runeditrun/untrusted']), [undefined, true])
+  assert.deepEqual(JSON.parse((await send(1, words, 'reply-1', { version: '2025-11-25' })).content[0].text).owner_reads, told['com.runeditrun/owner-reads'])
+
   // The other reply of this kind is offered with its own evidence. The one from another tool is not.
   const asked = await page('/agents/approvals/' + first), also = asked.split('data-also-waiting')[1]!.split('<summary>')[0]!
   assert.ok(also.includes(second) && also.includes('Second reply') && also.includes((await view(second)).summary_sha256))
