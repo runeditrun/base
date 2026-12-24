@@ -802,10 +802,19 @@ new table. The key admits only while its operator is an active owner in
 `oa_operators` (it sleeps while the owner is demoted or deactivated). The table
 is transient in archives: after a move the owner makes a new key.
 
+While an active owner holds a key, the sign-in page shows it as a button beside
+the mailed link, so an owner whose mail does not arrive sees the other way at
+once. Without a key the small link below stays. A seed's own password page gets
+the same place with `beside: true` on its entry in `links`. `?returnTo=` on
+`/auth/owner-key/signin` brings the owner back to a page of this app.
+`provenWithoutMail(request, returnTo)` returns that link for a signed-in owner
+whose key was made with a fresh proof, and null otherwise: a page that asks for a
+fresh proof can offer it beside "Mail me a link".
+
 Base's composition serves both routes and puts the link on the sign-in page. A
 seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn})`
 ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
-id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
+id, and `signIn(request, token, returnTo)` passes `ownerSigninRequest(request, token)` to the
 seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
 confirmation page). It also passes `freshProof(request)` (its own
 `requireStepUp(request, 'owner-key:replace')` as true or false), `mailedProof`,

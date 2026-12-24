@@ -12,7 +12,7 @@ import { createNativeAuth } from './accounts/native.mjs';
 import { AuthError, deny } from './errors.mjs';
 import { configure } from './config.mjs';
 import { constantEqual } from './crypto.mjs';
-import { normalizeEmail } from './policy.mjs';
+import { normalizeEmail, safeReturnTo } from './policy.mjs';
 import { requirePost, requireLoopback, readCookie, sessionCookie, securityHeaders } from './http.mjs';
 import { AuthStore } from './accounts/store.mjs';
 import { administration, displayName } from './accounts/admin.mjs';
@@ -24,7 +24,7 @@ import { businessOpen } from './accounts/business-open.mjs';
 import { personProof } from './accounts/person-proof.mjs';
 import { clearedOpenCookie } from './accounts/open-cookie.mjs';
 import { ownerSignIn } from './accounts/owner-signin.mjs';
-import { createOwnerKeyHandler } from './owner-key.mjs';
+import { createOwnerKeyHandler, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs';
 import { emailChange } from './accounts/email-change.mjs';
 import { displayNameChange } from './accounts/display-name.mjs';
 import { isLocalCli } from './local-cli.mjs';
@@ -125,8 +125,8 @@ export function createOperatorAuth(options) {
       const sent = operator && notify(operator.email, id, ownerKeyNotice(config, { replaced, at }));
       if (sent && waitUntil) waitUntil(sent); else await sent;
     },
-    async signIn(request, token) {
-      const value = await owners.confirmOwnerSignIn(request, { token });
+    async signIn(request, token, returnTo) {
+      const value = await owners.confirmOwnerSignIn(request, { token, returnTo });
       return new Response(null, { status: 303, headers: { ...securityHeaders(), 'Set-Cookie': value.cookie, Location: value.returnTo } });
     } });
   return Object.freeze({
@@ -149,6 +149,10 @@ export function createOperatorAuth(options) {
       if (!actor) return false;
       return await freshProof(request) || actor.createdAt >= clock() - STEP_UP_SECONDS * 1000 && await provesPerson(request)
         || !await mailReaches(actor.operator.email);
+    },
+    /** A way to give that proof without mail: the owner signs in again with a key that was made with one. */
+    async provenWithoutMail(request, returnTo) {
+      return await ownerKey.confirms(request) ? { href: `${OWNER_KEY_SIGNIN_PATH}?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`, label: 'Sign in again with your owner key' } : null;
     },
     ownerKey,
     changeEmail: addresses.changeEmail, decideEmail: addresses.decideEmail,

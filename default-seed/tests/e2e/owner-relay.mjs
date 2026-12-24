@@ -98,7 +98,24 @@ export async function ownerRelaySignIn() {
       assert.ok(!(await failed.text()).includes(key))
     }
     assert.equal(submissions.length, 4)
-    assert.deepEqual(runtime.networkRequests.map(({ origin, path }) => origin + path), Array(4).fill(relayUrl))
+    // Mail fails from here on. An owner with a key made after a confirmation finds it beside the mailed link: signed out
+    // on the sign-in page, and signed in where a new agent key needs a fresh confirmation. It brings them back there.
+    const page = async (path, as) => await (await runtime.call(path, as ? { cookie: as } : {})).text()
+    assert.match(await page('/signin'), /<p class="secondary-link"><a href="\/auth\/owner-key\/signin">/)
+    assert.doesNotMatch(await page('/agents/keys', cookie), /data-own-key-confirm-beside/)
+    const ownerKey = async as => (await (await runtime.call('/auth/owner-key', { method: 'POST', cookie: as, input: {} })).json()).key
+    assert.ok(await ownerKey(cookie))
+    assert.doesNotMatch(await page('/agents/keys', cookie), /data-own-key-confirm-beside/, 'a key made without a confirmation gives none')
+    const keyed = await ownerKey(fresh)
+    assert.match(await page('/signin?returnTo=/agents/keys'), /without email<\/p><div class="stack"><a class="action secondary" href="\/auth\/owner-key\/signin\?returnTo=%2Fagents%2Fkeys">/)
+    const beside = /data-own-key-confirm-beside href="([^"]+)"/.exec(await page('/agents/keys', cookie))?.[1]
+    assert.equal(beside, '/auth/owner-key/signin?returnTo=%2Fagents%2Fkeys')
+    assert.match(await page(beside, cookie), /name="returnTo" value="\/agents\/keys"/)
+    const again = await post('/auth/owner-key/signin', { key: keyed, returnTo: '/agents/keys' })
+    assert.deepEqual([again.status, again.headers.get('location')], [303, '/agents/keys'])
+    assert.match(await page('/agents/keys', again.headers.get('set-cookie').split(';')[0]), /data-own-key-form/)
+    assert.equal((await post('/auth/owner-key/signin', { key: keyed, returnTo: '//elsewhere.example.test' })).headers.get('location'), '/app')
+    assert.deepEqual(new Set(runtime.networkRequests.map(({ origin, path }) => origin + path)), new Set([relayUrl]))
     const off = await emittedRuntime({oidc:true, files:true, bindings:{MAIL_PROVIDER:'none'}})
     try {
       const alone = await off.call('/auth/bootstrap', {method:'POST', input:{token:setupToken, displayName:'Morgan Ortiz'}})

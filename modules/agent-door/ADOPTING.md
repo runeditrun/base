@@ -226,6 +226,15 @@ point says so.
   the `policy.adopted` event. No migration. Once this door has stored one policy,
   no repair is needed on the way back; doors already released still write the old
   field themselves. Take `policy-head.ts` and `events.ts` together.
+- An owner whose mail does not arrive finds the way in without mail beside the
+  mailed link: the owner key on the sign-in page and, where that key was made
+  after a confirmation, on the key page's “confirm it is you” step. A people
+  adapter offers it with the optional `provenWithoutMail(request, returnTo)`; an
+  app with passwords returns its own page there. A paired app leaves it out,
+  because an owner key does not show the person. Take `own-keys.ts`,
+  `own-keys-page.ts`, `operator-people.ts` and `page-style.ts` with operator-auth's
+  `owner-key.mjs`, `service.mjs`, `page.mjs`, `accounts/owner-signin.mjs` and
+  `signin/index.mjs`.
 
 ## When only the facts move
 

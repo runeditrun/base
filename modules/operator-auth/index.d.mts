@@ -242,7 +242,7 @@ export interface OperatorAuth<R extends string = Role> {
   /** Whether this composition has a sender for email sign-in. */
   readonly emailSignInAvailable: boolean;
   /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
-  readonly ownerKey: (request: Request) => Promise<Response | null>;
+  readonly ownerKey: OwnerKeyHandler;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;
   readonly admission: Admission<R>;
@@ -299,7 +299,7 @@ export interface OperatorAuth<R extends string = Role> {
   /** The `rer signin` owner link (GET /auth/owner-signin): its preview, or null when invalid, used, expired or not the active owner's. Absent with native accounts. */
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */
-  confirmOwnerSignIn?(request: Request, input: { token: string }): Promise<CompletedSession<R>>;
+  confirmOwnerSignIn?(request: Request, input: { token: string; returnTo?: string }): Promise<CompletedSession<R>>;
   /** The signed-in operator's own sign-in email; needs a fresh step-up proof. `confirm_sent`: nothing has changed yet, a
    * link went to the new address and counts once confirmed in this session. An owner's own address that no mail reaches
    * changes at once; for anyone else that is `owner_decides_email`. */
@@ -309,6 +309,8 @@ export interface OperatorAuth<R extends string = Role> {
   /** Whether this session holds a fresh proof of its person, or no mail reaches them to give one with. Ask it before a
    * session takes the whole backup or makes something that outlives it. */
   provenWhereMailReaches?(request: Request): Promise<boolean>;
+  /** A way to give that proof without mail and come back to `returnTo`: signing in again with an owner key that was made with one. */
+  provenWithoutMail?(request: Request, returnTo: string): Promise<{ href: string; label: string } | null>;
   /** The signed-in operator's own display name (1-120 characters, trimmed). Absent with native accounts. */
   changeDisplayName?(request: Request, input: { displayName: string }): Promise<Operator<R>>;
   listDomainRules(request: Request): Promise<DomainRule[]>;
@@ -347,9 +349,16 @@ export function createOwnerKeyHandler(options: {
   /** Tells the owner once the key is stored; a failure never undoes the key. */
   made?(entry: { operatorId: string; id: string; replaced: boolean; at: number }): Promise<unknown>;
   /** Completes a minted one-time grant through the seed's own owner sign-in; omitted, the owner presses Confirm. */
-  signIn?(request: Request, token: string): Promise<Response>;
+  signIn?(request: Request, token: string, returnTo?: string): Promise<Response>;
   clock?: () => number;
-}): (request: Request) => Promise<Response | null>;
+}): OwnerKeyHandler;
+export interface OwnerKeyHandler {
+  (request: Request): Promise<Response | null>;
+  /** Whether an active owner of this app holds a key. */
+  held?(): Promise<boolean>;
+  /** Whether the signed-in owner holds a key that confirms a sensitive change when they sign in with it. */
+  confirms?(request: Request): Promise<boolean>;
+}
 /** A POST to /auth/owner-signin carrying `token`, with the browser's own headers. */
 export function ownerSigninRequest(request: Request, token: string): Request;
 /** False for a grant minted by an owner key that was itself made without a fresh proof: the seed's own /auth/owner-signin

@@ -22,6 +22,8 @@ declare module './types.ts' {
     accessVersion?(id: string): Promise<string | null>
     /** Whether this session may make a key, which outlives it: it holds a fresh proof of the person, or no mail reaches them to give one with. */
     provenNow?(request: Request): Promise<boolean>
+    /** Another way than mail in which this person can give that proof and come back to `returnTo`, or null: their owner key, or an app's own password. */
+    provenWithoutMail?(request: Request, returnTo: string): Promise<{ href: string; label: string } | null>
   }
 }
 

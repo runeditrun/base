@@ -24,7 +24,7 @@ export function ownerSignIn({ config, store, clock, sessions, limit }) {
         [await ownerSigninDigest(token), now, now + OWNER_SIGNIN_SECONDS * 1000, ...allow.args]);
       return grant ? { kind: 'owner', expiresInMinutes: Math.max(1, Math.ceil((grant.expiresAt - now) / 60000)) } : null;
     },
-    async confirmOwnerSignIn(request, { token }) {
+    async confirmOwnerSignIn(request, { token, returnTo }) {
       requirePost(request, config);
       // Keyed per token like /auth/confirm: bad guesses cannot spend the owner's own attempts.
       await limit(request, typeof token === 'string' ? `owner-signin:${token.slice(0, 128)}` : '', 'confirmation');
@@ -46,7 +46,7 @@ export function ownerSignIn({ config, store, clock, sessions, limit }) {
       ]);
       const record = await store.session(session.hash, now);
       if (!record) deny('invalid_or_expired', 400);
-      return sessions.completed(session, record, safeReturnTo(undefined));
+      return sessions.completed(session, record, safeReturnTo(returnTo));
     },
   };
 }

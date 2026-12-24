@@ -24,7 +24,9 @@ async function installationOwner(bindings: Bindings) {
 const people = (bindings: Bindings) => operatorAuthPeople({ db: bindings.DB, allowList: authConfig(bindings).allowList, session: request => operatorAuth(bindings).getSession(request),
   // A paired owner always has a way to show who they are: Open in the Business. An unpaired tool without mail has none.
   provenNow: request => operatorAuth(bindings).provenWhereMailReaches!(request),
-  ...(trust(bindings) ? { provesPerson: (request: Request) => operatorAuth(bindings).provesPerson!(request) } : {}) })
+  // In a paired tool an owner key does not show the person, so there it is no way to this proof.
+  ...(trust(bindings) ? { provesPerson: (request: Request) => operatorAuth(bindings).provesPerson!(request) }
+    : { provenWithoutMail: (request: Request, returnTo: string) => operatorAuth(bindings).provenWithoutMail!(request, returnTo) }) })
 
 export function baseAgentDoor(bindings: Bindings) {
   const stops = companyStops(bindings)

@@ -46,7 +46,8 @@ const hidden = returnTo => `<input type="hidden" name="returnTo" value="${escape
 /**
  * Handles GET and HEAD of the configured sign-in path; null for anything else.
  * setup(request) may return { instructions } while the first owner is unclaimed;
- * links(request) may return [{ href, label }] shown under the form (same-origin paths only).
+ * links(request) may return [{ href, label, beside }] shown under the form (same-origin paths only); `beside: true`
+ * gives a way in without mail, such as the seed's own password page, a button beside the mailed link.
  * `?login_hint=<email>` prefills the email field of the email-link form.
  * `noEmail` is the sentence for an app whose mail sender sends nothing (a local copy): it takes
  * the place of the notice that a link is on its way.
@@ -85,10 +86,15 @@ export function createSignInHandler(auth, { setup, links, note, noEmail, showOwn
     if (emailAvailable) parts.push(`<form method="post" action="/auth/magic-link">${hidden(returnTo)}<label for="signin-email">Email</label><input id="signin-email" name="email" type="email" autocomplete="email" required maxlength="254"${hint ? ` value="${escapeHtml(hint)}"` : ''}><button type="submit">Email a sign-in link</button></form>`);
     if (emailAvailable && typeof note === 'string' && note) parts.push(`<p class="notice" role="note">${escapeHtml(note)}</p>`);
     if (silent) parts.push(`<p class="notice" role="status">${escapeHtml(silent)}</p>`);
-    for (const link of (await links?.(request)) ?? []) {
-      if (typeof link?.href === 'string' && /^\/(?!\/)[^\s\\]*$/.test(link.href) && typeof link.label === 'string') parts.push(`<p class="secondary-link"><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`);
-    }
-    if (auth.ownerKey && showOwnerKeyLink !== false) parts.push(`<p class="secondary-link"><a href="${OWNER_KEY_SIGNIN_PATH}">Sign in with your owner key</a></p>`);
+    const others = ((await links?.(request)) ?? []).filter(link => typeof link?.href === 'string' && /^\/(?!\/)[^\s\\]*$/.test(link.href) && typeof link.label === 'string');
+    // A way in that needs no mail stands beside the mailed link, where somebody has one: mail may be what is not working.
+    // This page opens whatever the store answers, such as one from before owner sign-in links: then the link stays below.
+    const ownerKeyHeld = async () => { try { return await auth.ownerKey.held?.() === true; } catch { return false; } };
+    if (auth.ownerKey && showOwnerKeyLink !== false) others.push({ href: OWNER_KEY_SIGNIN_PATH + (url.searchParams.has('returnTo') ? `?returnTo=${encodeURIComponent(returnTo)}` : ''),
+      label: 'Sign in with your owner key', beside: await ownerKeyHeld() });
+    const beside = others.filter(link => link.beside === true);
+    if (beside.length) parts.push(`${emailAvailable ? '<p class="divider">or, without email</p>' : ''}<div class="stack">${beside.map(link => `<a class="action secondary" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join('')}</div>`);
+    for (const link of others) if (link.beside !== true) parts.push(`<p class="secondary-link"><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`);
     const firstOwner = await setup?.(request);
     if (firstOwner) {
       parts.push(`<h2>Set up the first owner</h2><p>${escapeHtml(firstOwner.instructions ?? 'Use the setup token from your deployment.')}</p><form method="post" action="/auth/bootstrap">${hidden(returnTo)}<label for="setup-name">Your name</label><input id="setup-name" name="displayName" autocomplete="name" required maxlength="120"><label for="setup-token">Setup token</label><input id="setup-token" name="token" type="password" autocomplete="off" required><button type="submit">Create owner and sign in</button></form>`);
