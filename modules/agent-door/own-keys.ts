@@ -7,8 +7,9 @@ import { businessRole } from './people.ts'
 import { unproven } from './person-proof.ts'
 import type { AgentDoorOptions, Person, Principal, Runtime } from './types.ts'
 
-/** The scopes an owner's own agent gets: `look` for "Look only", and `work` on top of it for "Look and work". */
-export interface OwnKeyOptions { look: string[]; work?: string[] }
+/** The scopes an owner's own agent gets: `look` for "Look only", and `work` on top of it for "Look and work". `words` is the tool's
+ * own sentence under each choice, as plain text. */
+export interface OwnKeyOptions { look: string[]; work?: string[]; words?: { look?: string; work?: string } }
 
 // Keep these with the door. The CLI also consumes types.ts on its own.
 declare module './types.ts' {
@@ -28,7 +29,7 @@ export const OWN_KEYS_PAGE = '/agents/keys'
 export const OWN_KEYS_API = '/agents/api/keys'
 export const KEY_DAYS = [7, 30, 90] as const
 export const KEY_NAME_LENGTH = 60
-const MAX_DAYS = 90, DAY = 86400000, TOKEN = /^rerk_[0-9a-f]{64}$/, MADE = 'agent-door.agent-key.made'
+const OWN_WORDS_LENGTH = 300, MAX_DAYS = 90, DAY = 86400000, TOKEN = /^rerk_[0-9a-f]{64}$/, MADE = 'agent-door.agent-key.made'
 /** The owner's own rows about a key. They are no action of the agent that has it. */
 export const KEY_STOPPED = 'agent-door.agent-key.stopped'
 // Own keys share agent_door_installer_grants. Each is an agent of its own, `own:<id>`, where an installer's is `installer:<id>`;
@@ -51,8 +52,9 @@ export function offeredScopes({ look, work = [] }: OwnKeyOptions, access: KeyAcc
 /** Construction-time checks: every scope opens something, and "Look only" opens nothing that writes. */
 export function validateOwnKeys({ options, tools }: Runtime) {
   if (options.ownKeys === undefined) return
-  const { look, work = [] } = options.ownKeys ?? {}
+  const { look, work = [], words = {} } = options.ownKeys ?? {}
   if (!Array.isArray(look) || !look.length || !Array.isArray(work) || new Set([...look, ...work]).size !== look.length + work.length) throw new TypeError('Invalid own key options')
+  for (const said of [words.look, words.work]) if (said !== undefined && (typeof said !== 'string' || !said.trim() || said.length > OWN_WORDS_LENGTH)) throw new TypeError(`Own key words take one sentence of at most ${OWN_WORDS_LENGTH} characters`)
   if (typeof options.people.accessVersion !== 'function') throw new TypeError('Own keys need people.accessVersion')
   const open = tools.filter(tool => tool.exposure !== 'invoke')
   const served = new Set([...open.map(tool => tool.scope), ...options.resources?.map(resource => resource.scope) ?? []])

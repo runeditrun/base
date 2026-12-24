@@ -53,12 +53,13 @@ async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promis
     : { title: tool.title, texts: said(tool), asks: await stillAsks(rt, state, [tool]) }))
   const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.every(({ text }) => text.startsWith('Allow')) ? []
     : title + (texts.some(({ text }) => text.endsWith('.')) ? ' (not in every case)' : ''))
-  return `${unasked.length ? `<p class="meta" data-own-key-unasked>Your policy now allows these without asking you: ${escape(unasked.join(', '))}.</p>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(answer(texts), asks))}` : ''}</li>`).join('')}</ul></details>`
+  return `${unasked.length ? `<div data-own-key-unasked><p class="meta">Your policy now allows these without asking you:</p><ul class="items">${unasked.map(title => `<li>${escape(title)}</li>`).join('')}</ul></div>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(answer(texts), asks))}` : ''}</li>`).join('')}</ul></details>`
 }
 
 async function makeForm(rt: Runtime, state: PolicyState): Promise<string> {
   const [look, work] = await Promise.all([opens(rt, state, 'look'), opens(rt, state, 'work')])
-  const choice = (access: KeyAccess, help: string) => `<label class="choice"><input type="radio" name="access" value="${access}"${access === 'look' ? ' checked' : ''} aria-describedby="access-${access}"> ${accessWords[access]}</label><div id="access-${access}"><p class="meta">${help}</p></div>${access === 'look' ? look : work}`
+  const own = (access: KeyAccess) => { const said = rt.options.ownKeys!.words?.[access]; return said ? `<p class="meta" data-own-key-words="${access}">${escape(said)}</p>` : '' }
+  const choice = (access: KeyAccess, help: string) => `<label class="choice"><input type="radio" name="access" value="${access}"${access === 'look' ? ' checked' : ''} aria-describedby="access-${access}"> ${accessWords[access]}</label><div id="access-${access}"><p class="meta">${help}</p>${own(access)}</div>${access === 'look' ? look : work}`
   return `<section aria-labelledby="make-title" data-own-key-make><h2 id="make-title">Make a key</h2><form action="${OWN_KEYS_API}" method="post" data-own-key-form>
 <div class="field"><label for="key-name">Name of the agent</label><p id="key-name-help" class="meta">You see this name beside everything it does.</p><input id="key-name" name="name" required maxlength="${KEY_NAME_LENGTH}" autocomplete="off" aria-describedby="key-name-help"></div>
 <fieldset class="field"><legend>What may it do?</legend>${choice('look', 'It reads. It cannot change anything.')}${offeredScopes(rt.options.ownKeys!, 'work').length ? choice('work', 'It also makes changes. Your <a href="/agents#policy-title">agent policy</a> decides which of them wait for your yes. A key never gives that yes.') : ''}</fieldset>

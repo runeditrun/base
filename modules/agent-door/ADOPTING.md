@@ -3396,6 +3396,14 @@ ownKeys: { look: ['people:read', 'events:read'], work: ['people:write'] },
 payments and personal provider steps, so leave out scopes that change access or erase, unless a tool behind them
 always asks. The page tells the owner which actions the policy allows without asking.
 
+`words` is optional: one plain sentence of your own under each choice, at most 300 characters, for what the tool titles
+do not tell. Say only what the scopes make true:
+
+```ts
+ownKeys: { look: ['people:read'], work: ['people:write'],
+  words: { work: 'It can add people and notes. It cannot erase anybody or change who has access.' } },
+```
+
 Link to the page where the owner looks for it, for example in the settings, for owners only:
 
 ```tsx

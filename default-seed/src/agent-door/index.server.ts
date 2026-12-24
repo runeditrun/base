@@ -49,7 +49,8 @@ export function baseAgentDoor(bindings: Bindings) {
       jobs: [{ id: 'people-read', title: 'Read people', scopes: ['people:read'] }],
     },
     // The owner's own agent. Access changes and erasure are left out: without a company policy, nothing would hold them for a yes.
-    ownKeys: { look: ['people:read', 'events:read', 'stops:read'], work: ['people:write', 'stops:write'] },
+    ownKeys: { look: ['people:read', 'events:read', 'stops:read'], work: ['people:write', 'stops:write'],
+      words: { work: 'It can add people and notes, and record who does not want to be written to. It cannot erase anybody or change who has access.' } },
     imports: { setting: bindings.RER_IMPORT_DOOR },
     notTools: [
       { clauses: ['BASE-AGENT-003'], reason: 'import-door' },

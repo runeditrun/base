@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { validateOwnKeys } from '../own-keys.ts'
+import type { Runtime } from '../types.ts'
 import type { runtime } from './runtime.mjs'
 
 type Door = Awaited<ReturnType<typeof runtime>>
@@ -29,6 +31,14 @@ export async function ownKeyFlow(r: Door) {
     const { approval } = (await r.person(`/agents/api/approvals/${id}`)).body
     return await r.person(`/agents/api/approvals/${id}/approve`, { revision: approval.revision, summary_sha256: approval.summary_sha256 })
   }
+
+  // The owner reads the tool's own sentence under its choice, and each action the policy lets go on a line of its own.
+  const form = await (await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } })).text()
+  assert.deepEqual([...form.matchAll(/data-own-key-words="(\w+)">([^<]*)</g)].map(match => match.slice(1)), [['work', 'It cannot pay &lt;anybody&gt;.']])
+  const unasked = /data-own-key-unasked>.*?<\/ul>/s.exec(form)?.[0]
+  assert.ok(unasked?.includes('<li>Write record</li>'), unasked)
+  const bad = { options: { ownKeys: { look: ['records:read'], words: { look: ' ' } } }, tools: [] } as unknown as Runtime
+  assert.throws(() => validateOwnKeys(bad), /one sentence/)
 
   // What is not offered makes no key.
   for (const [body, field] of [[{ name: ' ', access: 'look', days: 30 }, 'name'], [{ name: 'Agent', access: 'all', days: 30 }, 'access'], [{ name: 'Agent', access: 'look', days: 91 }, 'days']] as const) {
