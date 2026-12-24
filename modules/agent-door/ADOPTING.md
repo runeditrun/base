@@ -211,6 +211,10 @@ point says so.
   its scope may read everything in its `summary`, such as the lines of a bill.
   The agent then gets every line. Take `business-today.ts`, `explain.ts`,
   `wire.ts`, `index.ts` and `types.ts` together.
+- The key page names an action of two kinds as “(may ask)” under what runs
+  without asking, when the policy asks for only one of the kinds. A tool whose
+  kinds the policy partly blocks reads “(not in every case)”. Take
+  `own-keys-page.ts`.
 
 ## When only the facts move
 

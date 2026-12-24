@@ -54,6 +54,14 @@ async function ownPolicyForm(r: Door, classes: string[]) {
   assert.ok(opened.rules.length > classes.length && opened.rules.every((rule: Rule) => rule.class === '*' || rule.do === 'approval'), JSON.stringify(opened.rules))
   await save(opened)
   assert.deepEqual(press(await page(), { sensitive: 'review' }).reviewers, ['role:owner'])
+  // An action of two kinds, one of which asks, can still run without asking. The key page names it, and says so.
+  const unasked = async () => /data-own-key-unasked>.*?<\/ul>/s.exec(await (await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } })).text())?.[0] ?? ''
+  for (const [external, sensitive, line] of [['autonomous', 'approval', 'Send record (may ask)'], ['approval', 'autonomous', 'Send record (may ask)'], ['autonomous', 'blocked', 'Send record (not in every case)'],
+    ['autonomous', 'autonomous', 'Send record'], ['approval', 'approval', null], ['approval', 'blocked', null]] as const) {
+    await save(press(await page(), { external, sensitive }))
+    const listed = await unasked()
+    assert.ok(line ? listed.includes(`<li>${line}</li>`) : !listed.includes('Send record'), listed)
+  }
   // A limit, or a rule for one agent, says more than one answer can.
   for (const more of [{ id: 'few', class: 'external', do: 'autonomous', max_per_day: 5 }, { id: 'one', class: 'standard', do: 'blocked', agent: 'some-agent' }]) {
     await save({ ...own, rules: [...own.rules, more] })

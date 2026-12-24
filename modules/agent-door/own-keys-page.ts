@@ -51,8 +51,9 @@ async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promis
     : said.map(({ cls, text }) => `${className(cls)}: ${text.replace(/\.$/, '')}`).join('. ')
   const lines = await Promise.all(tools.map(async tool => tool.readOnly ? { title: tool.title }
     : { title: tool.title, texts: said(tool), asks: await stillAsks(rt, state, [tool]) }))
-  const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.every(({ text }) => text.startsWith('Allow')) ? []
-    : title + (texts.some(({ text }) => text.endsWith('.')) ? ' (not in every case)' : ''))
+  // One call can be of one kind only, so an action that asks for one of its kinds can still run without asking for another.
+  const unasked = lines.flatMap(({ title, texts, asks }) => !texts || asks.first || asks.each || !texts.some(({ text }) => text.startsWith('Allow')) ? []
+    : title + (texts.some(({ text }) => text.startsWith('Ask')) ? ' (may ask)' : texts.some(({ text }) => !text.startsWith('Allow') || text.endsWith('.')) ? ' (not in every case)' : ''))
   return `${unasked.length ? `<div data-own-key-unasked><p class="meta">Your policy now allows these without asking you:</p><ul class="items">${unasked.map(title => `<li>${escape(title)}</li>`).join('')}</ul></div>` : ''}<details><summary>What this opens</summary><ul class="items">${lines.map(({ title, texts, asks }) => `<li>${escape(title)}${texts ? `: ${escape(withAsks(answer(texts), asks))}` : ''}</li>`).join('')}</ul></details>`
 }
 
