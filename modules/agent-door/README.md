@@ -263,8 +263,11 @@ native batch; see ADOPTING.md for selectors and retention reporting.
 distinct retired approver/reviewer references still in force. The Agents page
 shows a replacement notice with the Business policy link or local editor. Paired approver and
 reviewer refs use Business member ids and roles, independent of native roles. Invalid input leaves the last valid state intact.
-Expired adopted policy refuses agent work; unpairing uses the retained local
-document, or leaves policy unset. Adoption delivery and the paired computer's
+Expired adopted policy refuses agent work. Without a Business the retained local
+document applies, or the standard starting policy when none was saved. `rer deploy
+--unpair` also clears the former Business's envelope, and run again it clears one
+that a tool unpaired without it still holds. A seed's own code may use
+`agent_door_state.envelope` only while the installation has a Business's trust. Adoption delivery and the paired computer's
 self-host transport are outside this module.
 
 ## Business decision relay (W-R1–W-R5)

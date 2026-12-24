@@ -33,6 +33,7 @@ import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { checkPairingIdentity } from './pairing-identity.mjs';
+import { ownerEndPolicy } from './pairing-policy.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
@@ -44,7 +45,7 @@ import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mj
 // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
 const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
   : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -90,7 +91,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','end-policy','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
@@ -243,6 +244,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'rekey') return ownerRekey({api,target,statePath,declaration,env,notice});
   // The declared bot-check widget: made (by this token, or by the Business through `delegate`) and bound unless held.
   if (command === 'turnstile') return {ok:true,...await ownerTurnstile({api,target,statePath,declaration,delegate,addSecret,secretOptions:{fetch,healthOptions,settle,signal,notice}}).catch(error => { throw api.annotateFailure(error,'turnstile'); })};
+  // After the trust is off: the agent policy the Business left in the tool's database (pairing-policy.mjs).
+  if (command === 'end-policy') return {ok:true,...await ownerEndPolicy({api,target,statePath,settle})};
   if (command === 'pair') {
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
     // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door

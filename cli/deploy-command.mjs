@@ -34,7 +34,7 @@ import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
 import { keepHookSecrets, savedSecrets, savePairing } from './deploy-secrets.mjs';
-import { keepHookPairing } from './deploy-pairing.mjs';
+import { endBusinessPolicy, keepHookPairing } from './deploy-pairing.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
@@ -295,7 +295,12 @@ async function deployScoped(context) {
    verifying = false;
    step = 'check the Business pairing';
    await checkPairing?.(hookRecord);
-   if (options.unpair) await savePairing(root, environment, {});
+   if (options.unpair) {
+    await savePairing(root, environment, {});
+    step = 'end the Business policy';
+    if (state) await endBusinessPolicy(() => command('end-policy'), { again: deployAgain(options), deploy: deployAgain({ ...options, unpair: false }), report: line => store.report(line), redact: redaction.redact, signal: context.signal });
+    else store.report("The Business has no access to this tool any more. This deploy hook keeps a record of its own, so rer cannot tell which database is the tool's and left the Business's rules for agents there. Check at /agents, with an agent of your own, that the tool's own rules apply.");
+   }
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
    const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
    if (unsent.length) {

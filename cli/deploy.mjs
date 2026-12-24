@@ -39,6 +39,7 @@ import { removalPlanLines, saveBeforeRemoval } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
+import { endBusinessPolicy } from './deploy-pairing.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
@@ -257,7 +258,11 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
    await savePairing(root, environment, deployed.pairing);
-   if (options.unpair) store.report("Removed the Business pairing from this environment's Worker: the tool is off its business until app.pair pairs it again. Its import setting and data were kept. A later deploy given pairing lines in its environment or --env-file would pair it again.");
+   if (options.unpair) {
+    store.report("Removed the Business pairing from this environment's Worker: the tool is off its business until app.pair pairs it again. Its import setting and data were kept. A later deploy given pairing lines in its environment or --env-file would pair it again.");
+    step = 'end the Business policy';
+    await endBusinessPolicy(() => owner('end-policy'), { again, deploy: later, report: line => store.report(line), redact: redaction.redact, signal });
+   }
    else if (deployed.newlyPaired) store.report(`Paired this environment's Worker with the business in the pairing lines this deploy was given. If the tool was taken off its business on purpose, take those lines out of the environment or --env-file and run ${rerInvocation()} deploy --environment ${environment} --unpair.`);
    else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
    else if (!hasPairingTrust(deployed.pairing) && hasPairingTrust(env)) store.report(`This environment's Worker holds no Business pairing, so the older one kept in ${savedSecretsFile(environment)} was not applied and is removed from there: the tool is off its business. To pair it, run ${again} --pair with the trust_env_file app.pair gives as its --env-file.`);

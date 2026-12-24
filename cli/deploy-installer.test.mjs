@@ -100,7 +100,13 @@ test('a claimed release provisions the Business’s signing key and keeps it acr
   // Unpairing asks nothing of a Business: it ends the pairing and the Business's signing key with it.
   delete process.env.RER_BUSINESS_GRANT;
   for (const name of Object.keys(process.env)) if (name.startsWith('RER_OWNER_CLAIM_') || name === 'RER_BUSINESS_TRUST') delete process.env[name];
-  assert.equal(await f.run('--unpair'),0);
+  // The rules it stored for agents end too, so the tool's own apply at once: also in a tool that is already unpaired.
+  const db = f.db(), row = sql => db.prepare(sql).first();
+  for (const seq of [1,2]) {
+    await db.prepare(`INSERT INTO agent_door_state(id,envelope,local_document,local_paused) VALUES(1,?,'{"own":"rules"}',1) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope`).bind(JSON.stringify({iss:f.issuer,sub:f.installationId,business:'biz_fixture',seq,iat:seq})).run();
+    assert.equal(await f.run('--unpair'),0);
+    assert.deepEqual({...await row('SELECT envelope,local_document,local_paused FROM agent_door_state')},{envelope:null,local_document:'{"own":"rules"}',local_paused:1});
+  }
   assert.equal((await f.read()).installerKey,undefined);
   assert.ok(!f.provider.state.version.resources.bindings.some(row => ['RER_AGENT_INSTALLER_KEYS','RER_OWNER_CLAIM_INSTALLATION_ID'].includes(row.name)));
   f.update();

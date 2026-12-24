@@ -1,15 +1,29 @@
 import { join } from 'node:path';
-import { refuse } from './errors.mjs';
+import { refuse, RerError } from './errors.mjs';
+import { policyOutcome, policyUnfinished } from './pairing-report.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { ownerStateTarget, withScopeHints, workerSettings } from '../modules/deploy-kit/owner.mjs';
 import { refuseOtherPairing } from '../modules/deploy-kit/retained-pairing.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
+import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { hasPairingTrust, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 /** Unpairing while the caller still supplies the pairing would last only until the next deploy. */
 export function unpairInputs(env) {
  const given = Object.keys(pairingTrust(env));
  if (given.length) throw refuse(`--unpair removes the Business pairing, but ${given.join(', ')} ${given.length > 1 ? 'are' : 'is'} set in the environment or --env-file, so a later deploy would pair this environment again. Remove ${given.length > 1 ? 'them' : 'it'} there, then run the same command again. Nothing was built or uploaded.`);
+}
+
+/** The last step of --unpair: `end` clears the agent policy the Business left in the tool, so that the tool's own rules
+ * apply at once. The same command finishes a run that stopped before it, and mends a tool unpaired without it. */
+export async function endBusinessPolicy(end, { again, deploy, report, redact = text => text, signal }) {
+ const result = await end().catch(error => {
+  if (signal?.aborted || error instanceof RerError) throw error;
+  const reason = [/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : 'the provider request failed', providerFailure(error, redact)].filter(Boolean).join('; ');
+  throw policyUnfinished(error, { again, deploy, reason });
+ });
+ for (const line of policyOutcome(result)) report(line);
+ return Boolean(result.ended);
 }
 
 // The pairing the environment's Worker holds as variables. A custom hook replaces the Worker's variables with its inputs.
