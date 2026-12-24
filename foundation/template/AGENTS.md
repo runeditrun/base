@@ -36,9 +36,9 @@ List new Markdown in `docs/site.json`.
 
 ## Update and data
 
-[take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md) merges a release;
-a pin move is `node /path/to/base/foundation/pin-move.mjs --to VERSION`, then regenerate the source lock last.
-Records come in at `/app/import`; [backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
+A newer rer and agent door: [move the pin](https://github.com/runeditrun/base/blob/main/export/EDITION-AUTHORING.md#move-the-rer-pin-and-agent-door)
+with `node /path/to/base/foundation/pin-move.mjs --to VERSION`, then regenerate the source lock last.
+Records come in at `/app/import`; [back up and restore](https://github.com/runeditrun/base/blob/main/export/RUN-LOCALLY.md#back-up-and-restore-this-installation).
 
 <!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
 

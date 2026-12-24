@@ -403,7 +403,7 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.match(failure.message, /\nSetup stopped at stage migrate:/);
  assert.deepEqual((await f.sql('SELECT value FROM saved_before_upgrade'))[0].results, [{ value: 'owner content' }]);
 
- // Restored local state with no saved .dev.vars (a take-update worktree): a
+ // Restored local state with no saved .dev.vars (a second worktree): a
  // transient pre-bind workerd socket drop during Vite startup retries once
  // while keeping .wrangler/state; a persistent drop fails at stage start and
  // keeps local state, its own log and the exact resume command.
