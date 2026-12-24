@@ -64,6 +64,17 @@ export async function proveGrantDiscovery(t) {
   assert.equal(signed.receipt, digest)
   const head = '/agents/api/policy/head'
   assert.equal((await r.person(head)).body.head.policy_sha256, digest)
+  // The stored policy is the signed claims and nothing else, so an earlier door compares it unchanged. The receipt has
+  // its own place, which no agent is shown, and one that an earlier door wrote into the policy goes with the next one.
+  const claims = JSON.parse(Buffer.from(signed.policy.split('.')[1], 'base64url').toString())
+  const saved = async () => JSON.parse(await r.db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first('envelope'))
+  assert.deepEqual(await saved(), claims)
+  const feed = (await r.tool('events.list', {}, { token: await agent('feed', 'events:read') })).result.structuredContent.events
+  assert.ok(feed.some(event => event.type === 'policy.adopted') && !/receipt/.test(JSON.stringify(feed)), JSON.stringify(feed))
+  assert.ok(!JSON.stringify((await r.db.prepare('SELECT event FROM test_callbacks').all()).results).includes(digest))
+  await r.db.prepare("UPDATE agent_door_state SET envelope=json_set(envelope,'$.receipt_sha256',?) WHERE id=1").bind('0'.repeat(64)).run()
+  assert.equal((await r.person(head)).body.head.policy_sha256, '0'.repeat(64))
+  await r.db.prepare("UPDATE agent_door_state SET envelope=json_remove(envelope,'$.receipt_sha256') WHERE id=1").run()
   assert.equal((await r.person(head, undefined, { authorization: 'Bearer ' + both })).status, 403)
   assert.equal((await r.fetch(head)).status, 401)
   assert.equal((await r.mcp('tools/list', {}, { token: sales })).status, 401)

@@ -221,6 +221,11 @@ point says so.
   have expired. A request closed because an update describes the action in other
   words says so in `changed`. The codes stay as they are. Take `answers.ts`,
   `page-words.ts`, `pages.ts` and `request-reads.ts` together.
+- A stored Business policy is the signed claims and nothing else, so a door from
+  before rer 0.2.262 renews it after going back. The receipt digest is kept with
+  the `policy.adopted` event. No migration. Once this door has stored one policy,
+  no repair is needed on the way back; doors already released still write the old
+  field themselves. Take `policy-head.ts` and `events.ts` together.
 
 ## When only the facts move
 
@@ -1126,16 +1131,19 @@ deploy. In a copy with its own edits, merge these together: `bearer-lifetime.ts`
 - A company policy that sets its own `wait` keeps it. A `companyPolicy` hook that
   returns a shorter one still shortens the request.
 - `agent_door_events` dates the adoption of a policy. If the app deletes old
-  events, keep the first `policy.adopted` event of the current sequence.
-  Without it a renewal can end a long bearer early; the issuer mints another.
+  events, keep the first and the last `policy.adopted` event of the current
+  sequence. Without the first a renewal can end a long bearer early; the issuer
+  mints another. Without the last `policy_sha256` of the owner's policy head is
+  null until the next policy.
 - Requests already waiting keep the deadline they were given. One that has
   expired stays expired and the agent must ask again.
 - To undo, put the earlier copies back. Under the earlier door a yes given after
   the asking bearer expired closes the request as `approval_authority_lost`.
   Nothing runs and the agent must ask again. An app that came from a door older
   than rer 0.2.262 and goes back to it reads the stored policy as another head
-  and refuses agents (`policy_unavailable`) until a new policy arrives. To repair
-  it, once the old version serves, run
+  and refuses agents (`policy_unavailable`) until a new policy arrives, if a door
+  up to rer 0.2.282 stored that policy. To repair it, once the old version
+  serves, run
   `UPDATE agent_door_state SET envelope=json_remove(envelope,'$.receipt_sha256') WHERE id=1`.
 
 Check with `rer verify`. The conformance run fails a door that does not
@@ -2219,9 +2227,11 @@ against the intended installation independently.
 2. Require the closed 200 answer and exactly one `Rer-Adopted-Policy-Sha256`.
    Compare 64 lowercase hex digits of SHA-256 over UTF-8 of the compact JWS
    string, dots and signature included, with no JSON framing. The receiver
-   writes the claims and local `receipt_sha256` together in
-   `agent_door_state.envelope`. This reserved key is forbidden in signed
-   input. The adoption event and withdrawal of affected approvals share the
+   writes exactly the signed claims in `agent_door_state.envelope`, and the
+   digest with its stored `policy.adopted` event, which leaves it out for every
+   reader. Doors from rer 0.2.262 to 0.2.282 wrote it as `receipt_sha256` into
+   the envelope. That key stays forbidden in signed input, is still read there,
+   and goes with the next policy. The adoption event and withdrawal of affected approvals share the
    D1 transaction. The event callback runs after commit. A lost reply or
    callback failure may hide success.
 3. From the installation owner's active native session, GET

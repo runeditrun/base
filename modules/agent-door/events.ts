@@ -6,6 +6,8 @@ import { canReadApproval } from './approvals.ts'
 
 // Project at delivery so retained approval events have the same visibility.
 function agentEvent(event: AgentEvent): AgentEvent {
+  // What this door noted about receiving the policy is for its owner (policy-head.ts).
+  if (event.type === 'policy.adopted') { const { receipt, ...shown } = event; return shown as AgentEvent }
   if (!['approval.pending', 'approval.decided'].includes(event.type) || !Array.isArray(event.classes)) return event
   return { ...event, classes: event.classes.map(item => ({ class: item.class })) }
 }
