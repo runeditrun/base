@@ -10,7 +10,7 @@ import { normalizeEmail } from '../operator-auth/policy.mjs';
 import { readJson } from '../operator-auth/identity/oidc/network.mjs';
 import { refuse } from '../../cli/errors.mjs';
 import { claimedOwnerEmail, retainsSsoDatabase } from './owner-signin.mjs';
-import { assertSettledReceipt, matchesPendingUpload, sameDeployment } from './owner.mjs';
+import { assertNoPendingPutBack, assertSettledReceipt, matchesPendingUpload, sameDeployment } from './owner.mjs';
 
 // Standalone kit invocations use the seed bootstrap field when it is declared.
 export async function directOwnerFields(root) {
@@ -56,9 +56,15 @@ export async function hostedSso(fetch, origin, issuer) {
 // Only deploy preflight can inspect an interrupted upload. Sign-in and secret
 // commands still require a settled receipt.
 export function assertRecipientDeployment(state, live) {
- if (!state.pendingSecret && matchesPendingUpload(state.pendingUpload, live)) return;
+ const {pendingUpload, pendingSecret, receipt} = state;
+ if (pendingUpload && !pendingSecret) {
+  if (matchesPendingUpload(pendingUpload, live)) return;
+  // That upload never took effect: the recorded version still serves, as before it.
+  if (receipt && live && !pendingUpload.provider && sameDeployment(live, receipt.provider)) return assertNoPendingPutBack(state);
+  if (receipt && live) throw new Error('owned-resource-replaced');
+ }
  assertSettledReceipt(state);
- if (!live || !sameDeployment(live, state.receipt.provider)) throw new Error('owned-resource-replaced');
+ if (!live || !sameDeployment(live, receipt.provider)) throw new Error('owned-resource-replaced');
 }
 
 export async function checkOwnerRecipient({api, state, live, plan, env, ownerEmailField, ssoIssuer, origin, fetch}) {

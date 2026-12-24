@@ -296,7 +296,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,settle,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');
-    if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
+    // An interrupted upload is finished by deploying again, so what precedes that deploy reads the Worker as it is.
+    if (!(deployPreflight || adoptSettings) || !state.pendingUpload) assertSettledReceipt(state);
     let live = await activeWorker(api, target.worker);
     // Before a deploy, a Worker that differs only by what the deploy itself takes over is inspected as the deploy will
     // record it. Nothing is written here: the deploy proves it again and records it.

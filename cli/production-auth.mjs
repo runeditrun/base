@@ -47,8 +47,14 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
    if (error.firstClaim === 'unverified') throw error;
    const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
    if (unfinished) throw refuse(`${unfinished} Nothing was built or uploaded.`);
-   if (error.message === 'owned-resource-replaced') throw refuse(`rer could not verify ownership of the ${options.environment ?? 'production'} Worker (owned-resource-replaced). ${workerReplacementRecovery(again, error)} Nothing was built or uploaded.`);
-   if (!['missing-owner-receipt', 'missing-input'].includes(error.message) || (await heldDeployments(root)).some(item => item.environment === (options.environment ?? 'production'))) throw refuse(`Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}. Restore provider access and the owned deployment record before retrying.`);
+   if (error.message === 'owned-resource-replaced') {
+    const reason = `rer could not verify ownership of the ${options.environment ?? 'production'} Worker (owned-resource-replaced). ${workerReplacementRecovery(again, error)}`;
+    throw Object.assign(refuse(`${reason} Nothing was built or uploaded.`), {pendingReason:reason});
+   }
+   if (!['missing-owner-receipt', 'missing-input'].includes(error.message) || (await heldDeployments(root)).some(item => item.environment === (options.environment ?? 'production'))) {
+    const reason = `Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}.`;
+    throw Object.assign(refuse(`${reason} Restore provider access and the owned deployment record before retrying.`), {pendingReason:reason});
+   }
    return { liveSecrets: [] };
   }
  })();

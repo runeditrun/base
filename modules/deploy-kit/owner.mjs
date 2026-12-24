@@ -803,7 +803,12 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         try { await writeOwnerState(statePath, next); }
         catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }
         state = next;
-      } else if (offChanged) await save();
+      } else {
+        // The recorded version is live and verified: an upload that never took its place is over.
+        const over = Boolean(state.pendingUpload);
+        delete state.pendingUpload;
+        if (over || offChanged) await save();
+      }
     },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; if (candidate.health.ok) answered(); await save(); } }}).catch(error => {

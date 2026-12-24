@@ -111,6 +111,14 @@ test('credentials-only deploy update uses declared live mail secrets with a vali
  assert.equal(update.code,0,JSON.stringify(update.events));
  assert.equal(f.provider.state.writes.length,writes,'an unchanged deployment makes no provider writes');
  assert.ok(f.provider.state.calls.some(call=>call.path?.endsWith('/secrets')&&call.method==='GET'));
+ // The record an upload without an answer leaves: the same deploy again finishes it.
+ const recordPath=join(f.root,'.rer/deploy/production.json'), unanswered=JSON.parse(await readFile(recordPath,'utf8'));
+ unanswered.pendingUpload={fingerprint:'0'.repeat(64),previous:unanswered.receipt.provider,domainMail:null};
+ await writeFile(recordPath,JSON.stringify(unanswered));
+ const finished=await run();
+ assert.equal(finished.code,0,JSON.stringify(finished.events));
+ assert.equal(JSON.parse(await readFile(recordPath,'utf8')).pendingUpload,undefined);
+ writes=f.provider.state.writes.length;
  entryRequests.length = 0;
  signInStatus = 500;
  const broken = await run();

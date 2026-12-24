@@ -27,7 +27,7 @@ const settings = (version, ignored) => version.bindings.flatMap(({name, type, te
 }).sort(([a], [b]) => a.localeCompare(b));
 
 export function unprovenSettings(code = 'put-back-settings-unverified') {
-  return Object.assign(new Error(`${code}. Rer cannot prove the previous Worker would keep the current settings. Keep the serving Worker, deployment record, pending intent and private backups. Do not reactivate an older version or replace the record.`), {code});
+  return Object.assign(new Error(`${code}. Rer cannot prove the previous Worker would keep the current settings. Keep the serving Worker, deployment record, pending intent and private backups. Do not reactivate an older version or replace the record. To serve older code with the current settings, check out its commit and deploy that.`), {code});
 }
 
 const addsGrant = (current, prior) => current.bindings.some(row => row.name === grant && row.type === 'secret_text') && !binds(prior.bindings, grant);
