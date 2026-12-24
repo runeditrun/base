@@ -40,7 +40,7 @@ export async function runCommand(project, options, out) {
   const { withDeployEnvironment } = await import('./deploy-inputs.mjs');
   return withDeployEnvironment(project, options, out, async (redaction, callerEnv) => {
    const { readDeployBrand } = await import('./deploy-brand.mjs');
-   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
+   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.unpair;
    const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
    return runLifecycle(project, options, out, redaction, brand, callerEnv);
   }).catch(async error => {
@@ -143,7 +143,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
    }
   }
-  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair)
+  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair && !options.unpair)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
   await tools(project.root, store, signal);

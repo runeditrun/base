@@ -15,16 +15,15 @@ export const ownerPairingSettings = Object.freeze([...pairedBindings, importDoor
 const pairingInputContext = Symbol.for('runeditrun.deploy.pairing-input-context');
 const savedImportDoor = globalThis[pairingInputContext] ??= new AsyncLocalStorage();
 export const importDoorSource = Symbol.for('runeditrun.deploy.import-door-source');
-// Where this command's pairing trust comes from: 'saved', or 'unpair' when the owner asked for none.
+// Where this command's pairing trust comes from: 'saved' when this environment's file filled it in.
 const trustContext = Symbol.for('runeditrun.deploy.pairing-trust-context');
 const trustScope = globalThis[trustContext] ??= new AsyncLocalStorage();
 export const pairingTrustSource = Symbol.for('runeditrun.deploy.pairing-trust-source');
 // The address this deploy gives the app, where the declaration has a variable for it.
 export const pairingAddress = Symbol.for('runeditrun.deploy.pairing-address');
 /** `names`: the pairing settings filled in from the environment's saved file, not given by the caller. */
-export const withSavedPairing = (names, run, {unpair = false} = {}) => savedImportDoor.run(names.includes(importDoor),
-  () => trustScope.run(unpair ? 'unpair' : names.some(name => pairedBindings.includes(name)) ? 'saved' : undefined, run));
-export const unpairing = () => trustScope.getStore() === 'unpair';
+export const withSavedPairing = (names, run) => savedImportDoor.run(names.includes(importDoor),
+  () => trustScope.run(names.some(name => pairedBindings.includes(name)) ? 'saved' : undefined, run));
 
 export function importDoorValue(value) {
   if (value !== 'on' && value !== 'off') throw Object.assign(new Error(`${importDoor} must be on or off.`), {code:'invalid-import-door-value'});
@@ -78,9 +77,9 @@ export function savedPairing(supplied, saved) {
 }
 
 // Older declarations bound these names as Worker secrets. A replacement
-// pairing must retire names the plan omits, including trust held only remotely, and so must an unpair.
-export function omittedPairingBindings(vars, held, unpair = false) {
-  return unpair || hasPairingTrust(vars)
+// pairing must retire names the plan omits, including trust held only remotely.
+export function omittedPairingBindings(vars, held) {
+  return hasPairingTrust(vars)
     ? held.filter(name => pairedBindings.includes(name) && !Object.hasOwn(vars, name))
     : [];
 }

@@ -369,11 +369,13 @@ export async function workerSettings(api, worker) {
  * `renewedClaim`: the change is a corroborated setup-token renewal (renewedFirstClaim), so the
  * first-claim proof moves with it. Any other change leaves the proof on its own version. */
 // A plain change (`vars`: the Business pairing's public trust and the import switch given with it, pairing-inputs.mjs) binds each name as a Worker variable with
-// its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets. The one name
-// it can leave out is the installer key of a Business whose pairing ends: that variable is taken off.
+// its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets. The names
+// it can leave out are those of a pairing that ends, its trust and the installer key of its Business: they are taken off.
 export const installerKeys = 'RER_AGENT_INSTALLER_KEYS';
 const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
-  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => name === installerKeys && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
+  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => (name === installerKeys || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
+// A change that takes the whole trust off ends the pairing.
+const endsPairing = ({vars, bindings}) => Boolean(vars) && pairedBindings.every(name => bindings.includes(name) && !Object.hasOwn(vars, name));
 const plainBound = (version, vars, bindings) => bindings.every(name => {
   const rows = version?.resources?.bindings?.filter?.(row => row?.name === name);
   return Object.hasOwn(vars, name) ? rows?.length === 1 && rows[0].type === 'plain_text' && rows[0].text === vars[name] : rows?.length === 0;
@@ -391,7 +393,8 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   }
   if (vars && bindings.includes(installerKeys)) delete state.installerKey;
   if (vars && Object.keys(vars).some(name => pairedBindings.includes(name))) delete state.unpaired;
-  if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !Object.hasOwn(vars, name));
+  if (endsPairing({vars, bindings})) forgetPairing(state);
+  if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !bindings.includes(name));
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
     const expected = expectedDoor ?? (present ? 'secret_text' : readImportDoor(current.version.resources.bindings));
@@ -416,7 +419,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
 }
 /** A secret change still pending in the record: what it named, so the refusal can name the command that finishes it. */
 export function unsettledSecret({pendingSecret, endingPairings}) {
-  return Object.assign(new Error('secret-change-unsettled'), {pendingChange:{bindings:pendingSecret.bindings, present:pendingSecret.present, ...(endingPairings ? {ends:endingPairings} : {})}});
+  return Object.assign(new Error('secret-change-unsettled'), {pendingChange:{bindings:pendingSecret.bindings, present:pendingSecret.present && !endsPairing(pendingSecret), ...(endingPairings ? {ends:endingPairings} : {})}});
 }
 /** The record holds a completed deployment and no change in flight. */
 export function assertSettledReceipt(state) {
@@ -580,7 +583,7 @@ export async function checkWorkerIdentity(api, worker, state, save, {adoptSettin
     const successor = await settingsSuccessor(api, worker, state, live);
     if (successor) return adopt(successor, settingsAdoptionNote);
     // The five trust settings deleted by hand in Cloudflare end the pairing. Only some of them gone ends nothing yet,
-    // unless this deploy unpairs: its upload takes off the rest.
+    // unless this run unpairs: its new version takes off the rest.
     const ended = await deletedTrust(api, worker, state, live);
     if (ended?.left.length && !unpair) throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed,trustLeft:ended.left});
     if (ended) { forgetPairing(state); return adopt(ended.live, ended.left.length ? unpairingNote : unpairedNote); }
@@ -611,7 +614,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, unpair = false, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -622,17 +625,17 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
     const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
     for (const source of [importDoorSource, pairingTrustSource, pairingAddress]) Object.defineProperty(effectivePlan, source, {value:plan[source]});
-    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, unpair, onProgress});
+    return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
   });
 }
-async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, unpair, onProgress}) {
+async function deployLocked({api, target, plan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress}) {
   onProgress?.('Checking resources and deployment requirements');
   let state = await readOwnerState(statePath, target);
   const save = (next = state) => writeOwnerState(statePath, next);
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
-  const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,unpair,notice:onProgress});
-  if (!unpair) plan = retainPairing(plan, priorWorker, state.receipt, target.environment);
+  const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
+  plan = retainPairing(plan, priorWorker, state.receipt, target.environment);
   // As in ownerPlan: a pairing setting bound as a variable is no longer one of the declared secrets.
   declaredSecrets = declaredSecrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(plan.vars,binding));
   let pageWorker = plan.publicWorker ? await checkPublicWorker(api, plan.publicWorker.worker, state, save) : null;
@@ -651,13 +654,12 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
   // The first claim and installations without a Business pairing keep their ordinary lifecycle.
-  // An update of a paired one carries its installer key (provisionInstallerKey). An unpair ends the key with the
-  // pairing, so it asks for none and leaves the ring out.
+  // An update of a paired one carries its installer key (provisionInstallerKey).
   const priorVars = state.receipt?.config.vars;
   // A pairing its owner deleted in Cloudflare (owner-settings.mjs) leaves only that ring behind: this upload takes it off.
   const pairedInstall = !unpairedWorker(state, priorWorker) && (state.installerKey || priorVars?.RER_OWNER_CLAIM_INSTALLATION_ID ||
     priorWorker?.settings.bindings.some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID' || row.name === installerKeys));
-  const managedInstaller = !unpair && plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
+  const managedInstaller = plan.installerJob && pairedInstall && priorWorker && !firstClaim && !heldFirstClaim(state);
   const installerKey = live => provisionInstallerKey({target, plan, live, state, statePath, save, signal:settle.signal});
   if (managedInstaller) {
     const ring = await installerKey(priorWorker);
@@ -777,7 +779,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, newAddress:fresh, unpair, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
+    createResources:false, uploadWithoutReceipt:true, locked:true, newAddress:fresh, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
     onReceipt: async candidate => {
       const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
       const offChanged = state.mailOff !== decision;
@@ -798,7 +800,6 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         const next = {...state, receipt:candidate};
         delete next.pendingUpload;
         delete next.pendingSecret;
-        if (unpair) delete next.installerKey;
         if (pairedBindings.some(name => candidate.config.vars?.[name] !== undefined || candidate.secrets.includes(name))) delete next.unpaired;
         try { await writeOwnerState(statePath, next); }
         catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }

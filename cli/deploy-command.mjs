@@ -33,8 +33,8 @@ import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, owne
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
-import { keepHookSecrets, savedSecrets, savePairing } from './deploy-secrets.mjs';
-import { endBusinessPolicy, keepHookPairing } from './deploy-pairing.mjs';
+import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
+import { keepHookPairing } from './deploy-pairing.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
@@ -46,7 +46,7 @@ import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 const deferDryRunSummary = Symbol('defer dry-run summary');
 
 export function validateDeployOptions(options) {
- const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
+ const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair'].filter(Boolean);
  if (changes.length > 1 || changes.length && options.dryRun && !options.remove) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
 }
 
@@ -184,7 +184,7 @@ async function deployScoped(context) {
  }, 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
- if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair) return ownerDeploy(path, adapter)(context);
+ if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair || options.unpair) return ownerDeploy(path, adapter)(context);
  if (options.rotateSecret && (adapter.deploy.usesOwnerDeployKit || options.rotateSecret.split(',').includes('INSTALLATION_KEY'))) return ownerDeploy(path, adapter)(context);
  // A hook that deployed through the kit keeps what its Worker holds: rotate there as a secret change.
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
@@ -260,7 +260,7 @@ async function deployScoped(context) {
   let checkPairing;
   if (!options.dryRun && !hookPreflight && cloudflareCredentials.every(name => env[name]?.trim())) {
    step = 'read the Business pairing the live Worker holds';
-   checkPairing = await keepHookPairing({ root, declaration, environment, state: hookRecord, env, signal: context.signal }, { again: deployAgain(options), unpair: options.unpair });
+   checkPairing = await keepHookPairing({ root, declaration, environment, state: hookRecord, env, signal: context.signal }, { again: deployAgain(options) });
    step = 'custom deploy';
   }
   const result = await observeOwner({ paths: ['/auth/bootstrap', adapter.hooks?.owner?.path, setupManifest?.steps?.find(item => item.type === 'owner-claim')?.path].filter(Boolean), inspect, beforeClaim: link, addSecret, deployed: () => deployed, tokenKey: setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField, report: line => store.report(line) }, async claims => {
@@ -295,12 +295,6 @@ async function deployScoped(context) {
    verifying = false;
    step = 'check the Business pairing';
    await checkPairing?.(hookRecord);
-   if (options.unpair) {
-    await savePairing(root, environment, {});
-    step = 'end the Business policy';
-    if (state) await endBusinessPolicy(() => command('end-policy'), { again: deployAgain(options), deploy: deployAgain({ ...options, unpair: false }), report: line => store.report(line), redact: redaction.redact, signal: context.signal });
-    else store.report("The Business has no access to this tool any more. This deploy hook keeps a record of its own, so rer cannot tell which database is the tool's and left the Business's rules for agents there. Check at /agents, with an agent of your own, that the tool's own rules apply.");
-   }
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
    const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
    if (unsent.length) {

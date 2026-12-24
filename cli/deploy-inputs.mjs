@@ -168,7 +168,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   if (options.json) out?.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out?.progress(`${message}\n`);
  }
  // Settings only the local tool holds: the hosted one starts without them.
- if (declared.worker && declared.declaration && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
+ if (declared.worker && declared.declaration && !options.unpair && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const settings = project.adapter.hooks?.secrets ?? {}, { file: name = '.dev.vars' } = settings;
   const { LOCAL_ONLY_KEYS } = await import('../modules/deploy-kit/owner.mjs');
   const local = await (await shared('adapter-settings.mjs')).readSettings(project.root, settings).then(({ values }) => Object.keys(values), () => []);
@@ -180,7 +180,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   }
  }
  Object.assign(process.env, env);
- try { return await withSavedPairing(fromSaved, () => run(redaction, saved, declared), { unpair: options.unpair }); }
+ try { return await withSavedPairing(fromSaved, () => run(redaction, saved, declared)); }
  catch (error) {
   if (typeof error?.message === 'string') error.message = redaction.redact(error.message);
   if (typeof error?.pendingReason === 'string') error.pendingReason = redaction.redact(error.pendingReason);

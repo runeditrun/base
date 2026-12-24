@@ -65,7 +65,7 @@ export const usesOwnerKit = adapter => adapter?.deploy?.usesOwnerDeployKit === t
 /** A stopped or lost command. `again`: this environment's deploy command (deployAgain). */
 export function interruptedCommand(options, message, again, adapter) {
  if (!mutatingDeploy(options)) return message;
- const change = options.remove ? ` --remove${options.yes ? ' --yes' : ''}` : options.pair ? pairCommand('', options.endBusiness?.split(',')) : options.setSecret ? ` --set-secret ${options.setSecret}` : options.unsetSecret ? ` --unset-secret ${options.unsetSecret}` : options.putBack && usesOwnerKit(adapter) ? '' : undefined;
+ const change = options.remove ? ` --remove${options.yes ? ' --yes' : ''}` : options.pair ? pairCommand('', options.endBusiness?.split(',')) : options.setSecret ? ` --set-secret ${options.setSecret}` : options.unsetSecret ? ` --unset-secret ${options.unsetSecret}` : options.unpair || options.putBack && usesOwnerKit(adapter) ? '' : undefined;
  const next = change !== undefined
   ? `${options.remove ? 'Keep the deployment record.' : keepRecord}\nRun the same command again${options.setSecret ? ' with the same values' : ''}: ${again}${change}\nIt reads the record and the live Worker first and finishes this change. Do not run a plain deploy in its place.`
   : options.rotateSecret || options.reopenInstallationKey || options.putBack || options.versionOnly ? unknownRepeat

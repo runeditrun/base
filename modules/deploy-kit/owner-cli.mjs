@@ -34,7 +34,8 @@ import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
 import { pairingMove, unfinishedPairing } from './pairing-move.mjs';
 import { ownerEndPolicy } from './pairing-policy.mjs';
-import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust, unpairing } from './pairing-inputs.mjs';
+import { pairingEnd } from './pairing-end.mjs';
+import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
@@ -45,7 +46,7 @@ import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mj
 // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
 const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
   : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | pair ... [--end INSTALLATION_ID] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|unpair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | pair ... [--end INSTALLATION_ID] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -91,7 +92,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','end-policy','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','unpair','end-policy','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
@@ -262,6 +263,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       throw api.annotateFailure(error,'secrets');
     })};
   }
+  // The five trust settings, and the installer key they brought, taken off a copy of the live version. The import door stays.
+  if (command === 'unpair') return {ok:true,...await ownerSecret({api,target,statePath,changes:pairedBindings.map(binding => ({binding, plain:true})),
+    pairing:pairingEnd({origin:target.origin,notice}),expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.
     const named = [...new Set(values.set ?? values.unset)], declared = Array.isArray(declaration.secrets) ? declaration.secrets : [];
@@ -303,7 +307,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     // record it. Nothing is written here: the deploy proves it again and records it.
     if (adoptSettings && live && !state.pendingUpload && !sameDeployment(live, state.receipt.provider)) {
       state = structuredClone(state);
-      live = await checkWorkerIdentity(withScopeHints(api), target.worker, state, async () => {}, {adoptSettings:true,unpair:unpairing()});
+      live = await checkWorkerIdentity(withScopeHints(api), target.worker, state, async () => {}, {adoptSettings:true});
     }
     assertRecipientDeployment(state, live);
     // Compare this same settings read with the build, even if the local receipt
@@ -366,7 +370,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload,newAddress,schedulesWritten} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,unpair:unpairing(),onProgress})).catch(error => {
+  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload,newAddress,schedulesWritten} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     // Preflight (including adoption) can stop before the upload callback.
     if (signal?.aborted && !(error instanceof Error)) error = new Error('cancelled');
     if (window.active) error.readiness ??= {...window.conditions};

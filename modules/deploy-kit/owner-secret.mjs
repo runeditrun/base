@@ -26,17 +26,19 @@ import { claimedOwnerEmail } from './owner-signin.mjs';
  * deployment is still live. An ambiguous one-secret rotation
  * re-PUTs the value before accepting its successor as proof of the rotation.
  * A removed declared secret is retired: later plans omit it until it is set again.
- * `pairing` (pairing-move.mjs) checks a Business pairing before anything is written and finishes it on the live version. */
+ * `pairing` checks a Business pairing before anything is written and finishes it on the live version: one that is applied
+ * (pairing-move.mjs) or one that ends (pairing-end.mjs), whose plain changes have no value and take each setting off. */
 export async function ownerSecret({api: provider, target, statePath, changes, pairing, expectedProvider, renewFirstClaim = false, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
   // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
   // writing a Turnstile widget's secret: rer records it as pending first and adopts the immediate successor as its own.
   const delegated = changes[0]?.write;
   let bindings = changes.map(change => change.binding);
-  const present = changes[0]?.value !== undefined || Boolean(delegated);
+  const plain = changes.some(change => change.plain);
+  const present = plain || changes[0]?.value !== undefined || Boolean(delegated);
   assert(bindings.length && bindings.every(identifier) && validSecretNames(bindings), 'invalid-secret-name');
   assert(!delegated || changes.length === 1 && typeof delegated === 'function' && changes[0].value === undefined, 'invalid-delegated-secret');
-  assert(changes.every(change => (change.value !== undefined || Boolean(change.write)) === present), 'mixed-secret-change');
+  assert(changes.every(change => plain ? change.plain && !change.write : (change.value !== undefined || Boolean(change.write)) === present), 'mixed-secret-change');
   for (const {binding, value, publicDefault} of changes) {
     assert(delegated || value === undefined || typeof value === 'string' && value.trim(), `missing-secret-${binding}`);
     if (binding === importDoor) {
@@ -54,15 +56,19 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
     const deployCopy = version => deploySecretCopy(api, target.worker, version);
     if (await settlePendingSecret(api, target.worker, state, {preflight:true, expectedProvider, deployCopy, notice})) await writeOwnerState(statePath, state);
     // Recovery can publish a new version. Check the serving deployment again before changing secrets.
-    const live = await activeWorker(api, target.worker);
+    let live = await activeWorker(api, target.worker);
     if (!live) throw refuse('owned-resource-missing', 'worker', target.worker);
     if (expectedProvider && !sameDeployment(live, expectedProvider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
+    if (pairing?.adopt && !state.pendingSecret && !sameDeployment(live, state.receipt.provider)) {
+      live = await pairing.adopt(api, target.worker, state);
+      await writeOwnerState(statePath, state);
+    }
     if (!sameDeployment(live, state.receipt.provider)) throw refuse('owned-resource-replaced', 'worker', target.worker);
     if (state.pendingSecret) throw unsettledSecret(state);
     const ends = await pairing?.check(api, state, live);
     // The key an installing agent signs with is the Business's that granted it (installer-key.mjs), so it goes with that
     // Business, as --unpair takes it off too. The next full deploy the new Business grants makes its own.
-    if (pairing?.endsInstallerKey(state.installerKey)) {
+    if (pairing?.endsInstallerKey(state.installerKey, live)) {
       changes = [...changes, {binding:installerKeys, plain:true}];
       bindings = changes.map(change => change.binding);
     }
@@ -70,10 +76,9 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
     const path = `/workers/scripts/${target.worker}/secrets`;
     const names = secretNames(await api.request(path));
     assert(names, 'invalid-secret-list');
-    const plain = changes.some(change => change.plain);
-    assert(!plain || present && !delegated && changes.every(change => change.plain), 'mixed-secret-change');
     // Public settings the live version and its record already hold need no new version.
-    const held = plain && changes.every(({binding,value}) => live.version.resources.bindings.some(row => row.name === binding && row.type === 'plain_text' && row.text === value)
+    const held = plain && changes.every(({binding,value}) => (value === undefined ? !live.version.resources.bindings.some(row => row.name === binding)
+      : live.version.resources.bindings.some(row => row.name === binding && row.type === 'plain_text' && row.text === value))
       && (!state.receipt.config || state.receipt.config.vars?.[binding] === value));
     // Removing secrets the Worker does not hold changes nothing; the rest of a removal still runs.
     const writes = held ? [] : present ? changes : changes.filter(change => names.includes(change.binding));
@@ -184,7 +189,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
     }
     if (!pairing) return result;
     const finished = await pairing.finish(api, state, after);
-    if (state.endingPairings) { delete state.endingPairings; await writeOwnerState(statePath, state); }
+    await writeOwnerState(statePath, state);
     return {...result, unchanged:held, ...finished};
   });
 }

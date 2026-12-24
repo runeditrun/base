@@ -176,7 +176,22 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
     // With part of it gone, --unpair takes off the rest, and a later deploy brings none of it back.
     for (const name of trust) delete process.env[name];
     await f.provider.deleteVariables('RER_OWNER_CLAIM_ISSUER');
+    // An owner who could not sign in afterwards is not locked out: nothing changes, and the refusal says the way on.
+    const signins = (from,to) => state.databases[0].db.exec(`ALTER TABLE ${from} RENAME TO ${to}`);
+    signins('oa_owner_signins','held_signins');
+    {
+      const said = [], stdout = t.mock.method(process.stdout,'write',text => { said.push(text); return true; }), record = await readFile(f.statePath), before = state.writes.length;
+      try { assert.equal(await f.run('--unpair'),4); } finally { stdout.mock.restore(); }
+      assert.match(said.join(''),/Nothing was changed: --unpair first makes sure that you can sign in[^]*delete RER_OWNER_CLAIM_ISSUER, [^]* in Cloudflare/);
+      assert.equal(state.writes.length,before); assert.deepEqual(await readFile(f.statePath),record);
+    }
+    signins('held_signins','oa_owner_signins');
+    // One new version of the running code, though the checkout holds a newer release: nothing is built or migrated.
+    f.update();
+    const code = () => state.content.get(state.version.id).files.map(({path,bytes}) => [path,Buffer.from(bytes).toString('base64')]), running = code(), from = state.writes.length;
     assert.equal(await f.run('--unpair'),0);
+    assert.deepEqual(code(),running);
+    assert.deepEqual(state.writes.slice(from).map(({method,path}) => `${method} ${path.split('?')[0].split('/').at(-1)}`),['POST versions','POST deployments']);
     assert.deepEqual(held(),[]);
     f.update();
     assert.equal(await f.run(),0);

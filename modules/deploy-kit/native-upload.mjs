@@ -4,7 +4,6 @@ import { activeWorker } from './worker.mjs';
 import { uploadVersionId, versionNotYetReadable } from './uploaded-worker.mjs';
 import { beginUpload, carriesUpload, checkOwnedWorker, deploymentIdentity, keepFirstClaim, readOwnerState, sameDeployment, uploadMessage, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
 import { workerReplacementRecovery } from './owner-settings.mjs';
-import { unpairing } from './pairing-inputs.mjs';
 import { collisionAdvice, collisionCodes, homeOfState } from './collision-advice.mjs';
 
 /* Native deploy adapters upload the Worker with their own tool (a seed's Wrangler run) and keep
@@ -53,7 +52,7 @@ export async function nativeWorkerCheck({api: provider, target, statePath, comma
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
   return withStateLock(statePath, async () => {
     const state = await readOwnerState(statePath, target);
-    try { return await checkOwnedWorker(api, target.worker, state, () => writeOwnerState(statePath, state), {adoptSettings:true,unpair:unpairing(),notice}); }
+    try { return await checkOwnedWorker(api, target.worker, state, () => writeOwnerState(statePath, state), {adoptSettings:true,notice}); }
     catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
   });
 }
@@ -90,7 +89,7 @@ export async function nativeUpload({api: provider, target, statePath, fingerprin
     const state = await readOwnerState(statePath, target);
     const save = () => writeOwnerState(statePath, state);
     let prior;
-    try { prior = await checkOwnedWorker(api, target.worker, state, save, {adoptSettings:true,unpair:unpairing(),notice}); }
+    try { prior = await checkOwnedWorker(api, target.worker, state, save, {adoptSettings:true,notice}); }
     catch (error) { throw await explained(error, commands, {statePath, environment:target.environment}); }
     state.owned.worker ??= {status:'pending'};
     beginUpload(state, fingerprint, prior); await save();

@@ -175,6 +175,7 @@ export function pairingMove({given, originVar, targetOrigin, agreed = [], grante
         await query(api, stored.database, emptySettings(stored.held, namelessStop));
         stored = await storedBinding(api, state, live);
       }
+      delete state.endingPairings;
       return {ended:others, contents, keepsBinding:Boolean(stored?.settings || stored?.held.has('bs_settings')), ...answeredBinding(given, stored)};
     },
   };

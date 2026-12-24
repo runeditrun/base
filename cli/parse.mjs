@@ -127,7 +127,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if(verb==='deploy'&&options.demo&&(options.site||['platform','image','bindAddress','httpPort','httpsPort','envFile','host','setSecret','unsetSecret','rotateSecret','reopenInstallationKey'].some(key=>options[key]!==undefined)))throw invalid('--demo takes only --environment, --dry-run and --remove: the hosted demo is its own Worker on demo.<domain>.');
  if (verb === 'deploy' && (options.versionOnly || options.putBack)) {
   const flag = options.putBack ? '--put-back' : '--version-only';
-  const other = ['versionOnly', 'putBack', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'pair', 'answers', 'ownerName', 'host', 'image', 'bindAddress', 'httpPort', 'httpsPort'].filter(key => options[key] !== undefined && key !== (options.putBack ? 'putBack' : 'versionOnly'));
+  const other = ['versionOnly', 'putBack', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'pair', 'unpair', 'answers', 'ownerName', 'host', 'image', 'bindAddress', 'httpPort', 'httpsPort'].filter(key => options[key] !== undefined && key !== (options.putBack ? 'putBack' : 'versionOnly'));
   if (other.length || options.platform === 'container') throw invalid(`${flag} changes only an existing installation's serving version. Run it on its own, with --environment, --env-file and --json as needed.`);
   if (options.putBack) {
    if (!uuid(options.putBack)) throw invalid('--put-back requires the Worker version ID from the deployment’s put-back command.');
@@ -135,9 +135,8 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
   }
   if (options.putBack && options.dryRun) throw invalid('--put-back has no dry run: it changes nothing until every check against the installation has passed.');
  }
- if (verb === 'deploy' && options.pair && (options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid('--pair applies the Business pairing to the deployed application Worker. Run it on its own, with --environment, --env-file and --json as needed.');
+ if (verb === 'deploy' && (options.pair || options.unpair) && (options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid(`${options.pair ? '--pair applies the Business pairing to' : '--unpair takes the Business pairing off'} the deployed application Worker. Run it on its own, with --environment, --env-file and --json as needed.`);
  if (options.endBusiness !== undefined && (!options.pair || !options.endBusiness.split(',').every(id => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(id)))) throw invalid('--end-business goes with --pair and takes the installation ID of the pairing that ends. Run --pair without it first: it changes nothing while the tool has another Business, and names what ends and the ID.');
- if (verb === 'deploy' && options.unpair && (options.platform === 'container' || ['pair', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'versionOnly', 'putBack'].some(key => options[key]))) throw invalid('--unpair is a full deploy that takes the application Worker off its business. Run it with --environment, --env-file, --dry-run and --json as needed, without another change.');
  if ((options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) && options.site) throw invalid('--remove, --set-secret, --unset-secret, --rotate-secret and --reopen-installation-key act on the application Worker, not the run site.');
  if (options.origin !== undefined) {
   let url; try { url = new URL(options.origin); } catch { throw invalid('Provide a valid credential-free origin.'); }

@@ -10,7 +10,7 @@ import { shared } from './shared.mjs';
 
 export function checksFirstDeployAnswers(options) {
  return options.verb === 'deploy' && !options.help && !options.dryRun && !options.site && !options.demo &&
-  options.platform !== 'container' && !options.versionOnly && !options.putBack && !options.pair && !options.remove &&
+  options.platform !== 'container' && !options.versionOnly && !options.putBack && !options.pair && !options.unpair && !options.remove &&
   !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
 }
 

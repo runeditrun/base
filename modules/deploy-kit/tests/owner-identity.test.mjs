@@ -753,9 +753,10 @@ async function pairWithoutBuild(t) {
   const next = change(args);
   await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs});
   for (const [name,text] of Object.entries(pairing)) assert.deepEqual(state.version.resources.bindings.filter(row => row.name === name),[{name,type:'plain_text',text}]);
-  // Only a deploy asked to unpair takes the tool off its business.
-  await ownerDeploy({...next,plan:ownerPlan(args.target,declared,next.artifact,{env:inputs}),env:inputs,unpair:true});
-  assert.ok(!state.version.resources.bindings.some(({name}) => Object.hasOwn(pairing,name)));
+  // --unpair where rer cannot see that the owner has a way in without the Business changes nothing.
+  const kept = [await readFile(args.statePath),state.version.id,state.writes.length];
+  await assert.rejects(ownerCli(['unpair',...cliTarget],cliEnv,cliOptions),/owner-signin-unsupported/);
+  assert.deepEqual([await readFile(args.statePath),state.version.id,state.writes.length],kept);
   // Pairing again changes the import switch with it only when the caller names one.
   const servingDoor = () => state.version.resources.bindings.filter(({name}) => name === 'RER_IMPORT_DOOR').map(({type,text}) => [type,text]);
   await pair({...pairing,RER_IMPORT_DOOR:'off'});
