@@ -3,7 +3,7 @@ import { offers } from './capabilities.mjs'
 import type { CallNotice, CallResult, ClassAndFacts, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
 import { audit, briefly, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
-import { classify, context, digest, runTool, leaveOpen, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
+import { classify, context, digest, runTool, sameRequest, leaveOpen, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
 import { companyDecision, holdDecision, restrictDecision, STANDING_RULE } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
@@ -136,7 +136,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (tool.widens === false && ignored.length) return refuseUndeclared('invalid_arguments', ignored)
     if (tool.authority === 'none' && ignored.length) return refuseUndeclared('undeclared_arguments', ignored)
     let previous: { outcome: string | null; decision_id: string } | undefined
-    const requestDigest = await digest({ name, arguments: declared, ...(principal.clientId === undefined ? {} : { client_id: principal.clientId }) })
+    // What was asked, not which credential asked: an agent whose access was renewed repeats the same request.
+    const request = { name, arguments: declared }, requestDigest = await digest(request)
     // An earlier run of this very call whose effect may have landed.
     let open: string | undefined
     let approvedRead: SavedApproval | undefined
@@ -144,14 +145,14 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (typeof requestState !== 'string') return refuse('invalid_arguments', { field: 'requestState', reason: 'invalid' })
       const pending = await rt.options.db.prepare("SELECT saved FROM agent_door_approvals WHERE json_extract(saved,'$.result.requestState')=?").bind(requestState).first<{ saved: string }>()
       const saved = pending ? JSON.parse(pending.saved) : null
-      if (!saved || saved.principal.person.id !== principal.person.id || saved.principal.agent.id !== principal.agent.id || saved.tool !== name || saved.digest !== requestDigest) return refuse('invalid_arguments', { field: 'requestState', reason: 'not this call\'s' })
+      if (!saved || saved.principal.person.id !== principal.person.id || saved.principal.agent.id !== principal.agent.id || saved.tool !== name || !await sameRequest(rt, saved, request)) return refuse('invalid_arguments', { field: 'requestState', reason: 'not this call\'s' })
       approvedRead = saved
       previous = { outcome: JSON.stringify(saved.result), decision_id: saved.decision_id }
     }
     if (key !== null) {
       const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id,state FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string; state: string }>()
       if (saved) {
-        if (saved.digest !== requestDigest) return refuse('idempotency_conflict')
+        if (!await sameRequest(rt, saved, request)) return refuse('idempotency_conflict')
         if (saved.outcome) previous = saved
         else if (saved.state === 'uncertain') open = saved.decision_id
         else return refuse('call_in_progress')
@@ -244,7 +245,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       classes = ran ?? currentClasses
       if (key !== null && !previous) {
         const claimed = await rt.options.db.prepare('SELECT digest,state,decision_id FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; state: string; decision_id: string }>()
-        if (claimed && !(claimed.state === 'uncertain' && claimed.decision_id === open)) return refuse(claimed.digest === requestDigest ? 'call_in_progress' : 'idempotency_conflict')
+        if (claimed && !(claimed.state === 'uncertain' && claimed.decision_id === open)) return refuse(await sameRequest(rt, claimed, request) ? 'call_in_progress' : 'idempotency_conflict')
       }
     }
     const paid = reread && cached && (tool.fixedRead || reread.saved.evidence.fixedRead)

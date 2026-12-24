@@ -38,6 +38,13 @@ export async function classify(tool: ToolDefinition, args: Record<string, unknow
   return classes
 }
 export const digest = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)))), byte => byte.toString(16).padStart(2, '0')).join('')
+/** Does a saved call hold this very request? Earlier versions also put the id of the credential that asked into the
+ * digest. The call's own audit row still names that credential, so their calls are recognised after an update too. */
+export async function sameRequest(rt: Runtime, saved: { digest: string; decision_id: string }, request: { name: string; arguments: Record<string, unknown> }) {
+  if (saved.digest === await digest(request)) return true
+  const asked = await rt.options.db.prepare("SELECT json_extract(row,'$.client_id') AS client_id FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ client_id: string | null }>()
+  return !!asked?.client_id && saved.digest === await digest({ ...request, client_id: asked.client_id })
+}
 
 /** Bind seed evidence to the effective reader. A poll may have a wider
  * credential, but the read still uses only the original scopes. */

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { autonomousPolicy, signJws } from '../conformance/crypto.mjs'
+import { digest } from '../execution.ts'
 import { runtime } from './runtime.mjs'
 import { ownKeyFlow } from './own-key-flow.ts'
 
@@ -69,6 +70,15 @@ test('the installing agent grants itself a declared job under install authority;
   const renewed = (await mint(await request(claims()))).body.grant
   assert.equal((await call(grant.token, 'records.list', {})).status, 401)
   assert.equal((await call(renewed.token, 'records.list', {})).result.isError, false)
+
+  // Work done before the renewal answers from its first result, also where an earlier version saved the call.
+  const repeat = async (value: string) => (await call(renewed.token, 'records.write', { id: 'installer-record', value, idempotency_key: 'installer-1' })).result
+  const asked = { name: 'synthetic.records.write', arguments: { id: 'installer-record', value: 'drafted', idempotency_key: 'installer-1' } }
+  for (const request of [asked, { ...asked, client_id: `installer-grant:${grant.id}` }]) {
+    await r.db.prepare("UPDATE agent_door_calls SET digest=? WHERE key='installer-1'").bind(await digest(request)).run()
+    assert.deepEqual((await repeat('drafted')).structuredContent, wrote.structuredContent)
+    assert.equal((await repeat('other'))._meta['com.runeditrun/error'].code, 'idempotency_conflict')
+  }
 
   // The owner sees the grants in the Agents screen and API, without secrets, and revokes the agent.
   const inventory = await r.person('/agents/api/agents')

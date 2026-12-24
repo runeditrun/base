@@ -94,12 +94,12 @@ interface MutationReplay { request: AuditRow; original: AuditRow; result: CallRe
 async function receiptCharge(rt: Runtime, principal: Principal, { request, original, result }: MutationReplay) {
   const decision = result.decision
   const approval = original.approval?.id
-  // A person can approve under a later policy and the answer can be collected by a later bearer, with a consent of its own.
+  // A person can approve under a later policy and the answer can be collected by a later bearer, with a client and a consent of its own.
   if (result.outcome !== 'done' || !request.idempotency_key || original.tombstone || decision?.id !== original.id ||
-      !approval && (decision.revision !== original.revision || original.revision !== request.revision || original.consent !== request.consent) ||
+      !approval && (decision.revision !== original.revision || original.revision !== request.revision || original.consent !== request.consent || original.client_id !== request.client_id) ||
       original.tool !== request.tool || original.door !== request.door || original.idempotency_key !== request.idempotency_key ||
       original.agent.id !== principal.agent.id || original.agent.specialist !== request.agent.specialist ||
-      original.sponsor.id !== principal.person.id || original.client_id !== request.client_id ||
+      original.sponsor.id !== principal.person.id ||
       !original.scopes?.every(scope => principal.scopes.includes(scope))) return null
 
   if (approval) {

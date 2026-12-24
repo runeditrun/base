@@ -92,7 +92,7 @@ export async function startExecution(rt: Runtime, row: AuditRow, principal: Prin
 function callClaim(rt: Runtime, row: AuditRow, principal: Principal, claim: Claim) {
   return rt.options.db.prepare(`INSERT INTO agent_door_calls(agent,key,digest,decision_id,created_at,state)
     SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.outcome')='running')
-    ON CONFLICT(agent,key) DO UPDATE SET decision_id=excluded.decision_id,created_at=excluded.created_at,state=excluded.state,expires_at=NULL WHERE ${stillOpen}`)
+    ON CONFLICT(agent,key) DO UPDATE SET digest=excluded.digest,decision_id=excluded.decision_id,created_at=excluded.created_at,state=excluded.state,expires_at=NULL WHERE ${stillOpen}`)
     .bind(principal.agent.id, claim.key, claim.digest, row.id, rt.now(), 'running', row.id, claim.open ?? '')
 }
 export async function startPending(rt: Runtime, row: AuditRow, principal: Principal, state: PolicyState, evidence: Evidence, claim?: Claim) {
