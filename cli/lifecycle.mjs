@@ -295,7 +295,7 @@ async function setupNotes(project) {
  // Unreadable schedules are refused by name when dev starts, never by a finished setup.
  const crons = project.adapter?.scheduled === false ? [] : await (await import('./scheduled.mjs')).declaredCrons(project.root, project.adapter).catch(() => []);
  const chosen = Number(process.env.RER_SERVER_IDLE_SECONDS), idleChosen = Number.isSafeInteger(chosen) && chosen > 0;
- return [lifetimeNote({ quietSeconds: quietLimit({ options: { idleChosen, idleTimeout: idleChosen ? chosen : serverDefaults.idleSeconds }, crons }), scheduled: crons.length > 0 }), mailNote()];
+ return [lifetimeNote({ quietSeconds: quietLimit({ options: { idleChosen, idleTimeout: idleChosen ? chosen : serverDefaults.idleSeconds }, crons }), scheduled: crons.length > 0 }), await mailNote(project)];
 }
 
 // A failed install step names itself: its command, exit code, last output and

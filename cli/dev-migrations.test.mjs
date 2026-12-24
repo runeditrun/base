@@ -182,14 +182,17 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  assert.equal(reused.RETURNS_ADDRESS,explicitAddress);
  assert.ok(events(connected).find(event=>event.event==='setup-ready').company.notTaken.some(line=>line.includes('PUBLICATION_POSTAL_ADDRESS')));
  await writeFile(adapterPath,adapterSource);
- // A checkout that already stored that choice is repaired by ordinary setup.
+ // An empty provider is not a choice: preview names setup, which writes the local one.
  const originalSettings=await readFile(settingsPath,'utf8');
- await writeFile(settingsPath,originalSettings.replace('MAIL_PROVIDER=development','MAIL_PROVIDER=none'),{mode:0o600});
+ const chosenSettings=originalSettings.replace('MAIL_PROVIDER=development','MAIL_PROVIDER=none');
+ await writeFile(settingsPath,originalSettings.replace('MAIL_PROVIDER=development','MAIL_PROVIDER='),{mode:0o600});
  const savedAnswersPath=join(f.root,'.seed/installer/setup-answers.json');
  const savedAnswers=JSON.parse(await readFile(savedAnswersPath,'utf8'));
  await writeFile(savedAnswersPath,JSON.stringify({...savedAnswers,MAIL_PROVIDER:'none'}),{mode:0o600});
  const rejectedMail=events(await f.run(['preview','--foreground','--json'],3)).find(event=>event.event==='error')?.message;
- assert.match(rejectedMail,/MAIL_PROVIDER[^]*none[^]*development[^]*rer\.mjs['"]? setup\b/);
+ assert.match(rejectedMail,/MAIL_PROVIDER[^]*empty[^]*development[^]*rer\.mjs['"]? setup\b/);
+ // A provider the owner saved is kept: setup leaves the file as it is and says so.
+ await writeFile(settingsPath,chosenSettings,{mode:0o600});
  const setupStarted=performance.now();
  const setup=await f.run(['setup','--owner-email','migration-owner@example.test','--non-interactive']);
  const setupText=setup.stdoutText+setup.stderrText;
@@ -197,13 +200,17 @@ test('install fetches no browser, setup lists what hosting needs, and dev applie
  const setupCapture=await readFile(join(f.root,'.seed/installer',(await setupLogs()).at(-1)),'utf8');
  assert.match(setupCapture,/vite:import-analysis/,'source-import diagnostics remain in the redacted capture');
  assert.match(setupText,/Full output: \S*setup-\S+\.log/);
- assert.match(setupText,/MAIL_PROVIDER[^]*development/);
- assert.equal(await readFile(settingsPath,'utf8'),originalSettings,'repeat setup repairs mail without changing the owner or secrets');
- // A lost session secret beside the existing database is replaced only with a word about it.
- await writeFile(settingsPath,originalSettings.replace(/^SESSION_SECRET=.*\n/m,''),{mode:0o600});
+ assert.match(setupText,/Kept MAIL_PROVIDER=none from \.dev\.vars[^]*MAIL_PROVIDER=development/);
+ assert.equal(await readFile(settingsPath,'utf8'),chosenSettings,'repeat setup keeps the saved mail provider, the owner and the secrets');
+ // A lost session secret beside the existing database is replaced only with a word about it; an empty provider becomes the local one.
+ await writeFile(settingsPath,originalSettings.replace(/^SESSION_SECRET=.*\n/m,'').replace('MAIL_PROVIDER=development','MAIL_PROVIDER='),{mode:0o600});
  const resecured=await f.run(['setup','--non-interactive','--json']);
  assert.match(resecured.stdoutText+resecured.stderrText,/SESSION_SECRET was missing from \.dev\.vars[^]*already has a local database[^]*sign in again/);
- assert.match(await readFile(settingsPath,'utf8'),/^SESSION_SECRET=\S{32,}$/m);
+ const resecuredSettings=await readFile(settingsPath,'utf8');
+ assert.match(resecuredSettings,/^SESSION_SECRET=\S{32,}$/m);
+ assert.match(resecuredSettings,/^MAIL_PROVIDER=development$/m);
+ // Preview and dev below run with the provider the owner saved.
+ await writeFile(settingsPath,resecuredSettings.replace('MAIL_PROVIDER=development','MAIL_PROVIDER=none'),{mode:0o600});
  t.diagnostic(`human rer setup: ${((performance.now()-setupStarted)/1000).toFixed(2)} s; source warnings only in capture`);
  await f.sql("CREATE TABLE saved_before_upgrade(value TEXT); INSERT INTO saved_before_upgrade VALUES('owner content')");
  const path = join(f.root, 'migrations/core/9998_local_upgrade.sql');

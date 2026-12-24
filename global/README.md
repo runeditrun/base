@@ -241,8 +241,9 @@ working directory; `--cwd DIR` names the project root itself, exactly as
 
 From the parent of several seeds, use each checkout as the base for relative
 file and directory options. These commands read a private answers file outside
-the checkout and a deploy file inside it. Local setup requires
-`MAIL_PROVIDER=development`, which keeps mail on this computer. One answers file
+the checkout and a deploy file inside it. Local setup writes
+`MAIL_PROVIDER=development`, which keeps mail on this computer, and keeps another
+value its owner saved in `.dev.vars`. One answers file
 serves both commands: `rer deploy --answers FILE` takes every field the form
 lists, `MAIL_PROVIDER` included, except `MAIL_PHYSICAL_ADDRESS`, which it reads
 from `company.address`. A `MAIL_PROVIDER` of `development` is left to setup, and

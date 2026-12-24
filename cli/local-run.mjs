@@ -35,8 +35,16 @@ export function lifetimeNote({ quietSeconds, scheduled, terminal = false }, verb
  return `${ends}${work} Nothing starts it again by itself: ${rerInvocation()} ${verb} goes on with the same data.`;
 }
 
-// A local copy uses the development mail sender, which accepts a message and sends nothing.
-export const mailNote = () => `This copy sends no email, even where the app says it does. To open it as someone you invited: ${rerInvocation()} dev --as THEIR_EMAIL. Email goes out from a hosted copy: ${rerInvocation()} deploy.`;
+// A local copy uses the development mail sender, which accepts a message and sends nothing. Where its owner saved a
+// provider that sends, the tool's own code decides, so the note does not promise silence.
+export async function mailNote({ root, adapter }) {
+ const { readSettings } = await shared('adapter-settings.mjs');
+ const { file = '.dev.vars', format } = adapter?.hooks?.secrets ?? {};
+ const provider = (await readSettings(root, { file, format })).values.MAIL_PROVIDER;
+ return !provider || ['development', 'none'].includes(provider) ? silentNote()
+  : `This copy has MAIL_PROVIDER=${provider} saved in ${file}. The tool's own code decides whether mail leaves this computer. Set MAIL_PROVIDER=development there to keep it here. To open it as someone you invited: ${rerInvocation()} dev --as THEIR_EMAIL.`;
+}
+const silentNote = () => `This copy sends no email, even where the app says it does. To open it as someone you invited: ${rerInvocation()} dev --as THEIR_EMAIL. Email goes out from a hosted copy: ${rerInvocation()} deploy.`;
 
 export async function beginRun(root, { owner, mode, scheduled }) {
  const { privateDirectory, writePrivateFile } = await shared('private-files.mjs');

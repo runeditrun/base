@@ -3,7 +3,7 @@ import { privateDirectory } from './private-files.mjs';
 import { localInstaller } from './adapter.mjs';
 import { selectLocalState, LocalStateSafetyError } from './local/state.mjs';
 import {operatorPrerequisites} from './operator-prerequisites.mjs';
-import { localOperatorMailProvider, localOperatorSettings, prepareOperatorMail, repairOperatorMail } from './operator-settings.mjs';
+import { localOperatorMailProvider, localOperatorSettings, prepareOperatorMail, settleOperatorMail } from './operator-settings.mjs';
 import { migrateOperator } from './operator-migrations.mjs';
 import { inspectLocalData, missingOwner, refuseLostData, refuseLostKey, sealedWithout } from './local-data.mjs';
 import { installOperator } from './operator-install.mjs';
@@ -12,7 +12,7 @@ import { join, delimiter } from 'node:path';
 
 export function operatorInstaller({ database, features, prepare, prepareData }) {
  const secrets = {
-  keepExisting: true, originKey: 'AUTH_ORIGIN', afterWrite: repairOperatorMail,
+  keepExisting: true, originKey: 'AUTH_ORIGIN', afterWrite: settleOperatorMail,
   values: ({ origin }) => ({ AUTH_LOCAL: 'true', AUTH_ORIGIN: origin, MAIL_PROVIDER: localOperatorMailProvider, MAIL_FROM: 'auth@localhost.test' }),
  };
  const lifecycle=localInstaller({

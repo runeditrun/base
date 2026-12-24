@@ -137,7 +137,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
    if(devIdentity)await verifyDoorFor(running.url);
    const ownerOpenUrl=await namingWait(sayWait,()=>checkedNativeEntry(project.root,()=>registry.ownerEntry(running).then(value=>value.ownerOpenUrl),controller.signal,undefined,running.startupLog));
    const dev=devIdentity&&options.verb==='dev'&&await namingWait(sayWait,()=>devReady(project.root,running.url,devKey,options,controller.signal,undefined,running.startupLog));
-   await emitReady(out,options,project.root,running.url,dev,running.siteUrl,running.demo,ownerOpenUrl,running.lifetime);return {reused:true};
+   await emitReady(out,options,project,running.url,dev,running.siteUrl,running.demo,ownerOpenUrl,running.lifetime);return {reused:true};
   }
   await registry.serve(async action=>{
    if(action==='status')return {...activity?.snapshot(),forwarding,url:selected?.url,probe:proxy?.probe,siteUrl:site?.url,demo,lifetime,startupLog:store?.logPath};
@@ -275,7 +275,7 @@ export async function managedServer(project,options,out,{clock={}}={}){
    await writePrivateFile(join(await privateDirectory(project.root,['.rer','local']),'dev-started'),'ready\n');
   }
   if(!demo)endRun=await beginRun(project.root,{owner:registry.owner(),mode,scheduled:lifetime.scheduled});
-  activity.ready();await emitReady(out,options,project.root,selected.url,dev,site?.url,demo,ownerOpenUrl,lifetime);
+  activity.ready();await emitReady(out,options,project,selected.url,dev,site?.url,demo,ownerOpenUrl,lifetime);
   if(crons.length){
    out.progress(`Running ${crons.length===1?'the scheduled trigger':'the scheduled triggers'} locally: ${crons.join(' | ')}\n`);
    void runScheduled({crons,url:`http://127.0.0.1:${proxy.runtimePort}`,path:options.verb==='preview'?'/cdn-cgi/local/scheduled':undefined,signal:scheduling.signal,report:run=>reportScheduled(out,options,run)});
@@ -312,7 +312,7 @@ function endedBy(reason,termination,lifetime){
  if(reason==='explicit stop')return [];
  return reason==='idle timeout'?['quiet',{quietSeconds:lifetime.quietSeconds}]:['failed'];
 }
-const localNotes=(options,lifetime)=>[...(lifetime?[lifetimeNote(lifetime,options.verb)]:[]),mailNote()];
+const localNotes=async(options,project,lifetime)=>[...(lifetime?[lifetimeNote(lifetime,options.verb)]:[]),await mailNote(project)];
 function reportScheduled(out,options,run){
  const error=options.verb==='preview'&&run.status===404 ? 'The preview target does not expose /cdn-cgi/local/scheduled. Forward the adapter context scheduled flag to previewTarget, or set RER_RUNTIME_TRIGGERS=1 in a custom target using the shared production runtime. For another runtime, expose that internal trigger endpoint or declare scheduled:false.' : run.error;
  const at=new Date().toISOString().replace(/\.\d+Z$/,'Z'),outcome=run.skipped?`skipped (${error})`:run.ok?`ok ${run.ms}ms`:`failed (${run.status?`HTTP ${run.status}`:error}) ${run.ms}ms`;
@@ -329,12 +329,13 @@ async function hasDevStartReceipt(root,devIdentity){
 // dev also keeps its RER_OPEN link in owner-only .rer/local/open-url (0600),
 // which reset removes with the rest of .rer/local, for a person or agent that
 // did not keep the terminal output.
-async function emitReady(out,options,root,url,dev,siteUrl,demo,ownerOpenUrl,lifetime){
+async function emitReady(out,options,project,url,dev,siteUrl,demo,ownerOpenUrl,lifetime){
+ const {root}=project;
  if(options.verb==='dev'&&!demo&&options.as===undefined&&dev?.openUrl){
   const {privateDirectory,writePrivateFile}=await shared('private-files.mjs');
   await writePrivateFile(join(await privateDirectory(root,['.rer','local']),'open-url'),dev.openUrl+'\n');
  }
- await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl,demo?[]:localNotes(options,lifetime));
+ await ready(out,url,dev||(ownerOpenUrl?{openUrl:ownerOpenUrl,native:true}:undefined),options.json,siteUrl,demo,options.verb === 'dev' && !options.demo ? root : undefined,ownerOpenUrl,demo?[]:await localNotes(options,project,lifetime));
 }
 // The owner-entry check answers once, at its end, and a busy computer may need
 // its whole allowance of minutes. Name what it waits for after half a minute,
