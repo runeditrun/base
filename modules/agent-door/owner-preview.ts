@@ -1,6 +1,7 @@
 import type { SavedApproval } from './approvals.ts'
 import { factsSentence, moneyDisplay, words } from './page-words.ts'
 import type { PressContent } from './native-press-wire.ts'
+import { noticeOf } from './request-reads.ts'
 import { kindWords } from './standing.ts'
 import type { OwnerPreview, Runtime, ToolContext, ToolDefinition } from './types.ts'
 import { visible, visibleJson } from './visible-text.ts'
@@ -65,7 +66,8 @@ export async function ownerPreview(rt: Runtime, tool: ToolDefinition, saved: Sav
   if (!preview) return null
   const allows = standing && saved.standing ? kindWords(rt, saved.standing.surface) : null
   if (standing && (!allows || !line(allows, 400))) return null
-  const notices = [...value.notices ?? [], ...saved.classes.map(entry => factsSentence(entry, moneyDisplay(rt, saved.tool)))]
+  const now = await noticeOf(tool, saved.args!, ctx)
+  const notices = [...now ? [now] : [], ...value.notices ?? [], ...saved.classes.map(entry => factsSentence(entry, moneyDisplay(rt, saved.tool)))]
   if (saved.returned) {
     notices.push(saved.returned.message)
     if (saved.returned.again_from) notices.push(`Available again from ${saved.returned.again_from}`)

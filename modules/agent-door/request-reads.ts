@@ -1,10 +1,13 @@
 import { classDefinition, type ClassFacts, type ClassId, type Measure } from './policy/catalogue.ts'
 import { canonical, monetary } from './policy/document.ts'
 import { refused } from './answers.ts'
-import { classify, digest, summary } from './execution.ts'
+import { classify, context, digest, livePrincipal, summary } from './execution.ts'
+import { savedPrincipal } from './principal.ts'
+import { savedTool } from './resource-tool.ts'
 import type { SavedApproval } from './approvals.ts'
 import { heldDigest, type StandingKind } from './standing.ts'
-import type { ApprovalDisplaySummary, ClassAndFacts, ToolContext, ToolDefinition } from './types.ts'
+import type { ApprovalDisplaySummary, ClassAndFacts, Runtime, ToolContext, ToolDefinition } from './types.ts'
+import { visible } from './visible-text.ts'
 
 type Args = Record<string, unknown>
 /** At most this many records can hold up one request. */
@@ -37,6 +40,31 @@ export async function sinceAsked(tool: ToolDefinition, saved: SavedApproval, arg
     return { revision, ...(changed.length ? { lapsed: { changed, ...current } } : {}) }
   }
   return { revision, ...(tool.revision && asked !== undefined && revision !== asked ? { lapsed: { asked_revision: asked, ...current } } : {}) }
+}
+
+/** When the tool says that this call stops being of use, in epoch milliseconds. Null: it names no time. */
+export async function endOf(tool: ToolDefinition, args: Args, ctx: ToolContext): Promise<number | null> {
+  const ends = await tool.ends?.(args, ctx) ?? null
+  if (ends === null) return null
+  const time = typeof ends === 'string' && /T.*(?:Z|[+-]\d\d:?\d\d)$/.test(ends) ? Date.parse(ends) : NaN
+  if (Number.isNaN(time)) throw new Error('ends_invalid')
+  return time
+}
+/** What the tool wants read beside a waiting request now, in one line. */
+export async function noticeOf(tool: ToolDefinition, args: Args, ctx: ToolContext): Promise<string | null> {
+  const said = await tool.notice?.(args, ctx)
+  return typeof said === 'string' && said.trim() ? visible(said.replace(/\s+/g, ' ').trim()) : null
+}
+
+/** The same for the page and its API. `unknown`: the tool could not say, and the person reads that instead of nothing. */
+export async function waitingNotice(rt: Runtime, saved: SavedApproval): Promise<{ notice?: string; notice_unknown?: true }> {
+  const tool = savedTool(rt, saved.tool, saved.args!)
+  if (!tool?.notice) return {}
+  const principal = await livePrincipal(rt, savedPrincipal(saved.principal, saved.door))
+  try {
+    const notice = principal && await noticeOf(tool, saved.args!, context(rt, principal, saved.door, []))
+    return notice ? { notice } : {}
+  } catch { return { notice_unknown: true } }
 }
 
 /** An approved read that saved only its acknowledgement has no answer to hold a later read to. What the person was shown, the

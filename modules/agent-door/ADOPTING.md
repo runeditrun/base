@@ -320,6 +320,34 @@ already wait keep the old rule. To undo, restore the previous files: waiting
 requests then follow the whole revision again. If you only remove `reads` from a
 tool, the requests asked with it close and the agent asks again.
 
+## Say until when a request is of use
+
+A waiting request can outlive what it is for: a letter for a day, an offer until
+Friday. Two optional hooks of a tool say so:
+
+```ts
+ends: async (args, ctx) => (await day(ctx.db, args.day)).ends_at,
+notice: async (args, ctx) => await begun(ctx.db, args.day) ? 'The first day of this has begun.' : null,
+```
+
+- `ends` gives an ISO time with its zone, or `null`. The request waits until then
+  where the policy's `wait` is longer, never longer than that wait. The door reads
+  it once, as the request opens. When the time has already passed the agent gets
+  `too_late_to_ask` with `ended_at`, and nobody is asked.
+- `notice` gives one sentence for the person who decides, or `null`. The door reads
+  it each time the request is shown: it stands first on the approval page and first
+  among the notices when the owner answers on Today. It only informs, so a change
+  to it does not end the request on the approval page. On Today the owner answers
+  exactly what they saw, so a new notice there asks them to look again.
+- Put what must stop the act in `run` or `reads`, not in `notice`.
+- When `notice` fails the page says that it could not be checked, and the request
+  can still be answered.
+
+To take this into an existing copy, refresh the whole `agent-door` module and add
+the hooks to the tools that need them. There is no migration, and requests that
+already wait keep their time. To undo, restore the previous files: older doors
+ignore both hooks.
+
 ## Say when a refusal ends by itself
 
 A person can say yes at a time when the tool may not act: outside the

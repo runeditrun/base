@@ -116,6 +116,12 @@ export interface ToolDefinition {
    * other work goes on, and ends when one of these changes. Name everything `run` relies on, also what `summary` does not show. */
   reads?(args: Record<string, unknown>, ctx: ToolContext): Promise<Record<string, unknown>>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
+  /** When this call stops being of any use, as an ISO time with its zone, or null. A request for a person ends then, where policy
+   * would let it wait longer. Read once, as the request opens. */
+  ends?(args: Record<string, unknown>, ctx: ToolContext): string | null | Promise<string | null>
+  /** One sentence for the person who decides on what has become true about a waiting request, such as a first day that has passed, or
+   * null. Read each time the request is shown. The yes is not bound to it, so a change never ends the request. */
+  notice?(args: Record<string, unknown>, ctx: ToolContext): string | null | Promise<string | null>
   /** Full, current, private account of this exact action. Null keeps it on its own approval page.
    * Read only. Cover every effect, address, attachment, notice and time. Bind mutable sources with reads/revision. */
   ownerPreview?(args: Record<string, unknown>, ctx: ToolContext, summary: ApprovalDisplaySummary): OwnerPreview | null | Promise<OwnerPreview | null>

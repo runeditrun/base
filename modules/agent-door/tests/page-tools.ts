@@ -78,6 +78,9 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
   defineTool({ name: 'synthetic.letters.send', title: 'Send a letter', description: 'Send one letter to a customer.', scope: 'records:write', readOnly: false,
     inputSchema: object({ id: text, to: text, body: text }), outputSchema: object({ id: text }), classes: ['external'], clauses: ['BASE-AGENT-006'],
     summary: ({ id, to, body }) => ({ target: { id: String(id), name: String(to) }, ...(String(to).includes('@') ? { recipients: String(to).split('; ') } : {}), text: String(body) }),
+    // A letter can be for a day: it is of no use after that, and says so once the day before it has passed.
+    ends: ({ id }) => db.prepare('SELECT value FROM test_records WHERE id=?').bind('ends:' + id).first<string>('value'),
+    notice: ({ id }) => db.prepare('SELECT value FROM test_records WHERE id=?').bind('beside:' + id).first<string>('value'),
     async classify() {
       await fault(db, 'classify')
       return [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }]

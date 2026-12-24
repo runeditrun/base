@@ -15,7 +15,7 @@ import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_ARGUMENT_BYTES, waitingLimit } from './held-payload.ts'
 import { readable } from './resource-tool.ts'
-import { requestReads, stillAsShown } from './request-reads.ts'
+import { endOf, requestReads, stillAsShown } from './request-reads.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
 import { acquireDecision, releaseDecision, removeUsage, startExecution, startPending } from './counting.ts'
@@ -361,6 +361,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // A read has no key of its own: at the limit it still finds the request that waits for these arguments.
       if (full?.same && key === null) { row.outcome = 'replayed'; result = { ...full.waits!, decision: { ...meta, id: row.id } }; return { result } }
       if (full) return refuse('too_many_waiting', full.fields)
+      const ends = await endOf(tool, args, ctx), waits = rt.now() + durationSeconds(decision.wait)! * 1000
+      if (ends !== null && ends <= rt.now()) return refuse('too_late_to_ask', { ended_at: new Date(ends).toISOString() })
       if (tool.fixedRead) evidence.fixedRead = await fixedRead(tool, args, ctx, target)
       const reads = await requestReads(tool, args, ctx)
       if (reads && tool.revision && expected !== undefined) {
@@ -371,7 +373,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       await startPending(rt, row, principal, state, evidence, claim)
       owned = key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
-        classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(rt.now() + durationSeconds(decision.wait)! * 1000).toISOString(), door, evidence,
+        classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(Math.min(waits, ends ?? waits)).toISOString(), door, evidence,
         ...(kind ? { standing: kind } : {}), ...(reads ? { reads } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)
       if (result.outcome !== 'pending') return { result }
       effected = true

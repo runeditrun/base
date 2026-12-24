@@ -1,3 +1,4 @@
+import type { waitingNotice } from './request-reads.ts'
 import { pendingRetirement } from './retired-refs.ts'
 import { retirementNotice } from './page-words.ts'
 import type { AuditRow } from './audit.ts'
@@ -23,7 +24,7 @@ import { standingDoor, type standingView } from './standing-wire.ts'
 import { asksForOpen } from './person-proof.ts'
 import { importSection } from './import-switch.ts'
 
-type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string; only_closes?: true }
+type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & Awaited<ReturnType<typeof waitingNotice>> & { ran_at?: string; only_closes?: true }
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
@@ -362,6 +363,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}`
   })
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(status ?? approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
+  if (approval.notice || approval.notice_unknown) content += `<p class="notice" data-approval-notice>${escape(approval.notice ?? `${rt.options.name} could not check now whether something has changed about this since it was asked.`)}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.late ? cameLate(approval) : approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran and nothing is left to answer. This agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
   if (approval.state === 'expired') content += '<p class="meta">The time to answer is over and nothing was done. If you still want it, ask the agent to make a new request.</p>'

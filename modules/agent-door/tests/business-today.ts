@@ -65,6 +65,20 @@ export async function checkBusinessToday() {
    assert.equal((await read(asked, undefined, claims)).status, 401)
   assert.equal((await pull(APPROVAL, 'rer-standing-approvals-read+jwt', { manager: asked.actor, approval: asked.id, decision: asked.decision })).status, 401)
 
+  // A letter for a day waits no longer than that day, and what has become true meanwhile stands beside it without ending the request.
+  const beside = (id: string, value: string) => r.db.prepare('INSERT INTO test_records(id,value) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').bind(id, value).run()
+  const ends = new Date(r.c.now + 600_000).toISOString(), says = 'The day this letter names\n has begun.'
+  await beside('ends:dated', ends)
+  const dated = await held('dated', { to: 'ada@example.invalid' })
+  assert.deepEqual([dated.expires_at, (await privateRead(dated)).body.act_by <= ends], [ends, true])
+  await beside('beside:dated', says)
+  const shown = (await privateRead(dated)).body.press, page = await (await r.fetch('/agents/approvals/' + dated.id, { headers: { cookie: r.c.person.cookie } })).text()
+  assert.ok(shown.notices.includes('The day this letter names has begun.') && page.includes('The day this letter names has begun.'))
+  assert.deepEqual(await held('dated', { to: 'ada@example.invalid' }), dated)
+  assert.equal((await decide(dated.id, 'reject')).body.approval.state, 'rejected')
+  await beside('ends:over', new Date(r.c.now).toISOString())
+  assert.equal(JSON.parse((await letter('over', { version: '2025-11-25' })).content[0].text).code, 'too_late_to_ask')
+
   // A later policy is followed: one that asks each time makes the yes for this one only, one that blocks ends the request.
   assert.equal((await r.adopt(external({ do: 'approval', approver: ['role:owner'], wait: 'PT1H' }))).status, 200)
   const once = (await read(asked)).body

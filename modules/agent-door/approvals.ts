@@ -20,6 +20,7 @@ import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
+import { waitingNotice } from './request-reads.ts'
 import { BUSINESS_REQUEST_TOOL, businessRequest, carried, type BusinessRequest } from './business-today.ts'
 import { EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
 
@@ -195,7 +196,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   }
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) {
-    const approval = approvalView(rt, row)
+    const found = approvalView(rt, row), approval = found.state === 'pending' && saved.args ? { ...found, ...await waitingNotice(rt, saved) } : found
     // Under a Business that ended, any answer only closes the request.
     if (approval.state === 'pending' && saved.principal && businessHold(saved) && !await businessRunning(rt.options.people)) return json({ approval: { ...approval, only_closes: true } })
     if (saved.standing && approval.state === 'pending') return json({ approval: { ...approval, ...await yesEffect(rt, saved, await policyState(rt), person) } })
