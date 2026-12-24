@@ -43,7 +43,7 @@ const messages = {
   approval_evidence_changed: 'The facts or policy changed. Ask the agent to prepare a new request.',
   approval_summary_mismatch: 'The request changed. Reload and review it again.',
   approval_expired: 'Your answer came after the time to answer was over. Nothing was done. If you still want it, ask the agent to make a new request.',
-  policy_unavailable: 'The Business policy here is out of date. The request is still waiting. Try again in a minute.',
+  policy_unavailable: 'You did nothing wrong. The rules your Business sends this app have run out and no new ones have come, so nothing was done. The request is still waiting. Open your Business and check that it still lists this app, then reload this page and answer again.',
   policy_unset: 'Company policy has no answer for this action yet. The request is still waiting.',
   policy_managed_by_business: 'This policy is managed in Business.',
   policy_incomplete: 'Answer every kind of action.',

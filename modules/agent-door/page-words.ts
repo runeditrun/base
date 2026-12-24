@@ -32,7 +32,7 @@ export const classHelp = (cls: ClassId) => cls === 'money'
 const measures: Record<string, [string, string]> = {
   items: ['item', 'items'], recipients: ['recipient', 'recipients'], calls: ['call', 'calls'], people: ['person', 'people'], records: ['record', 'records'],
 }
-const counterparties: Record<string, string> = { internal: 'inside the company', known: 'a known counterparty', new: 'a new counterparty', public: 'the public' }
+const counterparties: Record<string, string> = { internal: 'inside the company', known: 'for somebody this company already deals with', new: 'for somebody new to this company', public: 'for the public' }
 
 /** The names in `summary.withheld` as a person says them. held-payload.ts leaves these parts out. */
 const parts: Record<string, string> = {
@@ -72,21 +72,22 @@ export function moneyDisplay(rt: Runtime, name: string): MoneyDisplay | undefine
 // NumberFormat silently assumes two places for an unknown currency.
 const currencies = new Set(Intl.supportedValuesOf?.('currency'))
 export function amountText(value: number, currency?: string, units?: Units): string {
-  const code = typeof currency === 'string' && currency ? currency : 'currency unknown'
-  if (!Number.isFinite(value)) return `Amount unavailable (${code})`
-  const unit = currencies.has(code) && units?.[code]
-  if ((unit !== 'minor' && unit !== 'major') || Math.abs(value) > Number.MAX_SAFE_INTEGER || (unit === 'minor' && !Number.isInteger(value))) {
-    return `Recorded value ${value} (${code}, unit unknown)`
-  }
-  const format = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'code' })
+  const code = typeof currency === 'string' ? currency : ''
+  if (!Number.isFinite(value)) return `Amount unavailable${code && ` (${code})`}`
+  if (!code) return `${value} (this app does not say in which currency)`
+  const unknown = (unit = 'in what unit') => `${value} in ${code} (this app does not say ${unit})`
+  if (!currencies.has(code) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return unknown()
+  const unit = units?.[code], format = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'code' })
   const digits = format.resolvedOptions().maximumFractionDigits!
   // Pass the exact decimal to Intl. Floating-point division loses cents near MAX_SAFE_INTEGER.
-  if (unit === 'minor') return format.format(`${value}e-${digits}` as Intl.StringNumericLiteral)
+  const minor = () => format.format(`${value}e-${digits}` as Intl.StringNumericLiteral)
+  if (unit !== 'minor' && unit !== 'major') return digits && Number.isInteger(value) ? unknown(`whether that is ${format.format(value)} or ${minor()}`) : unknown()
+  if (unit === 'minor') return Number.isInteger(value) ? minor() : unknown()
   if (Number(value.toFixed(digits)) !== value) return `${code} ${value}`
   return format.format(value)
 }
 
-/** The measure and facts of one class: "1 item, a new counterparty". */
+/** The measure and facts of one class: "1 recipient, for somebody new to this company". */
 export function measureText({ class: cls, facts }: ClassAndFacts, display?: MoneyDisplay): string {
   if (!facts) return 'No details recorded'
   const parts: string[] = []
@@ -118,8 +119,8 @@ export async function approverNames(rt: Runtime, refs: readonly string[]): Promi
 
 /** From the loosest answer to the strictest, as policy/decide.ts orders them. */
 const strict = Object.keys(answers)
-const towards: Record<string, string> = { internal: 'inside the company', known: 'to a known counterparty', new: 'to a new counterparty', public: 'to the public' }
-/** When a rule applies: "to a new counterparty, up to 3 recipients a day". */
+const towards: Record<string, string> = { internal: 'inside the company', known: 'to somebody this company already deals with', new: 'to somebody new to this company', public: 'to the public' }
+/** When a rule applies: "to somebody new to this company, up to 3 recipients a day". */
 function ruleScope(rule: Rule, cls: ClassId, agents: ReadonlyMap<string, string>): string {
   const [one, many] = measures[classDefinition(cls).measure] ?? []
   const limit = (max: NonNullable<Rule['max']>) => typeof max === 'number' ? `up to ${max.toLocaleString('en')} ${max === 1 ? one : many}` : `up to ${max.amount.toLocaleString('en')} ${max.currency} as this app counts it`

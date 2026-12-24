@@ -756,7 +756,9 @@ const tools = [
 - A declaration applies to **every saved row for that tool name**, including
   pending approvals. Verify the entire history first. Omit the entry for
   mixed, custom or uncertain units. Undeclared units, unavailable tools and
-  unrecognized currencies show the recorded value with a warning. Check the
+  unrecognized currencies show the recorded value and say what the app leaves
+  open: 68 reads "68 in USD (this app does not say whether that is USD 68.00 or
+  USD 0.68)". Declare the unit so that the owner reads one amount. Check the
   native record before deciding. Leave raw limits, facts, classifications,
   summaries and signed policy unchanged. No migration is needed.
 - Check both queues at `/agents` and the approval link using synthetic records,
