@@ -1538,7 +1538,7 @@ outsideTool('orchard', ['ORDER-004'], async ({ since, limit }, ctx) => orders(ct
 ```
 
 The name, the scope `events:read` and the shape are the same in every tool. The input is `since`. The answer is
-`{ events, more }`, oldest first, at most a hundred:
+`{ events, more }`, and `closed` where the tool says it, oldest first, at most a hundred:
 
 | Field | Meaning |
 |---|---|
@@ -1561,6 +1561,17 @@ session an hour, the first at once.
 **List every event with `at >= since` that still stands.** An event that is answered, cancelled or marked as spam
 leaves the list, and then wakes nobody. Leave out imports, tests, spam, whatever the company's own people and agents
 did, and anybody who was erased.
+
+**Say when a form is closed.** While a sign-up form or booking page takes nothing, nobody can write, and an empty list
+reads as a quiet day. A tool with such a form answers an object instead of the list:
+
+```ts
+outsideTool('orchard', ['ORDER-004'], async ({ since, limit }, ctx) =>
+  ({ events: await orders(ctx, since, limit), closed: await closedForms(ctx) })) // [{ id: 'order-form', since: '2026-05-01T08:00:00Z' }]
+```
+
+`closed` lists every form that is closed now, whatever the input `since` says, by its id and, where you know it, from
+when. `closed: []` says that all of them are open. A tool that returns only the list answers no `closed`, as before.
 
 **Keep a look cheap.** It runs every few minutes, all day, and all of a company's tools share the free plan's five
 million rows a day. Start each query at an index by time, and measure `rows_read` with a year of records: a look

@@ -43,6 +43,21 @@ export async function proveArgumentAnswers() {
     assert.equal(events._meta['com.runeditrun/untrusted'], true)
     assert.match(events.structuredContent._notice, /outside the company/)
 
+    // What people outside did says which forms are closed, where the tool says it. An address in a form's id does not leave.
+    const outside = async () => (await r.tool('outside.list', { since: '2026-05-01T00:00:00Z' })).result
+    const row = (id, value) => r.db.prepare('INSERT INTO test_records(id,value,version) VALUES(?,?,1)').bind(id, value).run()
+    await row('signup-1', 'signed-up:2026-05-02T08:00:00.000Z')
+    const event = { id: 'signup-1', kind: 'signed_up', at: '2026-05-02T08:00:00.000Z', waits: true, open: { tool: 'synthetic.records.list', args: {} } }
+    assert.deepEqual((await outside()).structuredContent, { events: [event], more: false })
+    await row('order-form', 'form')
+    assert.deepEqual((await outside()).structuredContent, { events: [event], more: false, closed: [] })
+    await row('signup-form', 'form:2026-05-01T08:00:00Z')
+    assert.deepEqual((await outside()).structuredContent.closed, [{ id: 'signup-form', since: '2026-05-01T08:00:00.000Z' }])
+    await row('ada@example.com', 'form:2026-05-01T08:00:00Z')
+    const kept = await r.tool('outside.list', { since: '2026-05-01T00:00:00Z' })
+    assert.ok(!kept.result?.structuredContent && !JSON.stringify(kept).includes('ada@'), JSON.stringify(kept))
+    await r.db.prepare('DELETE FROM test_records').run()
+
     // A new write stops before any effect or approval request. The corrected call keeps its key.
     const extra = { results: 'private' }
     assert.equal(errorCode({ result: await save(extra) }), 'undeclared_arguments')

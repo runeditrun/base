@@ -1,4 +1,4 @@
-import { defineTool, heldCallErasure, ToolRefusal, type ToolDefinition } from '../index.ts'
+import { defineTool, heldCallErasure, outsideTool, ToolRefusal, type ToolDefinition } from '../index.ts'
 
 const text = { type: 'string', minLength: 1 }
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object' as const, properties, required, additionalProperties: false })
@@ -15,6 +15,13 @@ const first = (file: unknown) => String(file).slice(0, 200).split('\n')[1]?.spli
 
 /** A read with a filter and a write with nested fields, a reference and a union. */
 export const pageTools = (db: D1Database): ToolDefinition[] => [
+  // Lists sign-ups. Its forms are records too: `form` is open, and `form:<time>` closed since then. Without one it says nothing of forms.
+  outsideTool('synthetic', ['BASE-AGENT-002'], async ({ since, limit }) => {
+    const { results } = await db.prepare("SELECT id,value FROM test_records WHERE value LIKE 'signed-up:%' OR value LIKE 'form%'").all<{ id: string; value: string }>()
+    const [events, forms] = ['signed-up:', 'form'].map(kind => results.filter(({ value }) => value.startsWith(kind)))
+    const listed = events!.map(({ id, value }) => ({ id, kind: 'signed_up', at: value.slice(10), waits: true, open: { tool: 'synthetic.records.list', args: {} } })).filter(({ at }) => at >= since).slice(0, limit)
+    return forms!.length ? { events: listed, closed: forms!.filter(({ value }) => value !== 'form').map(({ id, value }) => ({ id, since: value.slice(5) })) } : listed
+  }),
   defineTool({ name: 'synthetic.pages.find', title: 'Find pages', description: 'Find saved pages.', scope: 'records:read', readOnly: true,
     inputSchema: object({ q: text, limit: { type: 'integer', minimum: 1, maximum: 50 } }, []), outputSchema: object({ pages: { type: 'array', items: text } }),
     classes: ['standard'], clauses: ['BASE-AGENT-002'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
