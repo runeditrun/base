@@ -64,6 +64,17 @@ export async function checkOwnerDecisions() {
   assert.deepEqual(await sent(), [chat(1)])
   const done = await page('/agents/approvals/' + first)
   assert.match(done, /What stands now/)
+  assert.match(done, /data-approvals-more>1 more from the same agent waits for you\. The yes here did not include it\./)
+  // Only what was ticked at the press belongs to that yes: a tick set while it is being saved does not slip in, and one
+  // taken back stays out. A reload keeps no tick, because its place in the list can hold a request that came in since.
+  assert.ok(also.includes('type="checkbox" autocomplete="off"'))
+  const box = (name: string, checked = true) => ({ checked, dataset: { also: name, revision: '1', summary: name, name } })
+  const [atPress, takenBack, late] = [box('at press'), box('taken back'), box('late')], posted: string[] = []
+  const answer = async (url: string) => { posted.push(url); return { ok: true, json: async () => ({ approval: { state: 'executed', approvals: [1] } }) } }
+  const approveAlso = new Function('fetch', 'document', asked.slice(asked.indexOf('const went ='), asked.indexOf('// The record keeps')) + 'return approveAlso')(answer, { querySelectorAll: () => [atPress, takenBack, late].filter(item => item.checked) })
+  takenBack.checked = false
+  assert.equal(await approveAlso({ state: 'executed' }, [atPress, takenBack]), 'Also approved: 1 of 1. Done: 1.')
+  assert.deepEqual(posted, ['at press'])
   assert.ok(done.includes(`href="${r.c.origin}/replies/${chat(1)}"`) && !done.includes('synthetic://reply') && done.includes('/agents/approvals/' + second))
   const later = await ask(4, 'Third reply')
   assert.deepEqual(await sent(), [chat(1)])

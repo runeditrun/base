@@ -105,8 +105,10 @@ const NOTE = 'agent-approvals-note';
 const went = approval => ['executed', 'executing', 'pending'].includes(approval && approval.state);
 // A yes and what came of it are two things: each one that is not done is named, with where it stands.
 const stands = {refused: 'did not run', pending: 'waits for another approver', executing: 'still running', uncertain: 'its outcome is not known', rejected: 'was declined', expired: 'had expired'};
-async function approveAlso(first) {
-  const chosen = Array.from(document.querySelectorAll('[data-also]:checked'));
+const ticked = () => Array.from(document.querySelectorAll('[data-also]:checked'));
+// \`atPress\` holds what was ticked when the button was pressed: a tick set later is not part of that yes, one taken back is not either.
+async function approveAlso(first, atPress) {
+  const chosen = atPress.filter(box => box.checked);
   if (!chosen.length) return '';
   const open = [];
   let approved = 0, done = 0;
@@ -136,6 +138,7 @@ document.addEventListener('submit', async event => {
   }
   const buttons = Array.from(form.elements).filter(item => item instanceof HTMLButtonElement);
   buttons.forEach(button => button.disabled = true);
+  const atPress = form.hasAttribute('data-approve-also') ? ticked() : [];
   status.textContent = 'Saving…';
   try {
     let body = {};
@@ -184,7 +187,7 @@ document.addEventListener('submit', async event => {
       if (result.problems) message += ' ' + result.problems.map(item => item.kind + (item.class ? ': ' + item.class : '') + (item.rule ? ' (rule ' + item.rule + ')' : '')).join('; ') + '.';
       throw new Error(message);
     }
-    const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval)].filter(Boolean).join(' ')
+    const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval, atPress)].filter(Boolean).join(' ')
       : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.'
       : result.revoked ? 'Stopped. ' + (result.closed ? 'What it was still waiting for is void: ' + (result.closed === 1 ? '1 request' : result.closed + ' requests') + ' closed, and nothing of it runs.' : 'It had nothing waiting, and it can ask for nothing more.') : '';
     if (note) try { sessionStorage.setItem(NOTE, note); } catch {}

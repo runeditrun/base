@@ -235,6 +235,10 @@ point says so.
   `own-keys-page.ts`, `operator-people.ts` and `page-style.ts` with operator-auth's
   `owner-key.mjs`, `service.mjs`, `page.mjs`, `accounts/owner-signin.mjs` and
   `signin/index.mjs`.
+- “Approve the one above and those ticked” covers what was ticked when the owner
+  pressed it. A tick set while that yes is being saved is not part of it, a reload
+  keeps no tick, and the page then says how many more from the same agent wait.
+  Take `pages.ts` and `page-style.ts` together.
 
 ## When only the facts move
 
