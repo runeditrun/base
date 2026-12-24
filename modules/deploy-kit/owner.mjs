@@ -30,7 +30,7 @@ import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameSc
 import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
-import { deletedTrust, forgetPairing, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote } from './owner-settings.mjs';
+import { deletedTrust, forgetPairing, redeployedNote, redeployedVersion, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote, wentBack } from './owner-settings.mjs';
 import { limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
@@ -425,7 +425,7 @@ export function assertSettledReceipt(state) {
   assert(state.receipt && !state.pendingUpload, 'missing-owner-receipt');
 }
 export function assertNoPendingPutBack(state) {
-  assert(!state.pendingPutBack, 'Finish the interrupted rer deploy --put-back before changing this installation.');
+  if (state.pendingPutBack) throw Object.assign(new Error('Finish the interrupted rer deploy --put-back before changing this installation.'), {unfinishedPutBack:state.pendingPutBack.versionId});
 }
 // The version history must link its newest entry to the starting version on the receipt.
 // A confirming rotation records a second starting point before its PUT. Recovery may
@@ -566,16 +566,17 @@ export async function checkWorkerIdentity(api, worker, state, save, {adoptSettin
   if (!expected) throw Object.assign(refuse('uncertain-resource-create','worker',worker), {observed});
   if (live && sameDeployment(live, expected)) return live;
   if (adoptSettings && !pending && !state.pendingSecret && state.owned.worker?.status === 'created' && state.receipt) {
-    const adopt = async (successor, note) => {
+    const adopt = async (successor, note, {sameVersion = false} = {}) => {
       const provider = deploymentIdentity(successor);
       state.settingsAdoption = {note,previous:expected,provider};
-      delete state.receipt.previous;
-      delete state.receipt.settingsInheritance;
+      // The version before this one is proven by version IDs, which a new deployment of the same version keeps.
+      if (!sameVersion) { delete state.receipt.previous; delete state.receipt.settingsInheritance; }
       state.receipt.provider = provider;
       await save();
       notice?.(`Worker ${worker}: ${note}`);
       return successor;
     };
+    if (await redeployedVersion(api, worker, state, live)) return adopt(live, redeployedNote, {sameVersion:true});
     const successor = await settingsSuccessor(api, worker, state, live);
     if (successor) return adopt(successor, settingsAdoptionNote);
     // The five trust settings deleted by hand in Cloudflare end the pairing. Only some of them gone ends nothing yet,
@@ -583,6 +584,8 @@ export async function checkWorkerIdentity(api, worker, state, save, {adoptSettin
     const ended = await deletedTrust(api, worker, state, live);
     if (ended?.left.length && !unpair) throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed,trustLeft:ended.left});
     if (ended) { forgetPairing(state); return adopt(ended.live, ended.left.length ? unpairingNote : unpairedNote); }
+    const back = await wentBack(api, worker, state, live);
+    if (back) throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed,wentBack:back});
   }
   throw Object.assign(refuse('owned-resource-replaced','worker',worker), {observed});
 }
@@ -804,6 +807,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     },
     // Keep each first-health attempt beside the identity it belongs to.
     onHealth: async candidate => { if (candidate.changed) { state.receipt = candidate; if (candidate.health.ok) answered(); await save(); } }}).catch(error => {
+      if (error.absentMigrations) error.recordedSource = state.receipt?.source?.sha;
       if (error instanceof Error && scheduleUpdate) error.scheduleUpdate = scheduleUpdate;
       if (error instanceof Error && (bootstrapped || state.owned.publicWorker?.pending)) error.unverifiedPublicWorker = true;
       // The PUT can take effect even if its response is lost. A refusal of a

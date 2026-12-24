@@ -504,7 +504,22 @@ test('rer signin directs native-auth owners to their own sign-in without a link,
  const unpaired = JSON.parse(await readFile(statePath, 'utf8'));
  assert.equal(unpaired.unpaired, true);
  assert.deepEqual([unpaired.receipt.provider.versionId, unpaired.receipt.config.vars, unpaired.receipt.configSha256], [state.version.id, saved.receipt.config.vars, saved.receipt.configSha256]);
+ // Going back in Cloudflare: the refusal names both versions, and the recorded one deployed again there is accepted.
+ const [recorded, older] = state.versions.map(row => row.id);
+ const redeploy = async id => assert.ok((await h.provider.fetch(`https://api.cloudflare.com/client/v4/accounts/${h.credentials.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${saved.worker}/deployments`,
+  { method: 'POST', headers: { Authorization: `Bearer ${h.credentials.CLOUDFLARE_API_TOKEN}` }, body: JSON.stringify({ strategy: 'percentage', versions: [{ version_id: id, percentage: 100 }] }) })).ok);
  grants = (await h.db.prepare('SELECT count(*) AS n FROM oa_owner_signins').first()).n;
+ await redeploy(older);
+ await refuses([], undefined, new RegExp(`owned-resource-replaced[^]*went back in Cloudflare to version ${older}[^]*First deploy version ${recorded} again at 100%`));
+ await redeploy(recorded);
+ await succeeds(saved.receipt.origin);
+ const back = JSON.parse(await readFile(statePath, 'utf8'));
+ assert.deepEqual(back.receipt.provider, { ...unpaired.receipt.provider, deploymentId: state.deployments[0].id });
+ // An interrupted put-back holds sign-in too: the refusal is the command that finishes it.
+ grants = (await h.db.prepare('SELECT count(*) AS n FROM oa_owner_signins').first()).n;
+ await save({ ...back, pendingPutBack: { versionId: older, consumers: [], activating: true } });
+ await refuses([], undefined, new RegExp(`First run [^\\n]*rer\\S* deploy --environment production [^\\n]*--put-back ${older}:`));
+ await save(back);
  const settings = h.provider.state.settings;
  h.provider.state.settings = null;
  await refuses([], undefined, /owned-resource-replaced/);

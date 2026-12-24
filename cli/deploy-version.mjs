@@ -1,4 +1,4 @@
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { committedSource } from './deploy-source.mjs';
 import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { hookState } from './deploy-hook-record.mjs';
@@ -9,7 +9,7 @@ import { withoutLocalSettings } from './local-env.mjs';
 import { RerError } from './errors.mjs';
 import { shared } from './shared.mjs';
 import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
-import { ownerTargetFailure, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { ownerTargetFailure, providerFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 
 /* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID` keep the ownership record.
  * Native hooks change the serving version. The owner kit can also detach consumers added by
@@ -79,12 +79,15 @@ export async function versionOnlyDeploy(context) {
   const { commandFailure } = await shared('failures.mjs');
   if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
   if (['put-back-settings-unverified', 'put-back-version-not-recorded'].includes(error.code)) throw commandFailure(redact(error.message));
+  const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
+  if (unfinished) throw commandFailure(redact(unfinished));
+  if (error.message === 'put-back-migrations-changed') throw commandFailure(redact(`The put-back stopped at ${step}: put-back-migrations-changed. ${(error.detail ?? 'The serving version changed the database beyond what the recorded version knows').replace(/[.\s]+$/, '')}. The version that serves stays and nothing was changed. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
   const refused = providerFailure(error, redact);
-  if (error.putBackRefused) throw commandFailure(redact(`Cloudflare refused to serve version ${putBack} again (${refused}). The version that served before still serves, its record is unchanged, and rer does not force it. To take back only the code, revert it in a new commit that keeps the migration files and deploy that.`));
+  if (error.putBackRefused) throw commandFailure(redact(`Cloudflare refused to serve version ${putBack} again (${refused}). The version that served before still serves, its record is unchanged, and rer does not force it. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
   if (!putBack && error.fullDeploy) {
    const full = deployAgain({ ...options, versionOnly: false });
    throw commandFailure(redact(`The version-only update was refused: ${error.message.replace(/[.\s]+$/, '')}. No migration was applied and the version that served before still serves. A version-only update keeps the installation's settings and databases; to apply this build with the ones it asks for, run ${full}`));
   }
-  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${putBack && error.detail ? `. ${error.detail.replace(/[.\s]+$/, '')}` : ''}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
+  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
  }
 }

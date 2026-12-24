@@ -1,11 +1,11 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
-import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { secretChangeMessage } from './deploy-secret-error.mjs';
 import { savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
@@ -50,7 +50,7 @@ export async function mintSignin(project, options, out, { fetch, close = false, 
  const signinAs = close ? { close: true } : options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }), ...(origin ? { origin } : {}) };
  if (signinAs?.sessionSecret) redaction.addSecrets([signinAs.sessionSecret]);
  try { return await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
- catch (error) { throw Object.assign(failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact, smoke: close || signinAs?.as === SMOKE_AS }), error.smokeClosed === undefined ? {} : { smokeClosed: error.smokeClosed }); }
+ catch (error) { throw Object.assign(failure(error, { environment, deploy: deployAgain(options), putBack: putBackAgain(options), again, adapter: project.adapter, redact: redaction.redact, smoke: close || signinAs?.as === SMOKE_AS }), error.smokeClosed === undefined ? {} : { smokeClosed: error.smokeClosed }); }
 }
 
 // The session secret the deployed Worker keys its email links with: the deploy's own
@@ -69,8 +69,10 @@ export async function deployedSessionSecret({ root, environment, declaration, ad
  return { binding, item, value: item && (env[item.environment]?.trim() || (await savedSecrets(root, environment))[binding]) };
 }
 
-function failure(error, { environment, deploy, again, adapter, redact, smoke = false }) {
+function failure(error, { environment, deploy, putBack, again, adapter, redact, smoke = false }) {
  if (ownerTargetFailure(error)) return refuse(redact(ownerTargetFailure(error)));
+ const unfinished = unfinishedPutBack(error, putBack, again);
+ if (unfinished) return new RerError('command_failed', `No sign-in link was issued.\n${redact(unfinished)}`, 1);
  const code = deployDiagnostic(error, redact)?.code ?? error.message;
  const unsettled = code === 'secret-change-unsettled' && secretChangeMessage(error, deploy, again);
  if (unsettled) return refuse(unsettled);

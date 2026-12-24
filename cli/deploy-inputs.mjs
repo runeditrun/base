@@ -193,6 +193,9 @@ export function deployAgain(options, command = 'deploy') {
  return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.unpair ? ' --unpair' : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
+/** This environment's put-back command for a version ID. A put-back takes no --answers and has no dry run. */
+export const putBackAgain = options => putBack => deployAgain({ ...options, answers: undefined, unpair: false, versionOnly: false, dryRun: false, putBack });
+
 async function applyPublicAssignments(env, options, declaration, setupManifest) {
  if (options.setSecretValues && declaration.project) {
   const defaults = await switchableDefaults(declaration, setupManifest);

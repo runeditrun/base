@@ -116,6 +116,11 @@ test('an existing installation updates in place, settles interruptions, puts bac
     await assert.rejects(restore(), /put-back-queue-consumer-conflict/);
     assert.deepEqual([detached, cf.writes], [[], []]);
     consumer.script_name = worker;
+    // The recorded version deployed again in Cloudflare is still the one to go back from, while the history holds its recorded deployment.
+    cf.deploy(trial);
+    const [recordedDeployment] = cf.deployments.splice(1, 1);
+    await assert.rejects(restore(), /put-back-serving-deployment-changed/);
+    cf.deployments.splice(1, 0, recordedDeployment);
     const restored = await restore();
     assert.deepEqual(detached, [`${path}/consumers/${consumer.consumer_id}`]);
     assert.equal(restored.receipt.provider.versionId, first);

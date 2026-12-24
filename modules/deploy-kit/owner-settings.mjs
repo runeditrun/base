@@ -6,7 +6,16 @@ export const settingsAdoptionNote = 'settings-only change adopted';
 export const unpairedNote = 'the Business trust was deleted in Cloudflare, so this tool is no longer paired; nothing else changed and it carries on without it';
 export const unpairingNote = 'part of the Business trust was deleted in Cloudflare; nothing else changed, and this deploy takes off the rest';
 
+export const redeployedNote = 'the recorded version serves again under a new deployment; nothing else changed';
+
 export function workerReplacementRecovery(deploy, error) {
+  if (error?.wentBack) {
+    const {serving, recorded, putBack} = error.wentBack;
+    const went = `This Worker went back in Cloudflare to version ${serving}, older than version ${recorded}, which rer deployed last.`;
+    const again = `deploy version ${recorded} again at 100% in Cloudflare (Workers & Pages, this Worker, Deployments)`;
+    if (putBack) return `${went} To carry on from version ${serving}, run ${deploy.replace(/ --answers (?:'[^']*'|\S+)| --unpair\b/g, '')} --put-back ${serving}: rer checks it and records that deployment without deploying again. To return to version ${recorded} instead, ${again}. Then run ${deploy} to publish this checkout.`;
+    return `${went} First ${again}. Then run ${deploy} to publish this checkout.`;
+  }
   if (error?.trustLeft) return `Only part of the Business trust was deleted from this Worker in Cloudflare: ${error.trustLeft.join(', ')} ${error.trustLeft.length > 1 ? 'are' : 'is'} still set, and nothing else changed. To finish ending the trust, run ${deploy} --unpair. Or delete ${error.trustLeft.length > 1 ? 'those' : 'that one'} there too (Workers & Pages, this Worker, Settings, Variables and Secrets), then run ${deploy}: it records the tool as unpaired and carries on.`;
   return `For a settings-only change, ${deploy} automatically records the new deployment when the script and bindings match, or when the Business trust's five settings are gone and nothing else changed. If the Worker was replaced or its bindings changed, use the checkout that deployed the live Worker or deploy to a new environment.`;
 }
@@ -132,6 +141,34 @@ export async function deletedTrust(api, worker, state, live) {
   if (confirmed?.versionId !== live.versionId || confirmed.deploymentId !== live.deploymentId || confirmed.etag !== live.etag
     || served !== bindingSnapshot(confirmed.settings.bindings,fingerprint)) return null;
   return {left:live.version.resources.bindings.filter(row => pairedBindings.includes(row.name)).map(row => row.name), live:confirmed};
+}
+
+/** Whether `live` is a later deployment of the recorded version: the history must still hold the recorded deployment of
+ * that version below the one that serves. */
+export async function laterDeployment(api, worker, {versionId, deploymentId}, live) {
+  const deployments = (await api.request(`/workers/scripts/${worker}/deployments`))?.deployments;
+  if (live.versionId !== versionId || !Array.isArray(deployments) || deployments[0]?.id !== live.deploymentId) return false;
+  const recorded = deployments.slice(1).find(row => row?.id === deploymentId)?.versions;
+  return recorded?.length === 1 && recorded[0].version_id === versionId;
+}
+
+/** Whether the recorded version itself serves again, under a later deployment made in Cloudflare. A version's script,
+ * bindings and secrets never change, so only its deployment ID is new to the record. */
+export async function redeployedVersion(api, worker, {receipt}, live) {
+  const {provider, fingerprint} = receipt;
+  if (!live || live.versionId !== provider?.versionId || live.etag !== provider.etag || live.deploymentId === provider.deploymentId) return false;
+  const served = bindingSnapshot(live.version.resources?.bindings,fingerprint);
+  return Boolean(served) && served === bindingSnapshot(live.settings.bindings,fingerprint) && laterDeployment(api, worker, provider, live);
+}
+
+/** The way back for a Worker that serves a version older than the recorded one: a rollback in Cloudflare. `putBack`
+ * says it is the version rer's record can go back to: `--put-back` then checks it and records its deployment. Null for any other difference. */
+export async function wentBack(api, worker, state, live) {
+  if (!await recordedVersion(api, worker, state, live)) return null;
+  const versions = (await api.request(`/workers/scripts/${worker}/versions`))?.items?.map(row => row?.id) ?? [];
+  const {provider, previous} = state.receipt, at = versions.indexOf(provider.versionId);
+  if (at < 0 || versions.indexOf(live.versionId) <= at) return null;
+  return {serving:live.versionId, recorded:provider.versionId, putBack:previous?.provider?.versionId === live.versionId};
 }
 
 /** What the record holds of a pairing goes with it: its variables, its secret names and the installer key the paired

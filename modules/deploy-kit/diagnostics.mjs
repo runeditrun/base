@@ -10,6 +10,13 @@ export function ownerTargetFailure(error) {
   const name = value => typeof value === 'string' && /^[a-z][a-z0-9-]{2,62}$/.test(value) ? value : '(invalid Worker name)';
   return `owner-state-target-mismatch: the deployment record names Worker ${name(mismatch.recordedWorker)}, while the requested deployment names Worker ${name(mismatch.requestedWorker)}. The record does not belong to this account, project, environment or Worker. Use the checkout, Cloudflare account and --environment that created this deployment, or choose a new --environment for a separate deployment. Nothing was changed.`;
 }
+/** An interrupted put-back holds every other change until it is finished: the exact command that does. `putBack`
+ * gives this environment's put-back command for a version, `then` is the command that was refused. */
+export function unfinishedPutBack(error, putBack, then) {
+  const version = error?.unfinishedPutBack;
+  if (typeof version !== 'string' || !/^[0-9a-f-]{36}$/.test(version)) return undefined;
+  return `The last put-back to Worker version ${version} did not finish, and it holds other changes until it does. This command changed nothing. First run ${putBack(version)}: it reads which version serves and finishes. Then run ${then} again.`;
+}
 export function recordDeployFailure(error, details) {
   failures.set(error,{...failures.get(error),...details});
   return error;
@@ -72,6 +79,12 @@ export function migrationFailure(error, again = '~/.local/bin/rer deploy') {
     return `Migration ${name} in ${where} was started on bytes this build does not have (SHA-256 ${unconfirmed.sha256.slice(0,12)}) and never confirmed. ${unconfirmed.rewritten
       ? `A reviewed rewrite in migrations/rewrites.json replaces those bytes; ~/.local/bin/rer deploy retries it under its deploy lock, and this run does not hold one. Run ~/.local/bin/rer deploy for this environment; do not edit d1_migrations.`
       : `rer cannot check bytes it does not have, so it changed nothing. To run this build's ${name}, record the change in migrations/rewrites.json as a reviewed rewrite from ${unconfirmed.sha256} to the file's current SHA-256 (deploy-kit README, Migration safety), then run ${again} again: rer runs it only when it proves none of it applied. Do not edit d1_migrations.`}`;
+  }
+  const absent = error?.absentMigrations;
+  if (Array.isArray(absent) && absent.length) {
+    const files = absent.length > 1, commit = /^[0-9a-f]{40}$/.test(error.recordedSource ?? '') ? error.recordedSource : undefined;
+    return `This checkout lacks ${absent.length} migration${files ? 's' : ''} ${where} already applied (${absent.slice(0,5).map(safe).join(', ')}${absent.length > 5 ? ', …' : ''}), as after going back to an older commit. rer does not undo migrations, and it changed nothing. ${commit
+      ? `The last recorded deploy came from commit ${commit}: run git checkout ${commit}` : `Check out the commit that applied ${files ? 'them' : 'it'}`}, then ${again} from there. To take back only that release's code, revert it in a new commit that keeps ${files ? 'those migration files' : 'that migration file'} and deploy that. Do not edit d1_migrations.`;
   }
   // An owner ledger's file commits with its ledger row and makes no claim (owner-ledgers.mjs).
   if (typeof error?.migration === 'string' && typeof error.ledger === 'string') return `Owner migration ${safe(error.migration)} (ledger ${safe(error.ledger)}) in ${where} ${error.importRolledBack

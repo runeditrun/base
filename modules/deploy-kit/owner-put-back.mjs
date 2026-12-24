@@ -2,6 +2,7 @@ import { addedMigrations, checkAddedMigrations } from './put-back-migrations.mjs
 import { checkPutBackSettings, grantUploadLink, unprovenSettings } from './put-back-settings.mjs';
 import { activateVersion, readVersion, servedVersion, versionText } from './native-version.mjs';
 import { deploymentIdentity, ownerResourceName, readOwnerState, sameDeployment, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
+import { laterDeployment } from './owner-settings.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { ownerPairingSettings } from './pairing-inputs.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
@@ -84,6 +85,11 @@ export async function ownerPutBack({api: provider, target, statePath, root, vers
     assert(current && state.owned.worker?.status === 'created' && !state.pendingUpload && !state.pendingSecret && !state.versionUpdate,
       'put-back-requires-completed-owner-deployment');
     const served = await servedVersion(api, worker);
+    // The recorded version deployed again in Cloudflare is still the one to go back from.
+    if (!pending && !sameDeployment(served, current.provider) && matches(served, current) && await laterDeployment(api, worker, current.provider, served)) {
+      current.provider = deploymentIdentity(served);
+      await save();
+    }
     const currentServes = sameDeployment(served, current.provider) && matches(served, current);
     if (!pending && currentServes && served.versionId === versionId) return {receipt:current, unchanged:true};
 

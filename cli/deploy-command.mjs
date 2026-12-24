@@ -12,7 +12,7 @@ import { deployHookError, invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy, unverifiedHookFailure } from './deploy.mjs';
 import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { usesOwnerKit } from './deploy-outcome.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
@@ -29,7 +29,7 @@ import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploy
 import { ownerStateTarget, withScopeHints } from '../modules/deploy-kit/owner.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
-import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
@@ -343,6 +343,8 @@ async function deployScoped(context) {
    if (message) throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
   }
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
+  const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
+  if (unfinished) throw commandFailure(redaction.redact(unfinished));
   const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);

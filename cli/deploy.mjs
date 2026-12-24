@@ -7,7 +7,7 @@ import { deployMailSender } from './deploy-mail-sender.mjs';
 import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
-import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
 import { domainMailEnvironment } from '../modules/deploy-kit/domain-mail-input.mjs';
@@ -17,7 +17,7 @@ import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
 import { secretFailureMessage, secretChangeMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.mjs';
@@ -340,6 +340,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     if (pending.publicWorker) error.unverifiedPublicWorker = true;
    }
    const { commandFailure } = await shared('failures.mjs');
+   const unfinished = unfinishedPutBack(error, putBackAgain(options), retry);
+   if (unfinished) throw commandFailure(redaction.redact(unfinished));
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;
    const advice = await collisionNote({ error, root, environment, redact: redaction.redact });
    const message = failureText({ error, step, environment, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact });
@@ -498,7 +500,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  }
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
- if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice, error }));
+ if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim && !error.absentMigrations) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice, error }));
  return lines.join('\n');
 }
 

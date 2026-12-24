@@ -150,7 +150,16 @@ test('a seed-declared reviewed rewrite lets upgrades past a released migration p
   const declared = { migration: '0002_custody.sql', from: released[1].sha256, to: rewritten.sha256, reason: 'Fresh D1 could not parse the released statement.', reviewed: true };
   await mkdir(join(product, 'migrations'), { recursive: true });
   assert.deepEqual(await readMigrationRewrites(product), []);
-  await assert.rejects(migrate(api, id, current), /changed-or-uncertain-migration-history/);
+  await assert.rejects(migrate(api, id, current), error => error.message === 'changed-or-uncertain-migration-history' && error.absentMigrations === undefined);
+  // A checkout from before a migration the database applied: the refusal names the file and the recorded commit.
+  await assert.rejects(migrate(api, id, released.slice(0, 1)), error => {
+    assert.equal(error.message, 'changed-or-uncertain-migration-history');
+    assert.equal(error.absentMigrations[0], '0002_custody.sql');
+    const text = migrationFailure(Object.assign(error, { recordedSource: 'a'.repeat(40) }), 'rer deploy');
+    assert.ok(text.includes('0002_custody.sql') && text.includes(`run git checkout ${'a'.repeat(40)}, then rer deploy`) && !text.includes('--remove'), text);
+    return true;
+  });
+  await assert.rejects(migrate(api, id, current.slice(1)), error => error.absentMigrations === undefined, 'changed bytes are not only an older checkout');
   for (const [rewrites, refusal] of [
     [[{ ...declared, reviewed: false }], /unreviewed-migration-rewrite/],
     [[{ ...declared, to: hash('other bytes') }], /migration-rewrite-mismatch/],

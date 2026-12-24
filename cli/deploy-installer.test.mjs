@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFile, readdir, rename, stat, symlink } from 'node:fs/promises';
+import { readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -125,13 +125,19 @@ test('a paired tool updates on the company’s own Cloudflare login, and its Bus
     for (const name of trust) delete process.env[name];
     assert.ok(trust.every(name => saved[name]));
     const kept = await readFile(f.statePath);
-    const refused = async pattern => {
+    const refused = async (pattern,record = kept) => {
       const said = [], stdout = t.mock.method(process.stdout,'write',text => { said.push(text); return true; }), before = state.writes.length;
       try { assert.equal(await f.run(),1); } finally { stdout.mock.restore(); }
       const {message} = said.join('').trim().split('\n').map(JSON.parse).find(event => event.event === 'error');
-      assert.match(message,/owned-resource-replaced/); assert.match(message,pattern);
-      assert.equal(state.writes.length,before); assert.deepEqual(await readFile(f.statePath),kept);
+      if (record === kept) assert.match(message,/owned-resource-replaced/);
+      assert.match(message,pattern);
+      assert.equal(state.writes.length,before); assert.deepEqual(await readFile(f.statePath),record);
     };
+    // An interrupted put-back holds a deploy: the refusal is the command that finishes it, never a removal.
+    const unfinished = {...JSON.parse(kept),pendingPutBack:{versionId:state.version.id,consumers:[],activating:true}};
+    await writeFile(f.statePath,JSON.stringify(unfinished));
+    await refused(new RegExp(`^(?![^]*--remove)[^]*First run [^\\n]* --put-back ${state.version.id}: `),Buffer.from(JSON.stringify(unfinished)));
+    await writeFile(f.statePath,kept);
     // Part of it gone ends nothing: the refusal names what is left and the command that finishes.
     await f.provider.deleteVariables('RER_OWNER_CLAIM_ISSUER');
     await refused(/Only part of the Business trust[^]*RER_OWNER_CLAIM_INSTALLATION_ID, RER_OWNER_CLAIM_APP_ORIGIN are still set[^]*then run [^\n]*rer\S* deploy --environment production/);
