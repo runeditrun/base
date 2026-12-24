@@ -652,7 +652,8 @@ tool: a tool adds no code. The owner still answers and takes back here.
    `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
    the answer also has `classes` with their full facts, so the owner can see what
    was measured, and while it waits `ask`: `title`, `subject`, `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
-   `summary` and `standing.words`. Put what goes out in the summary's `text`, and
+   `summary` and `standing.words`. For a held `resources/read`, `title` is the
+   `name` of the resource. Put what goes out in the summary's `text`, and
    whom it goes to in `recipients`: this is what the owner reads. Long words are
    cut and marked `more`. As on the approval page, a character that shows nothing
    or changes the reading direction is written out where it stands, such as

@@ -80,7 +80,9 @@ export async function checkBusinessToday() {
   assert.equal((await r.adopt({ ...allow, rules: [{ id: 'all', class: '*', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }] })).status, 200)
   const { data } = (await r.mcp('resources/read', { uri: 'synthetic://record/file' }) as any).error, record = data.business_request.arguments
   assert.deepEqual([record.id, record.tool, data.business_request], [data.approval.id, 'resources/read', data._meta['com.runeditrun/business-request']])
-  assert.equal((await read(record)).body.state, 'pending')
+  // The owner reads the kind of record by its declared name.
+  const [kind] = (await r.mcp('resources/templates/list') as any).result.resourceTemplates, waits = (await read(record)).body
+  assert.deepEqual([waits.state, waits.ask.title], ['pending', kind.name])
   assert.equal((await r.adopt(allow)).status, 200)
 
   // Limits and a review on `*` name no customer sends: the first one is still held, and a lasting yes is still on offer.

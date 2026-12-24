@@ -5,6 +5,7 @@ import { matchesRef } from './people.ts'
 import { document_sha256 } from './policy/document.ts'
 import { CATALOGUE } from './policy/catalogue.ts'
 import { kindWords, ownerId } from './standing.ts'
+import { readable } from './resource-tool.ts'
 import { visible } from './visible-text.ts'
 
 /** What the owner's Business needs to put a waiting request on their Today. It tells whom the request belongs to and what it was
@@ -75,7 +76,7 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const text = fit([texts.join('\n\n')], 30_000, 32_000)[0], lines = fit(facts, 1000, 12_000)
   const to = fit(addressees(summary), 320, 8_000), subject = fit([target?.name ?? ''], 300, 1_800)[0]
   const allows = saved.standing && kindWords(rt, saved.standing.surface)
-  return { title: cut(actionName(rt, saved.tool), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
+  return { title: cut(actionName(rt, saved.tool, 'uri' in summary ? summary.uri : undefined), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
     ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows: kindLine(allows) } : {}) }
 }
 
@@ -111,5 +112,7 @@ export function ownerReads(rt: Runtime, saved: SavedApproval): OwnerReads {
     hidden ||= !!saved.standing
   }
   const { text, ...reads } = describeRequest(rt, told), short = text && cut(text, REPEATS, REPEATS * 4)
-  return { ...reads, ...(short ? { text: short } : {}), ...(hidden || short !== text ? { more: true } : {}) }
+  // A kind of record that is not on this connection's list keeps its name from the agent.
+  const unlisted = 'uri' in summary && !readable(rt, saved.principal).some(({ name }) => name === reads.title)
+  return { ...reads, ...(unlisted ? { title: actionName(rt, saved.tool) } : {}), ...(short ? { text: short } : {}), ...(hidden || unlisted || short !== text ? { more: true } : {}) }
 }
