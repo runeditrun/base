@@ -107,14 +107,16 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const ctx = context(rt, principal, door, [], approvers)
       const disposition = { agents_paused: 'paused', policy_unset: 'unset', policy_unavailable: 'unavailable' }[refusal.code] ?? 'none'
       let classes: Awaited<ReturnType<typeof classify>> = []
-      // Under Pause no tool code runs. The record names the tool, its agent and person, and no computed facts.
-      if (validInput && refusal.code !== 'agents_paused') try {
+      // Under Pause no writing tool's code runs: its record names the tool, its agent and person, and no computed facts.
+      // A refused read still records how much it asked for. The owner reads it in the audit, and the agent never sees it.
+      if (validInput && (refusal.code !== 'agents_paused' || tool.readOnly)) try {
         const target = await nativeTarget(tool, args, ctx)
         if (name !== 'resources/read') row.resource = target
         classes = await classify(tool, args, ctx)
       } catch (cause) {
-        if (!(cause instanceof ToolRefusal)) throw cause
-        row.classification_refusal = cause.code
+        // Pause is the answer also where the size of a read cannot be told.
+        if (cause instanceof ToolRefusal) row.classification_refusal = cause.code
+        else if (refusal.code !== 'agents_paused') throw cause
       }
       result.decision = { id: row.id, disposition, revision: state.revision, classes: classes.map(item => ({ ...item, rule: null, do: disposition })) }
       return refuse(refusal.code, refusal.fields)

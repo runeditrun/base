@@ -190,5 +190,21 @@ export async function proveFixedRead() {
     assert.deepEqual([present.structuredContent.total, present.structuredContent.groups], [3, [{ name: 'All records', records: 3 }]])
     assert.equal(present._meta['com.runeditrun/notice'], undefined)
     assert.equal(present._meta['com.runeditrun/receipt'].approval_id, figures._meta['com.runeditrun/approval'].id)
+
+    // Under Pause the owner's record still says how much a refused read asked for, and the agent hears only of the
+    // Pause, also when the size cannot be told. A refused write keeps no computed facts.
+    assert.equal((await r.person('/agents/api/pause', { paused: true })).status, 200)
+    const paused = async answer => {
+      assert.equal(answer._meta['com.runeditrun/error'].code, 'agents_paused')
+      assert.ok(!JSON.stringify(answer).includes('measure'))
+      const { tool, code, classes, resource } = (await r.person('/agents/api/audit')).body.rows.at(-1)
+      return { tool, code, classes: classes.map(item => [item.class, item.facts.measure]), resource }
+    }
+    const report = { tool: 'synthetic.report.page', code: 'agents_paused' }
+    assert.deepEqual(await paused(await live()), { ...report, classes: [['sensitive', 3]], resource: { kind: 'report', id: 'opening' } })
+    assert.deepEqual(await paused((await r.tool('records.erase', { id: '1', idempotency_key: 'paused' })).result),
+      { tool: 'synthetic.records.erase', code: 'agents_paused', classes: [], resource: null })
+    await db.prepare('DELETE FROM test_records').run()
+    assert.deepEqual(await paused(await live()), { ...report, classes: [], resource: { kind: 'report', id: 'opening' } })
   } finally { await r.close() }
 }
