@@ -158,7 +158,9 @@ async function declined(rt: Runtime, saved: SavedApproval, person: Person, reaso
   const [dropped, kept] = await Promise.all([payloadDropped(rt.options.db, saved.summary), retire(rt.options.db, mark)])
   return { sql: `json_set(${dropped.sql},'$.declined',json(${kept.sql}))`, values: [dropped.value, kept.value] }
 }
-export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string): Promise<Response> {
+/** What a person sent, read once, and how often another answer landed before it. */
+interface Sent { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
+export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string, sent?: Sent, overtaken = 0): Promise<Response> {
   if (!id) return queueResponse(request, 'approvals', after => approvalQueue(rt, person, after))
   const load = () => rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>()
   let row = await load()
@@ -179,8 +181,8 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
     return json({ approval: ran ? { ...approval, ran_at: ran } : approval })
   }
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
-  let body: { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
-  try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
+  let body: Sent
+  try { body = sent ?? JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
   // Without `yes`, as before it existed, an approval covers this one request.
   const yes = action === 'approve' ? body.yes ?? 'once' : 'once'
   if (!isYes(yes)) return error('invalid_arguments', 400, { field: 'yes', accepts: ['once', 'standing'] })
@@ -226,7 +228,8 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, body.reason as string | undefined) : { sql: 'saved', values: [] }
   const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
     .bind(nextState, stored.value, ...closed.values, id, row.version, 'pending').run()
-  if (!changed.meta.changes) return error('approval_conflict', 409)
+  // Somebody else answered in the same moment. This answer is no less an answer: it is weighed again on what stands now.
+  if (!changed.meta.changes) return overtaken < 5 ? approvalDoor(rt, request, person, id, action, body, overtaken + 1) : error('approval_conflict', 409)
   const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before, !!unshown) : { state: nextState }
   const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
   if (complete && final.state === 'pending' && !final.returned) return error(final.code!, 409, { approval: approvalView(rt, current) })

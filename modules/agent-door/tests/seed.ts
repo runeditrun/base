@@ -166,7 +166,7 @@ export default {
       return Response.json({ ok: true })
     }
     if (config.sponsorSurface) tools.push(...sponsorTools(env.DB, auth))
-    const people = operatorAuthPeople({ db: env.DB, allowList, session: request => auth.getSession(request), ...(config.personProof ? { provesPerson: request => auth.provesPerson!(request) } : {}) })
+    const people = operatorAuthPeople({ db: env.DB, allowList, session: request => auth.getSession(request), ...(config.personProof ? { provesPerson: provenAfter(env.DB, request => auth.provesPerson!(request)) } : {}) })
     if (path === '/__business-stop-reader') {
       const person = await doorPerson(auth, request)
       if (!person) return new Response(null, { status: 401 })
@@ -233,5 +233,11 @@ export default {
     if (path === '/__emit') { const person = await doorPerson(auth, request); if (!person) return new Response(null, { status: 401 }); await door.emit({ type: 'record.person', uri: 'synthetic://record/synthetic-base-1', person }); return Response.json({ ok: true }) }
     return await door.handle(request) ?? await settings.handle(request) ?? await createAuthHandler(auth)(request) ?? new Response(null, { status: 404 })
   },
+}
+/** Test-only barrier: an answer that names its request in this header waits here, after the door read it, until somebody else's answer has landed on it. */
+const provenAfter = (db: D1Database, proves: (request: Request) => Promise<boolean>) => async (request: Request) => {
+  const id = request.headers.get('x-test-after-answer')
+  for (let i = 0; id && i < 500 && !await db.prepare('SELECT version FROM agent_door_approvals WHERE id=?').bind(id).first('version'); i++) await new Promise(resolve => setTimeout(resolve, 10))
+  return proves(request)
 }
 async function doorPerson(auth: ReturnType<typeof createOperatorAuth>, request: Request) { const session = await auth.getSession(request); return session ? { id: session.operator.id, email: session.operator.email, name: session.operator.displayName, role: session.operator.role, active: true } : null }

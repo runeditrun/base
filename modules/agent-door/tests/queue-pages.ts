@@ -3,6 +3,7 @@ import { heldPolicy } from '../conformance/crypto.mjs'
 import { runtime } from './runtime.mjs'
 import { checkMoneyPages } from './money-pages.ts'
 import { checkOwnerDecisions } from './owner-decisions.ts'
+import { checkTwoAnswers } from './two-answers.ts'
 import { checkStandingYes } from './standing-yes.ts'
 import { checkBusinessToday } from './business-today.ts'
 
@@ -11,6 +12,7 @@ import { checkBusinessToday } from './business-today.ts'
 export async function checkQueuePages() {
  await checkMoneyPages()
  await checkOwnerDecisions()
+ await checkTwoAnswers()
  for (const paired of [true, false]) await checkStandingYes(paired)
  await checkBusinessToday()
  const r = await runtime({ companyPolicy: true })
