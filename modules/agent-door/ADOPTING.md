@@ -215,6 +215,12 @@ point says so.
   without asking, when the policy asks for only one of the kinds. A tool whose
   kinds the policy partly blocks reads “(not in every case)”. Take
   `own-keys-page.ts`.
+- A request that an update closed (`approval_unbound`) tells the agent that
+  nothing ran and that the same call with a new idempotency_key asks a person
+  again. The Agents page names the closed requests in one line until they would
+  have expired. A request closed because an update describes the action in other
+  words says so in `changed`. The codes stay as they are. Take `answers.ts`,
+  `page-words.ts`, `pages.ts` and `request-reads.ts` together.
 
 ## When only the facts move
 

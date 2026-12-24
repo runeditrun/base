@@ -67,8 +67,9 @@ export const doorAnswers = {
     next: `${parts} Each part asks for its own approval.` }),
   too_many_waiting: f => ({ message: `A person must approve this call, and ${f.waiting ?? 'too many'} calls from this agent already wait for one${given(f.waiting_bytes, bytes => `, with ${bytes} bytes of arguments`)}.${given(f.max_waiting, calls => ` At most ${calls} calls${given(f.max_bytes, max => ` and ${max} bytes`)} can wait.`)}${given(f.sent_bytes, sent => ` This call has ${sent} bytes.`)} It did not run and nobody was asked. Every request that waits still waits.`,
     next: `Send no more calls that need approval until some of these are answered or end. Ask the person you work for to answer them, and to decline those that are no longer needed, at ${agentsPage(f.origin)}. ${f.business_request ? `${toldByBusiness((f.business_request as { tool: string }).tool, 'the request that ends first')} Without that tool, the page above shows it. ` : ''}Then make this call again with the same arguments and idempotency_key. A call that already waits is still found by its own idempotency_key, or its requestState for a read.` }),
-  approval_unbound: { message: 'This older request lacks the original Business authorization. It cannot run.',
-    next: `Leave this request closed. ${reconcile}` },
+  // Nobody had answered it, so asking again repeats nothing.
+  approval_unbound: { message: 'An update of this app closed this older request: it lacks the original Business authorization. Nothing ran.',
+    next: 'Leave this request closed. If the work is still wanted, make the same call again with a new idempotency_key, or without requestState for a read: a person is asked again.' },
   approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',
     next: `This approval cannot be renewed. ${reconcile}` },
   approval_executing: { message: 'The decision is in and the action is running.',

@@ -177,6 +177,14 @@ function approvalFeed(rt: Runtime, items: Approval[]): string {
   return pending.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${newer(replaced.get(item.id))}${approvalSummary(rt, item)}</li>`).join('')
 }
 
+/** One line on the requests that an update of the app closed, for as long as they could still have been answered. */
+function closedByUpdate(rt: Runtime, items: Approval[]): string {
+  const closed = items.filter(item => item.code === 'approval_unbound' && rt.now() < Date.parse(item.expires_at))
+  if (!closed.length) return ''
+  const links = closed.slice(0, ALSO_SHOWN).map(item => `<a href="/agents/approvals/${segment(item.id)}">${escape(itemName(rt, item))}</a>`)
+  return `<p class="meta" data-approvals-closed-by-update>An update of this app closed ${closed.length === 1 ? 'this request' : `these ${closed.length} requests`} before anybody answered: ${links.join(', ')}${closed.length > links.length ? ` and ${closed.length - links.length} more` : ''}. Nothing ran. If you still want ${closed.length === 1 ? 'it' : 'one'}, ask the agent to make it again.</p>`
+}
+
 /** Says that the agent asked again about the same item, on the request it asked first. */
 const newer = (later: Approval | undefined) => later?.state === 'executed' ? `<p class="notice" data-approval-overtaken="ran">The agent asked again for the same item, and <a href="/agents/approvals/${segment(later.id)}">that later request ran</a>. Approve this one only if you want it done as well.</p>` : later ? `<p class="notice" data-approval-overtaken>The agent later made <a href="/agents/approvals/${segment(later.id)}">another request for the same item</a>. Check which one you want before you approve this.</p>` : ''
 
@@ -253,6 +261,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   if (asks && reviewPage.items.length) content += openFromBusiness(rt)
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
     + queueSection('reviews', reviewFeed(rt, reviewPage.items, !asks), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+  content += closedByUpdate(rt, approvalPage.items)
   if (offersStanding(rt)) content += standingList(person, (await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
   if (role === 'owner') content += await importSection(rt)
   if (recent) content += activity(rt, recent)

@@ -259,6 +259,14 @@ async function legacyHolds() {
       assert.equal((await request.decide()).code, 'approval_unbound')
       assert.equal((await request.poll())._meta[error].code, 'approval_unbound')
     }
+    // Nothing ran, so the agent makes the same call with a new key. The owner reads in one line which requests the update closed.
+    const { result } = await r.tool('records.write', { id: 'old', value: 'old', idempotency_key: 'old' }, { version: '2025-11-25' })
+    const told = JSON.parse(result.content[0].text)
+    assert.ok(/Nothing ran/.test(told.message) && /same call again with a new idempotency_key/.test(told.next) && !/switch keys/.test(told.next), told.next)
+    assert.ok((await r.tool('records.write', { id: 'old', value: 'old', idempotency_key: 'old-again' })).result._meta[approval].id)
+    const agents = await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
+    const line = /<p class="meta" data-approvals-closed-by-update>.*?<\/p>/.exec(agents)?.[0] ?? ''
+    assert.ok(line.includes('closed these 3 requests before anybody answered') && line.split('/agents/approvals/').length === 4, line)
     assert.deepEqual((await r.db.prepare("SELECT state,expires_at IS NOT NULL AS closed FROM agent_door_calls WHERE key IN ('old','tagged')").all()).results,
       [{ state: 'refused', closed: 1 }, { state: 'refused', closed: 1 }])
     assert.equal((await local.decide()).state, 'executed')

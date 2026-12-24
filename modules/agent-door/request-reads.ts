@@ -88,7 +88,8 @@ export async function sinceShown(saved: SavedApproval, shown: ApprovalDisplaySum
   if (stand && await heldDigest(shown, kind) === saved.summary_sha256) return { moved }
   const was = saved.summary as Record<string, unknown>, now = JSON.parse(JSON.stringify(shown)) as Record<string, unknown>
   const changed = [...new Set([...Object.keys({ ...was, ...now }).filter(key => canonical(was[key] ?? null) !== canonical(now[key] ?? null)).map(key => parts[key] ?? key), ...stand ? [] : moved])]
-  return { moved, ended: changed.length ? { changed } : {} }
+  // Every part reads the same, so an update of the app gave this kind other words.
+  return { moved, ended: { changed: changed.length ? changed : ['how this app describes this kind of action, in an update'] } }
 }
 /** The same question about facts alone, once the call is under way. */
 export const factsStand = (saved: SavedApproval, classes: ClassAndFacts[]) => factsSince(saved.classes, classes, !!saved.evidence.fixedRead).stand
