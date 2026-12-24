@@ -57,6 +57,15 @@ question.
   The full name is also its accessible name and title. The host keeps ownership
   of its responsive layout.
 
+## Uploads nobody read
+
+`withDemo` finishes the upload of every answer, demo or not (`finished-upload.mjs`). An answer that leaves while its
+request body is unread, such as a 401 before the body is parsed, makes local workerd close the connection, and under
+`rer dev` that call or the next one can read a plain-text 500. A seed adds nothing. Status, headers and body stay as the
+seed gave them. At most 8 MB and two seconds are spent on a body, so a larger or slower upload is cut off. A seed that
+passes `new Request(request, …)` on answers with a body this wrapper cannot see any more: finish that copy with
+`rejectedResponse(copy, response)`.
+
 ## Owner-claim-status door
 
 `withDemo` also mounts Base's owner-claim-status door (`owner-claim-status.mjs`) on every seed, demo or not: the

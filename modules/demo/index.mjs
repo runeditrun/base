@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { decideDemo, demoEffectsEnabled, demoEffectsMocked, installDemoEffects, guardConnect as checkConnect } from './effects.mjs';
 import { isLoopbackHost } from '../operator-auth/loopback.mjs';
+import { withFinishedUploads } from './finished-upload.mjs';
 import { decorateLabel } from './label.mjs';
 import { withOwnerClaimStatus } from './owner-claim-status.mjs';
 
@@ -76,17 +77,18 @@ async function prepare(bindings, seed, owner) {
 }
 
 /** Adds demo data and product labels; all effects are real without RER_DEMO. Every seed's Worker passes through here,
- * so Base's owner-claim-status door (./owner-claim-status.mjs) is mounted here, demo or not. */
+ * so Base's owner-claim-status door (./owner-claim-status.mjs) is mounted here and every answer finishes the upload it did
+ * not read (./finished-upload.mjs), demo or not. */
 export function withDemo(worker, { seed, binding = 'DB', owner = operatorOwner, importDoor } = {}) {
-  const door = { binding, importDoor };
-  if (!asked) return withOwnerClaimStatus(worker, door);
+  const mounted = own => withFinishedUploads(withOwnerClaimStatus(own, { binding, importDoor }));
+  if (!asked) return mounted(worker);
   database = binding;
   // The bindings each handler gets: as they are in a demo, without RER_DEMO in a refused one.
   const admitted = async bindings => {
     if (demoEffectsMocked()) await (preparing ??= prepare(bindings, seed, owner).finally(() => { preparing = undefined; }));
     return demoEffectsEnabled() ? bindings : real(bindings);
   };
-  return withOwnerClaimStatus({
+  return mounted({
     ...worker,
     async fetch(request, bindings, execution) {
       const own = await admitted(bindings), response = await worker.fetch(request, own, execution);
@@ -94,5 +96,5 @@ export function withDemo(worker, { seed, binding = 'DB', owner = operatorOwner, 
     },
     ...(worker.scheduled ? { async scheduled(controller, bindings, execution) { return worker.scheduled(controller, await admitted(bindings), execution); } } : {}),
     ...(worker.queue ? { async queue(batch, bindings, execution) { return worker.queue(batch, await admitted(bindings), execution); } } : {}),
-  }, door);
+  });
 }

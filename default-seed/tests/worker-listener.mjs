@@ -14,10 +14,9 @@ export function advertisedOrigin(output, label = 'Ready on') {
 // once the runtime owns its socket, its request URL supplies the actual port.
 // Keep the configured protocol/hostname and explicit Host headers, so tests
 // still exercise application origin and Host admission rather than bypass it.
-// A request body the Worker refused without reading is drained before the
-// response leaves: local workerd otherwise closes that keep-alive connection,
-// and Wrangler's dev proxy can send the next request onto it, which it answers
-// as a 500 "Network connection lost" (a GET is retried, a POST is not).
+// It hands the Worker's answer on as it is: withDemo itself finishes an upload
+// that nobody read (modules/demo/finished-upload.mjs), and refused-uploads.mjs
+// proves it through this adapter.
 export function listenerEntry(specifier) {
   return `import worker from ${JSON.stringify(specifier)};
 export default { ...worker, async fetch(request, env, execution) {
@@ -28,10 +27,7 @@ export default { ...worker, async fetch(request, env, execution) {
   }
   const headers = new Headers(request.headers);
   if (!headers.has('host')) headers.set('host', new URL(request.url).host);
-  const forwarded = new Request(request, { headers });
-  const response = await worker.fetch(forwarded, env, execution);
-  if (forwarded.body && !forwarded.bodyUsed) await forwarded.arrayBuffer();
-  return response;
+  return worker.fetch(new Request(request, { headers }), env, execution);
 } };`
 }
 

@@ -19,6 +19,7 @@ import { ownerClaimStatus } from './owner-claim-status.mjs'
 import { ownerMailAdoption } from './owner-mail-adoption.mjs'
 import { ownerRelaySignIn } from './owner-relay.mjs'
 import { companyStops } from './company-stops.mjs'
+import { refusedUploads } from './refused-uploads.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const email = 'operator@example.test'
@@ -294,6 +295,8 @@ async function main() {
     }
     assert.equal(job.state, 'completed', 'Queue consumer completes a persisted job')
 
+    const uploads = await refusedUploads(baseUrl, cookie)
+
     const schedule = await fetch(`${baseUrl}/cdn-cgi/local/scheduled?cron=*+*+*+*+*`)
     assert.equal(schedule.status, 200)
     const dashboard = withoutReactSeparators(await fetch(`${baseUrl}/app`, { headers: { cookie } }).then((response) => response.text()))
@@ -326,6 +329,7 @@ async function main() {
       queueCompleted: true,
       cronPersisted: true,
       importDoor,
+      uploads,
       refreshSafe,
       activity,
       fields,

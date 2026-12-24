@@ -1331,6 +1331,11 @@ response when its handler recognizes the request. Leave ordinary application
 routes with the edition's existing router. Supply the edition origin, seed,
 name, specialist, database, tool registry and people adapter.
 
+Export the Worker through `withDemo` (`modules/demo`). It finishes the upload of every answer, the tool's own refusals
+included. An answer that leaves with its request body unread otherwise ends the connection under `rer dev`, and that
+call or the next one reads a plain-text 500. A Worker that is not exported through it returns
+`rejectedResponse(request, response)` from every route.
+
 Import `createAgentDoor` from the copied `index.ts` production entry, not an
 internal implementation file or the test-only conformance signer. Route its
 `handle` before ordinary app authentication redirects so MCP credentials and
