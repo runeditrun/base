@@ -221,7 +221,7 @@ export const approvalScope = {
 /** The two answers to a first send, what each covers and how it ends. */
 export const standingScope = {
   standing: 'Covers this one and later ones of this kind, from any of your agents, without asking. It ends when you take it back on Agents.',
-  once: 'Covers only this one. Nothing stands afterwards, and the next one of this kind asks you again.',
+  once: 'Covers only this one. The next one of this kind asks you again, unless company policy or a lasting yes decides it.',
   ticked: 'A yes to one you tick below covers only that one.',
   policy: 'Company policy decides each later one, so a yes here covers only this one.',
   each: 'Every one of this kind asks you, so a yes covers only this one.',

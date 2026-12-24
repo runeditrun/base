@@ -282,7 +282,7 @@ const giver = (item: Standing) => escape(item.given_by.name ?? 'Another person')
 function standingList(person: Person, items: Standing[]): string {
   const active = items.filter(item => !item.revoked_at), own = (item: Standing) => item.given_by.id === person.id
   if (!active.length) return ''
-  const lead = active.every(own) ? 'You gave a lasting yes to these. Take one back and the next one asks you again.' : 'Owners gave a lasting yes to these. Whoever gave one can take it back, and then the next one asks again.'
+  const lead = active.every(own) ? 'You gave a lasting yes to these. Take one back and the next one asks you again, unless company policy decides it.' : 'Owners gave a lasting yes to these. Whoever gave one can take it back, and then the next one asks again, unless company policy decides it.'
   return `<section aria-labelledby="standing-title"><h2 id="standing-title">Goes out without asking you</h2><p class="meta">${lead}</p><ul class="stack">${active.map(item => `<li data-standing-id="${escape(item.id)}"><a class="row-title" href="/agents/standing/${segment(item.id)}">${escape(standingWords(item))}</a><p class="meta">${own(item) ? '' : `${giver(item)} said yes · `}Since ${time(item.granted_at)}${item.in_force ? '' : ` · ${resting}`}</p>${own(item) ? `<div class="actions">${takeBack(item.id)}</div>` : ''}</li>`).join('')}</ul></section>`
 }
 async function standingPage(rt: Runtime, request: Request, person: Person, id: string): Promise<Response> {
@@ -291,7 +291,7 @@ async function standingPage(rt: Runtime, request: Request, person: Person, id: s
   const { standing } = await response.json() as { standing: Standing }
   const own = standing.given_by.id === person.id
   const state = standing.revoked_at ? 'taken-back' : standing.in_force ? 'in-force' : 'not-in-use'
-  const status = standing.revoked_at ? `Taken back ${time(standing.revoked_at)}. The next one of this kind asks you again.` : standing.in_force ? 'Agents do this without asking you.' : resting
+  const status = standing.revoked_at ? `Taken back ${time(standing.revoked_at)}. The next one of this kind asks you again, unless company policy or a newer lasting yes decides it.` : standing.in_force ? 'Agents do this without asking you.' : resting
   return shell(rt, 'Lasting yes', `<h1>${own ? 'Your lasting yes' : 'Lasting yes'}</h1><section aria-label="Lasting yes"><p class="state" data-standing-state="${state}"><strong>${status}</strong></p><p>${escape(standingWords(standing))}</p><p class="meta">${own ? 'You' : giver(standing)} said yes ${time(standing.granted_at)} on <a href="/agents/approvals/${segment(standing.granted_by_approval)}">the first request</a>.${own || standing.revoked_at ? '' : ' Only they can take it back.'}</p>${standing.revoked_at || !own ? '' : takeBack(id)}</section><p><a href="/agents">Open Agents</a></p>${zone}`)
 }
 
