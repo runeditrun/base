@@ -13,6 +13,9 @@ export async function authResponse(request: Request, bindings: Bindings, waitUnt
     return await fontDocumentResponse(await createAuthHandler(auth)(request)) ?? new Response('Not found', { status: 404 })
   } catch (error) {
     const known = error instanceof AuthError
+    // A page's own form gets a page back, with the reason on it.
+    if (known && error.code === 'teammate_mail_off' && new URL(request.url).pathname === '/auth/step-up' && request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))
+      return new Response(null, { status: 303, headers: { ...securityHeaders(), location: '/signin?notice=teammate_mail_off' } })
     return Response.json({ error: known ? error.code : 'auth_unavailable' }, {
       status: known ? error.status : 503, headers: securityHeaders(),
     })

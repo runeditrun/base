@@ -33,7 +33,8 @@ export async function ownKeyFlow(r: Door) {
   }
 
   // The owner reads the tool's own sentence under its choice, and each action the policy lets go on a line of its own.
-  const form = await (await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } })).text()
+  const formPage = await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } }), form = await formPage.text()
+  assert.equal(formPage.headers.get('referrer-policy'), 'strict-origin', 'a form on the page that posts by itself keeps its Origin')
   assert.deepEqual([...form.matchAll(/data-own-key-words="(\w+)">([^<]*)</g)].map(match => match.slice(1)), [['work', 'It cannot pay &lt;anybody&gt;.']])
   const unasked = /data-own-key-unasked>.*?<\/ul>/s.exec(form)?.[0]
   assert.ok(unasked?.includes('<li>Write record</li>'), unasked)

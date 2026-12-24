@@ -20,8 +20,10 @@ export const openFromBusiness = (rt: Runtime, to = 'answer') => `<div class="not
 /** `script` runs after the shared page script. Like it, it is fixed text: values arrive through escaped HTML. */
 export function shell(rt: Runtime, title: string, content: string, status = 200, current = false, script = ''): Response {
   const nonce = crypto.randomUUID().replaceAll('-', '')
+  // A form that posts without the page script needs its Origin: under no-referrer the browser sends "null" and the post is refused.
+  // strict-origin gives no path away.
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(rt.options.name)}</title><style nonce="${nonce}">${pageStyle}</style><link rel="stylesheet" href="/rer-theme.css"></head><body><a class="skip" href="#main">Skip to content</a><header><a href="/app">${escape(rt.options.name)}</a><nav aria-label="Main"><a href="/agents"${current ? ' aria-current="page"' : ''}>Agents</a></nav></header><main id="main"><div id="action-status" class="status" role="status" aria-live="polite" tabindex="-1"></div>${content}<noscript>Turn on JavaScript to approve, decline or save.</noscript></main><script nonce="${nonce}">${pageScript}${script}</script></body></html>`, {
-    status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex',
+    status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex',
       'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` },
   })
 }

@@ -79,6 +79,10 @@ export async function ownerRelaySignIn() {
     const teammateStepUp = await runtime.call('/auth/step-up', { method: 'POST', cookie, input: { action: 'export' } })
     assert.equal(teammateStepUp.status, 403)
     assert.equal((await teammateStepUp.json()).error, 'teammate_mail_off')
+    // A page's own form gets a page back that says so.
+    const formStepUp = await runtime.call('/auth/step-up', { method: 'POST', cookie, headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'action=credentials%3Amint' })
+    assert.deepEqual([formStepUp.status, formStepUp.headers.get('location')], [303, '/signin?notice=teammate_mail_off'])
+    assert.match(await (await runtime.call('/signin?notice=teammate_mail_off', { cookie })).text(), /role="alert">This app can send mail only to the owner of its Business/)
     assert.equal(submissions.length, 2)
     await runtime.db.prepare('UPDATE oa_operators SET email=? WHERE role=?').bind(owner, 'owner').run()
 

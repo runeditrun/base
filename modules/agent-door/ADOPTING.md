@@ -173,6 +173,18 @@ that was already waiting when its tool's summary changed answers
 requests first. To undo, restore the previous files. A decline reason stays in
 the saved request and older doors ignore it.
 
+## Let an owner come back to these pages
+
+These changes come together with the door and need no edit in the app, unless a
+point says so.
+
+- “Mail me a link” on `/agents/keys` posts without the page script. The pages now
+  send `Referrer-Policy: strict-origin`, so the browser names their origin and
+  the unchanged Origin check accepts the form. Take `page-frame.ts`. A page of
+  your own with such a form needs the same header. Under `no-referrer` a browser
+  sends `Origin: null`. The sign-in page says why a form came back: take
+  `modules/operator-auth/signin/index.mjs`.
+
 ## When only the facts move
 
 A class can count something that lives on while a request waits, such as the
