@@ -330,7 +330,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         else if (reread && tool.acknowledges) {
           await stillAsShown(tool, reread.saved, args, ctx)
           result = { ...cached, ...fresh.result }
-        } else {
+        } else if (tool.presentAnswer) result = { ...cached, ...fresh.result, resources: fresh.result.resources }
+        else {
           const named = namedAnswer(tool, fresh.result, cached)
           result = named.result
           if (named.notice) notice = notice ? { ...notice, message: `${notice.message} ${named.notice.message}` } : named.notice

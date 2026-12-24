@@ -97,6 +97,9 @@ export interface ToolDefinition {
   /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
    * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  /** For a read whose answer holds the company's own figures and settings and no records about people. Its approval covers the
+   * answer as it stands at each call: leaving out changed rows, as for named records, would leave totals that do not add up. */
+  presentAnswer?: boolean
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   /** The records this call rests on, each under a plain name a person understands, such as "invoice 1042", and without personal

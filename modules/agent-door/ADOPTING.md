@@ -2766,7 +2766,10 @@ the saved scopes and ends with its original approval deadline or withdrawal. Tar
 classification checks alone cannot establish aggregate row visibility. The
 response carries only the current native payload, or the native refusal without
 saved content; unchanged visible data returns the same result and approval
-receipt. The original approval outcome remains recorded, and pending approvals
+receipt. Where a read answers with the company's own figures and settings and holds
+no records about people, set `presentAnswer: true` on the tool: its approval covers
+the whole answer as it stands at each call, changed and added rows included. The
+original approval outcome remains recorded, and pending approvals
 remain pending. Keep native read implementations free of mutations: once-only
 effect replay applies to mutating tools, while read visibility is always current.
 

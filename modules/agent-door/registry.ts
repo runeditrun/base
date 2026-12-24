@@ -30,6 +30,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
     if (tool.fixedRead !== undefined && (!tool.readOnly || !tool.target || typeof tool.fixedRead !== 'function')) throw new TypeError(`Invalid fixed read: ${tool.name}`)
     if (tool.laterRecords !== undefined && (!tool.readOnly || tool.laterRecords !== 'separate')) throw new TypeError(`Invalid later records mark: ${tool.name}`)
     if (tool.acknowledges !== undefined && (tool.acknowledges !== true || !tool.readOnly || tool.fixedRead)) throw new TypeError(`Invalid acknowledged read: ${tool.name}`)
+    if (tool.presentAnswer !== undefined && (!tool.readOnly || typeof tool.presentAnswer !== 'boolean')) throw new TypeError(`Invalid present answer: ${tool.name}`)
     if (tool.continuationItem !== undefined && (tool.readOnly || typeof tool.continuationItem !== 'function')) throw new TypeError(`Invalid continuation item resolver: ${tool.name}`)
     if (tool.authority === 'none' && !recordOnlyAuthority(tool)) throw new TypeError(`Invalid no-subject authority: ${tool.name}`)
     if (tool.classes.some(cls => cls === 'access' || cls === 'security') && tool.authority !== 'none' && typeof tool.authority !== 'function') throw new TypeError(`Missing authority: ${tool.name}`)

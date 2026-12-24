@@ -176,6 +176,9 @@ answer. An answer that cannot be held to its records ends the approval too. A
 report do not ask again. A tool that saves only an acknowledgement at the yes
 declares `acknowledges`: its repeated call reads anew, for as long as what the
 person was shown and its facts are the same.
+A read that sets `presentAnswer: true` answers with the company's own figures and
+settings, never with records about people: its approval covers the whole answer as
+it stands at each call, changed and added rows included, and there is no notice.
 
 Only `pending` accepts a decision. During `executing`, a retry reports
 `approval_executing` without another prompt. An unconfirmed execution reports

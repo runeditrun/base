@@ -28,7 +28,7 @@ export function report(readEdge: boolean) {
   }
   return defineTool({
     name: 'synthetic.report.page', title: 'Report', description: 'Read the first record in the report.',
-    scope: 'records:read', readOnly: true, untrusted: true, classes: ['sensitive'], clauses: ['BASE-AGENT-012'],
+    scope: 'records:read', readOnly: true, presentAnswer: true, untrusted: true, classes: ['sensitive'], clauses: ['BASE-AGENT-012'],
     inputSchema: { type: 'object', properties: { live: { type: 'boolean' } } }, outputSchema: { type: 'object' },
     target: () => ({ kind: 'report', id: 'opening' }),
     async classify(_args, ctx) {
@@ -38,7 +38,7 @@ export function report(readEdge: boolean) {
     async run(args, ctx) {
       const { records, proof } = await source(ctx)
       const label = (id: string) => ctx.db.prepare('SELECT token FROM test_revisions WHERE id=?').bind(id).first<string>('token')
-      const page = { ...records[0], total: records.length, revision: proof.revision, format: await label('format'),
+      const page = { ...records[0], total: records.length, groups: [{ name: 'All records', records: records.length }], revision: proof.revision, format: await label('format'),
         nextOffset: 1, ...(ctx.approvedReadId && { continuation: ctx.approvedReadId }) }
       const resources = [{ uri: 'synthetic://record/' + page.id, name: await label('link') ?? page.id }]
       if (readEdge) await fetch('https://records.invalid/status')

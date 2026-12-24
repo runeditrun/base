@@ -155,10 +155,13 @@ export async function proveFixedRead() {
     await r.person('/__client-grant', { clientId: 'rer-agent-conformance', granted: true })
     await db.prepare("INSERT INTO test_records VALUES('1','opening',1,'internal'),('2','later',1,'internal')").run()
     const read = async requestState => (await r.mcp('tools/call', { name: 'synthetic.report.page', arguments: {}, requestState })).result
+    const approve = async held => {
+      const path = '/agents/api/approvals/' + held._meta['com.runeditrun/approval'].id
+      const { revision, summary_sha256 } = (await r.person(path)).body.approval
+      assert.equal((await r.person(path + '/approve', { revision, summary_sha256 })).body.approval.state, 'executed')
+    }
     const held = await read()
-    const path = '/agents/api/approvals/' + held._meta['com.runeditrun/approval'].id
-    const { revision, summary_sha256 } = (await r.person(path)).body.approval
-    assert.equal((await r.person(path + '/approve', { revision, summary_sha256 })).body.approval.state, 'executed')
+    await approve(held)
     const page = await read(held.requestState)
     assert.equal(page.structuredContent.value, 'opening')
     assert.equal(page.structuredContent.continuation, await db.prepare('SELECT decision_id FROM agent_door_usage').first('decision_id'))
@@ -176,5 +179,16 @@ export async function proveFixedRead() {
     await withheld()
     assert.equal(await db.prepare('SELECT count(*) n FROM agent_door_usage').first('n'), 1)
     assert.equal((await r.person('/agents/api/audit')).body.differs_from_policy, 0)
+
+    // A report of figures is presented as it stands now: its changed rows are the same rows, not records added later.
+    assert.equal((await r.adopt({ ...doc, rules: [heldPolicy().rules[0]] })).status, 200)
+    const live = async requestState => (await r.mcp('tools/call', { name: 'synthetic.report.page', arguments: { live: true }, requestState })).result
+    const figures = await live()
+    await approve(figures)
+    await db.prepare("INSERT INTO test_records VALUES('3','newest',1,'internal')").run()
+    const present = await live(figures.requestState)
+    assert.deepEqual([present.structuredContent.total, present.structuredContent.groups], [3, [{ name: 'All records', records: 3 }]])
+    assert.equal(present._meta['com.runeditrun/notice'], undefined)
+    assert.equal(present._meta['com.runeditrun/receipt'].approval_id, figures._meta['com.runeditrun/approval'].id)
   } finally { await r.close() }
 }
