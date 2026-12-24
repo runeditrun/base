@@ -766,6 +766,9 @@ such as a receipt or a read by the original request key. If the evidence is
 inconclusive, leave the outcome unresolved. Keep the original approval text
 and saved result intact even after reconciliation.
 
+A request on which nothing ran shows when it was asked and, once a person answered,
+when that was. One that ran is a single entry at the time it ran.
+
 “Repeated request” records another call. It can still be waiting for
 approval. The audit alone cannot tell you whether a result was sent or
 received. Right after a yes the page names the recipients of the `summary`, or

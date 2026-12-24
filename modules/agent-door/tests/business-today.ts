@@ -78,6 +78,8 @@ export async function checkBusinessToday() {
   assert.equal((await decide(dated.id, 'reject')).body.approval.state, 'rejected')
   await beside('ends:over', new Date(r.c.now).toISOString())
   assert.equal(JSON.parse((await letter('over', { version: '2025-11-25' })).content[0].text).code, 'too_late_to_ask')
+  // Activity says when it was asked and when it was answered.
+  assert.match(await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text(), /Declined · asked <time[^>]*>[^<]*<\/time>, answered <time/)
 
   // A later policy is followed: one that asks each time makes the yes for this one only, one that blocks ends the request.
   assert.equal((await r.adopt(external({ do: 'approval', approver: ['role:owner'], wait: 'PT1H' }))).status, 200)

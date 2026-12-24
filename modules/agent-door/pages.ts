@@ -17,7 +17,7 @@ import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
 import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
-import { recentActivity, workStatus, type Reading, type Work } from './activity.ts'
+import { recentActivity, workStatus, type Asked, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
@@ -219,11 +219,11 @@ function readingList(rt: Runtime, reading: Reading[]): string {
     return `<li><p class="row-title">${escape(actionName(rt, row.tool, row.resource))}</p><p class="meta">${escape(caller(row))} · ${escape(status)} · ${count.toLocaleString('en')} ${count === 1 ? 'time' : 'times'}, last ${time(row.at)}</p></li>`
   }).join('')}</ul></details>`
 }
-function activity(rt: Runtime, { work, reading }: { work: Work[]; reading: Reading[] }): string {
+function activity(rt: Runtime, { work, reading }: { work: Array<Work & Asked>; reading: Reading[] }): string {
   return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${work.length ? `<ul class="stack">${work.map(record => {
     const row: AuditRow = JSON.parse(record.row)
     const name = escape(actionName(rt, row.tool, row.resource) + (record.item && !row.tombstone ? `: ${record.item}` : ''))
-    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(workStatus(rt, record, row))} · ${time(row.at)}</p></li>`
+    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(workStatus(rt, record, row))} · ${record.state && record.unran ? `asked ${time(row.at)}${record.answered ? `, answered ${time(record.answered)}` : ''}` : time(row.at)}</p></li>`
   }).join('')}</ul>` : empty(reading.length ? 'Agents have only read so far.' : 'No agent activity yet.')}${readingList(rt, reading)}</section>`
 }
 

@@ -11,6 +11,10 @@ const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(
   AND json_extract(a.row,'$.approval') IS NULL`
 
 export interface Work { row: string; state: string | null; expires: string; code: string | null; did: string | null; item: string | null; /** The kind of send a lasting yes let go. */ surface: string | null }
+// A request that ran is one entry, at the time it ran: its question and its repeats are left out.
+const ranApart = `EXISTS(SELECT 1 FROM agent_door_audit ran WHERE ran.id=json_extract(p.result,'$.execution_id') AND ran.id<>a.id)`
+/** `unran`: a request on which nothing ran, so this row is its question. `answered` is when a person closed it. */
+export interface Asked { unran: number; answered: string | null }
 export interface Reading { row: string; count: number }
 
 /** The kind of send whose lasting yes the audit row `from` names. */
@@ -24,18 +28,19 @@ export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
 }
 
 /** The agents' latest work, and their own reading apart from it with one entry for each kind of read, agent and outcome. */
-export async function recentActivity(rt: Runtime): Promise<{ work: Work[]; reading: Reading[] }> {
+export async function recentActivity(rt: Runtime): Promise<{ work: Array<Work & Asked>; reading: Reading[] }> {
   const { db } = rt.options, reads = JSON.stringify(rt.tools.filter(tool => tool.readOnly).map(tool => tool.name))
   const [work, read] = await Promise.all([
     // The audit keeps no names. They come from the records that erasure clears, and go with them.
     db.prepare(`SELECT a.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,
+        json_extract(p.result,'$.execution_id') IS NULL AS unran,coalesce(json_extract(p.saved,'$.declined.at'),json_extract(p.approvals,'$[#-1].at')) AS answered,
         coalesce(json_extract(v.saved,'$.summary.target.name'),json_extract(p.saved,'$.summary.target.name'),
           json_extract(p.result,'$.resources[0].name'),json_extract(c.outcome,'$.resources[0].name')) AS item,${lastingKind('a')}
       FROM (${recent}) a LEFT JOIN agent_door_approvals p ON p.id=json_extract(a.row,'$.approval.id')
         LEFT JOIN agent_door_reviews v ON v.id=json_extract(a.row,'$.review.id')
         LEFT JOIN agent_door_calls c ON c.agent=a.agent AND c.key=json_extract(a.row,'$.idempotency_key')
           AND c.decision_id=coalesce(json_extract(a.row,'$.replay_of'),a.id)
-      WHERE NOT (${reading}) ORDER BY a.sequence DESC LIMIT 20`).bind(reads).all<Work>(),
+      WHERE NOT (${reading}) AND NOT ${ranApart} ORDER BY a.sequence DESC LIMIT 20`).bind(reads).all<Work & Asked>(),
     // SQLite takes the other columns from the row that holds max(sequence).
     db.prepare(`SELECT a.row,count(*) AS count,max(a.sequence) AS latest FROM (${recent}) a WHERE ${reading}
       GROUP BY a.agent,json_extract(a.row,'$.tool'),json_extract(a.row,'$.code'),json_extract(a.row,'$.outcome') ORDER BY latest DESC LIMIT 20`).bind(reads).all<Reading>(),
