@@ -400,7 +400,9 @@ standing: {
   carries, and also when it says `review`. A rule that names `external` and says
   `autonomous` or `review` is the owner's yes already, for every kind: nothing is
   held and no lasting yes is written. Such a rule for one seed, specialist or
-  agent answers for that one alone. Without the rule the door asks again, unless
+  agent answers for that one alone, and one for a `counterparty` or `direction`
+  for sends to that one: `counterparty: known` leaves the first letter to
+  somebody new to the owner. Without the rule the door asks again, unless
   a lasting yes stands. Look at the `external` rules already in place: per-class
   Business settings write them, and so did every save of the policy form before
   it had an answer for this ask. The door leaves such a rule alone. An owner who

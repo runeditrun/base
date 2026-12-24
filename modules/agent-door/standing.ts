@@ -33,15 +33,21 @@ export const EFFECT_CHANGED = 'approval_effect_changed'
 export const STANDING_WITHDRAWN = 'standing_approval_withdrawn'
 
 const SENDS = 'external'
-type StandingCall = Pick<PolicyCall, 'seed'> & Partial<Pick<PolicyCall, 'specialist' | 'agent'>>
+/** `classes` with the facts of one call. Without them the question is about every call of the kind. */
+type StandingCall = Pick<PolicyCall, 'seed'> & Partial<PolicyCall>
 const callOf = (rt: Runtime, agent: Principal['agent']) => ({ seed: rt.options.seed, specialist: agent.specialist ?? null, agent: agent.id })
 /** The call runs without anybody's yes: now, or with a review afterwards. */
 const goes = (action: Disposition | 'unset') => action === 'autonomous' || action === 'review'
 
 /** The owner already answered for customer sends: a rule that names their class, and not only `*`, lets them go. A rule
- * for one seed, specialist or agent answers for that one alone. */
-export const answersSends = (document: PolicyDocument, call: StandingCall) => document.rules.some(rule => rule.class === SENDS && goes(rule.do) &&
-  (['seed', 'specialist', 'agent'] as const).every(key => rule[key] === undefined || rule[key] === call[key]))
+ * for one seed, specialist or agent answers for that one alone, and a rule for one counterparty or direction for sends
+ * to that one alone. */
+export function answersSends(document: PolicyDocument, call: StandingCall): boolean {
+  const facts = call.classes?.find(item => item.class === SENDS)?.facts
+  return document.rules.some(rule => rule.class === SENDS && goes(rule.do) &&
+    (['seed', 'specialist', 'agent'] as const).every(key => rule[key] === undefined || rule[key] === call[key]) &&
+    (['counterparty', 'direction'] as const).every(key => rule[key] === undefined || rule[key] === facts?.[key]))
+}
 
 /** Whether the first yes decides this call: policy lets it run, the owner said nothing that names customer sends, and no
  * company rule holds it. A `*` rule names none, whatever limits it carries. */

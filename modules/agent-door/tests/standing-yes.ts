@@ -154,6 +154,12 @@ export async function checkStandingYes(paired: boolean) {
    assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
    await held('scoped-' + Object.keys(scope)[0])
   }
+  // Named for the people a company knows, it leaves the first letter to somebody new to the owner. Named for new ones, it covers that letter.
+  await policy(ruled({ counterparty: 'known', do: 'autonomous' }))
+  assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
+  await held('to-somebody-new')
+  await policy(ruled({ counterparty: 'new', do: 'autonomous' }))
+  assert.ok(!(await letter('new-by-name')).isError)
   await policy(autonomousPolicy())
   await held('unnamed')
 

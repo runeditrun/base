@@ -277,7 +277,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if ((decision.result === 'autonomous' || decision.result === 'review') && cached?.approval && cached.decision?.classes.some(item => item.rule === STANDING_RULE)) { hold(); evidence.firstSend = STANDING_RULE }
     } else if (tool.standing) {
       const surface = await callKind(tool, args, ctx, classes)
-      const call = { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id }
+      const call = { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }
       if (surface && standingApplies(tool, surface, state.document, decision, call, company)) {
         standing = tool.standing.once ? null : await activeStanding(rt, state, surface)
         if (!standing) {
