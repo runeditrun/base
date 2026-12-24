@@ -397,9 +397,10 @@ deployed it, the Cloudflare credentials of that deployment sign in for the lengt
 of the command. `--environment NAME` names the deployment; without it rer uses
 production when the checkout holds that deploy record, else the only one it holds,
 and with several others it lists their names. Without the credentials, give
-`--origin URL` and `--session-file FILE`, a private file with the owner's session
-cookie (`name=value`). A hosted tool deployed before this road existed answers
-that it has no backup service yet: deploy the current version first. `--journal`
+`--origin URL` and `--session-file FILE`, a private file (0600) with the owner's
+session cookie (`name=value`). Keep it outside the checkout and give its absolute
+path. A hosted tool deployed before this road existed answers that it has no
+backup service yet: deploy the current version first. `--journal`
 works on a local import only; to leave later-erased people out of a hosted
 restore, import both backups locally, export that copy and import the result with
 `--target remote`.

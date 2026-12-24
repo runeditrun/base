@@ -6,7 +6,7 @@ import { basename, relative } from 'node:path';
 import {localDependencyLinks} from './dependency-doctor.mjs';
 import { contained } from './project.mjs';
 import { missing, refuse } from './errors.mjs';
-import { locateExport, locateImport } from './archive-path.mjs';
+import { locateExport, locateImport, locateSession } from './archive-path.mjs';
 import { noDeployRecord, remoteEnvironment } from './remote-environment.mjs';
 export async function transfer(project, options, signal, custody) {
  if (options.verb === 'export' && options.target === 'remote' && project.adapter.portability?.hostedExport !== undefined) {
@@ -36,7 +36,7 @@ export async function transfer(project, options, signal, custody) {
  const located = direction === 'export' ? await locateExport(project.root, file) : await pathArgument('--input', () => locateImport(project.root, file)), path = located.path;
  const legacyOutput = options.legacyV1 ? await locateExport(project.root, options.output) : undefined;
  const legacyRecovery=legacyOutput?{output:legacyOutput.path,acknowledged:options.acknowledgeUnverifiedMetadata}:undefined;
- const sessionFile = options.sessionFile ? await contained(project.root, options.sessionFile, { privateFile: true }) : undefined;
+ const sessionFile = options.sessionFile ? await locateSession(project.root, options.sessionFile) : undefined;
  if(options.journal && legacyRecovery)throw refuse('--journal requires normal v2 import; legacy v1 metadata cannot authenticate a later-journal recovery.');
  if (options.journal && (direction !== 'import' || target !== 'local')) throw refuse(`--journal applies to a local import only.${direction === 'import' ? ` To load it into the hosted tool, import both here first (${rerInvocation()} import --input BACKUP --journal LATER_BACKUP), export this copy, then import that archive with --target remote.` : ''}`);
  // A later archive of the same installation carries its latest erasure journal.

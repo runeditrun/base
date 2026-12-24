@@ -1,9 +1,10 @@
 import { checkAdditivePutback } from './fixtures/additive-putback.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, symlink, writeFile, unlink } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { portabilityFixture } from './fixtures/portability.mjs';
 import { D1 } from '../modules/container/adapters/d1.mjs';
 import { createPortability, editionSchemaIdentity } from '../modules/portability/index.mjs';
@@ -23,6 +24,7 @@ test('an archive made before later additive migrations restores into the upgrade
  const seed = await portabilityFixture(t);
  const migration = name => join(seed.root, 'migrations/core', name);
  await seed.run(['export', '--output', 'exports/empty.rer']);
+ await checkOwnerSession(seed);
  await seed.data("INSERT INTO computed_entries(id,quantity,unit_price,label) VALUES('first',3,125,'café'),('second',2,75,NULL)");
  const original = 'SELECT id,quantity,unit_price,label,total,description FROM computed_entries ORDER BY id', rows = (await seed.data(original))[0].results;
  await seed.run(['export', '--output', 'exports/older.rer']);
@@ -128,6 +130,28 @@ portabilityPolicy.editionSchema = ${JSON.stringify(editionSchema)};
  assert.match(drift.find(event=>event.event==='error').message,/schema_mismatch:edition/);
  assert.equal((await seed.data('SELECT COUNT(*) AS n FROM rer_portability_jobs'))[0].results[0].n,0);
 });
+
+// The owner's session file is read from outside the checkout too, under the same checks.
+async function checkOwnerSession(seed) {
+ const outside = await mkdtemp(join(tmpdir(), 'rer-owner-session-')), session = join(outside, 'owner.session'), asked = [];
+ const server = createServer((request, response) => { asked.push(request.headers.cookie); response.writeHead(401, { 'content-type': 'application/json' }).end('{"error":{"code":"unauthorized"}}'); });
+ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+ const origin = `http://127.0.0.1:${server.address().port}`;
+ const hosted = async (file, code) => (await seed.run(['export', '--target', 'remote', '--output', 'exports/hosted.rer', '--origin', origin, '--session-file', file], code)).find(event => event.event === 'error').message;
+ try {
+  await writeFile(session, 'owner=outside\n', { mode: 0o600 });
+  for (const file of [session, relative(seed.root, session)]) {
+   assert.match(await hosted(file, 1), /did not accept this session as its owner's/);
+   assert.equal(asked.splice(0)[0], 'owner=outside');
+  }
+  await symlink(session, join(outside, 'link'));
+  assert.match(await hosted(join(outside, 'link'), 4), /Symlink refused/);
+  assert.match(await hosted(join(outside, 'absent'), 3), /Missing session file/);
+  await chmod(session, 0o644);
+  assert.match(await hosted(session, 4), /private file \(0600\)[^]*chmod 600/);
+  assert.deepEqual(asked, []);
+ } finally { server.close(); await rm(outside, { recursive: true, force: true }); }
+}
 
 async function checkColumnCopyRestores(t) {
  const root=await mkdtemp(join(tmpdir(),'rer-column-copy-'));

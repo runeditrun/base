@@ -1,7 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, parse, sep, dirname, basename } from 'node:path';
+import { isAbsolute, join, relative, resolve, parse, sep, dirname, basename } from 'node:path';
 import { contained } from './project.mjs';
-import { refuse } from './errors.mjs';
+import { missing, refuse } from './errors.mjs';
 import { viteServesArchive } from './archive-vite.mjs';
 
 const message = 'Save the archive at a normalized path inside this checkout\'s exports/ (exports/x.rer, ./exports/x.rer or an absolute path there), or at an absolute path outside this checkout. Traversal (..), unsafe symlinks and paths served by the app are refused.';
@@ -44,6 +44,17 @@ async function insideExports(checkout, path) {
 async function requireUnserved(root, destination) {
  try { if (await viteServesArchive(root, destination)) throw Error('Served destination'); }
  catch { throw refuse(message); }
+}
+// The owner's session signs in to the hosted tool, so it is best kept outside the checkout. Like every path a command
+// takes it is relative to the checkout. Outside, the folder may be reached through a link (macOS /tmp); the file itself
+// must be a private file of this user in both places.
+export async function locateSession(root, file) {
+ const checkout = await realpath(root), path = resolve(checkout, file);
+ if (inside(relative(checkout, path)) || inside(relative(resolve(root), path))) return contained(root, file, { privateFile: true });
+ const folder = await realpath(dirname(path)).catch(error => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return; throw error; });
+ const found = folder && await lstat(join(folder, basename(path))).catch(error => { if (error.code === 'ENOENT') return; throw error; });
+ if (!found) throw missing(`Missing session file: ${file}. rer looked for ${path}.`);
+ return contained(folder, basename(path), { privateFile: true });
 }
 export async function locateImport(root, file) {
  if (!isAbsolute(file)) return { path: await contained(root, file, { privateFile: true }), unserved: async () => {} };
