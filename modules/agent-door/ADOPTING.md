@@ -628,8 +628,9 @@ To undo, restore the earlier files. The rows stay without effect, except that an
 ## Show waiting requests in the Business
 
 A copy paired with a Business can put a request that waits for the owner on
-their Today, and list the lasting yeses they gave. The door does it for every
-tool: a tool adds no code. The owner still answers and takes back here.
+their Today and list the lasting yeses they gave. The owner can answer there
+when this door can show the entire act. They can always open the request
+here and take back a lasting yes here.
 
 1. The held answer carries `business_request`, also under
    `_meta["com.runeditrun/business-request"]`: `tool` names the Business tool and
@@ -648,17 +649,15 @@ tool: a tool adds no code. The owner still answers and takes back here.
    before and nothing is lost. `tool` belongs to the Business and this app has no
    such tool. An agent that is not connected to the Business cannot call it: `next`
    says so and asks the agent to give the owner the link.
-2. The Business reads the request with a signed pull,
-   `POST /api/rer/native-approval-read`. With the header `Rer-Business-Today: v1`
-   the answer also has `classes` with their full facts, so the owner can see what
-   was measured, and while it waits `ask`: `title`, `subject`, `to`, `text`, `lines`, `more` and `allows`, taken from the tool's `title`,
-   `summary` and `standing.words`. For a held `resources/read`, `title` is the
-   `name` of the resource. Put what goes out in the summary's `text`, and
-   whom it goes to in `recipients`: this is what the owner reads. Long words are
-   cut and marked `more`. As on the approval page, a character that shows nothing
-   or changes the reading direction is written out where it stands, such as
-   `⟨U+202E⟩`; Arabic, Hebrew and other scripts stay as written. Name each kind `<seed>.<name>` with letters, digits,
-   `-`, `_` and dots only, or the Business cannot list this copy's lasting yeses.
+2. The Business reads the request with a signed pull to
+   `POST /api/rer/native-approval-read`. Every response advertises
+   `Rer-Native-Approval-Press: v1`. With `Rer-Business-Today: v1` the ordinary
+   answer has measured classes and, while pending, only the declared title
+   and `more: true` in `ask`. For a held resource the title is its declared
+   name. The owner's Business checks their session and signs another pull
+   with `press: true` and sends the press header too. Both are required.
+   Only this read can carry the private quote and complete preview. The
+   quote keeps its original length limits. Never use the quote to approve.
 3. `state` is `pending` until it is decided, then how it ended. `standing` says
    whether a lasting yes is on offer under the policy in force. `ended` means a yes
    can no longer carry it out. In the first minute after a yes, while the call is
@@ -678,13 +677,52 @@ change nothing. While the Business or this copy is stopped, waiting requests are
 unavailable. A request your erasure map removed can no longer be read, so it may
 stay on Today until its deadline.
 
-To take this into an existing copy, refresh the whole `agent-door` module and
-route on `isAgentDoorPath(path)` from its index in place of a list of paths, as
-in `default-seed/src/server.ts`. A copy that keeps its own list must add the two
-paths above, or the Business cannot read them. There is no migration. Requests
-that were already waiting have no `business_request` and are answered on
-`/agents`. To undo, restore the previous files: waiting requests keep their
-deadline and are answered on `/agents`.
+### Let the owner answer on Today
+
+Refresh the whole `agent-door` module and route on `isAgentDoorPath(path)`
+as in `default-seed/src/server.ts`. A custom router needs both reads above
+and `POST /api/rer/native-approval-press`. The standard `operatorAuthPeople`
+adapter binds the active installation owner and Business settings in the
+decision itself. A custom people store needs `accessVersion`,
+`businessRunningSql` and `ownerGuard` to make that same check in D1.
+
+The door can describe a read by its arguments or resource address. It can
+describe a simple write when the native summary names its target and shows
+every string input in full. An external send also needs the entire text and
+the exact recipients. For a draft, file, schedule, permission, payment or
+another act with more to show, implement `ownerPreview(args, ctx, summary)`
+on the tool. Return `null` whenever the owner must open the tool. The hook
+is read-only. It never runs for an ordinary pull or an agent.
+
+Return an `OwnerPreview` with a short imperative `action`, all `notices` and
+one complete `preview`. A `reply` has `to`, `subject` and `text`. An `article`
+has `title`, `summary` and `markdown`. For `other`, supply `title` and nonempty
+`lines`. Include attachments, timing, destination, warnings and any other
+consequence. Bind mutable records through `reads` or `revision`. For additional
+state, return its revision as `source` and a trusted parameterized D1 predicate
+as `guard`. Use `ctx.approvalBatch` for the first native write so it checks
+that predicate in the same transaction. Neither binding leaves the tool.
+A partial view or one exceeding the 2 MiB private response limit cannot be
+answered on Today. Invisible direction controls are spelled out as on the
+native approval page.
+
+The door adds `allows` from the tool's standing words only when the current
+rules really allow a lasting yes. Name each kind `<seed>.<name>` using
+letters, digits, hyphens, underscores and dots. The Business confirms the
+version the owner saw and sends one ES256 `rer-native-approval-press+jwt`
+in `{signed}` to the same origin without credentials. The signed answer
+expires within a minute. Only No may include a note of up to 1,000 characters
+for the original manager. See [the signed fields](native-press-wire.ts).
+The door checks the request, access, current policy, limits, source and
+words again under the decision lock, then uses the same decision and
+execution as the approval page. A missing offer means the request cannot
+be answered here. Never resubmit after a missing or uncertain response.
+
+No schema change is needed. Waiting requests with a saved
+Business reference keep their original decision and deadline. Older ones
+without a reference stay on `/agents`. To undo, restore the previous module
+and routes. That door ignores the spent nonce digests in pending records.
+Completed answers and lasting permissions stay in force.
 
 ## Read approval and activity outcomes
 

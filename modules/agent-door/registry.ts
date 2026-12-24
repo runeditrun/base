@@ -25,6 +25,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
     if ((tool.proof !== undefined || tool.proofKind !== undefined) && (tool.proof !== 'native' || typeof tool.proofKind !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(tool.proofKind) || typeof options.nativeProof?.verify !== 'function' || typeof options.nativeProof?.handoff !== 'function')) throw new TypeError(`Missing native proof verifier or kind: ${tool.name}`)
     if ('cost' in tool) throw new TypeError(`Provider cost is not enforced: ${tool.name}`)
     if (!tool.readOnly && typeof tool.summary !== 'function') throw new TypeError(`Missing approval summary: ${tool.name}`)
+    if (tool.ownerPreview !== undefined && typeof tool.ownerPreview !== 'function') throw new TypeError(`Invalid owner preview: ${tool.name}`)
     if (tool.target !== undefined && typeof tool.target !== 'function') throw new TypeError(`Invalid target resolver: ${tool.name}`)
     if (tool.reads !== undefined && typeof tool.reads !== 'function') throw new TypeError(`Invalid reads resolver: ${tool.name}`)
     if (tool.fixedRead !== undefined && (!tool.readOnly || !tool.target || typeof tool.fixedRead !== 'function')) throw new TypeError(`Invalid fixed read: ${tool.name}`)

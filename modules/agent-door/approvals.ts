@@ -12,6 +12,7 @@ import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json, tooLateSince } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
+import type { Confirmation } from './approval-offer.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
 import { agentStopped, closeDead, closeLapsed, closeReplaced, endStopped } from './lapsed-requests.ts'
@@ -41,7 +42,7 @@ export interface SavedApproval {
 /** Who declined, and why when they said so. The reason is that person's text: the agent that asked reads it with the refusal. */
 export interface Declined { person: string; name: string; at: string; reason?: string }
 export const DECLINE_REASON_LENGTH = 1000
-interface ApprovalRecord { id: string; state: string; saved: string; approvals: string; result: string | null; version: number }
+export interface ApprovalRecord { id: string; state: string; saved: string; approvals: string; result: string | null; version: number }
 /** `yes` is kept for a first send: whether it was for that one only, or lasting. A lasting one also keeps the version of the giver's
  * access: it stands while that is unchanged. */
 export interface ApprovalMark { ref: string; person: string; name: string; at: string; yes?: Yes; access?: string }
@@ -238,27 +239,40 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
     if (refusal && refusal.code !== 'agents_paused') return error(refusal.code, 409, refusal.fields)
     if (yes === 'standing' && !saved.standing) return error(EFFECT_CHANGED, 409, { approval: approvalView(rt, row) })
   }
-  const before = [...approvals]
-  // Read before the send checks this person again: a change in between ends the lasting yes, never extends it.
-  const access = yes === 'standing' ? await rt.options.people.accessVersion?.(person.id) : null
-  if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(saved.standing ? { yes } : {}), ...(access ? { access } : {}) })))
-  const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
-  // One yes of several closes nothing, so from a session that only reads it is not kept.
-  if (unshown && action === 'approve' && !complete) return unshown
-  const nextState = action === 'reject' ? 'rejected' : complete ? 'executing' : 'pending'
-  const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, body.reason as string | undefined) : { sql: 'saved', values: [] }
-  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
-    .bind(nextState, stored.value, ...closed.values, id, row.version, 'pending').run()
-  // Somebody else answered in the same moment. This answer is no less an answer: it is weighed again on what stands now.
-  if (!changed.meta.changes) return overtaken < 5 ? approvalDoor(rt, request, person, id, action, body, overtaken + 1) : error('approval_conflict', 409)
-  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before, !!unshown) : { state: nextState }
-  const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
-  if (complete && final.state === 'pending' && !final.returned) return error(final.code!, 409, { approval: approvalView(rt, current) })
-  // What this one changed can end others that waited for the same item. This one ran, whatever comes of closing those.
-  if (final.state === 'executed') await closeReplaced(rt, saved).catch(() => {})
-  await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(saved.standing && action === 'approve' ? { yes } : {}), ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)
+  // A session allowed only to close a request cannot leave a partial mark.
+  if (unshown && action === 'approve' && saved.approvers.some(ref => !unsatisfied.includes(ref) && !approvals.some(mark => mark.ref === ref))) return unshown
+  const answered = await answerApproval(rt, row, saved, person, unsatisfied, { action: action as 'approve' | 'reject', yes, reason: body.reason as string | undefined, closing: !!unshown })
+  // A local answer can contribute a different mark on a multi-person request. A signed press is never retried.
+  if (!answered) return overtaken < 5 ? approvalDoor(rt, request, person, id, action, body, overtaken + 1) : error('approval_conflict', 409)
+  const { current, final } = answered
+  if (final.state === 'pending' && final.code && !final.returned) return error(final.code, 409, { approval: approvalView(rt, current) })
   if (final.returned) return error(final.code!, 409, { message: final.returned.message, again_from: final.returned.again_from, approval: approvalView(rt, current) })
   // The closed record keeps nobody's address, so only this answer can tell the person whom it was for.
   const to = current.state === 'executed' && saved.classes.some(item => item.class === 'external') ? addressees(saved.summary) : []
   return json({ approval: { ...approvalView(rt, current), ...(to.length ? { to } : {}) } })
+}
+
+/** Both doors prove the person and the references before this single compare-and-set. No second way to run a tool. */
+export async function answerApproval(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, person: Person, unsatisfied: string[],
+  { action, yes, reason, closing, confirmed }: { action: 'approve' | 'reject'; yes: Yes; reason?: string; closing?: boolean; confirmed?: Confirmation }) {
+  const { id } = row, before: ApprovalMark[] = JSON.parse(row.approvals), approvals = [...before]
+  // Read before the send checks this person again: a change in between ends the lasting yes, never extends it.
+  const access = yes === 'standing' ? confirmed?.access ?? await rt.options.people.accessVersion?.(person.id) : null
+  if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString(), ...(saved.standing ? { yes } : {}), ...(access ? { access } : {}) })))
+  const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
+  if (confirmed && action === 'approve' && !complete) return null
+  const nextState = action === 'reject' ? 'rejected' : complete ? 'executing' : 'pending'
+  const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, reason) : { sql: 'saved', values: [] }
+  const guard = confirmed?.guard
+  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1
+    WHERE id=? AND version=? AND state='pending' AND saved=? AND (${guard?.sql ?? '1'})`)
+    .bind(nextState, stored.value, ...closed.values, id, row.version, row.saved, ...guard?.bindings ?? []).run()
+  if (!changed.meta.changes) return null
+  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, saved, approvals, before, closing, confirmed) : { state: nextState }
+  const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
+  if (complete && final.state === 'pending' && !final.returned) return { current, final }
+  // What this one changed can end others that waited for the same item. This one ran, whatever comes of closing those.
+  if (final.state === 'executed') await closeReplaced(rt, saved).catch(() => {})
+  await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(saved.standing && action === 'approve' ? { yes } : {}), ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)
+  return { current, final }
 }

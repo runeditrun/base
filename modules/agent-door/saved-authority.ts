@@ -1,3 +1,4 @@
+import type { Confirmation } from './approval-offer.ts'
 import { tokenRevocationSql } from '../agent-access-revocation/index.ts'
 import { refused } from './answers.ts'
 import type { SavedApproval } from './approvals.ts'
@@ -67,19 +68,21 @@ export interface ApprovalExecution {
   /** The first check of this call found the withdrawal triggers. Only a migration changes them; what they withdraw is read every time. */
   triggersSeen?: boolean
   readExecutionId?: string
+  confirmed?: Confirmation
   runner?: { id: string; audit: string; marks: string; revision?: string | number | null; recheck(): Promise<void> }
 }
 
 function executionGuard(rt: Runtime, execution: ApprovalExecution): SqlGuard {
-  const { id, saved, seq, revision, reread } = execution
+  const { id, saved, seq, revision, reread, confirmed } = execution
+  const owner = confirmed?.owner, source = !execution.committed && confirmed?.source || null
   const guard = authorityGuard(rt, saved, seq, revision, undefined, execution.triggersSeen)
   return {
     sql: `EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=? AND state=?
       AND json_extract(saved,'$.decision_id')=? AND json_extract(saved,'$.businessAuthority')=json(?)
       AND json_extract(saved,'$.withdrawn') IS NULL
       AND json_extract(saved,'$.nativeCommitted') IS NULL AND json_extract(saved,'$.tombstone') IS NULL)
-      AND ${guard.sql}`,
-    bindings: [id, reread ? 'executed' : 'executing', saved.decision_id, JSON.stringify(saved.businessAuthority), ...guard.bindings],
+      AND ${guard.sql} AND (${owner?.sql ?? '1'}) AND (${source?.sql ?? '1'})`,
+    bindings: [id, reread ? 'executed' : 'executing', saved.decision_id, JSON.stringify(saved.businessAuthority), ...guard.bindings, ...owner?.bindings ?? [], ...source?.bindings ?? []],
   }
 }
 

@@ -23,6 +23,15 @@ export function operatorAuthPeople(options: { db: D1Database; allowList?: string
       const version = await options.db.prepare('SELECT version FROM oa_operators WHERE id=?').bind(id).first<number>('version')
       return version === null ? null : String(version)
     },
+    // The signed owner path needs the actual installation claim, just as a signed Business Open does.
+    ownerGuard(owner, person, access) {
+      return { sql: `EXISTS(SELECT 1 FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
+        JOIN bs_settings s ON s.singleton=1 JOIN agent_door_state d ON d.id=1
+        WHERE b.singleton=1 AND s.owner_id=? AND s.stopped=0 AND o.id=? AND o.email=? AND o.version=?
+        AND o.role='owner' AND o.status='active' AND json_extract(s.document,'$.aud')=json_extract(d.envelope,'$.aud')
+        AND json_extract(s.document,'$.email')=o.email COLLATE NOCASE)`,
+        bindings: [owner, person.id, person.email, access] }
+    },
     businessStopped: stopped,
     businessRunningSql: runningPair,
     // The subject mapping outlives a stop, so signed policy naming Business people is still adopted and Pause applies.

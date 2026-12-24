@@ -25,7 +25,8 @@ With `ownKeys`, the owner of a tool lets their own agent in without a Business. 
 | `POST /mcp` | Discovery, tools, resources, prompts and subscription streams. `paths` can add aliases; the token audience remains the canonical `/mcp` URI. |
 | `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Canonical MCP resource, trusted authorization server and scopes. |
 | `POST /api/rer/agent-decisions` | Signed Business pull of public decision projections; see the relay wire below. |
-| `POST /api/rer/native-approval-read`, `POST /api/rer/standing-approvals-read` | Signed Business pulls of one waiting request and of the owner's lasting yeses, [for their Today](ADOPTING.md#show-waiting-requests-in-the-business). |
+| `POST /api/rer/native-approval-read`, `POST /api/rer/standing-approvals-read` | Signed Business reads of a request and the owner's lasting yeses [for Today](ADOPTING.md#show-waiting-requests-in-the-business). Only a signed owner opt-in reads a private preview. |
+| `POST /api/rer/native-approval-press` | [One signed owner answer](ADOPTING.md#let-the-owner-answer-on-today) to the exact act shown on Today. |
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
 | `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |

@@ -35,6 +35,12 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
       note: text }, ['id', 'copy']), $defs: { link: object({ href: { type: 'string', format: 'uri' }, label: text }) } },
     outputSchema: object({ id: text }), classes: ['standard'], clauses: ['BASE-AGENT-002'], summary: args => ({ target: { id: String(args.id) } }),
     classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+    ownerPreview({ id, copy, contact, note }) {
+      if (contact || !note) return null
+      const { headline, offer } = copy as { headline: string; offer: { label: string; href: string } }
+      return { action: 'Save page', preview: { kind: 'article', title: headline, summary: offer.label, markdown: String(note) },
+        notices: [String(id), offer.href] }
+    },
     async run(args) {
       await db.prepare("INSERT INTO test_records(id,value,version) VALUES(?,'saved',1)").bind(args.id).run()
       return { result: { id: args.id } }
@@ -56,9 +62,16 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
     ...(name === 'replies.legacy' ? { summaryForAgent: true, untrusted: true } : {}),
     // The desk has one revision for all its chats, so a reply names the chat it rests on.
     ...(name === 'replies.send' ? { revision: async () => (await db.prepare('SELECT count(*) AS n FROM test_sent').first<{ n: number }>())!.n,
-      reads: async ({ chat }) => ({ 'the chat': await db.prepare('SELECT value,version FROM test_records WHERE id=?').bind(chat).first() }) } satisfies Partial<ToolDefinition> : {}),
+      reads: async ({ chat }) => ({ 'the chat': await db.prepare('SELECT value,version FROM test_records WHERE id=?').bind(chat).first() }),
+      async ownerPreview({ chat, customer, body }) {
+        const notice = await db.prepare("SELECT value FROM test_records WHERE id=?").bind('notice:' + chat).first<string>('value')
+        return { action: 'Send', preview: { kind: 'reply', to: [String(customer)], subject: 'Widget chat ' + chat, text: String(body) },
+          notices: notice ? [notice] : [], guard: { sql: '(SELECT value FROM test_records WHERE id=?) IS ?', bindings: ['notice:' + chat, notice] } }
+      } } satisfies Partial<ToolDefinition> : {}),
     async run({ chat, customer }, ctx) {
-      await db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat).run()
+      const write = db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat)
+      if (ctx.approvalBatch) await ctx.approvalBatch(write)
+      else await write.run()
       return { result: { id: chat }, resources: [{ uri: `synthetic://reply/${chat}`, name: `Reply to ${customer}` }, { uri: `${ctx.origin}/replies/${chat}`, name: `Reply to ${customer}` }] }
     } })),
   // Declares its new ways of writing to customers. Whether somebody wrote first is read from the tool's own records.

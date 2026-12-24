@@ -24,6 +24,8 @@ export interface PeopleAdapter {
   businessStopped(): Promise<boolean>
   /** Trusted SQL predicate against this door's D1, required for approvalBatch. */
   businessRunningSql?: string
+  /** Bind this Business's current owner and the version of their access in the same write as a Today answer. */
+  ownerGuard?(owner: string, person: Person, access: string): import('./audit.ts').SqlGuard
 }
 export interface Trust { issuer: string; installationId: string; appOrigin: string; publicKeys: Record<string, JsonWebKey> }
 export interface ClassAndFacts { class: ClassId; facts: ClassFacts }
@@ -75,6 +77,13 @@ export interface UndoContext {
   seed: string; origin: string; now(): number; door: 'mcp' | 'embedded'
   emit(type: string, uri: string, data?: Record<string, unknown>): void
 }
+export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, 'allows'> & {
+  /** Bind additional native state, never returned to the Business. No presentation-only identifiers. */
+  source?: string
+  /** Trusted native predicate for the state behind these words. Compare in the answer and the first native write. */
+  guard?: import('./audit.ts').SqlGuard
+}
+
 export interface ToolDefinition {
   name: string; title: string; description: string; scope: string; readOnly: boolean
   /** Only invoke may call this tool; omitted keeps MCP discovery and calls. */
@@ -107,6 +116,9 @@ export interface ToolDefinition {
    * other work goes on, and ends when one of these changes. Name everything `run` relies on, also what `summary` does not show. */
   reads?(args: Record<string, unknown>, ctx: ToolContext): Promise<Record<string, unknown>>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>
+  /** Full, current, private account of this exact action. Null keeps it on its own approval page.
+   * Read only. Cover every effect, address, attachment, notice and time. Bind mutable sources with reads/revision. */
+  ownerPreview?(args: Record<string, unknown>, ctx: ToolContext, summary: ApprovalDisplaySummary): OwnerPreview | null | Promise<OwnerPreview | null>
   /** The agent that asks may read all of `summary`, also what it did not send itself. Its scope for this tool has to allow every fact in it.
    * Without this a held answer repeats only the agent's own words and says that the owner reads more. */
   summaryForAgent?: true

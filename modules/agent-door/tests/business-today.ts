@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { checkTodayAnswers } from './today-answers.ts'
 import { runtime } from './runtime.mjs'
 
 const APPROVAL = '/api/rer/native-approval-read', STANDING = '/api/rer/standing-approvals-read', FIRST = 'synthetic.letters.first'
@@ -25,6 +26,8 @@ export async function checkBusinessToday() {
    return { status: response.status, headers: response.headers, body: await response.json() as any }
   }
   const read = (c: any, headers: object = { ...OWNER, ...SHOWN }, claims = {}) => pull(APPROVAL, 'rer-native-approval-read+jwt', { manager: c.actor, approval: c.id, decision: c.decision, ...claims }, headers)
+  const optIn = { ...OWNER, ...SHOWN, 'Rer-Native-Approval-Press': 'v1' }
+  const privateRead = (c: any) => read(c, optIn, { press: true })
   const kinds = (headers = SHOWN, claims = {}) => pull(STANDING, 'rer-standing-approvals-read+jwt', claims, headers)
   const decide = async (id: string, action: string, extra = {}) => {
    const { revision, summary_sha256 } = (await r.person('/agents/api/approvals/' + id)).body.approval
@@ -42,11 +45,16 @@ export async function checkBusinessToday() {
   assert.match(said.next, /connected to the company's Business and it lists native_approval\.reference.*Without that tool, give the owner the link/)
 
   // The Business reads whom it is for, the exact words and what a lasting yes allows. One that does not ask for them gets the older answer.
-  const open = await read(asked)
+  const probe = await read(asked), open = await privateRead(asked)
+  assert.equal(probe.headers.get('Rer-Native-Approval-Press'), 'v1')
+  assert.deepEqual(probe.body.ask, { title: open.body.ask.title, more: true })
+  assert.ok(!('press' in probe.body))
+  assert.equal((await read(asked, optIn)).status, 401)
+  assert.equal((await read(asked, undefined, { press: true })).status, 401)
   assert.deepEqual([open.status, open.body.state, open.body.standing, open.body.classes, open.body.act_by <= open.body.lease_expires_at], [200, 'pending', true, [{ class: 'external', facts: { measure: 1, counterparty: 'new' } }], true])
   assert.deepEqual(open.body.ask, { title: open.body.ask.title, subject: 'Ada Example', text: 'Hello from us.\n\nSecond paragraph.', allows: 'Agents may send a first letter to somebody who never wrote to us.' })
   // A character that changes the reading direction is written out where it stands, as on the approval page. Arabic, Hebrew and Persian stay as written.
-  const turned = await held('turned', { to: 'Ada \u202Egnp.exe', body: 'Pay \u2066100\u2069 to Bo.\n\nمرحبا بك، שלום עולם، می\u200Cخواهم' }), { ask } = (await read(turned)).body
+  const turned = await held('turned', { to: 'Ada \u202Egnp.exe', body: 'Pay \u2066100\u2069 to Bo.\n\nمرحبا بك، שלום עולם، می\u200Cخواهم' }), { ask } = (await privateRead(turned)).body
   assert.deepEqual([ask.subject, ask.text], ['Ada ⟨U+202E⟩gnp.exe', 'Pay ⟨U+2066⟩100⟨U+2069⟩ to Bo.\n\nمرحبا بك، שלום עולם، می\u200Cخواهم'])
   for (const key of ['business', 'installation', 'owner', 'native_owner', 'actor', 'tool', 'rule', 'decision', 'summary_sha256', 'effect']) assert.equal(open.body[key], asked[key], key)
   const plain = (await read(asked, {})).body
@@ -64,7 +72,7 @@ export async function checkBusinessToday() {
   assert.equal((await read(asked, SHOWN)).status, 404)
   // What a tool lists is what the owner reads there, whole.
   const listed = (await r.tool('replies.legacy', { chat: 'chat', customer: 'Ada (20261224-07)', body: 'Your order (20261224-07) is ready.', idempotency_key: 'listed' })).result._meta['com.runeditrun/business-request'].arguments
-  const { subject, lines, more } = (await read(listed)).body.ask
+  const { subject, lines, more } = (await privateRead(listed)).body.ask
   assert.deepEqual([subject, lines, more], ['Ada (20261224-07)', ['Widget chat: Ada (20261224-07) (chat)', 'Channel: website', 'Your order (20261224-07) is ready.'], undefined])
   assert.equal((await r.adopt(external({ do: 'blocked' }))).status, 200)
   assert.equal((await read(asked)).body.state, 'ended')
@@ -117,7 +125,7 @@ export async function checkBusinessToday() {
   await r.db.prepare("INSERT INTO test_records(id,value,version) VALUES('fault:classify',?,1)").bind(JSON.stringify({ code: 'outside_sending_hours', message: 'Letters go from nine.', again_from: null })).run()
   assert.equal((await decide(again.id, 'approve', { yes: 'standing' })).status, 409)
   const back = (await read(again)).body
-  assert.deepEqual([back.state, back.standing, back.ask], ['pending', false, open.body.ask])
+  assert.deepEqual([back.state, back.standing, back.ask], ['pending', false, probe.body.ask])
   await r.db.prepare("DELETE FROM test_records WHERE id='fault:classify'").run()
   assert.equal((await read(again)).body.standing, true)
 
@@ -130,5 +138,6 @@ export async function checkBusinessToday() {
   assert.deepEqual([(await read(next)).body.state, (await read(next)).body.standing], ['pending', false])
   assert.equal((await r.adopt(allow, { paused: true })).status, 200)
   assert.equal((await read(next)).status, 404)
+  await checkTodayAnswers(r, privateRead)
  } finally { await r.close() }
 }

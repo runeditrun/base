@@ -1,3 +1,4 @@
+import type { Confirmation } from './approval-offer.ts'
 import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
 import { payloadDropped, withoutPayload } from './held-payload.ts'
 import { retire } from './retired-refs.ts'
@@ -40,8 +41,9 @@ const named = (people: Person[]) => people.map(({ id, name }) => ({ id, name }))
 /** This person request executes once and has an audit separate from the held call. A yes that carried nothing out, for a reason that says
  * nothing about the request, is given back: the request waits again, with the marks it had `before`. `closing` is an answer that can only
  * close the request. */
-export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false): Promise<{ state: string; code?: string; returned?: Returned }> {
+export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false, confirmed?: Confirmation): Promise<{ state: string; code?: string; returned?: Returned }> {
   const row = newAudit(rt, saved.principal, saved.tool, saved.door, null)
+  if (confirmed) row.id = confirmed.lease
   const args = saved.args!
   row.decision_id = saved.decision_id
   row.operation_id = saved.principal.operationId ?? saved.decision_id
@@ -64,7 +66,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     // A fixed read is paid once and collected under the policy it was asked under.
     else if (saved.evidence.fixedRead && state.revision !== saved.revision) result = { ...result, outcome: 'refused', code: 'approval_evidence_changed' }
     else {
-      execution = { id, saved, seq: state.seq, revision: state.revision }
+      execution = { id, saved, seq: state.seq, revision: state.revision, confirmed }
       await checkApproval(rt, execution)
       people = await currentApprovers(rt, approvals, principal.person.id)
       let ctx = context(rt, principal, saved.door, [], named(people))
@@ -78,7 +80,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
       else {
         let classes = await classify(tool, args, ctx)
         row.classes = classes
-        const admission = await acquireDecision(rt, row.id)
+        const admission = confirmed ? 'acquired' : await acquireDecision(rt, row.id)
         locked = !!admission
         if (!locked) throw new Error('decision_busy')
         if (admission === 'waited') {
@@ -120,6 +122,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         const kind = first && surface === first.surface && owner ? await kindOf(tool, args, saved.classes, surface, owner) : undefined
         const { moved, ended } = await sinceShown(saved, shown, classes, kind), changed = moved.length ? { changed: moved } : {}
         if (ended || first && !kind) throw refused('approval_evidence_changed', ended)
+        if (confirmed && !await confirmed.matches(state, ctx, classes, stands && !tool.standing!.once, company)) throw refused(EFFECT_CHANGED)
         if (yes === 'standing' && (!stands || tool.standing!.once)) throw refused(EFFECT_CHANGED)
         if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision, ...changed })
         const blocked = (again: boolean) => refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(again ? { again_from: nextDay(rt) } : changed) })
@@ -137,7 +140,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         execution.revision = state.revision
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true, undefined, undefined,
-          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined)
+          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined, confirmed?.guard)
         locked = false
         started = true
         given = first ? { yes, ...(yes === 'standing' ? { standing_approval: (await activeStanding(rt, state, first.surface))?.id } : {}) } : {}
@@ -176,7 +179,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   const { again_from: _again, ...fields } = result.fields ?? {}
   const returned: Returned | undefined = again === undefined ? undefined
     : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), ...(result.untrusted ? { untrusted: true } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
-  if (returned || saved.standing && !started && NOT_USED_UP.includes(result.code!)) {
+  if (returned || (saved.standing || confirmed) && !started && NOT_USED_UP.includes(result.code!)) {
     if (await giveBack(rt, id, before, returned, given?.yes === 'standing')) {
       if (returned) {
         row.outcome = 'refused'; outcomeRow(row, result); row.approval = { id, by }

@@ -71,14 +71,15 @@ async function admissionFailure(rt: Runtime, row: AuditRow, principal: Principal
 }
 /** The execution's audit, usage and idempotency ownership commit together. `standing` must still hold in that write, and
  * `granted` writes a lasting yes that begins with it. */
-export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, leased: boolean, claim?: Claim, standing?: SqlGuard, granted?: D1PreparedStatement[]) {
+export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, leased: boolean, claim?: Claim, standing?: SqlGuard, granted?: D1PreparedStatement[], confirmed?: SqlGuard) {
   row.outcome = 'running'
   const audit = await auditInsert(rt, row, evidence, { sql: 'EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)', bindings: [row.id] })
   const guard = admissionGuard(rt, row, principal, state, leased, claim)
   const reserve = rt.options.db.prepare(`INSERT INTO agent_door_usage(decision_id,at,seed,specialist,agent,classes)
-    SELECT ?,?,?,?,?,? WHERE ${guard.sql} AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${standing ? ` AND ${standing.sql}` : ''}`)
+    SELECT ?,?,?,?,?,? WHERE ${guard.sql} AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${standing ? ` AND ${standing.sql}` : ''}
+      AND (${confirmed?.sql ?? '1'})`)
     .bind(row.id, rt.now(), rt.options.seed, principal.agent.specialist ?? null, principal.agent.id, JSON.stringify(classes),
-      ...guard.bindings, row.operation_id, row.decision_id, ...standing?.bindings ?? [])
+      ...guard.bindings, row.operation_id, row.decision_id, ...standing?.bindings ?? [], ...confirmed?.bindings ?? [])
   const statements = [reserve, audit]
   if (claim) statements.push(callClaim(rt, row, principal, claim))
   if (granted) statements.push(...granted)
