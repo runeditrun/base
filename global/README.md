@@ -412,9 +412,14 @@ journal, records, private backups, queues and serving Worker. A later
 compatible upgrade can establish a new link only to the version then serving.
 
 `rer deploy --put-back VERSION_ID` restores the prior recorded owner deployment
-on the same installation. The kit checks the receipts, migration histories and
-serving version. It compares public settings and verifies that the upgrade
+on the same installation. The kit checks the receipts, the live migration ledger
+and the serving version. It compares public settings and verifies that the upgrade
 inherited the previous version’s secrets before detaching any Queue consumers.
+Newer D1 migrations and their ledger rows stay when each only adds to the
+database, or the release lists its exact file as reviewed in
+`migrations/put-back.json`. A Business grant the newer version bound first is
+left behind and bound again by the next full deploy. Other added secrets and
+other migrations are refused ([Going back](https://github.com/runeditrun/base/blob/main/modules/deploy-kit/README.md#going-back)).
 For opaque secrets this requires a recorded upload acknowledgement and adjacent
 versions in provider history. An older receipt, a lost upload response or a
 secret change can leave no provable return path. Keep the serving Worker,
@@ -425,7 +430,9 @@ When eligible, rer detaches only owned Queue consumers added by the superseded
 deployment, then reactivates the recorded version at 100%. The queues and their
 contents are kept. For an eligible interrupted restore, repeat the same command
 with the fixed launcher. It rechecks eligibility before continuing detachment
-or records an activation that already completed.
+or records an activation that already completed. If the recorded version was
+activated in Cloudflare itself, the same command records that deployment after
+the same checks, without deploying again.
 
 A native uploader may return `{versionId, inheritedFrom: served.versionId}`
 only when it inherited all held secrets without replacement. Never infer this

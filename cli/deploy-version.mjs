@@ -80,10 +80,11 @@ export async function versionOnlyDeploy(context) {
   if (ownerTargetFailure(error)) throw commandFailure(redact(ownerTargetFailure(error)));
   if (['put-back-settings-unverified', 'put-back-version-not-recorded'].includes(error.code)) throw commandFailure(redact(error.message));
   const refused = providerFailure(error, redact);
+  if (error.putBackRefused) throw commandFailure(redact(`Cloudflare refused to serve version ${putBack} again (${refused}). The version that served before still serves, its record is unchanged, and rer does not force it. To take back only the code, revert it in a new commit that keeps the migration files and deploy that.`));
   if (!putBack && error.fullDeploy) {
    const full = deployAgain({ ...options, versionOnly: false });
    throw commandFailure(redact(`The version-only update was refused: ${error.message.replace(/[.\s]+$/, '')}. No migration was applied and the version that served before still serves. A version-only update keeps the installation's settings and databases; to apply this build with the ones it asks for, run ${full}`));
   }
-  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
+  throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}: ${error.message}${putBack && error.detail ? `. ${error.detail.replace(/[.\s]+$/, '')}` : ''}${refused ? ` (${refused})` : ''}. ${error.hookFailure ? '' : `After resolving the cause, retry with ${again}`}`));
  }
 }

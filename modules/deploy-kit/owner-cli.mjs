@@ -228,7 +228,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
   if (command === 'put-back') {
-    const {receipt, unchanged} = await ownerPutBack({api,target,statePath,versionId:values.version,signal,notice,again:'the same rer deploy --put-back command'});
+    const {receipt, unchanged} = await ownerPutBack({api,target,statePath,root:resolve(root,values.product),versionId:values.version,signal,notice,again:'the same rer deploy --put-back command'});
     return {deployed:true, origin:receipt.origin ?? target.origin, versionId:receipt.provider.versionId,
       deploymentId:receipt.provider.deploymentId, unchanged};
   }

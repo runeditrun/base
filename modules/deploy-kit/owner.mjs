@@ -1,5 +1,5 @@
 import { publicBindings } from './render.mjs';
-import { inheritsSecrets } from './put-back-settings.mjs';
+import { inheritedLink, inheritsSecrets } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
@@ -743,7 +743,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       const versionId = uploadVersionId(result);
       // A version found by reading back is not the upload's own acknowledgement: it proves no inherited secrets.
       if (inheritedFrom && versionId && !readBack) {
-        state.pendingUpload.settingsInheritance = {from:inheritedFrom, to:versionId};
+        state.pendingUpload.settingsInheritance = inheritedLink(inheritedFrom, versionId, state.receipt.settingsInheritance);
         await save();
       }
       if (state.pendingUpload.firstClaim) {
