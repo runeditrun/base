@@ -179,13 +179,13 @@ export async function agentDoorPages(root) {
   }
   await context.clearCookies();await page.goto(hosted.origin+'/agents');
   assert.equal(await page.locator('[data-review-id],[data-approval-id],[data-agents-count]').count(),0);await captureState('signed-out');
-  // The kept copy of an approved answer can be over two megabytes. The owner still deletes the person, and the copy goes too.
+  // The kept copy of an approved answer can be nearly as large as D1 keeps. The owner still deletes the person, and the copy goes too.
   const native=await (await hosted.preparation()).database('DB'),body='What the customer said on the phone. '.repeat(6000);
-  for(let i=0;i<10;i++) await native.prepare('INSERT INTO person_notes(id,person_id,body,created_at) VALUES(?,?,?,?)').bind(`long-${i}`,person.id,body,new Date().toISOString()).run();
-  assert.ok((await approvedPersonRead(c,person.id)).notes.length>=10);
+  for(let i=0;i<8;i++) await native.prepare('INSERT INTO person_notes(id,person_id,body,created_at) VALUES(?,?,?,?)').bind(`long-${i}`,person.id,body,new Date().toISOString()).run();
+  assert.ok((await approvedPersonRead(c,person.id)).notes.length>=8);
   const kept=()=>native.prepare(`SELECT max(length(result)) AS longest,(SELECT count(*) FROM agent_door_approvals WHERE instr(saved,?1)>0 OR instr(result,?1)>0)
    +(SELECT count(*) FROM agent_door_audit WHERE instr(row,?1)>0 OR instr(evidence,?1)>0) AS copies FROM agent_door_approvals`).bind(person.id).first();
-  const large=await kept();assert.ok(large.longest>2_000_000&&large.copies>0);
+  const large=await kept();assert.ok(large.longest>1_700_000&&large.copies>0);
   const erasure=await request(`/api/people/${person.id}/erasure`,{method:'POST',headers:{Origin:hosted.origin,Cookie:c.person.cookie,'Content-Type':'application/json'},body:JSON.stringify({confirmation:`erase ${person.id}`})});
   assert.equal(erasure.status,200);assert.equal((await erasure.json()).receipt.phase,'complete');
   assert.equal((await kept()).copies,0);
