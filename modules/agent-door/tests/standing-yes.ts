@@ -79,7 +79,11 @@ export async function checkStandingYes(paired: boolean) {
 
   // Today's form, which names no yes, covers one letter. So does a yes to this one only. The next one asks again.
   const today = await held('today'), asked = await page('/agents/approvals/' + today)
-  assert.ok(asked.indexOf('value="standing"') > 0 && asked.indexOf('value="standing"') < asked.indexOf('value="once"'), 'the lasting yes comes first')
+  // The yes to this one is the first button and the one that stands out. The lasting one and Decline say what they do.
+  const buttons = [...asked.split('class="decide"')[1]!.matchAll(/<button [^>]*>/g)].map(match => /(?:value="|action=")(\w+)"/.exec(match[0])![1] + (match[0].includes('secondary') ? ' quiet' : ''))
+  assert.deepEqual(buttons, ['once', 'standing quiet', 'reject quiet'])
+  assert.match(asked, /aria-describedby="decline-does">Decline/)
+  assert.match(asked, /Decline closes this request and nothing is done/)
   assert.match(asked, /Agents may send a first letter to somebody who never wrote to us\./)
   assert.equal((await decide(today, 'approve')).body.approval.state, 'executed')
   const only = await held('only')
@@ -92,7 +96,8 @@ export async function checkStandingYes(paired: boolean) {
 
   // A lasting yes pressed twice sends once. The one already waiting is offered and not released.
   const waiting = await held('waiting', 'Bo Example'), lasting = await held('lasting')
-  assert.ok((await page('/agents/approvals/' + lasting)).split('data-also-waiting')[1]!.includes(waiting))
+  const beside = (await page('/agents/approvals/' + lasting)).split('data-also-waiting')[1]!
+  assert.ok(beside.includes(waiting) && beside.indexOf('value="once">') < beside.indexOf('value="standing" class="secondary">') && beside.includes('value="once">'))
   const presses = await Promise.all([decide(lasting, 'approve', { yes: 'standing' }), decide(lasting, 'approve', { yes: 'standing' })])
   assert.ok(presses.some(press => press.status === 200), JSON.stringify(presses))
   assert.deepEqual(await sent(), ['today', 'only', 'lasting'])
