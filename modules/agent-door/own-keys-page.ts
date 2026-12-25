@@ -4,7 +4,7 @@ import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
 import { accessWords, confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, OWN_KEYS_PAGE, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
-import { actionName, className, policyAnswer, withAsks } from './page-words.ts'
+import { actionName, answersOf, className, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
 import { personProven } from './person-proof.ts'
 import type { ClassId } from './policy/catalogue.ts'
@@ -45,7 +45,7 @@ async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promis
   const tools = rt.tools.filter(tool => tool.exposure !== 'invoke' && scopes.includes(tool.scope))
   // A key is a new agent, so a rule for one agent says nothing about it.
   const document = state.document && { ...state.document, rules: state.document.rules.filter(rule => rule.agent === undefined) }
-  const said = (tool: ToolDefinition) => tool.classes.map(cls => ({ cls, text: document ? policyAnswer(document, cls, rt.options.seed, new Map()) : 'Not answered' }))
+  const said = (tool: ToolDefinition) => tool.classes.map(cls => ({ cls, text: document ? policyAnswer(document, cls, rt.options.seed, new Map(), answersOf(rt)) : 'Not answered' }))
   // One answer stands alone. Where a tool does several kinds of action with different answers, each is named with its kind.
   const answer = (said: { cls: ClassId; text: string }[]) => said.every(({ text }) => text === said[0]!.text) ? said[0]!.text
     : said.map(({ cls, text }) => `${className(cls)}: ${text.replace(/\.$/, '')}`).join('. ')

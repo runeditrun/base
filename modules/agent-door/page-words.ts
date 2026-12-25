@@ -10,6 +10,8 @@ const classLabels: Record<ClassId, string> = {
   destructive: 'Deleting information', sensitive: 'Sensitive information', live: 'Running services',
 }
 export const answers: Record<Disposition, string> = { autonomous: 'Allow', review: 'Allow, then review', approval: 'Ask first', blocked: 'Block' }
+/** The words of the answer where it was chosen: a Business offers "Never do it", this app's own form "Block". */
+export const answersOf = (rt: Runtime): Record<Disposition, string> => rt.options.trust ? { ...answers, blocked: 'Never' } : answers
 /** The answers for customer sends in the owner's form, where the door also holds the first of each kind. */
 export const sendAnswers = { unnamed: 'Allow, but ask first for new kinds', autonomous: 'Allow all without asking', review: 'Allow all, then review' }
 const decisions: Record<string, string> = { autonomous: 'Allowed', review: 'Allowed, to review', approval: 'Asked first', blocked: 'Blocked', unset: 'No policy yet', none: 'Not decided', owner: 'Done by the owner' }
@@ -130,7 +132,7 @@ function ruleScope(rule: Rule, cls: ClassId, agents: ReadonlyMap<string, string>
     ...(rule.max === undefined ? [] : [`${limit(rule.max)} at once`]), ...(rule.max_per_day === undefined ? [] : [`${limit(rule.max_per_day)} a day`])].join(', ')
 }
 /** One answer per declared class, then each case in this app where the policy answers otherwise (policy/decide.ts picks the winner). */
-export function policyAnswer(document: PolicyDocument, cls: ClassId, seed: string, agents: ReadonlyMap<string, string>): string {
+export function policyAnswer(document: PolicyDocument, cls: ClassId, seed: string, agents: ReadonlyMap<string, string>, said = answers): string {
   const counts = (max: Rule['max']) => max === undefined || (typeof max === 'number') !== monetary(cls)
   const facts: readonly string[] = classDefinition(cls).facts, known = (rule: Rule) => (['counterparty', 'direction'] as const).every(field => rule[field] === undefined || facts.includes(field))
   const rules = document.rules.filter(rule => (rule.class === cls || rule.class === '*') && (rule.seed === undefined || rule.seed === seed) && counts(rule.max) && counts(rule.max_per_day) && known(rule))
@@ -143,7 +145,7 @@ export function policyAnswer(document: PolicyDocument, cls: ClassId, seed: strin
   const others = rules.filter(rule => beats(rule, plain) && (!named.length || rule.class === cls))
   const differ = others.filter(rule => rule.do !== plain.do)
   const cases = others.filter(rule => differ.includes(rule) || differ.some(other => score(other) < score(rule)))
-  return [answers[plain.do], ...cases.map(rule => `${sentence(ruleScope(rule, cls, agents))}: ${answers[rule.do]}`)].join('. ') + (cases.length ? '.' : '')
+  return [said[plain.do], ...cases.map(rule => `${sentence(ruleScope(rule, cls, agents))}: ${said[rule.do]}`)].join('. ') + (cases.length ? '.' : '')
 }
 /** Said in the same line where the door itself still asks before a customer send that the policy lets go. */
 const asksFirst = { first: 'The first of each kind of message to a customer waits for the owner, until they give that kind a lasting yes.', each: 'Some kinds of message to a customer wait for the owner every time.' }

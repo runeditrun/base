@@ -16,7 +16,7 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, activityOutcome, amountText, answers, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
+import { actionName, activityOutcome, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
 import { recentActivity, workStatus, type Asked, type Reading, type Work } from './activity.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
@@ -103,7 +103,7 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
   const agents = new Map(ids.length ? (await rt.options.db.prepare('SELECT id,name FROM agent_door_agents WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{ id: string; name: string }>()).results.map(agent => [agent.id, agent.name]) : [])
   const asks = await stillAsks(rt, state)
   return new Map(declaredClasses(rt).filter(cls => !missing.includes(cls)).map(cls => {
-    const answer = policyAnswer(document, cls, rt.options.seed, agents)
+    const answer = policyAnswer(document, cls, rt.options.seed, agents, answersOf(rt))
     return [cls, cls === 'external' ? withAsks(answer, asks) : answer]
   }))
 }
@@ -358,7 +358,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   const name = actionName(rt, approval.tool, uriOf(approval.summary))
   const rules = (approval.rules ?? []).map(rule => {
     const facts = approval.classes?.find(entry => entry.class === rule.class)
-    const answer = rule.do in answers ? answers[rule.do as keyof typeof answers] : words(rule.do)
+    const answer = rule.do in answers ? answersOf(rt)[rule.do as keyof typeof answers] : words(rule.do)
     const measure = facts && !hasAmount(facts) ? measureText(facts) : ''
     return `${answer} for ${className(rule.class).toLowerCase()}${measure ? ` (${measure})` : ''}`
   })
