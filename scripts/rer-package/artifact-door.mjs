@@ -102,14 +102,20 @@ async function standingCatchup({ door, options, native, call, json, baselinePlan
  assert.equal(wrongInstallation.status, 403, JSON.stringify(wrongInstallation.body));
  const overQuota = await grantRequest(approvedDoor, 'plan', planInput, { maxRecords: 1 });
  assert.equal(overQuota.body.error, 'source_record_limit');
- const saved = native.prepare('SELECT value_json FROM records WHERE id=?').get('p1').value_json;
- const setValue = native.prepare('UPDATE records SET value_json=? WHERE id=?');
- const edited = JSON.stringify({ id: 'p1', name: 'Owner edit' });
- setValue.run(edited, 'p1');
+ const row = native.prepare('SELECT * FROM records WHERE id=?').get('p1'), saved = row.value_json;
+ // A record deleted here is refused; one a person edited stays as it is and is listed as kept.
+ native.prepare('DELETE FROM records WHERE id=?').run('p1');
  const conflict = await grantRequest(approvedDoor, 'plan', planInput);
  assert.equal(conflict.body.error, 'catchup_requires_proposal:native_or_mapping_conflict');
+ const edited = JSON.stringify({ id: 'p1', name: 'Owner edit' });
+ native.prepare('INSERT INTO records VALUES(?,?,?,?,?)').run(row.destination, row.kind, row.id, row.revision, edited);
+ const other = await call('uploads', JSON.stringify([{ id: 'p1', name: 'Another file' }, incoming[1]]), { 'Content-Type': 'application/octet-stream', 'X-Import-Format': 'json', 'X-Import-Name': 'after-an-edit' });
+ const kept = await grantRequest(approvedDoor, 'plan', { uploadId: other.body.uploadId, catchup: true });
+ assert.equal(kept.status, 200, JSON.stringify(kept.body));
+ assert.deepEqual(kept.body.kept.map(record => record.sourceId), ['p1']);
  assert.equal(native.prepare('SELECT value_json FROM records WHERE id=?').get('p1').value_json, edited);
- setValue.run(saved, 'p1');
+ assert.equal((await json('undo', { planId: kept.body.planId })).status, 200);
+ native.prepare('UPDATE records SET value_json=? WHERE id=?').run(saved, 'p1');
  const plan = await grantRequest(approvedDoor, 'plan', planInput);
  assert.equal(plan.status, 200, JSON.stringify(plan.body));
  const { planId, fingerprint } = plan.body;
